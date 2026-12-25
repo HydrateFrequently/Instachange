@@ -131,6 +131,20 @@ namespace Instachange
             s_Limits = { "least_ramp_radius", "least_loop_radius", "longest_span", "pillar_gap", "weave_distance", "leg_radius" };
         private static readonly Dictionary<string, Row> s_General = Generals();
 
+        /// <summary>The sizes that change most of what one sees, the most telling first.</summary>
+        private static readonly string[] s_Main = { "loop_radius", "sweep_radius", "flyover_radius", "left_radius", "ring_size", "ring_roundness", "ring_radius", "turn_radius", "road_distance", "reach", "entry_radius", "loop_stretch", "flyover_lead", "sweep_lead", "slip_radius", "spread", "outer_radius" };
+
+        /// <summary>
+        /// The few settings of the simple view: up to three sizes and the highest road. Where two highways cross, the outer ramps go around the others,
+        /// so there the bend of the outer ramps changes next to nothing.
+        /// </summary>
+        public static HashSet<string> Few(Recipe type)
+        {
+            var r = new HashSet<string> { "max_height" };
+            if (type != null) r.UnionWith(s_Main.Where(n => type.knobs.Any(k => k.name == n) && (n != "outer_radius" || type.joins != "cross")).Take(3));
+            return r;
+        }
+
         public static bool IsGeneral(string name) => s_General.ContainsKey(name);
 
         private static Dictionary<string, Row> Generals()

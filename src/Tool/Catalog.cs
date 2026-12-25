@@ -107,6 +107,7 @@ namespace Instachange
             "LANES", "Lanes", "LANES_HINT", "Lanes in each direction of new highways", "ANGLE", "Crossing angle", "ANGLE_HINT", "Angle between the two roads", "GAP", "Middle gap", "GAP_HINT", "Between the two directions of a new highway",
             "PLACE", "Place", "shape", "Shape", "joints", "Ramp ends", "slopes", "Slopes and heights", "limits", "Limits",
             "FIXED", "Set by you, also for the next interchange. Click to let the solver choose.", "FREE", "The solver chooses. Click to fix this value.", "HELD", "Stays while you change others. Click to keep it for the next interchange too.",
+            "SIMPLE", "Simple", "SIMPLE_HINT", "The few settings that matter most, and those that you have set yourself", "ADVANCED", "Advanced", "ADVANCED_HINT", "Every setting",
             "AUTO", "Auto change all", "AUTO_HINT", "On: with each setting you change, the others change too, to what suits best. Off: they stay as they are.",
             "REACH", "Fits from {A} to {B} while the others stay", "HOLDS", "Does not fit while the other settings stay", "OTHERS", "Let the others change", "RESET", "Reset all", "BUILD", "Build", "CLOSE", "Close",
             "SIZE", "Size", "HIGHEST", "Highest road", "TIGHTEST", "Tightest ramp", "PRICE", "Price",

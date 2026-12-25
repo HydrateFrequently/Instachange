@@ -3,6 +3,7 @@
 .instachange-value { width: 72rem; }
 .instachange-dim { opacity: 0.6; }
 .instachange-workshop { width: 430rem; height: 690rem; }
+.instachange-workshop.instachange-simple { height: 500rem; }
 .instachange-content { min-height: 0; }
 .instachange-bar { flex: 1; }
 .instachange-header { flex: 1; }
@@ -36,5 +37,9 @@
 .instachange-marks.instachange-old { opacity: 0.35; }
 .instachange-mark { position: absolute; top: -9rem; width: 3rem; height: 18rem; margin-left: -1.5rem; border-radius: 1.5rem; background-color: var(--highlightYellow); }
 .legacy-interface .instachange-mark { background-color: var(--warningColor); }
-.instachange-auto { display: flex; flex-direction: row; align-items: center; padding: 4rem 14rem 8rem 14rem; }
+.instachange-top { display: flex; flex-direction: row; align-items: center; justify-content: space-between; padding: 4rem 14rem 8rem 14rem; }
+.instachange-views { display: flex; flex-direction: row; }
+.instachange-view { padding: 5rem 14rem; font-size: var(--fontSizeS); border-radius: 4rem; margin-right: 4rem; opacity: 0.6; }
+.instachange-view.instachange-chosen { opacity: 1; background-color: var(--accentColorNormal); color: #ffffff; }
+.instachange-auto { display: flex; flex-direction: row; align-items: center; }
 .instachange-auto-name { margin-left: 8rem; font-size: var(--fontSizeS); color: var(--textColor); }

@@ -54,6 +54,16 @@ internal static class ToolTest
             c.angle = 60; c.Pick(Solver.Recipes.First(r => r.name == "Full Y")); Check(c.angle == 75, "an angle that the type cannot have"); c.compact = c.flow = c.low = false; Check((double)c.Ask(new Aim(), 5)["settings"]["flow"] == 1, "nothing preferred");
         });
 
+        Test("tool: the simple view", () =>
+        {
+            foreach (var t in Catalog.Tiles)
+            {
+                var main = Sheet.Few(t.Recipe); var rows = Sheet.Of(t.Recipe); Check(main.All(n => rows.Any(r => r.name == n)), t.title + ": a setting that the type does not have");
+                Check(main.Contains("max_height") && main.Count <= 4 && main.Count >= (t.Recipe == null ? 1 : 3), $"{t.title}: {main.Count} settings"); Console.WriteLine($"       {t.title}: {string.Join(", ", main)}");
+            }
+            var all = Sheet.Of(null).Select(r => r.name).ToList(); foreach (string a in new[] { "DO_HIGH", "DO_BEND", "DO_PILLAR", "DO_WEAVE", "DO_too_steep", "DO_order" }) { var n = new Reason { advice = a }.Settings(); Check(n.Length > 0 && n.All(all.Contains), a + " speaks of a setting that is not there"); }
+        });
+
         Test("tool: what is set stays", () =>
         {
             var land = new FakeCity();
