@@ -80,6 +80,12 @@ namespace RampSolver
         /// <summary>The highways as they were asked for, with the gaps where their legs end.</summary>
         public readonly List<Highway> legs = new List<Highway>();
 
+        /// <summary>The highway of a new carriageway that closes into one road with the other direction, or null.</summary>
+        private Highway Closes(Track t) => t.kind == Kind.Main && t.floor == null ? legs.FirstOrDefault(h => h.one > 0 && h.middle.name[0] == t.name[0]) : null;
+        /// <summary>How far to its right it has to go for that, and the metres that it takes. On uneven land the two also have to come to one height.</summary>
+        private double Aside(Highway h, Track t) => h.oneAt + (t.lanes - h.one) * limits.lane / 2 - h.gap / 2;
+        private double Room(Highway h, Track t) => Math.Max(Narrow.Room(limits, Aside(h, t), t.lanes, h.one), Narrow.kStep) + (Uneven ? Narrow.kStep : 0);
+
         /// <summary>How far to its right a carriageway has to go until its leg ends at a distance along it.</summary>
         private double Leg(Track t, double s)
         {
@@ -125,7 +131,7 @@ namespace RampSolver
                 // The other direction of the same highway counts too, so that both are cut off at the same place.
                 at.AddRange(mouths.Where(m => Opposite(t, m.host)).Select(m => t.Nearest(m.host.At(m.station, out _))));
                 if (t.kind == Kind.Main && bent.Count > 0) { double far = bent.Values.Max(); at.Add(-far); at.Add(far); }
-                double legs = kLegs + (this.legs.Any(h => h.ahead > 0 || h.behind > 0) ? 300 : 0);
+                double legs = kLegs + (this.legs.Any(h => h.ahead > 0 || h.behind > 0 || h.one > 0) ? 300 : 0);
                 Meet from = Stumps.At(this, t, -1), to = Stumps.At(this, t, 1);
                 if (at.Count > 0) { int a = from != null ? 0 : t.Index(Math.Min(0, at.Min()) - legs), b = to != null ? t.Count - 1 : t.Index(Math.Max(0, at.Max()) + legs); m_Ends[t] = new[] { t.Station(a), t.Station(b) }; for (int i = 0; i < a; i++) y[i] = y[a]; for (int i = b + 1; i < y.Length; i++) y[i] = y[b]; }
                 foreach (var m in new[] { from, to }) if (m != null) for (int i = 0; i < y.Length; i++) y[i] = m.Floor(t.Station(i), y[i], g[i] - limits.dig, Slope(t));
@@ -326,7 +332,7 @@ namespace RampSolver
             bool grew = false;
             foreach (var t in tracks) if (now.TryGetValue(t.name, out var k))
             {
-                double lo = k[0] - limits.leg, hi = k[1] + limits.leg; lo -= Over(Leg(t, lo)) + kSpare; hi += Over(Leg(t, hi)) + kSpare;
+                double lo = k[0] - limits.leg, hi = k[1] + limits.leg; lo -= Over(Leg(t, lo)) + kSpare; hi += Over(Leg(t, hi)) + kSpare; var closes = Closes(t); if (closes != null) { lo -= Room(closes, t) + kStub; hi += Room(closes, t) + kStub; }
                 if (m_Kept.TryGetValue(t.name, out var was)) { if (lo >= was[0] - 1 && hi <= was[1] + 1) continue; lo = Math.Min(lo, was[0]); hi = Math.Max(hi, was[1]); }
                 m_Kept[t.name] = new[] { lo, hi }; grew = true;
             }
@@ -368,7 +374,7 @@ namespace RampSolver
             foreach (var x in span.ToList())
             {
                 // Both directions of a new highway end side by side, so that it can go on from there.
-                var t = x.Key; double lo = x.Value[0], hi = x.Value[1]; bool stays = node != null && t.floor != null; int one = stays && into != null ? into(t) : 0;
+                var t = x.Key; double lo = x.Value[0], hi = x.Value[1]; bool stays = node != null && t.floor != null; int one = stays && into != null ? into(t) : 0; var closes = Closes(t);
                 if (!stays || one > 0) foreach (var o in span) if (Opposite(t, o.Key))
                 {
                     V far = o.Key.At(o.Value[1], out _), near = o.Key.At(o.Value[0], out _); double back = t.Nearest(far), on = t.Nearest(near);
@@ -399,6 +405,12 @@ namespace RampSolver
                         if (end < 0) { lo = Math.Max(t.first, s); before = over; from = lo + far; } else { hi = Math.Min(t.Last, s); after = over; to = hi - far; }
                         continue;
                     }
+                    if (closes != null)
+                    {
+                        s += end * Room(closes, t); double over = Aside(closes, t), far = Narrow.Over(limits, over);
+                        if (end < 0) { lo = Math.Max(t.first, s); before = over; from = lo + far; first = closes.one; } else { hi = Math.Min(t.Last, s); after = over; to = hi - far; last = closes.one; }
+                        continue;
+                    }
                     if (stays) s = node(t, s, end);
                     double off = t.kind != Kind.Main ? 0 : stays ? aside?.Invoke(t, s) ?? 0 : Leg(t, s);
                     if (Math.Abs(off) > 0.3)
@@ -413,6 +425,33 @@ namespace RampSolver
                 if (c == null) continue;
                 if (before != 0 || after != 0) c.Aside(s => s < from ? before * Ease((from - s) / Math.Max(1, from - c.first), first) : s > to ? after * Ease((s - to) / Math.Max(1, c.Last - to), last) : 0);
                 if (first > 0) narrows.Add(new Narrow(c, -1, first)); if (last > 0) narrows.Add(new Narrow(c, 1, last));
+            }
+            Together();
+        }
+
+        /// <summary>How long the piece of the two-way road is that a new highway closes into.</summary>
+        public const double kStub = 48;
+
+        /// <summary>Where the two directions of a new highway close into one road, they come to the same height: all the way to where they are apart, and from there over to their own.</summary>
+        private void Together()
+        {
+            foreach (var t in tracks.Where(t => t.name.EndsWith("+", StringComparison.Ordinal) && Closes(t) != null).ToList())
+            {
+                var o = tracks.FirstOrDefault(x => Opposite(t, x)); if (o == null) continue; double room = Room(Closes(t), t);
+                foreach (int end in new[] { -1, 1 })
+                {
+                    if (!narrows.Any(w => w.track == t.name && w.end == end) || !narrows.Any(w => w.track == o.name && w.end == -end)) continue;
+                    var was = new[] { t.y.ToArray(), o.y.ToArray() };
+                    for (int k = 0; k < 2; k++)
+                    {
+                        Track x = k == 0 ? t : o, z = k == 0 ? o : t; double last = k == 0 == end > 0 ? x.Last : x.first;
+                        for (int i = 0; i < x.Count; i++)
+                        {
+                            double d = Math.Abs(x.Station(i) - last); if (d > room) continue; int j = z.Index(z.Nearest(x.p[i]));
+                            x.y[i] += ((was[k][i] + was[1 - k][j]) / 2 - was[k][i]) * (d <= Narrow.kStep ? 1 : Soft((room - d) / (room - Narrow.kStep)));
+                        }
+                    }
+                }
             }
         }
 

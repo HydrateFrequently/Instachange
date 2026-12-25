@@ -6,6 +6,9 @@ using RampSolver;
 
 namespace Instachange
 {
+    /// <summary>What a new road that runs through a service interchange is: a highway of two one-way roads, a highway on one two-way road with a lane each way, or an avenue.</summary>
+    internal enum Through { Highway, Single, Avenue }
+
     /// <summary>What the player has picked and set: everything of a question except the place. Knows nothing of the game.</summary>
     internal sealed class Choice
     {
@@ -18,6 +21,12 @@ namespace Instachange
         /// <summary>Compass direction of a new first highway, and the angle to the second one. For what is there only the angle counts, and Flipped the side.</summary>
         public double rotation, angle = 90;
         public int lanes = 3;
+        /// <summary>The kind of the road that runs through, where a normal road crosses it, and the lanes in each direction of an avenue.</summary>
+        public Through through;
+        public int avenueLanes = 2;
+        /// <summary>Whether the lanes are those of a new avenue at this place.</summary>
+        public bool OnAvenue(Aim aim) => Joins == "road" && through == Through.Avenue && aim?.highway == null;
+        public void SetLanes(int to, bool avenue) { if (avenue) avenueLanes = Math.Max(kLeastLanes, Math.Min(kRoads.Length, to)); else lanes = Math.Max(kLeastLanes, Math.Min(kMostLanes, to)); }
         /// <summary>Lanes in each direction of a normal road that crosses a highway.</summary>
         public int roadLanes = 2;
         /// <summary>Between the two directions of new highways, or null for the usual.</summary>

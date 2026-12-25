@@ -97,6 +97,8 @@ function Quick() {
     const { t } = texts, row = n => s.rows.find(r => r.name === n), sides = s.place === "highway" || s.place === "ends", turns = v => () => set("rotation", s.rotation + v);
     return h(Fragment, null,
         h(Line, { title: t("SNAP") }, toggle(texts, s, "snapRoads", "Media/Tools/Snap Options/ExistingGeometry.svg", "SNAP_ROADS"), toggle(texts, s, "snapEnds", icon("ends"), "SNAP_ENDS")),
+        s.joins === "road" && s.place !== "highway" && h(Line, { title: t("THROUGH") }, [[icon("through-highway"), t("THROUGH_HIGHWAY")], [icon("through-single"), t("THROUGH_SINGLE")], [icon("through-avenue"), t("THROUGH_AVENUE")]].map(([src, tooltip], i) =>
+            h(ToolButton, { key: i, src, selected: s.through === i, tooltip, onSelect: () => set("through", i) }))),
         h(Line, { title: t("PREFER") }, toggle(texts, s, "compact", icon("compact")), toggle(texts, s, "flow", icon("flow")), toggle(texts, s, "low", icon("low"))),
         h(QuickSlider, { key: s.type || "", title: t("SIZE"), about: t("SIZE_HINT"), size: s.size, step: 10, unit: "m", onSet: v => set("size", v), onFree: () => set("size", 0), freeTip: t("SIZE_FIXED") }),
         h(RowStepper, { row: row("max_height"), by: 5, texts }),
@@ -164,7 +166,7 @@ function Workshop() {
             h(AutoNavigationScope, null, h("div", { className: "instachange-views" }, view("SIMPLE", false), view("ADVANCED", true))),
             h(Tooltip, { tooltip: t("AUTO_HINT") }, h("div", { className: "instachange-auto" }, h(Checkbox, { checked: s.auto, onChange: v => set("auto", v ? 1 : 0) }), h("div", { className: "instachange-auto-name" }, t("AUTO"))))),
         (s.hasAngle || s.hasLanes || s.roadMost > 1 || s.hasBend && (s.advanced || s.bend !== 0) || s.hasGap && s.advanced) && h(Group, { title: t("PLACE") },
-            s.hasLanes && h(SizeRow, { row: own("lanes", 2, 5, 1, "", s.lanes), texts, name: s.joins === "road" ? t("HIGHWAY_LANES") : t("LANES"), about: t("LANES_HINT"), onSet: v => set("lanes", v) }),
+            s.hasLanes && h(SizeRow, { row: own("lanes", 2, s.mostLanes, 1, "", s.lanes), texts, name: s.joins === "road" ? t(s.onAvenue ? "AVENUE_LANES" : "HIGHWAY_LANES") : t("LANES"), about: t("LANES_HINT"), onSet: v => set("lanes", v) }),
             s.roadMost > 1 && h(SizeRow, { row: own("roadLanes", 1, s.roadMost, 1, "", Math.min(s.roadLanes, s.roadMost)), texts, name: t("ROAD_LANES"), about: t("ROAD_LANES_HINT"), onSet: v => set("roadLanes", v) }),
             s.hasAngle && h(SizeRow, { row: own("angle", s.leastAngle, s.mostAngle, 1, "°", s.angle), texts, name: t("ANGLE"), about: t("ANGLE_HINT"), onSet: v => set("angle", v) }),
             bend("bend", s.hasBend, s.joins === "road" ? t("BEND_HIGHWAY") : s.joins === "end" ? t("BEND_THROUGH") : t("BEND_FIRST")),

@@ -82,6 +82,29 @@ internal static class ToolTest
             }
         });
 
+        foreach (bool left in new[] { false, true }) Test("tool: avenues" + (left ? ", traffic on the left" : ""), () =>
+        {
+            foreach (string t in new[] { "Single point (SPUI)", "Diamond" })
+            {
+                // New ones: an avenue over an avenue, and an avenue over a highway with one lane each way.
+                var city = new FakeCity { left = left }; var c = Pick(t); c.left = left; var usual = Aim.At(city, new V(), c);
+                foreach (int lanes in new[] { 2, 3, 4 })
+                {
+                    c.through = Through.Avenue; c.SetLanes(lanes, true); var a = Aim.At(city, new V(), c); Check(a.prefab == Choice.kRoads[lanes - 1] && a.TakesLanes(c) && c.OnAvenue(a) && !a.Same(usual), $"{t}: aims at {a.prefab}"); var p = Plan(city, c, a, $"{t}, avenue with {lanes} lanes");
+                    if (p != null) Check(p.roads.Count(r => r.track.StartsWith("stub") && r.prefab == Choice.kRoads[lanes - 1]) == 2 && p.roads.Any(r => r.prefab == $"Highway Oneway - {lanes} lanes") && p.roads.Any(r => r.track == "road" && r.prefab == "Medium Road") && p.dark.Count == 2 && !p.dark.Intersect(p.lights).Any(), $"{t}: an avenue with {lanes} lanes");
+                }
+                c.through = Through.Single; var s = Aim.At(city, new V(), c); Check(s.prefab == "Highway Twoway - 2 lanes" && !s.TakesLanes(c), t + ": aims at " + s.prefab); var one = Plan(city, c, s, t + ", a highway with one lane each way"); if (one != null) Check(one.roads.Count(r => r.prefab == "Highway Twoway - 2 lanes") == 2 && one.dark.Count == 2, t + ": a highway with one lane each way");
+                foreach (string r in new[] { "Medium Road", "Large Road", "XL Road Divided", "Highway Twoway - 2 lanes" }) city.locked.Add(r); foreach (var k in new[] { Through.Single, Through.Avenue }) { c.through = k; Check(Aim.At(city, new V(), c).prefab == "Highway Oneway - 3 lanes", $"{t}: {k} while it is locked"); }
+                // One that is there, under the pointer and only there; a street is none, and a highway nearby goes first.
+                city = new FakeCity { left = left }; var h = Two(city, "Medium Road", new V(0, -1300), new V(0, 1300), false); Two(city, "Small Road", new V(400, -1300), new V(400, 1300), false); c.through = Through.Highway;
+                var on = Aim.At(city, new V(8, 40), c); Check(h.Any(id => id.Equals(on.highway)) && !on.TakesLanes(c), t + ": the avenue under the pointer"); var there = Plan(city, c, on, t + " on an avenue"); if (there != null) Check(there.nodes.Count(n => n.joins != null) == 2 && there.dark.Count == 2 && there.remove.Count > 2, t + " on an avenue: joined nodes");
+                Check(Aim.At(city, new V(30, 0), c).highway == null && Aim.At(city, new V(400, 0), c).highway == null, t + ": an avenue that is not there"); var fast = city.Highway(new V(-45, -1300), new V(-45, 1300)); Check(fast.Any(w => w.Any(id => id.Equals(Aim.At(city, new V(-5, 0), c).highway))), t + ": a highway beside it");
+                // Open ends of an avenue count for an avenue only.
+                city = new FakeCity { left = left }; var n1 = Two(city, "Medium Road", new V(0, 550), new V(0, 1500), false); Check(Aim.At(city, new V(), c).legs.Count == 0, t + ": a highway runs into an avenue"); c.through = Through.Avenue; c.SetLanes(2, true); var end = Aim.At(city, new V(), c); Check(end.legs.Count == 1, t + ": the open end of an avenue"); var e = Plan(city, c, end, t + " at the end of an avenue"); if (e != null) Check(e.nodes.Count(n => n.joins != null) == 1 && e.roads.Count(r => r.track.StartsWith("stub")) == 1 && e.dark.Count == 2, t + " at the end of an avenue");
+            }
+            var x = Pick("Cloverleaf"); x.through = Through.Avenue; var free = Aim.At(new FakeCity { left = left }, new V(), x); Check(free.prefab == "Highway Oneway - 3 lanes" && !x.OnAvenue(free), "an avenue between two highways");
+        });
+
         Test("tool: road lanes that are locked", () =>
         {
             var city = new FakeCity(); var c = Pick("Diamond"); var usual = Aim.At(city, new V(), c); Check(usual.road == "Medium Road", "the usual road is " + usual.road); c.roadLanes = 4; Check(!Aim.At(city, new V(), c).Same(usual), "another road is the same question");

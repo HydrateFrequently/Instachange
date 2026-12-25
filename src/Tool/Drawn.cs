@@ -39,6 +39,8 @@ namespace Instachange
         public readonly List<Road> roads = new List<Road>();
         public readonly List<Id> remove = new List<Id>();
         public readonly List<int> lights = new List<int>();
+        /// <summary>Nodes where the game would put traffic lights by itself, and no traffic meets.</summary>
+        public readonly List<int> dark = new List<int>();
 
         public static Drawn Of(JToken p, Aim aim, double rotation)
         {
@@ -52,7 +54,7 @@ namespace Instachange
                 d.roads.Add(new Road { prefab = (string)r["prefab"], track = tab < 0 ? name : name.Substring(0, tab), from = (int)r["from"], to = (int)r["to"], curve = r["curve"].Select(Place).ToArray(), general = (uint)f["general"], left = (uint)f["left"], right = (uint)f["right"] });
             }
             foreach (var r in p["remove"]) if (Id.Read((string)r, out var id)) d.remove.Add(id);
-            d.lights.AddRange(p["lights"].Select(l => (int)l)); return d;
+            d.lights.AddRange(p["lights"].Select(l => (int)l)); if (p["no_lights"] is JArray dark) d.dark.AddRange(dark.Select(l => (int)l)); return d;
         }
 
         private static P Place(JToken t) => new P(new V((double)t[0], (double)t[2]), (double)t[1]);

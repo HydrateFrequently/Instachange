@@ -112,13 +112,14 @@ namespace Instachange
             }
             needs.AddRange(remove); needs.AddRange(nodes.Where(n => n.node != null).Select(n => n.node.Value));
 
+            var stubs = Close(place, plan, cut, roads, nodes);
             // Where both directions run into one road, they share its node.
             var number = new int[nodes.Count]; var shared = new List<Joined>();
             for (int i = 0; i < nodes.Count; i++)
             {
-                int k = nodes[i].node == null ? -1 : shared.FindIndex(n => n.node != null && n.node.Value.Equals(nodes[i].node.Value)); if (k < 0) { k = shared.Count; shared.Add(nodes[i]); } number[i] = k;
+                int k = shared.FindIndex(n => ReferenceEquals(n, nodes[i]) || n.node != null && nodes[i].node != null && n.node.Value.Equals(nodes[i].node.Value)); if (k < 0) { k = shared.Count; shared.Add(nodes[i]); } number[i] = k;
             }
-            nodes = shared;
+            nodes = shared; var dark = number.GroupBy(k => k).Where(g => g.Count() > 1).Select(g => g.Key).ToList(); // no traffic meets there
 
             int order = Layers.Of(plan); var size = plan.Size; var count = new Dictionary<string, int>();
             json = new JObject
@@ -136,13 +137,40 @@ namespace Instachange
                         ["prefab"] = x.type.name, ["from"] = number[x.bit.from], ["to"] = number[x.bit.to], ["curve"] = new JArray(At(x.a), At(x.b), At(x.c), At(x.d)), ["flags"] = Flags(place, x.bit, x.type),
                         ["name"] = FormattableString.Invariant($"{x.bit.track}\t{k}/{cut.bits.Count(o => o.track == x.bit.track)}")
                     };
-                })),
-                ["remove"] = new JArray(remove.Select(e => e.ToString())), ["lights"] = new JArray(cut.lights.Select(n => number[n]).Distinct())
+                }).Concat(stubs.Select((x, i) => new JObject
+                {
+                    ["prefab"] = place.single.name, ["from"] = number[x.Item1], ["to"] = number[x.Item2], ["curve"] = new JArray(x.Item3.Select(At)), ["flags"] = new JObject { ["general"] = 0, ["left"] = 0, ["right"] = 0 }, ["name"] = FormattableString.Invariant($"stub {i + 1}\t1/1")
+                }))),
+                ["remove"] = new JArray(remove.Select(e => e.ToString())), ["lights"] = new JArray(cut.lights.Select(n => number[n]).Distinct()), ["no_lights"] = new JArray(dark)
             };
             if (!diagnostics) return null;
             json["joints"] = new JArray(joints.Select(j => new JObject { ["ramp"] = j.ramp, ["road"] = j.host, ["leaves"] = j.leaves, ["at"] = At(world(j.at)), ["angle_deg"] = j.angle, ["angle_after_30_m_deg"] = j.later, ["ramp_slope_pct"] = j.rampSlope, ["road_slope_pct"] = j.hostSlope, ["slopes_apart_pct"] = j.slopeOff, ["heights_apart_m"] = j.step, ["ramp_piece_m"] = j.length }));
             json["posts"] = new JArray(posts.Select(p => new JObject { ["road"] = p.track, ["at"] = At(world(p.at)), ["between_nodes"] = p.between, ["room_m"] = p.room }));
             return null;
+        }
+
+        /// <summary>
+        /// Where a new highway closes into a two-way road: both directions get one node, each beside it on its own lanes, and a piece of that road goes on
+        /// from there. Gives those pieces: numbers of their nodes and their curves.
+        /// </summary>
+        private static List<Tuple<int, int, P[]>> Close(Place place, Plan plan, Pieces cut, List<Road> roads, List<Joined> nodes)
+        {
+            var r = new List<Tuple<int, int, P[]>>(); if (place.single == null) return r; double aside = place.single.Aside * (place.left ? -1 : 1);
+            Func<string, bool, Road> last = (name, start) => roads.Where(x => x.bit.track == name).FirstOrDefault(x => { int n = start ? x.bit.from : x.bit.to; return nodes[n].node == null && cut.bits.Count(o => o.from == n || o.to == n) == 1; });
+            foreach (string name in new[] { "A+", "A-" })
+            {
+                // Out of the interchange on one of them, into it on the other. A leg that joins a highway which is there has its node already.
+                Road off = last(name, false), on = last(name == "A+" ? "A-" : "A+", true); if (off == null || on == null || (off.d.Flat - on.a.Flat).Length > 40) continue;
+                V u = off.d.Flat - off.c.Flat, w = on.a.Flat - on.b.Flat; u = u * (1 / u.Length) + w * (1 / w.Length); u = u * (1 / u.Length); double rise = (off.d.y - off.c.y) / (off.d.Flat - off.c.Flat).Length, y = (off.d.y + on.a.y) / 2; var right = V.Right(Math.Atan2(u.z, u.x));
+                Func<V, double, P> at = (v, h) => new P(new V((float)v.x, (float)v.z), (float)h); var node = at((off.d.Flat + on.a.Flat) * 0.5, y);
+                P outward = at(node.Flat + right * aside, y), inward = at(node.Flat - right * aside, y);
+                off.c = Moved(off.c, off.d, outward); off.d = outward; on.b = Moved(on.b, on.a, inward); on.a = inward;
+                nodes[off.bit.to].at = node; nodes[on.bit.from] = nodes[off.bit.to];
+                // It begins as steep as the two are there, and then goes to the ground, as far as it can without a steep piece in the middle.
+                double third = Plan.kStub / 3, begin = y + rise * third, steep = 0.05 * third * 2; var far = node.Flat + u * Plan.kStub; var local = place.Local(far); double land = place.site.land(place.left ? new V(-local.x, local.z) : local), end = Math.Max(begin - steep, Math.Min(begin + steep, land));
+                P c1 = at(node.Flat + u * third, begin), c2 = at(far - u * third, (begin + end) / 2), d = at(far, end); nodes.Add(new Joined { at = d }); r.Add(Tuple.Create(off.bit.to, nodes.Count - 1, new[] { node, c1, c2, d }));
+            }
+            return r;
         }
 
         private static P Moved(P handle, P from, P to) => new P(handle.Flat + to.Flat - from.Flat, handle.y + to.y - from.y);
