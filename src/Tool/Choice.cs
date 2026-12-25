@@ -32,9 +32,13 @@ namespace Instachange
         public bool Flipped => Turn(rotation) >= 180;
         public static double Turn(double degrees) { degrees %= 360; return degrees < 0 ? degrees + 360 : degrees; }
 
-        /// <summary>The angles at which the type works.</summary>
-        public double LeastAngle => type?.least ?? 60;
-        public double MostAngle => type?.most ?? 120;
+        /// <summary>Whether the city drives on the left.</summary>
+        public bool left;
+        /// <summary>The solver counts the angle of a highway that ends from the way in, and sees a city that drives on the left in a mirror (see Place.Angle).</summary>
+        private bool Turned => (Joins == "end") != left;
+        /// <summary>The angles at which the type works, clockwise from the first highway to the second.</summary>
+        public double LeastAngle => type == null ? 60 : Turned ? 180 - type.most : type.least;
+        public double MostAngle => type == null ? 120 : Turned ? 180 - type.least : type.most;
 
         public void Pick(Recipe recipe) { type = recipe; variant = 1; angle = Math.Max(LeastAngle, Math.Min(MostAngle, angle)); }
 

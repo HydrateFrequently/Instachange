@@ -43,7 +43,7 @@ internal static class ToolTest
             var c = Pick("Turbine"); Check(c.Fix("sweep_radius", 1e6) && c.Fixed("sweep_radius", out double v) && v == 260, "not held within its range"); Check(!c.Fix("ring_size", 300), "took a size of another type");
             c.Fix("max_height", 28.4); Check(c.Fixed("max_height", out v) && v == 28, "not rounded"); c.Pick(Solver.Recipes.First(r => r.name == "Stack")); Check(!c.Fixed("sweep_radius", out _) && c.Fixed("max_height", out _), "what stays with another type");
             c.Pick(Solver.Recipes.First(r => r.name == "Turbine")); Check(c.Fixed("sweep_radius", out _), "a type forgets its sizes"); var q = c.Ask(new Aim(), 5); Check((double)q["settings"]["sweep_radius"] == 260 && (double)q["settings"]["max_height"] == 28, "not in the question"); c.FreeAll(); Check(!c.AnyFixed, "still fixed");
-            c.angle = 60; c.Pick(Solver.Recipes.First(r => r.name == "Full Y")); Check(c.angle == 70, "an angle that the type cannot have"); c.compact = c.flow = c.low = false; Check((double)c.Ask(new Aim(), 5)["settings"]["flow"] == 1, "nothing preferred");
+            c.angle = 60; c.Pick(Solver.Recipes.First(r => r.name == "Full Y")); Check(c.angle == 75, "an angle that the type cannot have"); c.compact = c.flow = c.low = false; Check((double)c.Ask(new Aim(), 5)["settings"]["flow"] == 1, "nothing preferred");
         });
 
         Test("tool: aiming", () =>
@@ -73,6 +73,15 @@ internal static class ToolTest
             var city = new FakeCity(); city.Highway(new V(-1500, 0), new V(1500, 0)); foreach (string t in new[] { "Trumpet", "Diamond", "Cloverleaf" }) { var c = Pick(t); var p = Plan(city, c, Aim.At(city, new V(0, 10), c), "highway, " + t); Check(p == null || p.remove.Count > 0, "highway, " + t + ": replaces nothing"); }
             city.Highway(new V(0, -1500), new V(0, 1500), height: v => 511); { var c = Pick(null); Plan(city, c, Aim.At(city, new V(10, 10), c), "crossing, best fit"); }
             var open = new FakeCity(); open.Highway(new V(-1500, 0), new V(-600, 0)); open.Highway(new V(600, 0), new V(1500, 0)); { var c = Pick("Cloverleaf"); var p = Plan(open, c, Aim.At(open, new V(0, 0), c), "open ends"); Check(p == null || p.nodes.Count(n => n.joins != null) >= 4, "open ends: not joined"); }
+        });
+
+        Test("tool: the ends of the angles", () =>
+        {
+            foreach (bool left in new[] { false, true }) foreach (string t in new[] { "Full Y", "Trumpet", "Pinavia", "Diamond", "Double roundabout" }) foreach (bool most in new[] { false, true })
+            {
+                var city = new FakeCity { left = left }; var c = Pick(t); c.left = left; c.angle = most ? c.MostAngle : c.LeastAngle; c.rotation = 30; var r = Ask(city, c.Ask(Aim.At(city, new V(), c), 4).ToString());
+                Check(!Said(r).Contains("fits when") && !Said(r).Contains("takes angles"), $"{t}, left {left}, {c.angle}: {Said(r)}");
+            }
         });
 
         Test("tool: searching in the background", () =>

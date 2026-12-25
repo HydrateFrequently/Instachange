@@ -88,7 +88,7 @@ namespace Instachange
         protected override void OnStartRunning()
         {
             base.OnStartRunning(); applyAction.shouldBeEnabled = true; secondaryApplyAction.shouldBeEnabled = true;
-            if (m_City != MainThreadSystem.Number) { m_City = MainThreadSystem.Number; m_Workshop = false; m_Lit = null; }
+            if (m_City != MainThreadSystem.Number) { m_City = MainThreadSystem.Number; choice.left = new City(MainThreadSystem.Instance).Left; choice.angle = Math.Max(choice.LeastAngle, Math.Min(choice.MostAngle, choice.angle)); m_Workshop = false; m_Lit = null; }
             m_Aim = null; m_Pointer = null; m_BuiltAt = null; Forget();
         }
 
