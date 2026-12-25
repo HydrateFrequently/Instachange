@@ -154,7 +154,7 @@ internal static class ToolTest
             {
                 var c = Pick(t.type); c.rotation = 45; var a = Aim.At(land, new V(200, -300), c); var p = Plan(land, c, a, "free land, " + t.title, t.type != "Half diamond"); if (p == null) continue;
                 Check(t.type == null || p.type == t.type, t.title + ": another type"); var handles = p.Handles(); foreach (var h in handles) Check(Sheet.Find(p.type == t.type ? c.type : Solver.Recipes.First(r => r.name == p.type), h.knob) != null, t.title + ": a handle for " + h.knob); Check(handles.Count > 0, t.title + ": nothing to drag");
-                foreach (var g in handles.GroupBy(h => h.knob)) Check(g.Count() <= 2, t.title + ": too many handles for " + g.Key);
+                foreach (var g in handles.GroupBy(h => h.knob)) Check(g.Where(h => h.own != null).Select(h => h.own).Distinct().Count() == g.Count(h => h.own != null) && g.Select(h => h.at).Distinct().Count() == g.Count(), t.title + ": two handles on one ramp for " + g.Key);
                 // Moved and turned with the pointer it keeps its shape, and the highway follows the rotation.
                 var to = Aim.At(land, new V(1000, 1000), c); var f = p.To(to, 135); var road = p.roads[0]; Check(Math.Abs((f(road.curve[0]).Flat - f(road.curve[3]).Flat).Length - (road.curve[0].Flat - road.curve[3].Flat).Length) < 1e-6, t.title + ": bent on its way");
                 var v = (road.curve[0].Flat - a.at); var w = f(road.curve[0]).Flat - to.at; Check(Math.Abs(Choice.Turn(Aim.Compass(w) - Aim.Compass(v)) - 90) < 0.01, t.title + ": turned the wrong way");

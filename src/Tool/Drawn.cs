@@ -68,7 +68,7 @@ namespace Instachange
             { "ring_radius", new[] { "ring" } }, { "reach", new[] { "off ", "on " } }, { "turn_radius", new[] { "off left", "on left" } }, { "slip_radius", new[] { "off right", "on right" } }
         };
 
-        /// <summary>Where the sizes of the plan can be dragged: one place on each ramp, or two for a ring.</summary>
+        /// <summary>Where the sizes of the plan can be dragged: one place on each ramp, and one on each piece of a ring.</summary>
         public List<Handle> Handles()
         {
             var r = new List<Handle>(); var tracks = roads.GroupBy(x => x.track).ToDictionary(g => g.Key, g => g.ToList());
