@@ -165,7 +165,7 @@ namespace Instachange
                 var v = (p.Value is JArray l ? l.Select(Value) : new[] { Value(p.Value) }).ToList();
                 string wrong = RampSolver.Settings.Set(scratch, Cut(p.Name), v.Any(x => x == null) ? null : v.Select(x => x.Value).ToArray());
                 if (wrong != null) { Bad($"settings: {wrong}."); continue; }
-                if (types != null && !general.Contains(p.Name) && !types.Any(r => r.knobs.Any(k => k.name == p.Name)))
+                if (types != null && !general.Contains(p.Name) && !types.Any(r => RampSolver.Settings.Has(r, p.Name)))
                 {
                     var with = Solver.Recipes.Where(r => !r.drawn && r.joins == joins && r.knobs.Any(k => k.name == p.Name)).Select(r => r.name).ToList();
                     Bad($"settings: {p.Name} belongs to {(with.Count > 0 ? string.Join("; ", with) : "types for another junction")}, and not to {(type == null ? "the types that are tried without \"type\"" : string.Join("; ", types.Select(r => r.name)))}."); continue;

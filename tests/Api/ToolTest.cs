@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
@@ -19,6 +20,13 @@ internal static class ToolTest
     private static Drawn Plan(FakeCity city, Choice c, Aim aim, string what, bool every = true)
     {
         var r = Ask(city, c.Ask(aim, 20).ToString()); Whole(city, r, what, every); return (bool)r["ok"] ? Drawn.Of(r["plans"][0], aim, c.rotation) : null;
+    }
+
+    /// <summary>How far a road of the first plan is from where it runs in the second, seen from above.</summary>
+    private static double Off(Drawn a, Drawn b, string track)
+    {
+        Func<Drawn, int, List<V>> points = (d, n) => d.roads.Where(r => r.track == track).SelectMany(r => Enumerable.Range(0, n + 1).Select(i => new Curved(r.curve[0], r.curve[1], r.curve[2], r.curve[3]).At(i / (double)n).Flat)).ToList();
+        var line = points(b, 40); return points(a, 4).Max(p => { double best = 1e9; for (int i = 1; i < line.Count; i++) { V u = line[i] - line[i - 1], v = p - line[i - 1]; double l = u.Dot(u), t = l > 0 ? Math.Max(0, Math.Min(1, v.Dot(u) / l)) : 0; best = Math.Min(best, (v - u * t).Length); } return best; });
     }
 
     public static void Run()
@@ -80,6 +88,37 @@ internal static class ToolTest
             }
             { var c = Pick("Turbine"); c.auto = true; c.Hold("Turbine", new System.Collections.Generic.Dictionary<string, double> { ["swing"] = 30 }); Check(!c.Holds, "held with auto change all"); c.auto = false; c.Hold("Turbine", new System.Collections.Generic.Dictionary<string, double> { ["swing"] = 30, ["split"] = 100 });
               c.Fix("split", 120); var q = c.Ask(new Aim(), 5)["settings"]; Check((double)q["swing"] == 30 && (double)q["split"] == 120, "held sizes in the question"); c.Free("split"); q = c.Ask(new Aim(), 5)["settings"]; Check(q["split"] == null && (double)q["swing"] == 30, "a size that was let go"); c.FreeAll(); Check(!c.Holds, "held after a reset"); }
+        });
+
+        Test("tool: one ramp alone", () =>
+        {
+            foreach (var recipe in Solver.Recipes.Where(r => !r.drawn))
+            {
+                var land = new FakeCity(); var c = Pick(recipe.name); var a = Aim.At(land, new V(), c); var p = Plan(land, c, a, recipe.name, recipe.name != "Half diamond"); if (p == null) continue; int done = 0, all = 0;
+                var names = p.roads.Select(r => r.track).Distinct().ToList();
+                foreach (var h in p.Handles().Where(h => h.own != null))
+                {
+                    all++; string ramp = h.own.Substring(h.own.IndexOf('@') + 1).Replace('_', ' '); Check(names.Contains(ramp), $"{recipe.name}: {h.own} is for no ramp"); Drawn d = null; double to = 0;
+                    foreach (double by in new[] { 1.1, 0.9, 1.04, 0.96 })
+                    {
+                        c.Hold(p.type, p.used, p.ramps); to = Math.Round(h.value * by); c.Fix(h.own, to); if (!c.Fixed(h.own, out to) || Math.Abs(to - h.value) < 1) { c.FreeAll(); continue; }
+                        var r = Ask(land, c.Ask(a, 5).ToString()); c.FreeAll(); if (!(bool)r["ok"]) continue; d = Drawn.Of(r["plans"][0], a, 0);
+                        // An outer ramp goes as far that way as it finds room; every other size is what was asked for.
+                        double got = d.ramps.TryGetValue(h.own, out double now) ? now : d.used[h.own]; bool outer = h.knob == Settings.kOuter; Check(outer ? Math.Abs(got - to) <= Math.Abs(h.value - to) + 1 : Math.Abs(got - Math.Max(to, h.knob == "reach" ? got : 0)) < 0.06, $"{recipe.name}: {h.own} is {got} and not {to}, was {h.value}"); foreach (var x in p.used) Check(Math.Abs(d.used[x.Key] - x.Value) < 1e-6, $"{recipe.name}: {x.Key} went with {h.own}");
+                        break;
+                    }
+                    if (d == null) { Console.WriteLine($"       {recipe.name}: {h.own} has no room for another size"); continue; }
+                    done++; var moved = names.Where(n => n.Length > 2).ToDictionary(n => n, n => Off(p, d, n)); double own = moved[ramp]; Check(own > 0.5, $"{recipe.name}: {h.own} does not change its ramp, {h.value} {to} {own:0.0}"); foreach (var n in names) if (n == ramp || !moved.TryGetValue(n, out double far) || far < 0.5) moved.Remove(n);
+                    // Outer ramps make way for what grows inside them, and the parts of one exit belong together. Nothing else moves; where two ramps split, a few metres count as one place.
+                    foreach (var m in moved.Where(m => m.Value > 3 && !m.Key.StartsWith("right", StringComparison.Ordinal) && !(recipe.name.StartsWith("Single", StringComparison.Ordinal) && m.Key.Split(' ').Last() == ramp.Split(' ').Last()))) Check(false, $"{recipe.name}: {h.own} also moves {m.Key} by {m.Value:0.0} m");
+                    Check(moved.Count(m => m.Value > 3) <= (h.knob == Settings.kOuter ? 0 : ramp.StartsWith("left", StringComparison.Ordinal) ? recipe.name == "Cloverleaf" ? 1 : 3 : 2), $"{recipe.name}: {h.own} also moves {string.Join(", ", moved.Select(m => $"{m.Key} {m.Value:0.0} m"))}");
+                }
+                Console.WriteLine($"       {recipe.name}: {done} of {all}");
+            }
+            { var c = Pick("Cloverleaf"); var held = new Dictionary<string, double> { ["loop_radius"] = 80, ["outer_radius"] = 160 }; var ramps = new Dictionary<string, double> { ["outer_distance@right1"] = 230, ["reach@off_A+"] = 300 };
+              c.auto = true; c.Hold("Cloverleaf", held, ramps); c.Fix("loop_radius@left2", 88); var q = c.Ask(new Aim(), 5)["settings"]; Check((double)q["loop_radius@left2"] == 88 && (double)q["loop_radius"] == 80 && (double)q["outer_distance@right1"] == 230 && q["reach@off_A+"] == null, "one loop alone in the question");
+              c.Hold("Cloverleaf", held); c.Fix("loop_radius", 70); q = c.Ask(new Aim(), 5)["settings"]; Check((double)q["loop_radius@left2"] == 88 && (double)q["loop_radius"] == 70 && q["outer_distance@right1"] == null, "a loop of its own while all change");
+              Check(!c.Fix("ring_radius@left2", 88), "took a size of another type"); c.Free("loop_radius"); Check(!c.Fixed("loop_radius@left2", out _) && !c.AnyFixed, "still its own after all were let go"); c.Fix("loop_radius@left2", 88); c.ForgetOwn(); Check(!c.AnyFixed, "the next one has it too"); }
         });
 
         Test("tool: what to do about it", () =>

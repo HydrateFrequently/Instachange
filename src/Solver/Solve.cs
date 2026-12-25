@@ -85,7 +85,11 @@ namespace RampSolver
                     var from = good[left < kLast ? 0 : random.Next(Math.Min(good.Count, kFew))].Value; double near = kNear * left + 0.03; at = from.ToArray(); int sure = random.Next(at.Length);
                     for (int i = 0; i < at.Length; i++) if ((i == sure || random.NextDouble() < kSome) && !knobs[i].whole) at[i] = Math.Max(knobs[i].from, Math.Min(knobs[i].to, from[i] + (random.NextDouble() - 0.5) * 2 * near * (knobs[i].to - knobs[i].from)));
                 }
-                Func<string, double> Get = name => at[Array.FindIndex(knobs, k => k.name == name)];
+                Func<string, double> Get = name =>
+                {
+                    int one = name.IndexOf('@'); if (one < 0) return at[Array.FindIndex(knobs, k => k.name == name)];
+                    return site.given.TryGetValue(name, out var own) ? own[0] : at[Array.FindIndex(knobs, k => k.name.Length == one && name.StartsWith(k.name, StringComparison.Ordinal))];
+                };
                 r.tried++;
                 Built b = default; string why;
                 try
@@ -103,11 +107,15 @@ namespace RampSolver
                 // A post on a road is refused by the game: any plan without one is better, and the search goes on for it.
                 if (!recipe.drawn && b.plan.score < least) { int bad = b.plan.onRoads = OnRoads(b.plan); if (bad > 0) b.plan.score += kBad + bad; }
                 for (int i = 0; i < knobs.Length; i++) b.plan.used[knobs[i].name] = Math.Round(at[i], 1);
+                foreach (var g in site.given) if (knobs.Any(k => g.Key.StartsWith(k.name + "@", StringComparison.Ordinal))) b.plan.used[g.Key] = Math.Round(g.Value[0], 1);
                 int place = good.FindIndex(x => x.Key > b.plan.score); good.Insert(place < 0 ? good.Count : place, new KeyValuePair<double, double[]>(b.plan.score, at));
                 if (b.plan.score < least) { least = b.plan.score; seen?.Invoke(b.plan); r.plans.Insert(0, b.plan); if (r.plans.Count > 5) r.plans.RemoveAt(5); }
             }
             return r;
         }
+
+        /// <summary>The name of a size for one ramp alone, such as "loop_radius@left2". Without a value of its own the ramp takes the size of all.</summary>
+        public static string One(string knob, string ramp) => knob + "@" + ramp.Replace(' ', '_');
 
         /// <summary>Of all tries: how many look anywhere, and how many at the end stay with the best. Then how far a step goes at first, how many of the values it changes, and between how many good places the search goes back and forth.</summary>
         private const double kLook = 1 / 3.0, kLast = 0.3, kNear = 0.35, kSome = 0.4;
