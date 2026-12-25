@@ -293,8 +293,8 @@ namespace RampSolver
 
         /// <summary>The part of each new highway and road that roads passing through can be in the way of, from and to. The rest is cut away.</summary>
         private readonly Dictionary<string, double[]> m_Kept = new Dictionary<string, double[]>();
-        /// <summary>Metres that are built after the last thing that needs them, at most, and how far off another interchange still counts.</summary>
-        private const double kAfter = 60, kSpare = 15;
+        /// <summary>How far off another interchange still counts.</summary>
+        private const double kSpare = 15;
 
         /// <summary>Whether a road that passes through is met only where a new highway is cut away.</summary>
         internal bool Cut(Meeting m)
@@ -321,7 +321,7 @@ namespace RampSolver
             bool grew = false;
             foreach (var t in tracks) if (now.TryGetValue(t.name, out var k))
             {
-                double lo = k[0] - kAfter, hi = k[1] + kAfter; lo -= Over(Leg(t, lo)) + kSpare; hi += Over(Leg(t, hi)) + kSpare;
+                double lo = k[0] - limits.leg, hi = k[1] + limits.leg; lo -= Over(Leg(t, lo)) + kSpare; hi += Over(Leg(t, hi)) + kSpare;
                 if (m_Kept.TryGetValue(t.name, out var was)) { if (lo >= was[0] - 1 && hi <= was[1] + 1) continue; lo = Math.Min(lo, was[0]); hi = Math.Max(hi, was[1]); }
                 m_Kept[t.name] = new[] { lo, hi }; grew = true;
             }
@@ -331,11 +331,16 @@ namespace RampSolver
         /// <summary>The metres in which a carriageway goes over to another gap.</summary>
         private double Over(double aside) => Math.Abs(aside) > 0.3 ? Math.Max(60, Math.Sqrt(6 * Math.Abs(aside) * limits.legBend)) : 0;
 
-        /// <summary>From where to where a road is built, without what comes after: as far as something needs it, and on until it has come down, or up, to where it would lie by itself.</summary>
+        /// <summary>From where to where a road is built, without what comes after: as far as something needs it, and on until it has come down, or up, to where it would lie by itself.
+        /// With legToGround 0 a new highway may end on a bridge, but still not in a cutting or a tunnel.</summary>
         private bool Built(Track t, out double lo, out double hi)
         {
             if (!Needs(t, true, out lo, out hi)) return false;
-            if (t.y != null) { int i = t.Index(lo), k = t.Index(hi); int most = (int)(kDown / t.step), i0 = Math.Max(0, i - most), k0 = Math.Min(t.Count - 1, k + most); while (i > i0 && Math.Abs(t.y[i] - Floor(t, i)) > 0.3) i--; while (k < k0 && Math.Abs(t.y[k] - Floor(t, k)) > 0.3) k++; lo = Math.Min(lo, t.Station(i)); hi = Math.Max(hi, t.Station(k)); }
+            if (t.y != null)
+            {
+                bool high = limits.legToGround < 0.5 && t.kind == Kind.Main && t.floor == null; Func<int, bool> off = n => { double d = t.y[n] - Floor(t, n); return d < -0.3 || d > 0.3 && !high; };
+                int i = t.Index(lo), k = t.Index(hi); int most = (int)(kDown / t.step), i0 = Math.Max(0, i - most), k0 = Math.Min(t.Count - 1, k + most); while (i > i0 && off(i)) i--; while (k < k0 && off(k)) k++; lo = Math.Min(lo, t.Station(i)); hi = Math.Max(hi, t.Station(k));
+            }
             return true;
         }
 
@@ -344,7 +349,7 @@ namespace RampSolver
         /// After that a carriageway eases over to where its leg wants it. node: where such a road may end, for one that is there already: gets the road, a
         /// distance and a direction, and gives the next such distance. aside: how far to its right the old road lies there.
         /// </summary>
-        public void Trim(double arm, Func<Track, double, int, double> node = null, Func<Track, double, double> aside = null)
+        public void Trim(Func<Track, double, int, double> node = null, Func<Track, double, double> aside = null)
         {
             if (m_Trimmed) return; m_Trimmed = true;
             var span = new Dictionary<Track, double[]>();
@@ -352,7 +357,7 @@ namespace RampSolver
             {
                 if (t.kind != Kind.Main && t.kind != Kind.Road || t.level) continue;
                 if (!Built(t, out double lo, out double hi)) continue;
-                span[t] = new[] { lo - arm, hi + arm };
+                span[t] = new[] { lo - limits.leg, hi + limits.leg };
             }
             foreach (var x in span.ToList())
             {
@@ -442,6 +447,8 @@ namespace RampSolver
     {
         public Limits Copy() => (Limits)MemberwiseClone();
         public double lane = 4, border = 4;
+        /// <summary>Metres that a new highway or road goes on after the last thing that needs it, and whether highways come down to the ground before they end (1) or may end on a bridge (0).</summary>
+        public double leg = 30, legToGround = 1;
         /// <summary>The joint of a ramp: a short straight at an angle from the node where the highway loses its extra lane.</summary>
         /// <summary>The bend with which the two directions of a highway go over to another gap at the end of a leg.</summary>
         public double legBend = 700;

@@ -15,7 +15,7 @@ string wrong = Settings.Set(site, "loop_radius", new[] { 55.0, 70 }); // null wh
 var found = Solver.Choose(site, "cross", null, seen: p => Show(p), stop: () => cancelled);
 var plan = found[0].Value.Best;    // null when nothing fits; then found[0].Value.Why says why. found is empty when no type has the word that was asked for
 
-plan.Trim(60);                     // cut the highways off 60 m past the last thing that needs them
+plan.Trim();                       // cut the highways off, `leg_length` metres past the last thing that needs them
 var roads = new Pieces(plan);      // roads.bits: one game road each; roads.nodes: where they meet
 ```
 
@@ -77,6 +77,7 @@ General settings, in metres, degrees and percent:
 | `joint_angle` | 15 | | `clearance` | 11 |
 | `joint_length` | 30 | | `clearance_existing` | 11 |
 | `extra_lane` | 140 | | `max_height` | 40 |
+| `leg_length` | 30 | | `leg_to_ground` | 1 |
 | `leg_radius` | 700 | | `max_cutting` | 9 |
 | `ramp_slope` | 6 | | `longest_span` | 80 |
 | `highway_slope` | 4 | | `pillar_gap` | 3.5 |
@@ -85,6 +86,8 @@ General settings, in metres, degrees and percent:
 | `least_ramp_radius` | 65 | | `tries`, `variant` | 160 in a new `Site`, 1 |
 
 `compact`, `flow` and `low` say what matters more: a small interchange, gentle bends or low bridges.
+
+`leg_length` (30 to 200) is what each highway and road goes on after the last thing that needs it. Mostly the way down from a bridge is much longer: at 4 % a highway that is 20 m up needs 500 m. With `leg_to_ground` 0 new highways may end on the bridge. Its two directions can then end at different heights. Highways that exist, legs that run into one, cuttings and tunnels, and the normal road still go all the way.
 
 `layers` says which of the two through roads lies on top. The first is highway A.
 
