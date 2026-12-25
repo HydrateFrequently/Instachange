@@ -108,11 +108,16 @@ namespace Instachange
 
         /// <summary>Whether the player's angle and lanes count here, or the highways that are there have both already.</summary>
         public bool TakesAngle => second == null && secondHeading == null;
+        /// <summary>Whether the first road and the second one can bend: only new ones that do not run into an open end.</summary>
+        public bool TakesBend => Free;
+        public bool TakesSecondBend => TakesAngle;
         public bool TakesLanes(Choice c) => prefab != null && (highway == null || c.Joins != "road");
 
         /// <summary>Puts the place into a question.</summary>
         public void Tell(JObject q, Choice c)
         {
+            // In a question a bend is a radius, above 0 to the left.
+            if (TakesBend && c.bend != 0) q["bend_radius"] = Math.Round(-1000 / c.bend, 1); if (TakesSecondBend && c.secondBend != 0) q["second_bend_radius"] = Math.Round(-1000 / c.secondBend, 1);
             double along;
             if (highway != null)
             {

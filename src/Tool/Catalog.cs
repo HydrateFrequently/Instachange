@@ -106,6 +106,8 @@ namespace Instachange
             "PREFER", "Prefer", "compact", "Little land", "flow", "Gentle bends", "low", "Low bridges",
             "SNAP", "Snapping", "SNAP_ROADS", "Use the highways that are there", "SNAP_ENDS", "Join open highway ends nearby",
             "LANES", "Lanes", "LANES_HINT", "Lanes in each direction of new highways", "ANGLE", "Crossing angle", "ANGLE_HINT", "Angle between the two roads", "GAP", "Middle gap", "GAP_HINT", "Between the two directions of a new highway",
+            "BEND_FIRST", "Bend of highway 1", "BEND_SECOND", "Bend of highway 2", "BEND_THROUGH", "Main highway bend", "BEND_ENDING", "Ending highway bend", "BEND_HIGHWAY", "Highway bend", "BEND_ROAD", "Road bend",
+            "BEND_HINT", "Radius of the curve that this road follows through the interchange. In the middle of the slider it is straight; to either side it bends that way.", "STRAIGHT", "Straight",
             "PLACE", "Place", "shape", "Shape", "joints", "Ramp ends", "slopes", "Slopes and heights", "limits", "Limits",
             "FIXED", "Set by you, also for the next interchange. Click to let the solver choose.", "FREE", "The solver chooses. Click to fix this value.", "HELD", "Stays while you change others. Click to keep it for the next interchange too.",
             "SIMPLE", "Simple", "SIMPLE_HINT", "The few settings that matter most, and those that you have set yourself", "ADVANCED", "Advanced", "ADVANCED_HINT", "Every setting",
