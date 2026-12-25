@@ -2,7 +2,7 @@
 
 Updated on 25 December 2026 for whoever works in this repository. "The owner" is the owner of this repository. Their wishes below were given while the solver was made.
 
-The solver was made inside [Subcontractor](https://github.com/HydrateFrequently/Subcontractor), a mod with an AI agent for Cities: Skylines II. **It is now taken out there, and Instachange becomes its only home.** Subcontractor's next version, 0.5.0, doesn't work without Instachange.
+The solver was made inside [Subcontractor](https://github.com/HydrateFrequently/Subcontractor), a mod with an AI agent for Cities: Skylines II. **It is about to be taken out there, and Instachange becomes its only home.** Subcontractor's next version, 0.5.0, doesn't work without Instachange.
 
 ## The two goals
 
@@ -14,7 +14,7 @@ The solver was made inside [Subcontractor](https://github.com/HydrateFrequently/
 | Where | What |
 |---|---|
 | `src/Solver/` | the solver, unchanged from Subcontractor's commit `be8f2c9` (full number in `src/Solver/COPIED_FROM`) |
-| `tests/` | its test outside the game, and the list of cases that the test in the game used |
+| `tests/` | its test outside the game, and most cases of the test in the game |
 | `reference/` | Subcontractor's code around the solver, only to read: [what is what](../reference/README.md) |
 | [interface.md](interface.md) | what Subcontractor calls, and how one mod depends on another |
 | [solver.md](solver.md) | how to call the solver |
@@ -37,7 +37,7 @@ A longer design document with drawings is at https://claude.ai/artifact/TkCtk6Qu
 
 Newer than the last test in the game, so all of it **not seen in the game**:
 
-- **Single point interchange (SPUI),** a hard requirement of the owner: about 153 × 501 m at a right angle with the usual settings. It comes with traffic lights and turn bans, which the mod has to set.
+- **Single point interchange (SPUI),** a hard requirement of the owner: about 153 × 501 m at a right angle with the usual settings and 120 tries. It comes with traffic lights and turn bans, which the mod has to set.
 - **Smaller layouts** for turbines, cloverstacks and stacks, because the search starts from sizes that are known to be good. At a right angle a turbine is now 600 m wide.
 - **Pillars and joints:** two posts under two-lane bridges, no pillars on the Pinavia's ring, joints higher up on hills.
 - **Service interchanges** leave the highway on the ground.
@@ -117,7 +117,7 @@ The mod for Subcontractor:
 3. `Api.Solve` for new highways on free land: `at` and `heading_deg`, no legs. A diamond first.
 4. Existing highways, legs that run into open ends, and roads that pass through.
 5. Refusals with codes, and `diagnostics`.
-6. A test of both mods together in the game, with Subcontractor's batch of 389 interchanges. It is also the first time that everything newer than `2d8be0f` is seen in the game. Compare with the numbers in [game.md](game.md).
+6. A test of both mods together in the game, with Subcontractor's batch. It has 409 interchanges by now, because the SPUI was added; the last run had 389. So compare by the name of the case, not by totals. It is also the first time that everything newer than `2d8be0f` is seen in the game.
 7. Publishing on Paradox Mods, **before** Subcontractor 0.5.0, which needs the number of the page. The owner decides when.
 
 The tool for players:
@@ -126,6 +126,17 @@ The tool for players:
 9. The tool: point, preview, build, undo.
 10. The panel with types and settings.
 11. Its own test batch in the game, from the files in `reference/`.
+
+## Building and loading a mod
+
+What Subcontractor did; not tried with this repository yet.
+
+- **Needed:** the .NET SDK, and the game, because the mod is compiled against the DLLs in its folder `Cities2_Data/Managed`.
+- **Build:** `dotnet build -c Release -p:ManagedPath="<that folder>"`. The example project looks in Steam's usual folder on Linux when it isn't given. Leave out its line about `guides/*.md`, and the DLLs that aren't needed.
+- **Load:** put the DLL in a folder of its own under `Mods` in the game's data folder, then start the game. On Windows that data folder is `%USERPROFILE%\AppData\LocalLow\Colossal Order\Cities Skylines II`; with Steam on Linux it lies under `steamapps/compatdata/949230/pfx/drive_c/users/steamuser/`.
+- **Pitfall:** the game loads every folder next to it whose name starts with `Mods`, so a backup there gets loaded too.
+- **Log:** `Logs/<name of the logger>.log` in the same data folder.
+- Ask the owner before installing anything in their game.
 
 ## Rules to keep
 

@@ -13,7 +13,7 @@ var site = new Site {
 string wrong = Settings.Set(site, "loop_radius", new[] { 55.0, 70 }); // null when taken
 
 var found = Solver.Choose(site, "cross", null, seen: p => Show(p), stop: () => cancelled);
-var plan = found[0].Value.Best;    // null when nothing fits; then found[0].Value.Why says why
+var plan = found[0].Value.Best;    // null when nothing fits; then found[0].Value.Why says why. found is empty when no type has the word that was asked for
 
 plan.Trim(60);                     // cut the highways off 60 m past the last thing that needs them
 var roads = new Pieces(plan);      // roads.bits: one game road each; roads.nodes: where they meet
@@ -46,7 +46,7 @@ Make a new `Site` for every question. The solver keeps the smoothed land in it (
 
 ## The types
 
-`Solver.Recipes` lists them. `joins` says what meets.
+`Solver.Recipes` lists all 22. The diverging diamond is only drawn, so 21 can become roads. `joins` says what meets.
 
 | `joins` | Types | Angles |
 |---|---|---|
@@ -62,7 +62,7 @@ Make a new `Site` for every question. The solver keeps the smoothed land in it (
 | | Single point (SPUI) | 70 to 110 |
 | | Diverging diamond: **only drawn**, can't become roads yet | 65 to 115 |
 
-- `Solver.Choose` tries every type for a kind of junction, or the ones with a word in their name, and sorts them, best first. It leaves out types that weave or miss directions unless they are named. When nothing fits, it tries once more with steeper roads and sets `steeper`.
+- `Solver.Choose` tries every type for a kind of junction, or the ones with a word in their name, and sorts them, best first. It leaves out types that weave or miss directions unless they are named. When nothing fits, it tries once more with steeper roads (ramps 9 %, highways 6 %, other roads 8 %) and sets `steeper`. It doesn't when `ramp_slope` or `highway_slope` was changed, so asking for 7 % can fail where the usual 6 % succeeds.
 - `Solver.Run` works on one type and doesn't try steeper roads.
 - **Where the search begins:** with the usual sizes, then with sizes that are known to be good for that type and angle (`Starts.cs`, found on flat land with straight highways), then anywhere, then around the best few. Without these starts a turbine came out between 600 and 1,770 m wide.
 
@@ -122,9 +122,9 @@ Measured with mono on 4 cloud processors, flat land, right angle. **Not measured
 | Turbine, Cloverstack, Stack, three flyovers | 0.6 to 1 s | 11 to 21 s | 500 to 700 ms |
 | All types for two highways (`Choose`) | 0.7 s | over 40 s, where the example stops | |
 
-The first copy (2d8be0f) needed about half as long for the big types. The new search looks harder and finds smaller ones. Lower `tries` where speed matters.
+The version that was last seen in the game (Subcontractor 2d8be0f) needed about half as long for the big types. The new search looks harder and finds smaller ones. Lower `tries` where speed matters.
 
-**Measured on the first copy:** turning an interchange in steps of 1 degree over 10 degrees with **all sizes kept** still fitted at every step for the diamonds, the trumpet, the stack and the cloverstack. It fitted at only 4 of 11 steps for the turbine, 2 of 11 for the Pinavia and 1 of 11 for the other trumpet. So a live preview needs small ranges around the last sizes, not fixed ones.
+**Measured on that older version:** turning an interchange in steps of 1 degree over 10 degrees with **all sizes kept** still fitted at every step for the diamonds, the trumpet, the stack and the cloverstack. It fitted at only 4 of 11 steps for the turbine, 2 of 11 for the Pinavia and 1 of 11 for the other trumpet. So a live preview needs small ranges around the last sizes, not fixed ones.
 
 ## Tests
 
@@ -134,12 +134,15 @@ The first copy (2d8be0f) needed about half as long for the big types. The new se
 |---|---|
 | `tests/run.sh` | everything, 13 to 17 minutes on 4 processors |
 | `tests/run.sh 0/18` to `17/18` | one part of it, for spreading it out |
-| `tests/run.sh place`, `slopes`, `hills`, `stumps` | only cases of that kind |
+| `tests/run.sh place`, `slopes`, `stumps` | only cases of that kind |
+| `tests/run.sh hills` | hills and everything after them in the list: slopes, railways, traffic on the left and more |
 | `tests/run.sh type=SPUI` | the cases that are the same for each type, for one type. Takes a part as well: `type=SPUI 0/4` |
-| `tests/run.sh <file>` | answers one saved question, with all types for that junction |
+| `tests/run.sh <file>` | answers one saved question, with all types for that junction. See the bug below |
 
 Last full run, on this copy: 1,647 cases, 1,122,535 checks passed, none failed. 1 of 105,265 predicted pillars stood on a road. The lines "nothing fits" are not failures: at the end of a range that can happen, and the solver says why.
 
-`Case.Write(site, type)` turns a question into text and `Case.Read` reads it back. When something fails in the game, save the question there and replay it here. Such files hold the terrain of the player's city, so don't publish them.
+`Case.Write(site, type)` turns a question into text and `Case.Read` reads it back. When something fails in the game, save the question there and replay it here. **Bug:** the text doesn't say whether the second highway ends (`Site.ends`), so a question for `highway_ends` comes back as two highways that cross. Set `ends` yourself after `Read`, or fix `Case.cs`. The type in the file has to be empty or a full name; with only a word, the test answers nothing.
 
-`tests/BenchCases.cs` is the list of questions that Subcontractor's test batch asked in the real game. It still has Subcontractor's namespace `CityMcp`.
+Such files hold the terrain of the player's city, so don't publish them.
+
+`tests/BenchCases.cs` holds the questions of Subcontractor's test batch in the real game: 403 now. `BenchSolver.cs` adds 6 more that join existing highways. The last run in the game had 389 in all, before the SPUI came. It still has Subcontractor's namespace `CityMcp`.
