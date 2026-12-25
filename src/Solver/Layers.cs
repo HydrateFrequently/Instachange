@@ -95,7 +95,7 @@ namespace RampSolver
             var l = first ? new[] { kFirstTunnel, kSecondOver, kSecondTunnel, kFirstOver } : new[] { kSecondTunnel, kFirstOver, kFirstTunnel, kSecondOver };
             int at = Level(now, first); if (at == 0 || can == null) return 0; int to = at + (up ? 1 : -1);
             // Up from the tunnel the other one comes over it, down from the bridge the other one goes under it.
-            foreach (int next in up ? l : l.Reverse()) if (can.Contains(next) && (up ? Level(next, first) >= to : Level(next, first) <= to)) return next;
+            foreach (int next in up ? l : Enumerable.Reverse(l)) if (can.Contains(next) && (up ? Level(next, first) >= to : Level(next, first) <= to)) return next;
             return 0;
         }
 

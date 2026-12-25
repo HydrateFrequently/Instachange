@@ -24,7 +24,7 @@ The solver was made inside [Subcontractor](https://github.com/HydrateFrequently/
 | [solver.md](solver.md) | how to call the solver |
 | [game.md](game.md) | what the game does with the result, and the test results |
 
-There is no UI, and the mod does nothing by itself: it only answers.
+The mod answers other mods, and players use it through a tab of their own in the road menu.
 
 A longer design document with drawings is at https://claude.ai/artifact/TkCtk6QuQdT6JtfZyrnHno (private to the owner).
 
