@@ -10,12 +10,16 @@ namespace Instachange
     internal sealed class Choice
     {
         public const int kLeastLanes = 2, kMostLanes = 5;
+        /// <summary>The game's normal two-way roads by their lanes in each direction, from one on.</summary>
+        public static readonly string[] kRoads = { "Small Road", "Medium Road", "Large Road", "XL Road Divided" };
 
         /// <summary>The type, or null for the best one.</summary>
         public Recipe type;
         /// <summary>Compass direction of a new first highway, and the angle to the second one. For what is there only the angle counts, and Flipped the side.</summary>
         public double rotation, angle = 90;
         public int lanes = 3;
+        /// <summary>Lanes in each direction of a normal road that crosses a highway.</summary>
+        public int roadLanes = 2;
         /// <summary>Between the two directions of new highways, or null for the usual.</summary>
         public double? gap;
         public bool compact = true, flow = true, low = true;
@@ -127,8 +131,8 @@ namespace Instachange
     /// <summary>The settings of a type, in the order and sections of the panel. The numbers come from the solver, so a new type needs nothing here.</summary>
     internal static class Sheet
     {
-        private static readonly string[] s_Joints = { "joint_angle", "extra_lane", "joint_length" }, s_Slopes = { "ramp_slope", "highway_slope", "road_slope", "max_height", "clearance", "clearance_existing", "max_cutting" },
-            s_Limits = { "least_ramp_radius", "least_loop_radius", "longest_span", "pillar_gap", "weave_distance", "leg_radius" };
+        private static readonly string[] s_Joints = { "joint_angle", "extra_lane", "joint_length" }, s_Legs = { "leg_length", "leg_to_ground", "leg_radius" }, s_Slopes = { "ramp_slope", "highway_slope", "road_slope", "max_height", "clearance", "clearance_existing", "max_cutting" },
+            s_Limits = { "least_ramp_radius", "least_loop_radius", "longest_span", "pillar_gap", "weave_distance" };
         private static readonly Dictionary<string, Row> s_General = Generals();
 
         /// <summary>The sizes that change most of what one sees, the most telling first.</summary>
@@ -150,11 +154,11 @@ namespace Instachange
         private static Dictionary<string, Row> Generals()
         {
             var r = new Dictionary<string, Row>(); var all = Settings.Generals().ToDictionary(g => g.name);
-            foreach (var part in new[] { Tuple.Create("joints", s_Joints), Tuple.Create("slopes", s_Slopes), Tuple.Create("limits", s_Limits) })
+            foreach (var part in new[] { Tuple.Create("joints", s_Joints), Tuple.Create("legs", s_Legs), Tuple.Create("slopes", s_Slopes), Tuple.Create("limits", s_Limits) })
                 foreach (string n in part.Item2)
                 {
-                    var g = all[n]; string unit = n == "joint_angle" ? "°" : n.EndsWith("_slope", StringComparison.Ordinal) ? "%" : "m";
-                    r[n] = new Row { name = n, section = part.Item1, unit = unit, least = g.least, most = g.most, usual = g.usual, step = unit == "%" || n == "pillar_gap" ? 0.5 : g.most > 500 ? 10 : 1 };
+                    var g = all[n]; bool toggle = n == "leg_to_ground"; string unit = toggle ? "" : n == "joint_angle" ? "°" : n.EndsWith("_slope", StringComparison.Ordinal) ? "%" : "m";
+                    r[n] = new Row { name = n, section = part.Item1, unit = unit, least = g.least, most = g.most, usual = g.usual, step = unit == "%" || n == "pillar_gap" ? 0.5 : g.most > 500 ? 10 : 1, toggle = toggle };
                 }
             return r;
         }

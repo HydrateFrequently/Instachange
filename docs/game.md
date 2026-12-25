@@ -76,6 +76,15 @@ The last test run in the game was on 25 December 2026 with Subcontractor 2d8be0f
 - `Posts.cs` predicts every pillar, and the solver moves its nodes so that none stands on a road. This took the refusals from 28 to 4, so the rule holds.
 - Narrow roads stand on one post in the middle, wide ones on two. **Bridges with two lanes have two posts as well,** 2 m from the middle; the solver knows that only since 89eb3aa.
 - The game wants 3 m from the middle of a post to the edge of a road.
+- **Normal roads are narrower on a bridge,** because their sidewalks shrink to 3.5 m. With two lanes they stand on one post in the middle, with four on two at 6 m from the middle, with six or eight on two at 10 m. Read from the game's prefabs and `AlignSystem` on 2026-12-25, not seen in the game.
+
+| Road | Lanes in each direction | Width on the ground | On a bridge |
+|---|---|---|---|
+| `Small Road` | 1 | 16 m | 14 m |
+| `Medium Road` | 2 | 24 m | 20 m |
+| `Large Road` | 3 | 32 m | 26 m |
+| `XL Road Divided` | 4 | 40 m | 34 m |
+
 - Only the node places decide where pillars go; the game gives no direct control.
 
 ### Folded surfaces (`InvalidShape`)

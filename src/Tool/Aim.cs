@@ -26,6 +26,9 @@ namespace Instachange
         public double? heading, secondHeading;
         /// <summary>The road type for new highways, or null for the usual.</summary>
         public string prefab;
+        /// <summary>The type of the normal road that crosses the highway, or null for the usual, and the most lanes in each direction that it can have in this city.</summary>
+        public string road;
+        public int roadMost;
 
         /// <summary>On free land and joined to nothing: then a plan can be moved along with the pointer.</summary>
         public bool Free => highway == null && legs.Count == 0;
@@ -33,7 +36,7 @@ namespace Instachange
         /// <summary>quick: without looking for open ends, which reads a large piece of the city.</summary>
         public static Aim At(ICity city, V p, Choice choice, bool quick = false)
         {
-            var a = new Aim { at = p, ground = city.Ground(p) };
+            var a = new Aim { at = p, ground = city.Ground(p) }; if (choice.Joins == "road") a.Road(city, choice.roadLanes);
             if (choice.snapRoads)
             {
                 var one = Highways(city, p, kNear).Select(x => Line(city, x.Key, x.Value)).FirstOrDefault(m => m != null);
@@ -70,6 +73,13 @@ namespace Instachange
         {
             string name = $"Highway Oneway - {lanes} lane{(lanes > 1 ? "s" : "")}"; var known = city.Roads.FirstOrDefault(r => r.name == name); if (known != null) return known.name;
             return city.Roads.Where(r => r.highway && r.oneway && r.lanes >= Choice.kLeastLanes).OrderBy(r => Math.Abs(r.lanes - lanes)).ThenBy(r => r.cost).FirstOrDefault()?.name;
+        }
+
+        /// <summary>Picks the unlocked road with so many lanes in each direction, or the one with the nearest number.</summary>
+        private void Road(ICity city, int lanes)
+        {
+            var known = Enumerable.Range(1, Choice.kRoads.Length).Where(n => city.Roads.Any(r => r.name == Choice.kRoads[n - 1])).ToList(); if (known.Count == 0) return;
+            roadMost = known.Last(); road = Choice.kRoads[known.OrderBy(n => Math.Abs(n - lanes)).First() - 1];
         }
 
         // ---- open ends ----
@@ -113,7 +123,7 @@ namespace Instachange
         /// <summary>Puts the place into a question.</summary>
         public void Tell(JObject q, Choice c)
         {
-            double along;
+            double along; if (road != null) q["crossing_road"] = road;
             if (highway != null)
             {
                 q["highway"] = highway.Value.ToString(); q["t"] = Math.Round(t, 4);
@@ -136,7 +146,7 @@ namespace Instachange
         /// <summary>The same place, as far as a plan for it is concerned.</summary>
         public bool Same(Aim o)
         {
-            if (o == null || !Equals(highway, o.highway) || !Equals(second, o.second) || prefab != o.prefab || !legs.SequenceEqual(o.legs)) return false;
+            if (o == null || !Equals(highway, o.highway) || !Equals(second, o.second) || prefab != o.prefab || road != o.road || !legs.SequenceEqual(o.legs)) return false;
             if (second != null) return true; // the crossing says where
             return (at - o.at).Length < 2;
         }

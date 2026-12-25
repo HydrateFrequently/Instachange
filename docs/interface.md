@@ -63,9 +63,9 @@ JSON. `junction`, a place and the directions of new roads are needed. The names 
 | `second_heading_deg` | direction of the second road seen from the crossing. For `highway_ends`: the side it comes from | needed without `second_highway`, unless a leg gives it |
 | `bend_radius`, `second_bend_radius` | metres, for new highways. Above 0 bends left, below 0 right, at least 150. Seen from the crossing outwards for a highway that ends there. Ignored for an existing highway | straight |
 | `type` | a word in the type's name. With `=` in front, the whole name and only that type: `"=Trumpet"` leaves out `Trumpet, other way round` | the best of all |
-| `settings` | name to number, or to `[from, to]` | |
+| `settings` | name to number, or to `[from, to]`. `leg_length` (metres) and `leg_to_ground` (0 or 1) say how far new highways stand out, see docs/solver.md | |
 | `prefab`, `second_prefab` | one-way highway types for new highways. An existing highway keeps its own | that of the legs, otherwise `Highway Oneway - 3 lanes`; the second then takes the type of the first |
-| `crossing_road` | two-way road type, for `road_crosses` | `Medium Road` |
+| `crossing_road` | two-way road type, for `road_crosses`. The game's own, by lanes in each direction: `Small Road` 1, `Medium Road` 2, `Large Road` 3, `XL Road Divided` 4 | `Medium Road` |
 | `ring_road` | one-way road type of roundabouts | a street at a road, a highway between highways |
 | `carriageway_gap` | metres between the middles of the two directions, 8 to 80 | that of `highway`; otherwise the average of the legs' gaps, at most 40; otherwise 24. Never less than the road is wide |
 | `legs` | only for new highways: a list of `{"highway": id}`, the open end of a highway that the leg runs into, or `{"heading_deg", "gap"}`, with a gap from the width of the road to 100 m. A highway that ends more than 1,300 m away is not joined; the leg only has to stop before it | |
