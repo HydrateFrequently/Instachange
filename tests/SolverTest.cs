@@ -189,6 +189,18 @@ internal static class SolverTest
                 });
             }
         }
+        // The ring of a Pinavia from square to round, over its angles. The usual size takes every shape at a right angle, so that the slider can be moved with the other sizes kept.
+        foreach (var r in kinds.Where(k => k.name == "Pinavia")) foreach (double angle in new[] { 70.0, 90, 110 }) foreach (double round in new[] { 0.0, 20, 40, 60, 80, 99, 100 }) foreach (double size in angle == 90 ? new[] { 0, 240.0, 260, 420 } : new[] { 0.0 })
+        {
+            var x = r; double g = angle, v = round, d = size; work.Add(() =>
+            {
+                string what = $"Pinavia, {g:0} degrees, {v:0} percent round, " + (d == 0 ? "any size" : $"size {d:0}"); var s = Place(x, g, 0, 40); Settings.Set(s, "ring_roundness", new[] { v }); if (d > 0) Settings.Set(s, "ring_size", new[] { d });
+                var q = Run(s, x); Check(q.Best != null, $"{what}: {q.Why}"); if (q.Best == null) return; Sound(what, q.Best);
+                var ring = q.Best.tracks.Where(t => t.name.StartsWith("ring") || t.name.StartsWith("core")).SelectMany(t => t.p).Select(p => p.Length).ToList(); double side = q.Best.used["ring_size"], far = ring.Max() - side, near = ring.Min() - side;
+                Check(near > -5, $"{what}: the ring comes {-near:0} m nearer than its sides"); if (v == 100) Check(far < 5, $"{what}: a circle reaches out by {far:0} m"); if (v == 0) Check(far > 0.25 * (side - 115), $"{what}: a square reaches out by only {far:0} m at its corners");
+                Cut(what, x, q.Best);
+            });
+        }
         // Too short by a little and by much: the reason tells the nearest miss, once for all its tries.
         if (kinds.Any(k => k.name == "Pinavia")) work.Add(() =>
         {
@@ -325,7 +337,7 @@ internal static class SolverTest
         {
             var s = Place(Solver.Recipes.First(x => x.name == "Trumpet"), 90, 0, 30);
             Check(Settings.Set(s, "loop_radius", new[] { 80.0 }) == null && Settings.Set(s, "joint_angle", new[] { 8.0 }) == null && Math.Abs(s.limits.stubAngle - 8 * Math.PI / 180) < 1e-9, "settings are taken");
-            Check(Settings.Set(s, "loop_radius", new[] { 8000.0 }) != null && Settings.Set(s, "nonsense", new[] { 1.0 }) != null && Settings.Set(s, "ramp_slope", new[] { 50.0 }) != null, "wrong settings are refused");
+            Check(Settings.Set(s, "loop_radius", new[] { 8000.0 }) != null && Settings.Set(s, "nonsense", new[] { 1.0 }) != null && Settings.Set(s, "ramp_slope", new[] { 50.0 }) != null, "wrong settings are refused"); Check(Settings.Set(s, "ring_roundness", new[] { 101.0 }) != null && Settings.Set(s, "ring_roundness", new[] { 100.0 }) == null, "more than a circle is taken"); s.given.Remove("ring_roundness");
             int shown = 0; var l = Solver.Choose(s, "end", "trumpet", p => Interlocked.Increment(ref shown)); Check(l.Count == 2 && l[0].Value.Best != null && shown > 0, "both trumpets are tried: " + l.Count);
             Check(Settings.List(null).Count() > 10 && Settings.List(l[0].Key).Count() >= 5, "settings are listed");
         });

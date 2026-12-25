@@ -11,10 +11,10 @@ namespace Instachange
     {
         public sealed class Road { public string prefab, track; public int from, to; public P[] curve; public uint general, left, right; }
         public sealed class Joint { public P at; public Id? joins; }
-        /// <summary>A place on the map where a size can be dragged.</summary>
+        /// <summary>A place on the map where a size can be dragged. perMetre: what one metre away from the middle adds to it.</summary>
         public struct Handle
         {
-            public string knob; public P at; public double value;
+            public string knob; public P at; public double value, perMetre;
             /// <summary>The name of this size for this ramp alone, or null where there is only one such ramp.</summary>
             public string own;
         }
@@ -70,7 +70,7 @@ namespace Instachange
         private static readonly Dictionary<string, string[]> s_On = new Dictionary<string, string[]>
         {
             { "outer_radius", new[] { "right" } }, { "sweep_radius", new[] { "left" } }, { "flyover_radius", new[] { "left" } }, { "left_radius", new[] { "left" } }, { "loop_radius", new[] { "loop", "left" } },
-            { "ring_radius", new[] { "ring" } }, { "reach", new[] { "off ", "on " } }, { "turn_radius", new[] { "off left", "on left" } }, { "slip_radius", new[] { "off right", "on right" } }
+            { "ring_radius", new[] { "ring" } }, { "ring_roundness", new[] { "ring" } }, { "reach", new[] { "off ", "on " } }, { "turn_radius", new[] { "off left", "on left" } }, { "slip_radius", new[] { "off right", "on right" } }
         };
 
         /// <summary>Where the sizes of the plan can be dragged: one place on each ramp, and one on each piece of a ring.</summary>
@@ -85,7 +85,7 @@ namespace Instachange
                     var on = tracks.Where(t => t.Key.StartsWith(start, StringComparison.Ordinal) && Fits(u.Key, start, t.Value)).OrderBy(t => t.Key, StringComparer.Ordinal).Select(t => t.Value).ToList(); if (on.Count == 0) continue;
                     foreach (var t in on)
                     {
-                        var h = On(u.Key, u.Value, t); if (u.Key != "ring_radius" && t[0].track != "loop") { h.own = Solver.One(u.Key, t[0].track); if (used.TryGetValue(h.own, out double alone)) h.value = alone; if (ramps.TryGetValue(h.own, out alone)) h.value = alone; }
+                        var h = On(u.Key, u.Value, t); if (!u.Key.StartsWith("ring", StringComparison.Ordinal) && t[0].track != "loop") { h.own = Solver.One(u.Key, t[0].track); if (used.TryGetValue(h.own, out double alone)) h.value = alone; if (ramps.TryGetValue(h.own, out alone)) h.value = alone; }
                         // An outer ramp that goes around others is moved by where it runs: its bend follows from that.
                         if (u.Key == "outer_radius" && ramps.TryGetValue(Solver.One(Settings.kOuter, t[0].track), out double way)) { h.knob = Settings.kOuter; h.own = Solver.One(Settings.kOuter, t[0].track); h.value = way; }
                         r.Add(h);
@@ -137,14 +137,17 @@ namespace Instachange
             return r;
         }
 
-        private static Handle On(string knob, double value, List<Road> track)
+        private Handle On(string knob, double value, List<Road> track)
         {
             // At the end on the highway for the reach, otherwise in the middle of the ramp.
-            if (knob == "reach") { bool off = track[0].track.StartsWith("off", StringComparison.Ordinal); return new Handle { knob = knob, value = value, at = off ? track[0].curve[0] : track[track.Count - 1].curve[3] }; }
+            if (knob == "reach") { bool off = track[0].track.StartsWith("off", StringComparison.Ordinal); return new Handle { knob = knob, value = value, perMetre = PerMetre(knob), at = off ? track[0].curve[0] : track[track.Count - 1].curve[3] }; }
             double all = track.Sum(x => Long(x)), half = all / 2;
-            foreach (var x in track) { double l = Long(x); if (half <= l) return new Handle { knob = knob, value = value, at = new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]).At(l > 0 ? half / l : 0) }; half -= l; }
-            return new Handle { knob = knob, value = value, at = track[track.Count - 1].curve[3] };
+            foreach (var x in track) { double l = Long(x); if (half <= l) return new Handle { knob = knob, value = value, perMetre = PerMetre(knob), at = new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]).At(l > 0 ? half / l : 0) }; half -= l; }
+            return new Handle { knob = knob, value = value, perMetre = PerMetre(knob), at = track[track.Count - 1].curve[3] };
         }
+
+        /// <summary>Most sizes are metres. A ring gets rounder when its corner is pulled in: from a square one to a circle that is about 0.4 of what the ring is larger than the bend at its corners.</summary>
+        private double PerMetre(string knob) => knob == "ring_roundness" && used.TryGetValue("ring_size", out double size) ? -100 / Math.Max(30, 0.41 * (size - 115)) : 1;
 
         private static double Long(Road x) => new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]).Length;
     }

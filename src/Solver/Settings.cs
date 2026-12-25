@@ -61,7 +61,7 @@ namespace RampSolver
             var knobs = Solver.Recipes.SelectMany(x => x.knobs).Where(k => k.name == name).ToList();
             if (knobs.Count == 0) return $"there is no setting \"{name}\"";
             // Beyond the usual range is allowed, within reason: the checks still hold.
-            double least = knobs.Min(k => k.least), most = knobs.Max(k => k.to), wide = most - least; if (knobs.All(k => k.whole)) wide = 0;
+            double least = knobs.Min(k => k.least), most = knobs.Max(k => k.to), wide = most - least; if (knobs.All(k => k.whole || k.hard)) wide = 0;
             if (v[0] < Math.Max(least >= 0 ? 0 : -1e9, least - wide) || v[v.Length - 1] > most + wide * 2) return FormattableString.Invariant($"{name}: {Math.Max(0, least - wide):0} to {most + wide * 2:0}, {knobs[0].about}");
             site.given[whole] = v; return null;
         }

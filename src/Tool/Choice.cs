@@ -150,7 +150,7 @@ namespace Instachange
         {
             var r = new List<Row>();
             if (type != null) foreach (var k in type.knobs)
-                r.Add(new Row { name = k.name, section = "shape", unit = k.whole ? "" : k.about.StartsWith("degrees", StringComparison.Ordinal) ? "°" : "m", least = k.least, most = k.to, usual = k.usual, toggle = k.whole && k.least == 0 && k.to == 1 });
+                r.Add(new Row { name = k.name, section = "shape", unit = k.whole ? "" : k.about.StartsWith("degrees", StringComparison.Ordinal) ? "°" : k.about.StartsWith("percent", StringComparison.Ordinal) ? "%" : "m", least = k.least, most = k.to, usual = k.usual, toggle = k.whole && k.least == 0 && k.to == 1 });
             r.AddRange(s_General.Values.Where(x => x.name != "road_slope" || type?.joins == "road")); return r;
         }
 
