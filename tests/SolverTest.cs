@@ -77,6 +77,16 @@ internal static class SolverTest
         }
     }
 
+    /// <summary>What passes under another road is a tunnel, or that one is a bridge: the game can't lead a road on the ground over an open cutting.</summary>
+    private static void Under(string what, Plan p)
+    {
+        foreach (var m in p.meetings.Where(m => !m.same && m.a.kind != Kind.Fixed && m.b.kind != Kind.Fixed))
+        {
+            Track low = m.Under, up = m.Over; double lo = (m.aOver ? m.ib : m.ia).Min(i => low.y[i] - p.Ground(low, i)), hi = (m.aOver ? m.ib : m.ia).Max(i => low.y[i] - p.Ground(low, i)), top = (m.aOver ? m.ia : m.ib).Min(i => up.y[i] - p.Ground(up, i));
+            Check(lo > -2.2 || hi < -11.9 || top > 4, $"{what}: {low.name} lies {-hi:0.0} to {-lo:0.0} m deep under {up.name}, which is {top:0.0} m above the ground at {m.at}");
+        }
+    }
+
     /// <summary>Where a highway goes on, its two directions end side by side.</summary>
     private static void Level(string what, Plan p)
     {
@@ -146,7 +156,7 @@ internal static class SolverTest
         }
         // type=Turbine: only the cases that are the same for each type, for one of them.
         string only = args.Where(a => a.StartsWith("type=")).Select(a => a.Substring(5)).FirstOrDefault(); var kinds = Solver.Recipes.Where(r => only == null || r.name.IndexOf(only, StringComparison.OrdinalIgnoreCase) >= 0).ToList();
-        var work = new List<Action>(); var slow = new List<string>(); var none = new List<string>(); var hills = new List<string>();
+        var work = new List<Action>(); var slow = new List<string>(); var none = new List<string>(); var hills = new List<string>(); var buried = new List<string>();
         foreach (var r in kinds)
         {
             foreach (double angle in new[] { r.least, (r.least + 90) / 2, 90, (r.most + 90) / 2, r.most }) foreach (double radius in r.name == "Pinavia" ? new[] { 0.0, 2500 } : new[] { 0.0, 900, -1500 })
@@ -322,13 +332,30 @@ internal static class SolverTest
         // What cannot be built says why.
         work.Add(() => { var r = Solver.Recipes.First(x => x.name == "Cloverleaf"); var s = Place(r, 90, 0, 12); s.inside = new[] { new V(-100, -100), new V(100, -100), new V(100, 100), new V(-100, 100) }; s.mustStayInside = true; var q = Solver.Run(s, r); Check(q.Best == null && q.Why.Contains("outside"), "too little land: " + q.Why); });
         if (only != null) work = work.Take(same).Concat(work.Skip(hilly).Take(alike - hilly)).ToList();
+        int ordered = work.Count;
+        // Which road lies on top was asked for: every type in every order that it takes. The lower one is a tunnel in half of them.
+        foreach (var x in kinds.Where(x => !x.drawn)) foreach (int at in new[] { 0, 1, 2, 3, 4 }) foreach (int order in new[] { 1, 2, 3, 4 })
+        {
+            var r = x; int layers = order, kind = at; work.Add(() =>
+            {
+                double angle = kind == 1 ? r.least : kind == 2 ? r.most : 90; string what = $"{r.name}, layers {layers}, " + (kind == 3 ? "hills" : kind == 4 ? "bent" : $"{angle:0} degrees"); var s = Place(r, angle, kind == 4 ? 1500 : 0, 24); s.ends = r.joins == "end";
+                if (kind == 3) s.land = v => 7 * (Math.Sin(v.x / 310) * Math.Cos(v.z / 360 + 1) + Math.Sin((v.x + v.z) / 430 + 2)); string no = Settings.Set(s, "layers", new[] { (double)layers }); Check(no == null, $"{what}: {no}");
+                var q = Run(s, r); if (!r.layers.Contains(layers)) { Check(q.Best == null && q.Why.Contains("layers"), $"{what}: taken"); return; }
+                if (q.Best == null) { s.tries = 100; q = Run(s, r); } if (q.Best == null) { lock (s_Lock) buried.Add($"{what}: {q.Why}"); Check(!string.IsNullOrEmpty(q.Why), what + ": no reason"); return; }
+                var p = q.Best; Check(Layers.Of(p) == layers, $"{what}: it has {Layers.Of(p)}"); Sound(what, p); Under(what, p); p.Trim(60); Level(what, p); Cut(what, r, p); Under(what + ", cut", p);
+                // Where a road ends, it lies on the land again.
+                foreach (var t in p.tracks.Where(t => t.kind == Kind.Main || t.kind == Kind.Road && !t.level)) foreach (int i in new[] { 0, t.Count - 1 }) if (t.p[i].Length > 300) Check(kind == 3 || Math.Abs(t.y[i]) < 1, $"{what}: {t.name} ends {t.y[i]:0.0} m high");
+            });
+        }
+        if (args.Contains("layers")) work = work.Skip(ordered).ToList();
         if (args.Contains("stumps")) work = work.Skip(hilly - 33).Take(33).ToList();
         if (args.Contains("slopes")) work = work.Skip(hilly).Skip(Solver.Recipes.Count(x => !x.drawn) * 10).Take(21).ToList();
-        if (args.Contains("hills")) work = work.Skip(hilly).ToList(); if (args.Contains("place")) work = work.Skip(hilly).Take(Solver.Recipes.Count(x => !x.drawn)).ToList();
+        if (args.Contains("hills")) work = work.Skip(hilly).Take(ordered - hilly).ToList(); if (args.Contains("place")) work = work.Skip(hilly).Take(Solver.Recipes.Count(x => !x.drawn)).ToList();
         int n = 0; string part = args.FirstOrDefault(a => a.Contains("/")); if (part != null) { var f = part.Split('/'); int of = int.Parse(f[1]), which = int.Parse(f[0]); work = work.Where((x, i) => i % of == which).ToList(); }
         Parallel.ForEach(work, new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount }, w => { try { w(); } catch (Exception e) { Check(false, e.ToString()); } Interlocked.Increment(ref n); });
         foreach (string x in slow) Console.WriteLine("slow: " + x);
         foreach (string x in hills) Console.WriteLine("hills, nothing fits: " + x);
+        foreach (string x in buried) Console.WriteLine("layers, nothing fits: " + x); Check(buried.Count < 25, buried.Count + " orders give nothing");
         foreach (string x in none) Console.WriteLine("nothing fits: " + x); Check(none.Count < 15, none.Count + " settings give nothing");
         s_Slopes.Sort(); if (s_Slopes.Count > 0) Console.WriteLine($"joints: {s_Slopes.Count}, slopes apart by {s_Slopes[s_Slopes.Count / 2]:0.00}% in the middle, {s_Slopes[s_Slopes.Count * 99 / 100]:0.00}% at 99 of 100, {s_Slopes.Last():0.00}% at most; steps up to {s_Steps:0.00} m");
         // Settings that cannot be get an answer with the value to change, and what may be asked for counts.

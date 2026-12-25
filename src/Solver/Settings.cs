@@ -32,6 +32,7 @@ namespace RampSolver
             R("pillar_gap", 0, 15, 1, l => l.pillar, (l, v) => l.pillar = v, "from a pillar to the edge of a road below"),
             R("least_loop_radius", 25, 150, 1, l => l.loop, (l, v) => l.loop = v, "tightest bend of a loop"),
             R("least_ramp_radius", 25, 300, 1, l => l.ramp, (l, v) => l.ramp = v, "tightest bend of the other ramps"),
+            R("layers", 0, 4, 1, l => l.layers, (l, v) => l.layers = v, "which road lies on top; 0: as the type has it, 1: the second road over the first, 2: the first over the second, 3: the first in a tunnel under the second, 4: the second in a tunnel under the first"),
             R("weave_distance", 0, 1500, 1, l => l.weave, (l, v) => l.weave = v, "least distance between an entry and the next exit"),
         };
 
@@ -51,6 +52,7 @@ namespace RampSolver
             {
                 if (v.Length != 1) return $"{name}: give one number";
                 if (v[0] < r.least || v[0] > r.most) return FormattableString.Invariant($"{name}: {r.least:0.##} to {r.most:0.##}, {r.about}");
+                if (name == "layers" && v[0] != Math.Floor(v[0])) return "layers: a whole number, 0 to 4";
                 r.set(site.limits, v[0] * r.scale); return null;
             }
             var knobs = Solver.Recipes.SelectMany(x => x.knobs).Where(k => k.name == name).ToList();

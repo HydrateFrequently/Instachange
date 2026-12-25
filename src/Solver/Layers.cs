@@ -1,0 +1,164 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace RampSolver
+{
+    /// <summary>
+    /// Which through road lies above the other, when that was asked for (Limits.layers), and how the lower one gets into a tunnel. Without that the ranks
+    /// of the type decide, and nothing here counts.
+    /// The game makes a tunnel of a road that is more than 12 m deep (NetCompositionHelpers.GetElevationFlags). Between that and the ground it digs an open
+    /// cutting, and over one only a bridge can pass. So under a road on the ground the other one has to be a tunnel. Read from the game's code, 1.7.
+    /// </summary>
+    public static class Layers
+    {
+        /// <summary>1: the second road over the first, which stays on the ground. 2: the first over the second. 3: the first in a tunnel under the second,
+        /// which stays on the ground. 4: the second in a tunnel under the first.</summary>
+        public const int kSecondOver = 1, kFirstOver = 2, kFirstTunnel = 3, kSecondTunnel = 4;
+        /// <summary>From here on a road is a tunnel. A road under one that is on the ground lies at least so deep, and the solver aims a little deeper.</summary>
+        internal const double kTunnel = 12;
+        private const double kAim = 13, kAimUneven = 14, kLow = 7, kDeepest = 28;
+
+        public static bool Digs(Plan p) => p.limits.layers >= kFirstTunnel;
+        public static bool FirstOver(double layers) => layers == kFirstOver || layers == kSecondTunnel;
+
+        private static bool First(Track t) => t.kind == Kind.Main && t.name[0] == 'A';
+        private static bool Through(Track t) => t.kind == Kind.Main || t.kind == Kind.Road && !t.level;
+        /// <summary>A large roundabout between two highways.</summary>
+        private static bool Between(Plan p) => p.tracks.Any(t => t.level) && p.tracks.Any(t => t.kind == Kind.Main && !First(t));
+        /// <summary>The second highway ends at the first. Its ramps cross the first one in its place.</summary>
+        private static bool Ends(Plan p) => !p.tracks.Any(t => t.level || t.kind == Kind.Road) && !p.meetings.Any(m => !m.same && m.a.kind == Kind.Main && m.b.kind == Kind.Main && First(m.a) != First(m.b));
+
+        /// <summary>Changes the ranks so that the first road is the upper one, or the lower one.</summary>
+        internal static void Order(Plan p)
+        {
+            if (p.limits.layers < 1) return; bool first = FirstOver(p.limits.layers), roads = p.tracks.Any(t => t.kind == Kind.Road && !t.level), ends = Ends(p), between = Between(p);
+            foreach (var t in p.tracks.Where(t => t.kind != Kind.Fixed && p.ranks.ContainsKey(t.name)))
+            {
+                var was = p.ranks[t.name];
+                if (roads || ends) { if (First(t)) p.ranks[t.name] = (x, i) => first ? 9 : -9; }
+                else if (between) { if (t.kind == Kind.Main) { double r = First(t) == first ? 2 : 0; p.ranks[t.name] = (x, i) => r; } }
+                // The sweeps of a turbine take their rank from the highway that they are at.
+                else if (first) p.ranks[t.name] = (x, i) => { double r = was(x, i); return r < 0.05 ? r + 1 : r >= 1 && r < 1.05 ? r - 1 : r; };
+            }
+        }
+
+        /// <summary>Whether the order of the two in a meeting was asked for, or follows from that.</summary>
+        internal static bool Keeps(Plan p, Meeting m)
+        {
+            if (p.limits.layers < 1 || m.same) return false; if (Digs(p) && Core(p, m)) return true;
+            return Through(m.a) && Through(m.b) || (m.a.level || m.b.level) && (Through(m.a) || Through(m.b)) || (First(m.a) || First(m.b)) && Ends(p);
+        }
+
+        /// <summary>A road that has to be a tunnel, because the one above it stays on the ground.</summary>
+        private static bool Core(Plan p, Meeting m) => Digs(p) && Core(p, m.Under, m.Over);
+        private static bool Core(Plan p, Track low, Track up)
+        {
+            if (low.kind == Kind.Fixed || up.kind == Kind.Fixed) return false; bool first = p.limits.layers == kFirstTunnel;
+            if (first) return First(low) && !First(up) && (Between(p) ? up.level : up.kind != Kind.Ramp || Ends(p)) || low.kind == Kind.Ramp && Through(up) && !First(up) && !Between(p);
+            return First(up) && !First(low) && !Between(p) || Between(p) && up.level && low.kind == Kind.Main && !First(low);
+        }
+
+        /// <summary>Why the lower road is no tunnel where it has to be one, or null.</summary>
+        internal static string Reached(Plan p)
+        {
+            if (!Digs(p)) return null; foreach (var t in p.tracks) if (t.kind != Kind.Fixed) for (int i = 0; i < t.Count; i++) if (t.y[i] - p.Ground(t, i) < -kDeepest) return FormattableString.Invariant($"too steep to fit: {t.name} would be {p.Ground(t, i) - t.y[i]:0} m deep at {t.p[i]}, and {kDeepest:0} m is the most");
+            foreach (var m in p.meetings)
+            {
+                if (m.same || !Core(p, m)) continue; if (Through(m.Over)) { double up = (m.aOver ? m.ia : m.ib).Min(i => m.Over.y[i] - p.Ground(m.Over, i)); if (up > kLow && !Between(p)) return FormattableString.Invariant($"too steep to fit: {m.Over.name} would be {up:0} m above the ground at {m.at}, and it was asked to stay on it"); }
+                var t = m.Under; if (t.kind == Kind.Ramp && !Ends(p)) continue; // it may pass under a low bridge
+                double high = (m.aOver ? m.ib : m.ia).Max(i => t.y[i] - p.Ground(t, i)); if (high > -kTunnel) return FormattableString.Invariant($"too steep to fit: {t.name} is {Math.Max(0, -high):0} m deep under {m.Over.name} at {m.at}, and a tunnel has to be {kTunnel:0} m deep");
+            }
+            return null;
+        }
+
+        /// <summary>How deep the deepest road lies below the land.</summary>
+        internal static double Depth(Plan p) => p.tracks.Where(t => t.kind != Kind.Fixed).Max(t => Enumerable.Range(0, t.Count).Max(i => p.Ground(t, i) - t.y[i]));
+
+        /// <summary>Which of the four a finished plan has, or 0 when its through roads don't cross.</summary>
+        public static int Of(Plan p)
+        {
+            foreach (var m in p.meetings)
+            {
+                if (m.same || !First(m.a) && !First(m.b)) continue; var o = First(m.a) ? m.b : m.a; if (First(o) || o.kind == Kind.Fixed || o.kind == Kind.Ramp && !Ends(p)) continue;
+                var low = m.Under; bool deep = (m.aOver ? m.ib : m.ia).Max(i => low.y[i] - p.Ground(low, i)) <= -kTunnel; if (Between(p) && !o.level) continue;
+                bool first = First(m.Over); if (Between(p) && !deep) { var second = p.tracks.First(t => t.kind == Kind.Main && !First(t)); var mid = p.meetings.FirstOrDefault(x => !x.same && (x.a == second || x.b == second) && (x.a.level || x.b.level)); if (mid != null) { var l = mid.Under; if (!l.level && (mid.aOver ? mid.ib : mid.ia).Max(i => l.y[i] - p.Ground(l, i)) <= -kTunnel) deep = true; } }
+                return first ? deep ? kSecondTunnel : kFirstOver : deep ? kFirstTunnel : kSecondOver;
+            }
+            return 0;
+        }
+
+        // ---- down into the tunnel, and up again ----
+
+        /// <summary>
+        /// Lowers what the heights begin with (Plan.Low): each tunnel, and from there every road up again as fast as it may climb, over the joints to the
+        /// roads that leave it there. A joint keeps one kind, as the game wants it: all of it in the open cutting, or all of it in the tunnel.
+        /// </summary>
+        internal static void Dig(Plan p)
+        {
+            p.sunk.Clear(); if (!Digs(p)) return;
+            var deep = p.tracks.Where(t => t.kind != Kind.Fixed).ToDictionary(t => t, t => Enumerable.Repeat(1e9, t.Count).ToArray()); double aim = Math.Max(p.Uneven ? kAimUneven : kAim, p.limits.clear);
+            Func<Track, int, double> at = (t, i) => Math.Min(p.Floor(t, i), deep[t][i]) - p.Ground(t, i);
+            foreach (var m in p.meetings) if (Core(p, m)) Seed(p, deep, m, aim);
+            var sides = p.tracks.Where(t => t.kind == Kind.Main).SelectMany(t => p.tracks.Where(o => o.kind == Kind.Main && o != t && o.name[0] == t.name[0]).Select(o => Tuple.Create(t, o))).ToList();
+            var beside = sides.ToDictionary(x => x, x => Enumerable.Range(0, x.Item1.Count).Select(i => { int k = x.Item2.Index(x.Item2.Nearest(x.Item1.p[i])); return (x.Item2.p[k] - x.Item1.p[i]).Length < 45 ? k : -1; }).ToArray());
+            for (int turn = 0; turn < 60; turn++)
+            {
+                double moved = 0;
+                foreach (var t in deep.Keys)
+                {
+                    var y = deep[t]; if (t.level) { double least = y.Min(); for (int i = 0; i < y.Length; i++) moved = Math.Max(moved, Down(y, i, least)); continue; }
+                    double g = p.Slope(t) * t.step; for (int i = 1; i < y.Length; i++) moved = Math.Max(moved, Down(y, i, y[i - 1] + g)); for (int i = y.Length - 2; i >= 0; i--) moved = Math.Max(moved, Down(y, i, y[i + 1] + g));
+                }
+                foreach (var x in sides) { double[] a = deep[x.Item1], b = deep[x.Item2]; var k = beside[x]; for (int i = 0; i < a.Length; i++) if (k[i] >= 0) { moved = Math.Max(moved, Down(b, k[i], a[i])); } }
+                foreach (var m in p.meetings)
+                {
+                    if (!m.same)
+                    {
+                        // A road that is there and lies on the ground: the trench has to be a tunnel under it. Further out it still passes above.
+                        var f = m.a.kind == Kind.Fixed ? m.a : m.b.kind == Kind.Fixed ? m.b : null;
+                        if (f == null)
+                        {
+                            // Two ramps in tunnels one above the other.
+                            Track low = m.Under, up = m.Over; if (low.kind != Kind.Ramp || up.kind != Kind.Ramp) continue; int[] il = m.aOver ? m.ib : m.ia, iu = m.aOver ? m.ia : m.ib; double top = iu.Min(i => Math.Min(p.Floor(up, i), deep[up][i])); if (iu.Min(i => at(up, i)) > -kTunnel) continue;
+                            int wide = (int)Math.Ceiling(20 / low.step); for (int i = Math.Max(0, il.Min() - wide), e = Math.Min(low.Count - 1, il.Max() + wide); i <= e; i++) moved = Math.Max(moved, Down(deep[low], i, top - p.limits.clear - 0.5)); continue;
+                        }
+                        var t = f == m.a ? m.b : m.a; var it = f == m.a ? m.ib : m.ia;
+                        if (m.aOver == (f == m.a) || it.Min(i => at(t, i)) > -2) continue; m.aOver = f == m.a; if (Math.Abs(f.y[(f == m.a ? m.ia : m.ib)[0]] - p.Ground(f.p[(f == m.a ? m.ia : m.ib)[0]])) < 5) { Seed(p, deep, m, aim); moved = 1; }
+                        continue;
+                    }
+                    if (m.a.kind == Kind.Fixed || m.b.kind == Kind.Fixed || Stays(p, m.a) || Stays(p, m.b)) continue; double[] ya = deep[m.a], yb = deep[m.b];
+                    for (int k = 0; k < m.ia.Length; k++) { double h = Math.Min(ya[m.ia[k]], yb[m.ib[k]]); moved = Math.Max(moved, Math.Max(Down(ya, m.ia[k], h), Down(yb, m.ib[k], h))); }
+                    int[] ra = Levels.Stretch(p, m, m.a, m.b, m.ia), rb = Levels.Stretch(p, m, m.b, m.a, m.ib); double lo = 1e9, hi = -1e9;
+                    foreach (var r in new[] { Tuple.Create(m.a, ra), Tuple.Create(m.b, rb) }) for (int i = r.Item2[0]; i <= r.Item2[1]; i++) { double v = at(r.Item1, i); lo = Math.Min(lo, v); hi = Math.Max(hi, v); }
+                    double cutting = p.Uneven ? 5.8 : 5.3, tunnel = p.Uneven ? 13.3 : 12.6; if (lo > -1 || hi <= -cutting + 0.25 && lo > -11.3 || hi <= -tunnel + 0.1) continue;
+                    double to = lo > -11.3 ? cutting : tunnel;
+                    foreach (var r in new[] { Tuple.Create(m.a, ra), Tuple.Create(m.b, rb) }) for (int i = r.Item2[0]; i <= r.Item2[1]; i++) moved = Math.Max(moved, Down(deep[r.Item1], i, p.Ground(r.Item1, i) - to));
+                }
+                if (moved < 0.01) break;
+            }
+            foreach (var x in deep) if (!Stays(p, x.Key) && x.Value.Min() < 1e8) p.sunk[x.Key] = Enumerable.Range(0, x.Key.Count).Select(i => Math.Min(p.Floor(x.Key, i), x.Value[i])).ToArray();
+        }
+
+        /// <summary>The through road that stays on the ground.</summary>
+        private static bool Stays(Plan p, Track t) => Through(t) && First(t) == (p.limits.layers == kSecondTunnel);
+
+        private static void Seed(Plan p, Dictionary<Track, double[]> deep, Meeting m, double aim)
+        {
+            var t = m.Under; var l = m.aOver ? m.ib : m.ia; int more = (int)Math.Ceiling(25 / t.step);
+            for (int i = Math.Max(0, l.Min() - more), e = Math.Min(t.Count - 1, l.Max() + more); i <= e; i++) Down(deep[t], i, Math.Min(p.Floor(t, i), p.Ground(t, i)) - aim);
+        }
+
+        private static double Down(double[] y, int i, double h) { double d = y[i] - h; if (d <= 0) return 0; y[i] = h; return Math.Min(d, 100); }
+
+        /// <summary>How high above the land the upper road has to be, because the lower one lies in an open cutting there: the game can't lead a road on the ground over that. Null when it need not.</summary>
+        internal static double? Bridge(Plan p, Track low, int from, int to)
+        {
+            if (!Digs(p) || low.kind == Kind.Fixed) return null; double lo = 1e9, hi = -1e9; for (int i = from; i <= to; i++) { double v = low.y[i] - p.Ground(low, i); lo = Math.Min(lo, v); hi = Math.Max(hi, v); }
+            return lo < -2 && hi > -kTunnel ? 5.5 : (double?)null;
+        }
+
+        /// <summary>A pillar above a tunnel stands on the ground: the road below is not in its way. With half a metre to spare, because the finished pieces differ a little.</summary>
+        internal static bool Covered(Plan p, Track t, int i) => Digs(p) && t.kind != Kind.Fixed && t.y[i] - p.Ground(t, i) <= -kTunnel - 0.5;
+    }
+}
