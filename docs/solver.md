@@ -40,7 +40,7 @@ var roads = new Pieces(plan);      // roads.bits: one game road each; roads.node
 | `given` | sizes that are fixed or limited to a range. `Settings.Set` fills it |
 | `tries`, `seed` | how long to look, and where to begin. The same question with the same seed gives the same answer |
 
-A `Highway` has a middle line (straight or bent), a number of lanes for each direction, and `gap`, the distance between the middles of its two directions. `Site.Leg` gives one leg another gap. `Stumps.Join` bends legs into the open ends of highways that exist. `stays` marks a highway that exists and keeps its heights.
+A `Highway` has a middle line (straight or bent), a number of lanes for each direction, and `gap`, the distance between the middles of its two directions. `Site.Leg` gives one leg another gap. `Stumps.Join` bends legs into the open ends of highways that exist. `stays` marks a highway that exists and keeps its heights. A `Stump` with `rightLanes` and `leftLanes` is a highway with both directions on one road: there both carriageways end at one node.
 
 Make a new `Site` for every question. The solver keeps the smoothed land in it (`graded`), which would be wrong after a change of the land or the slopes.
 

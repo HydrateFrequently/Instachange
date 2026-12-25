@@ -105,6 +105,15 @@ The last test run in the game was on 25 December 2026 with Subcontractor 2d8be0f
 - The game would allow highway slopes up to 20 %. The solver's limits are about looks and driving.
 - Ramps leave and join at 15 degrees. Earlier test builds used 12, and the player found many of those joints too narrow; since the change nearly all of these errors are gone. 25 degrees looks too sharp in pictures.
 
+### Where two one-way roads become a two-way highway
+
+Read from the game's own interchanges (version 1.7, `resources.assets`) on 25 December 2026. **What the solver makes of it has not been seen in the game.**
+
+- `Highway Twoway - 2 lanes` is 12 m wide, with its lanes 2 m from the middle. With 4 lanes it is 20 m wide, and the middle of each direction is 4 m from its own middle. There is no median.
+- In ready-made interchanges both one-way roads end at one node with the two-way one. Their curves end beside the node, exactly on their lanes, with 11 to 22 degrees on each side and first pieces 29 to 37 m long.
+- The solver does the same with up to 7.5 degrees on each side, together the angle of a ramp's joint, and first pieces of 60 m (`Narrow` in `Stumps.cs`).
+- `City` reads the lanes from the road as it is built (`NetCompositionLane`), so that roads with more lanes one way and cities with traffic on the left should come out right too.
+
 ### Traffic lights and turn bans
 
 New since the SPUI, and **not seen in the game yet**.

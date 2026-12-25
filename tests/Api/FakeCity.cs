@@ -21,6 +21,7 @@ internal sealed class FakeCity : ICity, IGame
     public FakeCity()
     {
         for (int n = 1; n <= 5; n++) Add(new RoadType { name = $"Highway Oneway - {n} lane{(n > 1 ? "s" : "")}", road = true, highway = true, oneway = true, lanes = n, width = 4 * n + 4, cost = 100 * n, bridge = 80, sides = 0xffffffff });
+        foreach (int n in new[] { 2, 3, 4 }) Add(new RoadType { name = $"Highway Twoway - {n} lanes", road = true, highway = true, lanes = n, width = 4 * n + 4, cost = 90 * n, bridge = 80, sides = 0xffffffff });
         Add(new RoadType { name = "Medium Road", road = true, lanes = 4, width = 24, cost = 50, bridge = 80, sides = 0xffffffff });
         Add(new RoadType { name = "Medium Road Oneway", road = true, oneway = true, lanes = 2, width = 16, cost = 40, bridge = 80, sides = 0xffffffff });
         Add(new RoadType { name = "Small Road", road = true, lanes = 2, width = 16, cost = 30, bridge = 80, sides = 0xffffffff });
@@ -45,6 +46,8 @@ internal sealed class FakeCity : ICity, IGame
         {
             P a = m_Nodes[nodes[i]].at, d = m_Nodes[nodes[i + 1]].at; Func<double, P> on = f => new P(a.Flat * (1 - f) + d.Flat * f, a.y * (1 - f) + d.y * f);
             var s = new Segment { id = New(), start = nodes[i], end = nodes[i + 1], type = Type(type), curve = new Curved(a, on(1 / 3.0), on(2 / 3.0), d), width = Type(type).width, track = type.Contains("Track") };
+            // With three lanes two run along it and one back, as the game says it. For an even number the city may say nothing.
+            s.Lanes(s.type.lanes == 3 ? new[] { -4, 0, 4 }.Select(x => new KeyValuePair<double, bool>(left ? -x : x, x < 0)).ToArray() : new KeyValuePair<double, bool>[0], left);
             m_Roads[s.id] = s; m_Nodes[s.start].ends.Add(s.id); m_Nodes[s.end].ends.Add(s.id); r.Add(s.id);
         }
         return r;
