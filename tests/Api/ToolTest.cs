@@ -54,6 +54,25 @@ internal static class ToolTest
             c.angle = 60; c.Pick(Solver.Recipes.First(r => r.name == "Full Y")); Check(c.angle == 75, "an angle that the type cannot have"); c.compact = c.flow = c.low = false; Check((double)c.Ask(new Aim(), 5)["settings"]["flow"] == 1, "nothing preferred");
         });
 
+        foreach (string t in Solver.Recipes.Where(r => !r.drawn && r.joins == "road").Select(r => r.name)) Test("tool: road lanes, " + t, () =>
+        {
+            // Each number of lanes of the crossing road gives a whole plan with that road, on free land, over a highway that is there, and with traffic on the left.
+            for (int n = 1; n <= Choice.kRoads.Length; n++) foreach (int at in new[] { 0, 1, 2 })
+            {
+                var city = new FakeCity { left = at == 2 }; if (at == 1) city.Highway(new V(-2500, 0), new V(2500, 0)); var c = Pick(t); c.left = city.left; c.roadLanes = n; c.lanes = 4;
+                var a = Aim.At(city, new V(0, at == 1 ? 10 : 0), c); string what = $"{t}, {n} lanes" + (at == 1 ? ", on a highway" : at == 2 ? ", on the left" : ""); Check(a.road == Choice.kRoads[n - 1] && a.roadMost == Choice.kRoads.Length, what + ": aims at " + a.road);
+                var p = Plan(city, c, a, what, t != "Half diamond"); if (p == null) continue; var two = p.roads.Select(r => r.prefab).Where(x => !city.Type(x).oneway).Distinct().ToList(); Check(two.Count == 1 && two[0] == a.road, $"{what}: built with {string.Join(", ", two)}");
+                Check(p.roads.Any(r => r.prefab.StartsWith(at == 1 ? "Highway Oneway - 3" : "Highway Oneway - 4", StringComparison.Ordinal)), what + ": the highway has the lanes of the road");
+            }
+        });
+
+        Test("tool: road lanes that are locked", () =>
+        {
+            var city = new FakeCity(); var c = Pick("Diamond"); var usual = Aim.At(city, new V(), c); Check(usual.road == "Medium Road", "the usual road is " + usual.road); c.roadLanes = 4; Check(!Aim.At(city, new V(), c).Same(usual), "another road is the same question");
+            city.locked.Add("XL Road Divided"); var a = Aim.At(city, new V(), c); Check(a.road == "Large Road" && a.roadMost == 3, $"{a.road} for a locked one"); foreach (string r in Choice.kRoads) city.locked.Add(r); a = Aim.At(city, new V(), c); Check(a.road == null && c.Ask(a, 1)["crossing_road"] == null, "a road that is locked");
+            c = Pick("Stack"); a = Aim.At(new FakeCity(), new V(), c); Check(a.road == null && c.Ask(a, 1)["crossing_road"] == null, "a road between two highways");
+        });
+
         Test("tool: the simple view", () =>
         {
             foreach (var t in Catalog.Tiles)
