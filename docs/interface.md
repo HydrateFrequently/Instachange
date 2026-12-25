@@ -43,7 +43,7 @@ namespace Instachange
 
 1. **Any thread may call `Solve`.** Reading the city happens on the game's main thread, in a system of Instachange's own. So nobody may *block* the main thread while waiting for the task: that would hang the game. Await it.
 2. **`better`** is called from another thread, each time the search finds a better plan. It gets an answer with that one plan, already joined to the roads in the city.
-3. **`stop` and the time limit are not errors.** The answer then holds the best plans so far. The limit is `seconds` in the question, 40 by default.
+3. **`stop` and the time limit are not errors.** The answer then holds the best plans so far. The limit is `seconds` in the question, 40 by default. Answer within 3 seconds of `stop`: Subcontractor doesn't wait longer. It also calls `stop` itself 60 seconds after the limit.
 4. **The task never fails.** A wrong question, a refusal and a fault of the solver all come back as an answer.
 5. **Up to five plans:** the best of each type first, then the second choices. Subcontractor tries them in the game in that order until one is accepted. Each plan stands alone, so building after a preview needs no second search.
 6. **All problems of a question come in one answer.** Names it doesn't know are refused by name, not ignored. This is new work: today only bad legs are collected, everything else stops at the first problem. `Settings.Set` also takes a size that belongs to another type and then ignores it.
@@ -76,6 +76,8 @@ JSON. `junction`, a place and the directions of new roads are needed. The names 
 | `diagnostics` | true: the answer also has `joints`, `posts` and `case`. **New** | false |
 
 `dry_run`, `replace_highway` and `list_settings` stay behind in Subcontractor. They are not part of the question.
+
+**Which side traffic drives on isn't in the question.** Instachange reads it from the city itself (`CityConfigurationSystem.leftHandTraffic`). The mirrored site and the turn bans depend on it.
 
 Ids are the game's entities as text, `index:version`, such as `"51122:15"`. They are only valid in the running city.
 
