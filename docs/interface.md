@@ -142,6 +142,7 @@ The numbers are made up. What each part means:
 - **`at` with `second_highway`** but without `highway`: the new highway crosses the middle of the one that is there, so the crossing may move from `at` by up to 60 m. Farther away it is a problem.
 - **Planned roads** shorter than 8 m, or more than 1,700 m away, are left out.
 - **When the city changes meanwhile:** a plan whose highway changed is refused with the code `place`. After another city was loaded, the answer is `no_city`.
+- **`least` and `most` angle** in `Describe` are counted as the solver does. With traffic on the right that is `second_heading_deg` minus `heading_deg` where roads cross, and 180 minus that for `highway_ends`. With traffic on the left it is the other way round. It only matters for the Full Y, 70 to 105, the only type whose range is not even around 90. The refusal names the compass directions that would fit.
 - **`whole`** in `Describe` marks sizes that take only whole numbers.
 
 ### `joints` and `posts`

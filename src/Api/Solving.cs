@@ -74,7 +74,7 @@ namespace Instachange
             var found = await solving.ConfigureAwait(false);
             foreach (var f in found) if (f.Value.fault != null) Warn($"solver, {f.Key.name}, tries left out: {f.Value.fault}");
             var faults = new HashSet<string>(found.Where(f => f.Value.fault != null).Select(f => f.Key.name)); var refused = new Dictionary<string, JObject>();
-            foreach (var f in found.Where(f => f.Value.Best == null && f.Value.Why != null)) refused[f.Key.name] = Refused(f.Key.name, f.Value.Why);
+            foreach (var f in found.Where(f => f.Value.Best == null && f.Value.Why != null)) refused[f.Key.name] = Refused(f.Key.name, f.Value.Why.StartsWith(f.Key.name + " takes angles from ", StringComparison.Ordinal) ? place.Angle(f.Key) ?? f.Value.Why : f.Value.Why);
 
             // The best of each type first, then the second choices.
             var fits = new List<KeyValuePair<string, Finished>>();
