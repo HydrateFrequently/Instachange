@@ -28,6 +28,8 @@ internal static class ApiTest
     private static string Problems(JObject r) => string.Join("\n", (r["problems"] ?? new JArray()).Select(p => p["code"] + ": " + p["text"]));
     internal static string Said(JObject r) => Problems(r) + string.Join("; ", r["refused"].Select(x => x["type"] + " (" + x["code"] + "): " + x["text"]));
 
+    private static Curved Curve(JToken road) { var c = road["curve"].Select(q => new P(new V((double)q[0], (double)q[2]), (double)q[1])).ToArray(); return new Curved(c[0], c[1], c[2], c[3]); }
+
     private static V Flat(JToken p) => new V((double)p[0], (double)p[2]);
 
     /// <summary>What has to be true of every plan: whole roads in the city that lead from every way in to every way out.</summary>
@@ -196,6 +198,25 @@ internal static class ApiTest
                     foreach (var p in r["plans"]) foreach (var x in p["roads"]) { var c = x["curve"].Select(y => new P(Flat(y), (double)y[1])).ToArray(); var b = new Curved(c[0], c[1], c[2], c[3]); for (int i = 0; i <= 50; i++) { var at = b.At(i / 50.0); if (Math.Abs(at.z - 350) < 6) { over++; Check(Math.Abs(at.y - 500) > 10.5, $"{(planned ? "planned" : "a railway")}: {x["name"]} passes at {at.y - 500:0.0} m"); } } }
                     Check(over > 0, "nothing passes over it, so this shows nothing");
                 }
+            });
+
+            Test("two interchanges on one new highway" + side, () =>
+            {
+                // As build_network asks: the first one is planned, and the second one must not mind it where its own highway is cut away.
+                var city = new FakeCity { left = left }; var first = Ask(city, "{'junction':'road_crosses','at':[0,0],'heading_deg':0,'second_heading_deg':90,'type':'Diamond'}"); Whole(city, first, "the first"); if (!(bool)first["ok"]) return;
+                var there = first["plans"][0]["roads"].Select(x => (curve: Curve(x), width: city.Type((string)x["prefab"]).width)).ToList(); string planned = new JArray(first["plans"][0]["roads"].Select(x => new JObject { ["curve"] = x["curve"], ["width"] = city.Type((string)x["prefab"]).width })).ToString();
+                foreach (var x in new[] { (900, "road_crosses", 0, "Diamond"), (1100, "road_crosses", 0, null), (1100, "highway_ends", 90, "Trumpet"), (1500, "highway_ends", 90, null) })
+                {
+                    string what = $"{x.Item4 ?? "any"} {x.Item1} m on"; var r = Ask(city, $"{{'junction':'{x.Item2}','at':[0,{x.Item1}],'heading_deg':{x.Item3},'second_heading_deg':{x.Item3 + 90},{(x.Item4 == null ? "" : $"'type':'{x.Item4}',")}'planned':{planned}}}"); Whole(city, r, what);
+                    foreach (var p in r["plans"]) foreach (var y in p["roads"])
+                    {
+                        var c = Curve(y); double width = city.Type((string)y["prefab"]).width, least = 1e9;
+                        for (int i = 0; i <= 20; i++) { var at = c.At(i / 20.0); foreach (var o in there) for (int k = 0; k <= 20; k++) { var q = o.curve.At(k / 20.0); if ((q.Flat - at.Flat).Length < (width + o.width) / 2 - 1) least = Math.Min(least, Math.Abs(q.y - at.y)); } }
+                        Check(least > 10, $"{what}: {p["type"]}, {y["name"]} is {least:0.0} m from a road of the first");
+                    }
+                }
+                // Side by side they do share the highway, and that is told.
+                var near = Ask(city, $"{{'junction':'road_crosses','at':[0,400],'heading_deg':0,'second_heading_deg':90,'type':'Diamond','planned':{planned}}}"); Check(!(bool)near["ok"], "400 m on there is no room");
             });
         }
 
