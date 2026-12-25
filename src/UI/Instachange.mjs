@@ -144,8 +144,9 @@ function Workshop() {
         h("div", { className: "instachange-top" },
             h(AutoNavigationScope, null, h("div", { className: "instachange-views" }, view("SIMPLE", false), view("ADVANCED", true))),
             h(Tooltip, { tooltip: t("AUTO_HINT") }, h("div", { className: "instachange-auto" }, h(Checkbox, { checked: s.auto, onChange: v => set("auto", v ? 1 : 0) }), h("div", { className: "instachange-auto-name" }, t("AUTO"))))),
-        (s.hasAngle || s.hasLanes || s.hasGap && s.advanced) && h(Group, { title: t("PLACE") },
-            s.hasLanes && h(SizeRow, { row: own("lanes", 2, 5, 1, "", s.lanes), texts, name: t("LANES"), about: t("LANES_HINT"), onSet: v => set("lanes", v) }),
+        (s.hasAngle || s.hasLanes || s.roadMost > 1 || s.hasGap && s.advanced) && h(Group, { title: t("PLACE") },
+            s.hasLanes && h(SizeRow, { row: own("lanes", 2, 5, 1, "", s.lanes), texts, name: s.joins === "road" ? t("HIGHWAY_LANES") : t("LANES"), about: t("LANES_HINT"), onSet: v => set("lanes", v) }),
+            s.roadMost > 1 && h(SizeRow, { row: own("roadLanes", 1, s.roadMost, 1, "", Math.min(s.roadLanes, s.roadMost)), texts, name: t("ROAD_LANES"), about: t("ROAD_LANES_HINT"), onSet: v => set("roadLanes", v) }),
             s.hasAngle && h(SizeRow, { row: own("angle", s.leastAngle, s.mostAngle, 1, "°", s.angle), texts, name: t("ANGLE"), about: t("ANGLE_HINT"), onSet: v => set("angle", v) }),
             s.hasGap && s.advanced && h(SizeRow, { row: own("gap", 20, 80, 1, "m", s.gap || 24), texts, name: t("GAP"), about: t("GAP_HINT"), onSet: v => set("gap", v) })),
         // The simple view also keeps what the player has set and what the advice speaks of, so nothing works out of sight.

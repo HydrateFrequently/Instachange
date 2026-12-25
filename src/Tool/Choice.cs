@@ -10,12 +10,16 @@ namespace Instachange
     internal sealed class Choice
     {
         public const int kLeastLanes = 2, kMostLanes = 5;
+        /// <summary>The game's normal two-way roads by their lanes in each direction, from one on.</summary>
+        public static readonly string[] kRoads = { "Small Road", "Medium Road", "Large Road", "XL Road Divided" };
 
         /// <summary>The type, or null for the best one.</summary>
         public Recipe type;
         /// <summary>Compass direction of a new first highway, and the angle to the second one. For what is there only the angle counts, and Flipped the side.</summary>
         public double rotation, angle = 90;
         public int lanes = 3;
+        /// <summary>Lanes in each direction of a normal road that crosses a highway.</summary>
+        public int roadLanes = 2;
         /// <summary>Between the two directions of new highways, or null for the usual.</summary>
         public double? gap;
         public bool compact = true, flow = true, low = true;

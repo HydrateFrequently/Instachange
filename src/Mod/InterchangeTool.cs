@@ -155,7 +155,7 @@ namespace Instachange
         {
             bool on = v > 0.5; m_Relax = false;
             // One setting changes and the others stay. In the quick settings nobody sees the others, so there they are free.
-            if (m_Workshop && (name == "angle" || name == "lanes" || name == "gap" || name == "rotation" || name.IndexOf(':') > 0)) Hold();
+            if (m_Workshop && (name == "angle" || name == "lanes" || name == "roadLanes" || name == "gap" || name == "rotation" || name.IndexOf(':') > 0)) Hold();
             switch (name)
             {
                 case "workshop": if (on == m_Workshop) return; m_Workshop = on; m_Dragged = null; m_Under = null; if (!on) { m_Pointer = null; choice.LetGo(); } return;
@@ -168,6 +168,7 @@ namespace Instachange
                 case "rotation": choice.rotation = Choice.Turn(v); break;
                 case "angle": choice.angle = Math.Max(choice.LeastAngle, Math.Min(choice.MostAngle, v)); break;
                 case "lanes": choice.lanes = Math.Max(Choice.kLeastLanes, Math.Min(Choice.kMostLanes, (int)v)); break;
+                case "roadLanes": choice.roadLanes = Math.Max(1, Math.Min(Choice.kRoads.Length, (int)v)); break;
                 case "gap": choice.gap = v <= 0 ? (double?)null : Math.Min(80, v); break;
                 case "compact": choice.compact = on; choice.LetGo(); break; case "flow": choice.flow = on; choice.LetGo(); break; case "low": choice.low = on; choice.LetGo(); break;
                 case "auto": choice.auto = on; if (!on || !choice.Holds) return; choice.LetGo(); break;
@@ -181,7 +182,7 @@ namespace Instachange
             }
             Change();
             if (name != "variant") m_MovedAt -= name == "rotation" ? 0 : kRest; // a click has rested already
-            if (name == "lanes" || name == "compact") Repoint();
+            if (name == "lanes" || name == "roadLanes" || name == "compact") Repoint();
         }
 
         /// <summary>Looks again at what is under the same place.</summary>

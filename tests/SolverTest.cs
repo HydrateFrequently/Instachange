@@ -359,7 +359,21 @@ internal static class SolverTest
                 foreach (var t in p.tracks.Where(t => t.kind == Kind.Main || t.kind == Kind.Road && !t.level)) foreach (int i in new[] { 0, t.Count - 1 }) if (t.p[i].Length > 300) Check(kind == 3 || Math.Abs(t.y[i]) < 1, $"{what}: {t.name} ends {t.y[i]:0.0} m high");
             });
         }
-        if (args.Contains("layers")) work = work.Skip(ordered).ToList();
+        int wide = work.Count;
+        // The road that crosses the highway in all widths that the game has, from two lanes to eight, also below the highway and next to one with five lanes.
+        foreach (var x in kinds.Where(x => !x.drawn && x.joins == "road")) foreach (double width in new[] { 16.0, 24, 32, 40 }) foreach (int at in new[] { 0, 1, 2, 3, 4, 5, 6, 7, 8 })
+        {
+            var r = x; double w = width; int kind = at; work.Add(() =>
+            {
+                double angle = kind == 1 ? r.least : kind == 2 ? r.most : kind == 7 ? r.least + 5 : kind == 8 ? r.most - 5 : 90; string what = $"{r.name}, road of {w:0} m, " + (kind == 3 ? "hills" : kind == 4 ? "bent" : kind == 5 ? "under the highway" : kind == 6 ? "five lanes" : $"{angle:0} degrees"); var s = Place(r, angle, kind == 4 ? 1500 : 0, 60); s.roadWidth = w;
+                if (kind == 3) s.land = v => 7 * (Math.Sin(v.x / 310) * Math.Cos(v.z / 360 + 1) + Math.Sin((v.x + v.z) / 430 + 2)); if (kind == 5 && r.layers.Contains(Layers.kFirstOver)) Settings.Set(s, "layers", new[] { (double)Layers.kFirstOver }); if (kind == 6) { s.a.lanes = 5; s.a.gap = 30; }
+                // Six lanes and more on a slant find no place for their posts between the lanes of the highway: only at the ends of the range, and it says so.
+                var q = Run(s, r); if (q.Best == null && w > 30 && (kind == 1 || kind == 2) && q.Why.Contains("pillar")) { lock (s_Lock) none.Add($"{what}: {q.Why}"); return; }
+                Check(q.Best != null, $"{what}: {q.Why}"); if (q.Best == null) return; var p = q.Best; Sound(what, p); p.Trim(60); Level(what, p); Cut(what, r, p);
+                foreach (var post in PostList.Of(new Pieces(p))) Check(post.room >= 0, $"{what}: {post}");
+            });
+        }
+        if (args.Contains("roads")) work = work.Skip(wide).ToList(); else if (args.Contains("layers")) work = work.Skip(ordered).Take(wide - ordered).ToList();
         if (args.Contains("stumps")) work = work.Skip(hilly - 33).Take(33).ToList();
         if (args.Contains("slopes")) work = work.Skip(hilly).Skip(Solver.Recipes.Count(x => !x.drawn) * 10).Take(21).ToList();
         if (args.Contains("hills")) work = work.Skip(hilly).Take(ordered - hilly).ToList(); if (args.Contains("place")) work = work.Skip(hilly).Take(Solver.Recipes.Count(x => !x.drawn)).ToList();
