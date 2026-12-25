@@ -16,7 +16,7 @@ namespace RampSolver
             yield return new Recipe { name = "Roundabout, two levels", about = "the road ends at a large roundabout over the highway", joins = "road", least = 65, most = 115, knobs = knobs, build = (s, k) => Ring(s, k, false) };
             yield return new Recipe { name = "Roundabout, three levels", about = "a large roundabout between two highways", joins = "cross", least = 65, most = 115, knobs = knobs, build = (s, k) => Ring(s, k, true) };
             yield return new Recipe { name = "Pinavia", about = "all traffic runs around a wide ring; each road in climbs over it once, and nobody changes lanes", joins = "cross", least = 70, most = 110, build = Pinavia,
-                knobs = new[] { new Knob("ring_size", 180, 260, 420, "from the middle to the sides of the ring"), new Knob("ring_radius", 100, 130, 200, "bend of the ring at its corners"), new Knob("entry_radius", 110, 170, 260, "bend of the roads in and out"), new Knob("outer_radius", 100, 150, 260, "bend of the right turns") } };
+                knobs = new[] { new Knob("ring_size", 260, 275, 420, "from the middle to the sides of the ring") { least = 200 }, new Knob("ring_roundness", 0, 40, 100, "percent: 0 is a square ring with rounded corners, 100 a circle") { hard = true }, new Knob("entry_radius", 110, 170, 260, "bend of the roads in and out"), new Knob("outer_radius", 100, 150, 260, "bend of the right turns") } };
         }
 
         private static Built Ring(Site site, Func<string, double> k, bool three)
@@ -54,7 +54,7 @@ namespace RampSolver
         /// </summary>
         private static Built Pinavia(Site site, Func<string, double> k)
         {
-            var plan = site.Begin("Pinavia"); var l = plan.limits; double t = site.Angle; var b = site.b; string why;
+            var plan = site.Begin("Pinavia"); var l = plan.limits; double t = site.Angle; var b = site.b; string why = null;
             if (t > kPi) b = Ends.Turned(b);
             Track[] A = site.Carriageways(site.a, plan, 0), B = site.Carriageways(b, plan, 0); double D = k("ring_size"), re = k("entry_radius");
             // Outward along A, against B, against A, along B.
@@ -71,30 +71,30 @@ namespace RampSolver
             // The roads out go on from there: a leg that ends before has no room for the way in and out.
             for (int i = 0; i < 4; i++) { double most = outs[i].Last - 20; if (start > most) return FormattableString.Invariant($"Pinavia: a road is {start - most:0} m too short for the ring and its bends"); }
             Func<int, double> dir = i => { double x = f[i % 4], y = f[(i + 1) % 4]; double w = ((y - x) % (2 * kPi) + 2 * kPi) % (2 * kPi); return x + w / 2; };
-            Func<int, double, Line> side = (i, off) => new Line(c + V.Along(dir((i + 4) % 4)) * (D + off), dir((i + 4) % 4) + kPi / 2);
+            Func<int, double, Line> side = (i, off) => new Line(c + V.Along(dir(i)) * (D + off), dir(i) + kPi / 2);
             double land = l.clear / l.rampSlope + 60, sr = k("outer_radius"); const double beside = 8;
+            var towards = new double[4]; for (int i = 0; i < 4; i++) towards[i] = i == 0 ? dir(0) : towards[i - 1] + (Track.Wrap(dir(i) - dir(i - 1)) + 2 * kPi) % (2 * kPi);
+            var loop = new Loop(c, towards, D, k("ring_roundness") / 100, Math.Max(115, l.ramp + lane));
             var into = new Track[4]; var ring = new Track[4]; var core = new Track[4]; var outof = new Track[4]; var rest = new Track[4]; double[] part = new double[4], join = new double[4];
-            Func<int, double, double, V> spot = (i, off, along) => side(i, off).Key + V.Along(side(i, off).Value) * along;
+            Func<int, double, double, V> spot = (i, off, along) => loop.At(loop.mid[i] + along, off, out _);
             for (int i = 0; i < 4; i++)
             {
                 // The road in climbs over the corner of the ring and comes down on its inner side. Where it is down, the two become one; a little before
                 // that the way out parts from the ring, so that those who leave and those who enter never cross.
-                V from = ins[i].At(-start, out double hi); Line s = side(i, -1.5 * lane - beside); V u = V.Along(s.Value);
-                var e = Path.Corners("in " + (i + 1), new[] { new Line(from, hi), new Line(s.Key + u * (D * 0.9), s.Value) }, new[] { re }, l.ramp, out why); if (e == null) return why;
-                var under = Path.Corners("ring " + (i + 1), new[] { side(i - 1, -lane), side(i, lane) }, new[] { k("ring_radius") }, l.ramp, out why); if (under == null) return why;
-                int cross = -1; double least = 1e9; for (int x = 0; x < e.Count; x++) for (int y = 0; y < under.Count; y += 2) { double d = (e.p[x] - under.p[y]).Length; if (d < least) { least = d; cross = x; } }
-                double corner = Math.Abs(Track.Wrap(dir(i + 1) - dir(i))), upto = D * Math.Tan(corner / 2) - k("ring_radius") * Path.Tangent(corner);
-                double down = (e.p[cross] - s.Key).Dot(u) + 25 + land + 60; join[i] = upto - 10; part[i] = join[i] - Math.Max(110, 2 * l.Beside(2, 1) - 20); // as late as can be: then the way out is short
-                if (down > join[i]) return FormattableString.Invariant($"in {i + 1}: {down - join[i]:0} m too little room to come down beside the ring");
-                into[i] = Path.Corners("in " + (i + 1), new[] { new Line(from, hi), s, new Line(spot(i, -1.5 * lane, join[i]), s.Value - l.stubAngle) }, new[] { re, re }, l.ramp, out why); if (into[i] == null) return why;
+                V from = ins[i].At(-start, out double hi); into[i] = Into(loop, i, new Line(from, hi), re, -1.5 * lane - beside, -1.5 * lane, land + 85, 80, l, out join[i], out why); if (into[i] == null) return why;
+                part[i] = join[i] - Math.Max(110, 2 * l.Beside(2, 1) - 20); // as late as can be: then the way out is short
                 into[i].width = 2 * lane + 4; into[i].lanes = 2;
             }
             for (int i = 0; i < 4; i++)
             {
                 // Three lanes round each corner. Two leave, one stays, and two come in beside it: the ring moves in by a lane's width on each side.
-                int j = (i + 1) % 4, last = (i + 3) % 4; V to = outs[j].At(start, out double ho); double along = side(i, 0).Value;
-                ring[i] = Path.Corners("ring " + (i + 1), new[] { new Line(spot(last, -lane, join[last]), side(last, 0).Value), new Line(spot(i, lane, part[i]), along) }, new[] { k("ring_radius") }, l.ramp, out why); if (ring[i] == null) return why;
-                core[i] = Path.Lay("core " + (i + 1), spot(i, 0, part[i]), along, new[] { Part.Straight(join[i] - part[i]) }, 0);
+                int j = (i + 1) % 4, last = (i + 3) % 4; V to = outs[j].At(start, out double ho); loop.At(loop.mid[i] + part[i], 0, out double along);
+                double begin = loop.mid[last] + join[last] - (i == 0 ? loop.Length : 0), end = loop.mid[i] + part[i];
+                if (end - begin < 100) return FormattableString.Invariant($"ring {i + 1}: {100 - (end - begin):0} m too little room between a way in and the next way out");
+                // It is out at its place on this side before the way in comes down beside it.
+                double corner = loop.mid[last] + loop.half[last] - (i == 0 ? loop.Length : 0), leaves = Math.Max(begin, corner - 160), there = Math.Min(end, Math.Max(corner + 20, leaves + 140));
+                ring[i] = loop.Lay("ring " + (i + 1), begin, end, s => -lane * Math.Cos(kPi * Math.Max(0, Math.Min(1, (s - leaves) / (there - leaves)))));
+                core[i] = loop.Lay("core " + (i + 1), loop.mid[i] + part[i], loop.mid[i] + join[i], s => 0); core[i].first = 0;
                 // Straight for its leg where there is room for that bend; otherwise along the ring for a while.
                 foreach (double off in new[] { 0, 6 * lane, 5 * lane, 4 * lane })
                 {
@@ -131,6 +131,34 @@ namespace RampSolver
             for (int i = 0; i < 4; i++) { var whole = i < 2 ? (i == 0 ? A[0] : A[1]) : i == 2 ? B[0] : B[1]; var tail = whole.Part(start, whole.Last); tail.name = whole.name + " on"; plan.Add(tail, 0); foreach (var g in plan.joints.ToArray()) if (g.names.Contains(whole.name) && g.names[0].StartsWith("out")) plan.Join(g.at, g.reach, g.names[0], g.names[1], tail.name); }
             for (int i = 0; i < 4; i++) for (int j = 1; j < 4; j++) plan.ways.Add($"{ins[i].name} to {outs[(i + j) % 4].name} on");
             return plan;
+        }
+
+        /// <summary>
+        /// A road into the ring: from its leg over the corner, beside the inner edge, and at the angle of a joint onto the inner lanes. room: the metres that it needs from where
+        /// it crosses the ring to there. It joins at the end of the even part of the side, or further round where it takes longer to come down, and may lack so many spare metres for that: whether the slope is enough is worked out later. join: how far behind the middle of the side.
+        /// </summary>
+        private static Track Into(Loop loop, int i, Line leg, double radius, double beside, double joined, double room, double spare, Limits l, out double join, out string why)
+        {
+            string name = "in " + (i + 1); why = null; int n = loop.mid.Length; double mid = loop.mid[i], corner = mid - loop.half[(i + n - 1) % n], late = loop.half[i] - 30; join = loop.even[i] - 10; V u = V.Along(leg.Value);
+            // The last piece as if the ring were straight, x along it and z to its left: from beside it to the joint.
+            var end = Path.Corners(name, new[] { new Line(new V(-150, -beside), 0), new Line(new V(0, -joined), -l.stubAngle) }, new[] { radius }, l.ramp, out why); if (end == null) return null;
+            int first = 0; while (first < end.Count - 1 && end.p[first + 1].z > -beside - 0.01) first++; double lead = -end.p[first].x;
+            // The first place beside the ring that a bend of this radius reaches from the leg.
+            Func<double, double> over = s =>
+            {
+                V q = loop.At(s, beside, out double h), v = V.Along(h); double x = u.Cross(v), turn = Track.Wrap(h - leg.Value); if (Math.Abs(x) < 0.01 || turn > -0.02) return -1e9; V at = leg.Key + u * ((q - leg.Key).Cross(v) / x);
+                return (q - at).Dot(v) - radius * Path.Tangent(turn);
+            };
+            double on = corner; while (on < mid + late && over(on) < 0) on += 5; if (on >= mid + late) { why = name + ": no room for its bend beside the ring"; return null; }
+            if (on > corner) { double low = on - 5; for (int pass = 0; pass < 20; pass++) { double m = (low + on) / 2; if (over(m) < 0) low = m; else on = m; } }
+            var place = loop.At(on, beside, out double heading); var bend = Path.Corners(name, new[] { leg, new Line(place, heading) }, new[] { radius }, l.ramp, out why); if (bend == null) return null;
+            // Down from where it is over the ring.
+            int cross = 0; double least = 1e9; for (int x = 0; x < bend.Count; x++) for (double s = corner - 60; s < corner + 100; s += 4) { double d = (bend.p[x] - loop.At(s, 0, out _)).Length; if (d < least) { least = d; cross = x; } }
+            double free = room - (bend.Count - 1 - cross) * bend.step, need = on; for (double done = 0; done < free; need += 5) done += (loop.At(need + 5, beside, out _) - loop.At(need, beside, out _)).Length;
+            join = Math.Max(join, Math.Max(need, on + lead + 5) - mid); if (join > late && join <= late + spare) join = late; if (join > late) { why = FormattableString.Invariant($"{name}: {join - late:0} m too little room to come down beside the ring"); return null; }
+            var all = bend.p.ToList(); double last = mid + join; for (double s = on + 4; s < last - lead - 2; s += 4) all.Add(loop.At(s, beside, out _));
+            for (int x = first; x < end.Count; x++) all.Add(loop.At(last + end.p[x].x, -end.p[x].z, out _));
+            loop.At(last, 0, out double onto); var r = Track.Through(name, Kind.Ramp, all); Loop.Finish(r, leg.Value, onto - l.stubAngle); r.rough = bend.rough + end.rough + loop.Rough(on, last); return r;
         }
     }
 }

@@ -317,7 +317,7 @@ namespace Instachange
         private double Dragged(V? p)
         {
             var h = m_Dragged.Value; var row = Sheet.Find(choice.type, h.knob); if (p == null || m_HandlesOf == null) return h.value;
-            double v = h.value + (p.Value - m_HandlesOf.aim.at).Length - m_DragFrom; return row == null ? v : Math.Round(Math.Max(row.least, Math.Min(row.most, v)));
+            double v = h.value + ((p.Value - m_HandlesOf.aim.at).Length - m_DragFrom) * h.perMetre; return row == null ? v : Math.Round(Math.Max(row.least, Math.Min(row.most, v)));
         }
 
         // ---- lines on the ground ----
@@ -347,7 +347,7 @@ namespace Instachange
                 b.DrawCircle(new Color(0.1f, 0.15f, 0.2f, 0.9f), hot ? s_Hot : s_Handle, 1.5f, 0, new float2(0f, 1f), at, 14f);
                 if (m_Dragged != null && m_Dragged.Value.at.Flat.Equals(h.at.Flat) && m_Pointer != null)
                 {
-                    double by = Dragged(m_Pointer) - h.value; var u = h.at.Flat - m_HandlesOf.aim.at; if (u.Length > 1) u = u * (by / u.Length); var to = at + new float3((float)u.x, 0f, (float)u.z);
+                    double by = (Dragged(m_Pointer) - h.value) / h.perMetre; var u = h.at.Flat - m_HandlesOf.aim.at; if (u.Length > 1) u = u * (by / u.Length); var to = at + new float3((float)u.x, 0f, (float)u.z);
                     b.DrawDashedLine(s_Hot, new Colossal.Mathematics.Line3.Segment(at, to), 2f, 5f, 3f); b.DrawCircle(new Color(0.1f, 0.15f, 0.2f, 0.9f), s_Hot, 1.5f, 0, new float2(0f, 1f), to, 14f);
                 }
             }

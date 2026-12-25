@@ -88,6 +88,8 @@ General settings, in metres, degrees and percent:
 
 The SPUI has sizes of its own: `turn_radius` (left turns in the middle, usually 36, at least 25), `slip_radius` (right turns), `road_distance` (where the right turns meet the road) and `road_over` (1: the road passes over the highway, 0: under it). `least_ramp_radius` doesn't count for its turns at the lights.
 
+The Pinavia's `ring_roundness` goes from 0 (a square ring with rounded corners) to 100 percent (a circle), and `ring_size` is the distance to its sides in every shape. `Loop.cs` works the line out. The search takes rings from 260 m, because there every shape fits near a right angle on level land, so the roundness can be changed with the other sizes kept. From 200 m may be asked for: that small, only squarer ones fit. A type's setting marked `hard` takes nothing beyond its range.
+
 ## The answer
 
 `Answer.plans` has up to five plans, best first. `Why` is the most frequent reason when there is none, such as "too steep to fit: left1 has to pass over A+ at 9.6,126.2". Where metres are missing, it tells the try that came closest.

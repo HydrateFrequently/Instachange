@@ -29,6 +29,8 @@ namespace RampSolver
         public bool whole;
         /// <summary>The bend of a turn at a junction: the least radius of ramps is not for it.</summary>
         public bool street;
+        /// <summary>Nothing lies beyond its range, like more than 100 percent.</summary>
+        public bool hard;
         /// <summary>The smallest value that may be asked for, where the search itself does not go that low.</summary>
         public double least;
         public Knob(string name, double from, double usual, double to, string about) { this.name = name; this.from = from; this.usual = usual; this.to = to; this.about = about; least = from; }

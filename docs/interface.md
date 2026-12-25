@@ -178,7 +178,9 @@ Only with `diagnostics`. `at` is `[x, y, z]` in the city's coordinates, like eve
 
 Lists `types` with `name`, `junction`, `about`, `least` and `most` angle, `weaves`, and `settings`; and the general `settings`. Each setting has `name`, `about`, `least`, `usual` and `most`. Subcontractor's test batch makes its cases from this list, so it has to hold numbers, not only text. For the types they come from `Recipe.knobs`, the general ones from `Settings.Generals`.
 
-Leave out types that are only drawn. A `Knob` has two lower limits: `least` may be asked for, `from` is where the search begins. They differ for `turn_radius` and `shared_exits`. The batch uses `from`, so give both: `least` and `from`.
+The Pinavia has `ring_roundness` (0 a square ring, 100 a circle, percent) in place of `ring_radius`, which only the roundabouts have now. A question with `ring_radius` for a Pinavia is refused by name.
+
+Leave out types that are only drawn. A `Knob` has two lower limits: `least` may be asked for, `from` is where the search begins. They differ for `turn_radius`, `shared_exits` and the `ring_size` of the Pinavia. The batch uses `from`, so give both: `least` and `from`.
 
 ## Where the code for this is
 

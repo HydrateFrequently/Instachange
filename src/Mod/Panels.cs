@@ -74,7 +74,7 @@ namespace Instachange
             var t = m_Tool; if (!t.Active) return;
             if (t.Dragging(out string knob, out double value))
             {
-                string size = Math.Round(value) + (Sheet.Find(t.choice.type, knob)?.unit == "°" ? "°" : " m");
+                string unit = Sheet.Find(t.choice.type, knob)?.unit, size = Math.Round(value) + (unit == "°" ? "°" : unit == "%" ? " %" : " m");
                 m_Size.value = new LocalizedString($"{Catalog.kText}[SIZED]", null, new Dictionary<string, ILocElement> { ["NAME"] = LocalizedString.Id($"{Catalog.kSetting}[{knob}]"), ["N"] = LocalizedString.Value(size) }); AddMouseTooltip(m_Size); return;
             }
             var why = t.Refused; string code = why?.title; int missing = why?.missing ?? 0; m_Main.color = code != null ? TooltipColor.Error : TooltipColor.Info; m_Main.icon = null;
