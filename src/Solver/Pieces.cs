@@ -69,6 +69,7 @@ namespace RampSolver
                 int n = Node(); Put(m.ramp, m.leaves ? m.ramp.first : m.ramp.Last, n);
                 Put(m.host, m.side == Side.On ? (m.leaves ? m.host.Last : m.host.first) : m.station, n);
             }
+            foreach (var w in plan.narrows) { var t = roads.FirstOrDefault(x => x.name == w.track); if (t != null) foreach (double s in w.at) Put(t, s, Node()); }
             Ends(roads);
             // Where a lane more begins or ends.
             foreach (var m in plan.mouths)
@@ -109,7 +110,9 @@ namespace RampSolver
                         {
                             double x = m.extra + side * by; if (x < 40) continue; int i = t.Index(m.station + way * x); if (i <= 0 || i >= t.Count - 1) continue;
                             x = (t.Station(i) - m.station) * way; bool high = t.y[i] - plan.Ground(t, i) > kHigh;
-                            double bad = by + (!high || wide[i] ? 0 : free[i] ? 100 : 1000); if (bad < least - 0.01) { least = bad; best = by == 0 && bad == 0 ? m.extra : x; }
+                            // With too little left behind it the lane would get no end of its own, and run on to the end of the leg.
+                            bool last = t.floor == null && (m.leaves ? t.Station(i) - t.first : t.Last - t.Station(i)) <= kShortest || plan.narrows.Any(w => w.track == t.name && w.end == way && w.at.Any(s => (s - t.Station(i)) * way <= kShortest));
+                            double bad = by + (!high || wide[i] ? 0 : free[i] ? 100 : 1000) + (last ? 500 : 0); if (bad < least - 0.01) { least = bad; best = by == 0 && bad == 0 ? m.extra : x; }
                         }
                     m.extra = best;
                 }
@@ -174,6 +177,8 @@ namespace RampSolver
                     if (m.leaves && Math.Abs(from - a) < 2) early = Math.Max(early, m_Plan.Beside(m));
                     if (!m.leaves && Math.Abs(from - b) < 2) late = Math.Max(late, m_Plan.Beside(m));
                 }
+                foreach (var w in m_Plan.narrows)
+                    if (w.track == t.name && Math.Abs((w.end < 0 ? t.first : t.Last) - (w.end < 0 ? a : b)) < 1) { double beside = m_Plan.limits.Beside(w.lanes, w.lanes); if (w.end < 0) early = Math.Max(early, beside); else late = Math.Max(late, beside); }
                 var cuts = Simple(t, a, b, right, wide, early, late) ?? Search(t, a, b, right, free, wide, early, late);
                 foreach (double cut in cuts)
                 {
@@ -249,7 +254,7 @@ namespace RampSolver
 
         private Bit Make(Track t, double a, double b, double right, int lanes, int from, int to)
         {
-            var bit = new Bit { track = t.name, kind = t.kind, lanes = lanes, twoWay = t.twoWay, ring = t.level, from = from, to = to, length = b - a, width = t.width + Math.Max(0, lanes - t.lanes) * m_Plan.limits.lane };
+            var bit = new Bit { track = t.name, kind = t.kind, lanes = lanes, twoWay = t.twoWay, ring = t.level, from = from, to = to, length = b - a, width = t.width + (lanes - t.lanes) * m_Plan.limits.lane };
             double h0, h1; V p = t.Beside(a, right, out h0), q = t.Beside(b, right, out h1); double l = b - a;
             // As long as the line itself where it is moved to the side of a bend.
             double k = 0; int n = Math.Max(4, (int)(l / 5)); V was = p; for (int i = 1; i <= n; i++) { var x = t.Beside(a + l * i / n, right, out _); k += (x - was).Length; was = x; }

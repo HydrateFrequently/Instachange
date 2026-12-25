@@ -69,7 +69,7 @@ namespace Instachange
         private Drawn m_ArrowsOf;
         private int m_ArrowsNow;
         private Drawn.Arrow? m_Over;
-        /// <summary>An arrow was clicked, and the sizes are held. When nothing fits so, they are let go once.</summary>
+        /// <summary>An arrow was clicked or a bend set, and the sizes are held. When nothing fits so, they are let go once.</summary>
         private bool m_Relax;
         /// <summary>Shift is held, or was when the handle was taken: only this one ramp.</summary>
         private bool m_Alone;
@@ -155,7 +155,7 @@ namespace Instachange
         {
             bool on = v > 0.5; if (name != "advanced") m_Relax = false;
             // One setting changes and the others stay. In the quick settings nobody sees the others, so there they are free.
-            if (m_Workshop && (name == "angle" || name == "lanes" || name == "gap" || name == "rotation" || name.IndexOf(':') > 0)) Hold();
+            if (m_Workshop && (name == "angle" || name == "lanes" || name == "through" || name == "roadLanes" || name == "gap" || name == "bend" || name == "secondBend" || name == "rotation" || name.IndexOf(':') > 0)) Hold();
             switch (name)
             {
                 case "workshop": if (on == m_Workshop) return; m_Workshop = on; m_Dragged = null; m_Under = null; if (!on) { m_Pointer = null; choice.LetGo(); } return;
@@ -167,9 +167,14 @@ namespace Instachange
                     if (choice.variant + (int)v < 1) return; choice.variant += (int)v; m_Which = 0; choice.LetGo(); break;
                 case "rotation": choice.rotation = Choice.Turn(v); break;
                 case "angle": choice.angle = Math.Max(choice.LeastAngle, Math.Min(choice.MostAngle, v)); break;
-                case "lanes": choice.lanes = Math.Max(Choice.kLeastLanes, Math.Min(Choice.kMostLanes, (int)v)); break;
+                case "lanes": choice.SetLanes((int)v, choice.OnAvenue(m_Aim)); break;
+                case "through": choice.through = (Through)Math.Max(0, Math.Min(2, (int)v)); break;
+                case "roadLanes": choice.roadLanes = Math.Max(1, Math.Min(Choice.kRoads.Length, (int)v)); break;
                 case "gap": choice.gap = v <= 0 ? (double?)null : Math.Min(80, v); break;
+                // Highways that bend otherwise often need other sizes: then those that the player has not fixed follow.
+                case "bend": case "secondBend": choice.Bend(name == "secondBend", v); m_Relax = choice.Holds; break;
                 case "compact": choice.compact = on; choice.LetGo(); break; case "flow": choice.flow = on; choice.LetGo(); break; case "low": choice.low = on; choice.LetGo(); break;
+                case "size": choice.Across = v <= 0 ? (double?)null : v; choice.LetGo(); break;
                 case "auto": choice.auto = on; if (!on || !choice.Holds) return; choice.LetGo(); break;
                 case "others": if (!choice.Holds) return; choice.LetGo(); break;
                 case "snapRoads": choice.snapRoads = on; Repoint(); break; case "snapEnds": choice.snapEnds = on; Repoint(); break;
@@ -181,7 +186,7 @@ namespace Instachange
             }
             Change();
             if (name != "variant") m_MovedAt -= name == "rotation" ? 0 : kRest; // a click has rested already
-            if (name == "lanes" || name == "compact") Repoint();
+            if (name == "lanes" || name == "through" || name == "roadLanes" || name == "compact") Repoint();
         }
 
         /// <summary>Looks again at what is under the same place.</summary>
@@ -221,7 +226,7 @@ namespace Instachange
             bool build = (m_BuildNow || pressed && !m_Workshop) && Shown && plan == m_Preview; m_BuildNow = false;
             if (build && GetAllowApply())
             {
-                applyMode = ApplyMode.Apply; m_BuiltAt = m_Aim.at; m_Lit = plan.lights.Count > 0 ? plan : null; m_LitIn = 3; m_Seed++; Mod.log.Info($"Built: {plan.type}, {plan.roads.Count} roads, {plan.remove.Count} replaced");
+                applyMode = ApplyMode.Apply; m_BuiltAt = m_Aim.at; m_Lit = plan.lights.Count + plan.dark.Count > 0 ? plan : null; m_LitIn = 3; m_Seed++; Mod.log.Info($"Built: {plan.type}, {plan.roads.Count} roads, {plan.remove.Count} replaced");
                 m_Workshop = false; m_Preview = m_Ghost = null; m_Aim = null; Forget(); return DestroyDefinitions(m_Definitions, m_Barrier, deps);
             }
             if (plan == m_Preview && plan != null)
@@ -430,19 +435,19 @@ namespace Instachange
 
         // ---- traffic lights ----
 
-        /// <summary>Some frames after building, when the new junctions are there: gives traffic lights to those that need them.</summary>
+        /// <summary>Some frames after building, when the new junctions are there: gives traffic lights to those that need them, and takes them from those where the game puts them for nothing.</summary>
         private void Lights()
         {
             if (m_Lit == null || --m_LitIn > 0) return; var plan = m_Lit; m_Lit = null; var city = new City(MainThreadSystem.Instance); int set = 0;
-            foreach (int i in plan.lights)
+            foreach (int i in plan.lights.Concat(plan.dark))
             {
                 var at = plan.nodes[i].at; var r = new V(20, 20); var node = city.Near(at.Flat - r, at.Flat + r).SelectMany(s => new[] { s.start, s.end }).Distinct().Where(city.Alive).Select(city.Node).OrderBy(n => (n.at.Flat - at.Flat).Length + Math.Abs(n.at.y - at.y)).FirstOrDefault();
                 if (node == null || (node.at.Flat - at.Flat).Length > 2 || Math.Abs(node.at.y - at.y) > 2) continue;
-                var e = Definitions.To(node.id); var u = EntityManager.HasComponent<Upgraded>(e) ? EntityManager.GetComponentData<Upgraded>(e) : default; u.m_Flags.m_General |= CompositionFlags.General.TrafficLights;
+                var e = Definitions.To(node.id); var u = EntityManager.HasComponent<Upgraded>(e) ? EntityManager.GetComponentData<Upgraded>(e) : default; u.m_Flags.m_General |= plan.dark.Contains(i) ? CompositionFlags.General.RemoveTrafficLights : CompositionFlags.General.TrafficLights;
                 if (EntityManager.HasComponent<Upgraded>(e)) EntityManager.SetComponentData(e, u); else EntityManager.AddComponentData(e, u);
                 EntityManager.AddComponent<Updated>(e); foreach (var s in node.ends) EntityManager.AddComponent<Updated>(Definitions.To(s)); set++;
             }
-            if (set < plan.lights.Count) Mod.log.Warn($"Traffic lights: {set} of {plan.lights.Count} set");
+            int all = plan.lights.Count + plan.dark.Count; if (set < all) Mod.log.Warn($"Traffic lights: {set} of {all} junctions set");
         }
     }
 }

@@ -27,6 +27,8 @@ namespace Instachange
         public double rotation;
         public string type;
         public double width, depth, top, tight;
+        /// <summary>How far it reaches along the first highway or beside it, whichever is more: what the size slider sets.</summary>
+        public double across;
         public bool steeper, weaves;
         /// <summary>Which of the two roads lies on top, as in Layers, or 0 when they do not cross.</summary>
         public int layers;
@@ -37,10 +39,12 @@ namespace Instachange
         public readonly List<Road> roads = new List<Road>();
         public readonly List<Id> remove = new List<Id>();
         public readonly List<int> lights = new List<int>();
+        /// <summary>Nodes where the game would put traffic lights by itself, and no traffic meets.</summary>
+        public readonly List<int> dark = new List<int>();
 
         public static Drawn Of(JToken p, Aim aim, double rotation)
         {
-            var d = new Drawn { aim = aim, rotation = rotation, type = (string)p["type"], width = (double)p["size_m"][0], depth = (double)p["size_m"][1], top = (double)p["highest_road_m"], tight = (double)p["tightest_ramp_m"], steeper = (bool)p["steeper"], weaves = (bool)p["weaves"], layers = (int?)p["layers"] ?? 0 };
+            var d = new Drawn { aim = aim, rotation = rotation, type = (string)p["type"], width = (double)p["size_m"][0], depth = (double)p["size_m"][1], across = (double)p["across_m"], top = (double)p["highest_road_m"], tight = (double)p["tightest_ramp_m"], steeper = (bool)p["steeper"], weaves = (bool)p["weaves"], layers = (int?)p["layers"] ?? 0 };
             foreach (var u in (JObject)p["settings_used"]) d.used[u.Key] = (double)u.Value;
             if (p["ramp_settings"] is JObject own) foreach (var u in own) d.ramps[u.Key] = (double)u.Value;
             foreach (var n in p["nodes"]) { var j = new Joint { at = Place(n["at"]) }; if (n["joins"] != null && Id.Read((string)n["joins"], out var id)) j.joins = id; d.nodes.Add(j); }
@@ -50,7 +54,7 @@ namespace Instachange
                 d.roads.Add(new Road { prefab = (string)r["prefab"], track = tab < 0 ? name : name.Substring(0, tab), from = (int)r["from"], to = (int)r["to"], curve = r["curve"].Select(Place).ToArray(), general = (uint)f["general"], left = (uint)f["left"], right = (uint)f["right"] });
             }
             foreach (var r in p["remove"]) if (Id.Read((string)r, out var id)) d.remove.Add(id);
-            d.lights.AddRange(p["lights"].Select(l => (int)l)); return d;
+            d.lights.AddRange(p["lights"].Select(l => (int)l)); if (p["no_lights"] is JArray dark) d.dark.AddRange(dark.Select(l => (int)l)); return d;
         }
 
         private static P Place(JToken t) => new P(new V((double)t[0], (double)t[2]), (double)t[1]);

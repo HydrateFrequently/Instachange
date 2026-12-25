@@ -59,6 +59,8 @@ Newer than the last test in the game, so all of it **not seen in the game**:
 - It doesn't go on from a near miss. Where legs join highways nearby, many types miss by 1 to 20 m.
 - `compact` doesn't lead to the smallest one: steeper roads are only tried when nothing else fits, or when `ramp_slope` and `highway_slope` are set higher.
 - Tunnels only for one of the two through roads, when `layers` asks for it. It doesn't see buildings or power lines.
+- **Avenues as through roads** (service interchanges only): the two directions part to 24 m and close again, which takes about 1.2 km of road without side streets. A crossing of two avenues that is there can't be replaced, streets with one lane each way and avenues with a tramway are refused, and the carriageways in between are highways without sidewalks.
+- Where a pair of one-way roads becomes a two-way highway, that place itself can't be replaced: an interchange on either side has to end before it.
 - An existing highway must be free of other junctions on the stretch that is replaced. One that ends here can only be joined at its open end.
 - An interchange that exists can't be replaced by another in one step.
 
@@ -96,7 +98,8 @@ Wished by the owner:
 
 - A preview with the game's own blueprint roads, not drawn lines.
 
-- In the workshop, one setting changes and all others stay. Two marks on each slider show how far it can go while they do, and "Auto change all", off at first, lets the others follow. The owner asked for this after the first test on 25 December 2026. The lanes, the angle and the gap have no marks: each look at another one reads the city again.
+- In the workshop, one setting changes and all others stay. Two marks on each slider show how far it can go while they do, and "Auto change all", off at first, lets the others follow. The owner asked for this after the first test on 25 December 2026. The lanes of the highway and of the road that crosses it, the angle, the gap and the bends have no marks: each look at another one reads the city again.
+- Two sliders in the Advanced view bend the two new highways, asked for by the owner on 25 December 2026. They set `bend_radius` and `second_bend_radius` (docs/interface.md), counted as 1 / radius so that straight is in the middle. The sharpest bend is 500 m, about 700 m for types with flyovers and 1,000 m for the Pinavia (`Choice.MostBend`). When a bend does not fit with the other sizes held, those that the player has not fixed follow once, as with the arrows: a turbine hardly bends otherwise.
 - An own Instachange tab in the road menu, whose All Settings opens the workshop panel. The owner chose this from three drawings on 25 December 2026.
 
 Suggested by Claude, not decided by the owner:
@@ -144,6 +147,9 @@ The tool for players:
 - Do the handles follow the pointer? A drag counts metres away from the middle, which is only near the true size.
 - Do the arrows stand clear on both roads, beside the crossing, and does the upper one always look like the way up? A click takes a road from tunnel to ground to bridge or back, and the other one makes way. First the sizes are held; when nothing fits so, they are let go once.
 - Does a highway in a tunnel come out as one, with the other road on the ground above it?
+- Do the interchanges at a road stand with each of its four sizes (`roadLanes`: 1 to 4 lanes in each direction)? The posts under a two-lane, six-lane and eight-lane road are read from the game's files and were never seen. From six lanes on, a partial cloverleaf A at 120 degrees and a B at 60 find no place for a pillar, and a single point on a slant goes below the highway or needs a wider gap.
+- Where an avenue parts for an interchange (single point between two avenues, and an avenue over a two-lane highway): do the lanes run on straight, does the node stay without traffic lights, and does a crosswalk stand there? Does the new piece of avenue at each end look right, and can a road be drawn on from it?
+- Does "Through road" in the small panel offer highway, two-lane highway and avenue, and does pointing at an avenue that is there choose it by itself?
 - Does the panel open in the simple view, and does every setting that a refusal speaks of show up there? `Sheet.Few` picks the simple settings of a type.
 - Does Shift + drag take a handle? The game may keep a click with Shift for itself, so `InterchangeTool.Drag` reads the mouse button directly then. Only that ramp may change: a loop or flyover that grows can still push the outer ramp around it, and where two ramps split they move together. In a turbine the outer ramps have hardly any room of their own.
 

@@ -76,6 +76,15 @@ The last test run in the game was on 25 December 2026 with Subcontractor 2d8be0f
 - `Posts.cs` predicts every pillar, and the solver moves its nodes so that none stands on a road. This took the refusals from 28 to 4, so the rule holds.
 - Narrow roads stand on one post in the middle, wide ones on two. **Bridges with two lanes have two posts as well,** 2 m from the middle; the solver knows that only since 89eb3aa.
 - The game wants 3 m from the middle of a post to the edge of a road.
+- **Normal roads are narrower on a bridge,** because their sidewalks shrink to 3.5 m. With two lanes they stand on one post in the middle, with four on two at 6 m from the middle, with six or eight on two at 10 m. Read from the game's prefabs and `AlignSystem` on 2026-12-25, not seen in the game.
+
+| Road | Lanes in each direction | Width on the ground | On a bridge |
+|---|---|---|---|
+| `Small Road` | 1 | 16 m | 14 m |
+| `Medium Road` | 2 | 24 m | 20 m |
+| `Large Road` | 3 | 32 m | 26 m |
+| `XL Road Divided` | 4 | 40 m | 34 m |
+
 - Only the node places decide where pillars go; the game gives no direct control.
 
 ### Folded surfaces (`InvalidShape`)
@@ -92,8 +101,27 @@ The last test run in the game was on 25 December 2026 with Subcontractor 2d8be0f
 - Clearance: about 8 m from surface to surface is refused, 9 to 10 m can pass. The solver uses 11 m.
 - The game changes a road's construction where its height above the ground passes +2, +4, −2, −4 and −12 m. From about −12 m it is a tunnel.
 - **Tunnels, read from the code of 1.7 and not seen in the game:** a piece is a tunnel when its start, middle and end all lie 8 m deep or more, and at least one of them 12 m (`NetCompositionHelpers.GetElevationFlags`). Nothing on the ground collides with it then. A shallower piece is an open cutting: only a bridge can pass over it. So the solver keeps a road under another one on the ground at least 12 m deep, 13 m as a rule, and lets pillars stand above such a tunnel.
+- **Bridges, read from the same code:** a piece is a bridge when its start, middle or end lies 8 m up or more. A lower one counts as a road on the ground, and two such roads may not cross, however far one lies below the other (`OverlapExisting`). That happens on sloping land: a ramp 5.5 m up over one in a cutting of 5.5 m. The solver keeps 9 m there. **Not tried in the game yet.**
 - The game would allow highway slopes up to 20 %. The solver's limits are about looks and driving.
 - Ramps leave and join at 15 degrees. Earlier test builds used 12, and the player found many of those joints too narrow; since the change nearly all of these errors are gone. 25 degrees looks too sharp in pictures.
+
+### Where two one-way roads become a two-way highway
+
+Read from the game's own interchanges (version 1.7, `resources.assets`) on 25 December 2026. **What the solver makes of it has not been seen in the game.**
+
+- `Highway Twoway - 2 lanes` is 12 m wide, with its lanes 2 m from the middle. With 4 lanes it is 20 m wide, and the middle of each direction is 4 m from its own middle. There is no median.
+- In ready-made interchanges both one-way roads end at one node with the two-way one. Their curves end beside the node, exactly on their lanes, with 11 to 22 degrees on each side and first pieces 29 to 37 m long.
+- The solver does the same with up to 7.5 degrees on each side, together the angle of a ramp's joint, and first pieces of 60 m (`Narrow` in `Stumps.cs`).
+- `City` reads the lanes from the road as it is built (`NetCompositionLane`), so that roads with more lanes one way and cities with traffic on the left should come out right too.
+
+### Where an avenue parts into two one-way roads
+
+Read from the files and the code of version 1.7 on 25 December 2026, **not seen in the game**.
+
+- The lanes of one direction, in metres from the middle of the road: Small Road 1.5; Medium Road 1.5 and 4.5; Large Road 1.5, 4.5 and 7.5; XL Road Divided 2.5, 5.5, 8.5 and 11.5.
+- The game puts traffic lights on such a node by itself: Medium, Large and XL Road prefer them, and two ways arrive (`CompositionSelectSystem.GetNodeFlags`). `General.RemoveTrafficLights` in the node's `Upgraded` stops that. Small Road and highways don't prefer lights.
+- A crosswalk across the avenue's end is likely, because three roads meet and the avenue has sidewalks. `Side.RemoveCrosswalk` on that piece should take it away; the mod doesn't do it yet.
+- `City` counts a bus lane, or a lane shared with trams, as a car lane.
 
 ### Traffic lights and turn bans
 
@@ -113,7 +141,7 @@ New since the SPUI, and **not seen in the game yet**.
 - the smaller turbines, cloverstacks and stacks that the new search finds;
 - pillars on the Pinavia ring, two posts under two-lane bridges, and the higher joints on hills;
 - highways that stay on the ground under a service interchange. Slanted diamonds became longer by that: in one comparison 510 instead of 396 m at 60 degrees;
-- tunnels and roads in another order (`layers`): how the mouths look where ramps leave, whether joints in the cutting or in the tunnel are taken, and tunnels under water, which nothing checks.
+- tunnels and roads in another order (`layers`): how the mouths look where ramps leave, whether joints in the cutting or in the tunnel are taken, and tunnels under water, which nothing checks. On hills, 6 crossings in the tests lie in a tunnel piece that comes up too soon, so by the rule above the game would refuse them. Not solved yet;
 
 **Look at these first** when the game sees this copy: a SPUI at 70, 80, 100 and 110 degrees with the usual gap of 24 m, because its middle pillars come within 2 to 3 m of the highway. A wider gap or `road_over` 0 avoids that. `BenchSpui.cs` asks the game more: whether it takes two arms of a road and four ramps in one node, what lights and pillars do there, and how low a road may cross (8.6, 9, 10 and 11 m). **No test checks yet whether the turn bans stay.**
 
