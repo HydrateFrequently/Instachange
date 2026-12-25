@@ -117,7 +117,10 @@ namespace Instachange
 
         // ---- what the panels show and set ----
 
+        private bool m_Advanced;
         internal bool Workshop => m_Workshop;
+        /// <summary>The workshop shows every setting instead of the few that matter most.</summary>
+        internal bool Advanced => m_Advanced;
         /// <summary>The plan whose values the panel shows: until a question has its answer, the one before.</summary>
         internal Drawn Last => Plan ?? m_Old.FirstOrDefault();
         /// <summary>How far a setting can go while the others stay, or null.</summary>
@@ -156,6 +159,7 @@ namespace Instachange
             switch (name)
             {
                 case "workshop": if (on == m_Workshop) return; m_Workshop = on; m_Dragged = null; m_Under = null; if (!on) { m_Pointer = null; choice.LetGo(); } return;
+                case "advanced": m_Advanced = on; return;
                 case "build": m_BuildNow = true; return;
                 case "variant":
                     // With all types there are several plans for one question: go through those first.
@@ -282,7 +286,7 @@ namespace Instachange
             {
                 if (r.toggle) continue; if (plan.used.TryGetValue(r.name, out double now) || choice.Fixed(r.name, out now)) r.usual = now; rows.Add(r);
             }
-            m_Planner.Mark(choice.AskAs(m_Aim, plan.type, plan.used), rows);
+            var main = Sheet.Few(recipe); m_Planner.Mark(choice.AskAs(m_Aim, plan.type, plan.used), rows.OrderBy(r => main.Contains(r.name) ? 0 : 1).ToList()); // those that are in sight first
         }
 
         /// <summary>Ends a search for a place that the pointer has left. Back there it has to begin again.</summary>

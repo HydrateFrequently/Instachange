@@ -144,6 +144,7 @@ The tool for players:
 - Do the handles follow the pointer? A drag counts metres away from the middle, which is only near the true size.
 - Do the arrows stand clear on both roads, beside the crossing, and does the upper one always look like the way up? A click takes a road from tunnel to ground to bridge or back, and the other one makes way. First the sizes are held; when nothing fits so, they are let go once.
 - Does a highway in a tunnel come out as one, with the other road on the ground above it?
+- Does the panel open in the simple view, and does every setting that a refusal speaks of show up there? `Sheet.Few` picks the simple settings of a type.
 - Does Shift + drag take a handle? The game may keep a click with Shift for itself, so `InterchangeTool.Drag` reads the mouse button directly then. Only that ramp may change: a loop or flyover that grows can still push the outer ramp around it, and where two ramps split they move together. In a turbine the outer ramps have hardly any room of their own.
 
 ## Building and loading a mod
