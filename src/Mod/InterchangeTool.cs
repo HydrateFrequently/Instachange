@@ -153,7 +153,7 @@ namespace Instachange
 
         internal void Set(string name, double v)
         {
-            bool on = v > 0.5; m_Relax = false;
+            bool on = v > 0.5; if (name != "advanced") m_Relax = false;
             // One setting changes and the others stay. In the quick settings nobody sees the others, so there they are free.
             if (m_Workshop && (name == "angle" || name == "lanes" || name == "gap" || name == "rotation" || name.IndexOf(':') > 0)) Hold();
             switch (name)
