@@ -2,36 +2,56 @@
   <!-- Filled in after the first upload. Needed for every later one, and for Subcontractor's own page. -->
   <ModId Value="" />
   <DisplayName Value="Instachange" />
-  <ShortDescription Value="Works out interchanges made to measure for a place in your city. For now it does that for other mods, such as Subcontractor, and has no tool of its own." />
+  <ShortDescription Value="Highway interchanges made to measure: 21 types that bend to the angle, the land and the highways you have. Shape them on the map or with sliders." />
   <LongDescription>
 # Instachange
 
-Instachange works out an interchange for one particular place in your city. It bends one of 21 types, from the diamond to the stack, to the angle, the curves and the land that are there, instead of stamping a ready-made shape.
+Instachange builds highway interchanges made to measure. Pick one of 21 types, point at a place, and it works out the ramps, bridges and heights for that spot, instead of stamping a ready-made shape.
 
-**This first version has no window and no tool.** It does the work for other mods that ask it. The mod Subcontractor needs it from version 0.5.0 on. A tool for players is planned.
+## How to use it
+1. Open the road menu and choose the **Instachange** tab. It unlocks together with the highways.
+2. Pick a type, or **Best fit** to let the mod choose.
+3. Point at a crossing of two highways, at one highway, or at free land. The preview uses the game's own roads and shows the price.
+4. Click to build. For more control, open **All Settings** first.
 
-## What it can do
-- Interchanges between two highways, where a highway ends at another, and between a highway and a road
-- New highways, or highways that are already in the city
-- Roads and railways in the way are crossed with a bridge
-- Works for traffic on the right and on the left
+## Shape it
+- Drag the points on the map to make loops and ramps larger or smaller. Hold Shift to change only one ramp.
+- Click the arrows on the two roads to choose which one goes over, stays on the ground or runs in a tunnel.
+- The workshop panel has a **Simple** view with the few settings that matter most, and an **Advanced** view with all of them.
+- Marks on the sliders show how far a setting can go while the others stay as they are.
+
+## The types
+- **Two highways cross:** turbine, cloverstack, stack, three flyovers and a loop, Pinavia, three-level roundabout, cloverleaf
+- **One highway ends at another:** trumpet (two ways round), semi-directional T, full Y
+- **A road crosses a highway:** diamond, half diamond, folded diamond (two sides), single point, double roundabout, two-level roundabout, partial cloverleafs (three kinds)
+
+## Early version
+- **There is no undo.** Save before you build. Zoned buildings in the way are demolished; the panel says how many homes and workplaces are affected.
+- Steep land often has no solution, or the game refuses the result.
+- On a new highway, a second interchange within about 1.7 km of the first is often refused.
+- Large types can take 10 to 20 seconds to find a good solution.
+- Not tested in the game yet: tunnels, traffic on the left, and loading a city without the mod after it was saved with it. Try it on a copy of your city.
+- The texts are in English only.
+
+## Other mods
+Other mods can ask Instachange for interchanges. Subcontractor needs it from version 0.5.0 on.
 
 ## Good to know
-- Subscribe to it only if a mod you use needs it: by itself it changes nothing in your city.
-- It sends nothing over the internet and saves nothing in your city.
+It sends nothing over the internet.
 
 ## Open source
-All of the source code is public: https://github.com/HydrateFrequently/Instachange
+The source code is public, and problems can be reported there: https://github.com/HydrateFrequently/Instachange
 
 Instachange is a fan project. It is not made or endorsed by Colossal Order or Paradox Interactive.
   </LongDescription>
   <Thumbnail Value="Properties/Thumbnail.png" />
+  <Screenshot Value="Properties/Screenshots/cloverleaf.png" />
   <Tag Value="Code Mod" />
   <ForumLink Value="" />
   <ModVersion Value="0.1.0" />
   <GameVersion Value="1.7.*" />
   <!-- At most 1000 characters. -->
   <Disclosure>The mod's code and texts were written with Claude, an AI model by Anthropic, directed by the author. The mod itself uses no AI.</Disclosure>
-  <ChangeLog Value="0.1.0: First version. Works out interchanges for other mods." />
+  <ChangeLog Value="0.1.0: First version. 21 types of interchanges with a tab in the road menu, a live preview, points to drag on the map and a panel with all settings. Other mods can ask it for interchanges." />
   <ExternalLink Type="github" Url="https://github.com/HydrateFrequently/Instachange" />
 </Publish>
