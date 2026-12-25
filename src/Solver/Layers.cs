@@ -19,6 +19,13 @@ namespace RampSolver
         internal const double kTunnel = 12;
         private const double kAim = 13, kAimUneven = 14, kLow = 7, kDeepest = 28;
 
+        /// <summary>
+        /// On sloping land a joint that leaves the ground in one corner only has to become a bridge as a whole (see Levels.OneKind), and then it lifts the
+        /// road that was to lie on the ground with it. So with an order that was asked for the land is smoothed less, up to this part of the
+        /// steepest slope, and the roads begin a little below it: then a joint can rise and fall with the land by twice as much.
+        /// </summary>
+        internal const double kFollow = 0.9, kBed = 0.8;
+
         public static bool Digs(Plan p) => p.limits.layers >= kFirstTunnel;
         public static bool FirstOver(double layers) => layers == kFirstOver || layers == kSecondTunnel;
 
@@ -74,6 +81,14 @@ namespace RampSolver
 
         /// <summary>How deep the deepest road lies below the land.</summary>
         internal static double Depth(Plan p) => p.tracks.Where(t => t.kind != Kind.Fixed).Max(t => Enumerable.Range(0, t.Count).Max(i => p.Ground(t, i) - t.y[i]));
+
+        /// <summary>How far the road that was to lie on the ground is lifted off it, by its ramps or by the land beside them.</summary>
+        internal static double Raised(Plan p)
+        {
+            if (p.limits.layers < 1) return 0; double r = 0;
+            foreach (var t in p.tracks) if (Through(t) && Level((int)p.limits.layers, First(t)) == 2) for (int i = 0; i < t.Count; i++) if (p.Counts(t, i)) r = Math.Max(r, t.y[i] - Math.Max(p.Low(t, i), p.Ground(t, i)));
+            return r;
+        }
 
         /// <summary>Which of the four a finished plan has, or 0 when its through roads don't cross.</summary>
         public static int Of(Plan p)

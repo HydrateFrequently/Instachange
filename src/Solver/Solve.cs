@@ -57,7 +57,7 @@ namespace RampSolver
             return found.OrderBy(f => f.Value.Best == null ? 1e9 : f.Value.Best.score).ThenBy(f => f.Key.name).ToList();
         }
 
-        private static void Prepare(Site site) { if (site.land != null && site.graded == null) site.graded = new Grade(site, 0.6 * Math.Min(site.limits.highwaySlope, site.limits.rampSlope)).At; }
+        private static void Prepare(Site site) { if (site.land != null && site.graded == null) site.graded = new Grade(site, (site.limits.layers > 0 ? Layers.kFollow : 0.6) * Math.Min(site.limits.highwaySlope, site.limits.rampSlope)).At; }
 
         /// <summary>Looks for the best values of one recipe. seen: each better plan as it is found, for a preview.</summary>
         public static Answer Run(Site site, Recipe recipe, Action<Plan> seen = null, Func<bool> stop = null)
@@ -195,9 +195,12 @@ namespace RampSolver
             // How much further the ramps turn than from one road to the other: a ramp that swings out and back does not flow.
             double extra = p.Ramps.Sum(t => t.radius < 50 ? 0 : t.turned - Math.Abs(t.heading[t.Count - 1] - t.heading[0]));
             double lifted = !p.low ? 0 : p.tracks.Where(t => t.kind == Kind.Main).Max(t => Enumerable.Range(0, t.Count).Max(i => p.Counts(t, i) ? t.y[i] - p.Ground(t, i) : 0));
-            p.score = p.malus + 0.7 * lifted + site.size * (Math.Max(size.x, size.z) / 150 + length / 2500 + outside / 100) + site.flow * (bends * 4e4 + 60 / tight + 0.5 * extra) + site.height * (p.Top / 15 + high / 40000 + (Layers.Digs(p) ? Layers.Depth(p) / 15 : 0));
+            p.score = p.malus + 0.7 * lifted + kRaised * Layers.Raised(p) + site.size * (Math.Max(size.x, size.z) / 150 + length / 2500 + outside / 100) + site.flow * (bends * 4e4 + 60 / tight + 0.5 * extra) + site.height * (p.Top / 15 + high / 40000 + (Layers.Digs(p) ? Layers.Depth(p) / 15 : 0));
             return null;
         }
+
+        /// <summary>What a metre counts that a road was lifted off the ground, when an arrow put it there.</summary>
+        private const double kRaised = 0.25;
 
         /// <summary>On each side of a highway every exit has to come before every entry. Otherwise those who enter and those who leave cross.</summary>
         private static string Weaves(Plan p)

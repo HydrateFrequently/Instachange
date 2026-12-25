@@ -122,7 +122,7 @@ New since the SPUI, and **not seen in the game yet**.
 - the smaller turbines, cloverstacks and stacks that the new search finds;
 - pillars on the Pinavia ring, two posts under two-lane bridges, and the higher joints on hills;
 - highways that stay on the ground under a service interchange. Slanted diamonds became longer by that: in one comparison 510 instead of 396 m at 60 degrees;
-- tunnels and roads in another order (`layers`): how the mouths look where ramps leave, whether joints in the cutting or in the tunnel are taken, and tunnels under water, which nothing checks.
+- tunnels and roads in another order (`layers`). Seen in the owner's recording of 26 December 2026: a road in a tunnel under a highway on the ground is taken, at a single point interchange. Some of its layouts were refused at the ramps in the tunnel, with "Invalid shape" and "Overlapping items"; the cause is not known. Still to look at: how the mouths look where ramps leave, whether joints in the cutting or in the tunnel are taken, and tunnels under water, which nothing checks.
 
 **Look at these first** when the game sees this copy: a SPUI at 70, 80, 100 and 110 degrees with the usual gap of 24 m, because its middle pillars come within 2 to 3 m of the highway. A wider gap or `road_over` 0 avoids that. `BenchSpui.cs` asks the game more: whether it takes two arms of a road and four ramps in one node, what lights and pillars do there, and how low a road may cross (8.6, 9, 10 and 11 m). **No test checks yet whether the turn bans stay.**
 
