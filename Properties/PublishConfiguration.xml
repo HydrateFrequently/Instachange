@@ -2,11 +2,11 @@
   <!-- Filled in after the first upload. Needed for every later one, and for Subcontractor's own page. -->
   <ModId Value="174177" />
   <DisplayName Value="Instachange" />
-  <ShortDescription Value="Highway interchanges made to measure: 21 types that bend to the angle, the land and the highways you have. Shape them on the map or with sliders." />
+  <ShortDescription Value="Highway interchanges made to measure: 22 types that bend to the angle, the land and the highways you have. Shape them on the map or with sliders." />
   <LongDescription>
 # Instachange
 
-Instachange builds highway interchanges made to measure. Pick one of 21 types, point at a place, and it works out the ramps, bridges and heights for that spot, instead of stamping a ready-made shape.
+Instachange builds highway interchanges made to measure. Pick one of 22 types, point at a place, and it works out the ramps, bridges and heights for that spot, instead of stamping a ready-made shape.
 
 ## How to use it
 1. Open the road menu and choose the **Instachange** tab. It unlocks together with the highways.
@@ -23,7 +23,7 @@ Instachange builds highway interchanges made to measure. Pick one of 21 types, p
 ## The types
 - **Two highways cross:** turbine, cloverstack, stack, three flyovers and a loop, Pinavia, three-level roundabout, cloverleaf
 - **One highway ends at another:** trumpet (two ways round), semi-directional T, full Y
-- **A road crosses a highway:** diamond, half diamond, folded diamond (two sides), single point, double roundabout, two-level roundabout, partial cloverleafs (three kinds)
+- **A road crosses a highway:** diamond, half diamond, folded diamond (two sides), single point, double roundabout, dogbone, two-level roundabout, partial cloverleafs (three kinds)
 
 ## Early version
 - **There is no undo.** Save before you build. Zoned buildings in the way are demolished; the panel says how many homes and workplaces are affected.
