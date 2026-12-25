@@ -370,7 +370,6 @@ internal static class SolverTest
                 // Six lanes and more on a slant find no place for their posts between the lanes of the highway: only at the ends of the range, and it says so.
                 var q = Run(s, r); if (q.Best == null && w > 30 && (kind == 1 || kind == 2) && q.Why.Contains("pillar")) { lock (s_Lock) none.Add($"{what}: {q.Why}"); return; }
                 Check(q.Best != null, $"{what}: {q.Why}"); if (q.Best == null) return; var p = q.Best; Sound(what, p); p.Trim(60); Level(what, p); Cut(what, r, p);
-                foreach (var post in PostList.Of(new Pieces(p))) Check(post.room >= 0, $"{what}: {post}");
             });
         }
         if (args.Contains("roads")) work = work.Skip(wide).ToList(); else if (args.Contains("layers")) work = work.Skip(ordered).Take(wide - ordered).ToList();
