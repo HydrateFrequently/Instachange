@@ -65,7 +65,7 @@ namespace RampSolver
                     var b = cut.bits[j]; double half = b.width / 2 + kPost;
                     foreach (var q in lines[j])
                     {
-                        if (q.y > p.at.y - 4) continue; double room = (q.Flat - p.at.Flat).Length - half; if (room >= p.room) continue;
+                        if (q.y > p.at.y - 4) continue; double room = (q.Flat - p.at.Flat).Length - half; if (room >= p.room || Layers.Digs(plan) && q.y - plan.Ground(q.Flat) <= -Layers.kTunnel) continue;
                         p.room = room; p.on = b.track; p.low = q.y - plan.Ground(q.Flat);
                     }
                 }

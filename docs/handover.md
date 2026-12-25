@@ -13,14 +13,18 @@ The solver was made inside [Subcontractor](https://github.com/HydrateFrequently/
 
 | Where | What |
 |---|---|
-| `src/Solver/` | the solver, unchanged from Subcontractor's commit `be8f2c9` (full number in `src/Solver/COPIED_FROM`) |
-| `tests/` | its test outside the game, and most cases of the test in the game |
+| `src/Solver/` | the solver. It came from Subcontractor's commit `be8f2c9` (full number in `src/Solver/COPIED_FROM`); since then it only gained `Settings.Generals` and `Solver.Types`, and each plan carries the name of its type |
+| `src/Api/` | the interface for other mods, without game types: `Question` reads the JSON, `Place` reads the city, `Finished` turns a plan into roads, `Solving` puts it together |
+| `src/Tool/` | the player's tool without game types: `Catalog` has the tiles and all texts, `Choice` the settings, `Aim` what the pointer means, `Planner` searches through `Api` and finds the marks, `Drawn` is a plan with its handles, `Reason` says what to do when nothing fits |
+| `src/Mod/` | the only code that knows the game: `Mod` is loaded by it, `MainThread` runs the reading on its main thread, `City` reads, `Menu` adds the tab (it must do so just before the game sets up new prefabs, or the tab never shows), `InterchangeTool` is the tool, `Definitions` writes the preview, `Panels` talks to the UI |
+| `src/UI/` | the quick settings and the workshop panel, one `.mjs` without a build step, its `.css` and the icons |
+| `tests/` | the solver's test outside the game, most cases of the test in the game, and `Api/` for the interface |
 | `reference/` | Subcontractor's code around the solver, only to read: [what is what](../reference/README.md) |
 | [interface.md](interface.md) | what Subcontractor calls, and how one mod depends on another |
 | [solver.md](solver.md) | how to call the solver |
 | [game.md](game.md) | what the game does with the result, and the test results |
 
-There is no project file, no code that runs in the game, and no UI.
+The mod answers other mods, and players use it through a tab of their own in the road menu.
 
 A longer design document with drawings is at https://claude.ai/artifact/TkCtk6QuQdT6JtfZyrnHno (private to the owner).
 
@@ -31,9 +35,9 @@ A longer design document with drawings is at https://claude.ai/artifact/TkCtk6Qu
 | Solver outside the game | All tests pass on this copy |
 | Seen in the game (commit `2d8be0f`) | 378 of 389 interchanges accepted, 4 refused, 7 without a solution. 31 were really built |
 | Everything after `2d8be0f` | **Not seen in the game** |
-| The part between solver and game | Works in Subcontractor; here only to read, in `reference/` |
-| Interface for Subcontractor | Agreed, not built |
-| Tool for players | Nothing exists |
+| Preview, build and undo | Work in Subcontractor; here only to read, in `reference/` |
+| Mod with the interface for Subcontractor | Built on 25 December 2026, against game version 1.7. Its tests pass outside the game, with a made-up city. Loaded in the game on 25 December 2026: the owner placed interchanges and changed settings with it |
+| Tool for players | Written on 25 December 2026: tab, preview, quick settings, workshop panel. Its decisions are tested with a made-up city, and its panels were drawn by the game's own UI files in a browser. **Never loaded in the game** |
 
 Newer than the last test in the game, so all of it **not seen in the game**:
 
@@ -54,7 +58,7 @@ Newer than the last test in the game, so all of it **not seen in the game**:
 - It looks at random and finds a good answer, not the best. The result still depends on `seed`.
 - It doesn't go on from a near miss. Where legs join highways nearby, many types miss by 1 to 20 m.
 - `compact` doesn't lead to the smallest one: steeper roads are only tried when nothing else fits, or when `ramp_slope` and `highway_slope` are set higher.
-- No tunnels. It doesn't see buildings or power lines.
+- Tunnels only for one of the two through roads, when `layers` asks for it. It doesn't see buildings or power lines.
 - An existing highway must be free of other junctions on the stretch that is replaced. One that ends here can only be joined at its open end.
 - An interchange that exists can't be replaced by another in one step.
 
@@ -92,6 +96,9 @@ Wished by the owner:
 
 - A preview with the game's own blueprint roads, not drawn lines.
 
+- In the workshop, one setting changes and all others stay. Two marks on each slider show how far it can go while they do, and "Auto change all", off at first, lets the others follow. The owner asked for this after the first test on 25 December 2026. The lanes, the angle and the gap have no marks: each look at another one reads the city again.
+- An own Instachange tab in the road menu, whose All Settings opens the workshop panel. The owner chose this from three drawings on 25 December 2026.
+
 Suggested by Claude, not decided by the owner:
 
 - Turning the interchange by hand with the mouse.
@@ -110,7 +117,7 @@ The main difficulty is speed. Simple types answer in tens of milliseconds, but a
 
 ## Order of work
 
-The mod for Subcontractor:
+The mod for Subcontractor. **Steps 1 to 5 are done**, 6 and 7 are next:
 
 1. A project file that compiles `src/Solver/**` into `Instachange.dll`, with a class that implements the game's `IMod`. `reference/CityMcp.csproj` is an example that builds without the game's own project template.
 2. `Api.Version` and `Api.Describe`. With them, Subcontractor can already find the mod.
@@ -122,18 +129,31 @@ The mod for Subcontractor:
 
 The tool for players:
 
-8. Its own preview, build and undo. [game.md](game.md) describes them.
-9. The tool: point, preview, build, undo.
-10. The panel with types and settings.
+8. Preview and build: **written, not seen in the game.** There is no undo of its own; the owner has not decided on one.
+9. The tool: point, preview, build: **written, not seen in the game.**
+10. The panels: **written, not seen in the game.** What to look at first is below.
 11. Its own test batch in the game, from the files in `reference/`.
+
+### What to look at first in the game
+
+- Does the tab stand after Intersections, with 22 tiles, and does it unlock with the highways?
+- Does a city that was saved with the mod load without it? The tab and the tiles are prefabs.
+- Is the preview smooth while it follows the pointer? It is written again up to 20 times a second (`kStep` in `InterchangeTool`), with 100 roads or more.
+- Do the price, the warnings and the traffic lights of a single point interchange come out right?
+- Do the panels look the same in the game's own browser? The check used Chromium with the game's files, but without its fonts.
+- Do the handles follow the pointer? A drag counts metres away from the middle, which is only near the true size.
+- Do the arrows stand clear on both roads, beside the crossing, and does the upper one always look like the way up? A click takes a road from tunnel to ground to bridge or back, and the other one makes way. First the sizes are held; when nothing fits so, they are let go once.
+- Does a highway in a tunnel come out as one, with the other road on the ground above it?
+- Does the panel open in the simple view, and does every setting that a refusal speaks of show up there? `Sheet.Few` picks the simple settings of a type.
+- Does Shift + drag take a handle? The game may keep a click with Shift for itself, so `InterchangeTool.Drag` reads the mouse button directly then. Only that ramp may change: a loop or flyover that grows can still push the outer ramp around it, and where two ramps split they move together. In a turbine the outer ramps have hardly any room of their own.
 
 ## Building and loading a mod
 
-What Subcontractor did; not tried with this repository yet.
+Building was tried with this repository, loading was not.
 
 - **Needed:** the .NET SDK, and the game, because the mod is compiled against the DLLs in its folder `Cities2_Data/Managed`.
-- **Build:** `dotnet build -c Release -p:ManagedPath="<that folder>"`. The example project looks in Steam's usual folder on Linux when it isn't given. Leave out its line about `guides/*.md`, and the DLLs that aren't needed.
-- **Load:** put the DLL in a folder of its own under `Mods` in the game's data folder, then start the game. On Windows that data folder is `%USERPROFILE%\AppData\LocalLow\Colossal Order\Cities Skylines II`; with Steam on Linux it lies under `steamapps/compatdata/949230/pfx/drive_c/users/steamuser/`.
+- **Build:** `dotnet build -c Release -p:ManagedPath="<that folder>"`. Without it, Steam's usual folder on Linux is taken. The result is `bin/mod/`: the DLL, `Instachange.mjs`, `Instachange.css` and the folder `instachange` with the icons.
+- **Load:** put all of `bin/mod/` in a folder of its own under `Mods` in the game's data folder, then start the game. On Windows that data folder is `%USERPROFILE%\AppData\LocalLow\Colossal Order\Cities Skylines II`; with Steam on Linux it lies under `steamapps/compatdata/949230/pfx/drive_c/users/steamuser/`.
 - **Pitfall:** the game loads every folder next to it whose name starts with `Mods`, so a backup there gets loaded too.
 - **Log:** `Logs/<name of the logger>.log` in the same data folder.
 - Ask the owner before installing anything in their game.
@@ -144,6 +164,7 @@ What Subcontractor did; not tried with this repository yet.
 - **Never break the interface.** Subcontractor stops working for every player when `Api.Version` is one that it doesn't know. Add names, don't change them.
 - **Keep game code out of `src/Solver/`.** That is why the solver can be tested without the game.
 - **Keep the solver compilable with `mcs`:** no local functions, and no `foreach` over tuples that are taken apart.
-- **Run `tests/run.sh` after each change of the solver.** It takes 13 to 17 minutes on 4 processors.
+- **Run `tests/run.sh` after each change of the solver.** It takes 13 to 17 minutes on 4 processors. **Run `tests/api.sh` after each change of the solver or of `src/Api/`**, about a minute.
+- **Keep game code out of `src/Api/` too.** What it needs from the game goes through `ICity`.
 - **No case files from real cities in this repository:** they hold the terrain of a player's city.
 - **Say what was seen in the game and what wasn't.** A preview that the game accepts is weaker proof than a road that was built.

@@ -80,12 +80,13 @@ namespace RampSolver
         /// <summary>Decides who passes over whom by rank, and tries the other way where that gives nothing or is lower. Null and a reason when nothing fits.</summary>
         public static string Solve(Plan plan, int flips)
         {
-            var zones = plan.meetings = Meetings(plan);
+            var zones = plan.meetings = Meetings(plan); Layers.Order(plan);
             foreach (var m in zones)
             {
                 double ra = plan.Rank(m.a, m.ia[m.ia.Length / 2]), rb = plan.Rank(m.b, m.ib[m.ib.Length / 2]);
                 m.aOver = ra > rb;
             }
+            Layers.Dig(plan);
             string why = Heights(plan); double cost = why == null ? Cost(plan) : 1e12;
             if (flips > 0)
                 for (int sweep = 0; sweep < flips; sweep++)
@@ -93,7 +94,7 @@ namespace RampSolver
                     bool better = false;
                     foreach (var m in zones)
                     {
-                        if (m.same || plan.locked.Contains(m.a.name + "/" + m.b.name) || plan.locked.Contains(m.b.name + "/" + m.a.name)) continue;
+                        if (m.same || plan.locked.Contains(m.a.name + "/" + m.b.name) || plan.locked.Contains(m.b.name + "/" + m.a.name) || Layers.Keeps(plan, m)) continue;
                         m.aOver = !m.aOver;
                         string w = Heights(plan); double c = w == null ? Cost(plan) : 1e12;
                         if (c < cost - 1) { cost = c; why = null; better = true; } else m.aOver = !m.aOver;
@@ -103,7 +104,7 @@ namespace RampSolver
             string last = Heights(plan);
             if (last != null) return why ?? last;
             Smooth(plan);
-            return null;
+            return Layers.Reached(plan);
         }
 
         /// <summary>Metres of height, added up along every road.</summary>
@@ -115,7 +116,7 @@ namespace RampSolver
             {
                 if (t.kind == Kind.Fixed) continue;
                 if (t.y == null || t.y.Length != t.Count) t.y = new double[t.Count];
-                for (int i = 0; i < t.Count; i++) t.y[i] = plan.Floor(t, i);
+                for (int i = 0; i < t.Count; i++) t.y[i] = plan.Low(t, i);
             }
             string pushed = null, high = null; double most = 0; V where = new V();
             for (int turn = 0; turn < 500; turn++)
@@ -135,9 +136,9 @@ namespace RampSolver
                         Track up = m.Over, low = m.Under; int[] iu = m.aOver ? m.ia : m.ib, il = m.aOver ? m.ib : m.ia;
                         int wide = (int)Math.Ceiling(kSmooth / low.step), more = (int)Math.Ceiling(kSmooth / up.step);
                         double top = -1e9; for (int i = Math.Max(0, il.Min() - wide), e = Math.Min(low.Count - 1, il.Max() + wide); i <= e; i++) top = Math.Max(top, low.y[i]);
-                        top += plan.Clear(low, up);
+                        double? bridge = Layers.Bridge(plan, low, Math.Max(0, il.Min() - wide), Math.Min(low.Count - 1, il.Max() + wide)); top += plan.Clear(low, up);
                         if (up.kind == Kind.Fixed) { if (iu.Min(i => up.y[i]) < top - 0.05) return FormattableString.Invariant($"{low.name} does not fit under {up.name} at {m.at}: {top - iu.Min(i => up.y[i]):0.0} m too high"); }
-                        else for (int i = Math.Max(0, iu.Min() - more), e = Math.Min(up.Count - 1, iu.Max() + more); i <= e; i++) moved = Math.Max(moved, Lift(up, i, top));
+                        else for (int i = Math.Max(0, iu.Min() - more), e = Math.Min(up.Count - 1, iu.Max() + more); i <= e; i++) moved = Math.Max(moved, Lift(up, i, bridge == null ? top : Math.Max(top, plan.Ground(up, i) + bridge.Value)));
                     }
                     if (moved > before) { pushed = m.same ? $"{m.a.name} and {m.b.name} have to be level" : $"{m.Over.name} has to pass over {m.Under.name}"; where = m.at; }
                 }
@@ -152,8 +153,10 @@ namespace RampSolver
                 foreach (var t in plan.tracks) if (t.kind == Kind.Fixed && t.floor != null) { t.floor = null; return $"{t.name} would have to be raised: {pushed} at {where}"; }
                 if (moved < 0.01)
                 {
-                    foreach (var t in plan.tracks) for (int i = 0; i < t.Count; i++) if (t.kind != Kind.Fixed && t.y[i] - plan.Ground(t, i) > plan.highest && plan.Counts(t, i)) return FormattableString.Invariant($"{t.name} is {t.y[i] - plan.Ground(t, i):0} m above the ground at {t.p[i]}, and {plan.highest:0} m is the most");
-                    return null;
+                    // The highest place is told, and rounded up: it says what the limit would have to be.
+                    string over = null; double top = plan.highest;
+                    foreach (var t in plan.tracks) for (int i = 0; i < t.Count; i++) if (t.kind != Kind.Fixed && t.y[i] - plan.Ground(t, i) > top && plan.Counts(t, i)) { top = t.y[i] - plan.Ground(t, i); over = FormattableString.Invariant($"{t.name} is {Math.Ceiling(top - 1e-6):0} m above the ground at {t.p[i]}, and {plan.highest:0.#} m is the most"); }
+                    return over;
                 }
                 foreach (var t in plan.tracks) if (t.kind != Kind.Fixed) for (int i = 0; i < t.Count; i++) { double d = t.y[i] - plan.Floor(t, i); if (d > most && plan.Counts(t, i)) { most = d; high = $"{t.name} is already {d:0} m above the ground at {t.p[i]}"; } }
                 if (most > plan.highest + 15) break; most = 0;
@@ -178,7 +181,7 @@ namespace RampSolver
                 Track t = a ? m.a : m.b; var r = a ? ra : rb;
                 for (int i = r[0]; i <= r[1]; i++) { double y = t.y[i] - plan.Ground(t, i); lo = Math.Min(lo, y); hi = Math.Max(hi, y); }
             }
-            double least = hi <= kGround ? -kGround : kBridge; if (lo >= least || hi <= -kBridge && lo > -11.5) return 0;
+            double least = hi <= kGround ? -kGround : kBridge; if (lo >= least || hi <= -kBridge && lo > -11.5 || hi <= -Layers.kTunnel - 0.3) return 0;
             double moved = 0;
             foreach (bool a in new[] { true, false })
             {
@@ -189,7 +192,7 @@ namespace RampSolver
         }
 
         /// <summary>The part of a road that has to stay of one kind at a joint: where the two are one surface, and on until their borders have met.</summary>
-        private static int[] Stretch(Plan plan, Meeting m, Track t, Track other, int[] at)
+        internal static int[] Stretch(Plan plan, Meeting m, Track t, Track other, int[] at)
         {
             int more = (int)(10 / t.step), a = at.Min() - more, b = at.Max() + more;
             foreach (var x in plan.mouths)

@@ -1,0 +1,80 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using Instachange;
+using RampSolver;
+
+/// <summary>A city made of numbers, with the road types that the tests need.</summary>
+internal sealed class FakeCity : ICity, IGame
+{
+    private readonly Dictionary<Id, Segment> m_Roads = new Dictionary<Id, Segment>();
+    private readonly Dictionary<Id, Node> m_Nodes = new Dictionary<Id, Node>();
+    private readonly List<RoadType> m_Types = new List<RoadType>();
+    public readonly HashSet<string> locked = new HashSet<string>();
+    public Func<V, double> ground = v => 500;
+    public Func<V, double?> water = v => null;
+    public bool left, loaded = true;
+    public int number = 1, reads;
+    private int m_Next = 1000;
+
+    public FakeCity()
+    {
+        for (int n = 1; n <= 5; n++) Add(new RoadType { name = $"Highway Oneway - {n} lane{(n > 1 ? "s" : "")}", road = true, highway = true, oneway = true, lanes = n, width = 4 * n + 4, cost = 100 * n, bridge = 80, sides = 0xffffffff });
+        Add(new RoadType { name = "Medium Road", road = true, lanes = 4, width = 24, cost = 50, bridge = 80, sides = 0xffffffff });
+        Add(new RoadType { name = "Medium Road Oneway", road = true, oneway = true, lanes = 2, width = 16, cost = 40, bridge = 80, sides = 0xffffffff });
+        Add(new RoadType { name = "Small Road", road = true, lanes = 2, width = 16, cost = 30, bridge = 80, sides = 0xffffffff });
+        Add(new RoadType { name = "Train Track", lanes = 0, width = 8 });
+    }
+
+    private void Add(RoadType t) => m_Types.Add(t);
+    public RoadType Type(string name) => m_Types.First(t => t.name == name);
+    private Id New() => new Id(m_Next++, 1);
+
+    public Id AddNode(P at) { var n = new Node { id = New(), at = new P(new V((float)at.x, (float)at.z), (float)at.y) }; m_Nodes[n.id] = n; return n.id; }
+
+    /// <summary>A road through places, a node at each, straight between them.</summary>
+    public List<Id> Road(string type, params P[] places) => Road(type, places.Select(AddNode).ToArray());
+
+    public List<Id> Road(string type, Id[] nodes)
+    {
+        var r = new List<Id>();
+        for (int i = 0; i + 1 < nodes.Length; i++)
+        {
+            P a = m_Nodes[nodes[i]].at, d = m_Nodes[nodes[i + 1]].at; Func<double, P> on = f => new P(a.Flat * (1 - f) + d.Flat * f, a.y * (1 - f) + d.y * f);
+            var s = new Segment { id = New(), start = nodes[i], end = nodes[i + 1], type = Type(type), curve = new Curved(a, on(1 / 3.0), on(2 / 3.0), d), width = Type(type).width, track = type.Contains("Track") };
+            m_Roads[s.id] = s; m_Nodes[s.start].ends.Add(s.id); m_Nodes[s.end].ends.Add(s.id); r.Add(s.id);
+        }
+        return r;
+    }
+
+    /// <summary>Both carriageways of a straight highway from one place to another, with a node every so many metres. The first list runs that way.</summary>
+    public List<Id>[] Highway(V from, V to, double gap = 24, double every = 100, string type = "Highway Oneway - 3 lanes", Func<V, double> height = null)
+    {
+        height = height ?? ground; var d = to - from; double h = Math.Atan2(d.z, d.x); int n = (int)Math.Round(d.Length / every); var aside = V.Right(h) * (gap / 2 * (left ? -1 : 1));
+        Func<int, V, P> at = (i, side) => { var v = from + d * (i / (double)n) + side; return new P(v, height(v)); };
+        return new[] { Road(type, Enumerable.Range(0, n + 1).Select(i => at(i, aside)).ToArray()), Road(type, Enumerable.Range(0, n + 1).Select(i => at(n - i, aside * -1)).ToArray()) };
+    }
+
+    public void Remove(Id road) { var s = m_Roads[road]; m_Roads.Remove(road); m_Nodes[s.start].ends.Remove(road); m_Nodes[s.end].ends.Remove(road); }
+
+    // ---- ICity ----
+    public int Number => number;
+    public bool Left => left;
+    public bool Alive(Id id) => m_Roads.ContainsKey(id) || m_Nodes.ContainsKey(id);
+    public Segment Segment(Id id) => m_Roads.TryGetValue(id, out var s) ? s : null;
+    public Node Node(Id id) => m_Nodes[id];
+    public List<Segment> Near(V from, V to) => m_Roads.Values.Where(s =>
+    {
+        var p = new[] { s.curve.a, s.curve.b, s.curve.c, s.curve.d };
+        return p.Max(x => x.x) + s.width / 2 >= from.x && p.Min(x => x.x) - s.width / 2 <= to.x && p.Max(x => x.z) + s.width / 2 >= from.z && p.Min(x => x.z) - s.width / 2 <= to.z;
+    }).ToList();
+    public double Ground(V p) => ground(p);
+    public double? Water(V p) => water(p);
+    public IReadOnlyList<RoadType> Roads => m_Types.Where(t => t.road && !locked.Contains(t.name)).ToList();
+    public RoadType Named(string name, out bool isLocked) { isLocked = locked.Contains(name); return m_Types.FirstOrDefault(t => t.road && t.name == name); }
+    public TurnFlags Turns => new TurnFlags { left = 1, right = 2, straight = 4 };
+
+    // ---- IGame ----
+    public Task<T> Read<T>(Func<ICity, T> f) => Task.Run(() => { lock (this) { reads++; if (!loaded) throw new Refusal("no_city", "No city is loaded."); return f(this); } });
+}

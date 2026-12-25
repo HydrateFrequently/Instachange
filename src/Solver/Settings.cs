@@ -32,6 +32,7 @@ namespace RampSolver
             R("pillar_gap", 0, 15, 1, l => l.pillar, (l, v) => l.pillar = v, "from a pillar to the edge of a road below"),
             R("least_loop_radius", 25, 150, 1, l => l.loop, (l, v) => l.loop = v, "tightest bend of a loop"),
             R("least_ramp_radius", 25, 300, 1, l => l.ramp, (l, v) => l.ramp = v, "tightest bend of the other ramps"),
+            R("layers", 0, 4, 1, l => l.layers, (l, v) => l.layers = v, "which road lies on top; 0: as the type has it, 1: the second road over the first, 2: the first over the second, 3: the first in a tunnel under the second, 4: the second in a tunnel under the first"),
             R("weave_distance", 0, 1500, 1, l => l.weave, (l, v) => l.weave = v, "least distance between an entry and the next exit"),
         };
 
@@ -40,6 +41,9 @@ namespace RampSolver
         {
             if (v == null || v.Length < 1 || v.Length > 2 || v.Any(x => double.IsNaN(x) || double.IsInfinity(x))) return $"{name}: give one number, or two for a range";
             Array.Sort(v = v.ToArray());
+            int at = name.IndexOf('@'); string whole = name; if (at >= 0) name = name.Substring(0, at); // the size of one ramp alone, see Solver.One
+            if (at >= 0 && (v.Length != 1 || whole.Length == at + 1 || !Solver.Recipes.Any(x => Has(x, whole)))) return $"{whole}: one number, for a size of a type and the name of one ramp";
+            if (s_Places.Contains(name)) { if (v.Length != 1 || v[0] < 0 || v[0] > 3000) return $"{whole}: one number, 0 to 3000"; site.given[whole] = v; return null; }
             switch (name)
             {
                 case "compact": return Weight(name, v, x => site.size = x); case "flow": return Weight(name, v, x => site.flow = x); case "low": return Weight(name, v, x => site.height = x);
@@ -51,17 +55,48 @@ namespace RampSolver
             {
                 if (v.Length != 1) return $"{name}: give one number";
                 if (v[0] < r.least || v[0] > r.most) return FormattableString.Invariant($"{name}: {r.least:0.##} to {r.most:0.##}, {r.about}");
+                if (name == "layers" && v[0] != Math.Floor(v[0])) return "layers: a whole number, 0 to 4";
                 r.set(site.limits, v[0] * r.scale); return null;
             }
             var knobs = Solver.Recipes.SelectMany(x => x.knobs).Where(k => k.name == name).ToList();
             if (knobs.Count == 0) return $"there is no setting \"{name}\"";
             // Beyond the usual range is allowed, within reason: the checks still hold.
-            double least = knobs.Min(k => k.least), most = knobs.Max(k => k.to), wide = most - least; if (knobs.All(k => k.whole)) wide = 0;
+            double least = knobs.Min(k => k.least), most = knobs.Max(k => k.to), wide = most - least; if (knobs.All(k => k.whole || k.hard)) wide = 0;
             if (v[0] < Math.Max(least >= 0 ? 0 : -1e9, least - wide) || v[v.Length - 1] > most + wide * 2) return FormattableString.Invariant($"{name}: {Math.Max(0, least - wide):0} to {most + wide * 2:0}, {knobs[0].about}");
-            site.given[name] = v; return null;
+            site.given[whole] = v; return null;
+        }
+
+        /// <summary>
+        /// Where outer ramps run, at least: how far out from the middle, and how far along the highways they begin and end. Without them an outer ramp
+        /// goes as close around the others as it can, so it moves when one of those changes. For one ramp alone, or without its name for all.
+        /// </summary>
+        public const string kOuter = "outer_distance", kOuterRun = "outer_run";
+        private static readonly string[] s_Places = { kOuter, kOuterRun };
+
+        /// <summary>Whether a type has a setting with this name, also for one ramp alone.</summary>
+        public static bool Has(Recipe type, string name)
+        {
+            int at = name.IndexOf('@'); if (at > 0) name = name.Substring(0, at);
+            return type.knobs.Any(k => k.name == name && (at < 0 || !k.whole)) || s_Places.Contains(name) && type.knobs.Any(k => k.name == "outer_radius");
         }
 
         private static string Weight(string name, double[] v, Action<double> set) { if (v[0] < 0 || v[0] > 10) return $"{name}: 0 to 10, 1 is usual"; set(v[0]); return null; }
+
+        /// <summary>A general setting in numbers, in the units people use.</summary>
+        public sealed class General { public string name, about; public double least, usual, most; }
+
+        /// <summary>Everything that Set takes for any type, with its limits.</summary>
+        public static List<General> Generals()
+        {
+            var usual = new Limits();
+            var r = s_Rules.Select(x => new General { name = x.name, about = x.about, least = x.least, usual = Math.Round(x.get(usual) / x.scale, 6), most = x.most }).ToList();
+            r.Add(new General { name = "compact", about = "what matters more, a small interchange", least = 0, usual = 1, most = 10 });
+            r.Add(new General { name = "flow", about = "what matters more, gentle bends", least = 0, usual = 1, most = 10 });
+            r.Add(new General { name = "low", about = "what matters more, low bridges", least = 0, usual = 1, most = 10 });
+            r.Add(new General { name = "tries", about = "how long to look", least = 1, usual = 120, most = 2000 });
+            r.Add(new General { name = "variant", about = "another number gives another solution", least = -1e6, usual = 1, most = 1e6 });
+            return r;
+        }
 
         /// <summary>One line for each setting of a type, or for the general ones without a type: name, usual range, meaning.</summary>
         public static IEnumerable<string> List(Recipe type)

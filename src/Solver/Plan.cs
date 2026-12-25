@@ -59,6 +59,8 @@ namespace RampSolver
         /// <summary>How many posts of pillars would stand on a road below, which the game refuses.</summary>
         public int onRoads;
         public readonly Dictionary<string, double> used = new Dictionary<string, double>();
+        /// <summary>Sizes of one ramp alone as they came out, by names of Solver.One: how far out an outer ramp runs, and a reach that had to be longer than its setting.</summary>
+        public readonly Dictionary<string, double> ramps = new Dictionary<string, double>();
 
         /// <summary>Where junctions get traffic lights, and which turns are forbidden.</summary>
         public readonly List<V> lights = new List<V>();
@@ -100,6 +102,9 @@ namespace RampSolver
         public double Ground(V q) => land == null ? 0 : land(q);
         public double Ground(Track t, int i) => t.kind == Kind.Fixed ? t.y[i] : Land(t)[i];
         public double Floor(Track t, int i) => Floors(t)[i];
+        /// <summary>What the heights begin with: the floor, or lower on the way into a tunnel. See Layers.Dig.</summary>
+        public double Low(Track t, int i) => sunk.TryGetValue(t, out var y) ? y[i] : Floors(t)[i];
+        internal readonly Dictionary<Track, double[]> sunk = new Dictionary<Track, double[]>();
         private readonly Dictionary<Track, double[]> m_Ends = new Dictionary<Track, double[]>();
         private readonly Dictionary<Track, double[]> m_Floor = new Dictionary<Track, double[]>();
         /// <summary>Whether two carriageways are the two directions of one highway: A+ and A-, also where one goes on as "A+ on" behind the interchange.</summary>
@@ -389,6 +394,8 @@ namespace RampSolver
         public double clear = 11, clearFixed = 11, highest = 40;
         /// <summary>How deep a road may lie below the ground. From about 12 m the game makes a tunnel of it.</summary>
         public double dig = 9;
+        /// <summary>Which through road lies above the other, and whether the lower one is a tunnel: see Layers. 0: as the type has it.</summary>
+        public double layers = 0;
         /// <summary>The longest piece of a bridge, and how far beside a road below a pillar has to stand.</summary>
         public double bridge = 80, pillar = 3.5;
         /// <summary>

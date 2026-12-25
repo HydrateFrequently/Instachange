@@ -49,7 +49,7 @@ namespace RampSolver
                     if (low == m.host || low == m.ramp) continue;
                     for (int j = 0; j < low.Count; j++)
                     {
-                        if (Math.Abs(low.p[j].x - q.x) > 30 || Math.Abs(low.p[j].z - q.z) > 30 || low.y[j] > t.y[i] - 4) continue;
+                        if (Math.Abs(low.p[j].x - q.x) > 30 || Math.Abs(low.p[j].z - q.z) > 30 || low.y[j] > t.y[i] - 4 || Layers.Covered(plan, low, j)) continue;
                         double aside = 0; int lanes = low.kind == Kind.Fixed ? low.lanes : plan.Lanes(low, low.Station(j), out aside, 5);
                         worst = Math.Min(worst, (low.p[j] + V.Right(low.heading[j]) * aside - q).Length - low.width / 2 - Math.Max(0, lanes - low.lanes) * plan.limits.lane / 2 - plan.limits.pillar);
                     }

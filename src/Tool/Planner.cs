@@ -1,0 +1,86 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+
+namespace Instachange
+{
+    /// <summary>
+    /// Looks for plans beside the game, one question at a time. The tool starts it and asks each frame what is new; a new question ends the one before.
+    /// It goes through Api, as other mods do, so both get the same answers.
+    /// </summary>
+    internal sealed class Planner
+    {
+        private sealed class Search { public Aim aim; public double rotation; public readonly CancellationTokenSource stop = new CancellationTokenSource(); }
+
+        private readonly object m_Lock = new object();
+        private Search m_Now;
+        private List<Drawn> m_New;
+        private bool m_Done;
+        private Reason m_Reason;
+
+        public bool Busy { get { lock (m_Lock) return m_Now != null && !m_Done; } }
+
+        public void Start(JObject question, Aim aim, double rotation)
+        {
+            var s = new Search { aim = aim, rotation = rotation };
+            lock (m_Lock) { m_Marking?.Cancel(); m_Marking = null; m_Now?.stop.Cancel(); m_Now = s; m_New = null; m_Done = false; m_Reason = null; }
+            Run(s, question.ToString(Formatting.None));
+        }
+
+        public void Stop() { lock (m_Lock) { m_Marking?.Cancel(); m_Marking = null; m_Now?.stop.Cancel(); m_Now = null; m_New = null; m_Done = false; m_Reason = null; } }
+
+        private async void Run(Search s, string question)
+        {
+            string text;
+            try { text = await Api.Solve(question, better => Take(s, better, false), s.stop.Token).ConfigureAwait(false); Take(s, text, true); }
+            catch (Exception e) { Solving.warn("tool: " + e); lock (m_Lock) if (m_Now == s) { m_Reason = Reason.Of("fault", null, 0); m_Done = true; } }
+        }
+
+        private void Take(Search s, string text, bool done)
+        {
+            if (s.stop.IsCancellationRequested) return;
+            var o = JObject.Parse(text); var plans = o["plans"].Select(p => Drawn.Of(p, s.aim, s.rotation)).ToList(); Reason reason = null;
+            if (done && plans.Count == 0)
+            {
+                // The reason that is nearest to a solution: what lacks only some metres comes first.
+                var r = (o["problems"] ?? new JArray()).Concat(o["refused"] ?? new JArray()).OrderBy(x => (int?)x["missing_m"] ?? int.MaxValue).FirstOrDefault();
+                reason = Reason.Of((string)r?["code"] ?? "no_fit", r == null ? null : (r["type"] == null ? "" : r["type"] + ": ") + r["text"], (int?)r?["missing_m"] ?? 0);
+            }
+            lock (m_Lock) { if (m_Now != s) return; if (plans.Count > 0) m_New = plans; m_Done = done; m_Reason = reason; }
+        }
+
+        /// <summary>Plans that came since the last call, best first, or null.</summary>
+        public List<Drawn> News() { lock (m_Lock) { var r = m_New; m_New = null; return r; } }
+
+        // ---- how far each setting can go ----
+
+        private CancellationTokenSource m_Marking;
+        private Dictionary<string, double[]> m_Marks = new Dictionary<string, double[]>();
+        /// <summary>Whether the marks are for the last question of Mark. The ones before stay until then, because most of them move only a little.</summary>
+        private readonly HashSet<string> m_Known = new HashSet<string>();
+
+        /// <summary>Looks how far each of the rows can go from its usual value while the others stay. A new search ends it.</summary>
+        public void Mark(JObject question, IReadOnlyList<Row> rows)
+        {
+            var stop = new CancellationTokenSource(); lock (m_Lock) { m_Marking?.Cancel(); m_Marking = stop; m_Known.Clear(); }
+            Marking(question.ToString(Formatting.None), rows, stop.Token);
+        }
+
+        private async void Marking(string question, IReadOnlyList<Row> rows, CancellationToken stop)
+        {
+            try { await Solving.Marks(question, rows, (name, least, most) => { lock (m_Lock) if (!stop.IsCancellationRequested) { m_Marks[name] = new[] { least, most }; m_Known.Add(name); } }, stop).ConfigureAwait(false); }
+            catch (Refusal) { } // the city went away
+            catch (Exception e) { Solving.warn("tool, marks: " + e); }
+        }
+
+        /// <summary>The least and the most of a setting, or null. fresh: they are for the plan that Mark was last asked about.</summary>
+        public double[] Marks(string name, out bool fresh) { lock (m_Lock) { fresh = m_Marking != null && m_Known.Contains(name); return m_Marks.TryGetValue(name, out var v) ? v : null; } }
+        public void ForgetMarks() { lock (m_Lock) { m_Marking?.Cancel(); m_Marking = null; m_Marks.Clear(); m_Known.Clear(); } }
+
+        /// <summary>Why there is no plan, or null.</summary>
+        public Reason Refused { get { lock (m_Lock) return m_Done ? m_Reason : null; } }
+    }
+}

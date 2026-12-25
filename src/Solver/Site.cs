@@ -29,6 +29,8 @@ namespace RampSolver
         public bool whole;
         /// <summary>The bend of a turn at a junction: the least radius of ramps is not for it.</summary>
         public bool street;
+        /// <summary>Nothing lies beyond its range, like more than 100 percent.</summary>
+        public bool hard;
         /// <summary>The smallest value that may be asked for, where the search itself does not go that low.</summary>
         public double least;
         public Knob(string name, double from, double usual, double to, string about) { this.name = name; this.from = from; this.usual = usual; this.to = to; this.about = about; least = from; }
@@ -51,7 +53,7 @@ namespace RampSolver
         public V[] inside;
         public bool mustStayInside;
         /// <summary>Values that were given: name to a value, or to a range.</summary>
-        public readonly Dictionary<string, double[]> given = new Dictionary<string, double[]>();
+        public Dictionary<string, double[]> given { get; private set; } = new Dictionary<string, double[]>();
         public int tries = 160, seed = 1;
         public double flow = 1, size = 1, height = 1;
 
@@ -63,6 +65,13 @@ namespace RampSolver
         {
             var usual = new Limits(); if (limits.rampSlope != usual.rampSlope || limits.highwaySlope != usual.highwaySlope) return null;
             var r = (Site)MemberwiseClone(); r.limits = limits.Copy(); r.limits.rampSlope = 0.09; r.limits.highwaySlope = 0.06; r.limits.roadSlope = Math.Max(limits.roadSlope, 0.08); r.graded = null; return r;
+        }
+
+        /// <summary>The same place with one more setting, or with another value for it. Null when it cannot have that value.</summary>
+        public Site With(string name, double value)
+        {
+            var r = (Site)MemberwiseClone(); r.limits = limits.Copy(); r.given = new Dictionary<string, double[]>(given); if (Settings.Set(r, name, new[] { value }) != null) return null;
+            if (r.limits.rampSlope != limits.rampSlope || r.limits.highwaySlope != limits.highwaySlope) r.graded = null; return r;
         }
 
         /// <summary>The leg that lies in a direction from the crossing ends with another gap. Gives its highway, or null when none goes there.</summary>
@@ -124,6 +133,8 @@ namespace RampSolver
         /// <summary>Directions it leaves out on purpose.</summary>
         public int missing;
         public bool weaves;
+        /// <summary>The orders of its through roads that it can have: see Layers.</summary>
+        public int[] layers = { 1, 2, 3, 4 };
         /// <summary>Its crossings on one level cannot be cut into roads yet, so it is only drawn.</summary>
         public bool drawn;
     }

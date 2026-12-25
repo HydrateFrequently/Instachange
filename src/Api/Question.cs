@@ -1,0 +1,209 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using RampSolver;
+
+namespace Instachange
+{
+    /// <summary>A question as docs/interface.md describes it, read without the city. All that is wrong with it is collected, so that one answer names it all.</summary>
+    internal sealed class Question
+    {
+        /// <summary>A highway that the leg runs into, or a direction and a gap.</summary>
+        public sealed class Leg { public Id? highway; public double heading, gap; }
+        /// <summary>A road that is decided but not in the city yet.</summary>
+        public sealed class Planned { public Curved curve; public double width; }
+
+        /// <summary>In the solver's words: cross, end or road.</summary>
+        public string joins;
+        public Id? highway, second;
+        public double t = 0.5;
+        public V? at;
+        /// <summary>Compass directions in degrees.</summary>
+        public double? heading, secondHeading;
+        public double bend, secondBend;
+        public string type, prefab, secondPrefab, crossingRoad, ringRoad;
+        public readonly List<KeyValuePair<string, double[]>> settings = new List<KeyValuePair<string, double[]>>();
+        public double? gap;
+        public readonly List<Leg> legs = new List<Leg>();
+        public bool keepRoads = true, diagnostics;
+        public double lookAround = 600, seconds = 40;
+        public readonly List<Planned> planned = new List<Planned>();
+        public V[] inside;
+
+        public readonly List<Refusal> problems = new List<Refusal>();
+
+        private static readonly string[] s_Names = { "junction", "highway", "t", "second_highway", "at", "heading_deg", "second_heading_deg", "bend_radius", "second_bend_radius", "type", "settings", "prefab", "second_prefab",
+            "crossing_road", "ring_road", "carriageway_gap", "legs", "keep_roads", "look_around", "planned", "inside", "seconds", "diagnostics" };
+        private const double kFar = 30000; // the map is 57 km wide
+
+        /// <summary>The names whose values cannot be used, so that nothing else complains about them.</summary>
+        private readonly HashSet<string> m_Wrong = new HashSet<string>();
+        public bool Wrong(string name) => m_Wrong.Contains(name);
+
+        public static string Cut(string s, int most = 60) => s != null && s.Length > most ? s.Substring(0, most) + "..." : s;
+        public static string Word(string joins) => joins == "cross" ? "highway_crosses" : joins == "end" ? "highway_ends" : "road_crosses";
+        private static string N(double v) => v.ToString("0.##", CultureInfo.InvariantCulture);
+
+        /// <summary>What f gives, or null when it is refused: then the reason is one more problem, and the reading goes on.</summary>
+        public T Try<T>(Func<T> f) where T : class { try { return f(); } catch (Refusal e) { problems.Add(e); return null; } }
+
+        private void Bad(string text) => problems.Add(new Refusal("question", text));
+        private static bool None(JToken t) => t == null || t.Type == JTokenType.Null;
+
+        public static Question Read(string json)
+        {
+            var q = new Question(); JObject o;
+            try
+            {
+                using (var r = new JsonTextReader(new StringReader(json ?? "")) { MaxDepth = 32, DateParseHandling = DateParseHandling.None }) { o = JObject.Load(r); if (r.Read()) throw new JsonReaderException("text after the object"); }
+            }
+            catch (JsonException e) { q.Bad("The question is not a JSON object: " + e.Message); return q; }
+
+            q.Names(o, s_Names, "");
+            string junction = q.Text(o, "junction");
+            q.joins = junction == "highway_crosses" ? "cross" : junction == "highway_ends" ? "end" : junction == "road_crosses" ? "road" : null;
+            if (q.joins == null && !q.Wrong("junction")) q.Bad("\"junction\" is highway_crosses, highway_ends or road_crosses.");
+            q.highway = q.Entity(o, "highway"); q.second = q.Entity(o, "second_highway"); q.t = q.Number(o, "t", 0, 1) ?? 0.5;
+            bool first = !None(o["highway"]), second = !None(o["second_highway"]), legs = !None(o["legs"]) && !(o["legs"] is JArray l0 && !l0.Any(x => !(x is JObject leg) || !None(leg["highway"]))); // whether a leg may give the directions: only one that runs into a highway
+            if (second && q.joins != null && q.joins != "cross") q.Bad("second_highway is only for highway_crosses. A highway that ends is built from the interchange outwards: give second_heading_deg.");
+            if (!None(o["at"])) q.at = q.Place(o["at"], "at");
+            else if (!first) q.Bad("Give \"highway\", the id of a segment of a highway that is there, or \"at\" [x, z] and \"heading_deg\" for a new one.");
+            q.heading = q.Number(o, "heading_deg", -3600, 3600); q.secondHeading = q.Number(o, "second_heading_deg", -3600, 3600);
+            if (!first && !legs && None(o["heading_deg"])) q.NoHeading();
+            if (!second && !legs && None(o["second_heading_deg"])) q.NoSecondHeading();
+            q.bend = q.Bend(o, "bend_radius"); q.secondBend = q.Bend(o, "second_bend_radius");
+            q.prefab = q.Text(o, "prefab"); q.secondPrefab = q.Text(o, "second_prefab"); q.crossingRoad = q.Text(o, "crossing_road"); q.ringRoad = q.Text(o, "ring_road");
+            q.gap = q.Number(o, "carriageway_gap", 8, 80);
+            q.keepRoads = q.Switch(o, "keep_roads", true); q.diagnostics = q.Switch(o, "diagnostics", false);
+            q.lookAround = q.Number(o, "look_around", 100, 1200) ?? 600; q.seconds = q.Number(o, "seconds", 0.1, 3600) ?? 40;
+
+            q.type = q.Text(o, "type"); List<Recipe> types = null;
+            if (q.joins != null && !q.Wrong("type"))
+            {
+                types = Solver.Types(q.joins, q.type);
+                if (types.Count == 0) { q.Bad($"There is no type \"{Cut(q.type)}\" for {Word(q.joins)}. Types: {string.Join("; ", Solver.Recipes.Where(r => r.joins == q.joins && !r.drawn).Select(r => r.name))}."); types = null; }
+            }
+            q.Settings(o["settings"], types);
+            q.Legs(o["legs"], first && (second || q.joins == "road"));
+            q.Roads(o["planned"]);
+            if (!None(o["inside"]))
+            {
+                if (!(o["inside"] is JArray l) || l.Count < 3) q.Bad("inside: a list of at least three places [x, z].");
+                else { var places = l.Select((p, i) => q.Place(p, $"inside[{i}]")).ToList(); if (places.All(p => p != null)) q.inside = places.Select(p => p.Value).ToArray(); }
+            }
+            return q;
+        }
+
+        public void NoHeading() => Bad("Give \"heading_deg\", the compass direction of the new highway: 0 is north, 90 east.");
+        public void NoSecondHeading() => Bad("Give \"second_heading_deg\": the compass direction, seen from the crossing, in which the second road lies (0 north, 90 east). For highway_ends that is the side it comes from.");
+
+        private void Names(JObject o, string[] known, string where)
+        {
+            foreach (var p in o.Properties()) if (Array.IndexOf(known, p.Name) < 0) Bad($"{where}there is no \"{Cut(p.Name)}\" in a question. Known here: {string.Join(", ", known)}.");
+        }
+
+        private string Text(JObject o, string name)
+        {
+            var t = o[name]; if (None(t)) return null;
+            if (t.Type == JTokenType.String && ((string)t).Trim().Length > 0) return (string)t;
+            m_Wrong.Add(name); Bad($"{name}: a text is needed."); return null;
+        }
+
+        private Id? Entity(JObject o, string name, string where = "")
+        {
+            var t = o[name]; if (None(t)) return null;
+            if (t.Type == JTokenType.String && Id.Read((string)t, out var id)) return id;
+            m_Wrong.Add(where + name); Bad($"{where}{name}: \"{Cut(t.ToString(Formatting.None).Trim('"'), 40)}\" is not an id. It looks like \"123:4\"."); return null;
+        }
+
+        /// <summary>A number, also when it comes as text, or null.</summary>
+        private static double? Value(JToken t)
+        {
+            double v;
+            try { if (t.Type != JTokenType.Integer && t.Type != JTokenType.Float && t.Type != JTokenType.String) return null; if (!double.TryParse(Convert.ToString(((JValue)t).Value, CultureInfo.InvariantCulture), NumberStyles.Float, CultureInfo.InvariantCulture, out v)) return null; }
+            catch (Exception e) when (e is FormatException || e is InvalidCastException || e is OverflowException) { return null; }
+            return double.IsNaN(v) || double.IsInfinity(v) ? (double?)null : v;
+        }
+
+        private double? Number(JObject o, string name, double least, double most, string where = "")
+        {
+            var t = o[name]; if (None(t)) return null;
+            var v = Value(t); if (v != null && v >= least && v <= most) return v;
+            m_Wrong.Add(where + name); Bad($"{where}{name}: a number from {N(least)} to {N(most)} is needed."); return null;
+        }
+
+        private bool Switch(JObject o, string name, bool usual)
+        {
+            var t = o[name]; if (None(t)) return usual; if (t.Type == JTokenType.Boolean) return (bool)t;
+            Bad($"{name}: true or false is needed."); return usual;
+        }
+
+        private double Bend(JObject o, string name)
+        {
+            var t = o[name]; if (None(t)) return 0; var v = Value(t); if (v != null && (v == 0 || Math.Abs(v.Value) >= 150)) return v.Value;
+            Bad($"{name}: at least 150 m, above 0 for a bend to the left, below 0 to the right, 0 for straight."); return 0;
+        }
+
+        private V? Place(JToken t, string name)
+        {
+            if (t is JArray l && l.Count == 2 && Value(l[0]) is double x && Value(l[1]) is double z && Math.Abs(x) <= kFar && Math.Abs(z) <= kFar) return new V(x, z);
+            m_Wrong.Add(name); Bad($"{name}: a place is [x, z], in metres."); return null;
+        }
+
+        private void Settings(JToken t, List<Recipe> types)
+        {
+            if (None(t)) return;
+            if (!(t is JObject o)) { Bad("settings: an object is needed, with a number or [from, to] for each name."); return; }
+            var general = new HashSet<string>(RampSolver.Settings.Generals().Select(g => g.name)); var scratch = new Site();
+            foreach (var p in o.Properties())
+            {
+                if (None(p.Value)) continue;
+                var v = (p.Value is JArray l ? l.Select(Value) : new[] { Value(p.Value) }).ToList();
+                string wrong = RampSolver.Settings.Set(scratch, Cut(p.Name), v.Any(x => x == null) ? null : v.Select(x => x.Value).ToArray());
+                if (wrong != null) { Bad($"settings: {wrong}."); continue; }
+                if (types != null && !general.Contains(p.Name) && !types.Any(r => RampSolver.Settings.Has(r, p.Name)))
+                {
+                    var with = Solver.Recipes.Where(r => !r.drawn && r.joins == joins && r.knobs.Any(k => k.name == p.Name)).Select(r => r.name).ToList();
+                    Bad($"settings: {p.Name} belongs to {(with.Count > 0 ? string.Join("; ", with) : "types for another junction")}, and not to {(type == null ? "the types that are tried without \"type\"" : string.Join("; ", types.Select(r => r.name)))}."); continue;
+                }
+                settings.Add(new KeyValuePair<string, double[]>(p.Name, v.Select(x => x.Value).ToArray()));
+            }
+        }
+
+        private void Legs(JToken t, bool allThere)
+        {
+            if (None(t)) return;
+            if (!(t is JArray l)) { m_Wrong.Add("legs"); Bad("legs: a list is needed, each {\"highway\"} or {\"heading_deg\", \"gap\"}."); return; }
+            if (l.Count > 0 && allThere) Bad("legs: a highway that is there keeps its own gap; give legs only for new highways.");
+            for (int i = 0; i < l.Count; i++)
+            {
+                string where = $"legs[{i}]: ";
+                if (!(l[i] is JObject o)) { m_Wrong.Add("legs"); Bad($"{where}{{\"highway\"}} or {{\"heading_deg\", \"gap\"}} is needed."); continue; }
+                int before = problems.Count; Names(o, new[] { "highway", "heading_deg", "gap" }, where);
+                var leg = new Leg { highway = Entity(o, "highway", where) }; double? h = Number(o, "heading_deg", -3600, 3600, where), g = Number(o, "gap", 0, 100, where);
+                if (!None(o["highway"]) ? !None(o["heading_deg"]) || !None(o["gap"]) : None(o["heading_deg"]) || None(o["gap"])) Bad($"{where}give either \"highway\", or \"heading_deg\" and \"gap\".");
+                if (problems.Count > before) { m_Wrong.Add("legs"); continue; }
+                leg.heading = h ?? 0; leg.gap = g ?? 0; legs.Add(leg);
+            }
+        }
+
+        private void Roads(JToken t)
+        {
+            if (None(t)) return;
+            if (!(t is JArray l)) { Bad("planned: a list is needed, each {\"curve\", \"width\"}."); return; }
+            for (int i = 0; i < l.Count; i++)
+            {
+                string where = $"planned[{i}]: ";
+                if (!(l[i] is JObject o)) { Bad($"{where}{{\"curve\", \"width\"}} is needed."); continue; }
+                Names(o, new[] { "curve", "width" }, where); var w = Number(o, "width", 1, 200, where); if (None(o["width"])) Bad($"{where}give \"width\", in metres.");
+                var p = (o["curve"] as JArray)?.Select(x => (x as JArray)?.Select(Value).ToArray()).ToArray();
+                if (p == null || p.Length != 4 || p.Any(x => x == null || x.Length != 3 || x.Any(v => v == null || Math.Abs(v.Value) > kFar))) { Bad($"{where}curve is a list of four points [x, y, z]."); continue; }
+                var c = p.Select(x => new P(new V(x[0].Value, x[2].Value), x[1].Value)).ToArray(); if (w != null) planned.Add(new Planned { curve = new Curved(c[0], c[1], c[2], c[3]), width = w.Value });
+            }
+        }
+    }
+}

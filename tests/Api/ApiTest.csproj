@@ -1,0 +1,21 @@
+<Project>
+  <!-- Tests the interface for other mods outside the game, with a made-up city. Run it with tests/api.sh. -->
+  <PropertyGroup><BaseIntermediateOutputPath>../../obj/api/</BaseIntermediateOutputPath></PropertyGroup>
+  <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
+  <PropertyGroup>
+    <NoWarn>$(NoWarn);CS0649</NoWarn>
+    <TargetFramework>net8.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <LangVersion>latest</LangVersion>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <OutputPath>../../bin/api/</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="*.cs;../../src/Tool/**/*.cs;../../src/Api/**/*.cs;../../src/Solver/**/*.cs" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+  </ItemGroup>
+  <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
+</Project>

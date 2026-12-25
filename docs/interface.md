@@ -1,6 +1,6 @@
 # The interface for Subcontractor
 
-**Status: agreed on 25 December 2026, not built yet.** This is the first thing to build here. [Subcontractor](https://github.com/HydrateFrequently/Subcontractor) 0.5.0 waits for it.
+**Status: agreed and built on 25 December 2026, in `src/Api/` and `src/Mod/`. Tested outside the game with a made-up city, not in the game yet.** [Subcontractor](https://github.com/HydrateFrequently/Subcontractor) 0.5.0 waits for it: its solver is out and its side of this interface is written (`src/Instachange.cs`), on the branch `claude/project-thread-eryvu8`.
 
 Subcontractor is a mod with an AI agent that builds in a player's city. Until now it had this solver inside. The owner has decided:
 
@@ -43,10 +43,10 @@ namespace Instachange
 
 1. **Any thread may call `Solve`.** Reading the city happens on the game's main thread, in a system of Instachange's own. So nobody may *block* the main thread while waiting for the task: that would hang the game. Await it.
 2. **`better`** is called from another thread, each time the search finds a better plan. It gets an answer with that one plan, already joined to the roads in the city.
-3. **`stop` and the time limit are not errors.** The answer then holds the best plans so far. The limit is `seconds` in the question, 40 by default.
+3. **`stop` and the time limit are not errors.** The answer then holds the best plans so far. The limit is `seconds` in the question, 40 by default. Answer within 3 seconds of `stop`: Subcontractor doesn't wait longer. It also calls `stop` itself 60 seconds after the limit.
 4. **The task never fails.** A wrong question, a refusal and a fault of the solver all come back as an answer.
 5. **Up to five plans:** the best of each type first, then the second choices. Subcontractor tries them in the game in that order until one is accepted. Each plan stands alone, so building after a preview needs no second search.
-6. **All problems of a question come in one answer.** Names it doesn't know are refused by name, not ignored. This is new work: today only bad legs are collected, everything else stops at the first problem. `Settings.Set` also takes a size that belongs to another type and then ignores it.
+6. **All problems of a question come in one answer.** Names it doesn't know are refused by name, not ignored. That includes a size that belongs to another type. Only what depends on something else that is wrong comes later: whether two highways cross, for example, once both were found.
 7. **`Version` goes up only when something changes its meaning or goes away.** New names in questions and answers don't raise it. Subcontractor treats a version it doesn't know like a missing mod, so raising it stops every player's Subcontractor until both are updated.
 8. **One search at a time.** A second call waits, because one search already uses half of the processors. The wait doesn't count towards `seconds`. `stop` also ends a call that is still waiting; it then answers `stopped` with no plans.
 
@@ -62,7 +62,7 @@ JSON. `junction`, a place and the directions of new roads are needed. The names 
 | `at`, `heading_deg` | instead of `highway`: `[x, z]`, and the compass direction of a new one (0 north, 90 east) | needed without `highway`; a leg can give the direction |
 | `second_heading_deg` | direction of the second road seen from the crossing. For `highway_ends`: the side it comes from | needed without `second_highway`, unless a leg gives it |
 | `bend_radius`, `second_bend_radius` | metres, for new highways. Above 0 bends left, below 0 right, at least 150. Seen from the crossing outwards for a highway that ends there. Ignored for an existing highway | straight |
-| `type` | a word in the type's name | the best of all |
+| `type` | a word in the type's name. With `=` in front, the whole name and only that type: `"=Trumpet"` leaves out `Trumpet, other way round` | the best of all |
 | `settings` | name to number, or to `[from, to]` | |
 | `prefab`, `second_prefab` | one-way highway types for new highways. An existing highway keeps its own | that of the legs, otherwise `Highway Oneway - 3 lanes`; the second then takes the type of the first |
 | `crossing_road` | two-way road type, for `road_crosses` | `Medium Road` |
@@ -77,6 +77,8 @@ JSON. `junction`, a place and the directions of new roads are needed. The names 
 
 `dry_run`, `replace_highway` and `list_settings` stay behind in Subcontractor. They are not part of the question.
 
+**Which side traffic drives on isn't in the question.** Instachange reads it from the city itself (`CityConfigurationSystem.leftHandTraffic`). The mirrored site and the turn bans depend on it.
+
 Ids are the game's entities as text, `index:version`, such as `"51122:15"`. They are only valid in the running city.
 
 ### The answer
@@ -90,7 +92,7 @@ Ids are the game's entities as text, `index:version`, such as `"51122:15"`. They
     "about": "a loop into the highway, and a ramp around it out of the highway",
     "size_m": [417, 605], "highest_road_m": 11, "tightest_ramp_m": 62,
     "steeper": false, "weaves": false,
-    "settings_used": { "loop_radius": 62.5 },
+    "settings_used": { "loop_radius": 62.5 }, "ramp_settings": {},
     "nodes": [ { "at": [102.25, 511.5, -340.125], "joins": "4711:3" }, { "at": [130.5, 512.75, -260.0] } ],
     "roads": [ {
       "prefab": "Highway Oneway - 3 lanes",
@@ -118,49 +120,93 @@ The numbers are made up. What each part means:
 | `remove` | existing segments that this plan replaces, in the same step |
 | `lights` | numbers in `nodes` that get traffic lights |
 | `refused` | per type, why it doesn't fit. `text` names the nearest miss |
-| `faults` | types on which the solver itself broke. That is a bug, not a bad place |
+| `faults` | names of the types on which the solver itself broke. That is a bug, not a bad place. The details are in `Logs/Instachange.log` |
 
 - **`stopped`:** the search was cut short, by `stop` or by the time limit. With no plan yet, `ok` is false.
 - **`about`, `size_m`, `highest_road_m`, `tightest_ramp_m`:** for showing. The size is that of the ramps alone, along x and z.
 - **`steeper`:** nothing fitted with the usual slopes, so ramps go up to 9 % and highways to 6 %. **`weaves`:** traffic has to change lanes between an entry and the next exit.
 - **`settings_used`:** the sizes of this plan. Given back as `settings`, they fix them.
+- **`ramp_settings`:** sizes of single ramps as they came out: how far out an outer ramp runs, and a `reach` that had to be longer than asked. Only to show, they are not needed to get the same plan again.
+- **`layers`:** which road lies on top, 0 when no through roads cross: 1 the second road on a bridge over the first, 2 the first over the second, 3 the first in a tunnel under the second, 4 the second in a tunnel under the first. The same numbers as the general setting `layers`; left out or 0, the type decides, as before. `Describe` lists for each type which it takes.
+- **One ramp alone:** a size with `@` and the name of a ramp, blanks as `_`, holds for that ramp only: `"loop_radius@left2": 80`, `"reach@off_A+": 300`. Such names stand in `settings_used` too when they were given. `outer_distance` and `outer_run`, with or without a ramp, say where the outer ramps of a crossing run: metres from the middle, and metres along the highways to where they begin and end. They are wishes: where there is no room, the ramp runs as near to it as it can.
 - **`name`** of a road: which road of the plan it is, a tab, and its number among the pieces of that road. Only for logs.
 - **`flags`** are `m_General`, `m_Left` and `m_Right` of the game's structure.
 - **`missing_m`:** left out when no metres are missing.
-- **With `diagnostics`,** `joints` and `posts` stand in each plan and `case` once in the answer. Their exact form isn't settled; agree on it with the Subcontractor side.
+- **With `diagnostics`,** `joints` and `posts` stand in each plan and `case` once in the answer. [Their form](#joints-and-posts) is below.
 - **Places** are `[x, z]` in the question, except in `planned`, and `[x, y, z]` in the answer. `y` is the height.
 - **Don't round coordinates.** Roads only join when their nodes are at the same place.
 - When the question can't be answered at all: `"ok": false`, no plans, and `problems`, a list of `{code, text}`. When no type fits: `"ok": false`, with `refused`.
-- Suggested codes: `question` (wrong or missing input), `place` (what is there doesn't suit), `locked` (a road type isn't unlocked), `no_city` (no city is loaded), `too_short`, `too_steep`, `outside`, `in_the_way`, `no_fit`, `fault`. The solver gives only a sentence today, so **codes are new work**. `Solver.Miss` already reads the missing metres from the sentence.
+- Suggested codes: `question` (wrong or missing input), `place` (what is there doesn't suit), `locked` (a road type isn't unlocked), `no_city` (no city is loaded), `too_short`, `too_steep`, `outside`, `in_the_way`, `no_fit`, `fault`. The solver gives only a sentence, and `Solving.Code` reads the code from it. So a new sentence in the solver needs a look there.
+
+### Details that the code decides
+
+- **`better`** hears at most about three times a second, with the best plan at that moment.
+- **`prefab`, `at` and `heading_deg`** beside a `highway` are ignored: the highway decides. `second_prefab` is ignored for `road_crosses`, where `crossing_road` counts.
+- **`at` with `second_highway`** but without `highway`: the new highway crosses the middle of the one that is there, so the crossing may move from `at` by up to 60 m. Farther away it is a problem.
+- **Planned roads** shorter than 8 m, or more than 1,700 m away, are left out.
+- **When the city changes meanwhile:** a plan whose highway changed is refused with the code `place`. After another city was loaded, the answer is `no_city`.
+- **`least` and `most` angle** in `Describe` are counted as the solver does. With traffic on the right that is `second_heading_deg` minus `heading_deg` where roads cross, and 180 minus that for `highway_ends`. With traffic on the left it is the other way round. It only matters for the Full Y, 70 to 105, the only type whose range is not even around 90. The refusal names the compass directions that would fit.
+- **`whole`** in `Describe` marks sizes that take only whole numbers.
+
+### `joints` and `posts`
+
+Only with `diagnostics`. `at` is `[x, y, z]` in the city's coordinates, like everything in the answer, so mirrored back where traffic keeps left.
+
+```json
+"joints": [ { "ramp": "A+ to B+", "road": "A+", "leaves": true, "at": [102.25, 511.5, -340.125],
+  "angle_deg": 15, "angle_after_30_m_deg": 17.5, "ramp_slope_pct": 1.2, "road_slope_pct": 1.0,
+  "slopes_apart_pct": 0.2, "heights_apart_m": 0, "ramp_piece_m": 42 } ],
+"posts": [ { "road": "A+ to B+", "at": [130.5, 512.75, -260.0], "between_nodes": true, "room_m": 4.5 } ]
+```
+
+| Name | In the solver |
+|---|---|
+| `ramp`, `road` | `Looks.ramp`, `Looks.host` |
+| `leaves` | `leaves`: true where the ramp leaves the road, false where it joins |
+| `angle_deg`, `angle_after_30_m_deg` | `angle`, `later` |
+| `ramp_slope_pct`, `road_slope_pct`, `slopes_apart_pct` | `rampSlope`, `hostSlope`, `slopeOff` |
+| `heights_apart_m`, `ramp_piece_m` | `step`, `length` |
+| `road` of a post | `Post.track`, the road that it carries |
+| `between_nodes` | `between`: the game cuts a long bridge piece there itself |
+| `room_m` | `room`: metres to the nearest road below; under 0 the post stands on it. 99 when there is none |
+
+### What Subcontractor sends
+
+- **`place_interchange`:** `junction`, `highway`, `t` and `second_heading_deg`, and when they are given `type`, `crossing_road` and `inside`. The agent only names a side, so `second_heading_deg` is 60 to 90 degrees to the highway.
+- **`build_network`:** the same at an existing highway; elsewhere `at`, `heading_deg`, `second_heading_deg`, `prefab` and `carriageway_gap`. Always `planned`, unless it is empty, and `seconds`: 120 for all junctions together, at least 10 and at most 40 for each.
+- **`solve_interchange`:** what the agent wrote, without `dry_run`, `replace_highway` and `list_settings`; `inside_selection` becomes `inside`.
+- **The test batch:** like `solve_interchange`, with `diagnostics`, and `tries` in `settings`.
 
 ### `Describe`
 
-Lists `types` with `name`, `junction`, `about`, `least` and `most` angle, `weaves`, and `settings`; and the general `settings`. Each setting has `name`, `about`, `least`, `usual` and `most`. Subcontractor's test batch makes its cases from this list, so it has to hold numbers, not only text. For the types they are in `Recipe.knobs`; the general ones are private in `Settings.cs` (`s_Rules`), which offers only text today. `compact`, `flow`, `low`, `tries` and `variant` aren't in that list but in `Settings.Set`.
+Lists `types` with `name`, `junction`, `about`, `least` and `most` angle, `weaves`, and `settings`; and the general `settings`. Each setting has `name`, `about`, `least`, `usual` and `most`. Subcontractor's test batch makes its cases from this list, so it has to hold numbers, not only text. For the types they come from `Recipe.knobs`, the general ones from `Settings.Generals`.
 
-Leave out types that are only drawn. A `Knob` has two lower limits: `least` may be asked for, `from` is where the search begins. They differ for `turn_radius` and `shared_exits`. The batch uses `from`, so give both: `least` and `from`.
+The Pinavia has `ring_roundness` (0 a square ring, 100 a circle, percent) in place of `ring_radius`, which only the roundabouts have now. A question with `ring_radius` for a Pinavia is refused by name.
+
+Leave out types that are only drawn. A `Knob` has two lower limits: `least` may be asked for, `from` is where the search begins. They differ for `turn_radius`, `shared_exits` and the `ring_size` of the Pinavia. The batch uses `from`, so give both: `least` and `from`.
 
 ## Where the code for this is
 
-Nearly all of it exists, in [`reference/`](../reference/README.md).
-
-| Needed | Today in `SolveInterchange.cs` |
+| What | Where |
 |---|---|
-| Question and place to `Site` | `Read`, `Ends`, `Legs`, `Heading`, `New`, `Existing`, `Line`, `Cross` |
-| Plan to roads, joined to what is there | `Roads`, `Short`, `Bans`, `World`, `Flat` |
-| Solve beside the game, with better plans on the way | the first half of `Run` |
-| Case text | `Case.Write`, called in `Run` |
+| The calls, `Describe` | `src/Api/Api.cs` |
+| Reading and checking the question | `src/Api/Question.cs` |
+| The place from the city to a `Site`, with highways and legs that are there | `src/Api/Place.cs`, `Mainline.cs` |
+| A plan to roads, joined to what is there | `src/Api/Finished.cs` |
+| Waiting, searching, better plans, codes | `src/Api/Solving.cs` |
+| What is needed of the game | `ICity` in `src/Api/Town.cs`; the real one is `src/Mod/City.cs` |
 
-They use mainly these parts of other files: `Mainline`, `RoadKind`, `Site.Roads` and `Site.Water` in `Courses.cs`; `Highway.Wider`; `MadeRoads.One`; `GameLimits.Of`; `City` in `World.cs`; `MainThread.cs` with `Work.cs`; `Course`, `Ends` and `Alive` in `Courses.cs`; `Layout.Tangent`; `Clear.Body`; `Fmt`. Subcontractor keeps its own copies of those.
+It comes from `SolveInterchange.cs` and its helpers in [`reference/`](../reference/README.md). What is different on purpose:
+
+- The city is read once, on the main thread. Turning plans into roads needs it no more, so it happens beside the game and doesn't make it stutter. At the end one short look asks whether the roads that the plans need are still there.
+- Each plan becomes roads only once, because that changes it. Its answer is kept with its own lights, joints and posts.
+- A carriageway is followed only over one-way highways that carry on in the same direction.
 
 Take care with these:
 
-- **Set `tries` to 120,** as `Read` does. A new `Site` has 160, which gives other plans: a SPUI of 138 × 499 m instead of 153 × 501 m.
-- `Roads` changes the plan (`Trim`, `new Pieces`) and writes lights, joints and posts into fields that all plans share. The old code runs it twice for a plan that it first shows and then builds. Here, run it once per plan and keep the finished answer with its own lights.
-- `Roads` reads the city, so it runs on the main thread. The solver's `seen` comes on another one.
-- `RoadKind.Of` and `MainThreadSystem` lean on `AgentToolSystem`, which stays behind. `RoadKind.Of` only needs its buffer lookups: use Instachange's own system for that.
-- `Case.Write` needs cell 40 and reach 1400, as in `Run`. Its own defaults would keep other land.
-- `Roads` can refuse a plan that the solver liked, for example when no node of the highway is free. Then the next plan counts.
-- `Lights` in that file, the loop that builds, and `Preview` stay in Subcontractor.
+- **`tries` is 120 here.** A new `Site` has 160, which gives other plans: a SPUI of 138 × 499 m instead of 153 × 501 m.
+- `Case.Write` needs cell 40 and reach 1400, as the land is read. Its own defaults would keep other land.
+- `Finished` can refuse a plan that the solver liked, for example when no node of the highway is free. Then the next plan counts.
 
 ## How Subcontractor depends on Instachange
 

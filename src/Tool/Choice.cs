@@ -1,0 +1,176 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Newtonsoft.Json.Linq;
+using RampSolver;
+
+namespace Instachange
+{
+    /// <summary>What the player has picked and set: everything of a question except the place. Knows nothing of the game.</summary>
+    internal sealed class Choice
+    {
+        public const int kLeastLanes = 2, kMostLanes = 5;
+
+        /// <summary>The type, or null for the best one.</summary>
+        public Recipe type;
+        /// <summary>Compass direction of a new first highway, and the angle to the second one. For what is there only the angle counts, and Flipped the side.</summary>
+        public double rotation, angle = 90;
+        public int lanes = 3;
+        /// <summary>Between the two directions of new highways, or null for the usual.</summary>
+        public double? gap;
+        public bool compact = true, flow = true, low = true;
+        /// <summary>Whether to use highways under the pointer, and to run into open ends nearby.</summary>
+        public bool snapRoads = true, snapEnds = true;
+        /// <summary>Another number gives other solutions.</summary>
+        public int variant = 1;
+
+        /// <summary>What the player has fixed: the general settings for all types, the sizes for each type of its own.</summary>
+        private readonly Dictionary<string, double> m_General = new Dictionary<string, double>();
+        private readonly Dictionary<string, Dictionary<string, double>> m_Sizes = new Dictionary<string, Dictionary<string, double>>();
+
+        /// <summary>Whether everything that the player has not fixed may change with each setting. Otherwise the sizes of the plan that is shown are held.</summary>
+        public bool auto;
+        private string m_HeldType;
+        private Dictionary<string, double> m_Held;
+        public bool Holds => m_Held != null;
+        /// <summary>
+        /// Keeps the sizes of a plan for the next questions, except where the player fixes another value. ramps: also where the outer ramps run, for a
+        /// change of one ramp alone. That holds the others even when all may change.
+        /// </summary>
+        public void Hold(string planType, IDictionary<string, double> used, IDictionary<string, double> ramps = null)
+        {
+            if (auto && ramps == null) { LetGo(); return; }
+            m_HeldType = planType; m_Held = new Dictionary<string, double>(used); if (ramps != null) foreach (var x in ramps) if (x.Key.StartsWith("outer_", StringComparison.Ordinal)) m_Held[x.Key] = x.Value;
+        }
+        /// <summary>Sizes of one ramp alone, by names of Solver.One. They belong to the interchange that is being shaped, so the next one begins without them.</summary>
+        private readonly Dictionary<string, double> m_Own = new Dictionary<string, double>();
+        public void ForgetOwn() { m_Own.Clear(); Order(0, null); }
+
+        /// <summary>Which of the two roads lies on top, or in a tunnel (see Layers), or 0 for what is usual. As with the sizes of one ramp the next interchange begins without it.</summary>
+        public int layers { get; private set; }
+        /// <summary>The type whose roads were put in another order: it stays, also with the tile that takes the best one.</summary>
+        private string m_OrderType;
+        public void Order(int to, string planType) { layers = to; m_OrderType = to == 0 ? null : planType; if (to != 0) Free(kOver); }
+        /// <summary>The setting of one type that says the same.</summary>
+        private const string kOver = "road_over";
+        /// <summary>The ramps that have this size for themselves. They keep it when the size of all is set.</summary>
+        public List<string> Owned(string name) => m_Own.Keys.Where(k => k.StartsWith(name + "@", StringComparison.Ordinal) || name == "outer_radius" && k.StartsWith(Settings.kOuter, StringComparison.Ordinal)).ToList();
+        public void LetGo() { m_Held = null; m_HeldType = null; }
+        public bool Held(string name, out double value) { value = 0; return m_Held != null && m_Held.TryGetValue(name, out value); }
+
+        public string Joins => type?.joins ?? "cross";
+        public bool Flipped => Turn(rotation) >= 180;
+        public static double Turn(double degrees) { degrees %= 360; return degrees < 0 ? degrees + 360 : degrees; }
+
+        /// <summary>Whether the city drives on the left.</summary>
+        public bool left;
+        /// <summary>The solver counts the angle of a highway that ends from the way in, and sees a city that drives on the left in a mirror (see Place.Angle).</summary>
+        private bool Turned => (Joins == "end") != left;
+        /// <summary>The angles at which the type works, clockwise from the first highway to the second.</summary>
+        public double LeastAngle => type == null ? 60 : Turned ? 180 - type.most : type.least;
+        public double MostAngle => type == null ? 120 : Turned ? 180 - type.least : type.most;
+
+        public void Pick(Recipe recipe) { LetGo(); ForgetOwn(); type = recipe; variant = 1; angle = Math.Max(LeastAngle, Math.Min(MostAngle, angle)); }
+
+        private Dictionary<string, double> Of(string name)
+        {
+            if (Sheet.IsGeneral(name)) return m_General;
+            if (type == null || !type.knobs.Any(k => k.name == name)) return null;
+            if (!m_Sizes.TryGetValue(type.name, out var l)) m_Sizes[type.name] = l = new Dictionary<string, double>();
+            return l;
+        }
+
+        public bool Fixed(string name, out double value) { if (name.IndexOf('@') > 0 || name == Settings.kOuter) return m_Own.TryGetValue(name, out value); var l = Of(name); value = 0; return l != null && l.TryGetValue(name, out value); }
+        /// <summary>Fixes a setting. False when the type has none with this name.</summary>
+        public bool Fix(string name, double value)
+        {
+            int one = name.IndexOf('@'); var row = Sheet.Find(type, one < 0 ? name : name.Substring(0, one)); if (row == null || double.IsNaN(value) || double.IsInfinity(value)) return false;
+            value = Math.Round(Math.Round(Math.Max(row.least, Math.Min(row.most, value)) / row.step) * row.step, 3); if (one >= 0 || name == Settings.kOuter) { m_Own[name] = value; return true; }
+            if (name == kOver) Order(0, null); Of(name)[name] = value; return true;
+        }
+        public void Free(string name)
+        {
+            Of(name)?.Remove(name); m_Held?.Remove(name);
+            foreach (string own in Owned(name)) { m_Own.Remove(own); m_Held?.Remove(own); }
+        }
+        /// <summary>Lets go of everything that is fixed for this type.</summary>
+        public void FreeAll() { LetGo(); ForgetOwn(); m_General.Clear(); if (type != null) m_Sizes.Remove(type.name); gap = null; }
+        public bool AnyFixed => m_General.Count > 0 || m_Own.Count > 0 || layers != 0 || gap != null || type != null && m_Sizes.TryGetValue(type.name, out var l) && l.Count > 0;
+
+        /// <summary>The question for a place. seconds: how long to look.</summary>
+        public JObject Ask(Aim aim, double seconds)
+        {
+            var q = new JObject { ["junction"] = Question.Word(Joins), ["seconds"] = seconds }; string name = type?.name ?? m_HeldType ?? m_OrderType; if (name != null) q["type"] = "=" + name;
+            aim.Tell(q, this);
+            var s = new JObject { ["compact"] = Weight(compact), ["flow"] = Weight(flow), ["low"] = Weight(low), ["variant"] = variant };
+            foreach (var x in m_General) s[x.Key] = x.Value;
+            if (m_Held != null) foreach (var x in m_Held) s[x.Key] = x.Value;
+            if (type != null && m_Sizes.TryGetValue(type.name, out var sizes)) foreach (var x in sizes) s[x.Key] = x.Value;
+            foreach (var x in m_Own) s[x.Key] = x.Value;
+            if (layers != 0) { s["layers"] = layers; s.Remove(kOver); }
+            q["settings"] = s; return q;
+        }
+
+        /// <summary>The same question with every size as a plan has it.</summary>
+        public JObject AskAs(Aim aim, string planType, IDictionary<string, double> used)
+        {
+            var q = Ask(aim, 1); q["type"] = "=" + planType; foreach (var x in used) if (layers == 0 || x.Key != kOver) q["settings"][x.Key] = x.Value; return q;
+        }
+
+        /// <summary>With nothing preferred, all three count again.</summary>
+        private double Weight(bool on) => on || !compact && !flow && !low ? 1 : 0.1;
+    }
+
+    /// <summary>One setting as the panel shows it.</summary>
+    internal sealed class Row { public string name, section, unit; public double least, most, usual, step = 1; public bool toggle; }
+
+    /// <summary>The settings of a type, in the order and sections of the panel. The numbers come from the solver, so a new type needs nothing here.</summary>
+    internal static class Sheet
+    {
+        private static readonly string[] s_Joints = { "joint_angle", "extra_lane", "joint_length" }, s_Slopes = { "ramp_slope", "highway_slope", "road_slope", "max_height", "clearance", "clearance_existing", "max_cutting" },
+            s_Limits = { "least_ramp_radius", "least_loop_radius", "longest_span", "pillar_gap", "weave_distance", "leg_radius" };
+        private static readonly Dictionary<string, Row> s_General = Generals();
+
+        /// <summary>The sizes that change most of what one sees, the most telling first.</summary>
+        private static readonly string[] s_Main = { "loop_radius", "sweep_radius", "flyover_radius", "left_radius", "ring_size", "ring_roundness", "ring_radius", "turn_radius", "road_distance", "reach", "entry_radius", "loop_stretch", "flyover_lead", "sweep_lead", "slip_radius", "spread", "outer_radius" };
+
+        /// <summary>
+        /// The few settings of the simple view: up to three sizes and the highest road. Where two highways cross, the outer ramps go around the others,
+        /// so there the bend of the outer ramps changes next to nothing.
+        /// </summary>
+        public static HashSet<string> Few(Recipe type)
+        {
+            var r = new HashSet<string> { "max_height" };
+            if (type != null) r.UnionWith(s_Main.Where(n => type.knobs.Any(k => k.name == n) && (n != "outer_radius" || type.joins != "cross")).Take(3));
+            return r;
+        }
+
+        public static bool IsGeneral(string name) => s_General.ContainsKey(name);
+
+        private static Dictionary<string, Row> Generals()
+        {
+            var r = new Dictionary<string, Row>(); var all = Settings.Generals().ToDictionary(g => g.name);
+            foreach (var part in new[] { Tuple.Create("joints", s_Joints), Tuple.Create("slopes", s_Slopes), Tuple.Create("limits", s_Limits) })
+                foreach (string n in part.Item2)
+                {
+                    var g = all[n]; string unit = n == "joint_angle" ? "°" : n.EndsWith("_slope", StringComparison.Ordinal) ? "%" : "m";
+                    r[n] = new Row { name = n, section = part.Item1, unit = unit, least = g.least, most = g.most, usual = g.usual, step = unit == "%" || n == "pillar_gap" ? 0.5 : g.most > 500 ? 10 : 1 };
+                }
+            return r;
+        }
+
+        /// <summary>The sizes of a type first, then what holds for all.</summary>
+        public static List<Row> Of(Recipe type)
+        {
+            var r = new List<Row>();
+            if (type != null) foreach (var k in type.knobs)
+                r.Add(new Row { name = k.name, section = "shape", unit = k.whole ? "" : k.about.StartsWith("degrees", StringComparison.Ordinal) ? "°" : k.about.StartsWith("percent", StringComparison.Ordinal) ? "%" : "m", least = k.least, most = k.to, usual = k.usual, toggle = k.whole && k.least == 0 && k.to == 1 });
+            r.AddRange(s_General.Values.Where(x => x.name != "road_slope" || type?.joins == "road")); return r;
+        }
+
+        /// <summary>Where the outer ramps run is only set on the map, so it has no line in the panels.</summary>
+        private static readonly Row s_Outer = new Row { name = Settings.kOuter, section = "shape", unit = "m", least = 0, most = 3000 };
+
+        public static Row Find(Recipe type, string name) => name == Settings.kOuter && type != null && Settings.Has(type, name) ? s_Outer : Of(type).FirstOrDefault(r => r.name == name);
+    }
+}

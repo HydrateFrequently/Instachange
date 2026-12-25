@@ -91,6 +91,7 @@ The last test run in the game was on 25 December 2026 with Subcontractor 2d8be0f
 
 - Clearance: about 8 m from surface to surface is refused, 9 to 10 m can pass. The solver uses 11 m.
 - The game changes a road's construction where its height above the ground passes +2, +4, −2, −4 and −12 m. From about −12 m it is a tunnel.
+- **Tunnels, read from the code of 1.7 and not seen in the game:** a piece is a tunnel when its start, middle and end all lie 8 m deep or more, and at least one of them 12 m (`NetCompositionHelpers.GetElevationFlags`). Nothing on the ground collides with it then. A shallower piece is an open cutting: only a bridge can pass over it. So the solver keeps a road under another one on the ground at least 12 m deep, 13 m as a rule, and lets pillars stand above such a tunnel.
 - The game would allow highway slopes up to 20 %. The solver's limits are about looks and driving.
 - Ramps leave and join at 15 degrees. Earlier test builds used 12, and the player found many of those joints too narrow; since the change nearly all of these errors are gone. 25 degrees looks too sharp in pictures.
 
@@ -111,7 +112,8 @@ New since the SPUI, and **not seen in the game yet**.
 - the SPUI, with its lights and turn bans;
 - the smaller turbines, cloverstacks and stacks that the new search finds;
 - pillars on the Pinavia ring, two posts under two-lane bridges, and the higher joints on hills;
-- highways that stay on the ground under a service interchange. Slanted diamonds became longer by that: in one comparison 510 instead of 396 m at 60 degrees.
+- highways that stay on the ground under a service interchange. Slanted diamonds became longer by that: in one comparison 510 instead of 396 m at 60 degrees;
+- tunnels and roads in another order (`layers`): how the mouths look where ramps leave, whether joints in the cutting or in the tunnel are taken, and tunnels under water, which nothing checks.
 
 **Look at these first** when the game sees this copy: a SPUI at 70, 80, 100 and 110 degrees with the usual gap of 24 m, because its middle pillars come within 2 to 3 m of the highway. A wider gap or `road_over` 0 avoids that. `BenchSpui.cs` asks the game more: whether it takes two arms of a road and four ramps in one node, what lights and pillars do there, and how low a road may cross (8.6, 9, 10 and 11 m). **No test checks yet whether the turn bans stay.**
 

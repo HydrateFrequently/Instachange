@@ -98,8 +98,8 @@ namespace RampSolver
             foreach (var h in halves)
             {
                 var c = h.road.At(-j, out _); double b = h.Beside(j), n = h.Along(b) + (h.angle - kPi / 2) * 0.3;
-                if (!half || h.k == 0) if (plan.Reach(h.Name("off"), h.host, b - far, true, new[] { L(c - V.Along(n) * ring, n) }, new[] { 220.0 }, l, 0.5, out why) == null) return why;
-                if (!half || h.k == 1) if (plan.Reach(h.Name("on"), h.host, b + far, false, new[] { L(c + V.Along(n) * ring, n) }, new[] { 220.0 }, l, 0.5, out why) == null) return why;
+                if (!half || h.k == 0) if (plan.Reach(h.Name("off"), h.host, b - k(Solver.One("reach", h.Name("off"))), true, new[] { L(c - V.Along(n) * ring, n) }, new[] { 220.0 }, l, 0.5, out why) == null) return why;
+                if (!half || h.k == 1) if (plan.Reach(h.Name("on"), h.host, b + k(Solver.One("reach", h.Name("on"))), false, new[] { L(c + V.Along(n) * ring, n) }, new[] { 220.0 }, l, 0.5, out why) == null) return why;
                 plan.Join(c, 40, "road", h.Name("off"), h.Name("on"));
             }
             return plan;
@@ -112,11 +112,12 @@ namespace RampSolver
             Lay(plan, site, halves[0].road, "road", halves[0].road.first, halves[0].road.Last);
             foreach (var h in halves)
             {
-                bool a = sides[h.k] == 'A'; var c = h.road.At(-j, out _); double b = h.Beside(j), g = h.Along(b), n = g + (h.angle - kPi / 2) * 0.3, slant = 38 * kPi / 180, far = Math.Max(k("reach"), j * 1.2 + 190);
-                string off = h.Name("off"), on = h.Name("on"), loop = h.Name("loop");
+                bool a = sides[h.k] == 'A'; var c = h.road.At(-j, out _); double b = h.Beside(j), g = h.Along(b), n = g + (h.angle - kPi / 2) * 0.3, slant = 38 * kPi / 180;
+                string off = h.Name("off"), on = h.Name("on"), loop = h.Name("loop"); double farOff = Math.Max(k(Solver.One("reach", off)), j * 1.2 + 190), farOn = Math.Max(k(Solver.One("reach", on)), j * 1.2 + 190), bend = k(Solver.One("loop_radius", loop));
+                plan.ramps[Solver.One("reach", off)] = farOff; plan.ramps[Solver.One("reach", on)] = farOn;
                 // On a bent highway the slanted line starts further round, so that it does not run back over the highway.
-                if (a || all) if (plan.Reach(off, h.host, b - far, true, new[] { L(c - V.Along(n) * 150, Math.Min(g - slant, h.Along(b - far) - 0.3)), L(c, n) }, new[] { 150.0, 110 }, l, 0.5, out why) == null) return why;
-                if (!a || all) if (plan.Reach(on, h.host, b + far, false, new[] { L(c, n), L(c + V.Along(n) * 150, Math.Max(g + slant, h.Along(b + far) + 0.3)) }, new[] { 110.0, 150 }, l, 0.5, out why) == null) return why;
+                if (a || all) if (plan.Reach(off, h.host, b - farOff, true, new[] { L(c - V.Along(n) * 150, Math.Min(g - slant, h.Along(b - farOff) - 0.3)), L(c, n) }, new[] { 150.0, 110 }, l, 0.5, out why) == null) return why;
+                if (!a || all) if (plan.Reach(on, h.host, b + farOn, false, new[] { L(c, n), L(c + V.Along(n) * 150, Math.Max(g + slant, h.Along(b + farOn) + 0.3)) }, new[] { 110.0, 150 }, l, 0.5, out why) == null) return why;
                 plan.Join(c, 40, "road", off, on);
                 // The loop: with the road for a bit, then to the right all the way round.
                 // It meets the road at an angle that a junction can have.
@@ -125,9 +126,9 @@ namespace RampSolver
                 foreach (double meet in new[] { 40.0, 55, 25, 70 })
                 {
                     double way = along + (a ? -meet : meet) * kPi / 180; string no;
-                    if (a) t = plan.Reach(loop, h.host, s, false, new[] { L(p, way + kPi) }, new[] { r }, plan.limits.loop, 0.5, out no, Side.Right, new[] { -1.0 }, 170, false);
-                    else t = plan.Reach(loop, h.host, s, true, new[] { L(p, way) }, new[] { r }, plan.limits.loop, 0.5, out no, Side.Right, new[] { -1.0 }, -170, false);
-                    if (t != null && t.Length > 8 * r + 500) { no = $"{loop}: a detour of {t.Length:0} m"; Crossings.Drop(plan, t); t = null; }
+                    if (a) t = plan.Reach(loop, h.host, s, false, new[] { L(p, way + kPi) }, new[] { bend }, plan.limits.loop, 0.5, out no, Side.Right, new[] { -1.0 }, 170, false);
+                    else t = plan.Reach(loop, h.host, s, true, new[] { L(p, way) }, new[] { bend }, plan.limits.loop, 0.5, out no, Side.Right, new[] { -1.0 }, -170, false);
+                    if (t != null && t.Length > 8 * bend + 500) { no = $"{loop}: a detour of {t.Length:0} m"; Crossings.Drop(plan, t); t = null; }
                     if (t != null) break; why = why ?? no;
                 }
                 if (t == null) return why;
@@ -145,19 +146,20 @@ namespace RampSolver
         /// </summary>
         private static Built Single(Site site, Func<string, double> k)
         {
-            var plan = Begin(site, "Single point (SPUI)", out var halves); double far = k("reach"), j = k("road_distance"), bend = k("turn_radius"), slip = k("slip_radius"); string why; bool over = k("road_over") > 0.5;
+            var plan = Begin(site, "Single point (SPUI)", out var halves); double j = k("road_distance"); string why; bool over = k("road_over") > 0.5;
             Lay(plan, site, halves[0].road, "road", halves[0].road.first, halves[0].road.Last); double rank = over ? 0.5 : -0.5; plan.low = over; if (!over) { plan.ranks["road"] = (t, i) => -1; plan.malus = 6; }
             var all = new List<string> { "road" }; var centre = halves[0].road.At(0, out _);
             foreach (var h in halves)
             {
                 double way = h.Heading, g = h.Along(0), back = way + kPi, turn = Track.Wrap(way - g); V u = V.Along(way), right = h.Right, meet = h.road.At(-j, out double along);
                 string off = h.Name("off"), on = h.Name("on"), offLeft = h.Name("off left"), onLeft = h.Name("on left"), offRight = h.Name("off right"), onRight = h.Name("on right");
-                if (!Quarter(plan, h.host, centre - right * kAside, u, g, turn, bend, false, out V fork, out double r0) || !Quarter(plan, h.host, centre + right * kAside, u, g, kPi - turn, bend, true, out V join, out double r1)) return "the left turns find no room beside the highway";
-                var a = plan.Reach(off, h.host, h.host.Nearest(fork) - (far - (fork - centre).Length), true, new[] { L(fork, g) }, new[] { 220.0 }, plan.limits.ramp, rank, out why, slide: 60); if (a == null) return why;
-                var b = plan.Reach(on, h.host, h.host.Nearest(join) + (far - (join - centre).Length), false, new[] { L(join, g) }, new[] { 220.0 }, plan.limits.ramp, rank, out why, slide: 60); if (b == null) return why;
+                double farOff = k(Solver.One("reach", off)), farOn = k(Solver.One("reach", on)), slipOff = k(Solver.One("slip_radius", offRight)), slipOn = k(Solver.One("slip_radius", onRight));
+                if (!Quarter(plan, h.host, centre - right * kAside, u, g, turn, k(Solver.One("turn_radius", offLeft)), false, out V fork, out double r0) || !Quarter(plan, h.host, centre + right * kAside, u, g, kPi - turn, k(Solver.One("turn_radius", onLeft)), true, out V join, out double r1)) return "the left turns find no room beside the highway";
+                var a = plan.Reach(off, h.host, h.host.Nearest(fork) - (farOff - (fork - centre).Length), true, new[] { L(fork, g) }, new[] { 220.0 }, plan.limits.ramp, rank, out why, slide: 60); if (a == null) return why;
+                var b = plan.Reach(on, h.host, h.host.Nearest(join) + (farOn - (join - centre).Length), false, new[] { L(join, g) }, new[] { 220.0 }, plan.limits.ramp, rank, out why, slide: 60); if (b == null) return why;
                 On(plan, a, plan.Add(Path.Lay(offLeft, fork, g, new[] { Turn(turn, r0) }, turn), rank), true); On(plan, b, plan.Add(Path.Lay(onLeft, centre + right * kAside, back, new[] { Turn(kPi - turn, r1) }, kPi - turn), rank), false);
-                var c = Path.Corners(offRight, new[] { L(fork, g), L(meet, along + kPi + kMeet) }, new[] { slip }, Math.Min(slip, 25), out why, plain: true); if (c == null) return why;
-                var d = Path.Corners(onRight, new[] { L(meet, along - kMeet), L(join, g) }, new[] { slip }, Math.Min(slip, 25), out why, plain: true); if (d == null) return why; c.loose = d.loose = 1.2;
+                var c = Path.Corners(offRight, new[] { L(fork, g), L(meet, along + kPi + kMeet) }, new[] { slipOff }, Math.Min(slipOff, 25), out why, plain: true); if (c == null) return why;
+                var d = Path.Corners(onRight, new[] { L(meet, along - kMeet), L(join, g) }, new[] { slipOn }, Math.Min(slipOn, 25), out why, plain: true); if (d == null) return why; c.loose = d.loose = 1.2;
                 On(plan, a, plan.Add(c, rank), true); On(plan, b, plan.Add(d, rank), false);
                 plan.Join(fork, 30, off, offLeft, offRight); plan.Join(join, 30, on, onLeft, onRight); plan.Join(meet, 40, "road", offRight, onRight); all.Add(offLeft); all.Add(onLeft);
                 // Where the right turns meet the road nobody turns left, and in the middle nobody turns right: that would be against the traffic of a ramp.
