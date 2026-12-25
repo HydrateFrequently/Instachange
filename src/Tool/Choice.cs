@@ -136,7 +136,7 @@ namespace Instachange
         private static readonly Dictionary<string, Row> s_General = Generals();
 
         /// <summary>The sizes that change most of what one sees, the most telling first.</summary>
-        private static readonly string[] s_Main = { "loop_radius", "sweep_radius", "flyover_radius", "left_radius", "ring_size", "ring_roundness", "ring_radius", "turn_radius", "road_distance", "reach", "entry_radius", "loop_stretch", "flyover_lead", "sweep_lead", "slip_radius", "spread", "outer_radius" };
+        private static readonly string[] s_Main = { "loop_radius", "sweep_radius", "flyover_radius", "left_radius", "ring_size", "ring_roundness", "ring_radius", "end_radius", "neck_radius", "turn_radius", "road_distance", "reach", "entry_radius", "loop_stretch", "flyover_lead", "sweep_lead", "slip_radius", "spread", "outer_radius" };
 
         /// <summary>
         /// The few settings of the simple view: up to three sizes and the highest road. Where two highways cross, the outer ramps go around the others,
