@@ -368,7 +368,7 @@ internal static class SolverTest
                 double angle = kind == 1 ? r.least : kind == 2 ? r.most : kind == 7 ? r.least + 5 : kind == 8 ? r.most - 5 : 90; string what = $"{r.name}, road of {w:0} m, " + (kind == 3 ? "hills" : kind == 4 ? "bent" : kind == 5 ? "under the highway" : kind == 6 ? "five lanes" : $"{angle:0} degrees"); var s = Place(r, angle, kind == 4 ? 1500 : 0, 60); s.roadWidth = w;
                 if (kind == 3) s.land = v => 7 * (Math.Sin(v.x / 310) * Math.Cos(v.z / 360 + 1) + Math.Sin((v.x + v.z) / 430 + 2)); if (kind == 5 && r.layers.Contains(Layers.kFirstOver)) Settings.Set(s, "layers", new[] { (double)Layers.kFirstOver }); if (kind == 6) { s.a.lanes = 5; s.a.gap = 30; }
                 // Six lanes and more on a slant find no place for their posts between the lanes of the highway: only at the ends of the range, and it says so.
-                var q = Run(s, r); if (q.Best == null && w > 30 && (kind == 1 || kind == 2) && q.Why.Contains("pillar")) { lock (s_Lock) none.Add($"{what}: {q.Why}"); return; }
+                var q = Run(s, r); if (q.Best == null && w > 30 && (kind == 1 || kind == 2) && q.Why.Contains("pillar")) { lock (s_Lock) hills.Add($"{what}: {q.Why}"); return; }
                 Check(q.Best != null, $"{what}: {q.Why}"); if (q.Best == null) return; var p = q.Best; Sound(what, p); p.Trim(60); Level(what, p); Cut(what, r, p);
             });
         }
