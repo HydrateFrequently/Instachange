@@ -64,7 +64,7 @@ JSON. `junction`, a place and the directions of new roads are needed. The names 
 | `bend_radius`, `second_bend_radius` | metres, for new highways. Above 0 bends left, below 0 right, at least 150. Seen from the crossing outwards for a highway that ends there. Ignored for an existing highway | straight |
 | `type` | a word in the type's name. With `=` in front, the whole name and only that type: `"=Trumpet"` leaves out `Trumpet, other way round` | the best of all |
 | `settings` | name to number, or to `[from, to]`. `leg_length` (metres) and `leg_to_ground` (0 or 1) say how far new highways stand out, see docs/solver.md | |
-| `prefab`, `second_prefab` | one-way highway types for new highways. An existing highway keeps its own | that of the legs, otherwise `Highway Oneway - 3 lanes`; the second then takes the type of the first |
+| `prefab`, `second_prefab` | one-way highway types for new highways. An existing highway keeps its own, unless both its directions are one road: then this is the type of the two carriageways that it gets | for such a highway one with its lanes in each direction, at least 2; otherwise that of the legs, otherwise `Highway Oneway - 3 lanes`; the second then takes the type of the first |
 | `crossing_road` | two-way road type, for `road_crosses`. The game's own, by lanes in each direction: `Small Road` 1, `Medium Road` 2, `Large Road` 3, `XL Road Divided` 4 | `Medium Road` |
 | `ring_road` | one-way road type of roundabouts | a street at a road, a highway between highways |
 | `carriageway_gap` | metres between the middles of the two directions, 8 to 80 | that of `highway`; otherwise the average of the legs' gaps, at most 40; otherwise 24. Never less than the road is wide |
@@ -138,6 +138,16 @@ The numbers are made up. What each part means:
 - **Don't round coordinates.** Roads only join when their nodes are at the same place.
 - When the question can't be answered at all: `"ok": false`, no plans, and `problems`, a list of `{code, text}`. When no type fits: `"ok": false`, with `refused`.
 - Suggested codes: `question` (wrong or missing input), `place` (what is there doesn't suit), `locked` (a road type isn't unlocked), `no_city` (no city is loaded), `too_short`, `too_steep`, `outside`, `in_the_way`, `no_fit`, `fault`. The solver gives only a sentence, and `Solving.Code` reads the code from it. So a new sentence in the solver needs a look there.
+
+### Two-way highways
+
+`highway`, `second_highway` and the `highway` of a leg may also be a highway with both directions on one road, such as `Highway Twoway - 2 lanes`. **New since 0.1.0.**
+
+- In the interchange it has two carriageways. A leg runs into its open end; an existing one is replaced by the two from node to node.
+- **Both carriageways join the same node.** So `joins` may stand at a node with two roads of the plan. Their curves end beside it, on their own lanes: `at` of the node and the end of the curve are 2 to 4 m apart.
+- On the way there the lanes end one by one on the outer side, 60 m each, and the inner ones run straight on. The two come in at up to 7.5 degrees each.
+- `carriageway_gap` counts for it, 24 m when it isn't given.
+- Both directions of the highway need at least one lane. Where the number of its lanes changes, the stretch that can be replaced ends.
 
 ### Details that the code decides
 
