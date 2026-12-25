@@ -13,14 +13,16 @@ The solver was made inside [Subcontractor](https://github.com/HydrateFrequently/
 
 | Where | What |
 |---|---|
-| `src/Solver/` | the solver, unchanged from Subcontractor's commit `be8f2c9` (full number in `src/Solver/COPIED_FROM`) |
-| `tests/` | its test outside the game, and most cases of the test in the game |
+| `src/Solver/` | the solver. It came from Subcontractor's commit `be8f2c9` (full number in `src/Solver/COPIED_FROM`); since then it only gained `Settings.Generals` and `Solver.Types`, and each plan carries the name of its type |
+| `src/Api/` | the interface for other mods, without game types: `Question` reads the JSON, `Place` reads the city, `Finished` turns a plan into roads, `Solving` puts it together |
+| `src/Mod/` | the only code that knows the game: `Mod` is loaded by it, `MainThread` runs the reading on its main thread, `City` reads |
+| `tests/` | the solver's test outside the game, most cases of the test in the game, and `Api/` for the interface |
 | `reference/` | Subcontractor's code around the solver, only to read: [what is what](../reference/README.md) |
 | [interface.md](interface.md) | what Subcontractor calls, and how one mod depends on another |
 | [solver.md](solver.md) | how to call the solver |
 | [game.md](game.md) | what the game does with the result, and the test results |
 
-There is no project file, no code that runs in the game, and no UI.
+There is no UI, and the mod does nothing by itself: it only answers.
 
 A longer design document with drawings is at https://claude.ai/artifact/TkCtk6QuQdT6JtfZyrnHno (private to the owner).
 
@@ -31,8 +33,8 @@ A longer design document with drawings is at https://claude.ai/artifact/TkCtk6Qu
 | Solver outside the game | All tests pass on this copy |
 | Seen in the game (commit `2d8be0f`) | 378 of 389 interchanges accepted, 4 refused, 7 without a solution. 31 were really built |
 | Everything after `2d8be0f` | **Not seen in the game** |
-| The part between solver and game | Works in Subcontractor; here only to read, in `reference/` |
-| Interface for Subcontractor | Agreed, not built |
+| Preview, build and undo | Work in Subcontractor; here only to read, in `reference/` |
+| Mod with the interface for Subcontractor | Built on 25 December 2026, against game version 1.7. Its tests pass outside the game, with a made-up city. **Never loaded in the game** |
 | Tool for players | Nothing exists |
 
 Newer than the last test in the game, so all of it **not seen in the game**:
@@ -110,7 +112,7 @@ The main difficulty is speed. Simple types answer in tens of milliseconds, but a
 
 ## Order of work
 
-The mod for Subcontractor:
+The mod for Subcontractor. **Steps 1 to 5 are done**, 6 and 7 are next:
 
 1. A project file that compiles `src/Solver/**` into `Instachange.dll`, with a class that implements the game's `IMod`. `reference/CityMcp.csproj` is an example that builds without the game's own project template.
 2. `Api.Version` and `Api.Describe`. With them, Subcontractor can already find the mod.
@@ -129,10 +131,10 @@ The tool for players:
 
 ## Building and loading a mod
 
-What Subcontractor did; not tried with this repository yet.
+Building was tried with this repository, loading was not.
 
 - **Needed:** the .NET SDK, and the game, because the mod is compiled against the DLLs in its folder `Cities2_Data/Managed`.
-- **Build:** `dotnet build -c Release -p:ManagedPath="<that folder>"`. The example project looks in Steam's usual folder on Linux when it isn't given. Leave out its line about `guides/*.md`, and the DLLs that aren't needed.
+- **Build:** `dotnet build -c Release -p:ManagedPath="<that folder>"`. Without it, Steam's usual folder on Linux is taken. The result is `bin/mod/Instachange.dll`.
 - **Load:** put the DLL in a folder of its own under `Mods` in the game's data folder, then start the game. On Windows that data folder is `%USERPROFILE%\AppData\LocalLow\Colossal Order\Cities Skylines II`; with Steam on Linux it lies under `steamapps/compatdata/949230/pfx/drive_c/users/steamuser/`.
 - **Pitfall:** the game loads every folder next to it whose name starts with `Mods`, so a backup there gets loaded too.
 - **Log:** `Logs/<name of the logger>.log` in the same data folder.
@@ -144,6 +146,7 @@ What Subcontractor did; not tried with this repository yet.
 - **Never break the interface.** Subcontractor stops working for every player when `Api.Version` is one that it doesn't know. Add names, don't change them.
 - **Keep game code out of `src/Solver/`.** That is why the solver can be tested without the game.
 - **Keep the solver compilable with `mcs`:** no local functions, and no `foreach` over tuples that are taken apart.
-- **Run `tests/run.sh` after each change of the solver.** It takes 13 to 17 minutes on 4 processors.
+- **Run `tests/run.sh` after each change of the solver.** It takes 13 to 17 minutes on 4 processors. **Run `tests/api.sh` after each change of the solver or of `src/Api/`**, about a minute.
+- **Keep game code out of `src/Api/` too.** What it needs from the game goes through `ICity`.
 - **No case files from real cities in this repository:** they hold the terrain of a player's city.
 - **Say what was seen in the game and what wasn't.** A preview that the game accepts is weaker proof than a road that was built.

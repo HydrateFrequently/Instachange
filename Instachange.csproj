@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Needs the .NET SDK and the game: dotnet build -c Release -p:ManagedPath="<the game>/Cities2_Data/Managed". See docs/handover.md. -->
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <OutputType>Library</OutputType>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>Instachange</AssemblyName>
+    <RootNamespace>Instachange</RootNamespace>
+    <Version>0.1.0</Version>
+    <Optimize>true</Optimize>
+    <DebugType>none</DebugType>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <OutputPath>bin/mod/</OutputPath>
+    <NoWarn>$(NoWarn);MSB3277;CS1701;CS1702;MSB3243</NoWarn>
+    <ManagedPath Condition="'$(ManagedPath)'==''">$(HOME)/.local/share/Steam/steamapps/common/Cities Skylines II/Cities2_Data/Managed</ManagedPath>
+    <AssemblySearchPaths>$(ManagedPath);$(AssemblySearchPaths)</AssemblySearchPaths>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="src/**/*.cs" />
+    <Reference Include="Game;Colossal.Core;Colossal.Logging;Colossal.Mathematics;Colossal.Collections;Colossal.IO.AssetDatabase;Newtonsoft.Json;netstandard;Unity.Burst;Unity.Collections;Unity.Entities;Unity.Mathematics;UnityEngine.CoreModule">
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+</Project>

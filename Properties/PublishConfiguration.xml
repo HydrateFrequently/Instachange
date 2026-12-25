@@ -1,0 +1,37 @@
+<Publish>
+  <!-- Filled in after the first upload. Needed for every later one, and for Subcontractor's own page. -->
+  <ModId Value="" />
+  <DisplayName Value="Instachange" />
+  <ShortDescription Value="Works out interchanges made to measure for a place in your city. For now it does that for other mods, such as Subcontractor, and has no tool of its own." />
+  <LongDescription>
+# Instachange
+
+Instachange works out an interchange for one particular place in your city. It bends one of 21 types, from the diamond to the stack, to the angle, the curves and the land that are there, instead of stamping a ready-made shape.
+
+**This first version has no window and no tool.** It does the work for other mods that ask it. The mod Subcontractor needs it from version 0.5.0 on. A tool for players is planned.
+
+## What it can do
+- Interchanges between two highways, where a highway ends at another, and between a highway and a road
+- New highways, or highways that are already in the city
+- Roads and railways in the way are crossed with a bridge
+- Works for traffic on the right and on the left
+
+## Good to know
+- Subscribe to it only if a mod you use needs it: by itself it changes nothing in your city.
+- It sends nothing over the internet and saves nothing in your city.
+
+## Open source
+All of the source code is public: https://github.com/HydrateFrequently/Instachange
+
+Instachange is a fan project. It is not made or endorsed by Colossal Order or Paradox Interactive.
+  </LongDescription>
+  <Thumbnail Value="Properties/Thumbnail.png" />
+  <Tag Value="Code Mod" />
+  <ForumLink Value="" />
+  <ModVersion Value="0.1.0" />
+  <GameVersion Value="1.7.*" />
+  <!-- At most 1000 characters. -->
+  <Disclosure>The mod's code and texts were written with Claude, an AI model by Anthropic, directed by the author. The mod itself uses no AI.</Disclosure>
+  <ChangeLog Value="0.1.0: First version. Works out interchanges for other mods." />
+  <ExternalLink Type="github" Url="https://github.com/HydrateFrequently/Instachange" />
+</Publish>

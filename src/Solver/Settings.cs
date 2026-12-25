@@ -63,6 +63,22 @@ namespace RampSolver
 
         private static string Weight(string name, double[] v, Action<double> set) { if (v[0] < 0 || v[0] > 10) return $"{name}: 0 to 10, 1 is usual"; set(v[0]); return null; }
 
+        /// <summary>A general setting in numbers, in the units people use.</summary>
+        public sealed class General { public string name, about; public double least, usual, most; }
+
+        /// <summary>Everything that Set takes for any type, with its limits.</summary>
+        public static List<General> Generals()
+        {
+            var usual = new Limits();
+            var r = s_Rules.Select(x => new General { name = x.name, about = x.about, least = x.least, usual = Math.Round(x.get(usual) / x.scale, 6), most = x.most }).ToList();
+            r.Add(new General { name = "compact", about = "what matters more, a small interchange", least = 0, usual = 1, most = 10 });
+            r.Add(new General { name = "flow", about = "what matters more, gentle bends", least = 0, usual = 1, most = 10 });
+            r.Add(new General { name = "low", about = "what matters more, low bridges", least = 0, usual = 1, most = 10 });
+            r.Add(new General { name = "tries", about = "how long to look", least = 1, usual = 120, most = 2000 });
+            r.Add(new General { name = "variant", about = "another number gives another solution", least = -1e6, usual = 1, most = 1e6 });
+            return r;
+        }
+
         /// <summary>One line for each setting of a type, or for the general ones without a type: name, usual range, meaning.</summary>
         public static IEnumerable<string> List(Recipe type)
         {

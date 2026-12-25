@@ -1,4 +1,5 @@
 bin/
+dist/
 obj/
 *.log
 *.pdb
@@ -6,3 +7,7 @@ obj/
 .vs/
 .idea/
 .vscode/
+# Scripts that stay on the owner's computer (build, install, upload), and the cache of the publishing tool
+build.sh
+publish.sh
+C:/
