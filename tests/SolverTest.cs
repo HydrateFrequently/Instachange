@@ -83,7 +83,32 @@ internal static class SolverTest
         foreach (var m in p.meetings.Where(m => !m.same && m.a.kind != Kind.Fixed && m.b.kind != Kind.Fixed))
         {
             Track low = m.Under, up = m.Over; double lo = (m.aOver ? m.ib : m.ia).Min(i => low.y[i] - p.Ground(low, i)), hi = (m.aOver ? m.ib : m.ia).Max(i => low.y[i] - p.Ground(low, i)), top = (m.aOver ? m.ia : m.ib).Min(i => up.y[i] - p.Ground(up, i));
-            Check(lo > -2.2 || hi < -11.9 || top > 4, $"{what}: {low.name} lies {-hi:0.0} to {-lo:0.0} m deep under {up.name}, which is {top:0.0} m above the ground at {m.at}");
+            Check(lo > -2.2 || hi < -11.9 || top > 8, $"{what}: {low.name} lies {-hi:0.0} to {-lo:0.0} m deep under {up.name}, which is {top:0.0} m above the ground at {m.at}");
+        }
+    }
+
+    /// <summary>
+    /// Whether the game takes the part of a road at t for a bridge (1), a tunnel (-1) or a road on the ground (0). It cuts a road 4 m above and below the
+    /// land, and asks for the heights at the start, the middle and the end of each part: 0 where it was cut. Read from the game's code, 1.7.
+    /// </summary>
+    private static int Lies(Bit b, Plan p, double t)
+    {
+        const int n = 60; Func<int, double> up = i => b.Height(i / (double)n) - p.Ground(b.At(i / (double)n)); Func<int, int> side = i => up(i) >= 4 ? 1 : up(i) <= -4 ? -1 : 0;
+        int from = (int)Math.Round(t * n), to = from, k = side(from); while (from > 0 && side(from - 1) == k) from--; while (to < n && side(to + 1) == k) to++;
+        var h = new[] { from == 0 ? up(0) : 0, up((from + to) / 2), to == n ? up(n) : 0 }.Select(x => Math.Abs(x) < 4 ? 0 : x).ToArray();
+        return h.Max() >= 8 ? 1 : h.Max() <= -8 && h.Min() <= -12 ? -1 : 0;
+    }
+
+    /// <summary>Two roads that count as roads on the ground may not cross: the game refuses that, whatever their heights.</summary>
+    private static void Grounded(string what, Pieces c, Plan p)
+    {
+        if (!p.Uneven || p.limits.layers >= 3) return; // tunnels on hills still fail this now and then: docs/game.md, "Known faults and gaps"
+        for (int i = 0; i < c.bits.Count; i++) for (int k = 0; k < i; k++)
+        {
+            Bit a = c.bits[i], b = c.bits[k]; if (a.from == b.from || a.from == b.to || a.to == b.from || a.to == b.to || (a.At(0.5) - b.At(0.5)).Length > (a.length + b.length) / 2 + 30) continue;
+            double best = 1e9, x = 0, y = 0; for (int m = 0; m <= 30; m++) { V q = a.At(m / 30.0); for (int o = 0; o <= 30; o++) { double d = (b.At(o / 30.0) - q).Length; if (d < best) { best = d; x = m / 30.0; y = o / 30.0; } } }
+            if (best > (a.width + b.width) / 2 - 0.5 || Math.Abs(a.Height(x) - b.Height(y)) < 5) continue;
+            Check(Lies(a, p, x) != 0 || Lies(b, p, y) != 0, $"{what}: {a.track}, {a.Height(x) - p.Ground(a.At(x)):0.0} m above the ground, and {b.track}, {b.Height(y) - p.Ground(b.At(y)):0.0} m, cross as roads on the ground at {a.At(x)}");
         }
     }
 
@@ -106,7 +131,7 @@ internal static class SolverTest
     private static void Cut(string what, Recipe r, Plan p)
     {
         if (r.drawn) return; // their crossings on one level are not cut into roads yet
-        var c = new Pieces(p);
+        var c = new Pieces(p); Grounded(what, c, p);
         foreach (var b in c.bits)
         {
             Check(b.length > 12, $"{what}: a piece of {b.track} is {b.length:0} m short"); Check(b.length < 200, $"{what}: a piece of {b.track} is {b.length:0} m long");
