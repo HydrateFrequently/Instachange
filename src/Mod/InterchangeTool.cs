@@ -69,7 +69,7 @@ namespace Instachange
         private Drawn m_ArrowsOf;
         private int m_ArrowsNow;
         private Drawn.Arrow? m_Over;
-        /// <summary>An arrow was clicked, and the sizes are held. When nothing fits so, they are let go once.</summary>
+        /// <summary>An arrow was clicked or a bend set, and the sizes are held. When nothing fits so, they are let go once.</summary>
         private bool m_Relax;
         /// <summary>Shift is held, or was when the handle was taken: only this one ramp.</summary>
         private bool m_Alone;
@@ -155,7 +155,7 @@ namespace Instachange
         {
             bool on = v > 0.5; if (name != "advanced") m_Relax = false;
             // One setting changes and the others stay. In the quick settings nobody sees the others, so there they are free.
-            if (m_Workshop && (name == "angle" || name == "lanes" || name == "roadLanes" || name == "gap" || name == "rotation" || name.IndexOf(':') > 0)) Hold();
+            if (m_Workshop && (name == "angle" || name == "lanes" || name == "roadLanes" || name == "gap" || name == "bend" || name == "secondBend" || name == "rotation" || name.IndexOf(':') > 0)) Hold();
             switch (name)
             {
                 case "workshop": if (on == m_Workshop) return; m_Workshop = on; m_Dragged = null; m_Under = null; if (!on) { m_Pointer = null; choice.LetGo(); } return;
@@ -170,6 +170,8 @@ namespace Instachange
                 case "lanes": choice.lanes = Math.Max(Choice.kLeastLanes, Math.Min(Choice.kMostLanes, (int)v)); break;
                 case "roadLanes": choice.roadLanes = Math.Max(1, Math.Min(Choice.kRoads.Length, (int)v)); break;
                 case "gap": choice.gap = v <= 0 ? (double?)null : Math.Min(80, v); break;
+                // Highways that bend otherwise often need other sizes: then those that the player has not fixed follow.
+                case "bend": case "secondBend": choice.Bend(name == "secondBend", v); m_Relax = choice.Holds; break;
                 case "compact": choice.compact = on; choice.LetGo(); break; case "flow": choice.flow = on; choice.LetGo(); break; case "low": choice.low = on; choice.LetGo(); break;
                 case "size": choice.Across = v <= 0 ? (double?)null : v; choice.LetGo(); break;
                 case "auto": choice.auto = on; if (!on || !choice.Holds) return; choice.LetGo(); break;

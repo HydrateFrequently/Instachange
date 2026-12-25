@@ -29,6 +29,8 @@ internal static class ToolTest
         var line = points(b, 40); return points(a, 4).Max(p => { double best = 1e9; for (int i = 1; i < line.Count; i++) { V u = line[i] - line[i - 1], v = p - line[i - 1]; double l = u.Dot(u), t = l > 0 ? Math.Max(0, Math.Min(1, v.Dot(u) / l)) : 0; best = Math.Min(best, (v - u * t).Length); } return best; });
     }
 
+    private static V Way(Drawn.Road r, double t) => new Curved(r.curve[0], r.curve[1], r.curve[2], r.curve[3]).Along(t);
+
     public static void Run()
     {
         Test("tool: tiles and texts", () =>
@@ -266,6 +268,30 @@ internal static class ToolTest
                 var city = new FakeCity { left = left }; var c = Pick(t); c.left = left; c.angle = most ? c.MostAngle : c.LeastAngle; c.rotation = 30; var r = Ask(city, c.Ask(Aim.At(city, new V(), c), 4).ToString());
                 Check(!Said(r).Contains("fits when") && !Said(r).Contains("takes angles"), $"{t}, left {left}, {c.angle}: {Said(r)}");
             }
+        });
+
+        foreach (var type in Solver.Recipes.Where(r => !r.drawn)) Test("tool: bends, " + type.name, () =>
+        {
+            // From one end of the slider to the other both roads bend the way that was asked, by as much, and every type still fits.
+            foreach (bool left in new[] { false, true }) foreach (bool second in new[] { false, true }) foreach (double part in left ? new[] { 0.5 } : new[] { -1, -0.5, 0.5, 1 })
+            {
+                var land = new FakeCity { left = left }; var c = Pick(type.name); c.left = left; c.rotation = 30;  c.Bend(second, part * c.MostBend); double want = second ? c.secondBend : c.bend; string what = $"{type.name}, {(second ? "second" : "first")} road, bend {want}{(left ? ", on the left" : "")}";
+                var a = Aim.At(land, new V(), c); var p = Plan(land, c, a, what, type.name != "Half diamond"); if (p == null) continue;
+                Func<bool, double> bent = b => { char n = b ? 'B' : 'A'; var on = p.roads.Where(r => r.track[0] == n && r.track.Length == 2 || b && r.track.StartsWith("road", StringComparison.Ordinal)).GroupBy(r => r.track).First().ToList(); double turn = 0; foreach (var r in on) for (int i = 0; i < 8; i++) { V u = Way(r, i / 8.0), v = Way(r, (i + 1) / 8.0); turn += Math.Atan2(u.z * v.x - u.x * v.z, u.Dot(v)); } double length = on.Sum(r => new Curved(r.curve[0], r.curve[1], r.curve[2], r.curve[3]).Length); return turn / length * 1000; };
+                double got = bent(second), other = bent(!second); Check(Math.Abs(Math.Abs(got) - Math.Abs(want)) < 0.15 * Math.Abs(want) + 0.05, $"{what}: came out as {got:0.00}"); Check(Math.Abs(other) < 0.1, $"{what}: the other road bends by {other:0.00}");
+                // Seen from the crossing along its direction on the compass, the road leaves a straight line to the right, or to the left, and so does its other half.
+                double way = (90 - (second ? c.rotation + c.angle : c.rotation)) * Math.PI / 180; V ahead = V.Along(way); var road = p.roads.Where(r => second ? r.track[0] == 'B' || r.track.StartsWith("road", StringComparison.Ordinal) : r.track[0] == 'A').SelectMany(r => new[] { r.curve[0].Flat, r.curve[3].Flat }).Where(v => Math.Abs(v.Dot(ahead)) > 100).ToList();
+                Check(road.Count > 0 && Math.Sign(road.Average(v => v.Dot(V.Right(way)))) == Math.Sign(want), what + ": the wrong way");
+            }
+        });
+
+        Test("tool: which highways can bend", () =>
+        {
+            var x = Pick("Turbine"); x.Bend(false, 0.05); Check(x.bend == 0 && !x.AnyFixed, "nearly straight"); x.Bend(true, -9); Check(x.secondBend == -2 && x.AnyFixed, "not held within its range"); x.Pick(Solver.Recipes.First(r => r.name == "Pinavia")); Check(x.secondBend == -1, "a type that needs a wider bend");
+            // Only new roads take a bend: not those that are there, nor those that run into an open end.
+            x.Bend(false, 0.5); var city = new FakeCity(); city.Highway(new V(-1500, 0), new V(1500, 0)); var q = x.Ask(Aim.At(city, new V(0, 10), x), 1); Check(q["bend_radius"] == null && (double)q["second_bend_radius"] == 1000, "a new highway over one that is there");
+            city.Highway(new V(0, -1500), new V(0, 1500), height: v => 511); q = x.Ask(Aim.At(city, new V(10, 10), x), 1); Check(q["bend_radius"] == null && q["second_bend_radius"] == null, "a crossing that is there");
+            var open = new FakeCity(); open.Highway(new V(-1500, 0), new V(-400, 0)); open.Highway(new V(400, 0), new V(1500, 0)); q = x.Ask(Aim.At(open, new V(), x), 1); Check(q["bend_radius"] == null && q["second_bend_radius"] != null, "open ends"); x.FreeAll(); Check(x.bend == 0 && x.secondBend == 0, "reset");
         });
 
         Test("tool: searching in the background", () =>

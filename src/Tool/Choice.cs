@@ -22,6 +22,9 @@ namespace Instachange
         public int roadLanes = 2;
         /// <summary>Between the two directions of new highways, or null for the usual.</summary>
         public double? gap;
+        /// <summary>How much new highways bend, in 1 / km: 2 is a radius of 500 m. Above 0 to the right, 0 is straight. The second one is seen from the crossing.</summary>
+        public double bend { get; private set; }
+        public double secondBend { get; private set; }
         public bool compact = true, flow = true, low = true;
         /// <summary>Whether to use highways under the pointer, and to run into open ends nearby.</summary>
         public bool snapRoads = true, snapEnds = true;
@@ -87,7 +90,16 @@ namespace Instachange
         public double LeastAngle => type == null ? 60 : Turned ? 180 - type.most : type.least;
         public double MostAngle => type == null ? 120 : Turned ? 180 - type.least : type.most;
 
-        public void Pick(Recipe recipe) { LetGo(); ForgetOwn(); type = recipe; variant = 1; angle = Math.Max(LeastAngle, Math.Min(MostAngle, angle)); }
+        /// <summary>The sharpest bends offered. With 2, a radius of 500 m, a road already turns by more than a right angle inside the interchange. Flyovers and the ring of a Pinavia need wider ones.</summary>
+        private static readonly Dictionary<string, double> s_Bends = new Dictionary<string, double> { { "Pinavia", 1 }, { "Stack", 1.4 }, { "Cloverstack", 1.4 }, { "Three flyovers and a loop", 1.4 } };
+        public double MostBend => type != null && s_Bends.TryGetValue(type.name, out double most) ? most : 2;
+        /// <summary>Sets one of the two bends. Nearly straight counts as straight, so that the slider finds its middle.</summary>
+        public void Bend(bool second, double to)
+        {
+            to = double.IsNaN(to) || Math.Abs(to) < 0.1 ? 0 : Math.Round(Math.Max(-MostBend, Math.Min(MostBend, to)), 2); if (second) secondBend = to; else bend = to;
+        }
+
+        public void Pick(Recipe recipe) { LetGo(); ForgetOwn(); type = recipe; variant = 1; angle = Math.Max(LeastAngle, Math.Min(MostAngle, angle)); Bend(false, bend); Bend(true, secondBend); }
 
         private Dictionary<string, double> Of(string name)
         {
@@ -111,8 +123,8 @@ namespace Instachange
             foreach (string own in Owned(name)) { m_Own.Remove(own); m_Held?.Remove(own); }
         }
         /// <summary>Lets go of everything that is fixed for this type.</summary>
-        public void FreeAll() { LetGo(); ForgetOwn(); m_General.Clear(); if (type != null) m_Sizes.Remove(type.name); gap = null; Across = null; }
-        public bool AnyFixed => m_General.Count > 0 || m_Own.Count > 0 || layers != 0 || gap != null || Across != null || type != null && m_Sizes.TryGetValue(type.name, out var l) && l.Count > 0;
+        public void FreeAll() { LetGo(); ForgetOwn(); m_General.Clear(); if (type != null) m_Sizes.Remove(type.name); gap = null; bend = secondBend = 0; Across = null; }
+        public bool AnyFixed => m_General.Count > 0 || m_Own.Count > 0 || layers != 0 || gap != null || bend != 0 || secondBend != 0 || Across != null || type != null && m_Sizes.TryGetValue(type.name, out var l) && l.Count > 0;
 
         /// <summary>The question for a place. seconds: how long to look.</summary>
         public JObject Ask(Aim aim, double seconds)
