@@ -77,6 +77,7 @@ namespace Instachange
                 string size = Math.Round(value) + (Sheet.Find(t.choice.type, knob)?.unit == "°" ? "°" : " m");
                 m_Size.value = new LocalizedString($"{Catalog.kText}[{(t.Alone ? "SIZED_ONE" : "SIZED")}]", null, new Dictionary<string, ILocElement> { ["NAME"] = LocalizedString.Id($"{Catalog.kSetting}[{knob}]"), ["N"] = LocalizedString.Value(size) }); AddMouseTooltip(m_Size); return;
             }
+            if (t.OverArrow(out string way)) { m_Main.color = TooltipColor.Info; m_Main.icon = "Media/Mouse/LMB.svg"; m_Main.value = Say(way); AddMouseTooltip(m_Main); return; }
             if (t.OverHandle && t.CanAlone) { m_Main.color = TooltipColor.Info; m_Main.icon = null; m_Main.value = Say(t.Alone ? "DRAG_ONE" : "DRAG_ALL"); AddMouseTooltip(m_Main); return; }
             var why = t.Refused; string code = why?.title; int missing = why?.missing ?? 0; m_Main.color = code != null ? TooltipColor.Error : TooltipColor.Info; m_Main.icon = null;
             if (t.Target == null) m_Main.value = Say(t.JustBuilt ? "BUILT" : t.Workshop ? "PIN" : "POINT");

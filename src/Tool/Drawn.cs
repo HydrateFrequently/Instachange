@@ -19,12 +19,17 @@ namespace Instachange
             public string own;
         }
 
+        /// <summary>An arrow on the map that takes one of the two roads up or down. to: the order of the roads after that (see Layers).</summary>
+        public struct Arrow { public bool first, up; public int to; public P at; }
+
         public Aim aim;
         /// <summary>Compass direction of the first highway when it was asked for.</summary>
         public double rotation;
         public string type;
         public double width, depth, top, tight;
         public bool steeper, weaves;
+        /// <summary>Which of the two roads lies on top, as in Layers, or 0 when they do not cross.</summary>
+        public int layers;
         public readonly Dictionary<string, double> used = new Dictionary<string, double>();
         /// <summary>Sizes of one ramp alone as they came out, by names of Solver.One.</summary>
         public readonly Dictionary<string, double> ramps = new Dictionary<string, double>();
@@ -35,7 +40,7 @@ namespace Instachange
 
         public static Drawn Of(JToken p, Aim aim, double rotation)
         {
-            var d = new Drawn { aim = aim, rotation = rotation, type = (string)p["type"], width = (double)p["size_m"][0], depth = (double)p["size_m"][1], top = (double)p["highest_road_m"], tight = (double)p["tightest_ramp_m"], steeper = (bool)p["steeper"], weaves = (bool)p["weaves"] };
+            var d = new Drawn { aim = aim, rotation = rotation, type = (string)p["type"], width = (double)p["size_m"][0], depth = (double)p["size_m"][1], top = (double)p["highest_road_m"], tight = (double)p["tightest_ramp_m"], steeper = (bool)p["steeper"], weaves = (bool)p["weaves"], layers = (int?)p["layers"] ?? 0 };
             foreach (var u in (JObject)p["settings_used"]) d.used[u.Key] = (double)u.Value;
             if (p["ramp_settings"] is JObject own) foreach (var u in own) d.ramps[u.Key] = (double)u.Value;
             foreach (var n in p["nodes"]) { var j = new Joint { at = Place(n["at"]) }; if (n["joins"] != null && Id.Read((string)n["joins"], out var id)) j.joins = id; d.nodes.Add(j); }
@@ -87,6 +92,28 @@ namespace Instachange
                     }
                     if (u.Key == "loop_radius") break; // "left" is for the types whose loops have no name of their own
                 }
+            }
+            return r;
+        }
+
+        /// <summary>The arrows at both roads. now: the order from which they lead on. Each stands beside the crossing where the sizes leave most room.</summary>
+        public List<Arrow> Arrows(int now)
+        {
+            var r = new List<Arrow>(); var can = Solver.Recipes.FirstOrDefault(x => x.name == type)?.layers; if (layers == 0 || can == null) return r; var taken = Handles().Select(h => h.at.Flat).ToList();
+            foreach (bool first in new[] { true, false })
+            {
+                int up = Layers.Step(now, first, true, can), down = Layers.Step(now, first, false, can); if (up == 0 && down == 0) continue;
+                var line = roads.Where(x => first ? x.track[0] == 'A' && x.track.Length == 2 : x.track[0] == 'B' && x.track.Length == 2 || x.track.StartsWith("road", StringComparison.Ordinal)).SelectMany(x => { var c = new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]); int n = 1 + (int)(Long(x) / 5); return Enumerable.Range(0, n + 1).Select(i => new { x.track, at = c.At(i / (double)n) }); }).ToList();
+                double best = -1e9; P spot = default(P);
+                foreach (var a in line)
+                {
+                    double far = (a.at.Flat - aim.at).Length; if (far < 60 || far > 180) continue;
+                    // In the middle between the two directions.
+                    var p = a.at; var other = line.Where(o => o.track != a.track && (o.at.Flat - a.at.Flat).Length < 60).OrderBy(o => (o.at.Flat - a.at.Flat).Length).FirstOrDefault(); if (other != null && !a.track.StartsWith("road", StringComparison.Ordinal)) p = new P((p.Flat + other.at.Flat) * 0.5, Math.Max(p.y, other.at.y));
+                    double room = Math.Min(60, taken.Select(t => (t - p.Flat).Length).DefaultIfEmpty(60).Min()) - 0.2 * far; if (room > best) { best = room; spot = p; }
+                }
+                if (best < -1e8) continue; taken.Add(spot.Flat);
+                if (up > 0) r.Add(new Arrow { first = first, up = true, to = up, at = spot }); if (down > 0) r.Add(new Arrow { first = first, to = down, at = spot });
             }
             return r;
         }

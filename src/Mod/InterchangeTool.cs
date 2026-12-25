@@ -65,6 +65,12 @@ namespace Instachange
         private Drawn m_HandlesOf;
         private Drawn.Handle? m_Dragged, m_Under;
         private double m_DragFrom;
+        private List<Drawn.Arrow> m_Arrows = new List<Drawn.Arrow>();
+        private Drawn m_ArrowsOf;
+        private int m_ArrowsNow;
+        private Drawn.Arrow? m_Over;
+        /// <summary>An arrow was clicked, and the sizes are held. When nothing fits so, they are let go once.</summary>
+        private bool m_Relax;
         /// <summary>Shift is held, or was when the handle was taken: only this one ramp.</summary>
         private bool m_Alone;
 
@@ -129,9 +135,10 @@ namespace Instachange
         internal int Zoned => m_Zoned;
         internal int Variant => choice.type == null && m_Plans.Count > 1 ? (choice.variant - 1) * 5 + m_Which + 1 : choice.variant;
         internal string Tile => m_Prefab?.tile.title;
-        internal Reason Refused => Fresh ? m_Planner.Refused : null;
+        internal Reason Refused { get { var r = Fresh ? m_Planner.Refused : null; return r == null || m_Relax ? null : choice.layers != 0 && choice.layers != Last?.layers ? r.Ordered() : r; } }
         internal bool Dragging(out string knob, out double value) { knob = m_Dragged?.knob; value = 0; if (m_Dragged == null) return false; value = Dragged(m_Pointer); return true; }
         internal bool OverHandle => m_Under != null;
+        internal bool OverArrow(out string text) { text = m_Over == null ? null : Reason.Arrow(m_Over.Value.to, m_Over.Value.first); return m_Over != null; }
         /// <summary>The handle under the pointer, or the one that is dragged, stands for its ramp alone.</summary>
         internal bool Alone => One(m_Dragged ?? m_Under);
         /// <summary>Whether this handle could stand for one ramp.</summary>
@@ -143,7 +150,7 @@ namespace Instachange
 
         internal void Set(string name, double v)
         {
-            bool on = v > 0.5;
+            bool on = v > 0.5; m_Relax = false;
             // One setting changes and the others stay. In the quick settings nobody sees the others, so there they are free.
             if (m_Workshop && (name == "angle" || name == "lanes" || name == "gap" || name == "rotation" || name.IndexOf(':') > 0)) Hold();
             switch (name)
@@ -201,10 +208,11 @@ namespace Instachange
             if (news != null) { string was = Plan?.type; m_Plans = news; m_Which = Math.Max(0, m_Which == 0 ? 0 : news.FindIndex(d => d.type == was)); }
             if (stale && m_Preview != null) { m_Preview = null; m_Changed = true; } // the city changed under it
 
-            bool pressed = over && applyAction.WasPressedThisFrame(); if (m_Workshop) pressed = Drag(hit ? new V(ray.m_HitPosition.x, ray.m_HitPosition.z) : (V?)null, pressed); else m_Under = null;
+            bool pressed = over && applyAction.WasPressedThisFrame(); if (m_Workshop) pressed = Drag(hit ? new V(ray.m_HitPosition.x, ray.m_HitPosition.z) : (V?)null, pressed); else { m_Under = null; m_Over = null; }
             Turn(over); Point(hit, ray, pressed); Ask();
 
-            var why = Refused; if (why != null && why != m_Told) { m_Told = why; Mod.log.Info($"Nothing fits: {why.said ?? why.title}{(choice.Holds ? " (with the other sizes held)" : "")}"); }
+            if (m_Relax && Fresh && !m_Planner.Busy) { m_Relax = false; if (m_Planner.Refused != null) { choice.LetGo(); Change(); m_MovedAt -= kRest; } }
+            var why = Refused; if (why != null && why.said != m_Told) { m_Told = why.said; Mod.log.Info($"Nothing fits: {why.said ?? why.title}{(choice.Holds ? " (with the other sizes held)" : "")}"); }
             var plan = Fresh && !m_Turned ? Plan : null; Mark(plan); Paint(plan);
             bool build = (m_BuildNow || pressed && !m_Workshop) && Shown && plan == m_Preview; m_BuildNow = false;
             if (build && GetAllowApply())
@@ -263,7 +271,7 @@ namespace Instachange
         }
 
         private Drawn m_Marked;
-        private Reason m_Told;
+        private string m_Told;
 
         /// <summary>Once a plan stands, looks how far each setting can go from there.</summary>
         private void Mark(Drawn plan)
@@ -308,11 +316,12 @@ namespace Instachange
             {
                 if (applyAction.IsPressed() || m_Alone && button != null && button.isPressed) return false;
                 double v = Dragged(m_Pointer); bool one = Alone; string knob = one ? m_Dragged.Value.own : m_Dragged.Value.knob; bool moved = Math.Abs(v - m_Dragged.Value.value) >= 1; m_Dragged = null;
-                if (moved && Hold(one) && choice.Fix(knob, v)) { Change(); m_MovedAt -= kRest; }
+                m_Relax = false; if (moved && Hold(one) && choice.Fix(knob, v)) { Change(); m_MovedAt -= kRest; }
                 return false;
             }
+            if (Click(pressed)) return false;
             var plan = Fresh ? Plan : null; if (plan != m_HandlesOf) { m_HandlesOf = plan; m_Handles = plan?.Handles() ?? new List<Drawn.Handle>(); }
-            m_Under = null; var eye = Camera.main; if (eye == null || plan == null) return pressed;
+            m_Under = null; var eye = Camera.main; if (eye == null || plan == null || m_Over != null) return pressed;
             var mouse = InputManager.instance.mousePosition; float best = kGrab * Screen.height / 1080f;
             foreach (var h in m_Handles)
             {
@@ -321,6 +330,34 @@ namespace Instachange
             }
             if (m_Under == null || p == null || !pressed && !(m_Alone && button != null && button.wasPressedThisFrame)) return pressed;
             m_Dragged = m_Under; m_Pointer = p; m_DragFrom = (p.Value - plan.aim.at).Length; return false;
+        }
+
+        /// <summary>The arrows that take a road up or down. True when the click was for one of them.</summary>
+        private bool Click(bool pressed)
+        {
+            // When the last order did not fit, they stay at the plan before, so that there is a way back.
+            var plan = !Fresh ? null : Plan ?? (Refused != null && Last != null && Last.aim.Same(m_Aim) ? Last : null); int now = choice.layers != 0 ? choice.layers : plan?.layers ?? 0;
+            if (plan != m_ArrowsOf || now != m_ArrowsNow)
+            {
+                m_ArrowsOf = plan; m_ArrowsNow = now; m_Arrows = plan?.Arrows(now) ?? new List<Drawn.Arrow>(); var city = new City(MainThreadSystem.Instance);
+                m_Arrows = m_Arrows.Select(a => { a.at = new P(a.at.Flat, Math.Max(a.at.y, city.Ground(a.at.Flat))); return a; }).ToList(); // above a tunnel on the ground
+            }
+            m_Over = null; var eye = Camera.main; if (eye == null || m_Arrows.Count == 0) return false;
+            var mouse = InputManager.instance.mousePosition; float best = kGrab * Screen.height / 1080f;
+            foreach (var a in m_Arrows)
+            {
+                var s = eye.WorldToScreenPoint(Spot(a, eye, out _)); if (s.z <= 0) continue;
+                float d = math.distance(new float2(s.x, s.y), new float2(mouse.x, mouse.y)); if (d < best) { best = d; m_Over = a; }
+            }
+            if (!pressed || m_Over == null) return false;
+            m_Relax = false; Hold(); choice.Order(m_Over.Value.to, plan.type); m_Relax = choice.Holds; m_Over = null; Change(); m_MovedAt -= kRest; return true;
+        }
+
+        /// <summary>Where an arrow stands: as the player sees it, the one for up above the one for down.</summary>
+        private static float3 Spot(Drawn.Arrow a, Camera eye, out float3 way)
+        {
+            float3 v = eye.transform.up; if (v.x * v.x + v.z * v.z < 0.01f) v = eye.transform.forward; way = math.normalizesafe(new float3(v.x, 0f, v.z), new float3(0f, 0f, 1f)) * (a.up ? 1f : -1f);
+            return Definitions.To(a.at) + new float3(0f, 1f, 0f) + way * 9f;
         }
 
         /// <summary>The size while a handle is dragged: away from the middle makes it larger, metre by metre.</summary>
@@ -349,6 +386,13 @@ namespace Instachange
                     var v = V.Along((90 - way) * Math.PI / 180) * 120; var d = new float3((float)v.x, 0f, (float)v.z);
                     b.DrawDashedLine(s_Line, new Colossal.Mathematics.Line3.Segment(way == choice.rotation || choice.Joins != "end" ? ground - d : ground, ground + d), 4f, 12f, 8f);
                 }
+            }
+            var eye = Camera.main;
+            if (m_Workshop && Fresh && m_Dragged == null && eye != null) foreach (var a in m_Arrows)
+            {
+                bool hot = m_Over != null && m_Over.Value.first == a.first && m_Over.Value.up == a.up; var at = Spot(a, eye, out var way); var side = new float3(way.z, 0f, -way.x); var color = hot ? s_Hot : s_Handle;
+                b.DrawCircle(color, new Color(0.1f, 0.15f, 0.2f, 0.6f), 1f, 0, new float2(0f, 1f), at, 15f); at.y += 0.3f;
+                foreach (float s in new[] { -1f, 1f }) b.DrawLine(color, color, 0f, 0, new Colossal.Mathematics.Line3.Segment(at + way * 2.5f, at - way * 1.8f + side * (4f * s)), 1.8f, new float2(1f, 1f));
             }
             if (!m_Workshop || m_HandlesOf == null || !Fresh) return;
             foreach (var h in m_Handles)

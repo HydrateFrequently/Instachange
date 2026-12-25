@@ -44,7 +44,15 @@ namespace Instachange
         }
         /// <summary>Sizes of one ramp alone, by names of Solver.One. They belong to the interchange that is being shaped, so the next one begins without them.</summary>
         private readonly Dictionary<string, double> m_Own = new Dictionary<string, double>();
-        public void ForgetOwn() => m_Own.Clear();
+        public void ForgetOwn() { m_Own.Clear(); Order(0, null); }
+
+        /// <summary>Which of the two roads lies on top, or in a tunnel (see Layers), or 0 for what is usual. As with the sizes of one ramp the next interchange begins without it.</summary>
+        public int layers { get; private set; }
+        /// <summary>The type whose roads were put in another order: it stays, also with the tile that takes the best one.</summary>
+        private string m_OrderType;
+        public void Order(int to, string planType) { layers = to; m_OrderType = to == 0 ? null : planType; if (to != 0) Free(kOver); }
+        /// <summary>The setting of one type that says the same.</summary>
+        private const string kOver = "road_over";
         /// <summary>The ramps that have this size for themselves. They keep it when the size of all is set.</summary>
         public List<string> Owned(string name) => m_Own.Keys.Where(k => k.StartsWith(name + "@", StringComparison.Ordinal) || name == "outer_radius" && k.StartsWith(Settings.kOuter, StringComparison.Ordinal)).ToList();
         public void LetGo() { m_Held = null; m_HeldType = null; }
@@ -62,7 +70,7 @@ namespace Instachange
         public double LeastAngle => type == null ? 60 : Turned ? 180 - type.most : type.least;
         public double MostAngle => type == null ? 120 : Turned ? 180 - type.least : type.most;
 
-        public void Pick(Recipe recipe) { LetGo(); m_Own.Clear(); type = recipe; variant = 1; angle = Math.Max(LeastAngle, Math.Min(MostAngle, angle)); }
+        public void Pick(Recipe recipe) { LetGo(); ForgetOwn(); type = recipe; variant = 1; angle = Math.Max(LeastAngle, Math.Min(MostAngle, angle)); }
 
         private Dictionary<string, double> Of(string name)
         {
@@ -78,7 +86,7 @@ namespace Instachange
         {
             int one = name.IndexOf('@'); var row = Sheet.Find(type, one < 0 ? name : name.Substring(0, one)); if (row == null || double.IsNaN(value) || double.IsInfinity(value)) return false;
             value = Math.Round(Math.Round(Math.Max(row.least, Math.Min(row.most, value)) / row.step) * row.step, 3); if (one >= 0 || name == Settings.kOuter) { m_Own[name] = value; return true; }
-            Of(name)[name] = value; return true;
+            if (name == kOver) Order(0, null); Of(name)[name] = value; return true;
         }
         public void Free(string name)
         {
@@ -86,26 +94,27 @@ namespace Instachange
             foreach (string own in Owned(name)) { m_Own.Remove(own); m_Held?.Remove(own); }
         }
         /// <summary>Lets go of everything that is fixed for this type.</summary>
-        public void FreeAll() { LetGo(); m_Own.Clear(); m_General.Clear(); if (type != null) m_Sizes.Remove(type.name); gap = null; }
-        public bool AnyFixed => m_General.Count > 0 || m_Own.Count > 0 || gap != null || type != null && m_Sizes.TryGetValue(type.name, out var l) && l.Count > 0;
+        public void FreeAll() { LetGo(); ForgetOwn(); m_General.Clear(); if (type != null) m_Sizes.Remove(type.name); gap = null; }
+        public bool AnyFixed => m_General.Count > 0 || m_Own.Count > 0 || layers != 0 || gap != null || type != null && m_Sizes.TryGetValue(type.name, out var l) && l.Count > 0;
 
         /// <summary>The question for a place. seconds: how long to look.</summary>
         public JObject Ask(Aim aim, double seconds)
         {
-            var q = new JObject { ["junction"] = Question.Word(Joins), ["seconds"] = seconds }; string name = type?.name ?? m_HeldType; if (name != null) q["type"] = "=" + name;
+            var q = new JObject { ["junction"] = Question.Word(Joins), ["seconds"] = seconds }; string name = type?.name ?? m_HeldType ?? m_OrderType; if (name != null) q["type"] = "=" + name;
             aim.Tell(q, this);
             var s = new JObject { ["compact"] = Weight(compact), ["flow"] = Weight(flow), ["low"] = Weight(low), ["variant"] = variant };
             foreach (var x in m_General) s[x.Key] = x.Value;
             if (m_Held != null) foreach (var x in m_Held) s[x.Key] = x.Value;
             if (type != null && m_Sizes.TryGetValue(type.name, out var sizes)) foreach (var x in sizes) s[x.Key] = x.Value;
             foreach (var x in m_Own) s[x.Key] = x.Value;
+            if (layers != 0) { s["layers"] = layers; s.Remove(kOver); }
             q["settings"] = s; return q;
         }
 
         /// <summary>The same question with every size as a plan has it.</summary>
         public JObject AskAs(Aim aim, string planType, IDictionary<string, double> used)
         {
-            var q = Ask(aim, 1); q["type"] = "=" + planType; foreach (var x in used) q["settings"][x.Key] = x.Value; return q;
+            var q = Ask(aim, 1); q["type"] = "=" + planType; foreach (var x in used) if (layers == 0 || x.Key != kOver) q["settings"][x.Key] = x.Value; return q;
         }
 
         /// <summary>With nothing preferred, all three count again.</summary>

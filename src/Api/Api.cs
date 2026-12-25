@@ -24,7 +24,7 @@ namespace Instachange
             {
                 ["types"] = new JArray(types.Select(r => new JObject
                 {
-                    ["name"] = r.name, ["junction"] = Question.Word(r.joins), ["about"] = r.about, ["least"] = r.least, ["most"] = r.most, ["weaves"] = r.weaves,
+                    ["name"] = r.name, ["junction"] = Question.Word(r.joins), ["about"] = r.about, ["least"] = r.least, ["most"] = r.most, ["weaves"] = r.weaves, ["layers"] = new JArray(r.layers),
                     ["settings"] = new JArray(r.knobs.Select(k => new JObject { ["name"] = k.name, ["about"] = k.about, ["least"] = k.least, ["from"] = k.from, ["usual"] = k.usual, ["most"] = k.to, ["whole"] = k.whole }))
                 })),
                 ["settings"] = new JArray(Settings.Generals().Select(g => new JObject { ["name"] = g.name, ["about"] = g.about, ["least"] = g.least, ["usual"] = g.usual, ["most"] = g.most }))

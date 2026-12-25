@@ -114,6 +114,8 @@ namespace Instachange
             "WEAVES", "Traffic weaves between the ramps", "STEEPER", "Some roads are steeper than your limit", "ZONED", "Homes and workplaces that make way: {N}",
             "SIZED", "{NAME}: {N}", "SIZED_ONE", "{NAME}, only this ramp: {N}", "DRAG_ALL", "Drag to change every ramp of this kind. Shift + drag changes only this one.", "DRAG_ONE", "Drag to change only this ramp", "MISSING", "{N} m too short", "question", "These settings do not work together", "place", "This place does not suit", "locked", "Unlock highways first", "no_city", "No city is loaded", "too_short", "Too little length for the ramps", "too_steep", "Too steep here",
             "outside", "Too close to the edge", "in_the_way", "Something is in the way", "no_fit", "Does not fit here", "too_high", "Higher than you allow", "fault", "Something went wrong. The log says what.",
+            "TO_BRIDGE", "Click to raise this road onto a bridge over the other one", "TO_TUNNEL", "Click to put this road in a tunnel under the other one", "TO_GROUND_UNDER", "Click to put this road on the ground, with the other one on a bridge over it", "TO_GROUND_OVER", "Click to put this road on the ground, with the other one in a tunnel under it",
+            "order", "The roads do not fit in this order", "DO_order", "The ramps have no room for it here. Click an arrow to try another order, or allow steeper ramps.",
             "PAST", "The red lines show the last one that fitted.",
             "DO_HIGH", "A road has to rise {A} m here, and you allow {B} m. Raise “Highest road”, or lower “Height between roads”.",
             "DO_TIGHT", "“{A}” is tighter than “{B}” allows. Raise the first or lower the second.",

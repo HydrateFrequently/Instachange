@@ -88,6 +88,23 @@ namespace RampSolver
             return 0;
         }
 
+        /// <summary>Which of the four comes next when one road goes up or down by one, or 0 when it can't: tunnel, ground, bridge. The other road makes way.</summary>
+        public static int Step(int now, bool first, bool up, int[] can)
+        {
+            // For the first road from the bottom to the top. On the ground it lies either under the other one or over its tunnel.
+            var l = first ? new[] { kFirstTunnel, kSecondOver, kSecondTunnel, kFirstOver } : new[] { kSecondTunnel, kFirstOver, kFirstTunnel, kSecondOver };
+            int at = Level(now, first); if (at == 0 || can == null) return 0; int to = at + (up ? 1 : -1);
+            // Up from the tunnel the other one comes over it, down from the bridge the other one goes under it.
+            foreach (int next in up ? l : l.Reverse()) if (can.Contains(next) && (up ? Level(next, first) >= to : Level(next, first) <= to)) return next;
+            return 0;
+        }
+
+        /// <summary>Where a road lies in one of the four: 1 in a tunnel, 2 on the ground, 3 on a bridge, or 0.</summary>
+        public static int Level(int layers, bool first)
+        {
+            switch (layers) { case kSecondOver: return first ? 2 : 3; case kFirstOver: return first ? 3 : 2; case kFirstTunnel: return first ? 1 : 2; case kSecondTunnel: return first ? 2 : 1; default: return 0; }
+        }
+
         // ---- down into the tunnel, and up again ----
 
         /// <summary>
@@ -96,7 +113,7 @@ namespace RampSolver
         /// </summary>
         internal static void Dig(Plan p)
         {
-            p.sunk.Clear(); if (!Digs(p)) return;
+            p.sunk.Clear(); if (p.limits.layers < 1) return; Land(p); if (!Digs(p)) return;
             var deep = p.tracks.Where(t => t.kind != Kind.Fixed).ToDictionary(t => t, t => Enumerable.Repeat(1e9, t.Count).ToArray()); double aim = Math.Max(p.Uneven ? kAimUneven : kAim, p.limits.clear);
             Func<Track, int, double> at = (t, i) => Math.Min(p.Floor(t, i), deep[t][i]) - p.Ground(t, i);
             foreach (var m in p.meetings) if (Core(p, m)) Seed(p, deep, m, aim);
@@ -138,6 +155,21 @@ namespace RampSolver
                 if (moved < 0.01) break;
             }
             foreach (var x in deep) if (!Stays(p, x.Key) && x.Value.Min() < 1e8) p.sunk[x.Key] = Enumerable.Range(0, x.Key.Count).Select(i => Math.Min(p.Floor(x.Key, i), x.Value[i])).ToArray();
+        }
+
+        /// <summary>A highway that is there on a bridge, and is to lie on the ground: down where the others cross it, and from there back to where it runs now.</summary>
+        private static void Land(Plan p)
+        {
+            foreach (var t in p.tracks.Where(t => t.kind == Kind.Main && t.floor != null && Level((int)p.limits.layers, First(t)) == 2))
+            {
+                var y = Enumerable.Repeat(1e9, t.Count).ToArray(); int more = (int)Math.Ceiling(25 / t.step); bool high = false;
+                foreach (var m in p.meetings.Where(m => !m.same && (m.a == t || m.b == t) && m.a.kind != Kind.Fixed && m.b.kind != Kind.Fixed))
+                {
+                    var l = m.a == t ? m.ia : m.ib; for (int i = Math.Max(0, l.Min() - more), e = Math.Min(t.Count - 1, l.Max() + more); i <= e; i++) if (t.floor[i] - p.Ground(t, i) > 1) { Down(y, i, p.Ground(t, i)); high = true; }
+                }
+                if (!high) continue; double g = p.Slope(t) * t.step; for (int i = 1; i < y.Length; i++) Down(y, i, y[i - 1] + g); for (int i = y.Length - 2; i >= 0; i--) Down(y, i, y[i + 1] + g);
+                p.sunk[t] = Enumerable.Range(0, t.Count).Select(i => Math.Min(t.floor[i], Math.Max(y[i], p.Ground(t, i)))).ToArray();
+            }
         }
 
         /// <summary>The through road that stays on the ground.</summary>

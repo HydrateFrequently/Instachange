@@ -58,7 +58,7 @@ Newer than the last test in the game, so all of it **not seen in the game**:
 - It looks at random and finds a good answer, not the best. The result still depends on `seed`.
 - It doesn't go on from a near miss. Where legs join highways nearby, many types miss by 1 to 20 m.
 - `compact` doesn't lead to the smallest one: steeper roads are only tried when nothing else fits, or when `ramp_slope` and `highway_slope` are set higher.
-- No tunnels. It doesn't see buildings or power lines.
+- Tunnels only for one of the two through roads, when `layers` asks for it. It doesn't see buildings or power lines.
 - An existing highway must be free of other junctions on the stretch that is replaced. One that ends here can only be joined at its open end.
 - An interchange that exists can't be replaced by another in one step.
 
@@ -142,6 +142,8 @@ The tool for players:
 - Do the price, the warnings and the traffic lights of a single point interchange come out right?
 - Do the panels look the same in the game's own browser? The check used Chromium with the game's files, but without its fonts.
 - Do the handles follow the pointer? A drag counts metres away from the middle, which is only near the true size.
+- Do the arrows stand clear on both roads, beside the crossing, and does the upper one always look like the way up? A click takes a road from tunnel to ground to bridge or back, and the other one makes way. First the sizes are held; when nothing fits so, they are let go once.
+- Does a highway in a tunnel come out as one, with the other road on the ground above it?
 - Does Shift + drag take a handle? The game may keep a click with Shift for itself, so `InterchangeTool.Drag` reads the mouse button directly then. Only that ramp may change: a loop or flyover that grows can still push the outer ramp around it, and where two ramps split they move together. In a turbine the outer ramps have hardly any room of their own.
 
 ## Building and loading a mod

@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using RampSolver;
 
 namespace Instachange
 {
@@ -14,6 +15,15 @@ namespace Instachange
         public string a, b;
         public int missing;
         public string said;
+
+        /// <summary>The same after the player put the roads in another order: that is what does not fit. Advice about a number stays.</summary>
+        public Reason Ordered() => new Reason { title = "order", advice = a != null ? advice : "DO_order", a = a, b = b, said = said };
+
+        /// <summary>The text for an arrow. to: the order that it leads to.</summary>
+        public static string Arrow(int to, bool first)
+        {
+            int own = Layers.Level(to, first), other = Layers.Level(to, !first); return own == 3 ? "TO_BRIDGE" : own == 1 ? "TO_TUNNEL" : other == 3 ? "TO_GROUND_UNDER" : "TO_GROUND_OVER";
+        }
 
         /// <summary>code: one of docs/interface.md. said: the solver's sentence.</summary>
         public static Reason Of(string code, string said, int missing)

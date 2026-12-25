@@ -86,6 +86,18 @@ General settings, in metres, degrees and percent:
 
 `compact`, `flow` and `low` say what matters more: a small interchange, gentle bends or low bridges.
 
+`layers` says which of the two through roads lies on top. The first is highway A.
+
+| `layers` | First road | Second road |
+|---|---|---|
+| 0 | as the type has it | |
+| 1 | on the ground | on a bridge |
+| 2 | on a bridge | on the ground |
+| 3 | in a tunnel | on the ground |
+| 4 | on the ground | in a tunnel |
+
+`Recipe.layers` lists what a type takes: the Pinavia none, the two-level roundabout not 4, all others every one. `Layers.Of(plan)` tells what a plan has. A tunnel is at least 12 m deep where the other road passes, because the game digs an open cutting above that and can't lead a road on the ground over one. `max_cutting` doesn't count for it, and nothing goes deeper than 28 m. For 4 the Full Y needs steeper roads and more land than usual, and a semi-directional T other sizes. At the ends of its angles a trumpet has no tunnels, and a Full Y or T not number 4. An existing highway may be lifted or lowered too, between the nodes where it is replaced.
+
 The SPUI has sizes of its own: `turn_radius` (left turns in the middle, usually 36, at least 25), `slip_radius` (right turns), `road_distance` (where the right turns meet the road) and `road_over` (1: the road passes over the highway, 0: under it). `least_ramp_radius` doesn't count for its turns at the lights.
 
 ## The answer

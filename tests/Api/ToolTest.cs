@@ -121,6 +121,48 @@ internal static class ToolTest
               Check(!c.Fix("ring_radius@left2", 88), "took a size of another type"); c.Free("loop_radius"); Check(!c.Fixed("loop_radius@left2", out _) && !c.AnyFixed, "still its own after all were let go"); c.Fix("loop_radius@left2", 88); c.ForgetOwn(); Check(!c.AnyFixed, "the next one has it too"); }
         });
 
+        Test("tool: arrows", () =>
+        {
+            // From each order a road goes up or down by one, and back again.
+            var all = new[] { 1, 2, 3, 4 };
+            foreach (int now in all) foreach (bool first in new[] { true, false }) foreach (bool up in new[] { true, false })
+            {
+                int to = Layers.Step(now, first, up, all), was = Layers.Level(now, first); Check(to == 0 ? was == (up ? 3 : 1) : Layers.Level(to, first) == was + (up ? 1 : -1), $"from {now}, first {first}, up {up}: {to}");
+                if (to != 0) Check(Layers.Level(Layers.Step(to, first, !up, all), first) == was, $"from {now} to {to} and not back");
+            }
+            var c = Pick("Single point (SPUI)"); c.Fix("road_over", 1); c.Order(2, "Single point (SPUI)"); var q = c.Ask(new Aim(), 1)["settings"]; Check((int)q["layers"] == 2 && q["road_over"] == null && !c.Fixed("road_over", out _), "two orders in one question");
+            c.Fix("road_over", 1); Check(c.layers == 0 && c.Ask(new Aim(), 1)["settings"]["layers"] == null, "the setting of the type comes last"); c.Order(1, "x"); c.ForgetOwn(); Check(c.layers == 0, "the next interchange keeps the order"); c.Order(1, "x"); c.FreeAll(); Check(!c.AnyFixed, "still fixed");
+            c = Pick(null); c.Order(3, "Stack"); Check((string)c.Ask(new Aim(), 1)["type"] == "=Stack", "another type after an arrow"); var no = Reason.Of("too_steep", "too steep to fit", 0).Ordered(); Check(Catalog.HasText(no.title) && Catalog.HasText(no.advice), "no text for an order that does not fit");
+        });
+
+        foreach (string t in Solver.Recipes.Where(r => !r.drawn).Select(r => r.name)) Test("tool: arrows, " + t, () =>
+        {
+            foreach (int at in new[] { 0, 1, 2, 3 })
+            {
+                if (at == 3 && Pick(t).Joins != "cross") continue; var city = new FakeCity { left = at == 2 }; if (at == 1 || at == 3) city.Highway(new V(-2500, 0), new V(2500, 0));
+                if (at == 3) city.Highway(new V(0, -2500), new V(0, 2500), height: v => 500 + 11 * Math.Max(0, Math.Min(1, (450 - Math.Abs(v.z)) / 300))); string what = t + (at == 1 ? ", on a highway" : at == 2 ? ", on the left" : at == 3 ? ", two highways" : "");
+                var c = Pick(t); c.left = city.left; var a = Aim.At(city, new V(0, at == 1 || at == 3 ? 10 : 0), c); var r = Ask(city, c.Ask(a, 4).ToString()); if (!(bool)r["ok"]) { Check(at != 0, what + ": " + Said(r)); continue; }
+                var p = Drawn.Of(r["plans"][0], a, 0); var seen = new HashSet<int> { p.layers }; var next = new Queue<int>(seen); if (c.type.layers.Length == 0) { Check(p.Arrows(p.layers).Count == 0, what + ": arrows, and no order to choose"); continue; }
+                Check(p.layers != 0, what + ": no order");
+                while (next.Count > 0)
+                {
+                    int now = next.Dequeue(); var arrows = p.Arrows(now); Check(arrows.Count >= 2 && arrows.Select(x => x.first).Distinct().Count() == 2, $"{what}: {arrows.Count} arrows from {now}");
+                    foreach (var x in arrows) { Check(Catalog.HasText(Reason.Arrow(x.to, x.first)), "no text for an arrow"); double d = p.Handles().Select(h => (h.at.Flat - x.at.Flat).Length).DefaultIfEmpty(99).Min(); Check(d > 20, $"{what}: an arrow {d:0} m from a handle"); if (seen.Add(x.to)) next.Enqueue(x.to); }
+                }
+                Check(seen.Count == c.type.layers.Length, $"{what}: the arrows lead to {string.Join(", ", seen)}");
+                foreach (int to in seen.Where(s => s != p.layers).OrderBy(s => s))
+                {
+                    // As the tool does it: first with the sizes held.
+                    c.Hold(p.type, p.used); c.Order(to, p.type); r = Ask(city, c.Ask(a, 3).ToString()); bool held = (bool)r["ok"]; if (!held) { c.LetGo(); r = Ask(city, c.Ask(a, 5).ToString()); }
+                    Console.WriteLine($"  {what}, {to}: {(held ? "same sizes" : (bool)r["ok"] ? "other sizes" : Said(r))}"); c.LetGo(); if (!(bool)r["ok"]) { Check(to > 2, $"{what}: {to} does not fit"); continue; }
+                    Whole(city, r, $"{what}, {to}", t != "Half diamond"); var d = Drawn.Of(r["plans"][0], a, 0); Check(d.layers == to && d.type == p.type, $"{what}: asked for {to}, and got {d.layers}");
+                    // The road that is to lie on the ground does, also when it is a bridge now.
+                    foreach (bool first in new[] { true, false }) if (at == 3 && t != "Roundabout, three levels") { double y = d.roads.Where(x => x.track == (first ? "A+" : "B+")).SelectMany(x => x.curve).OrderBy(q => q.Flat.Length).First().y - 500; int level = Layers.Level(to, first); Check(level == 1 ? y < -11.9 : level == 2 ? Math.Abs(y) < 7 : y > 4, $"{what}, {to}: {(first ? "the first" : "the second")} lies at {y:0.0} m"); }
+                    if (at == 1 || at == 3) Check(d.remove.Count > 0, what + ": replaces nothing");
+                }
+            }
+        });
+
         Test("tool: what to do about it", () =>
         {
             var city = new FakeCity(); var texts = Catalog.Texts(); var p = new Planner(); Solving.game = city;
