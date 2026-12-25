@@ -76,6 +76,15 @@ The last test run in the game was on 25 December 2026 with Subcontractor 2d8be0f
 - `Posts.cs` predicts every pillar, and the solver moves its nodes so that none stands on a road. This took the refusals from 28 to 4, so the rule holds.
 - Narrow roads stand on one post in the middle, wide ones on two. **Bridges with two lanes have two posts as well,** 2 m from the middle; the solver knows that only since 89eb3aa.
 - The game wants 3 m from the middle of a post to the edge of a road.
+- **Normal roads are narrower on a bridge,** because their sidewalks shrink to 3.5 m. With two lanes they stand on one post in the middle, with four on two at 6 m from the middle, with six or eight on two at 10 m. Read from the game's prefabs and `AlignSystem` on 2026-12-25, not seen in the game.
+
+| Road | Lanes in each direction | Width on the ground | On a bridge |
+|---|---|---|---|
+| `Small Road` | 1 | 16 m | 14 m |
+| `Medium Road` | 2 | 24 m | 20 m |
+| `Large Road` | 3 | 32 m | 26 m |
+| `XL Road Divided` | 4 | 40 m | 34 m |
+
 - Only the node places decide where pillars go; the game gives no direct control.
 
 ### Folded surfaces (`InvalidShape`)
@@ -94,6 +103,15 @@ The last test run in the game was on 25 December 2026 with Subcontractor 2d8be0f
 - **Tunnels, read from the code of 1.7 and not seen in the game:** a piece is a tunnel when its start, middle and end all lie 8 m deep or more, and at least one of them 12 m (`NetCompositionHelpers.GetElevationFlags`). Nothing on the ground collides with it then. A shallower piece is an open cutting: only a bridge can pass over it. So the solver keeps a road under another one on the ground at least 12 m deep, 13 m as a rule, and lets pillars stand above such a tunnel.
 - The game would allow highway slopes up to 20 %. The solver's limits are about looks and driving.
 - Ramps leave and join at 15 degrees. Earlier test builds used 12, and the player found many of those joints too narrow; since the change nearly all of these errors are gone. 25 degrees looks too sharp in pictures.
+
+### Where two one-way roads become a two-way highway
+
+Read from the game's own interchanges (version 1.7, `resources.assets`) on 25 December 2026. **What the solver makes of it has not been seen in the game.**
+
+- `Highway Twoway - 2 lanes` is 12 m wide, with its lanes 2 m from the middle. With 4 lanes it is 20 m wide, and the middle of each direction is 4 m from its own middle. There is no median.
+- In ready-made interchanges both one-way roads end at one node with the two-way one. Their curves end beside the node, exactly on their lanes, with 11 to 22 degrees on each side and first pieces 29 to 37 m long.
+- The solver does the same with up to 7.5 degrees on each side, together the angle of a ramp's joint, and first pieces of 60 m (`Narrow` in `Stumps.cs`).
+- `City` reads the lanes from the road as it is built (`NetCompositionLane`), so that roads with more lanes one way and cities with traffic on the left should come out right too.
 
 ### Traffic lights and turn bans
 

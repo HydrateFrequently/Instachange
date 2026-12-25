@@ -147,8 +147,14 @@ namespace RampSolver
         private static Built Single(Site site, Func<string, double> k)
         {
             var plan = Begin(site, "Single point (SPUI)", out var halves); double j = k("road_distance"); string why; bool over = k("road_over") > 0.5;
-            Lay(plan, site, halves[0].road, "road", halves[0].road.first, halves[0].road.Last); double rank = over ? 0.5 : -0.5; plan.low = over; if (!over) { plan.ranks["road"] = (t, i) => -1; plan.malus = 6; }
-            var all = new List<string> { "road" }; var centre = halves[0].road.At(0, out _);
+            var road = Lay(plan, site, halves[0].road, "road", halves[0].road.first, halves[0].road.Last); double rank = over ? 0.5 : -0.5; plan.low = over; if (!over) { plan.ranks["road"] = (t, i) => -1; plan.malus = 6; }
+            var all = new List<string> { "road" }; var centre = halves[0].road.At(0, out double course);
+            // The node in the middle can't move, so a wide road that crosses on a slant would put its posts there on the highway.
+            double post = plan.limits.Post(road, road.lanes);
+            if (over) foreach (var h in halves) foreach (double x in new[] { -post, post })
+            {
+                V q = centre + V.Right(course) * x; if ((h.host.At(h.host.Nearest(q), out _) - q).Length - h.host.width / 2 < 1.8) return "the pillars in the middle would stand on the highway, because the road is wide and crosses on a slant: widen the gap between the directions of the highway, or put the road below it";
+            }
             foreach (var h in halves)
             {
                 double way = h.Heading, g = h.Along(0), back = way + kPi, turn = Track.Wrap(way - g); V u = V.Along(way), right = h.Right, meet = h.road.At(-j, out double along);

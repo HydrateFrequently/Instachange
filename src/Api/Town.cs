@@ -86,6 +86,22 @@ namespace Instachange
         public bool owned, track;
         /// <summary>As it is built, or 0 when that is not known.</summary>
         public double width;
+        /// <summary>For a two-way highway: the lanes from start to end and those back, and how far to the right of its line the middle of each group lies,
+        /// seen from start to end. City gives them as they are built.</summary>
+        public int ahead, back;
+        public double aheadAt, backAt;
+        /// <summary>A highway with both directions on one road.</summary>
+        public bool Both => type.highway && !type.oneway && ahead > 0 && back > 0;
+
+        /// <summary>Works them out from the places of all lanes across the road, each with whether its traffic runs back. Without any, half of them run each way.</summary>
+        public void Lanes(IList<KeyValuePair<double, bool>> lanes, bool left)
+        {
+            if (!type.highway || type.oneway) return; const double kLane = 4;
+            var on = lanes.Where(l => !l.Value).ToList(); var other = lanes.Where(l => l.Value).ToList();
+            if (on.Count > 0 && other.Count > 0) { ahead = on.Count; back = other.Count; aheadAt = on.Average(l => l.Key); backAt = other.Average(l => l.Key); }
+            else { ahead = back = type.lanes / 2; aheadAt = ahead * kLane / 2; backAt = -aheadAt; }
+            aheadAt = Math.Abs(aheadAt) * (left ? -1 : 1); backAt = Math.Abs(backAt) * (left ? 1 : -1); // each direction keeps to its side
+        }
     }
 
     internal sealed class Node
@@ -153,6 +169,12 @@ namespace Instachange
             if (r == null) throw new Refusal("question", $"{what}: there is no road type \"{Question.Cut(name)}\".");
             if (locked) throw new Refusal("locked", $"{what}: \"{r.name}\" is not unlocked yet in this city.");
             return r;
+        }
+
+        /// <summary>The one-way highway for each direction of an interchange on a two-way highway with so many lanes in one direction: at least two. Null when there is none.</summary>
+        public static RoadType Pair(this ICity city, int lanes)
+        {
+            int n = Math.Max(2, lanes); return city.One($"Highway Oneway - {n} lanes", k => k.highway && k.oneway && k.lanes == n) ?? city.Roads.Where(k => k.highway && k.oneway && k.lanes > 0).OrderBy(k => Math.Abs(k.lanes - n)).ThenBy(k => k.cost).FirstOrDefault();
         }
 
         /// <summary>The one-way highway like this one with so many lanes, or null.</summary>

@@ -31,6 +31,20 @@ internal static class ToolTest
 
     public static void Run()
     {
+        foreach (bool left in new[] { false, true }) Test("tool: two-way highways" + (left ? ", traffic on the left" : ""), () =>
+        {
+            var city = new FakeCity { left = left }; var h = Two(city, "Highway Twoway - 2 lanes", new V(0, -1300), new V(0, 1300), false); var one = city.Highway(new V(1700, -1300), new V(1700, 1300)); Two(city, "Highway Twoway - 4 lanes", new V(400, 300), new V(3000, 300), false);
+            foreach (string type in new[] { "Diamond", "Trumpet", "Cloverleaf" })
+            {
+                var c = Pick(type); c.lanes = 3; var a = Aim.At(city, new V(15, -300), c); Check(h.Any(id => id.Equals(a.highway)) && a.TakesLanes(c), type + ": the two-way highway under the pointer"); var d = Plan(city, c, a, type + " on a two-way highway");
+                if (d != null) Check(d.roads.Any(r => r.track == "A+" && r.prefab == "Highway Oneway - 3 lanes") && d.nodes.Count(n => n.joins != null) == 2, type + ": lanes and joined nodes");
+            }
+            var x = Pick("Cloverleaf"); x.lanes = 3; var at = Aim.At(city, new V(1700, 310), x); Check(at.highway != null && at.second != null, "a crossing with a two-way highway"); var both = Plan(city, x, at, "a crossing with a two-way highway"); if (both != null) Check(both.nodes.Count(n => n.joins != null) == 6, "a crossing with a two-way highway: joined nodes");
+            // Open ends around free land.
+            city = new FakeCity { left = left }; var north = Two(city, "Highway Twoway - 2 lanes", new V(0, 650), new V(0, 1500), false); city.Highway(new V(0, -1500), new V(0, -640));
+            var f = Pick("Diamond"); var free = Aim.At(city, new V(0, 0), f); Check(free.legs.Count == 2, "open ends: " + free.legs.Count); var e = Plan(city, f, free, "between a two-way highway and a pair"); if (e != null) Check(e.nodes.Count(n => n.joins != null) == 3 && e.nodes.Any(n => n.joins.Equals(city.Segment(north[0]).start)), "between a two-way highway and a pair: joined nodes");
+        });
+
         Test("tool: tiles and texts", () =>
         {
             var texts = Catalog.Texts(); Check(Catalog.Tiles.Select(t => t.Prefab).Distinct().Count() == Catalog.Tiles.Count, "two tiles with one name");
@@ -52,6 +66,25 @@ internal static class ToolTest
             c.Fix("max_height", 28.4); Check(c.Fixed("max_height", out v) && v == 28, "not rounded"); c.Pick(Solver.Recipes.First(r => r.name == "Stack")); Check(!c.Fixed("sweep_radius", out _) && c.Fixed("max_height", out _), "what stays with another type");
             c.Pick(Solver.Recipes.First(r => r.name == "Turbine")); Check(c.Fixed("sweep_radius", out _), "a type forgets its sizes"); var q = c.Ask(new Aim(), 5); Check((double)q["settings"]["sweep_radius"] == 260 && (double)q["settings"]["max_height"] == 28, "not in the question"); c.FreeAll(); Check(!c.AnyFixed, "still fixed");
             c.angle = 60; c.Pick(Solver.Recipes.First(r => r.name == "Full Y")); Check(c.angle == 75, "an angle that the type cannot have"); c.compact = c.flow = c.low = false; Check((double)c.Ask(new Aim(), 5)["settings"]["flow"] == 1, "nothing preferred");
+        });
+
+        foreach (string t in Solver.Recipes.Where(r => !r.drawn && r.joins == "road").Select(r => r.name)) Test("tool: road lanes, " + t, () =>
+        {
+            // Each number of lanes of the crossing road gives a whole plan with that road, on free land, over a highway that is there, and with traffic on the left.
+            for (int n = 1; n <= Choice.kRoads.Length; n++) foreach (int at in new[] { 0, 1, 2 })
+            {
+                var city = new FakeCity { left = at == 2 }; if (at == 1) city.Highway(new V(-2500, 0), new V(2500, 0)); var c = Pick(t); c.left = city.left; c.roadLanes = n; c.lanes = 4;
+                var a = Aim.At(city, new V(0, at == 1 ? 10 : 0), c); string what = $"{t}, {n} lanes" + (at == 1 ? ", on a highway" : at == 2 ? ", on the left" : ""); Check(a.road == Choice.kRoads[n - 1] && a.roadMost == Choice.kRoads.Length, what + ": aims at " + a.road);
+                var p = Plan(city, c, a, what, t != "Half diamond"); if (p == null) continue; var two = p.roads.Select(r => r.prefab).Where(x => !city.Type(x).oneway).Distinct().ToList(); Check(two.Count == 1 && two[0] == a.road, $"{what}: built with {string.Join(", ", two)}");
+                Check(p.roads.Any(r => r.prefab.StartsWith(at == 1 ? "Highway Oneway - 3" : "Highway Oneway - 4", StringComparison.Ordinal)), what + ": the highway has the lanes of the road");
+            }
+        });
+
+        Test("tool: road lanes that are locked", () =>
+        {
+            var city = new FakeCity(); var c = Pick("Diamond"); var usual = Aim.At(city, new V(), c); Check(usual.road == "Medium Road", "the usual road is " + usual.road); c.roadLanes = 4; Check(!Aim.At(city, new V(), c).Same(usual), "another road is the same question");
+            city.locked.Add("XL Road Divided"); var a = Aim.At(city, new V(), c); Check(a.road == "Large Road" && a.roadMost == 3, $"{a.road} for a locked one"); foreach (string r in Choice.kRoads) city.locked.Add(r); a = Aim.At(city, new V(), c); Check(a.road == null && c.Ask(a, 1)["crossing_road"] == null, "a road that is locked");
+            c = Pick("Stack"); a = Aim.At(new FakeCity(), new V(), c); Check(a.road == null && c.Ask(a, 1)["crossing_road"] == null, "a road between two highways");
         });
 
         Test("tool: the simple view", () =>
