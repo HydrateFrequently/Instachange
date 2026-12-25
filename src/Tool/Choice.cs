@@ -167,7 +167,7 @@ namespace Instachange
         private static readonly Dictionary<string, double[]> s_Across = new Dictionary<string, double[]>
         {
             { "Cloverleaf", new double[] { 780, 2000 } }, { "Cloverstack", new double[] { 680, 2000 } }, { "Three flyovers and a loop", new double[] { 890, 2000 } }, { "Stack", new double[] { 870, 1400 } },
-            { "Turbine", new double[] { 540, 2000 } }, { "Pinavia", new double[] { 1000, 1650 } }, { "Roundabout, three levels", new double[] { 480, 840 } }, { "Roundabout, two levels", new double[] { 700, 840 } },
+            { "Turbine", new double[] { 540, 2000 } }, { "Pinavia", new double[] { 1000, 1650 } }, { "Roundabout, three levels", new double[] { 480, 840 } }, { "Roundabout, two levels", new double[] { 700, 780 } },
             { "Trumpet", new double[] { 380, 1500 } }, { "Trumpet, other way round", new double[] { 380, 1500 } }, { "Semi-directional T", new double[] { 480, 1800 } }, { "Full Y", new double[] { 290, 740 } },
             { "Diamond", new double[] { 460, 1040 } }, { "Double roundabout", new double[] { 490, 1040 } }, { "Half diamond", new double[] { 230, 520 } }, { "Single point (SPUI)", new double[] { 320, 810 } },
             { "Folded diamond", new double[] { 370, 580 } }, { "Folded diamond, other side", new double[] { 370, 580 } }, { "Partial cloverleaf A", new double[] { 740, 1080 } },
