@@ -68,7 +68,7 @@ namespace Instachange
             q.joins = junction == "highway_crosses" ? "cross" : junction == "highway_ends" ? "end" : junction == "road_crosses" ? "road" : null;
             if (q.joins == null && !q.Wrong("junction")) q.Bad("\"junction\" is highway_crosses, highway_ends or road_crosses.");
             q.highway = q.Entity(o, "highway"); q.second = q.Entity(o, "second_highway"); q.t = q.Number(o, "t", 0, 1) ?? 0.5;
-            bool first = !None(o["highway"]), second = !None(o["second_highway"]), legs = !None(o["legs"]);
+            bool first = !None(o["highway"]), second = !None(o["second_highway"]), legs = !None(o["legs"]) && !(o["legs"] is JArray l0 && !l0.Any(x => !(x is JObject leg) || !None(leg["highway"]))); // whether a leg may give the directions: only one that runs into a highway
             if (second && q.joins != null && q.joins != "cross") q.Bad("second_highway is only for highway_crosses. A highway that ends is built from the interchange outwards: give second_heading_deg.");
             if (!None(o["at"])) q.at = q.Place(o["at"], "at");
             else if (!first) q.Bad("Give \"highway\", the id of a segment of a highway that is there, or \"at\" [x, z] and \"heading_deg\" for a new one.");
