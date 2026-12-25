@@ -15,6 +15,21 @@ namespace Instachange
         public int missing;
         public string said;
 
+        /// <summary>The settings that the advice speaks of, so that the simple view shows them too.</summary>
+        public string[] Settings()
+        {
+            switch (advice)
+            {
+                case "DO_HIGH": return new[] { "max_height", "clearance" };
+                case "DO_TIGHT": return new[] { a, b };
+                case "DO_BEND": return new[] { "least_ramp_radius", "least_loop_radius" };
+                case "DO_PILLAR": return new[] { "longest_span", "pillar_gap" };
+                case "DO_WEAVE": return new[] { "weave_distance" };
+                case "DO_too_steep": case "DO_order": return new[] { "ramp_slope" };
+                default: return new string[0];
+            }
+        }
+
         /// <summary>code: one of docs/interface.md. said: the solver's sentence.</summary>
         public static Reason Of(string code, string said, int missing)
         {

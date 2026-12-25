@@ -142,6 +142,7 @@ The tool for players:
 - Do the price, the warnings and the traffic lights of a single point interchange come out right?
 - Do the panels look the same in the game's own browser? The check used Chromium with the game's files, but without its fonts.
 - Do the handles follow the pointer? A drag counts metres away from the middle, which is only near the true size.
+- Does the panel open in the simple view, and does every setting that a refusal speaks of show up there? `Sheet.Few` picks the simple settings of a type.
 - Does Shift + drag take a handle? The game may keep a click with Shift for itself, so `InterchangeTool.Drag` reads the mouse button directly then. Only that ramp may change: a loop or flyover that grows can still push the outer ramp around it, and where two ramps split they move together. In a turbine the outer ramps have hardly any room of their own.
 
 ## Building and loading a mod

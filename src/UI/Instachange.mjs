@@ -132,20 +132,24 @@ function Workshop() {
     const s = useTool(), texts = useTexts(); if (!s || !s.workshop) return null;
     const { t } = texts, p = s.plan, close = () => set("workshop", 0);
     const own = (name, least, most, step, unit, value) => ({ name, least, most, step, unit, value, fixed: true });
+    const view = (id, all) => h(Tooltip, { tooltip: t(id + "_HINT") }, h("div", null, h(Button, { variant: "flat", className: "instachange-view" + (all === s.advanced ? " instachange-chosen" : ""), onSelect: () => set("advanced", all ? 1 : 0) }, t(id))));
     const footer = h("div", { className: "instachange-foot" }, h(Status, { s, texts }), h("div", { className: "instachange-buttons" }, h(AutoNavigationScope, null,
         s.refused && s.holds && h(Button, { variant: "flat", className: "instachange-button", onSelect: () => set("others", 1) }, t("OTHERS")),
         h(Button, { variant: "flat", className: "instachange-button", disabled: !s.anyFixed, onSelect: () => set("reset", 1) }, t("RESET")),
         h(Button, { variant: "primary", className: "instachange-button", disabled: !s.ready, onSelect: () => set("build", 1) }, t("BUILD")))));
-    return h(Panel, { draggable: true, initialPosition: { x: 0.045, y: 0.35 }, className: "instachange-workshop", contentClassName: "instachange-content", onClose: close, footer, header: h("div", { className: "instachange-header" }, s.found ? `${s.title}: ${s.found}` : s.title) },
+    return h(Panel, { draggable: true, initialPosition: { x: 0.045, y: 0.35 }, className: "instachange-workshop" + (s.advanced ? "" : " instachange-simple"), contentClassName: "instachange-content", onClose: close, footer, header: h("div", { className: "instachange-header" }, s.found ? `${s.title}: ${s.found}` : s.title) },
         h("div", { className: "instachange-stats" },
             h(Stat, { name: t("SIZE") }, p ? `${p.width} × ${p.depth} m` : "–"), h(Stat, { name: t("HIGHEST") }, p ? `${p.top} m` : "–"), h(Stat, { name: t("TIGHTEST") }, p ? `${p.tight} m` : "–"),
             h(Stat, { name: t("PRICE") }, p && p.price > 0 ? h("div", { className: "instachange-price" }, h("img", { src: MONEY }), number(p.price)) : "–")),
-        h(Tooltip, { tooltip: t("AUTO_HINT") }, h("div", { className: "instachange-auto" }, h(Checkbox, { checked: s.auto, onChange: v => set("auto", v ? 1 : 0) }), h("div", { className: "instachange-auto-name" }, t("AUTO")))),
-        (s.hasAngle || s.hasLanes || s.hasGap) && h(Group, { title: t("PLACE") },
+        h("div", { className: "instachange-top" },
+            h(AutoNavigationScope, null, h("div", { className: "instachange-views" }, view("SIMPLE", false), view("ADVANCED", true))),
+            h(Tooltip, { tooltip: t("AUTO_HINT") }, h("div", { className: "instachange-auto" }, h(Checkbox, { checked: s.auto, onChange: v => set("auto", v ? 1 : 0) }), h("div", { className: "instachange-auto-name" }, t("AUTO"))))),
+        (s.hasAngle || s.hasLanes || s.hasGap && s.advanced) && h(Group, { title: t("PLACE") },
             s.hasLanes && h(SizeRow, { row: own("lanes", 2, 5, 1, "", s.lanes), texts, name: t("LANES"), about: t("LANES_HINT"), onSet: v => set("lanes", v) }),
             s.hasAngle && h(SizeRow, { row: own("angle", s.leastAngle, s.mostAngle, 1, "°", s.angle), texts, name: t("ANGLE"), about: t("ANGLE_HINT"), onSet: v => set("angle", v) }),
-            s.hasGap && h(SizeRow, { row: own("gap", 20, 80, 1, "m", s.gap || 24), texts, name: t("GAP"), about: t("GAP_HINT"), onSet: v => set("gap", v) })),
-        ["shape", "joints", "slopes", "limits"].map(k => { const rows = s.rows.filter(r => r.section === k); return rows.length > 0 && h(Group, { key: k, title: t(k) }, rows.map(row => h(SizeRow, { key: s.type + row.name, row, texts, auto: s.auto }))); }));
+            s.hasGap && s.advanced && h(SizeRow, { row: own("gap", 20, 80, 1, "m", s.gap || 24), texts, name: t("GAP"), about: t("GAP_HINT"), onSet: v => set("gap", v) })),
+        // The simple view also keeps what the player has set and what the advice speaks of, so nothing works out of sight.
+        (s.advanced ? ["shape", "joints", "slopes", "limits"] : ["shape"]).map(k => { const rows = s.rows.filter(r => s.advanced ? r.section === k : r.main || r.fixed); return rows.length > 0 && h(Group, { key: k, title: t(k) }, rows.map(row => h(SizeRow, { key: s.type + row.name, row, texts, auto: s.auto }))); }));
 }
 
 // ---- into the game ----
