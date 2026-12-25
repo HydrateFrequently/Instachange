@@ -90,7 +90,7 @@ Ids are the game's entities as text, `index:version`, such as `"51122:15"`. They
   "plans": [{
     "type": "Trumpet",
     "about": "a loop into the highway, and a ramp around it out of the highway",
-    "size_m": [417, 605], "highest_road_m": 11, "tightest_ramp_m": 62,
+    "size_m": [417, 605], "across_m": 605, "highest_road_m": 11, "tightest_ramp_m": 62,
     "steeper": false, "weaves": false,
     "settings_used": { "loop_radius": 62.5 }, "ramp_settings": {},
     "nodes": [ { "at": [102.25, 511.5, -340.125], "joins": "4711:3" }, { "at": [130.5, 512.75, -260.0] } ],
@@ -123,11 +123,12 @@ The numbers are made up. What each part means:
 | `faults` | names of the types on which the solver itself broke. That is a bug, not a bad place. The details are in `Logs/Instachange.log` |
 
 - **`stopped`:** the search was cut short, by `stop` or by the time limit. With no plan yet, `ok` is false.
-- **`about`, `size_m`, `highest_road_m`, `tightest_ramp_m`:** for showing. The size is that of the ramps alone, along x and z.
+- **`about`, `size_m`, `across_m`, `highest_road_m`, `tightest_ramp_m`:** for showing. The size is that of the ramps alone, along x and z. `across_m` is one number: along the first highway or beside it, whichever is more.
 - **`steeper`:** nothing fitted with the usual slopes, so ramps go up to 9 % and highways to 6 %. **`weaves`:** traffic has to change lanes between an entry and the next exit.
 - **`settings_used`:** the sizes of this plan. Given back as `settings`, they fix them.
 - **`ramp_settings`:** sizes of single ramps as they came out: how far out an outer ramp runs, and a `reach` that had to be longer than asked. Only to show, they are not needed to get the same plan again.
 - **`layers`:** which road lies on top, 0 when no through roads cross: 1 the second road on a bridge over the first, 2 the first over the second, 3 the first in a tunnel under the second, 4 the second in a tunnel under the first. The same numbers as the general setting `layers`; left out or 0, the type decides, as before. `Describe` lists for each type which it takes.
+- **The whole size:** `"size": 900` looks for an interchange whose `across_m` is as near to 900 as the type can be, 100 to 5000, or 0 for what suits best. It is a wish: when the place or the type does not allow it, the nearest comes back, not a refusal. Sizes that are given stay as given. Version 0.1.0 does not know it yet.
 - **One ramp alone:** a size with `@` and the name of a ramp, blanks as `_`, holds for that ramp only: `"loop_radius@left2": 80`, `"reach@off_A+": 300`. Such names stand in `settings_used` too when they were given. `outer_distance` and `outer_run`, with or without a ramp, say where the outer ramps of a crossing run: metres from the middle, and metres along the highways to where they begin and end. They are wishes: where there is no room, the ramp runs as near to it as it can.
 - **`name`** of a road: which road of the plan it is, a tab, and its number among the pieces of that road. Only for logs.
 - **`flags`** are `m_General`, `m_Left` and `m_Right` of the game's structure.

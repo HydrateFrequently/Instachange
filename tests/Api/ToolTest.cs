@@ -75,6 +75,30 @@ internal static class ToolTest
             }
         });
 
+        foreach (int part in new[] { 0, 1, 2, 3 }) Test("tool: the size of all, " + (part + 1), () =>
+        {
+            foreach (var t in Catalog.Tiles.Where((x, i) => i % 4 == part))
+            {
+                var land = new FakeCity(); var c = Pick(t.type); var a = Aim.At(land, new V(), c); var ends = Sheet.Across(c.type); var came = new List<double>(); string line = "";
+                Check(ends[0] < ends[1] && ends[0] >= 100 && ends[1] <= 5000, t.title + ": the ends of the slider");
+                foreach (double at in new[] { 0, 0.33, 0.67, 1 })
+                {
+                    c.Across = ends[0] + at * (ends[1] - ends[0]); double asked = c.Across.Value; var p = Plan(land, c, a, $"{t.title}, {asked} m", false); Check(p != null, $"{t.title}: nothing at {asked} m"); if (p == null) continue;
+                    came.Add(p.across); line += $" {asked}: {p.across}"; Check(p.across > asked * 0.85 && p.across < asked * 1.18 || at == 0, $"{t.title}: {p.across} m and not {asked}");
+                }
+                for (int i = 1; i < came.Count; i++) Check(came[i] > came[i - 1], t.title + ": not larger with a larger size"); Console.WriteLine($"       {t.title}:{line}");
+            }
+        });
+
+        Test("tool: the size and other settings", () =>
+        {
+            var c = Pick("Trumpet"); c.Across = 1e6; Check(c.Across == Sheet.Across(c.type)[1], "larger than the slider goes"); c.Across = 704; Check(c.Across == 700 && c.AnyFixed && (double)c.Ask(new Aim(), 5)["settings"]["size"] == 700, "the size in the question");
+            c.Pick(Solver.Recipes.First(r => r.name == "Stack")); Check(c.Across == null && c.Ask(new Aim(), 5)["settings"]["size"] == null, "a size for another type"); c.Pick(Solver.Recipes.First(r => r.name == "Trumpet")); Check(c.Across == 700, "a type forgets its size");
+            var city = new FakeCity(); city.Highway(new V(-1500, 0), new V(1500, 0)); var a = Aim.At(city, new V(0, 10), c); var p = Plan(city, c, a, "Trumpet of 700 m on a highway"); Check(p != null && Math.Abs(p.across - 700) < 70, $"on a highway {p?.across} m");
+            c.Fix("loop_radius", 70); p = Plan(city, c, a, "Trumpet of 700 m with its loop set"); Check(p != null && p.used["loop_radius"] == 70 && Math.Abs(p.across - 700) < 100, $"with its loop set {p?.across} m, loop {p?.used["loop_radius"]}");
+            c.FreeAll(); Check(c.Across == null && !c.AnyFixed, "still fixed after a reset");
+        });
+
         Test("tool: the others stay", () =>
         {
             foreach (string t in new[] { "Diamond", "Trumpet", "Folded diamond" }) foreach (bool there in new[] { false, true })

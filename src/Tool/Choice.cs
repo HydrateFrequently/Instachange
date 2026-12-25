@@ -28,6 +28,19 @@ namespace Instachange
         private readonly Dictionary<string, double> m_General = new Dictionary<string, double>();
         private readonly Dictionary<string, Dictionary<string, double>> m_Sizes = new Dictionary<string, Dictionary<string, double>>();
 
+        /// <summary>How large the whole interchange should be, in metres, for each type of its own. The empty name is for the tile that takes the best type.</summary>
+        private readonly Dictionary<string, double> m_Across = new Dictionary<string, double>();
+        /// <summary>The same for the type that is picked, or null for what suits best.</summary>
+        public double? Across
+        {
+            get => m_Across.TryGetValue(type?.name ?? "", out double v) ? v : (double?)null;
+            set
+            {
+                if (value == null || double.IsNaN(value.Value)) { m_Across.Remove(type?.name ?? ""); return; }
+                var ends = Sheet.Across(type); m_Across[type?.name ?? ""] = Math.Max(ends[0], Math.Min(ends[1], Math.Round(value.Value / 10) * 10));
+            }
+        }
+
         /// <summary>Whether everything that the player has not fixed may change with each setting. Otherwise the sizes of the plan that is shown are held.</summary>
         public bool auto;
         private string m_HeldType;
@@ -94,8 +107,8 @@ namespace Instachange
             foreach (string own in Owned(name)) { m_Own.Remove(own); m_Held?.Remove(own); }
         }
         /// <summary>Lets go of everything that is fixed for this type.</summary>
-        public void FreeAll() { LetGo(); ForgetOwn(); m_General.Clear(); if (type != null) m_Sizes.Remove(type.name); gap = null; }
-        public bool AnyFixed => m_General.Count > 0 || m_Own.Count > 0 || layers != 0 || gap != null || type != null && m_Sizes.TryGetValue(type.name, out var l) && l.Count > 0;
+        public void FreeAll() { LetGo(); ForgetOwn(); m_General.Clear(); if (type != null) m_Sizes.Remove(type.name); gap = null; Across = null; }
+        public bool AnyFixed => m_General.Count > 0 || m_Own.Count > 0 || layers != 0 || gap != null || Across != null || type != null && m_Sizes.TryGetValue(type.name, out var l) && l.Count > 0;
 
         /// <summary>The question for a place. seconds: how long to look.</summary>
         public JObject Ask(Aim aim, double seconds)
@@ -103,6 +116,7 @@ namespace Instachange
             var q = new JObject { ["junction"] = Question.Word(Joins), ["seconds"] = seconds }; string name = type?.name ?? m_HeldType ?? m_OrderType; if (name != null) q["type"] = "=" + name;
             aim.Tell(q, this);
             var s = new JObject { ["compact"] = Weight(compact), ["flow"] = Weight(flow), ["low"] = Weight(low), ["variant"] = variant };
+            if (Across != null) s[Settings.kSize] = Across.Value;
             foreach (var x in m_General) s[x.Key] = x.Value;
             if (m_Held != null) foreach (var x in m_Held) s[x.Key] = x.Value;
             if (type != null && m_Sizes.TryGetValue(type.name, out var sizes)) foreach (var x in sizes) s[x.Key] = x.Value;
@@ -144,6 +158,19 @@ namespace Instachange
             if (type != null) r.UnionWith(s_Main.Where(n => type.knobs.Any(k => k.name == n) && (n != "outer_radius" || type.joins != "cross")).Take(3));
             return r;
         }
+
+        /// <summary>From where to where the slider for the whole interchange goes: what each type can be at a right angle, or somewhat less at the large end where it could go on for kilometres.</summary>
+        private static readonly Dictionary<string, double[]> s_Across = new Dictionary<string, double[]>
+        {
+            { "Cloverleaf", new double[] { 780, 2000 } }, { "Cloverstack", new double[] { 680, 2000 } }, { "Three flyovers and a loop", new double[] { 890, 2000 } }, { "Stack", new double[] { 870, 1400 } },
+            { "Turbine", new double[] { 540, 2000 } }, { "Pinavia", new double[] { 1000, 1650 } }, { "Roundabout, three levels", new double[] { 480, 840 } }, { "Roundabout, two levels", new double[] { 700, 840 } },
+            { "Trumpet", new double[] { 380, 1500 } }, { "Trumpet, other way round", new double[] { 380, 1500 } }, { "Semi-directional T", new double[] { 480, 1800 } }, { "Full Y", new double[] { 290, 740 } },
+            { "Diamond", new double[] { 460, 1040 } }, { "Double roundabout", new double[] { 490, 1040 } }, { "Half diamond", new double[] { 230, 520 } }, { "Single point (SPUI)", new double[] { 320, 810 } },
+            { "Folded diamond", new double[] { 370, 580 } }, { "Folded diamond, other side", new double[] { 370, 580 } }, { "Partial cloverleaf A", new double[] { 740, 1080 } },
+            { "Partial cloverleaf A, two ramps a side", new double[] { 740, 1080 } }, { "Partial cloverleaf B", new double[] { 740, 1080 } }
+        };
+        /// <summary>The least and the most of that slider. Without a type it is for the crossing of two highways. A new type works without a line above, only with a slider that is too long.</summary>
+        public static double[] Across(Recipe type) => type != null && s_Across.TryGetValue(type.name, out var r) ? r : new double[] { type == null ? 480 : 300, 2000 };
 
         public static bool IsGeneral(string name) => s_General.ContainsKey(name);
 

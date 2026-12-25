@@ -1,6 +1,7 @@
 /* Colours and corners come from the game's own variables, so the panel follows the interface style that the player has chosen. */
 .instachange-label { white-space: nowrap; margin-right: 16rem; }
 .instachange-value { width: 72rem; }
+.instachange-quick { display: flex; flex-direction: row; align-items: center; width: 210rem; margin-left: 8rem; height: 28rem; }
 .instachange-dim { opacity: 0.6; }
 .instachange-workshop { width: 430rem; height: 690rem; }
 .instachange-workshop.instachange-simple { height: 530rem; }

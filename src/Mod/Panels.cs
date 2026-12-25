@@ -45,13 +45,16 @@ namespace Instachange
                 ["compact"] = c.compact, ["flow"] = c.flow, ["low"] = c.low, ["snapRoads"] = c.snapRoads, ["snapEnds"] = c.snapEnds, ["anyFixed"] = c.AnyFixed || c.Holds, ["auto"] = c.auto, ["advanced"] = t.Advanced, ["holds"] = c.Holds, ["hasAngle"] = aim == null || aim.TakesAngle, ["hasLanes"] = aim == null || aim.TakesLanes(c), ["hasGap"] = aim == null || aim.Free
             };
             if (plan != null && t.Fresh) o["plan"] = new JObject { ["width"] = Math.Round(plan.width), ["depth"] = Math.Round(plan.depth), ["top"] = Math.Round(plan.top), ["tight"] = Math.Round(plan.tight), ["steeper"] = plan.steeper, ["weaves"] = plan.weaves, ["price"] = t.Shown ? t.Price : 0, ["zoned"] = t.Shown ? t.Zoned : 0 };
-            var rows = new JArray(); var last = t.Last; var main = Sheet.Few(c.type); if (why != null) main.UnionWith(why.Settings());
+            // The slider shows what came out, and until then what was asked for.
+            var last = t.Last; var ends = Sheet.Across(c.type); double across = plan != null && t.Fresh ? plan.across : c.Across ?? last?.across ?? ends[0];
+            o["size"] = new JObject { ["value"] = Math.Round(across), ["least"] = ends[0], ["most"] = ends[1], ["fixed"] = c.Across != null };
+            var rows = new JArray(); var main = Sheet.Few(c.type); if (why != null) main.UnionWith(why.Settings());
             foreach (var r in Sheet.Of(c.type))
             {
                 bool held = c.Fixed(r.name, out double v); if (!held && !c.Held(r.name, out v)) v = last != null && last.used.TryGetValue(r.name, out double used) ? used : r.usual; if (dragging && knob == r.name && !t.Alone) v = value;
                 if (!t.Workshop && r.name != "max_height" && r.name != "joint_angle") continue; // the quick rows need only these two
                 var row = new JObject { ["name"] = r.name, ["section"] = r.section, ["unit"] = r.unit, ["least"] = r.least, ["most"] = r.most, ["step"] = r.step, ["toggle"] = r.toggle, ["value"] = Math.Round(v, 1), ["fixed"] = held || c.Owned(r.name).Count > 0, ["main"] = main.Contains(r.name) };
-                var ends = t.Marks(r.name, out bool fresh); if (ends != null && !r.toggle) { row["from"] = Math.Round(ends[0], 1); row["to"] = Math.Round(ends[1], 1); row["fresh"] = fresh; }
+                var reach = t.Marks(r.name, out bool fresh); if (reach != null && !r.toggle) { row["from"] = Math.Round(reach[0], 1); row["to"] = Math.Round(reach[1], 1); row["fresh"] = fresh; }
                 rows.Add(row);
             }
             o["rows"] = rows; return o.ToString(Formatting.None);
