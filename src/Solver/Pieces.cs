@@ -77,6 +77,7 @@ namespace RampSolver
                 double s = m.station + (m.leaves ? -1 : 1) * m.extra;
                 if (s > m.host.first + kShortest && s < m.host.Last - kShortest && !m_Stops[m.host].Any(x => Math.Abs(x.s - s) < kShortest)) Put(m.host, s, Node());
             }
+            Tunnels();
             foreach (var t in roads) Cut(t);
             Places(); Rules();
         }
@@ -152,6 +153,40 @@ namespace RampSolver
                     if ((o.At(there, out _) - at).Length < o.width / 2 + 3 && (o.level || there > o.first + kSame && there < o.Last - kSame)) Put(o, there, n);
                 }
             }
+        }
+
+        /// <summary>
+        /// A node on both sides of every place where a road passes under another one in a tunnel, there where it is a tunnel already. The game cuts a piece
+        /// at 12 m below the land by itself, and counts the height at such a cut as 0. So a piece that comes up out of the tunnel is an open cutting for it
+        /// up to the next node, and a road on the ground can't cross that. Read from the game's code (CourseSplitSystem), 1.7.
+        /// </summary>
+        private void Tunnels()
+        {
+            foreach (var m in m_Plan.meetings)
+            {
+                var t = m.Under; if (m.same || t.kind == Kind.Fixed || t.level || !m_Stops.ContainsKey(t)) continue;
+                var l = Layers.Reach(m); int from = l[0], to = l[1], lo = from, hi = to; if (!Enumerable.Range(from, to - from + 1).All(i => Layers.Deep(m_Plan, t, i))) continue;
+                while (lo > 0 && Layers.Deep(m_Plan, t, lo - 1)) lo--; while (hi < t.Count - 1 && Layers.Deep(m_Plan, t, hi + 1)) hi++;
+                if (lo > 0) Mouth(t, lo, Math.Max(lo, from - 1)); if (hi < t.Count - 1) Mouth(t, Math.Min(hi, to + 1), hi);
+            }
+        }
+
+        /// <summary>One node between two places, as far as can be from the others and from where a ramp lies beside the road.</summary>
+        private void Mouth(Track t, int from, int to)
+        {
+            var stops = m_Stops[t]; if (stops.Any(x => x.s >= t.Station(from) - 0.01 && x.s <= t.Station(to) + 0.01)) return;
+            int best = -1; double most = -1e9;
+            for (int i = from; i <= to; i++)
+            {
+                double s = t.Station(i), room = Math.Min(kShortest, stops.Count == 0 ? 1e9 : stops.Min(x => Math.Abs(x.s - s)));
+                foreach (var m in m_Plan.mouths)
+                {
+                    double at = m.host == t && m.side != Side.On ? m.station : m.ramp == t && m.side != Side.On ? m.leaves ? t.first : t.Last : 1e9; if (at > 1e8) continue;
+                    double d = (s - at) * (m.leaves ? 1 : -1); if (d > 0 && d < m_Plan.Beside(m)) room -= 5;
+                }
+                if (room > most + 0.01) { most = room; best = i; }
+            }
+            if (best >= 0 && most > kSame) stops.Add(new Stop { s = t.Station(best), node = Node() });
         }
 
         private void Cut(Track t)
