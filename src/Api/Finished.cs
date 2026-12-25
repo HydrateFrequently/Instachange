@@ -114,8 +114,8 @@ namespace Instachange
                 ["remove"] = new JArray(remove.Select(e => e.ToString())), ["lights"] = new JArray(cut.lights.Distinct())
             };
             if (!diagnostics) return null;
-            json["joints"] = new JArray(joints.Select(j => new JObject { ["ramp"] = j.ramp, ["host"] = j.host, ["leaves"] = j.leaves, ["at"] = At(world(j.at)), ["angle_deg"] = j.angle, ["angle_after_30_m_deg"] = j.later, ["ramp_slope_percent"] = j.rampSlope, ["host_slope_percent"] = j.hostSlope, ["slope_off_percent"] = j.slopeOff, ["step_m"] = j.step, ["length_m"] = j.length }));
-            json["posts"] = new JArray(posts.Select(p => new JObject { ["road"] = p.track, ["at"] = At(world(p.at)), ["between"] = p.between, ["on"] = p.on, ["low"] = p.low, ["room_m"] = p.room }));
+            json["joints"] = new JArray(joints.Select(j => new JObject { ["ramp"] = j.ramp, ["road"] = j.host, ["leaves"] = j.leaves, ["at"] = At(world(j.at)), ["angle_deg"] = j.angle, ["angle_after_30_m_deg"] = j.later, ["ramp_slope_pct"] = j.rampSlope, ["road_slope_pct"] = j.hostSlope, ["slopes_apart_pct"] = j.slopeOff, ["heights_apart_m"] = j.step, ["ramp_piece_m"] = j.length }));
+            json["posts"] = new JArray(posts.Select(p => new JObject { ["road"] = p.track, ["at"] = At(world(p.at)), ["between_nodes"] = p.between, ["room_m"] = p.room }));
             return null;
         }
 

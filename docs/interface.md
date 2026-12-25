@@ -1,6 +1,6 @@
 # The interface for Subcontractor
 
-**Status: agreed and built on 25 December 2026, in `src/Api/` and `src/Mod/`. Tested outside the game with a made-up city, not in the game yet.** [Subcontractor](https://github.com/HydrateFrequently/Subcontractor) 0.5.0 waits for it.
+**Status: agreed and built on 25 December 2026, in `src/Api/` and `src/Mod/`. Tested outside the game with a made-up city, not in the game yet.** [Subcontractor](https://github.com/HydrateFrequently/Subcontractor) 0.5.0 waits for it: its solver is out and its side of this interface is written (`src/Instachange.cs`), on the branch `claude/project-thread-eryvu8`.
 
 Subcontractor is a mod with an AI agent that builds in a player's city. Until now it had this solver inside. The owner has decided:
 
@@ -43,7 +43,7 @@ namespace Instachange
 
 1. **Any thread may call `Solve`.** Reading the city happens on the game's main thread, in a system of Instachange's own. So nobody may *block* the main thread while waiting for the task: that would hang the game. Await it.
 2. **`better`** is called from another thread, each time the search finds a better plan. It gets an answer with that one plan, already joined to the roads in the city.
-3. **`stop` and the time limit are not errors.** The answer then holds the best plans so far. The limit is `seconds` in the question, 40 by default.
+3. **`stop` and the time limit are not errors.** The answer then holds the best plans so far. The limit is `seconds` in the question, 40 by default. Answer within 3 seconds of `stop`: Subcontractor doesn't wait longer. It also calls `stop` itself 60 seconds after the limit.
 4. **The task never fails.** A wrong question, a refusal and a fault of the solver all come back as an answer.
 5. **Up to five plans:** the best of each type first, then the second choices. Subcontractor tries them in the game in that order until one is accepted. Each plan stands alone, so building after a preview needs no second search.
 6. **All problems of a question come in one answer.** Names it doesn't know are refused by name, not ignored. That includes a size that belongs to another type. Only what depends on something else that is wrong comes later: whether two highways cross, for example, once both were found.
@@ -76,6 +76,8 @@ JSON. `junction`, a place and the directions of new roads are needed. The names 
 | `diagnostics` | true: the answer also has `joints`, `posts` and `case`. **New** | false |
 
 `dry_run`, `replace_highway` and `list_settings` stay behind in Subcontractor. They are not part of the question.
+
+**Which side traffic drives on isn't in the question.** Instachange reads it from the city itself (`CityConfigurationSystem.leftHandTraffic`). The mirrored site and the turn bans depend on it.
 
 Ids are the game's entities as text, `index:version`, such as `"51122:15"`. They are only valid in the running city.
 
@@ -127,9 +129,7 @@ The numbers are made up. What each part means:
 - **`name`** of a road: which road of the plan it is, a tab, and its number among the pieces of that road. Only for logs.
 - **`flags`** are `m_General`, `m_Left` and `m_Right` of the game's structure.
 - **`missing_m`:** left out when no metres are missing.
-- **With `diagnostics`,** `joints` and `posts` stand in each plan and `case` once in the answer. Their form is a proposal, to be agreed on with the Subcontractor side:
-  - a joint: `ramp`, `host` (names of roads, as before the tab in `name`), `leaves`, `at`, `angle_deg`, `angle_after_30_m_deg`, `ramp_slope_percent`, `host_slope_percent`, `slope_off_percent`, `step_m`, `length_m`;
-  - a post: `road`, `at`, `between` (between two nodes), `on` (the road below that is nearest, or null), `low` (its height), `room_m` (to that road, below 0 when it stands on it).
+- **With `diagnostics`,** `joints` and `posts` stand in each plan and `case` once in the answer. [Their form](#joints-and-posts) is below.
 - **Places** are `[x, z]` in the question, except in `planned`, and `[x, y, z]` in the answer. `y` is the height.
 - **Don't round coordinates.** Roads only join when their nodes are at the same place.
 - When the question can't be answered at all: `"ok": false`, no plans, and `problems`, a list of `{code, text}`. When no type fits: `"ok": false`, with `refused`.
@@ -143,6 +143,35 @@ The numbers are made up. What each part means:
 - **Planned roads** shorter than 8 m, or more than 1,700 m away, are left out.
 - **When the city changes meanwhile:** a plan whose highway changed is refused with the code `place`. After another city was loaded, the answer is `no_city`.
 - **`whole`** in `Describe` marks sizes that take only whole numbers.
+
+### `joints` and `posts`
+
+Only with `diagnostics`. `at` is `[x, y, z]` in the city's coordinates, like everything in the answer, so mirrored back where traffic keeps left.
+
+```json
+"joints": [ { "ramp": "A+ to B+", "road": "A+", "leaves": true, "at": [102.25, 511.5, -340.125],
+  "angle_deg": 15, "angle_after_30_m_deg": 17.5, "ramp_slope_pct": 1.2, "road_slope_pct": 1.0,
+  "slopes_apart_pct": 0.2, "heights_apart_m": 0, "ramp_piece_m": 42 } ],
+"posts": [ { "road": "A+ to B+", "at": [130.5, 512.75, -260.0], "between_nodes": true, "room_m": 4.5 } ]
+```
+
+| Name | In the solver |
+|---|---|
+| `ramp`, `road` | `Looks.ramp`, `Looks.host` |
+| `leaves` | `leaves`: true where the ramp leaves the road, false where it joins |
+| `angle_deg`, `angle_after_30_m_deg` | `angle`, `later` |
+| `ramp_slope_pct`, `road_slope_pct`, `slopes_apart_pct` | `rampSlope`, `hostSlope`, `slopeOff` |
+| `heights_apart_m`, `ramp_piece_m` | `step`, `length` |
+| `road` of a post | `Post.track`, the road that it carries |
+| `between_nodes` | `between`: the game cuts a long bridge piece there itself |
+| `room_m` | `room`: metres to the nearest road below; under 0 the post stands on it. 99 when there is none |
+
+### What Subcontractor sends
+
+- **`place_interchange`:** `junction`, `highway`, `t` and `second_heading_deg`, and when they are given `type`, `crossing_road` and `inside`. The agent only names a side, so `second_heading_deg` is 60 to 90 degrees to the highway.
+- **`build_network`:** the same at an existing highway; elsewhere `at`, `heading_deg`, `second_heading_deg`, `prefab` and `carriageway_gap`. Always `planned`, unless it is empty, and `seconds`: 120 for all junctions together, at least 10 and at most 40 for each.
+- **`solve_interchange`:** what the agent wrote, without `dry_run`, `replace_highway` and `list_settings`; `inside_selection` becomes `inside`.
+- **The test batch:** like `solve_interchange`, with `diagnostics`, and `tries` in `settings`.
 
 ### `Describe`
 

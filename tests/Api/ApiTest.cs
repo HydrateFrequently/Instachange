@@ -104,7 +104,12 @@ internal static class ApiTest
         Test("stop and the time limit", () =>
         {
             var city = new FakeCity(); const string kLong = "{'junction':'highway_crosses','at':[0,0],'heading_deg':0,'second_heading_deg':90,'settings':{'tries':2000}"; var r = Ask(city, kLong + ",'seconds':3}", null); Check((bool)r["stopped"], "the time limit is not told"); Whole(city, r, "time limit");
-            var stop = new CancellationTokenSource(); var watch = Stopwatch.StartNew(); r = Ask(city, kLong + "}", s => stop.Cancel(), stop.Token); Check((bool)r["stopped"], "stop is not told"); Whole(city, r, "stopped"); Check(watch.Elapsed.TotalSeconds < 25, "stop took long");
+            // Subcontractor waits 3 seconds after stop.
+            foreach (int after in new[] { 0, 1500, 6000 })
+            {
+                var stop = new CancellationTokenSource(); var watch = new Stopwatch(); bool first = true; stop.Token.Register(watch.Start); r = Ask(city, kLong + "}", s => { if (first) stop.CancelAfter(after); first = false; }, stop.Token);
+                Check((bool)r["stopped"], "stop is not told"); Whole(city, r, "stopped"); Check(watch.Elapsed.TotalSeconds < 2, $"{watch.Elapsed.TotalSeconds:0.0} s from stop to the answer"); Console.WriteLine($"       {watch.Elapsed.TotalSeconds:0.00} s from stop to the answer");
+            }
             r = Ask(city, kLong + "}", null, new CancellationToken(true)); Check((bool)r["stopped"] && !(bool)r["ok"] && r["problems"] == null, "stopped before it began: " + r);
             r = Ask(city, "{'junction':'road_crosses','at':[0,0],'heading_deg':0,'second_heading_deg':90,'type':'Diamond'}"); Check(!(bool)r["stopped"], "stopped without a reason");
             // A second one waits, and the wait is not its own time.
@@ -200,7 +205,7 @@ internal static class ApiTest
             foreach (bool left in new[] { false, true })
             {
                 var city = new FakeCity { left = left, ground = v => 500 + 4 * Math.Sin(v.x / 300) }; var r = Ask(city, "{'junction':'highway_crosses','at':[700,-900],'heading_deg':0,'second_heading_deg':80,'type':'Cloverstack','diagnostics':true}"); Whole(city, r, "diagnostics"); if (!(bool)r["ok"]) continue; var p = r["plans"][0];
-                Check(p["joints"].Any() && p["posts"].Any(), "no joints or posts"); foreach (string w in new[] { "joints", "posts" }) foreach (var j in p[w]) { var at = Flat(j["at"]); Check(p["roads"].Any(x => { var c = x["curve"].Select(y => new P(Flat(y), 0)).ToArray(); return new Curved(c[0], c[1], c[2], c[3]).Distance(at, out _) < 14; }), $"{w}: one at {at} is on no road{(left ? ", on the left" : "")}"); }
+                Check(p["joints"].Any() && p["posts"].Any(), "no joints or posts"); foreach (string w in new[] { "ramp", "road", "leaves", "at", "angle_deg", "angle_after_30_m_deg", "ramp_slope_pct", "road_slope_pct", "slopes_apart_pct", "heights_apart_m", "ramp_piece_m" }) Check(p["joints"].All(j => j[w] != null), "a joint without " + w); foreach (string w in new[] { "road", "at", "between_nodes", "room_m" }) Check(p["posts"].All(j => j[w] != null), "a post without " + w); foreach (string w in new[] { "joints", "posts" }) foreach (var j in p[w]) { var at = Flat(j["at"]); Check(p["roads"].Any(x => { var c = x["curve"].Select(y => new P(Flat(y), 0)).ToArray(); return new Curved(c[0], c[1], c[2], c[3]).Distance(at, out _) < 14; }), $"{w}: one at {at} is on no road{(left ? ", on the left" : "")}"); }
                 var again = Solver.Choose(Case.Read((string)r["case"], out string type), "cross", type)[0].Value.Best; Check(again != null && (int)p["size_m"][0] == (int)Math.Round(again.Size.x) && (int)p["size_m"][1] == (int)Math.Round(again.Size.z), "the case gives another plan");
             }
             var plain = Ask(new FakeCity(), "{'junction':'road_crosses','at':[0,0],'heading_deg':0,'second_heading_deg':90,'type':'Diamond'}"); Check(plain["case"] == null && plain["plans"][0]["joints"] == null, "diagnostics that nobody asked for");
