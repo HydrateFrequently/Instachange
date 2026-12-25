@@ -105,7 +105,7 @@ namespace Instachange
             "ROTATION", "Rotation", "ROTATION_HINT", "Right click turns by 45°. Hold the right button and move to turn freely.", "SIDE", "Side", "SIDE_HINT", "Which side of the highway the new one goes to",
             "PREFER", "Prefer", "compact", "Little land", "flow", "Gentle bends", "low", "Low bridges",
             "SNAP", "Snapping", "SNAP_ROADS", "Use the highways that are there", "SNAP_ENDS", "Join open highway ends nearby",
-            "LANES", "Lanes", "LANES_HINT", "Lanes in each direction of new highways", "ANGLE", "Crossing angle", "ANGLE_HINT", "Angle between the two roads", "GAP", "Middle gap", "GAP_HINT", "Between the two directions of a new highway",
+            "LANES", "Lanes", "LANES_HINT", "Lanes in each direction of new highways", "HIGHWAY_LANES", "Highway lanes", "ROAD_LANES", "Road lanes", "ROAD_LANES_HINT", "Lanes in each direction of the road that crosses the highway", "ANGLE", "Crossing angle", "ANGLE_HINT", "Angle between the two roads", "GAP", "Middle gap", "GAP_HINT", "Between the two directions of a new highway",
             "PLACE", "Place", "shape", "Shape", "joints", "Ramp ends", "slopes", "Slopes and heights", "limits", "Limits",
             "FIXED", "Set by you, also for the next interchange. Click to let the solver choose.", "FREE", "The solver chooses. Click to fix this value.", "HELD", "Stays while you change others. Click to keep it for the next interchange too.",
             "SIMPLE", "Simple", "SIMPLE_HINT", "The few settings that matter most, and those that you have set yourself", "ADVANCED", "Advanced", "ADVANCED_HINT", "Every setting",

@@ -154,6 +154,7 @@ The version that was last seen in the game (Subcontractor 2d8be0f) needed about 
 | `tests/run.sh 0/18` to `17/18` | one part of it, for spreading it out |
 | `tests/run.sh place`, `slopes`, `stumps` | only cases of that kind |
 | `tests/run.sh hills` | hills and everything after them in the list: slopes, railways, traffic on the left and more |
+| `tests/run.sh roads` | normal roads of 16 to 40 m that cross a highway, about two minutes |
 | `tests/run.sh type=SPUI` | the cases that are the same for each type, for one type. Takes a part as well: `type=SPUI 0/4` |
 | `tests/run.sh <file>` | answers one saved question, with all types for that junction. See the bug below |
 
