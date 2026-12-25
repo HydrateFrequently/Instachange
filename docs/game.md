@@ -114,7 +114,7 @@ New since the SPUI, and **not seen in the game yet**.
 - the smaller turbines, cloverstacks and stacks that the new search finds;
 - pillars on the Pinavia ring, two posts under two-lane bridges, and the higher joints on hills;
 - highways that stay on the ground under a service interchange. Slanted diamonds became longer by that: in one comparison 510 instead of 396 m at 60 degrees;
-- tunnels and roads in another order (`layers`): how the mouths look where ramps leave, whether joints in the cutting or in the tunnel are taken, and tunnels under water, which nothing checks.
+- tunnels and roads in another order (`layers`): how the mouths look where ramps leave, whether joints in the cutting or in the tunnel are taken, and tunnels under water, which nothing checks. On hills, 6 crossings in the tests lie in a tunnel piece that comes up too soon, so by the rule above the game would refuse them. Not solved yet;
 
 **Look at these first** when the game sees this copy: a SPUI at 70, 80, 100 and 110 degrees with the usual gap of 24 m, because its middle pillars come within 2 to 3 m of the highway. A wider gap or `road_over` 0 avoids that. `BenchSpui.cs` asks the game more: whether it takes two arms of a road and four ramps in one node, what lights and pillars do there, and how low a road may cross (8.6, 9, 10 and 11 m). **No test checks yet whether the turn bans stay.**
 
