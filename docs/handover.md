@@ -16,7 +16,7 @@ The solver was made inside [Subcontractor](https://github.com/HydrateFrequently/
 | `src/Solver/` | the solver. It came from Subcontractor's commit `be8f2c9` (full number in `src/Solver/COPIED_FROM`); since then it only gained `Settings.Generals` and `Solver.Types`, and each plan carries the name of its type |
 | `src/Api/` | the interface for other mods, without game types: `Question` reads the JSON, `Place` reads the city, `Finished` turns a plan into roads, `Solving` puts it together |
 | `src/Tool/` | the player's tool without game types: `Catalog` has the tiles and all texts, `Choice` the settings, `Aim` what the pointer means, `Planner` searches through `Api`, `Drawn` is a plan with its handles |
-| `src/Mod/` | the only code that knows the game: `Mod` is loaded by it, `MainThread` runs the reading on its main thread, `City` reads, `Menu` adds the tab, `InterchangeTool` is the tool, `Definitions` writes the preview, `Panels` talks to the UI |
+| `src/Mod/` | the only code that knows the game: `Mod` is loaded by it, `MainThread` runs the reading on its main thread, `City` reads, `Menu` adds the tab (it must do so just before the game sets up new prefabs, or the tab never shows), `InterchangeTool` is the tool, `Definitions` writes the preview, `Panels` talks to the UI |
 | `src/UI/` | the quick settings and the workshop panel, one `.mjs` without a build step, its `.css` and the icons |
 | `tests/` | the solver's test outside the game, most cases of the test in the game, and `Api/` for the interface |
 | `reference/` | Subcontractor's code around the solver, only to read: [what is what](../reference/README.md) |

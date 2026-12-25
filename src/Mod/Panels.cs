@@ -16,14 +16,12 @@ namespace Instachange
     {
         private const string kGroup = "instachange";
         private InterchangeTool m_Tool;
-        private PrefabSystem m_Prefabs;
         private ValueBinding<string> m_State;
-        private bool m_Menu;
         private int m_Frame;
 
         protected override void OnCreate()
         {
-            base.OnCreate(); m_Tool = World.GetOrCreateSystemManaged<InterchangeTool>(); m_Prefabs = World.GetOrCreateSystemManaged<PrefabSystem>();
+            base.OnCreate(); m_Tool = World.GetOrCreateSystemManaged<InterchangeTool>();
             AddBinding(m_State = new ValueBinding<string>(kGroup, "state", "{}"));
             AddBinding(new TriggerBinding<string, double>(kGroup, "set", (name, value) => { if (m_Tool.Active) { m_Tool.Set(name, value); m_Frame = 0; } }));
         }
@@ -31,7 +29,6 @@ namespace Instachange
         protected override void OnUpdate()
         {
             base.OnUpdate();
-            if (!m_Menu) try { m_Menu = Menu.Add(m_Prefabs); } catch (Exception e) { m_Menu = true; Mod.log.Error(e, "road menu"); }
             if (!m_Tool.Active) { if (m_State.value != "{}") m_State.Update("{}"); m_Frame = 0; return; }
             if (m_Frame++ % 4 == 0) m_State.Update(State());
         }

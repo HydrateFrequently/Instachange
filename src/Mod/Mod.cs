@@ -4,6 +4,7 @@ using System.Linq;
 using Colossal.Logging;
 using Game;
 using Game.Modding;
+using Game.Prefabs;
 using Game.SceneFlow;
 
 namespace Instachange
@@ -18,6 +19,7 @@ namespace Instachange
             Solving.warn = m => log.Warn(m);
             Solving.game = new MainThread();
             updateSystem.UpdateAt<MainThreadSystem>(SystemUpdatePhase.UIUpdate); // runs while the game is paused too
+            updateSystem.UpdateBefore<MenuSystem, PrefabInitializeSystem>(SystemUpdatePhase.PrefabUpdate);
             updateSystem.UpdateAt<InterchangeTool>(SystemUpdatePhase.ToolUpdate);
             updateSystem.UpdateAt<PanelSystem>(SystemUpdatePhase.UIUpdate);
             updateSystem.UpdateAt<InterchangeTooltips>(SystemUpdatePhase.UITooltip);
