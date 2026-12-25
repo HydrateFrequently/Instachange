@@ -113,6 +113,15 @@ Read from the game's own interchanges (version 1.7, `resources.assets`) on 25 De
 - The solver does the same with up to 7.5 degrees on each side, together the angle of a ramp's joint, and first pieces of 60 m (`Narrow` in `Stumps.cs`).
 - `City` reads the lanes from the road as it is built (`NetCompositionLane`), so that roads with more lanes one way and cities with traffic on the left should come out right too.
 
+### Where an avenue parts into two one-way roads
+
+Read from the files and the code of version 1.7 on 25 December 2026, **not seen in the game**.
+
+- The lanes of one direction, in metres from the middle of the road: Small Road 1.5; Medium Road 1.5 and 4.5; Large Road 1.5, 4.5 and 7.5; XL Road Divided 2.5, 5.5, 8.5 and 11.5.
+- The game puts traffic lights on such a node by itself: Medium, Large and XL Road prefer them, and two ways arrive (`CompositionSelectSystem.GetNodeFlags`). `General.RemoveTrafficLights` in the node's `Upgraded` stops that. Small Road and highways don't prefer lights.
+- A crosswalk across the avenue's end is likely, because three roads meet and the avenue has sidewalks. `Side.RemoveCrosswalk` on that piece should take it away; the mod doesn't do it yet.
+- `City` counts a bus lane, or a lane shared with trams, as a car lane.
+
 ### Traffic lights and turn bans
 
 New since the SPUI, and **not seen in the game yet**.
