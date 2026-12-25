@@ -22,6 +22,8 @@ namespace Instachange
         /// <summary>One search uses half of the processors, so there is never a second one beside it.</summary>
         private static readonly SemaphoreSlim s_One = new SemaphoreSlim(1, 1);
 
+        private static volatile CancellationTokenSource s_Marking;
+
         public static async Task<string> Answer(string question, Action<string> better, CancellationToken stop)
         {
             try { return Text(await Ask(question, better, stop).ConfigureAwait(false)); }
@@ -46,6 +48,7 @@ namespace Instachange
                 catch (Exception e) { Warn("solver, a question with mistakes: " + e); } // those that are known already are the answer
                 return Problems(q.problems);
             }
+            s_Marking?.Cancel(); // the marks of the player's panel make way for a question
             try { await s_One.WaitAsync(stop).ConfigureAwait(false); } catch (OperationCanceledException) { return Plans(new JObject[0], true); }
             try
             {
@@ -104,6 +107,7 @@ namespace Instachange
         internal static async Task Marks(string question, IReadOnlyList<Row> rows, Action<string, double, double> seen, CancellationToken stop)
         {
             var q = Question.Read(question); if (q.problems.Count > 0) return;
+            var own = CancellationTokenSource.CreateLinkedTokenSource(stop); stop = own.Token; s_Marking = own;
             try { await s_One.WaitAsync(stop).ConfigureAwait(false); } catch (OperationCanceledException) { return; }
             try
             {
