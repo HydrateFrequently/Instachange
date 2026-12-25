@@ -97,6 +97,32 @@ namespace Instachange
             return answer;
         }
 
+        /// <summary>
+        /// For the player's own panel: how far each setting can go while all others keep their values (see Reach). The question has to give every size of its type.
+        /// seen: a setting with its least and most, as soon as they are known, on another thread. It ends early when the question itself does not fit.
+        /// </summary>
+        internal static async Task Marks(string question, IReadOnlyList<Row> rows, Action<string, double, double> seen, CancellationToken stop)
+        {
+            var q = Question.Read(question); if (q.problems.Count > 0) return;
+            try { await s_One.WaitAsync(stop).ConfigureAwait(false); } catch (OperationCanceledException) { return; }
+            try
+            {
+                var place = await Read(city => Place.Read(q, city)).ConfigureAwait(false); var recipe = place == null ? null : Solver.Types(place.joins, place.type).FirstOrDefault(); if (recipe == null) return;
+                bool joins = place.old.Count > 0 || place.meets.Count > 0 || place.stumps.Count > 0; // on free land every plan goes with the roads that are there
+                Func<Plan, bool> suits = p => !joins || Finished.Of(place, recipe, p, false).why == null;
+                await Task.Run(() =>
+                {
+                    var site = place.site; if (Solver.Run(site, recipe).Best == null && ((site = site.Steeper()) == null || Solver.Run(site, recipe).Best == null)) return;
+                    Parallel.ForEach(System.Collections.Concurrent.Partitioner.Create(rows, System.Collections.Concurrent.EnumerablePartitionerOptions.NoBuffering), new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) }, r =>
+                    {
+                        if (stop.IsCancellationRequested) return; var ends = Reach.Of(site, recipe, r.name, r.usual, r.least, r.most, r.step, suits, () => stop.IsCancellationRequested);
+                        if (ends != null) seen(r.name, ends[0], ends[1]);
+                    });
+                }).ConfigureAwait(false);
+            }
+            finally { s_One.Release(); }
+        }
+
         private static JObject Plans(IEnumerable<JObject> plans, bool stopped)
         {
             var l = new JArray(plans); return new JObject { ["ok"] = l.Count > 0, ["stopped"] = stopped, ["plans"] = l, ["refused"] = new JArray(), ["faults"] = new JArray() };

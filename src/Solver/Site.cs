@@ -51,7 +51,7 @@ namespace RampSolver
         public V[] inside;
         public bool mustStayInside;
         /// <summary>Values that were given: name to a value, or to a range.</summary>
-        public readonly Dictionary<string, double[]> given = new Dictionary<string, double[]>();
+        public Dictionary<string, double[]> given { get; private set; } = new Dictionary<string, double[]>();
         public int tries = 160, seed = 1;
         public double flow = 1, size = 1, height = 1;
 
@@ -63,6 +63,13 @@ namespace RampSolver
         {
             var usual = new Limits(); if (limits.rampSlope != usual.rampSlope || limits.highwaySlope != usual.highwaySlope) return null;
             var r = (Site)MemberwiseClone(); r.limits = limits.Copy(); r.limits.rampSlope = 0.09; r.limits.highwaySlope = 0.06; r.limits.roadSlope = Math.Max(limits.roadSlope, 0.08); r.graded = null; return r;
+        }
+
+        /// <summary>The same place with one more setting, or with another value for it. Null when it cannot have that value.</summary>
+        public Site With(string name, double value)
+        {
+            var r = (Site)MemberwiseClone(); r.limits = limits.Copy(); r.given = new Dictionary<string, double[]>(given); if (Settings.Set(r, name, new[] { value }) != null) return null;
+            if (r.limits.rampSlope != limits.rampSlope || r.limits.highwaySlope != limits.highwaySlope) r.graded = null; return r;
         }
 
         /// <summary>The leg that lies in a direction from the crossing ends with another gap. Gives its highway, or null when none goes there.</summary>

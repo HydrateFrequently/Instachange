@@ -46,6 +46,56 @@ internal static class ToolTest
             c.angle = 60; c.Pick(Solver.Recipes.First(r => r.name == "Full Y")); Check(c.angle == 75, "an angle that the type cannot have"); c.compact = c.flow = c.low = false; Check((double)c.Ask(new Aim(), 5)["settings"]["flow"] == 1, "nothing preferred");
         });
 
+        Test("tool: what is set stays", () =>
+        {
+            var land = new FakeCity();
+            foreach (string t in new[] { "Turbine", "Diamond", "Trumpet", "Cloverstack" })
+            {
+                var c = Pick(t); var a = Aim.At(land, new V(), c); var p = Plan(land, c, a, t); if (p == null) continue; var set = new System.Collections.Generic.Dictionary<string, double>();
+                foreach (var row in Sheet.Of(c.type).Where(r => r.section == "shape").Take(3)) { double to = p.used[row.name]; c.Fix(row.name, to); c.Fixed(row.name, out double v); set[row.name] = v; }
+                p = Plan(land, c, a, t + " with three sizes set"); if (p != null) foreach (var x in set) Check(Math.Abs(p.used[x.Key] - x.Value) < 0.06, $"{t}: {x.Key} is {p.used[x.Key]} and was set to {x.Value}");
+            }
+        });
+
+        Test("tool: the others stay", () =>
+        {
+            foreach (string t in new[] { "Diamond", "Trumpet", "Folded diamond" }) foreach (bool there in new[] { false, true })
+            {
+                var city = new FakeCity(); if (there) city.Highway(new V(-1500, 0), new V(1500, 0)); var c = Pick(t); var a = Aim.At(city, new V(0, 10), c); var p = Plan(city, c, a, t); if (p == null) continue;
+                var rows = Sheet.Of(c.type).Where(r => !r.toggle).ToList(); foreach (var r in rows) if (p.used.TryGetValue(r.name, out double now)) r.usual = now;
+                var ends = new System.Collections.Concurrent.ConcurrentDictionary<string, double[]>(); Solving.game = city; Solving.Marks(c.AskAs(a, p.type, p.used).ToString(), rows, (n, from, to) => ends[n] = new[] { from, to }, default).Wait();
+                Check(ends.Count == rows.Count, $"{t}, on a highway {there}: {ends.Count} of {rows.Count} settings have marks");
+                foreach (var r in rows.Where(r => ends.ContainsKey(r.name)))
+                {
+                    var e = ends[r.name]; Check(e[0] <= r.usual && r.usual <= e[1] && e[0] >= r.least - 1e-6 && e[1] <= r.most + 1e-6, $"{t}: {r.name} {r.usual} is not within {e[0]} to {e[1]}"); if (r.section != "shape") continue;
+                    // At each mark it fits with all others as they were, and one step further it does not.
+                    foreach (int side in new[] { 0, 1 })
+                    {
+                        if (Math.Abs(e[side] - r.usual) < 1e-6) continue; c.Hold(p.type, p.used); c.Fix(r.name, e[side]); var next = Ask(city, c.Ask(a, 5).ToString()); Check((bool)next["ok"], $"{t}: {r.name} {e[side]} does not fit, and has the mark");
+                        if ((bool)next["ok"]) { var d = Drawn.Of(next["plans"][0], a, 0); foreach (var x in p.used) if (x.Key != r.name) Check(Math.Abs(d.used[x.Key] - x.Value) < 1e-6, $"{t}: {x.Key} went with {r.name}, from {x.Value} to {d.used[x.Key]}"); }
+                        double beyond = e[side] + (side == 0 ? -r.step : r.step); if (beyond >= r.least && beyond <= r.most) { c.Fix(r.name, beyond); Check(!(bool)Ask(city, c.Ask(a, 5).ToString())["ok"], $"{t}: {r.name} {beyond} fits, beyond the mark"); }
+                        c.Free(r.name); c.LetGo();
+                    }
+                }
+            }
+            { var c = Pick("Turbine"); c.auto = true; c.Hold("Turbine", new System.Collections.Generic.Dictionary<string, double> { ["swing"] = 30 }); Check(!c.Holds, "held with auto change all"); c.auto = false; c.Hold("Turbine", new System.Collections.Generic.Dictionary<string, double> { ["swing"] = 30, ["split"] = 100 });
+              c.Fix("split", 120); var q = c.Ask(new Aim(), 5)["settings"]; Check((double)q["swing"] == 30 && (double)q["split"] == 120, "held sizes in the question"); c.Free("split"); q = c.Ask(new Aim(), 5)["settings"]; Check(q["split"] == null && (double)q["swing"] == 30, "a size that was let go"); c.FreeAll(); Check(!c.Holds, "held after a reset"); }
+        });
+
+        Test("tool: what to do about it", () =>
+        {
+            var city = new FakeCity(); var texts = Catalog.Texts(); var p = new Planner(); Solving.game = city;
+            foreach (var x in new[] { new { type = "Single point (SPUI)", name = "max_height", value = 10.0, advice = "DO_HIGH" }, new { type = "Turbine", name = "max_height", value = 14.0, advice = "DO_HIGH" }, new { type = "Diamond", name = "least_ramp_radius", value = 300.0, advice = "" } })
+            {
+                var c = Pick(x.type); c.Fix(x.name, x.value); var a = Aim.At(city, new V(), c); p.Start(c.Ask(a, 3), a, 0); for (int i = 0; i < 200 && p.Busy; i++) Thread.Sleep(50);
+                var no = p.Refused; Check(no != null, x.type + " fits"); if (no == null) continue; Console.WriteLine($"  {no.said} -> {texts[$"{Catalog.kText}[{no.title}]"]}: {(no.advice == null ? "" : texts[$"{Catalog.kText}[{no.advice}]"])} ({no.a}, {no.b})");
+                Check(no.advice != null && (x.advice == "" || no.advice == x.advice), x.type + ": " + no.advice); if (x.advice == "DO_HIGH") Check(double.Parse(no.a) > double.Parse(no.b), $"{no.a} m is not more than {no.b} m");
+            }
+            foreach (string code in new[] { "question", "place", "outside", "in_the_way", "no_fit", "too_steep", "too_short" }) Check(Reason.Of(code, "", 0).advice != null, "no advice for " + code);
+            foreach (string id in new[] { "DO_TIGHT", "DO_BEND", "DO_PILLAR", "DO_WEAVE", "DO_ANGLE" }) Check(Catalog.HasText(id), "no text " + id);
+            var tight = Reason.Of("no_fit", "loop_radius 60 is less than least_loop_radius 70: raise the first or lower the second", 0); Check(texts.ContainsKey($"{Catalog.kSetting}[{tight.a}]") && texts.ContainsKey($"{Catalog.kSetting}[{tight.b}]"), "names of settings");
+        });
+
         Test("tool: aiming", () =>
         {
             var city = new FakeCity(); var one = city.Highway(new V(-1500, 0), new V(1500, 0)); var c = Pick("Cloverleaf"); var a = Aim.At(city, new V(30, 20), c);
@@ -88,8 +138,8 @@ internal static class ToolTest
         {
             var city = new FakeCity(); Solving.game = city; var p = new Planner(); var c = Pick("Stack"); var a = Aim.At(city, new V(), c); var b = Aim.At(city, new V(500, 0), c); p.Start(c.Ask(a, 20), a, 0); Check(p.Busy, "not busy"); p.Start(c.Ask(b, 3), b, 0);
             Drawn got = null; for (int i = 0; i < 300 && p.Busy; i++) { var n = p.News(); if (n != null) { got = n[0]; Check(got.aim == b, "a plan for the question before"); } Thread.Sleep(50); }
-            got = p.News()?[0] ?? got; Check(got != null && !p.Busy, "no plan"); Check(p.Refused(out _, out _) == null, "refused and solved");
-            city.ground = v => 500 + v.x * 0.3; p.Start(c.Ask(a, 5), a, 0); for (int i = 0; i < 200 && p.Busy; i++) Thread.Sleep(50); string code = p.Refused(out _, out string why); Check(code != null && why != null, "a steep hill is no problem"); Console.WriteLine($"       a steep hill: {code}, {why}"); p.Stop(); Check(p.Refused(out _, out _) == null && !p.Busy, "stopped");
+            got = p.News()?[0] ?? got; Check(got != null && !p.Busy, "no plan"); Check(p.Refused == null, "refused and solved");
+            city.ground = v => 500 + v.x * 0.3; p.Start(c.Ask(a, 5), a, 0); for (int i = 0; i < 200 && p.Busy; i++) Thread.Sleep(50); var no = p.Refused; string code = no?.title, why = no?.said; Check(code != null && why != null, "a steep hill is no problem"); Console.WriteLine($"       a steep hill: {code}, {why}"); p.Stop(); Check(p.Refused == null && !p.Busy, "stopped");
         });
     }
 }

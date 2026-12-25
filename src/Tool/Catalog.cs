@@ -105,15 +105,33 @@ namespace Instachange
             "SNAP", "Snapping", "SNAP_ROADS", "Use the highways that are there", "SNAP_ENDS", "Join open highway ends nearby",
             "LANES", "Lanes", "LANES_HINT", "Lanes in each direction of new highways", "ANGLE", "Crossing angle", "ANGLE_HINT", "Angle between the two roads", "GAP", "Middle gap", "GAP_HINT", "Between the two directions of a new highway",
             "PLACE", "Place", "shape", "Shape", "joints", "Ramp ends", "slopes", "Slopes and heights", "limits", "Limits",
-            "FIXED", "Fixed by you. Click to let the solver choose.", "FREE", "The solver chooses. Click to fix this value.", "RESET", "Reset all", "BUILD", "Build", "CLOSE", "Close",
+            "FIXED", "Set by you, also for the next interchange. Click to let the solver choose.", "FREE", "The solver chooses. Click to fix this value.", "HELD", "Stays while you change others. Click to keep it for the next interchange too.",
+            "AUTO", "Auto change all", "AUTO_HINT", "On: with each setting you change, the others change too, to what suits best. Off: they stay as they are.",
+            "REACH", "Fits from {A} to {B} while the others stay", "HOLDS", "Does not fit while the other settings stay", "OTHERS", "Let the others change", "RESET", "Reset all", "BUILD", "Build", "CLOSE", "Close",
             "SIZE", "Size", "HIGHEST", "Highest road", "TIGHTEST", "Tightest ramp", "PRICE", "Price",
             "SEARCHING", "Looking for a solution", "BETTER", "Looking for a better solution", "READY", "Ready to build", "POINT", "Point at a highway or at free land", "PIN", "Click the map to choose the place", "BUILT", "Built",
             "WEAVES", "Traffic weaves between the ramps", "STEEPER", "Some roads are steeper than your limit", "ZONED", "Homes and workplaces that make way: {N}",
             "SIZED", "{NAME}: {N}", "MISSING", "{N} m too short", "question", "These settings do not work together", "place", "This place does not suit", "locked", "Unlock highways first", "no_city", "No city is loaded", "too_short", "Too little length for the ramps", "too_steep", "Too steep here",
-            "outside", "Too close to the edge", "in_the_way", "Something is in the way", "no_fit", "Does not fit here", "fault", "Something went wrong. The log says what.",
+            "outside", "Too close to the edge", "in_the_way", "Something is in the way", "no_fit", "Does not fit here", "too_high", "Higher than you allow", "fault", "Something went wrong. The log says what.",
+            "PAST", "The red lines show the last one that fitted.",
+            "DO_HIGH", "A road has to rise {A} m here, and you allow {B} m. Raise “Highest road”, or lower “Height between roads”.",
+            "DO_TIGHT", "“{A}” is tighter than “{B}” allows. Raise the first or lower the second.",
+            "DO_BEND", "There is room for a bend of {A} m, and you ask for {B} m. Lower “Tightest ramp” or “Tightest loop”, or choose a larger ramp size.",
+            "DO_PILLAR", "A bridge has no place for a pillar over {A} m. Raise “Longest span”, or lower “Pillar to road”.",
+            "DO_WEAVE", "Entries and exits come too close together. Lower “Entry to next exit”, or change the sizes.",
+            "DO_ANGLE", "This type needs another angle between the two roads.",
+            "DO_too_steep", "The roads have no room to climb over each other. Allow steeper ramps, or choose flatter land.",
+            "DO_too_short", "The ramps need more free highway. Choose another place or a smaller interchange.",
+            "DO_in_the_way", "A road or railway that is there cannot be crossed. Choose another place or turn the interchange.",
+            "DO_outside", "Choose a place further from the edge.",
+            "DO_no_fit", "These sizes leave no room for all ramps. Try other values, or reset them.",
+            "DO_place", "The highways here do not suit this type. Point at another place or pick another type.",
+            "DO_question", "Reset the settings and try again.",
         };
 
         public const string kCategory = "Instachange Interchanges", kText = "Instachange.TEXT", kSetting = "Instachange.SETTING", kAbout = "Instachange.ABOUT";
+
+        public static bool HasText(string id) { for (int i = 0; i < s_Texts.Length; i += 2) if (s_Texts[i] == id) return true; return false; }
 
         /// <summary>All texts by the ids that the game's interface asks for.</summary>
         public static Dictionary<string, string> Texts()

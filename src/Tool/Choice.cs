@@ -28,6 +28,16 @@ namespace Instachange
         private readonly Dictionary<string, double> m_General = new Dictionary<string, double>();
         private readonly Dictionary<string, Dictionary<string, double>> m_Sizes = new Dictionary<string, Dictionary<string, double>>();
 
+        /// <summary>Whether everything that the player has not fixed may change with each setting. Otherwise the sizes of the plan that is shown are held.</summary>
+        public bool auto;
+        private string m_HeldType;
+        private Dictionary<string, double> m_Held;
+        public bool Holds => m_Held != null;
+        /// <summary>Keeps the sizes of a plan for the next questions, except where the player fixes another value.</summary>
+        public void Hold(string planType, IDictionary<string, double> used) { if (auto) return; m_HeldType = planType; m_Held = new Dictionary<string, double>(used); }
+        public void LetGo() { m_Held = null; m_HeldType = null; }
+        public bool Held(string name, out double value) { value = 0; return m_Held != null && m_Held.TryGetValue(name, out value); }
+
         public string Joins => type?.joins ?? "cross";
         public bool Flipped => Turn(rotation) >= 180;
         public static double Turn(double degrees) { degrees %= 360; return degrees < 0 ? degrees + 360 : degrees; }
@@ -40,7 +50,7 @@ namespace Instachange
         public double LeastAngle => type == null ? 60 : Turned ? 180 - type.most : type.least;
         public double MostAngle => type == null ? 120 : Turned ? 180 - type.least : type.most;
 
-        public void Pick(Recipe recipe) { type = recipe; variant = 1; angle = Math.Max(LeastAngle, Math.Min(MostAngle, angle)); }
+        public void Pick(Recipe recipe) { LetGo(); type = recipe; variant = 1; angle = Math.Max(LeastAngle, Math.Min(MostAngle, angle)); }
 
         private Dictionary<string, double> Of(string name)
         {
@@ -57,20 +67,27 @@ namespace Instachange
             var row = Sheet.Find(type, name); if (row == null || double.IsNaN(value) || double.IsInfinity(value)) return false;
             value = Math.Round(Math.Max(row.least, Math.Min(row.most, value)) / row.step) * row.step; Of(name)[name] = Math.Round(value, 3); return true;
         }
-        public void Free(string name) => Of(name)?.Remove(name);
+        public void Free(string name) { Of(name)?.Remove(name); m_Held?.Remove(name); }
         /// <summary>Lets go of everything that is fixed for this type.</summary>
-        public void FreeAll() { m_General.Clear(); if (type != null) m_Sizes.Remove(type.name); gap = null; }
+        public void FreeAll() { LetGo(); m_General.Clear(); if (type != null) m_Sizes.Remove(type.name); gap = null; }
         public bool AnyFixed => m_General.Count > 0 || gap != null || type != null && m_Sizes.TryGetValue(type.name, out var l) && l.Count > 0;
 
         /// <summary>The question for a place. seconds: how long to look.</summary>
         public JObject Ask(Aim aim, double seconds)
         {
-            var q = new JObject { ["junction"] = Question.Word(Joins), ["seconds"] = seconds }; if (type != null) q["type"] = "=" + type.name;
+            var q = new JObject { ["junction"] = Question.Word(Joins), ["seconds"] = seconds }; string name = type?.name ?? m_HeldType; if (name != null) q["type"] = "=" + name;
             aim.Tell(q, this);
             var s = new JObject { ["compact"] = Weight(compact), ["flow"] = Weight(flow), ["low"] = Weight(low), ["variant"] = variant };
             foreach (var x in m_General) s[x.Key] = x.Value;
+            if (m_Held != null) foreach (var x in m_Held) s[x.Key] = x.Value;
             if (type != null && m_Sizes.TryGetValue(type.name, out var sizes)) foreach (var x in sizes) s[x.Key] = x.Value;
             q["settings"] = s; return q;
+        }
+
+        /// <summary>The same question with every size as a plan has it.</summary>
+        public JObject AskAs(Aim aim, string planType, IDictionary<string, double> used)
+        {
+            var q = Ask(aim, 1); q["type"] = "=" + planType; foreach (var x in used) q["settings"][x.Key] = x.Value; return q;
         }
 
         /// <summary>With nothing preferred, all three count again.</summary>

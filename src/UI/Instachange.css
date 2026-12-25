@@ -31,3 +31,10 @@
 .instachange-foot { display: flex; flex-direction: column; flex: 1; padding: 8rem 14rem 10rem 14rem; }
 .instachange-buttons { display: flex; flex-direction: row; justify-content: flex-end; }
 .instachange-button { padding: 6rem 14rem; font-size: var(--fontSizeS); border-radius: 4rem; margin-left: 8rem; }
+.instachange-slider { position: relative; }
+.instachange-marks { position: absolute; left: 8rem; right: 8rem; top: 50%; height: 0; pointer-events: none; }
+.instachange-marks.instachange-old { opacity: 0.35; }
+.instachange-mark { position: absolute; top: -9rem; width: 3rem; height: 18rem; margin-left: -1.5rem; border-radius: 1.5rem; background-color: var(--highlightYellow); }
+.legacy-interface .instachange-mark { background-color: var(--warningColor); }
+.instachange-auto { display: flex; flex-direction: row; align-items: center; padding: 4rem 14rem 8rem 14rem; }
+.instachange-auto-name { margin-left: 8rem; font-size: var(--fontSizeS); color: var(--textColor); }

@@ -152,8 +152,10 @@ namespace RampSolver
                 foreach (var t in plan.tracks) if (t.kind == Kind.Fixed && t.floor != null) { t.floor = null; return $"{t.name} would have to be raised: {pushed} at {where}"; }
                 if (moved < 0.01)
                 {
-                    foreach (var t in plan.tracks) for (int i = 0; i < t.Count; i++) if (t.kind != Kind.Fixed && t.y[i] - plan.Ground(t, i) > plan.highest && plan.Counts(t, i)) return FormattableString.Invariant($"{t.name} is {t.y[i] - plan.Ground(t, i):0} m above the ground at {t.p[i]}, and {plan.highest:0} m is the most");
-                    return null;
+                    // The highest place is told, and rounded up: it says what the limit would have to be.
+                    string over = null; double top = plan.highest;
+                    foreach (var t in plan.tracks) for (int i = 0; i < t.Count; i++) if (t.kind != Kind.Fixed && t.y[i] - plan.Ground(t, i) > top && plan.Counts(t, i)) { top = t.y[i] - plan.Ground(t, i); over = FormattableString.Invariant($"{t.name} is {Math.Ceiling(top - 1e-6):0} m above the ground at {t.p[i]}, and {plan.highest:0.#} m is the most"); }
+                    return over;
                 }
                 foreach (var t in plan.tracks) if (t.kind != Kind.Fixed) for (int i = 0; i < t.Count; i++) { double d = t.y[i] - plan.Floor(t, i); if (d > most && plan.Counts(t, i)) { most = d; high = $"{t.name} is already {d:0} m above the ground at {t.p[i]}"; } }
                 if (most > plan.highest + 15) break; most = 0;

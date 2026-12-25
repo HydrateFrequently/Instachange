@@ -15,7 +15,7 @@ The solver was made inside [Subcontractor](https://github.com/HydrateFrequently/
 |---|---|
 | `src/Solver/` | the solver. It came from Subcontractor's commit `be8f2c9` (full number in `src/Solver/COPIED_FROM`); since then it only gained `Settings.Generals` and `Solver.Types`, and each plan carries the name of its type |
 | `src/Api/` | the interface for other mods, without game types: `Question` reads the JSON, `Place` reads the city, `Finished` turns a plan into roads, `Solving` puts it together |
-| `src/Tool/` | the player's tool without game types: `Catalog` has the tiles and all texts, `Choice` the settings, `Aim` what the pointer means, `Planner` searches through `Api`, `Drawn` is a plan with its handles |
+| `src/Tool/` | the player's tool without game types: `Catalog` has the tiles and all texts, `Choice` the settings, `Aim` what the pointer means, `Planner` searches through `Api` and finds the marks, `Drawn` is a plan with its handles, `Reason` says what to do when nothing fits |
 | `src/Mod/` | the only code that knows the game: `Mod` is loaded by it, `MainThread` runs the reading on its main thread, `City` reads, `Menu` adds the tab (it must do so just before the game sets up new prefabs, or the tab never shows), `InterchangeTool` is the tool, `Definitions` writes the preview, `Panels` talks to the UI |
 | `src/UI/` | the quick settings and the workshop panel, one `.mjs` without a build step, its `.css` and the icons |
 | `tests/` | the solver's test outside the game, most cases of the test in the game, and `Api/` for the interface |
@@ -36,7 +36,7 @@ A longer design document with drawings is at https://claude.ai/artifact/TkCtk6Qu
 | Seen in the game (commit `2d8be0f`) | 378 of 389 interchanges accepted, 4 refused, 7 without a solution. 31 were really built |
 | Everything after `2d8be0f` | **Not seen in the game** |
 | Preview, build and undo | Work in Subcontractor; here only to read, in `reference/` |
-| Mod with the interface for Subcontractor | Built on 25 December 2026, against game version 1.7. Its tests pass outside the game, with a made-up city. **Never loaded in the game** |
+| Mod with the interface for Subcontractor | Built on 25 December 2026, against game version 1.7. Its tests pass outside the game, with a made-up city. Loaded in the game on 25 December 2026: the owner placed interchanges and changed settings with it |
 | Tool for players | Written on 25 December 2026: tab, preview, quick settings, workshop panel. Its decisions are tested with a made-up city, and its panels were drawn by the game's own UI files in a browser. **Never loaded in the game** |
 
 Newer than the last test in the game, so all of it **not seen in the game**:
@@ -96,6 +96,7 @@ Wished by the owner:
 
 - A preview with the game's own blueprint roads, not drawn lines.
 
+- In the workshop, one setting changes and all others stay. Two marks on each slider show how far it can go while they do, and "Auto change all", off at first, lets the others follow. The owner asked for this after the first test on 25 December 2026. The lanes, the angle and the gap have no marks: each look at another one reads the city again.
 - An own Instachange tab in the road menu, whose All Settings opens the workshop panel. The owner chose this from three drawings on 25 December 2026.
 
 Suggested by Claude, not decided by the owner:

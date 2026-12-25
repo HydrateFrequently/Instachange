@@ -72,7 +72,8 @@ namespace RampSolver
             var random = new Random(site.seed); double least = 1e9; var first = new Dictionary<string, string>();
             var starts = Starts.For(recipe.name, angle, knobs, Math.Abs(site.seed - 1));
             var good = new List<KeyValuePair<double, double[]>>(); // what fitted, the best first
-            for (int n = 0; n < (r.Best != null && r.Best.onRoads > 0 ? 2 : 1) * site.tries && !(stop != null && stop()); n++)
+            int tries = knobs.All(k => k.from >= k.to) ? 1 : site.tries; // with everything given there is only one
+            for (int n = 0; n < (tries > 1 && r.Best != null && r.Best.onRoads > 0 ? 2 : 1) * tries && !(stop != null && stop()); n++)
             {
                 // First the usual values and those known to be good, then anywhere, and after that closer and closer around the best few so far, and at last around the best alone. A step
                 // changes only some of the values: with six or seven at once nearly every step from a good place leads to a worse one.

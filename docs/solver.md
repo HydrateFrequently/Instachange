@@ -92,6 +92,8 @@ The SPUI has sizes of its own: `turn_radius` (left turns in the middle, usually 
 
 `Answer.plans` has up to five plans, best first. `Why` is the most frequent reason when there is none, such as "too steep to fit: left1 has to pass over A+ at 9.6,126.2". Where metres are missing, it tells the try that came closest.
 
+`Reach.Of` says how far one setting can go while all others keep their values: the panel's marks. It goes from the value to each end in six strides and then halves the last one, so it can miss a gap between two strides. One look takes 5 to 100 ms in the cloud, all marks of a type 0.5 to 12 s on two threads there.
+
 `Answer.fault` is set when the solver itself broke on a try. That try is left out and the other types go on. Log it: it is a bug.
 
 Of a `Plan`, useful for a UI: `type`, `Size`, `Top` (highest road above the ground), `used` (the sizes it took, rounded to 0.1), `tracks` (every road as points 5 m apart, with heights, good for drawing), `onRoads` (pillars that would stand on a road; the game refuses such a plan).

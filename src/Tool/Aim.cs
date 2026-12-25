@@ -106,6 +106,10 @@ namespace Instachange
 
         public static double Compass(V way) => Choice.Turn(90 - Math.Atan2(way.z, way.x) * 180 / Math.PI);
 
+        /// <summary>Whether the player's angle and lanes count here, or the highways that are there have both already.</summary>
+        public bool TakesAngle => second == null && secondHeading == null;
+        public bool TakesLanes(Choice c) => prefab != null && (highway == null || c.Joins != "road");
+
         /// <summary>Puts the place into a question.</summary>
         public void Tell(JObject q, Choice c)
         {

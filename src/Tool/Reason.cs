@@ -1,0 +1,35 @@
+using System.Text.RegularExpressions;
+
+namespace Instachange
+{
+    /// <summary>
+    /// Why nothing fits, as the player can use it: what is wrong, and what to do about it. The solver's own sentences are for the log and for other mods. They
+    /// name its roads and places, which nobody sees in the game.
+    /// </summary>
+    internal sealed class Reason
+    {
+        /// <summary>Ids of texts (see Catalog): in a few words, and the advice.</summary>
+        public string title, advice;
+        /// <summary>What stands in the advice for {A} and {B}: a number, or the name of a setting.</summary>
+        public string a, b;
+        public int missing;
+        public string said;
+
+        /// <summary>code: one of docs/interface.md. said: the solver's sentence.</summary>
+        public static Reason Of(string code, string said, int missing)
+        {
+            var r = new Reason { title = code, said = said, missing = missing }; string s = said ?? ""; Match m;
+            if ((m = Regex.Match(s, @"is ([\d.]+) m above the ground at .*, and ([\d.]+) m is the most")).Success)
+            {
+                r.title = "too_high"; r.a = m.Groups[1].Value; r.b = m.Groups[2].Value; r.advice = "DO_HIGH";
+            }
+            else if ((m = Regex.Match(s, @"(\w+) [\d.]+ is less than (\w+) [\d.]+: raise")).Success) { r.a = m.Groups[1].Value; r.b = m.Groups[2].Value; r.advice = "DO_TIGHT"; }
+            else if ((m = Regex.Match(s, @"no place for a pillar over ([\d.]+) m")).Success) { r.a = m.Groups[1].Value; r.advice = "DO_PILLAR"; }
+            else if ((m = Regex.Match(s, @"a bend of ([\d.]+) m, and ([\d.]+) m is the least")).Success) { r.a = m.Groups[1].Value; r.b = m.Groups[2].Value; r.advice = "DO_BEND"; }
+            else if (s.Contains("traffic weaves") || s.Contains("too close together on the highway")) r.advice = "DO_WEAVE";
+            else if (s.Contains("fits when the second road lies") || s.Contains("takes angles from")) r.advice = "DO_ANGLE";
+            else if (Catalog.HasText("DO_" + code)) r.advice = "DO_" + code;
+            return r;
+        }
+    }
+}

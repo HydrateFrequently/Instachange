@@ -35,22 +35,24 @@ namespace Instachange
 
         private string State()
         {
-            var t = m_Tool; var c = t.choice; var plan = t.Plan; var aim = t.Target; string code = t.Refused(out int missing, out string why); bool dragging = t.Dragging(out string knob, out double value);
+            var t = m_Tool; var c = t.choice; var plan = t.Plan; var aim = t.Target; var why = t.Refused; bool dragging = t.Dragging(out string knob, out double value);
             var o = new JObject
             {
                 ["workshop"] = t.Workshop, ["title"] = t.Tile, ["type"] = c.type?.name, ["found"] = c.type == null && plan != null ? Catalog.Tiles.FirstOrDefault(x => x.type == plan.type)?.title ?? plan.type : null,
                 ["place"] = aim == null ? (t.JustBuilt ? "built" : "none") : aim.Free ? "free" : aim.second != null ? "crossing" : aim.highway != null ? "highway" : "ends",
-                ["searching"] = t.Searching, ["refused"] = code, ["missing"] = missing, ["why"] = why, ["ready"] = t.Buildable, ["variant"] = t.Variant,
+                ["searching"] = t.Searching, ["refused"] = why?.title, ["missing"] = why?.missing ?? 0, ["advice"] = why?.advice, ["a"] = why?.a, ["b"] = why?.b, ["past"] = why != null && t.Last != null, ["ready"] = t.Buildable, ["variant"] = t.Variant,
                 ["rotation"] = Math.Round(c.rotation), ["angle"] = Math.Round(c.angle), ["leastAngle"] = c.LeastAngle, ["mostAngle"] = c.MostAngle, ["lanes"] = c.lanes, ["gap"] = c.gap ?? 0, ["joins"] = c.Joins,
-                ["compact"] = c.compact, ["flow"] = c.flow, ["low"] = c.low, ["snapRoads"] = c.snapRoads, ["snapEnds"] = c.snapEnds, ["anyFixed"] = c.AnyFixed
+                ["compact"] = c.compact, ["flow"] = c.flow, ["low"] = c.low, ["snapRoads"] = c.snapRoads, ["snapEnds"] = c.snapEnds, ["anyFixed"] = c.AnyFixed || c.Holds, ["auto"] = c.auto, ["holds"] = c.Holds, ["hasAngle"] = aim == null || aim.TakesAngle, ["hasLanes"] = aim == null || aim.TakesLanes(c), ["hasGap"] = aim == null || aim.Free
             };
             if (plan != null && t.Fresh) o["plan"] = new JObject { ["width"] = Math.Round(plan.width), ["depth"] = Math.Round(plan.depth), ["top"] = Math.Round(plan.top), ["tight"] = Math.Round(plan.tight), ["steeper"] = plan.steeper, ["weaves"] = plan.weaves, ["price"] = t.Shown ? t.Price : 0, ["zoned"] = t.Shown ? t.Zoned : 0 };
-            var rows = new JArray();
+            var rows = new JArray(); var last = t.Last;
             foreach (var r in Sheet.Of(c.type))
             {
-                bool held = c.Fixed(r.name, out double v); if (!held) v = plan != null && plan.used.TryGetValue(r.name, out double used) ? used : r.usual; if (dragging && knob == r.name) v = value;
+                bool held = c.Fixed(r.name, out double v); if (!held && !c.Held(r.name, out v)) v = last != null && last.used.TryGetValue(r.name, out double used) ? used : r.usual; if (dragging && knob == r.name) v = value;
                 if (!t.Workshop && r.name != "max_height" && r.name != "joint_angle") continue; // the quick rows need only these two
-                rows.Add(new JObject { ["name"] = r.name, ["section"] = r.section, ["unit"] = r.unit, ["least"] = r.least, ["most"] = r.most, ["step"] = r.step, ["toggle"] = r.toggle, ["value"] = Math.Round(v, 1), ["fixed"] = held });
+                var row = new JObject { ["name"] = r.name, ["section"] = r.section, ["unit"] = r.unit, ["least"] = r.least, ["most"] = r.most, ["step"] = r.step, ["toggle"] = r.toggle, ["value"] = Math.Round(v, 1), ["fixed"] = held };
+                var ends = t.Marks(r.name, out bool fresh); if (ends != null && !r.toggle) { row["from"] = Math.Round(ends[0], 1); row["to"] = Math.Round(ends[1], 1); row["fresh"] = fresh; }
+                rows.Add(row);
             }
             o["rows"] = rows; return o.ToString(Formatting.None);
         }
@@ -75,7 +77,7 @@ namespace Instachange
                 string size = Math.Round(value) + (Sheet.Find(t.choice.type, knob)?.unit == "°" ? "°" : " m");
                 m_Size.value = new LocalizedString($"{Catalog.kText}[SIZED]", null, new Dictionary<string, ILocElement> { ["NAME"] = LocalizedString.Id($"{Catalog.kSetting}[{knob}]"), ["N"] = LocalizedString.Value(size) }); AddMouseTooltip(m_Size); return;
             }
-            string code = t.Refused(out int missing, out _); m_Main.color = code != null ? TooltipColor.Error : TooltipColor.Info; m_Main.icon = null;
+            var why = t.Refused; string code = why?.title; int missing = why?.missing ?? 0; m_Main.color = code != null ? TooltipColor.Error : TooltipColor.Info; m_Main.icon = null;
             if (t.Target == null) m_Main.value = Say(t.JustBuilt ? "BUILT" : t.Workshop ? "PIN" : "POINT");
             else if (code != null) m_Main.value = Say(code);
             else if (t.Buildable) { if (t.Workshop) return; m_Main.value = Say("READY"); m_Main.icon = "Media/Mouse/LMB.svg"; }

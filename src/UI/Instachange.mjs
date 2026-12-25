@@ -90,8 +90,15 @@ function Quick() {
 
 // ---- workshop ----
 
+/** Two small tabs on the slider: how far this setting can go while the others stay. Faint while that is worked out again. */
+function Marks({ row }) {
+    if (row.from === undefined || row.most <= row.least) return null;
+    const at = v => ({ left: `${100 * Math.max(0, Math.min(1, (v - row.least) / (row.most - row.least)))}%` });
+    return h("div", { className: "instachange-marks" + (row.fresh ? "" : " instachange-old") }, h("div", { className: "instachange-mark", style: at(row.from) }), h("div", { className: "instachange-mark", style: at(row.to) }));
+}
+
 /** One size: its slider, its value, and a lock that says who chose it. */
-function SizeRow({ row, texts, name, about, onSet }) {
+function SizeRow({ row, texts, name, about, onSet, auto }) {
     const [held, hold] = useState(null), timer = useRef(0), value = held === null ? row.value : held;
     // The tool answers some frames later: until then the slider stays where it was put.
     useEffect(() => { if (held === null) return; const id = setTimeout(() => hold(null), 700); return () => clearTimeout(id); }, [held]);
@@ -99,43 +106,46 @@ function SizeRow({ row, texts, name, about, onSet }) {
     const send = v => { v = Math.round(v / row.step) * row.step; hold(v); clearTimeout(timer.current); timer.current = setTimeout(() => (onSet || (x => set("fix:" + row.name, x)))(v), 180); };
     const fixed = row.fixed || held !== null, title = name || texts.setting(row.name);
     return h("div", { className: "instachange-row" },
-        h(Tooltip, { tooltip: about || texts.about(row.name) }, h("div", { className: "instachange-name" }, title)),
+        h(Tooltip, { tooltip: [about || texts.about(row.name), row.fresh && texts.t("REACH", { A: shown({ ...row, value: row.from }), B: shown({ ...row, value: row.to }) })].filter(Boolean).join(" ") }, h("div", { className: "instachange-name" }, title)),
         row.toggle
             ? h("div", { className: "instachange-slider" }, h(Checkbox, { checked: value > 0.5, onChange: v => set("fix:" + row.name, v ? 1 : 0) }))
-            : h("div", { className: "instachange-slider" }, h(Slider, { className: "instachange-bar", value, start: row.least, end: row.most, onChange: send })),
+            : h("div", { className: "instachange-slider" }, h(Marks, { row }), h(Slider, { className: "instachange-bar", value, start: row.least, end: row.most, onChange: send })),
         h("div", { className: "instachange-number" + (fixed ? "" : " instachange-dim") }, row.toggle ? "" : shown({ ...row, value: Math.round(value * 10) / 10 })),
         onSet ? h("div", { className: "instachange-lock" })
-            : h(Tooltip, { tooltip: texts.t(row.fixed ? "FIXED" : "FREE") }, h("div", { className: "instachange-lock" }, h(Button, { variant: "icon", tinted: true, src: row.fixed ? LOCK : OPEN, className: "instachange-lock-button" + (row.fixed ? " instachange-on" : ""), onSelect: () => set((row.fixed ? "free:" : "fix:") + row.name, row.value) }))));
+            : h(Tooltip, { tooltip: texts.t(row.fixed ? "FIXED" : auto ? "FREE" : "HELD") }, h("div", { className: "instachange-lock" }, h(Button, { variant: "icon", tinted: true, src: row.fixed ? LOCK : OPEN, className: "instachange-lock-button" + (row.fixed ? " instachange-on" : ""), onSelect: () => set((row.fixed ? "free:" : "fix:") + row.name, row.value) }))));
 }
 
 function Group({ title, children }) { return h("div", { className: "instachange-group" }, h("div", { className: "instachange-title" }, title), children); }
 function Stat({ name, children, warn }) { return h("div", { className: "instachange-stat" + (warn ? " instachange-warn" : "") }, h("div", { className: "instachange-stat-name" }, name), h("div", null, children)); }
 
 function Status({ s, texts }) {
-    const { t } = texts, p = s.plan;
-    const [kind, text] = s.refused ? ["bad", t(s.refused) + (s.missing > 0 ? ` (${t("MISSING", { N: s.missing })})` : "")] : s.place === "built" ? ["good", t("BUILT")] : s.place === "none" ? ["", t("PIN")] : s.searching ? ["", t(p ? "BETTER" : "SEARCHING")] : s.ready ? ["good", t("READY")] : ["", ""];
+    const { t } = texts, p = s.plan, word = x => isNaN(x) ? texts.setting(x) : x; // a number, or a setting's name
+    const [kind, text] = s.refused && s.holds ? ["bad", t("HOLDS")] : s.refused ? ["bad", t(s.refused) + (s.missing > 0 ? ` (${t("MISSING", { N: s.missing })})` : "")] : s.place === "built" ? ["good", t("BUILT")] : s.place === "none" ? ["", t("PIN")] : s.searching ? ["", t(p ? "BETTER" : "SEARCHING")] : s.ready ? ["good", t("READY")] : ["", ""];
     return h("div", { className: "instachange-status" },
         h("div", { className: "instachange-says " + kind }, text),
-        s.refused && s.why && h("div", { className: "instachange-why" }, s.why),
+        s.advice && h("div", { className: "instachange-why" }, t(s.advice, { A: word(s.a), B: word(s.b) })),
+        s.past && h("div", { className: "instachange-why" }, t("PAST")),
         p && p.weaves && h("div", { className: "instachange-warn" }, t("WEAVES")), p && p.steeper && h("div", { className: "instachange-warn" }, t("STEEPER")), p && p.zoned > 0 && h("div", { className: "instachange-warn" }, t("ZONED", { N: p.zoned })));
 }
 
 function Workshop() {
     const s = useTool(), texts = useTexts(); if (!s || !s.workshop) return null;
-    const { t } = texts, p = s.plan, there = s.place === "highway" || s.place === "crossing", ends = s.place === "ends", close = () => set("workshop", 0);
+    const { t } = texts, p = s.plan, close = () => set("workshop", 0);
     const own = (name, least, most, step, unit, value) => ({ name, least, most, step, unit, value, fixed: true });
     const footer = h("div", { className: "instachange-foot" }, h(Status, { s, texts }), h("div", { className: "instachange-buttons" }, h(AutoNavigationScope, null,
+        s.refused && s.holds && h(Button, { variant: "flat", className: "instachange-button", onSelect: () => set("others", 1) }, t("OTHERS")),
         h(Button, { variant: "flat", className: "instachange-button", disabled: !s.anyFixed, onSelect: () => set("reset", 1) }, t("RESET")),
         h(Button, { variant: "primary", className: "instachange-button", disabled: !s.ready, onSelect: () => set("build", 1) }, t("BUILD")))));
     return h(Panel, { draggable: true, initialPosition: { x: 0.045, y: 0.35 }, className: "instachange-workshop", contentClassName: "instachange-content", onClose: close, footer, header: h("div", { className: "instachange-header" }, s.found ? `${s.title}: ${s.found}` : s.title) },
         h("div", { className: "instachange-stats" },
             h(Stat, { name: t("SIZE") }, p ? `${p.width} × ${p.depth} m` : "–"), h(Stat, { name: t("HIGHEST") }, p ? `${p.top} m` : "–"), h(Stat, { name: t("TIGHTEST") }, p ? `${p.tight} m` : "–"),
             h(Stat, { name: t("PRICE") }, p && p.price > 0 ? h("div", { className: "instachange-price" }, h("img", { src: MONEY }), number(p.price)) : "–")),
-        !(s.place === "crossing") && h(Group, { title: t("PLACE") },
-            h(SizeRow, { row: own("lanes", 2, 5, 1, "", s.lanes), texts, name: t("LANES"), about: t("LANES_HINT"), onSet: v => set("lanes", v) }),
-            h(SizeRow, { row: own("angle", s.leastAngle, s.mostAngle, 1, "°", s.angle), texts, name: t("ANGLE"), about: t("ANGLE_HINT"), onSet: v => set("angle", v) }),
-            !there && !ends && h(SizeRow, { row: own("gap", 20, 80, 1, "m", s.gap || 24), texts, name: t("GAP"), about: t("GAP_HINT"), onSet: v => set("gap", v) })),
-        ["shape", "joints", "slopes", "limits"].map(k => { const rows = s.rows.filter(r => r.section === k); return rows.length > 0 && h(Group, { key: k, title: t(k) }, rows.map(row => h(SizeRow, { key: s.type + row.name, row, texts }))); }));
+        h(Tooltip, { tooltip: t("AUTO_HINT") }, h("div", { className: "instachange-auto" }, h(Checkbox, { checked: s.auto, onChange: v => set("auto", v ? 1 : 0) }), h("div", { className: "instachange-auto-name" }, t("AUTO")))),
+        (s.hasAngle || s.hasLanes || s.hasGap) && h(Group, { title: t("PLACE") },
+            s.hasLanes && h(SizeRow, { row: own("lanes", 2, 5, 1, "", s.lanes), texts, name: t("LANES"), about: t("LANES_HINT"), onSet: v => set("lanes", v) }),
+            s.hasAngle && h(SizeRow, { row: own("angle", s.leastAngle, s.mostAngle, 1, "°", s.angle), texts, name: t("ANGLE"), about: t("ANGLE_HINT"), onSet: v => set("angle", v) }),
+            s.hasGap && h(SizeRow, { row: own("gap", 20, 80, 1, "m", s.gap || 24), texts, name: t("GAP"), about: t("GAP_HINT"), onSet: v => set("gap", v) })),
+        ["shape", "joints", "slopes", "limits"].map(k => { const rows = s.rows.filter(r => r.section === k); return rows.length > 0 && h(Group, { key: k, title: t(k) }, rows.map(row => h(SizeRow, { key: s.type + row.name, row, texts, auto: s.auto }))); }));
 }
 
 // ---- into the game ----
