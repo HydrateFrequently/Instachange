@@ -1,0 +1,149 @@
+# Handover: from solver to mod
+
+Updated on 25 December 2026 for whoever works in this repository. "The owner" is the owner of this repository. Their wishes below were given while the solver was made.
+
+The solver was made inside [Subcontractor](https://github.com/HydrateFrequently/Subcontractor), a mod with an AI agent for Cities: Skylines II. **It is about to be taken out there, and Instachange becomes its only home.** Subcontractor's next version, 0.5.0, doesn't work without Instachange.
+
+## The two goals
+
+1. **First: a mod that answers Subcontractor.** Subcontractor 0.5.0 waits for it. It has to load in the game, read the place from the city and return finished roads. It needs no window and no tool of its own. [interface.md](interface.md) says exactly what.
+2. **Then: a tool for players.** The owner wants the solver to become something a human can use, "with a sleek UI that integrates seamlessly" into the Cities: Skylines II experience: a tool for building interchanges while building a city.
+
+## What is here
+
+| Where | What |
+|---|---|
+| `src/Solver/` | the solver, unchanged from Subcontractor's commit `be8f2c9` (full number in `src/Solver/COPIED_FROM`) |
+| `tests/` | its test outside the game, and most cases of the test in the game |
+| `reference/` | Subcontractor's code around the solver, only to read: [what is what](../reference/README.md) |
+| [interface.md](interface.md) | what Subcontractor calls, and how one mod depends on another |
+| [solver.md](solver.md) | how to call the solver |
+| [game.md](game.md) | what the game does with the result, and the test results |
+
+There is no project file, no code that runs in the game, and no UI.
+
+A longer design document with drawings is at https://claude.ai/artifact/TkCtk6QuQdT6JtfZyrnHno (private to the owner).
+
+## How far it is
+
+| | State |
+|---|---|
+| Solver outside the game | All tests pass on this copy |
+| Seen in the game (commit `2d8be0f`) | 378 of 389 interchanges accepted, 4 refused, 7 without a solution. 31 were really built |
+| Everything after `2d8be0f` | **Not seen in the game** |
+| The part between solver and game | Works in Subcontractor; here only to read, in `reference/` |
+| Interface for Subcontractor | Agreed, not built |
+| Tool for players | Nothing exists |
+
+Newer than the last test in the game, so all of it **not seen in the game**:
+
+- **Single point interchange (SPUI),** a hard requirement of the owner: about 153 × 501 m at a right angle with the usual settings and 120 tries. It comes with traffic lights and turn bans, which the mod has to set.
+- **Smaller layouts** for turbines, cloverstacks and stacks, because the search starts from sizes that are known to be good. At a right angle a turbine is now 600 m wide.
+- **Pillars and joints:** two posts under two-lane bridges, no pillars on the Pinavia's ring, joints higher up on hills.
+- **Service interchanges** leave the highway on the ground.
+- **Settings** that were ignored or crashed now work or say why not (`shared_exits`, `corners`, `least_loop_radius`).
+- **A fault in one type** no longer stops the others, and a Pinavia on a highway that ends too soon says so. When nothing fits, the reason tells the nearest miss.
+
+[game.md](game.md) says what to look at first when this version gets into the game.
+
+## Open in the solver
+
+- **Missing types:** the diverging diamond is only drawn. Windmill, hybrid, braided, diverging windmill, double trumpet and dogbone don't exist. See the next section.
+- Two parallel ramps can't share one two-way road, a trick the owner likes.
+- All loops of an interchange share one radius, and so do all flyovers. That is why the Full Y, the Pinavia and the T only work near a right angle.
+- It looks at random and finds a good answer, not the best. The result still depends on `seed`.
+- It doesn't go on from a near miss. Where legs join highways nearby, many types miss by 1 to 20 m.
+- `compact` doesn't lead to the smallest one: steeper roads are only tried when nothing else fits, or when `ramp_slope` and `highway_slope` are set higher.
+- No tunnels. It doesn't see buildings or power lines.
+- An existing highway must be free of other junctions on the stretch that is replaced. One that ends here can only be joined at its open end.
+- An interchange that exists can't be replaced by another in one step.
+
+What is open in the game is at the end of [game.md](game.md).
+
+## Decisions for the owner
+
+1. **Which missing types should be built?** There is a [plan](https://claude.ai/artifact/UYA648dw7zFPSB4iY8gm6Q) (private to the owner). The SPUI came first; the owner put all others off until later. They will be built here or not at all. The plan's order:
+   1. the small ones: windmill, dogbone, two more partial cloverleafs;
+   2. diverging diamond;
+   3. two ramps on one two-way road, then the double trumpet;
+   4. wider angles for the Full Y, Pinavia, T and roundabouts;
+   5. side roads beside the highway, and ramps that cross over each other;
+   6. highways that swap sides: diverging windmill, braided, hybrid.
+2. **How small may a SPUI get?** The road passes 11 m above the highway. With 8.6 m, like the one the owner uses as a model, and short extra lanes, it gets about 475 m long. Whether the game takes 8.6 m is one of the tests in `reference/src/BenchSpui.cs`.
+3. For the tool: which junction comes first (new highways, or an existing crossing), whether a player can choose the road types, and whether the mod needs its own undo.
+
+## What the owner wants from an interchange
+
+- **Variability is the key.** Fitting the interchange to the place is the edge over existing mods. Every setting should stay reachable, and all types are wanted.
+- **Heights** like the game's own interchanges: on the ground, raised where needed, refused only when too steep. That is the default, not a fixed rule.
+- **Joints:** the highway gets one lane more, and the ramp leaves or joins at the node where it goes back. A short straight piece first, then the real curve. Ramp and highway have the same height there and slope the same way by the same percentage.
+- **Ramp angle** about 15 degrees by default, and a setting. The solver never goes narrower by itself.
+- **Pillars** beside the road or between the two directions, never on a road. Pieces may get shorter or longer for that, but the planned curve stays.
+- **No weaving** where it can be avoided. Two ramps may share a two-lane exit that splits later.
+- **The gap** between the two directions can be set for each leg.
+- **Roundabouts:** where a road meets a highway the ring is a one-way street; between two highways it is a one-way ramp or highway.
+- **Space decides the size,** but never so compact that it isn't realistic.
+- **Looks:** without other mods it must be good enough to look at and not feel bad. The game's own interchanges are the model.
+- Railways and roads may pass through without connecting.
+
+## What that means for the player tool
+
+Wished by the owner:
+
+- A preview with the game's own blueprint roads, not drawn lines.
+
+Suggested by Claude, not decided by the owner:
+
+- Turning the interchange by hand with the mouse.
+- Pointing at a highway or a crossing, and the tool reads the angle, lanes and gap from what is there.
+- The next best type or variant at one key, because the search is random and tastes differ.
+- Sliders made from `recipe.knobs`. A value the player sets is fixed; the rest stays free.
+- The solver's reason in plain words when nothing fits, at the place it names.
+- The price, and a warning about buildings that would go, before the click.
+
+The main difficulty is speed. Simple types answer in tens of milliseconds, but a stack or turbine takes over half a second for one try and 10 to 20 seconds for a good search. A way to handle that:
+
+1. While the mouse moves, solve only the chosen type, with few tries and small ranges around the last sizes. Drop a solve that is out of date through `stop`; it is only asked between tries.
+2. Show the last plan that fitted until the next one is ready.
+3. When the mouse rests, search longer and let the preview improve (`seen`).
+4. Check with the game's own preview, which is the final word, before the click builds.
+
+## Order of work
+
+The mod for Subcontractor:
+
+1. A project file that compiles `src/Solver/**` into `Instachange.dll`, with a class that implements the game's `IMod`. `reference/CityMcp.csproj` is an example that builds without the game's own project template.
+2. `Api.Version` and `Api.Describe`. With them, Subcontractor can already find the mod.
+3. `Api.Solve` for new highways on free land: `at` and `heading_deg`, no legs. A diamond first.
+4. Existing highways, legs that run into open ends, and roads that pass through.
+5. Refusals with codes, and `diagnostics`.
+6. A test of both mods together in the game, with Subcontractor's batch. It has 409 interchanges by now, because the SPUI was added; the last run had 389. So compare by the name of the case, not by totals. It is also the first time that everything newer than `2d8be0f` is seen in the game.
+7. Publishing on Paradox Mods, **before** Subcontractor 0.5.0, which needs the number of the page. The owner decides when.
+
+The tool for players:
+
+8. Its own preview, build and undo. [game.md](game.md) describes them.
+9. The tool: point, preview, build, undo.
+10. The panel with types and settings.
+11. Its own test batch in the game, from the files in `reference/`.
+
+## Building and loading a mod
+
+What Subcontractor did; not tried with this repository yet.
+
+- **Needed:** the .NET SDK, and the game, because the mod is compiled against the DLLs in its folder `Cities2_Data/Managed`.
+- **Build:** `dotnet build -c Release -p:ManagedPath="<that folder>"`. The example project looks in Steam's usual folder on Linux when it isn't given. Leave out its line about `guides/*.md`, and the DLLs that aren't needed.
+- **Load:** put the DLL in a folder of its own under `Mods` in the game's data folder, then start the game. On Windows that data folder is `%USERPROFILE%\AppData\LocalLow\Colossal Order\Cities Skylines II`; with Steam on Linux it lies under `steamapps/compatdata/949230/pfx/drive_c/users/steamuser/`.
+- **Pitfall:** the game loads every folder next to it whose name starts with `Mods`, so a backup there gets loaded too.
+- **Log:** `Logs/<name of the logger>.log` in the same data folder.
+- Ask the owner before installing anything in their game.
+
+## Rules to keep
+
+- **Solver changes are made only here.** Nothing is copied from or to Subcontractor any more. The script that used to do that is gone.
+- **Never break the interface.** Subcontractor stops working for every player when `Api.Version` is one that it doesn't know. Add names, don't change them.
+- **Keep game code out of `src/Solver/`.** That is why the solver can be tested without the game.
+- **Keep the solver compilable with `mcs`:** no local functions, and no `foreach` over tuples that are taken apart.
+- **Run `tests/run.sh` after each change of the solver.** It takes 13 to 17 minutes on 4 processors.
+- **No case files from real cities in this repository:** they hold the terrain of a player's city.
+- **Say what was seen in the game and what wasn't.** A preview that the game accepts is weaker proof than a road that was built.

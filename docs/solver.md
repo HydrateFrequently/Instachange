@@ -1,0 +1,148 @@
+# Using the solver
+
+Everything is in the namespace `RampSolver`, in `src/Solver/`. It needs only .NET Framework 4.8 or mono: no game files, no packages. `tests/Example.cs` is a complete, running example of what follows.
+
+## In short
+
+```csharp
+var site = new Site {
+    a = Highway.Bent("A", new V(0, 0), heading),      // the highway through the crossing
+    b = Highway.Bent("B", new V(0, 0), otherHeading), // the second one
+    land = v => HeightOfTheGround(v.x, v.z)
+};
+string wrong = Settings.Set(site, "loop_radius", new[] { 55.0, 70 }); // null when taken
+
+var found = Solver.Choose(site, "cross", null, seen: p => Show(p), stop: () => cancelled);
+var plan = found[0].Value.Best;    // null when nothing fits; then found[0].Value.Why says why. found is empty when no type has the word that was asked for
+
+plan.Trim(60);                     // cut the highways off 60 m past the last thing that needs them
+var roads = new Pieces(plan);      // roads.bits: one game road each; roads.nodes: where they meet
+```
+
+## Coordinates
+
+- Metres. `x` is east, `z` is north, `y` is up. The crossing is at 0,0; heights are those of the city.
+- A heading is in radians, counted from east towards north. From a compass direction in degrees: `(90 - degrees) * Math.PI / 180`.
+- The solver only knows traffic on the right. For traffic on the left, solve `site.Mirrored()` and call `Mirror()` on the `Pieces`.
+
+## The question: `Site`
+
+| Field | Meaning |
+|---|---|
+| `a` | the highway that runs through |
+| `b` | the second highway. For a highway that ends here, its heading points **towards** the crossing |
+| `ends` | true when `b` ends here |
+| `road`, `roadWidth` | in place of `b`, a normal road: a `Track` of `Kind.Road` with the name `road` |
+| `land` | height of the ground at a place; leave it out for flat land at 0 |
+| `through` | railways and roads that pass through and stay: tracks of `Kind.Fixed` with their heights |
+| `inside`, `mustStayInside` | an outline for the ramps, and whether it is a rule or a wish |
+| `limits` | slopes, clearance, pillars and so on. `Settings.Set` changes them by name |
+| `given` | sizes that are fixed or limited to a range. `Settings.Set` fills it |
+| `tries`, `seed` | how long to look, and where to begin. The same question with the same seed gives the same answer |
+
+A `Highway` has a middle line (straight or bent), a number of lanes for each direction, and `gap`, the distance between the middles of its two directions. `Site.Leg` gives one leg another gap. `Stumps.Join` bends legs into the open ends of highways that exist. `stays` marks a highway that exists and keeps its heights.
+
+Make a new `Site` for every question. The solver keeps the smoothed land in it (`graded`), which would be wrong after a change of the land or the slopes.
+
+## The types
+
+`Solver.Recipes` lists all 22. The diverging diamond is only drawn, so 21 can become roads. `joins` says what meets.
+
+| `joins` | Types | Angles |
+|---|---|---|
+| `cross`: two highways | Cloverstack, Stack, Turbine, Three flyovers and a loop, Cloverleaf (weaves) | 60 to 120 |
+| | Roundabout with three levels | 65 to 115 |
+| | Pinavia | 70 to 110 |
+| `end`: a highway ends at another | Trumpet, and the other way round | 50 to 130 |
+| | Semi-directional T | 60 to 120 |
+| | Full Y | 70 to 105 |
+| `road`: a normal road | Diamond, Half diamond, five kinds of partial cloverleaf and folded diamond | 60 to 120 |
+| | Double roundabout | 50 to 130 |
+| | Roundabout with two levels | 65 to 115 |
+| | Single point (SPUI) | 70 to 110 |
+| | Diverging diamond: **only drawn**, can't become roads yet | 65 to 115 |
+
+- `Solver.Choose` tries every type for a kind of junction, or the ones with a word in their name, and sorts them, best first. It leaves out types that weave or miss directions unless they are named. When nothing fits, it tries once more with steeper roads (ramps 9 %, highways 6 %, other roads 8 %) and sets `steeper`. It doesn't when `ramp_slope` or `highway_slope` was changed, so asking for 7 % can fail where the usual 6 % succeeds.
+- `Solver.Run` works on one type and doesn't try steeper roads.
+- **Where the search begins:** with the usual sizes, then with sizes that are known to be good for that type and angle (`Starts.cs`, found on flat land with straight highways), then anywhere, then around the best few. Without these starts a turbine came out between 600 and 1,770 m wide.
+
+## The settings
+
+`Settings.List(recipe)` names the sizes of a type with their usual range and meaning, and `Settings.List(null)` the general ones. A player UI can build its sliders from `recipe.knobs`. `Settings.Set` takes one number, or two for a range, and returns a sentence when a value is not allowed.
+
+General settings, in metres, degrees and percent:
+
+| Setting | Usual | | Setting | Usual |
+|---|---|---|---|---|
+| `joint_angle` | 15 | | `clearance` | 11 |
+| `joint_length` | 30 | | `clearance_existing` | 11 |
+| `extra_lane` | 140 | | `max_height` | 40 |
+| `leg_radius` | 700 | | `max_cutting` | 9 |
+| `ramp_slope` | 6 | | `longest_span` | 80 |
+| `highway_slope` | 4 | | `pillar_gap` | 3.5 |
+| `road_slope` | 6 | | `weave_distance` | 600 |
+| `least_loop_radius` | 50 | | `compact`, `flow`, `low` | 1 each, 0 to 10 |
+| `least_ramp_radius` | 65 | | `tries`, `variant` | 160 in a new `Site`, 1 |
+
+`compact`, `flow` and `low` say what matters more: a small interchange, gentle bends or low bridges.
+
+The SPUI has sizes of its own: `turn_radius` (left turns in the middle, usually 36, at least 25), `slip_radius` (right turns), `road_distance` (where the right turns meet the road) and `road_over` (1: the road passes over the highway, 0: under it). `least_ramp_radius` doesn't count for its turns at the lights.
+
+## The answer
+
+`Answer.plans` has up to five plans, best first. `Why` is the most frequent reason when there is none, such as "too steep to fit: left1 has to pass over A+ at 9.6,126.2". Where metres are missing, it tells the try that came closest.
+
+`Answer.fault` is set when the solver itself broke on a try. That try is left out and the other types go on. Log it: it is a bug.
+
+Of a `Plan`, useful for a UI: `type`, `Size`, `Top` (highest road above the ground), `used` (the sizes it took, rounded to 0.1), `tracks` (every road as points 5 m apart, with heights, good for drawing), `onRoads` (pillars that would stand on a road; the game refuses such a plan).
+
+Of `Pieces`:
+
+- `bits`: roads between two nodes, each a Bézier curve `a b c d` with heights. Traffic runs from `a` to `d`. `lanes` includes extra lanes. `track` names the road it belongs to: `A+` and `A-` are the two directions of the first highway.
+- `nodes`: the places where they meet. `from` and `to` are numbers in this list. A curve can end a few metres beside its node, where lanes run straight on.
+- `lights`: the nodes that need traffic lights (the middle of a SPUI). The solver only names them; the mod has to set them.
+- `Bit.banTo` and `Bit.banFrom`: turns that must be banned at the end and at the start of that road. Also for the mod to set.
+- `Drives(from, to)`: whether traffic gets from one road to another.
+- `PostList.Of(pieces)`: where the game is expected to put pillars. `room` below 0 means on a road.
+- `Looks.Of(plan, pieces)`: angle, height and slope at each joint.
+
+`Trim` and `new Pieces` change the plan. Do each once, `Trim` first.
+
+## How long it takes
+
+Measured with mono on 4 cloud processors, flat land, right angle. **Not measured inside the game**, where Unity's own runtime and the running city change the numbers.
+
+| | First plan | 120 tries | One try with fixed sizes |
+|---|---|---|---|
+| Diamond, partial cloverleafs, double roundabout, two-level roundabout | 0.02 to 0.05 s | 0.8 to 1.9 s | 20 to 60 ms |
+| Single point (SPUI) | 0.1 s | 2 s | 80 ms |
+| Trumpet | 0.1 s | 2 s | 110 ms |
+| Cloverleaf | 0.3 s | 2.4 s | 310 ms |
+| Full Y, semi-directional T | 0.05 to 0.1 s | 5 to 11 s | 50 to 480 ms |
+| Turbine, Cloverstack, Stack, three flyovers | 0.6 to 1 s | 11 to 21 s | 500 to 700 ms |
+| All types for two highways (`Choose`) | 0.7 s | over 40 s, where the example stops | |
+
+The version that was last seen in the game (Subcontractor 2d8be0f) needed about half as long for the big types. The new search looks harder and finds smaller ones. Lower `tries` where speed matters.
+
+**Measured on that older version:** turning an interchange in steps of 1 degree over 10 degrees with **all sizes kept** still fitted at every step for the diamonds, the trumpet, the stack and the cloverstack. It fitted at only 4 of 11 steps for the turbine, 2 of 11 for the Pinavia and 1 of 11 for the other trumpet. So a live preview needs small ranges around the last sizes, not fixed ones.
+
+## Tests
+
+`tests/run.sh` builds the solver with `mcs` and runs `tests/SolverTest.cs`. It checks every type over its angles, on curves, hills and slopes, at the ends of every setting, with railways, and joined to existing highways. Each plan is checked again by simpler means: gaps, slopes, clearance, joints, pillars, and that every direction can be driven.
+
+| Command | What |
+|---|---|
+| `tests/run.sh` | everything, 13 to 17 minutes on 4 processors |
+| `tests/run.sh 0/18` to `17/18` | one part of it, for spreading it out |
+| `tests/run.sh place`, `slopes`, `stumps` | only cases of that kind |
+| `tests/run.sh hills` | hills and everything after them in the list: slopes, railways, traffic on the left and more |
+| `tests/run.sh type=SPUI` | the cases that are the same for each type, for one type. Takes a part as well: `type=SPUI 0/4` |
+| `tests/run.sh <file>` | answers one saved question, with all types for that junction. See the bug below |
+
+Last full run, on this copy: 1,647 cases, 1,122,535 checks passed, none failed. 1 of 105,265 predicted pillars stood on a road. The lines "nothing fits" are not failures: at the end of a range that can happen, and the solver says why.
+
+`Case.Write(site, type)` turns a question into text and `Case.Read` reads it back. When something fails in the game, save the question there and replay it here. **Bug:** the text doesn't say whether the second highway ends (`Site.ends`), so a question for `highway_ends` comes back as two highways that cross. Set `ends` yourself after `Read`, or fix `Case.cs`. The type in the file has to be empty or a full name; with only a word, the test answers nothing.
+
+Such files hold the terrain of the player's city, so don't publish them.
+
+`tests/BenchCases.cs` holds the questions of Subcontractor's test batch in the real game: 403 now. `BenchSolver.cs` adds 6 more that join existing highways. The last run in the game had 389 in all, before the SPUI came. It still has Subcontractor's namespace `CityMcp`.
