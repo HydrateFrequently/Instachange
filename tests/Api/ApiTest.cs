@@ -89,7 +89,7 @@ internal static class ApiTest
                 var city = new FakeCity(); var r = Ask(city, $"{{'junction':'{x.Item2}','at':[1000,-500],'heading_deg':0,'second_heading_deg':{x.Item4},'type':'{x.Item3}'}}"); Whole(city, r, x.Item3); if (!(bool)r["ok"]) continue;
                 double north = Math.PI / 2, east = north - x.Item4 * Math.PI / 180; var site = new Site { tries = 120, a = Highway.Bent("A", new V(), north), land = v => 500 }; site.limits.clear = Math.Ceiling(5 + 1 + 1.5);
                 site.limits.clear = Math.Max(11, site.limits.clear); site.limits.ringWidth = x.Item1 == "road" ? 16 : 12; if (x.Item1 == "road") { var b = Highway.Bent("B", new V(), east).middle; b.name = "road"; b.kind = Kind.Road; site.road = b; site.roadWidth = 24; } else { site.b = Highway.Bent("B", new V(), east + (x.Item1 == "end" ? Math.PI : 0)); site.ends = x.Item1 == "end"; }
-                var best = Solver.Choose(site, x.Item1, x.Item3)[0].Value.Best; best.Trim(60); var cut = new Pieces(best, 5); var plan = r["plans"][0]; Check(((JArray)plan["roads"]).Count == cut.bits.Count, x.Item3 + ": number of roads");
+                var best = Solver.Choose(site, x.Item1, x.Item3)[0].Value.Best; best.Trim(); var cut = new Pieces(best, 5); var plan = r["plans"][0]; Check(((JArray)plan["roads"]).Count == cut.bits.Count, x.Item3 + ": number of roads");
                 Check(cut.bits.Zip(plan["roads"], (b, y) => (new V((float)(b.a.x + 1000), (float)(b.a.z - 500)) - Flat(y["curve"][0])).Length < 0.01 && Math.Abs((float)b.a.y - (float)y["curve"][0][1]) < 0.01).All(ok => ok), x.Item3 + ": places");
             }
         });
@@ -168,7 +168,23 @@ internal static class ApiTest
                 both = Ask(city, $"{{'junction':'highway_crosses','at':[2020,900],'heading_deg':0,'second_highway':'{v[1][3]}'}}"); Check(Problems(both).StartsWith("place"), "far from the second one: " + both);
             });
 
-            Test("angles" + side, () =>
+            Test("short legs" + side, () =>
+        {
+            // Where new highways may end on a bridge, one that is there is still joined at its own nodes, at its height, and with traffic on the left too.
+            foreach (bool there in new[] { false, true }) foreach (var x in new[] { ("highway_crosses", "Turbine"), ("highway_crosses", "Cloverstack"), ("highway_ends", "Semi-directional T") })
+            {
+                var city = new FakeCity { left = left }; string id = there ? city.Highway(new V(-2500, 0), new V(2500, 0))[0][25].ToString() : null; var size = new double[2];
+                foreach (int down in new[] { 1, 0 })
+                {
+                    var r = Ask(city, $"{{'junction':'{x.Item1}',{(there ? $"'highway':'{id}'" : "'at':[0,0],'heading_deg':90")},'second_heading_deg':0,'type':'={x.Item2}','settings':{{'leg_to_ground':{down}}}}}"); string what = $"{x.Item2}, left {left}, there {there}, to the ground {down}";
+                    Whole(city, r, what); if (!(bool)r["ok"]) { Check(false, what + ": " + Said(r)); continue; }
+                    size[down] = r["plans"][0]["nodes"].Max(n => Math.Abs((double)n["at"][2]));
+                }
+                Check(size[0] < size[1] - 50, $"{x.Item2}, left {left}, there {there}: the new highway reaches {size[0]:0} m, and {size[1]:0} m on the ground");
+            }
+        });
+
+        Test("angles" + side, () =>
             {
                 // The refusal names directions: what lies in them has to be taken, and what lies beside them not. The Full Y is the type whose range is not even.
                 foreach (int heading in new[] { 0, 215 }) foreach (var x in new[] { ("highway_ends", "Full Y"), ("road_crosses", "SPUI") }) for (int off = 5; off < 360; off += 10)

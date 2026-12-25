@@ -20,6 +20,8 @@ namespace RampSolver
             R("joint_length", 10, 80, 1, l => l.stub, (l, v) => l.stub = v, "straight piece of a ramp right where it leaves or joins a highway"),
             R("joint_angle", 2, 30, kDeg, l => l.stubAngle, (l, v) => l.stubAngle = v, "degrees between that piece and the highway"),
             R("extra_lane", 40, 400, 1, l => l.extra, (l, v) => l.extra = v, "length of the highway's extra lane before an exit and after an entry"),
+            R("leg_length", 30, 200, 1, l => l.leg, (l, v) => l.leg = v, "how far the highways and the road go on after the last lane, bridge or ramp"),
+            R("leg_to_ground", 0, 1, 1, l => l.legToGround, (l, v) => l.legToGround = v, "1: new highways come down to the ground before they end, 0: they may end on a bridge, which makes them shorter"),
             R("leg_radius", 150, 3000, 1, l => l.legBend, (l, v) => l.legBend = v, "bend with which the two directions go over to another gap at the end of a leg"),
             R("ramp_slope", 2, 12, 0.01, l => l.rampSlope, (l, v) => l.rampSlope = v, "steepest ramp, percent"),
             R("highway_slope", 1, 10, 0.01, l => l.highwaySlope, (l, v) => l.highwaySlope = v, "steepest highway, percent"),
@@ -56,6 +58,7 @@ namespace RampSolver
                 if (v.Length != 1) return $"{name}: give one number";
                 if (v[0] < r.least || v[0] > r.most) return FormattableString.Invariant($"{name}: {r.least:0.##} to {r.most:0.##}, {r.about}");
                 if (name == "layers" && v[0] != Math.Floor(v[0])) return "layers: a whole number, 0 to 4";
+                if (name == "leg_to_ground" && v[0] != Math.Floor(v[0])) return "leg_to_ground: 0 or 1";
                 r.set(site.limits, v[0] * r.scale); return null;
             }
             var knobs = Solver.Recipes.SelectMany(x => x.knobs).Where(k => k.name == name).ToList();

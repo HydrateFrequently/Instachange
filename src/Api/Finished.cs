@@ -12,9 +12,6 @@ namespace Instachange
     /// </summary>
     internal sealed class Finished
     {
-        /// <summary>The highways that are left stand out so far at most beyond what the interchange needs.</summary>
-        private const double kArm = 60;
-
         public JObject json;
         /// <summary>Why the plan does not go with the roads that are there, or null.</summary>
         public string why;
@@ -39,7 +36,7 @@ namespace Instachange
                 var o = place.old.Where(x => { x.line.At(x.line.Nearest(at), out double g); return Math.Cos(g - h) > 0.5; }).OrderBy(x => (x.line.At(x.line.Nearest(at), out _) - at).Length).FirstOrDefault();
                 if (o != null) own[t.name] = o;
             }
-            plan.Trim(kArm, (t, s, way) =>
+            plan.Trim((t, s, way) =>
             {
                 if (!own.TryGetValue(t.name, out var o)) return s;
                 double best = 1e9;
