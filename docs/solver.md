@@ -103,7 +103,7 @@ General settings, in metres, degrees and percent:
 
 The SPUI has sizes of its own: `turn_radius` (left turns in the middle, usually 36, at least 25), `slip_radius` (right turns), `road_distance` (where the right turns meet the road) and `road_over` (1: the road passes over the highway, 0: under it). `least_ramp_radius` doesn't count for its turns at the lights.
 
-The dogbone is a double roundabout made of one closed one-way road, at one height all along. `end_radius` (usually 40, at least 25) is the bend of its round ends, `neck_radius` the bend the other way with which they narrow, and `neck_width` how far the middles of its two directions are apart over the highway. `road_distance` goes to the middle of each end, and with wide bends it has to be longer: a refusal says how long.
+The dogbone is a double roundabout made of one closed one-way road, at one height all along. `end_radius` (usually 40, at least 25) is the bend of its round ends, `neck_radius` the bend the other way with which they narrow, and `neck_width` how far the middles of its two directions are apart over the highway (24, at least 18). `road_distance` goes to the middle of each end, and with wide bends it has to be longer: a refusal says how long.
 
 The Pinavia's `ring_roundness` goes from 0 (a square ring with rounded corners) to 100 percent (a circle), and `ring_size` is the distance to its sides in every shape. `Loop.cs` works the line out. The search takes rings from 260 m, because there every shape fits near a right angle on level land, so the roundness can be changed with the other sizes kept. From 200 m may be asked for: that small, only squarer ones fit. A type's setting marked `hard` takes nothing beyond its range.
 

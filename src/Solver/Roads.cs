@@ -25,10 +25,10 @@ namespace RampSolver
             yield return New("Double roundabout", "a diamond with a roundabout at both junctions", 50, 130, new[] { s_Reach, new Knob("road_distance", 70, 80, 140, s_Apart.about), new Knob("ring_radius", 24, 32, 50, "radius of the roundabouts") }, (s, k) => Diamond(s, k, k("ring_radius")));
             yield return new Recipe { name = "Dogbone", about = "one one-way road around both junctions and over the highway, shaped like a bone: gentler bends than two roundabouts, and nobody gives way on the bridge", joins = "road", least = 50, most = 130, layers = new[] { 1, 2, 3 }, build = Dogbone, knobs = new[]
             {
-                s_Reach, new Knob("road_distance", 85, 120, 200, "from the crossing to the middle of each round end"),
+                s_Reach, new Knob("road_distance", 90, 125, 200, "from the crossing to the middle of each round end"),
                 new Knob("end_radius", 30, 40, 60, "bend of the round ends") { street = true, least = 25 },
-                new Knob("neck_radius", 50, 90, 200, "bend with which the round ends go over into the narrow part") { street = true, least = 30 },
-                new Knob("neck_width", 20, 24, 50, "between the middles of the two directions where they pass the highway") { least = 18 }
+                new Knob("neck_radius", 50, 80, 120, "bend with which the round ends go over into the narrow part") { street = true, least = 30 },
+                new Knob("neck_width", 20, 24, 34, "between the middles of the two directions where they pass the highway") { least = 18 }
             } };
             var half = New("Half diamond", "only the ramps on the side the first highway direction comes from", 60, 120, new[] { s_Reach, s_Apart }, (s, k) => Diamond(s, k, 0, true)); half.missing = 4; yield return half;
             yield return New("Partial cloverleaf A", "loops onto the highway, before the bridge", 60, 120, new[] { s_Reach, s_Loop, s_Out, s_Room }, (s, k) => Leaf(s, k, "AA", true));
@@ -83,6 +83,7 @@ namespace RampSolver
         {
             int n = Math.Max(24, (int)(2 * kPi * radius / 5));
             var t = Track.Through(name, Kind.Road, Enumerable.Range(0, n + 1).Select(i => middle + V.Along(2 * kPi * i / n) * radius).ToList(), 2 * kPi * radius / n);
+            t.heading[0] = kPi / 2; t.heading[n = t.Count - 1] = kPi / 2 + 2 * kPi; // its ends are no ends: a node there would dent the ring
             t.radius = radius; t.width = plan.limits.ringWidth; t.lanes = 2; t.level = true;
             return plan.Add(t, rank);
         }
@@ -114,6 +115,8 @@ namespace RampSolver
 
         /// <summary>How far around a round end, counted from its tip, the ramps meet it, and at which angle to its traffic.</summary>
         private const double kNearest = 60 * kPi / 180, kFurthest = 95 * kPi / 180, kLean = 60 * kPi / 180;
+        /// <summary>How far the neck may already bend over the highway and the room beside it that pillars keep free.</summary>
+        private const double kBeside = 12;
 
         /// <summary>
         /// A double roundabout whose two rings are one: traffic goes round one end, over the highway, round the other end and back beside itself. The ends open into the
@@ -123,7 +126,9 @@ namespace RampSolver
         {
             var plan = Begin(site, "Dogbone", out var halves); double j = k("road_distance"), r = k("end_radius"), l = plan.limits.ramp; string why; var road = halves[0].road;
             double most = Math.Min(-road.first, road.Last) - 40; if (j + r > most) return FormattableString.Invariant($"Dogbone: the road is {j + r - most:0} m too short for its ends");
-            var bone = Bone(road, j, r, k("neck_radius"), k("neck_width"), plan.limits.ringWidth, out why); if (bone == null) return why;
+            // One bridge piece may have to span a wide highway, and a single curve can't follow the neck where it bends one way and then the other. So it bends beside the highway.
+            double straight = Math.Max(0, ((site.a.gap + halves[0].host.width) / 2 + plan.limits.pillar) / Math.Sin(halves[0].angle) - kBeside);
+            var bone = Bone(road, j, r, k("neck_radius"), k("neck_width"), plan.limits.ringWidth, straight, out why); if (bone == null) return why;
             // The search counts the bends of ramps; here the bends of the ends are what the type is for.
             plan.malus += site.flow * 60 * (1 / r - 1 / 45.0);
             bone.width = plan.limits.ringWidth; bone.lanes = 2; bone.level = true; plan.Add(bone, 2);
@@ -148,8 +153,8 @@ namespace RampSolver
             return plan;
         }
 
-        /// <summary>The closed line of a dogbone along a road, driven to the left. It begins near the tip that lies before the crossing.</summary>
-        private static Track Bone(Track road, double distance, double end, double neck, double apart, double width, out string why)
+        /// <summary>The closed line of a dogbone along a road, driven to the left. It begins near the tip that lies before the crossing. least: its neck is straight for so long on each side of the crossing.</summary>
+        private static Track Bone(Track road, double distance, double end, double neck, double apart, double width, double least, out string why)
         {
             why = null; if (apart < width + 1) { why = FormattableString.Invariant($"neck_width has to be at least {width + 1:0} m, or the two directions of the dogbone touch"); return null; }
             // The bend out of the neck decides how far the end closes again: so far that both directions are as far apart as asked.
@@ -158,7 +163,7 @@ namespace RampSolver
             for (int pass = 0; pass < 30; pass++) { double a = (low + high) / 2; if (Path.Reach(round(a), kPi).z > apart) low = a; else high = a; }
             // Half of it: from the middle of the neck round one end and back.
             var parts = round(low); double tip = Path.Lay("", new V(), 0, parts, kPi, 1).p.Max(q => q.x), straight = distance + end - tip;
-            if (straight < 0) { why = FormattableString.Invariant($"road_distance has to be at least {distance - straight:0} m with end_radius {end:0} and neck_radius {neck:0}"); return null; }
+            if (straight < least) { why = FormattableString.Invariant($"road_distance has to be at least {distance + least - straight:0} m with end_radius {end:0} and neck_radius {neck:0}"); return null; }
             var half = Path.Lay("", new V(0, -apart / 2), 0, new[] { Part.Straight(straight) }.Concat(parts).Concat(new[] { Part.Straight(straight) }).ToArray(), kPi, 2).p;
             var line = half.Concat(half.Skip(1).Select(q => q * -1)).ToArray(); line[line.Length - 1] = line[0];
             var t = Track.Through("dogbone", Kind.Road, line.Select(q => road.Beside(q.x, -q.z, out _)).ToList()); t.p[t.Count - 1] = t.p[0];
