@@ -1,6 +1,6 @@
 # The interface for Subcontractor
 
-**Status: agreed on 25 December 2026, not built yet.** This is the first thing to build here. [Subcontractor](https://github.com/HydrateFrequently/Subcontractor) 0.5.0 waits for it.
+**Status: agreed on 25 December 2026, not built yet.** This is the first thing to build here. [Subcontractor](https://github.com/HydrateFrequently/Subcontractor) 0.5.0 waits for it: its solver is out and its side of this interface is written (`src/Instachange.cs`), on the branch `claude/project-thread-eryvu8`.
 
 Subcontractor is a mod with an AI agent that builds in a player's city. Until now it had this solver inside. The owner has decided:
 
@@ -127,11 +127,40 @@ The numbers are made up. What each part means:
 - **`name`** of a road: which road of the plan it is, a tab, and its number among the pieces of that road. Only for logs.
 - **`flags`** are `m_General`, `m_Left` and `m_Right` of the game's structure.
 - **`missing_m`:** left out when no metres are missing.
-- **With `diagnostics`,** `joints` and `posts` stand in each plan and `case` once in the answer. Their exact form isn't settled; agree on it with the Subcontractor side.
+- **With `diagnostics`,** `joints` and `posts` stand in each plan and `case` once in the answer. [Their form](#joints-and-posts) is below.
 - **Places** are `[x, z]` in the question, except in `planned`, and `[x, y, z]` in the answer. `y` is the height.
 - **Don't round coordinates.** Roads only join when their nodes are at the same place.
 - When the question can't be answered at all: `"ok": false`, no plans, and `problems`, a list of `{code, text}`. When no type fits: `"ok": false`, with `refused`.
 - Suggested codes: `question` (wrong or missing input), `place` (what is there doesn't suit), `locked` (a road type isn't unlocked), `no_city` (no city is loaded), `too_short`, `too_steep`, `outside`, `in_the_way`, `no_fit`, `fault`. The solver gives only a sentence today, so **codes are new work**. `Solver.Miss` already reads the missing metres from the sentence.
+
+### `joints` and `posts`
+
+Only with `diagnostics`. `at` is `[x, y, z]` in the city's coordinates, like everything in the answer, so mirrored back where traffic keeps left.
+
+```json
+"joints": [ { "ramp": "A+ to B+", "road": "A+", "leaves": true, "at": [102.25, 511.5, -340.125],
+  "angle_deg": 15, "angle_after_30_m_deg": 17.5, "ramp_slope_pct": 1.2, "road_slope_pct": 1.0,
+  "slopes_apart_pct": 0.2, "heights_apart_m": 0, "ramp_piece_m": 42 } ],
+"posts": [ { "road": "A+ to B+", "at": [130.5, 512.75, -260.0], "between_nodes": true, "room_m": 4.5 } ]
+```
+
+| Name | In the solver |
+|---|---|
+| `ramp`, `road` | `Looks.ramp`, `Looks.host` |
+| `leaves` | `leaves`: true where the ramp leaves the road, false where it joins |
+| `angle_deg`, `angle_after_30_m_deg` | `angle`, `later` |
+| `ramp_slope_pct`, `road_slope_pct`, `slopes_apart_pct` | `rampSlope`, `hostSlope`, `slopeOff` |
+| `heights_apart_m`, `ramp_piece_m` | `step`, `length` |
+| `road` of a post | `Post.track`, the road that it carries |
+| `between_nodes` | `between`: the game cuts a long bridge piece there itself |
+| `room_m` | `room`: metres to the nearest road below; under 0 the post stands on it. 99 when there is none |
+
+### What Subcontractor sends
+
+- **`place_interchange`:** `junction`, `highway`, `t` and `second_heading_deg`, and when they are given `type`, `crossing_road` and `inside`. The agent only names a side, so `second_heading_deg` is 60 to 90 degrees to the highway.
+- **`build_network`:** the same at an existing highway; elsewhere `at`, `heading_deg`, `second_heading_deg`, `prefab` and `carriageway_gap`. Always `planned`, unless it is empty, and `seconds`: 120 for all junctions together, at least 10 and at most 40 for each.
+- **`solve_interchange`:** what the agent wrote, without `dry_run`, `replace_highway` and `list_settings`; `inside_selection` becomes `inside`.
+- **The test batch:** like `solve_interchange`, with `diagnostics`, and `tries` in `settings`.
 
 ### `Describe`
 
