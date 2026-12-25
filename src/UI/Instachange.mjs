@@ -1,0 +1,149 @@
+/*
+ * Cities: Skylines II UI Module
+ *
+ * Id: Instachange
+ * Author: HydrateFrequently
+ * Version: 0.1.0
+ * Dependencies:
+ */
+
+// The quick settings beside the asset menu and the workshop panel. Everything shown comes as one text from PanelSystem (src/Mod/Panels.cs), everything
+// set goes back through one trigger. It uses the game's own parts, so it looks and scales as the rest of the game. No build step: the game loads this file.
+
+const { createElement: h, Fragment, useState, useEffect, useMemo, useRef } = window.React;
+const { bindValue, trigger, useValue } = window["cs2/api"];
+const { useLocalization } = window["cs2/l10n"];
+const { Panel, Tooltip, Button } = window["cs2/ui"];
+const { getModule } = window["cs2/modding"];
+
+const OPTIONS = "game-ui/game/components/tool-options/";
+const { Section } = parts(OPTIONS + "mouse-tool-options/mouse-tool-options.tsx", "Section");
+const { ToolButton } = parts(OPTIONS + "tool-button/tool-button.tsx", "ToolButton");
+const { Slider } = parts("game-ui/common/input/slider/slider.tsx", "Slider");
+const { Checkbox } = parts("game-ui/common/input/toggle/checkbox/checkbox.tsx", "Checkbox");
+const { AutoNavigationScope } = parts("game-ui/common/focus/auto-navigation-scope.tsx", "AutoNavigationScope");
+const field = getModule(OPTIONS + "mouse-tool-options/mouse-tool-options.module.scss", "classes");
+
+const UP = "Media/Glyphs/ThickStrokeArrowUp.svg", DOWN = "Media/Glyphs/ThickStrokeArrowDown.svg", LEFT = "Media/Glyphs/ThickStrokeArrowLeft.svg", RIGHT = "Media/Glyphs/ThickStrokeArrowRight.svg";
+const LOCK = "Media/Glyphs/Lock.svg", OPEN = "Media/Glyphs/OpenLock.svg", TURN = "Media/Glyphs/ArrowCircular.svg", MONEY = "Media/Game/Icons/Money.svg";
+const icon = name => `coui://ui-mods/instachange/${name}.svg`;
+
+const state$ = bindValue("instachange", "state", "{}");
+const set = (name, value) => trigger("instachange", "set", name, Number(value));
+
+function parts(path, ...names) { return Object.fromEntries(names.map(n => [n, getModule(path, n)])); }
+
+/** What the tool says, or null while another tool is active. */
+function useTool() {
+    const text = useValue(state$);
+    return useMemo(() => { const s = JSON.parse(text || "{}"); return s.rows ? s : null; }, [text]);
+}
+
+function useTexts() {
+    const { translate } = useLocalization();
+    return useMemo(() => {
+        const of = kind => (id, args) => { let t = translate(`Instachange.${kind}[${id}]`, id) || id; for (const k in args || {}) t = t.replace(`{${k}}`, args[k]); return t; };
+        return { t: of("TEXT"), setting: of("SETTING"), about: of("ABOUT") };
+    }, [translate]);
+}
+
+const number = v => String(v).replace(/\B(?=(\d{3})+(?!\d))/g, "\u2009");
+const shown = r => r.name === "corners" ? String(r.value + 1) : r.unit === "°" ? `${r.value}°` : r.unit ? `${r.value} ${r.unit}` : String(r.value);
+
+// ---- quick settings ----
+
+/** A line of the quick settings. The scope lets a gamepad go from button to button. */
+const Line = ({ title, children }) => h(Section, { title: h("div", { className: "instachange-label" }, title) }, h(AutoNavigationScope, null, children));
+
+/** Two arrows with the value between them, as the game's own number fields. */
+function Stepper({ value, less, more, onLess, onMore, lessTip, moreTip, tip, lessOff, moreOff, dim }) {
+    return h(Fragment, null,
+        h(ToolButton, { className: field.startButton, src: less || DOWN, tooltip: lessTip, disabled: lessOff, onSelect: onLess }),
+        h(Tooltip, { tooltip: tip }, h("div", { className: `${field.numberField} instachange-value${dim ? " instachange-dim" : ""}` }, value)),
+        h(ToolButton, { className: field.endButton, src: more || UP, tooltip: moreTip, disabled: moreOff, onSelect: onMore }));
+}
+
+/** A setting of the solver with arrows. Dim while the solver chooses it. */
+function RowStepper({ row, by, texts }) {
+    const go = d => () => set("fix:" + row.name, Math.max(row.least, Math.min(row.most, row.value + d)));
+    return h(Line, { title: texts.setting(row.name) },
+        row.fixed && h(ToolButton, { src: icon("lock"), selected: true, tooltip: texts.t("FIXED"), onSelect: () => set("free:" + row.name, 0) }),
+        h(Stepper, { value: shown(row), tip: texts.about(row.name), dim: !row.fixed, lessOff: row.value <= row.least, moreOff: row.value >= row.most, onLess: go(-by), onMore: go(by) }));
+}
+
+const toggle = (texts, s, name, src, tip) => h(ToolButton, { key: name, src, selected: s[name], multiSelect: true, tooltip: texts.t(tip || name), onSelect: () => set(name, s[name] ? 0 : 1) });
+
+function Quick() {
+    const s = useTool(), texts = useTexts(); if (!s) return null;
+    const { t } = texts, row = n => s.rows.find(r => r.name === n), sides = s.place === "highway" || s.place === "ends", turns = v => () => set("rotation", s.rotation + v);
+    return h(Fragment, null,
+        h(Line, { title: t("SNAP") }, toggle(texts, s, "snapRoads", "Media/Tools/Snap Options/ExistingGeometry.svg", "SNAP_ROADS"), toggle(texts, s, "snapEnds", icon("ends"), "SNAP_ENDS")),
+        h(Line, { title: t("PREFER") }, toggle(texts, s, "compact", icon("compact")), toggle(texts, s, "flow", icon("flow")), toggle(texts, s, "low", icon("low"))),
+        h(RowStepper, { row: row("max_height"), by: 5, texts }),
+        h(RowStepper, { row: row("joint_angle"), by: 1, texts }),
+        s.place !== "crossing" && (sides
+            ? h(Line, { title: t("SIDE") }, h(ToolButton, { src: TURN, tooltip: t("SIDE_HINT"), onSelect: turns(180) }))
+            : h(Line, { title: t("ROTATION") }, h(Stepper, { value: `${s.rotation}°`, less: LEFT, more: RIGHT, tip: t("ROTATION_HINT"), onLess: turns(-15), onMore: turns(15) }))),
+        h(Line, { title: t("VARIANT") }, h(Stepper, { value: s.variant, less: LEFT, more: RIGHT, tip: t("VARIANT_HINT"), lessTip: t("PREVIOUS"), moreTip: t("NEXT"), lessOff: s.variant <= 1, onLess: () => set("variant", -1), onMore: () => set("variant", 1) })),
+        h(Line, { title: t("ALL_SETTINGS") }, h(ToolButton, { src: icon("settings"), selected: s.workshop, tooltip: t("ALL_SETTINGS_HINT"), onSelect: () => set("workshop", s.workshop ? 0 : 1) })));
+}
+
+// ---- workshop ----
+
+/** One size: its slider, its value, and a lock that says who chose it. */
+function SizeRow({ row, texts, name, about, onSet }) {
+    const [held, hold] = useState(null), timer = useRef(0), value = held === null ? row.value : held;
+    // The tool answers some frames later: until then the slider stays where it was put.
+    useEffect(() => { if (held === null) return; const id = setTimeout(() => hold(null), 700); return () => clearTimeout(id); }, [held]);
+    useEffect(() => () => clearTimeout(timer.current), []);
+    const send = v => { v = Math.round(v / row.step) * row.step; hold(v); clearTimeout(timer.current); timer.current = setTimeout(() => (onSet || (x => set("fix:" + row.name, x)))(v), 180); };
+    const fixed = row.fixed || held !== null, title = name || texts.setting(row.name);
+    return h("div", { className: "instachange-row" },
+        h(Tooltip, { tooltip: about || texts.about(row.name) }, h("div", { className: "instachange-name" }, title)),
+        row.toggle
+            ? h("div", { className: "instachange-slider" }, h(Checkbox, { checked: value > 0.5, onChange: v => set("fix:" + row.name, v ? 1 : 0) }))
+            : h("div", { className: "instachange-slider" }, h(Slider, { className: "instachange-bar", value, start: row.least, end: row.most, onChange: send })),
+        h("div", { className: "instachange-number" + (fixed ? "" : " instachange-dim") }, row.toggle ? "" : shown({ ...row, value: Math.round(value * 10) / 10 })),
+        onSet ? h("div", { className: "instachange-lock" })
+            : h(Tooltip, { tooltip: texts.t(row.fixed ? "FIXED" : "FREE") }, h("div", { className: "instachange-lock" }, h(Button, { variant: "icon", tinted: true, src: row.fixed ? LOCK : OPEN, className: "instachange-lock-button" + (row.fixed ? " instachange-on" : ""), onSelect: () => set((row.fixed ? "free:" : "fix:") + row.name, row.value) }))));
+}
+
+function Group({ title, children }) { return h("div", { className: "instachange-group" }, h("div", { className: "instachange-title" }, title), children); }
+function Stat({ name, children, warn }) { return h("div", { className: "instachange-stat" + (warn ? " instachange-warn" : "") }, h("div", { className: "instachange-stat-name" }, name), h("div", null, children)); }
+
+function Status({ s, texts }) {
+    const { t } = texts, p = s.plan;
+    const [kind, text] = s.refused ? ["bad", t(s.refused) + (s.missing > 0 ? ` (${t("MISSING", { N: s.missing })})` : "")] : s.place === "built" ? ["good", t("BUILT")] : s.place === "none" ? ["", t("PIN")] : s.searching ? ["", t(p ? "BETTER" : "SEARCHING")] : s.ready ? ["good", t("READY")] : ["", ""];
+    return h("div", { className: "instachange-status" },
+        h("div", { className: "instachange-says " + kind }, text),
+        s.refused && s.why && h("div", { className: "instachange-why" }, s.why),
+        p && p.weaves && h("div", { className: "instachange-warn" }, t("WEAVES")), p && p.steeper && h("div", { className: "instachange-warn" }, t("STEEPER")), p && p.zoned > 0 && h("div", { className: "instachange-warn" }, t("ZONED", { N: p.zoned })));
+}
+
+function Workshop() {
+    const s = useTool(), texts = useTexts(); if (!s || !s.workshop) return null;
+    const { t } = texts, p = s.plan, there = s.place === "highway" || s.place === "crossing", ends = s.place === "ends", close = () => set("workshop", 0);
+    const own = (name, least, most, step, unit, value) => ({ name, least, most, step, unit, value, fixed: true });
+    const footer = h("div", { className: "instachange-foot" }, h(Status, { s, texts }), h("div", { className: "instachange-buttons" }, h(AutoNavigationScope, null,
+        h(Button, { variant: "flat", className: "instachange-button", disabled: !s.anyFixed, onSelect: () => set("reset", 1) }, t("RESET")),
+        h(Button, { variant: "primary", className: "instachange-button", disabled: !s.ready, onSelect: () => set("build", 1) }, t("BUILD")))));
+    return h(Panel, { draggable: true, initialPosition: { x: 0.045, y: 0.35 }, className: "instachange-workshop", contentClassName: "instachange-content", onClose: close, footer, header: h("div", { className: "instachange-header" }, s.found ? `${s.title}: ${s.found}` : s.title) },
+        h("div", { className: "instachange-stats" },
+            h(Stat, { name: t("SIZE") }, p ? `${p.width} × ${p.depth} m` : "–"), h(Stat, { name: t("HIGHEST") }, p ? `${p.top} m` : "–"), h(Stat, { name: t("TIGHTEST") }, p ? `${p.tight} m` : "–"),
+            h(Stat, { name: t("PRICE") }, p && p.price > 0 ? h("div", { className: "instachange-price" }, h("img", { src: MONEY }), number(p.price)) : "–")),
+        !(s.place === "crossing") && h(Group, { title: t("PLACE") },
+            h(SizeRow, { row: own("lanes", 2, 5, 1, "", s.lanes), texts, name: t("LANES"), about: t("LANES_HINT"), onSet: v => set("lanes", v) }),
+            h(SizeRow, { row: own("angle", s.leastAngle, s.mostAngle, 1, "°", s.angle), texts, name: t("ANGLE"), about: t("ANGLE_HINT"), onSet: v => set("angle", v) }),
+            !there && !ends && h(SizeRow, { row: own("gap", 20, 80, 1, "m", s.gap || 24), texts, name: t("GAP"), about: t("GAP_HINT"), onSet: v => set("gap", v) })),
+        ["shape", "joints", "slopes", "limits"].map(k => { const rows = s.rows.filter(r => r.section === k); return rows.length > 0 && h(Group, { key: k, title: t(k) }, rows.map(row => h(SizeRow, { key: s.type + row.name, row, texts }))); }));
+}
+
+// ---- into the game ----
+
+export const hasCSS = true;
+
+export default registry => {
+    registry.extend(OPTIONS + "tool-options-panel.tsx", "useToolOptionsVisible", original => () => { const others = original(), mine = useTool(); return others || mine !== null; });
+    registry.extend(OPTIONS + "mouse-tool-options/mouse-tool-options.tsx", "MouseToolOptions", Original => props => h(Fragment, null, h(Original, props), h(Quick)));
+    registry.append("Game", Workshop);
+};

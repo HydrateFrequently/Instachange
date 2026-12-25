@@ -19,8 +19,13 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="src/**/*.cs" />
-    <Reference Include="Game;Colossal.Core;Colossal.Logging;Colossal.Mathematics;Colossal.Collections;Colossal.IO.AssetDatabase;Newtonsoft.Json;netstandard;Unity.Burst;Unity.Collections;Unity.Entities;Unity.Mathematics;UnityEngine.CoreModule">
+    <Reference Include="Game;Colossal.Core;Colossal.Logging;Colossal.Mathematics;Colossal.Collections;Colossal.IO.AssetDatabase;Colossal.Localization;Colossal.UI.Binding;Newtonsoft.Json;netstandard;Unity.Burst;Unity.Collections;Unity.Entities;Unity.Mathematics;UnityEngine.CoreModule">
       <Private>false</Private>
     </Reference>
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The panels. The game finds the .mjs beside the .dll, and the icons under coui://ui-mods/instachange/. -->
+    <None Include="src/UI/Instachange.mjs;src/UI/Instachange.css" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="src/UI/icons/*.svg" Link="instachange/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

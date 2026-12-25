@@ -1,0 +1,33 @@
+/* Colours and corners come from the game's own variables, so the panel follows the interface style that the player has chosen. */
+.instachange-label { white-space: nowrap; margin-right: 16rem; }
+.instachange-value { width: 72rem; }
+.instachange-dim { opacity: 0.6; }
+.instachange-workshop { width: 430rem; height: 690rem; }
+.instachange-content { min-height: 0; }
+.instachange-bar { flex: 1; }
+.instachange-header { flex: 1; }
+.instachange-stats { display: flex; flex-direction: row; justify-content: space-between; padding: 10rem 14rem 6rem 14rem; font-size: var(--fontSizeS); }
+.instachange-stat { display: flex; flex-direction: column; color: var(--textColor); }
+.instachange-stat-name { color: var(--textColorDim); font-size: var(--fontSizeXS); margin-bottom: 2rem; }
+.instachange-price { display: flex; flex-direction: row; align-items: center; }
+.instachange-price img { width: 16rem; height: 16rem; margin-right: 4rem; }
+.instachange-status { min-height: 22rem; margin-bottom: 8rem; font-size: var(--fontSizeS); color: var(--textColor); }
+.instachange-says.good { color: var(--highlightGreen); }
+.instachange-says.bad { color: #ff7466; }
+.legacy-interface .instachange-says.good { color: var(--positiveColor); }
+.legacy-interface .instachange-says.bad { color: var(--negativeColor); }
+.instachange-why { color: var(--textColorDim); font-size: var(--fontSizeXS); margin-top: 3rem; }
+.instachange-warn { color: var(--highlightYellow); margin-top: 3rem; }
+.legacy-interface .instachange-warn { color: var(--warningColor); }
+.instachange-group { padding: 8rem 14rem 8rem 14rem; border-top: 1rem solid rgba(255, 255, 255, 0.1); }
+.instachange-title { text-transform: uppercase; font-size: var(--fontSizeXS); color: var(--textColorDim); margin-bottom: 4rem; }
+.instachange-row { display: flex; flex-direction: row; align-items: center; height: 28rem; }
+.instachange-name { width: 150rem; font-size: var(--fontSizeS); color: var(--textColor); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.instachange-slider { flex: 1; display: flex; flex-direction: row; align-items: center; margin: 0 10rem 0 6rem; }
+.instachange-number { width: 58rem; text-align: right; font-size: var(--fontSizeS); color: var(--textColor); }
+.instachange-lock { width: 24rem; margin-left: 6rem; display: flex; justify-content: center; }
+.instachange-lock-button { width: 24rem; height: 24rem; opacity: 0.5; }
+.instachange-lock-button.instachange-on { opacity: 1; }
+.instachange-foot { display: flex; flex-direction: column; flex: 1; padding: 8rem 14rem 10rem 14rem; }
+.instachange-buttons { display: flex; flex-direction: row; justify-content: flex-end; }
+.instachange-button { padding: 6rem 14rem; font-size: var(--fontSizeS); border-radius: 4rem; margin-left: 8rem; }

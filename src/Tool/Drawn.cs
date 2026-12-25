@@ -1,0 +1,110 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Newtonsoft.Json.Linq;
+using RampSolver;
+
+namespace Instachange
+{
+    /// <summary>One plan of an answer, ready to be drawn and built, with the aim that it was made for.</summary>
+    internal sealed class Drawn
+    {
+        public sealed class Road { public string prefab, track; public int from, to; public P[] curve; public uint general, left, right; }
+        public sealed class Joint { public P at; public Id? joins; }
+        /// <summary>A place on the map where a size can be dragged.</summary>
+        public struct Handle { public string knob; public P at; public double value; }
+
+        public Aim aim;
+        /// <summary>Compass direction of the first highway when it was asked for.</summary>
+        public double rotation;
+        public string type;
+        public double width, depth, top, tight;
+        public bool steeper, weaves;
+        public readonly Dictionary<string, double> used = new Dictionary<string, double>();
+        public readonly List<Joint> nodes = new List<Joint>();
+        public readonly List<Road> roads = new List<Road>();
+        public readonly List<Id> remove = new List<Id>();
+        public readonly List<int> lights = new List<int>();
+
+        public static Drawn Of(JToken p, Aim aim, double rotation)
+        {
+            var d = new Drawn { aim = aim, rotation = rotation, type = (string)p["type"], width = (double)p["size_m"][0], depth = (double)p["size_m"][1], top = (double)p["highest_road_m"], tight = (double)p["tightest_ramp_m"], steeper = (bool)p["steeper"], weaves = (bool)p["weaves"] };
+            foreach (var u in (JObject)p["settings_used"]) d.used[u.Key] = (double)u.Value;
+            foreach (var n in p["nodes"]) { var j = new Joint { at = Place(n["at"]) }; if (n["joins"] != null && Id.Read((string)n["joins"], out var id)) j.joins = id; d.nodes.Add(j); }
+            foreach (var r in p["roads"])
+            {
+                string name = (string)r["name"] ?? ""; int tab = name.IndexOf('\t'); var f = r["flags"];
+                d.roads.Add(new Road { prefab = (string)r["prefab"], track = tab < 0 ? name : name.Substring(0, tab), from = (int)r["from"], to = (int)r["to"], curve = r["curve"].Select(Place).ToArray(), general = (uint)f["general"], left = (uint)f["left"], right = (uint)f["right"] });
+            }
+            foreach (var r in p["remove"]) if (Id.Read((string)r, out var id)) d.remove.Add(id);
+            d.lights.AddRange(p["lights"].Select(l => (int)l)); return d;
+        }
+
+        private static P Place(JToken t) => new P(new V((double)t[0], (double)t[2]), (double)t[1]);
+
+        /// <summary>The same plan at another place on free land, turned with the player's rotation: what is shown until that place has its own.</summary>
+        public Func<P, P> To(Aim there, double turned)
+        {
+            if (there == null || !aim.Free || !there.Free) return p => p;
+            double d = (turned - rotation) * Math.PI / 180, c = Math.Cos(d), s = Math.Sin(d), up = there.ground - aim.ground; V from = aim.at, to = there.at;
+            if (d == 0 && up == 0 && (to - from).Length == 0) return p => p;
+            return p => { var v = p.Flat - from; return new P(to + new V(v.x * c + v.z * s, v.z * c - v.x * s), p.y + up); };
+        }
+
+        // ---- handles ----
+
+        /// <summary>Which ramps show a size, by the beginning of their names.</summary>
+        private static readonly Dictionary<string, string[]> s_On = new Dictionary<string, string[]>
+        {
+            { "outer_radius", new[] { "right" } }, { "sweep_radius", new[] { "left" } }, { "flyover_radius", new[] { "left" } }, { "left_radius", new[] { "left" } }, { "loop_radius", new[] { "loop", "left" } },
+            { "ring_radius", new[] { "ring" } }, { "reach", new[] { "off A", "on A" } }, { "turn_radius", new[] { "off left" } }, { "slip_radius", new[] { "off right" } }
+        };
+
+        /// <summary>Where the sizes of the plan can be dragged, at most two places for each.</summary>
+        public List<Handle> Handles()
+        {
+            var r = new List<Handle>(); var tracks = roads.GroupBy(x => x.track).ToDictionary(g => g.Key, g => g.ToList());
+            foreach (var u in used)
+            {
+                if (!s_On.TryGetValue(u.Key, out var starts)) continue;
+                foreach (string start in starts)
+                {
+                    var on = tracks.Where(t => t.Key.StartsWith(start, StringComparison.Ordinal) && Fits(u.Key, start, t.Value)).OrderBy(t => t.Key, StringComparer.Ordinal).Select(t => t.Value).ToList(); if (on.Count == 0) continue;
+                    var one = on[0]; r.Add(On(u.Key, u.Value, one));
+                    // The second one across the middle, so that one of them is always at hand.
+                    var p = r[r.Count - 1].at.Flat - aim.at; var other = on.Skip(1).Select(t => On(u.Key, u.Value, t)).OrderBy(h => (h.at.Flat - aim.at).Dot(p)).Take(1).ToList(); r.AddRange(other); break;
+                }
+            }
+            return r;
+        }
+
+        /// <summary>Loops and flyovers can have the same names: a loop turns by far more than half a circle.</summary>
+        private static bool Fits(string knob, string start, List<Road> track)
+        {
+            if (start != "left" || knob != "loop_radius" && knob != "flyover_radius") return true;
+            return Math.Abs(Turned(track)) > 3.7 == (knob == "loop_radius");
+        }
+
+        private static double Turned(List<Road> track)
+        {
+            double r = 0;
+            foreach (var x in track)
+            {
+                var c = new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]);
+                for (int i = 0; i < 8; i++) { V a = c.Along(i / 8.0), b = c.Along((i + 1) / 8.0); r += Math.Atan2(a.x * b.z - a.z * b.x, a.Dot(b)); }
+            }
+            return r;
+        }
+
+        private static Handle On(string knob, double value, List<Road> track)
+        {
+            // At the end on the highway for the reach, otherwise in the middle of the ramp.
+            if (knob == "reach") { bool off = track[0].track.StartsWith("off", StringComparison.Ordinal); return new Handle { knob = knob, value = value, at = off ? track[0].curve[0] : track[track.Count - 1].curve[3] }; }
+            double all = track.Sum(x => Long(x)), half = all / 2;
+            foreach (var x in track) { double l = Long(x); if (half <= l) return new Handle { knob = knob, value = value, at = new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]).At(l > 0 ? half / l : 0) }; half -= l; }
+            return new Handle { knob = knob, value = value, at = track[track.Count - 1].curve[3] };
+        }
+
+        private static double Long(Road x) => new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]).Length;
+    }
+}

@@ -8,7 +8,7 @@ using Game.SceneFlow;
 
 namespace Instachange
 {
-    /// <summary>What the game loads. It has nothing to click yet: it answers other mods through Api.</summary>
+    /// <summary>What the game loads. It answers other mods through Api, and gives the player a tab in the road menu.</summary>
     public sealed class Mod : IMod
     {
         internal static readonly ILog log = LogManager.GetLogger("Instachange").SetShowsErrorsInUI(false);
@@ -18,6 +18,10 @@ namespace Instachange
             Solving.warn = m => log.Warn(m);
             Solving.game = new MainThread();
             updateSystem.UpdateAt<MainThreadSystem>(SystemUpdatePhase.UIUpdate); // runs while the game is paused too
+            updateSystem.UpdateAt<InterchangeTool>(SystemUpdatePhase.ToolUpdate);
+            updateSystem.UpdateAt<PanelSystem>(SystemUpdatePhase.UIUpdate);
+            updateSystem.UpdateAt<InterchangeTooltips>(SystemUpdatePhase.UITooltip);
+            try { Menu.AddTexts(); } catch (Exception e) { log.Error(e, "texts"); }
             log.Info($"Instachange {typeof(Mod).Assembly.GetName().Version.ToString(3)} loaded, interface {Api.Version}");
             try
             {

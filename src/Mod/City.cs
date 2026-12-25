@@ -136,6 +136,9 @@ namespace Instachange
             return null;
         }
 
+        /// <summary>The prefab of a road type. By this name and not by the game's PrefabID, because roads of other mods can have a class of their own.</summary>
+        public Entity Prefab(string name) => Buildable().FirstOrDefault(e => NameOf(e) == name);
+
         private RoadType Type(Entity prefab)
         {
             string name = NameOf(prefab); if (s_Types.TryGetValue(prefab, out var known) && known.name == name) return known;

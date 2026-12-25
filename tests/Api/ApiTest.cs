@@ -15,9 +15,9 @@ internal static class ApiTest
     private static int s_Checks, s_Failed;
     private static string s_Name;
 
-    private static void Check(bool ok, string what) { s_Checks++; if (ok) return; s_Failed++; Console.WriteLine($"FAILED {s_Name}: {what}"); }
+    internal static void Check(bool ok, string what) { s_Checks++; if (ok) return; s_Failed++; Console.WriteLine($"FAILED {s_Name}: {what}"); }
 
-    private static JObject Ask(FakeCity city, string question, Action<string> better = null, CancellationToken stop = default)
+    internal static JObject Ask(FakeCity city, string question, Action<string> better = null, CancellationToken stop = default)
     {
         Solving.game = city; var r = JObject.Parse(Api.Solve(question.Replace('\'', '"'), better, stop).Result);
         foreach (string n in new[] { "ok", "stopped", "plans", "refused", "faults" }) Check(r[n] != null, "no \"" + n + "\"");
@@ -26,12 +26,12 @@ internal static class ApiTest
     }
 
     private static string Problems(JObject r) => string.Join("\n", (r["problems"] ?? new JArray()).Select(p => p["code"] + ": " + p["text"]));
-    private static string Said(JObject r) => Problems(r) + string.Join("; ", r["refused"].Select(x => x["type"] + " (" + x["code"] + "): " + x["text"]));
+    internal static string Said(JObject r) => Problems(r) + string.Join("; ", r["refused"].Select(x => x["type"] + " (" + x["code"] + "): " + x["text"]));
 
     private static V Flat(JToken p) => new V((double)p[0], (double)p[2]);
 
     /// <summary>What has to be true of every plan: whole roads in the city that lead from every way in to every way out.</summary>
-    private static void Whole(FakeCity city, JObject r, string what, bool every = true)
+    internal static void Whole(FakeCity city, JObject r, string what, bool every = true)
     {
         Check((bool)r["ok"], $"{what}: no plan. {Said(r)}");
         foreach (JObject plan in r["plans"])
@@ -67,10 +67,11 @@ internal static class ApiTest
     private static List<string> Joins(JToken plan) => plan["nodes"].Where(n => n["joins"] != null).Select(n => (string)n["joins"]).ToList();
 
     private static readonly List<KeyValuePair<string, Action>> s_Tests = new List<KeyValuePair<string, Action>>();
-    private static void Test(string name, Action a) => s_Tests.Add(new KeyValuePair<string, Action>(name, a));
+    internal static void Test(string name, Action a) => s_Tests.Add(new KeyValuePair<string, Action>(name, a));
 
     private static int Main(string[] words)
     {
+        ToolTest.Run();
         Test("describe", () =>
         {
             var all = JObject.Parse(Api.Describe(null)); Check(Api.Version == 1, "version"); Check(((JArray)all["types"]).Count == Solver.Recipes.Count(r => !r.drawn), "types"); Check(all["types"].All(t => (string)t["name"] != "Diverging diamond"), "a type that is only drawn");

@@ -1,0 +1,360 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Game.Buildings;
+using Game.City;
+using Game.Common;
+using Game.Input;
+using Game.Net;
+using Game.Notifications;
+using Game.Prefabs;
+using Game.Rendering;
+using Game.Tools;
+using RampSolver;
+using Unity.Collections;
+using Unity.Entities;
+using Unity.Jobs;
+using Unity.Mathematics;
+using UnityEngine;
+
+namespace Instachange
+{
+    /// <summary>
+    /// The tool behind the tiles. Where the pointer rests it asks for a plan and shows it as the game's own preview, with its price and its errors;
+    /// a click builds it. With the workshop open the place stays, and the sizes can be dragged on the map.
+    /// </summary>
+    public partial class InterchangeTool : ToolBaseSystem
+    {
+        /// <summary>How long the pointer has to rest, how often the preview follows it, how long to look, how far it has to go after building, how near it has to be to a handle, on the screen.</summary>
+        private const float kRest = 0.2f, kStep = 0.05f, kAway = 40f, kGrab = 22f;
+        private const double kSeconds = 8;
+
+        private InterchangePrefab m_Prefab;
+        private ToolOutputBarrier m_Barrier;
+        private OverlayRenderSystem m_Overlay;
+        private EntityQuery m_Definitions, m_Temps, m_Warned;
+        private readonly Planner m_Planner = new Planner();
+        private uint m_Seed = 1;
+        private int m_City;
+
+        internal readonly Choice choice = new Choice();
+        private List<Drawn> m_Plans = new List<Drawn>();
+        private int m_Which;
+        /// <summary>Where the pointer is, where a plan was asked for, and with which rotation.</summary>
+        private Aim m_Aim, m_Asked;
+        private bool m_Changed = true, m_Workshop, m_BuildNow, m_OnPanel, m_Cut;
+        private float m_MovedAt, m_LookedAt;
+        private V? m_Pointer, m_BuiltAt;
+
+        private Drawn m_Preview;
+        private int m_Frames, m_Price, m_Zoned;
+        /// <summary>The plan that goes along with the pointer, and where and when it was shown last.</summary>
+        private Drawn m_Ghost;
+        private V m_GhostAt;
+        private double m_GhostTurn;
+        private float m_GhostSince;
+        private Drawn m_Lit;
+        private int m_LitIn;
+
+        private float2? m_TurnFrom;
+        private double m_TurnedFrom;
+        private bool m_Turned;
+
+        private List<Drawn.Handle> m_Handles = new List<Drawn.Handle>();
+        private Drawn m_HandlesOf;
+        private Drawn.Handle? m_Dragged, m_Under;
+        private double m_DragFrom;
+
+        public override string toolID => "Instachange Tool";
+        public override PrefabBase GetPrefab() => m_Prefab;
+
+        public override bool TrySetPrefab(PrefabBase prefab)
+        {
+            if (!(prefab is InterchangePrefab p) || p.tile == null) return false;
+            if (p == m_Prefab) return true;
+            m_Prefab = p; choice.Pick(p.tile.Recipe); Forget(); m_ToolSystem.EventPrefabChanged?.Invoke(p); return true;
+        }
+
+        protected override void OnCreate()
+        {
+            base.OnCreate();
+            m_Barrier = World.GetOrCreateSystemManaged<ToolOutputBarrier>(); m_Overlay = World.GetOrCreateSystemManaged<OverlayRenderSystem>(); m_Definitions = GetDefinitionQuery();
+            m_Temps = GetEntityQuery(ComponentType.ReadOnly<Temp>(), ComponentType.Exclude<Deleted>(), ComponentType.Exclude<Icon>());
+            m_Warned = GetEntityQuery(ComponentType.ReadOnly<Warning>(), ComponentType.ReadOnly<Building>(), ComponentType.ReadOnly<PrefabRef>(), ComponentType.Exclude<Temp>(), ComponentType.Exclude<Deleted>());
+        }
+
+        protected override void OnDestroy() { m_Planner.Stop(); base.OnDestroy(); }
+
+        protected override void OnStartRunning()
+        {
+            base.OnStartRunning(); applyAction.shouldBeEnabled = true; secondaryApplyAction.shouldBeEnabled = true;
+            if (m_City != MainThreadSystem.Number) { m_City = MainThreadSystem.Number; m_Workshop = false; m_Lit = null; }
+            m_Aim = null; m_Pointer = null; m_BuiltAt = null; Forget();
+        }
+
+        protected override void OnStopRunning() { m_Planner.Stop(); m_Aim = null; m_Preview = m_Ghost = null; m_Workshop = false; m_Dragged = null; m_TurnFrom = null; base.OnStopRunning(); }
+
+        public override void InitializeRaycast()
+        {
+            base.InitializeRaycast();
+            m_ToolRaycastSystem.typeMask = TypeMask.Terrain | TypeMask.Net; m_ToolRaycastSystem.netLayerMask = Layer.Road; m_ToolRaycastSystem.raycastFlags |= RaycastFlags.SubElements;
+        }
+
+        private static float Now => UnityEngine.Time.realtimeSinceStartup;
+
+        /// <summary>The plans are for something else from now on.</summary>
+        private void Forget() { m_Planner.Stop(); m_Plans = new List<Drawn>(); m_Old = new List<Drawn>(); m_Which = 0; m_Asked = null; Change(); }
+        private void Change() { m_Changed = true; m_MovedAt = Now; }
+
+        // ---- what the panels show and set ----
+
+        internal bool Workshop => m_Workshop;
+        internal bool Searching => m_Planner.Busy || m_Aim != null && !Fresh;
+        internal bool Active => m_ToolSystem.activeTool == this;
+        internal Aim Target => m_Aim;
+        internal Drawn Plan => m_Which < m_Plans.Count ? m_Plans[m_Which] : null;
+        /// <summary>The plan is for the place and the settings that count now.</summary>
+        internal bool Fresh => m_Aim != null && !m_Changed && !m_Cut && m_Aim.Same(m_Asked);
+        internal bool Shown => Fresh && m_Preview != null && m_Preview == Plan && m_Frames >= 3;
+        internal bool Buildable => Shown && GetAllowApply();
+        internal bool JustBuilt => m_BuiltAt != null;
+        internal int Price => m_Price;
+        internal int Zoned => m_Zoned;
+        internal int Variant => choice.type == null && m_Plans.Count > 1 ? (choice.variant - 1) * 5 + m_Which + 1 : choice.variant;
+        internal string Tile => m_Prefab?.tile.title;
+        internal string Refused(out int missing, out string text) { missing = 0; text = null; return Fresh ? m_Planner.Refused(out missing, out text) : null; }
+        internal bool Dragging(out string knob, out double value) { knob = m_Dragged?.knob; value = 0; if (m_Dragged == null) return false; value = Dragged(m_Pointer); return true; }
+        internal bool OverHandle => m_Under != null;
+
+        internal void Set(string name, double v)
+        {
+            bool on = v > 0.5;
+            switch (name)
+            {
+                case "workshop": if (on == m_Workshop) return; m_Workshop = on; m_Dragged = null; m_Under = null; if (!on) m_Pointer = null; return;
+                case "build": m_BuildNow = true; return;
+                case "variant":
+                    // With all types there are several plans for one question: go through those first.
+                    if (choice.type == null && m_Which + (int)v >= 0 && m_Which + (int)v < m_Plans.Count) { m_Which += (int)v; return; }
+                    if (choice.variant + (int)v < 1) return; choice.variant += (int)v; m_Which = 0; break;
+                case "rotation": choice.rotation = Choice.Turn(v); break;
+                case "angle": choice.angle = Math.Max(choice.LeastAngle, Math.Min(choice.MostAngle, v)); break;
+                case "lanes": choice.lanes = Math.Max(Choice.kLeastLanes, Math.Min(Choice.kMostLanes, (int)v)); break;
+                case "gap": choice.gap = v <= 0 ? (double?)null : Math.Min(80, v); break;
+                case "compact": choice.compact = on; break; case "flow": choice.flow = on; break; case "low": choice.low = on; break;
+                case "snapRoads": choice.snapRoads = on; Repoint(); break; case "snapEnds": choice.snapEnds = on; Repoint(); break;
+                case "reset": choice.FreeAll(); break;
+                default:
+                    if (name.StartsWith("fix:", StringComparison.Ordinal)) { if (!choice.Fix(name.Substring(4), v)) return; }
+                    else if (name.StartsWith("free:", StringComparison.Ordinal)) choice.Free(name.Substring(5)); else return;
+                    break;
+            }
+            Change();
+            if (name != "variant") m_MovedAt -= name == "rotation" ? 0 : kRest; // a click has rested already
+            if (name == "lanes" || name == "compact") Repoint();
+        }
+
+        /// <summary>Looks again at what is under the same place.</summary>
+        private void Repoint() { if (m_Aim != null) { m_Aim = Look(m_Aim.at, false); } }
+
+        private Aim Look(V p, bool quick) => Aim.At(new City(MainThreadSystem.Instance), p, choice, quick);
+
+        // ---- each frame ----
+
+        protected override JobHandle OnUpdate(JobHandle deps)
+        {
+            if (!MainThreadSystem.InCity || m_Prefab == null) return Clear(deps);
+            try { return Step(deps); }
+            catch (Refusal e) { Mod.log.Warn("tool: " + e.Message); Forget(); return Clear(deps); }
+            catch (Exception e) { Mod.log.Error(e, "tool"); Forget(); m_ToolSystem.activeTool = m_DefaultToolSystem; return Clear(deps); }
+        }
+
+        private JobHandle Clear(JobHandle deps) { m_Preview = m_Ghost = null; m_Price = m_Zoned = 0; applyMode = ApplyMode.Clear; return DestroyDefinitions(m_Definitions, m_Barrier, deps); }
+
+        private JobHandle Step(JobHandle deps)
+        {
+            Lights();
+            bool panel = (m_ToolRaycastSystem.raycastFlags & RaycastFlags.UIDisable) != 0, over = !panel && (m_ToolRaycastSystem.raycastFlags & RaycastFlags.DebugDisable) == 0;
+            // On its way to a panel the pointer passes over the map. What the panels show and set is for the place where it rested last.
+            if (panel && !m_OnPanel && !m_Workshop && m_TurnFrom == null && m_Asked != null) { m_Aim = m_Asked; m_MovedAt = m_LookedAt = Now - kRest; if (m_Plans.Count == 0) m_Changed = true; }
+            m_OnPanel = panel;
+            bool hit = GetRaycastResult(out Entity _, out RaycastHit ray, out bool stale) && over; var news = m_Planner.News();
+            if (news != null) { string was = Plan?.type; m_Plans = news; m_Which = Math.Max(0, m_Which == 0 ? 0 : news.FindIndex(d => d.type == was)); }
+            if (stale && m_Preview != null) { m_Preview = null; m_Changed = true; } // the city changed under it
+
+            bool pressed = over && applyAction.WasPressedThisFrame(); if (m_Workshop) pressed = Drag(hit ? new V(ray.m_HitPosition.x, ray.m_HitPosition.z) : (V?)null, pressed); else m_Under = null;
+            Turn(over); Point(hit, ray, pressed); Ask();
+
+            var plan = Fresh && !m_Turned ? Plan : null; Paint(plan);
+            bool build = (m_BuildNow || pressed && !m_Workshop) && Shown && plan == m_Preview; m_BuildNow = false;
+            if (build && GetAllowApply())
+            {
+                applyMode = ApplyMode.Apply; m_BuiltAt = m_Aim.at; m_Lit = plan.lights.Count > 0 ? plan : null; m_LitIn = 3; m_Seed++; Mod.log.Info($"Built: {plan.type}, {plan.roads.Count} roads, {plan.remove.Count} replaced");
+                m_Workshop = false; m_Preview = m_Ghost = null; m_Aim = null; Forget(); return DestroyDefinitions(m_Definitions, m_Barrier, deps);
+            }
+            if (plan == m_Preview && plan != null)
+            {
+                applyMode = ApplyMode.None; m_Frames++; if (m_Frames == 3 || m_Frames % 60 == 0) Count();
+                return deps;
+            }
+            if (plan == null)
+            {
+                // Until this place has its own plan, the last one goes along with the pointer, as the game's own blueprint.
+                var ghost = m_Aim != null && m_Aim.Free ? Plan ?? m_Old.FirstOrDefault() : null; if (ghost == null || !ghost.aim.Free) return Clear(deps);
+                bool same = ghost == m_Ghost && (m_Aim.at - m_GhostAt).Length < 0.5 && choice.rotation == m_GhostTurn; if (same || m_Ghost != null && Now - m_GhostSince < kStep) { applyMode = ApplyMode.None; return deps; }
+                deps = Clear(deps); Definitions.Write(EntityManager, m_Barrier.CreateCommandBuffer(), new City(MainThreadSystem.Instance), ghost, m_Seed, ghost.To(m_Aim, choice.rotation));
+                m_Ghost = ghost; m_GhostAt = m_Aim.at; m_GhostTurn = choice.rotation; m_GhostSince = Now; return deps;
+            }
+            deps = Clear(deps);
+            if (!Alive(plan)) { m_Changed = true; return deps; }
+            Definitions.Write(EntityManager, m_Barrier.CreateCommandBuffer(), new City(MainThreadSystem.Instance), plan, m_Seed, p => p); m_Preview = plan; m_Frames = 0; return deps;
+        }
+
+        private bool Alive(Drawn plan) { var city = new City(MainThreadSystem.Instance); return plan.remove.All(city.Alive) && plan.nodes.All(n => n.joins == null || city.Alive(n.joins.Value)); }
+
+        /// <summary>Follows the pointer, or with the workshop open a click.</summary>
+        private void Point(bool hit, RaycastHit ray, bool pressed)
+        {
+            if (!hit) { if (!m_Workshop && m_TurnFrom == null && (m_ToolRaycastSystem.raycastFlags & RaycastFlags.UIDisable) == 0) { m_Aim = null; m_Pointer = null; } return; }
+            var p = new V(ray.m_HitPosition.x, ray.m_HitPosition.z); if (m_TurnFrom != null || m_Dragged != null) return;
+            if (m_BuiltAt != null) { if ((p - m_BuiltAt.Value).Length < kAway) return; m_BuiltAt = null; }
+            float now = Now; bool moved = m_Pointer == null || (p - m_Pointer.Value).Length > 1.5;
+            if (m_Workshop)
+            {
+                m_Pointer = p; if (m_Aim != null && !pressed) return;
+                m_Aim = Look(p, false); if (!m_Aim.Same(m_Asked)) m_MovedAt = now - kRest; return;
+            }
+            if (moved) { m_Pointer = p; m_MovedAt = now; }
+            // Open ends are looked for only when the pointer rests, because that reads a large piece of the city.
+            bool rests = now - m_MovedAt >= kRest * 0.6f;
+            if (moved || rests && m_LookedAt < m_MovedAt)
+            {
+                var a = Look(p, !rests); if (rests) m_LookedAt = now;
+                m_Aim = a;
+            }
+        }
+
+        private void Ask()
+        {
+            if (m_Aim == null) { Cut(); return; }
+            if (Fresh || m_TurnFrom != null || m_Dragged != null || Now - m_MovedAt < kRest || !m_Workshop && m_LookedAt < m_MovedAt && !m_Changed) { if (!Fresh) Cut(); return; }
+            m_Asked = m_Aim; m_Changed = m_Cut = false; m_Which = 0; if (m_Plans.Count > 0) m_Old = m_Plans; m_Plans = new List<Drawn>(); m_Planner.Start(choice.Ask(m_Aim, kSeconds), m_Aim, choice.rotation);
+        }
+
+        /// <summary>Ends a search for a place that the pointer has left. Back there it has to begin again.</summary>
+        private void Cut() { if (!m_Planner.Busy) return; m_Planner.Stop(); m_Cut = true; }
+
+        /// <summary>The plans of the question before, shown until there is a new one.</summary>
+        private List<Drawn> m_Old = new List<Drawn>();
+
+        // ---- turning ----
+
+        private void Turn(bool over)
+        {
+            var mouse = InputManager.instance.mousePosition; var at = new float2(mouse.x, mouse.y);
+            if (over && secondaryApplyAction.WasPressedThisFrame()) { m_TurnFrom = at; m_TurnedFrom = choice.rotation; m_Turned = false; return; }
+            if (m_TurnFrom == null) return; double by = at.x - m_TurnFrom.Value.x;
+            if (Math.Abs(by) > 8) m_Turned = true; if (m_Turned) choice.rotation = Choice.Turn(m_TurnedFrom + by * 0.36);
+            if (secondaryApplyAction.IsPressed()) return;
+            if (!m_Turned) choice.rotation = Choice.Turn(m_TurnedFrom + (m_Aim == null || m_Aim.Free ? 45 : 180)); // beside a highway there are only two sides
+            m_TurnFrom = null; m_Turned = false; Change();
+        }
+
+        // ---- sizes on the map ----
+
+        /// <summary>Takes hold of a handle, and lets go of it. False when the click is used up.</summary>
+        private bool Drag(V? p, bool pressed)
+        {
+            if (p != null && m_Dragged != null) m_Pointer = p;
+            if (m_Dragged != null)
+            {
+                if (applyAction.IsPressed()) return false;
+                double v = Dragged(m_Pointer); string knob = m_Dragged.Value.knob; bool moved = Math.Abs(v - m_Dragged.Value.value) >= 1; m_Dragged = null;
+                if (moved && choice.Fix(knob, v)) { Change(); m_MovedAt -= kRest; }
+                return false;
+            }
+            var plan = Fresh ? Plan : null; if (plan != m_HandlesOf) { m_HandlesOf = plan; m_Handles = plan?.Handles() ?? new List<Drawn.Handle>(); }
+            m_Under = null; var eye = Camera.main; if (eye == null || plan == null) return pressed;
+            var mouse = InputManager.instance.mousePosition; float best = kGrab * Screen.height / 1080f;
+            foreach (var h in m_Handles)
+            {
+                var s = eye.WorldToScreenPoint(Definitions.To(h.at)); if (s.z <= 0) continue;
+                float d = math.distance(new float2(s.x, s.y), new float2(mouse.x, mouse.y)); if (d < best) { best = d; m_Under = h; }
+            }
+            if (!pressed || m_Under == null || p == null) return pressed;
+            m_Dragged = m_Under; m_Pointer = p; m_DragFrom = (p.Value - plan.aim.at).Length; return false;
+        }
+
+        /// <summary>The size while a handle is dragged: away from the middle makes it larger, metre by metre.</summary>
+        private double Dragged(V? p)
+        {
+            var h = m_Dragged.Value; var row = Sheet.Find(choice.type, h.knob); if (p == null || m_HandlesOf == null) return h.value;
+            double v = h.value + (p.Value - m_HandlesOf.aim.at).Length - m_DragFrom; return row == null ? v : Math.Round(Math.Max(row.least, Math.Min(row.most, v)));
+        }
+
+        // ---- lines on the ground ----
+
+        private static readonly Color s_Line = new Color(0.55f, 0.85f, 1f, 0.75f), s_Faint = new Color(0.55f, 0.85f, 1f, 0.3f), s_Handle = new Color(1f, 1f, 1f, 0.95f), s_Hot = new Color(1f, 0.75f, 0.25f, 1f);
+
+        private void Paint(Drawn shown)
+        {
+            var aim = m_Aim; if (aim == null) return; var b = m_Overlay.GetBuffer(out var before); before.Complete(); var ground = new float3((float)aim.at.x, (float)aim.ground, (float)aim.at.z);
+            if (shown == null)
+            {
+                var last = Plan ?? m_Old.FirstOrDefault(); if (last != null && !last.aim.Free && last.aim.Same(aim)) foreach (var r in last.roads) b.DrawCurve(s_Faint, Definitions.To(r.curve, x => x), 5f);
+                if (m_Ghost != null) return;
+                b.DrawCircle(s_Line, ground, 24f);
+                if (aim.Free) foreach (double way in new[] { choice.rotation, choice.rotation + choice.angle })
+                {
+                    var v = V.Along((90 - way) * Math.PI / 180) * 120; var d = new float3((float)v.x, 0f, (float)v.z);
+                    b.DrawDashedLine(s_Line, new Colossal.Mathematics.Line3.Segment(way == choice.rotation || choice.Joins != "end" ? ground - d : ground, ground + d), 4f, 12f, 8f);
+                }
+            }
+            if (!m_Workshop || m_HandlesOf == null || !Fresh) return;
+            foreach (var h in m_Handles)
+            {
+                bool hot = m_Dragged != null ? m_Dragged.Value.knob == h.knob : m_Under != null && m_Under.Value.knob == h.knob; var at = Definitions.To(h.at) + new float3(0, 1f, 0);
+                b.DrawCircle(new Color(0.1f, 0.15f, 0.2f, 0.9f), hot ? s_Hot : s_Handle, 1.5f, 0, new float2(0f, 1f), at, 14f);
+                if (m_Dragged != null && m_Dragged.Value.at.Flat.Equals(h.at.Flat) && m_Pointer != null)
+                {
+                    double by = Dragged(m_Pointer) - h.value; var u = h.at.Flat - m_HandlesOf.aim.at; if (u.Length > 1) u = u * (by / u.Length); var to = at + new float3((float)u.x, 0f, (float)u.z);
+                    b.DrawDashedLine(s_Hot, new Colossal.Mathematics.Line3.Segment(at, to), 2f, 5f, 3f); b.DrawCircle(new Color(0.1f, 0.15f, 0.2f, 0.9f), s_Hot, 1.5f, 0, new float2(0f, 1f), to, 14f);
+                }
+            }
+        }
+
+        // ---- what the preview costs ----
+
+        private void Count()
+        {
+            int price = 0, zoned = 0; const TempFlags kPaid = TempFlags.Create | TempFlags.Delete | TempFlags.Modify | TempFlags.Replace | TempFlags.Upgrade | TempFlags.RemoveCost;
+            using (var all = m_Temps.ToEntityArray(Allocator.Temp))
+                foreach (var e in all)
+                {
+                    var t = EntityManager.GetComponentData<Temp>(e); if ((t.m_Flags & kPaid) != 0 && (t.m_Flags & TempFlags.Cancel) == 0) price += t.m_Cost;
+                    if ((t.m_Flags & TempFlags.Delete) != 0 && EntityManager.HasComponent<Building>(e) && Grown(e)) zoned++;
+                }
+            using (var all = m_Warned.ToEntityArray(Allocator.Temp)) foreach (var e in all) if (Grown(e)) zoned++;
+            m_Price = price; m_Zoned = zoned;
+        }
+
+        private bool Grown(Entity e) => EntityManager.HasComponent<PrefabRef>(e) && EntityManager.HasComponent<SpawnableBuildingData>(EntityManager.GetComponentData<PrefabRef>(e).m_Prefab);
+
+        // ---- traffic lights ----
+
+        /// <summary>Some frames after building, when the new junctions are there: gives traffic lights to those that need them.</summary>
+        private void Lights()
+        {
+            if (m_Lit == null || --m_LitIn > 0) return; var plan = m_Lit; m_Lit = null; var city = new City(MainThreadSystem.Instance); int set = 0;
+            foreach (int i in plan.lights)
+            {
+                var at = plan.nodes[i].at; var r = new V(20, 20); var node = city.Near(at.Flat - r, at.Flat + r).SelectMany(s => new[] { s.start, s.end }).Distinct().Where(city.Alive).Select(city.Node).OrderBy(n => (n.at.Flat - at.Flat).Length + Math.Abs(n.at.y - at.y)).FirstOrDefault();
+                if (node == null || (node.at.Flat - at.Flat).Length > 2 || Math.Abs(node.at.y - at.y) > 2) continue;
+                var e = Definitions.To(node.id); var u = EntityManager.HasComponent<Upgraded>(e) ? EntityManager.GetComponentData<Upgraded>(e) : default; u.m_Flags.m_General |= CompositionFlags.General.TrafficLights;
+                if (EntityManager.HasComponent<Upgraded>(e)) EntityManager.SetComponentData(e, u); else EntityManager.AddComponentData(e, u);
+                EntityManager.AddComponent<Updated>(e); foreach (var s in node.ends) EntityManager.AddComponent<Updated>(Definitions.To(s)); set++;
+            }
+            if (set < plan.lights.Count) Mod.log.Warn($"Traffic lights: {set} of {plan.lights.Count} set");
+        }
+    }
+}

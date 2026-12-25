@@ -1,0 +1,91 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Colossal.UI.Binding;
+using Game.Prefabs;
+using Game.UI;
+using Game.UI.Localization;
+using Game.UI.Tooltip;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+
+namespace Instachange
+{
+    /// <summary>The bridge to the panels in src/UI: one text with everything they show, and one trigger for everything they set. It also adds the tab once the roads are there.</summary>
+    public partial class PanelSystem : UISystemBase
+    {
+        private const string kGroup = "instachange";
+        private InterchangeTool m_Tool;
+        private PrefabSystem m_Prefabs;
+        private ValueBinding<string> m_State;
+        private bool m_Menu;
+        private int m_Frame;
+
+        protected override void OnCreate()
+        {
+            base.OnCreate(); m_Tool = World.GetOrCreateSystemManaged<InterchangeTool>(); m_Prefabs = World.GetOrCreateSystemManaged<PrefabSystem>();
+            AddBinding(m_State = new ValueBinding<string>(kGroup, "state", "{}"));
+            AddBinding(new TriggerBinding<string, double>(kGroup, "set", (name, value) => { if (m_Tool.Active) { m_Tool.Set(name, value); m_Frame = 0; } }));
+        }
+
+        protected override void OnUpdate()
+        {
+            base.OnUpdate();
+            if (!m_Menu) try { m_Menu = Menu.Add(m_Prefabs); } catch (Exception e) { m_Menu = true; Mod.log.Error(e, "road menu"); }
+            if (!m_Tool.Active) { if (m_State.value != "{}") m_State.Update("{}"); m_Frame = 0; return; }
+            if (m_Frame++ % 4 == 0) m_State.Update(State());
+        }
+
+        private string State()
+        {
+            var t = m_Tool; var c = t.choice; var plan = t.Plan; var aim = t.Target; string code = t.Refused(out int missing, out string why); bool dragging = t.Dragging(out string knob, out double value);
+            var o = new JObject
+            {
+                ["workshop"] = t.Workshop, ["title"] = t.Tile, ["type"] = c.type?.name, ["found"] = c.type == null && plan != null ? Catalog.Tiles.FirstOrDefault(x => x.type == plan.type)?.title ?? plan.type : null,
+                ["place"] = aim == null ? (t.JustBuilt ? "built" : "none") : aim.Free ? "free" : aim.second != null ? "crossing" : aim.highway != null ? "highway" : "ends",
+                ["searching"] = t.Searching, ["refused"] = code, ["missing"] = missing, ["why"] = why, ["ready"] = t.Buildable, ["variant"] = t.Variant,
+                ["rotation"] = Math.Round(c.rotation), ["angle"] = Math.Round(c.angle), ["leastAngle"] = c.LeastAngle, ["mostAngle"] = c.MostAngle, ["lanes"] = c.lanes, ["gap"] = c.gap ?? 0, ["joins"] = c.Joins,
+                ["compact"] = c.compact, ["flow"] = c.flow, ["low"] = c.low, ["snapRoads"] = c.snapRoads, ["snapEnds"] = c.snapEnds, ["anyFixed"] = c.AnyFixed
+            };
+            if (plan != null && t.Fresh) o["plan"] = new JObject { ["width"] = Math.Round(plan.width), ["depth"] = Math.Round(plan.depth), ["top"] = Math.Round(plan.top), ["tight"] = Math.Round(plan.tight), ["steeper"] = plan.steeper, ["weaves"] = plan.weaves, ["price"] = t.Shown ? t.Price : 0, ["zoned"] = t.Shown ? t.Zoned : 0 };
+            var rows = new JArray();
+            foreach (var r in Sheet.Of(c.type))
+            {
+                bool held = c.Fixed(r.name, out double v); if (!held) v = plan != null && plan.used.TryGetValue(r.name, out double used) ? used : r.usual; if (dragging && knob == r.name) v = value;
+                if (!t.Workshop && r.name != "max_height" && r.name != "joint_angle") continue; // the quick rows need only these two
+                rows.Add(new JObject { ["name"] = r.name, ["section"] = r.section, ["unit"] = r.unit, ["least"] = r.least, ["most"] = r.most, ["step"] = r.step, ["toggle"] = r.toggle, ["value"] = Math.Round(v, 1), ["fixed"] = held });
+            }
+            o["rows"] = rows; return o.ToString(Formatting.None);
+        }
+    }
+
+    /// <summary>What stands beside the pointer. The price and the game's own errors are there already.</summary>
+    public partial class InterchangeTooltips : TooltipSystemBase
+    {
+        private InterchangeTool m_Tool;
+        private readonly StringTooltip m_Main = new StringTooltip { path = "instachange" }, m_Note = new StringTooltip { path = "instachangeNote", color = TooltipColor.Warning }, m_Size = new StringTooltip { path = "instachangeSize" };
+
+        protected override void OnCreate() { base.OnCreate(); m_Tool = World.GetOrCreateSystemManaged<InterchangeTool>(); }
+
+        private static LocalizedString Say(string id) => LocalizedString.Id($"{Catalog.kText}[{id}]");
+        private static LocalizedString Say(string id, int n) => new LocalizedString($"{Catalog.kText}[{id}]", null, new Dictionary<string, ILocElement> { ["N"] = LocalizedString.Value(n.ToString()) });
+
+        protected override void OnUpdate()
+        {
+            var t = m_Tool; if (!t.Active) return;
+            if (t.Dragging(out string knob, out double value))
+            {
+                string size = Math.Round(value) + (Sheet.Find(t.choice.type, knob)?.unit == "°" ? "°" : " m");
+                m_Size.value = new LocalizedString($"{Catalog.kText}[SIZED]", null, new Dictionary<string, ILocElement> { ["NAME"] = LocalizedString.Id($"{Catalog.kSetting}[{knob}]"), ["N"] = LocalizedString.Value(size) }); AddMouseTooltip(m_Size); return;
+            }
+            string code = t.Refused(out int missing, out _); m_Main.color = code != null ? TooltipColor.Error : TooltipColor.Info; m_Main.icon = null;
+            if (t.Target == null) m_Main.value = Say(t.JustBuilt ? "BUILT" : t.Workshop ? "PIN" : "POINT");
+            else if (code != null) m_Main.value = Say(code);
+            else if (t.Buildable) { if (t.Workshop) return; m_Main.value = Say("READY"); m_Main.icon = "Media/Mouse/LMB.svg"; }
+            else if (t.Shown) return; // the game says what is wrong
+            else m_Main.value = Say("SEARCHING");
+            AddMouseTooltip(m_Main); if (code != null && missing > 0) { m_Note.value = Say("MISSING", missing); AddMouseTooltip(m_Note); }
+            else if (t.Shown && t.Zoned > 0) { m_Note.value = Say("ZONED", t.Zoned); AddMouseTooltip(m_Note); }
+        }
+    }
+}

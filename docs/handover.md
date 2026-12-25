@@ -15,7 +15,9 @@ The solver was made inside [Subcontractor](https://github.com/HydrateFrequently/
 |---|---|
 | `src/Solver/` | the solver. It came from Subcontractor's commit `be8f2c9` (full number in `src/Solver/COPIED_FROM`); since then it only gained `Settings.Generals` and `Solver.Types`, and each plan carries the name of its type |
 | `src/Api/` | the interface for other mods, without game types: `Question` reads the JSON, `Place` reads the city, `Finished` turns a plan into roads, `Solving` puts it together |
-| `src/Mod/` | the only code that knows the game: `Mod` is loaded by it, `MainThread` runs the reading on its main thread, `City` reads |
+| `src/Tool/` | the player's tool without game types: `Catalog` has the tiles and all texts, `Choice` the settings, `Aim` what the pointer means, `Planner` searches through `Api`, `Drawn` is a plan with its handles |
+| `src/Mod/` | the only code that knows the game: `Mod` is loaded by it, `MainThread` runs the reading on its main thread, `City` reads, `Menu` adds the tab, `InterchangeTool` is the tool, `Definitions` writes the preview, `Panels` talks to the UI |
+| `src/UI/` | the quick settings and the workshop panel, one `.mjs` without a build step, its `.css` and the icons |
 | `tests/` | the solver's test outside the game, most cases of the test in the game, and `Api/` for the interface |
 | `reference/` | Subcontractor's code around the solver, only to read: [what is what](../reference/README.md) |
 | [interface.md](interface.md) | what Subcontractor calls, and how one mod depends on another |
@@ -35,7 +37,7 @@ A longer design document with drawings is at https://claude.ai/artifact/TkCtk6Qu
 | Everything after `2d8be0f` | **Not seen in the game** |
 | Preview, build and undo | Work in Subcontractor; here only to read, in `reference/` |
 | Mod with the interface for Subcontractor | Built on 25 December 2026, against game version 1.7. Its tests pass outside the game, with a made-up city. **Never loaded in the game** |
-| Tool for players | Nothing exists |
+| Tool for players | Written on 25 December 2026: tab, preview, quick settings, workshop panel. Its decisions are tested with a made-up city, and its panels were drawn by the game's own UI files in a browser. **Never loaded in the game** |
 
 Newer than the last test in the game, so all of it **not seen in the game**:
 
@@ -94,6 +96,8 @@ Wished by the owner:
 
 - A preview with the game's own blueprint roads, not drawn lines.
 
+- An own Instachange tab in the road menu, whose All Settings opens the workshop panel. The owner chose this from three drawings on 25 December 2026.
+
 Suggested by Claude, not decided by the owner:
 
 - Turning the interchange by hand with the mouse.
@@ -124,18 +128,27 @@ The mod for Subcontractor. **Steps 1 to 5 are done**, 6 and 7 are next:
 
 The tool for players:
 
-8. Its own preview, build and undo. [game.md](game.md) describes them.
-9. The tool: point, preview, build, undo.
-10. The panel with types and settings.
+8. Preview and build: **written, not seen in the game.** There is no undo of its own; the owner has not decided on one.
+9. The tool: point, preview, build: **written, not seen in the game.**
+10. The panels: **written, not seen in the game.** What to look at first is below.
 11. Its own test batch in the game, from the files in `reference/`.
+
+### What to look at first in the game
+
+- Does the tab stand after Intersections, with 22 tiles, and does it unlock with the highways?
+- Does a city that was saved with the mod load without it? The tab and the tiles are prefabs.
+- Is the preview smooth while it follows the pointer? It is written again up to 20 times a second (`kStep` in `InterchangeTool`), with 100 roads or more.
+- Do the price, the warnings and the traffic lights of a single point interchange come out right?
+- Do the panels look the same in the game's own browser? The check used Chromium with the game's files, but without its fonts.
+- Do the handles follow the pointer? A drag counts metres away from the middle, which is only near the true size.
 
 ## Building and loading a mod
 
 Building was tried with this repository, loading was not.
 
 - **Needed:** the .NET SDK, and the game, because the mod is compiled against the DLLs in its folder `Cities2_Data/Managed`.
-- **Build:** `dotnet build -c Release -p:ManagedPath="<that folder>"`. Without it, Steam's usual folder on Linux is taken. The result is `bin/mod/Instachange.dll`.
-- **Load:** put the DLL in a folder of its own under `Mods` in the game's data folder, then start the game. On Windows that data folder is `%USERPROFILE%\AppData\LocalLow\Colossal Order\Cities Skylines II`; with Steam on Linux it lies under `steamapps/compatdata/949230/pfx/drive_c/users/steamuser/`.
+- **Build:** `dotnet build -c Release -p:ManagedPath="<that folder>"`. Without it, Steam's usual folder on Linux is taken. The result is `bin/mod/`: the DLL, `Instachange.mjs`, `Instachange.css` and the folder `instachange` with the icons.
+- **Load:** put all of `bin/mod/` in a folder of its own under `Mods` in the game's data folder, then start the game. On Windows that data folder is `%USERPROFILE%\AppData\LocalLow\Colossal Order\Cities Skylines II`; with Steam on Linux it lies under `steamapps/compatdata/949230/pfx/drive_c/users/steamuser/`.
 - **Pitfall:** the game loads every folder next to it whose name starts with `Mods`, so a backup there gets loaded too.
 - **Log:** `Logs/<name of the logger>.log` in the same data folder.
 - Ask the owner before installing anything in their game.

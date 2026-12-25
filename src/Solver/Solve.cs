@@ -36,11 +36,12 @@ namespace RampSolver
             foreach (var f in other) f.Value.steeper = true; return other;
         }
 
-        /// <summary>The types that Choose tries for a word, or for none.</summary>
+        /// <summary>The types that Choose tries for a word, or for none. "=Trumpet" is that type alone, "Trumpet" also "Trumpet, other way round".</summary>
         public static List<Recipe> Types(string joins, string word)
         {
             var all = Recipes.Where(r => r.joins == joins).ToList(); bool exact = !string.IsNullOrEmpty(word);
-            if (exact) { var same = all.Where(r => string.Equals(r.name, word, StringComparison.OrdinalIgnoreCase) || r.name.StartsWith(word + ",", StringComparison.OrdinalIgnoreCase)).ToList(); all = same.Count > 0 ? same : all.Where(r => r.name.IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0).ToList(); }
+            if (exact && word[0] == '=') all = all.Where(r => r.name == word.Substring(1)).ToList();
+            else if (exact) { var same = all.Where(r => string.Equals(r.name, word, StringComparison.OrdinalIgnoreCase) || r.name.StartsWith(word + ",", StringComparison.OrdinalIgnoreCase)).ToList(); all = same.Count > 0 ? same : all.Where(r => r.name.IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0).ToList(); }
             else all = all.Where(r => !r.weaves && r.missing == 0).ToList();
             all.RemoveAll(r => r.drawn); return all;
         }

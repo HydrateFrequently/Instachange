@@ -62,7 +62,7 @@ JSON. `junction`, a place and the directions of new roads are needed. The names 
 | `at`, `heading_deg` | instead of `highway`: `[x, z]`, and the compass direction of a new one (0 north, 90 east) | needed without `highway`; a leg can give the direction |
 | `second_heading_deg` | direction of the second road seen from the crossing. For `highway_ends`: the side it comes from | needed without `second_highway`, unless a leg gives it |
 | `bend_radius`, `second_bend_radius` | metres, for new highways. Above 0 bends left, below 0 right, at least 150. Seen from the crossing outwards for a highway that ends there. Ignored for an existing highway | straight |
-| `type` | a word in the type's name | the best of all |
+| `type` | a word in the type's name. With `=` in front, the whole name and only that type: `"=Trumpet"` leaves out `Trumpet, other way round` | the best of all |
 | `settings` | name to number, or to `[from, to]` | |
 | `prefab`, `second_prefab` | one-way highway types for new highways. An existing highway keeps its own | that of the legs, otherwise `Highway Oneway - 3 lanes`; the second then takes the type of the first |
 | `crossing_road` | two-way road type, for `road_crosses` | `Medium Road` |

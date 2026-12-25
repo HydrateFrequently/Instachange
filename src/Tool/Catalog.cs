@@ -1,0 +1,128 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using RampSolver;
+
+namespace Instachange
+{
+    /// <summary>The tiles of the road menu's tab and every text that the player sees. Knows nothing of the game.</summary>
+    internal static class Catalog
+    {
+        public sealed class Tile
+        {
+            /// <summary>Name of the solver's type, or null for the one that finds the best.</summary>
+            public string type;
+            public string title, text, icon;
+            /// <summary>Name of the game's prefab object. It stays the same when titles change.</summary>
+            public string Prefab => "Instachange " + (type ?? "Best fit");
+            public Recipe Recipe => type == null ? null : Solver.Recipes.First(r => r.name == type);
+        }
+
+        private static Tile T(string type, string icon, string title, string text) => new Tile { type = type, icon = icon, title = title, text = text };
+
+        public static readonly IReadOnlyList<Tile> Tiles = new[]
+        {
+            T(null, "best-fit", "Best fit", "Finds the interchange that suits the place. Point at a crossing of two highways, at one highway, or at free land."),
+            // Two highways that cross.
+            T("Turbine", "turbine", "Turbine", "Left turns sweep around the middle in wide curves, one after the other, on few levels."),
+            T("Cloverstack", "cloverstack", "Cloverstack", "Two loops and two flyovers. Fewer levels than a stack, and no traffic weaves."),
+            T("Stack", "stack", "Stack", "Four flyovers above each other. The most direct left turns, with high bridges."),
+            T("Three flyovers and a loop", "three-flyovers", "Three flyovers and a loop", "A loop takes the place of one flyover. Good when one corner has free land."),
+            T("Pinavia", "pinavia", "Pinavia", "All traffic runs around one wide ring and nobody has to change lanes."),
+            T("Roundabout, three levels", "roundabout-three", "Three-level roundabout", "Both highways run through, and the turns use a large roundabout between them."),
+            T("Cloverleaf", "cloverleaf", "Cloverleaf", "Four loops and only one bridge. Cheap, but traffic weaves between the loops."),
+            // One highway ends at another.
+            T("Trumpet", "trumpet", "Trumpet", "One highway ends at another. A single bridge and a single loop."),
+            T("Trumpet, other way round", "trumpet-other", "Trumpet, mirrored", "The loop takes the traffic that leaves the main highway."),
+            T("Semi-directional T", "semi-directional", "Semi-directional T", "One highway ends at another. Two flyovers in place of the loop, all exits on the right."),
+            T("Full Y", "full-y", "Full Y", "One highway ends at another. The flyovers use the middle of the main highway, for the straightest way."),
+            // A road that crosses a highway.
+            T("Diamond", "diamond", "Diamond", "Four ramps to two junctions on a road. Small and cheap."),
+            T("Single point (SPUI)", "spui", "Single point", "All left turns meet in one junction with traffic lights. The most compact for a busy road."),
+            T("Double roundabout", "double-roundabout", "Double roundabout", "A diamond with a roundabout at both junctions."),
+            T("Roundabout, two levels", "roundabout-two", "Two-level roundabout", "A large roundabout over the highway, which runs through below."),
+            T("Partial cloverleaf A", "partial-a", "Partial cloverleaf A", "Loops lead onto the highway, before the bridge."),
+            T("Partial cloverleaf B", "partial-b", "Partial cloverleaf B", "Loops lead off the highway, after the bridge."),
+            T("Partial cloverleaf A, two ramps a side", "partial-a-two", "Partial cloverleaf, four ramps", "As partial cloverleaf A, without the outer ramps onto the highway."),
+            T("Folded diamond", "folded", "Folded diamond", "All ramps on one side of the road, when a river or a railway takes the other."),
+            T("Folded diamond, other side", "folded-other", "Folded diamond, other side", "All ramps on the other side of the road."),
+            T("Half diamond", "half-diamond", "Half diamond", "Only the two ramps on one side of the road, for half of the directions."),
+        };
+
+        /// <summary>The names of a setting and what it does, for the panel.</summary>
+        private static readonly string[] s_Settings =
+        {
+            "joint_angle", "Ramp angle", "Angle at which ramps leave and join a highway. A small one looks smoother and takes more length.",
+            "joint_length", "Straight before the bend", "Straight piece of a ramp right where it leaves or joins.",
+            "extra_lane", "Extra lane", "Length of the extra lane before an exit and after an entry.",
+            "leg_radius", "Bend to another gap", "How gently the two directions go over to another gap at the end of a new highway.",
+            "ramp_slope", "Steepest ramp", "How steep ramps may be.",
+            "highway_slope", "Steepest highway", "How steep highways may be.",
+            "road_slope", "Steepest road", "How steep the crossing road may be.",
+            "clearance", "Height between roads", "From the surface of a road to the road above it.",
+            "clearance_existing", "Height over what is there", "The same over roads and railways that pass through.",
+            "max_height", "Highest road", "How high roads may be above the ground.",
+            "max_cutting", "Deepest road", "How far roads may be cut into the ground.",
+            "longest_span", "Longest span", "Longest bridge piece between two pillars.",
+            "pillar_gap", "Pillar to road", "From a pillar to the edge of a road below.",
+            "least_loop_radius", "Tightest loop", "The tightest bend that a loop may have.",
+            "least_ramp_radius", "Tightest ramp", "The tightest bend that other ramps may have.",
+            "weave_distance", "Entry to next exit", "Least distance between an entry and the next exit.",
+            "outer_radius", "Right turns", "Bend of the right turns.",
+            "sweep_radius", "Left turns", "Bend of the left turns.",
+            "flyover_radius", "Flyovers", "Bend of the flyovers.",
+            "left_radius", "Left turns", "Bend of the left turns.",
+            "loop_radius", "Loops", "Bend of the loops.",
+            "loop_stretch", "Loop length", "Straight piece in the middle of the loop.",
+            "loop_reach", "Loop offset", "How far the loop lies from the bridge.",
+            "loop_start", "Loop offset", "From the crossing to where the loops touch the road.",
+            "flyover_lead", "Straight at the flyovers", "Straight piece before and after a flyover's bend.",
+            "sweep_lead", "Straight at the left turns", "Straight piece before and after the bend of a left turn.",
+            "split", "Exit to split", "From the exit to where a ramp with two lanes splits.",
+            "shared_exits", "Shared exits", "On: right and left turns leave through one exit with two lanes. Off: each has its own.",
+            "corners", "Loop corners", "Which corners the loops are in.",
+            "swing", "Swing out", "How far the flyovers first turn away from the highway.",
+            "swing_radius", "Swing bend", "Bend of that first turn.",
+            "lead", "Straight at the bends", "Straight piece before and after the bends.",
+            "spread", "Spread", "How far the two directions of the highway move apart.",
+            "reach", "Ramp length", "From the crossing to where the ramps leave and join the highway.",
+            "road_distance", "Junction distance", "From the crossing to where the ramps meet the road.",
+            "around", "Ramp to loop", "From the loops to where the outer ramps meet the road.",
+            "ring_radius", "Ring", "Bend of the roundabout or ring.",
+            "ring_size", "Ring size", "From the middle to the sides of the ring.",
+            "entry_radius", "Roads in and out", "Bend of the roads into and out of the ring.",
+            "turn_radius", "Left turns", "Bend of the left turns into and out of the middle.",
+            "slip_radius", "Right turns", "Bend of the right turns.",
+            "road_over", "Road over the highway", "On: the road crosses above. Off: it crosses below, with the junction on the ground.",
+        };
+
+        private static readonly string[] s_Texts =
+        {
+            "ALL_SETTINGS", "All Settings", "ALL_SETTINGS_HINT", "Open the workshop with every size of this interchange, and drag the sizes on the map",
+            "VARIANT", "Variant", "VARIANT_HINT", "Other solutions for the same place", "PREVIOUS", "Previous", "NEXT", "Next",
+            "ROTATION", "Rotation", "ROTATION_HINT", "Right click turns by 45°. Hold the right button and move to turn freely.", "SIDE", "Side", "SIDE_HINT", "Which side of the highway the new one goes to",
+            "PREFER", "Prefer", "compact", "Little land", "flow", "Gentle bends", "low", "Low bridges",
+            "SNAP", "Snapping", "SNAP_ROADS", "Use the highways that are there", "SNAP_ENDS", "Join open highway ends nearby",
+            "LANES", "Lanes", "LANES_HINT", "Lanes in each direction of new highways", "ANGLE", "Crossing angle", "ANGLE_HINT", "Angle between the two roads", "GAP", "Middle gap", "GAP_HINT", "Between the two directions of a new highway",
+            "PLACE", "Place", "shape", "Shape", "joints", "Ramp ends", "slopes", "Slopes and heights", "limits", "Limits",
+            "FIXED", "Fixed by you. Click to let the solver choose.", "FREE", "The solver chooses. Click to fix this value.", "RESET", "Reset all", "BUILD", "Build", "CLOSE", "Close",
+            "SIZE", "Size", "HIGHEST", "Highest road", "TIGHTEST", "Tightest ramp", "PRICE", "Price",
+            "SEARCHING", "Looking for a solution", "BETTER", "Looking for a better solution", "READY", "Ready to build", "POINT", "Point at a highway or at free land", "PIN", "Click the map to choose the place", "BUILT", "Built",
+            "WEAVES", "Traffic weaves between the ramps", "STEEPER", "Some roads are steeper than your limit", "ZONED", "Homes and workplaces that make way: {N}",
+            "SIZED", "{NAME}: {N}", "MISSING", "{N} m too short", "question", "These settings do not work together", "place", "This place does not suit", "locked", "Unlock highways first", "no_city", "No city is loaded", "too_short", "Too little length for the ramps", "too_steep", "Too steep here",
+            "outside", "Too close to the edge", "in_the_way", "Something is in the way", "no_fit", "Does not fit here", "fault", "Something went wrong. The log says what.",
+        };
+
+        public const string kCategory = "Instachange Interchanges", kText = "Instachange.TEXT", kSetting = "Instachange.SETTING", kAbout = "Instachange.ABOUT";
+
+        /// <summary>All texts by the ids that the game's interface asks for.</summary>
+        public static Dictionary<string, string> Texts()
+        {
+            var r = new Dictionary<string, string> { [$"SubServices.NAME[{kCategory}]"] = "Instachange", [$"Assets.SUB_SERVICE_DESCRIPTION[{kCategory}]"] = "Interchanges that are worked out for the place where you build them." };
+            foreach (var t in Tiles) { r[$"Assets.NAME[{t.Prefab}]"] = t.title; r[$"Assets.DESCRIPTION[{t.Prefab}]"] = t.text; }
+            for (int i = 0; i < s_Settings.Length; i += 3) { r[$"{kSetting}[{s_Settings[i]}]"] = s_Settings[i + 1]; r[$"{kAbout}[{s_Settings[i]}]"] = s_Settings[i + 2]; }
+            for (int i = 0; i < s_Texts.Length; i += 2) r[$"{kText}[{s_Texts[i]}]"] = s_Texts[i + 1];
+            return r;
+        }
+    }
+}

@@ -1,0 +1,111 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Newtonsoft.Json.Linq;
+using RampSolver;
+
+namespace Instachange
+{
+    /// <summary>What the player has picked and set: everything of a question except the place. Knows nothing of the game.</summary>
+    internal sealed class Choice
+    {
+        public const int kLeastLanes = 2, kMostLanes = 5;
+
+        /// <summary>The type, or null for the best one.</summary>
+        public Recipe type;
+        /// <summary>Compass direction of a new first highway, and the angle to the second one. For what is there only the angle counts, and Flipped the side.</summary>
+        public double rotation, angle = 90;
+        public int lanes = 3;
+        /// <summary>Between the two directions of new highways, or null for the usual.</summary>
+        public double? gap;
+        public bool compact = true, flow = true, low = true;
+        /// <summary>Whether to use highways under the pointer, and to run into open ends nearby.</summary>
+        public bool snapRoads = true, snapEnds = true;
+        /// <summary>Another number gives other solutions.</summary>
+        public int variant = 1;
+
+        /// <summary>What the player has fixed: the general settings for all types, the sizes for each type of its own.</summary>
+        private readonly Dictionary<string, double> m_General = new Dictionary<string, double>();
+        private readonly Dictionary<string, Dictionary<string, double>> m_Sizes = new Dictionary<string, Dictionary<string, double>>();
+
+        public string Joins => type?.joins ?? "cross";
+        public bool Flipped => Turn(rotation) >= 180;
+        public static double Turn(double degrees) { degrees %= 360; return degrees < 0 ? degrees + 360 : degrees; }
+
+        /// <summary>The angles at which the type works.</summary>
+        public double LeastAngle => type?.least ?? 60;
+        public double MostAngle => type?.most ?? 120;
+
+        public void Pick(Recipe recipe) { type = recipe; variant = 1; angle = Math.Max(LeastAngle, Math.Min(MostAngle, angle)); }
+
+        private Dictionary<string, double> Of(string name)
+        {
+            if (Sheet.IsGeneral(name)) return m_General;
+            if (type == null || !type.knobs.Any(k => k.name == name)) return null;
+            if (!m_Sizes.TryGetValue(type.name, out var l)) m_Sizes[type.name] = l = new Dictionary<string, double>();
+            return l;
+        }
+
+        public bool Fixed(string name, out double value) { var l = Of(name); value = 0; return l != null && l.TryGetValue(name, out value); }
+        /// <summary>Fixes a setting. False when the type has none with this name.</summary>
+        public bool Fix(string name, double value)
+        {
+            var row = Sheet.Find(type, name); if (row == null || double.IsNaN(value) || double.IsInfinity(value)) return false;
+            value = Math.Round(Math.Max(row.least, Math.Min(row.most, value)) / row.step) * row.step; Of(name)[name] = Math.Round(value, 3); return true;
+        }
+        public void Free(string name) => Of(name)?.Remove(name);
+        /// <summary>Lets go of everything that is fixed for this type.</summary>
+        public void FreeAll() { m_General.Clear(); if (type != null) m_Sizes.Remove(type.name); gap = null; }
+        public bool AnyFixed => m_General.Count > 0 || gap != null || type != null && m_Sizes.TryGetValue(type.name, out var l) && l.Count > 0;
+
+        /// <summary>The question for a place. seconds: how long to look.</summary>
+        public JObject Ask(Aim aim, double seconds)
+        {
+            var q = new JObject { ["junction"] = Question.Word(Joins), ["seconds"] = seconds }; if (type != null) q["type"] = "=" + type.name;
+            aim.Tell(q, this);
+            var s = new JObject { ["compact"] = Weight(compact), ["flow"] = Weight(flow), ["low"] = Weight(low), ["variant"] = variant };
+            foreach (var x in m_General) s[x.Key] = x.Value;
+            if (type != null && m_Sizes.TryGetValue(type.name, out var sizes)) foreach (var x in sizes) s[x.Key] = x.Value;
+            q["settings"] = s; return q;
+        }
+
+        /// <summary>With nothing preferred, all three count again.</summary>
+        private double Weight(bool on) => on || !compact && !flow && !low ? 1 : 0.1;
+    }
+
+    /// <summary>One setting as the panel shows it.</summary>
+    internal sealed class Row { public string name, section, unit; public double least, most, usual, step = 1; public bool toggle; }
+
+    /// <summary>The settings of a type, in the order and sections of the panel. The numbers come from the solver, so a new type needs nothing here.</summary>
+    internal static class Sheet
+    {
+        private static readonly string[] s_Joints = { "joint_angle", "extra_lane", "joint_length" }, s_Slopes = { "ramp_slope", "highway_slope", "road_slope", "max_height", "clearance", "clearance_existing", "max_cutting" },
+            s_Limits = { "least_ramp_radius", "least_loop_radius", "longest_span", "pillar_gap", "weave_distance", "leg_radius" };
+        private static readonly Dictionary<string, Row> s_General = Generals();
+
+        public static bool IsGeneral(string name) => s_General.ContainsKey(name);
+
+        private static Dictionary<string, Row> Generals()
+        {
+            var r = new Dictionary<string, Row>(); var all = Settings.Generals().ToDictionary(g => g.name);
+            foreach (var part in new[] { Tuple.Create("joints", s_Joints), Tuple.Create("slopes", s_Slopes), Tuple.Create("limits", s_Limits) })
+                foreach (string n in part.Item2)
+                {
+                    var g = all[n]; string unit = n == "joint_angle" ? "°" : n.EndsWith("_slope", StringComparison.Ordinal) ? "%" : "m";
+                    r[n] = new Row { name = n, section = part.Item1, unit = unit, least = g.least, most = g.most, usual = g.usual, step = unit == "%" || n == "pillar_gap" ? 0.5 : g.most > 500 ? 10 : 1 };
+                }
+            return r;
+        }
+
+        /// <summary>The sizes of a type first, then what holds for all.</summary>
+        public static List<Row> Of(Recipe type)
+        {
+            var r = new List<Row>();
+            if (type != null) foreach (var k in type.knobs)
+                r.Add(new Row { name = k.name, section = "shape", unit = k.whole ? "" : k.about.StartsWith("degrees", StringComparison.Ordinal) ? "°" : "m", least = k.least, most = k.to, usual = k.usual, toggle = k.whole && k.least == 0 && k.to == 1 });
+            r.AddRange(s_General.Values.Where(x => x.name != "road_slope" || type?.joins == "road")); return r;
+        }
+
+        public static Row Find(Recipe type, string name) => Of(type).FirstOrDefault(r => r.name == name);
+    }
+}
