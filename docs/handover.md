@@ -59,6 +59,7 @@ Newer than the last test in the game, so all of it **not seen in the game**:
 - It doesn't go on from a near miss. Where legs join highways nearby, many types miss by 1 to 20 m.
 - `compact` doesn't lead to the smallest one: steeper roads are only tried when nothing else fits, or when `ramp_slope` and `highway_slope` are set higher.
 - Tunnels only for one of the two through roads, when `layers` asks for it. It doesn't see buildings or power lines.
+- Where a pair of one-way roads becomes a two-way highway, that place itself can't be replaced: an interchange on either side has to end before it.
 - An existing highway must be free of other junctions on the stretch that is replaced. One that ends here can only be joined at its open end.
 - An interchange that exists can't be replaced by another in one step.
 
