@@ -12,7 +12,12 @@ namespace Instachange
         public sealed class Road { public string prefab, track; public int from, to; public P[] curve; public uint general, left, right; }
         public sealed class Joint { public P at; public Id? joins; }
         /// <summary>A place on the map where a size can be dragged. perMetre: what one metre away from the middle adds to it.</summary>
-        public struct Handle { public string knob; public P at; public double value, perMetre; }
+        public struct Handle
+        {
+            public string knob; public P at; public double value, perMetre;
+            /// <summary>The name of this size for this ramp alone, or null where there is only one such ramp.</summary>
+            public string own;
+        }
 
         public Aim aim;
         /// <summary>Compass direction of the first highway when it was asked for.</summary>
@@ -21,6 +26,8 @@ namespace Instachange
         public double width, depth, top, tight;
         public bool steeper, weaves;
         public readonly Dictionary<string, double> used = new Dictionary<string, double>();
+        /// <summary>Sizes of one ramp alone as they came out, by names of Solver.One.</summary>
+        public readonly Dictionary<string, double> ramps = new Dictionary<string, double>();
         public readonly List<Joint> nodes = new List<Joint>();
         public readonly List<Road> roads = new List<Road>();
         public readonly List<Id> remove = new List<Id>();
@@ -30,6 +37,7 @@ namespace Instachange
         {
             var d = new Drawn { aim = aim, rotation = rotation, type = (string)p["type"], width = (double)p["size_m"][0], depth = (double)p["size_m"][1], top = (double)p["highest_road_m"], tight = (double)p["tightest_ramp_m"], steeper = (bool)p["steeper"], weaves = (bool)p["weaves"] };
             foreach (var u in (JObject)p["settings_used"]) d.used[u.Key] = (double)u.Value;
+            if (p["ramp_settings"] is JObject own) foreach (var u in own) d.ramps[u.Key] = (double)u.Value;
             foreach (var n in p["nodes"]) { var j = new Joint { at = Place(n["at"]) }; if (n["joins"] != null && Id.Read((string)n["joins"], out var id)) j.joins = id; d.nodes.Add(j); }
             foreach (var r in p["roads"])
             {
@@ -57,10 +65,10 @@ namespace Instachange
         private static readonly Dictionary<string, string[]> s_On = new Dictionary<string, string[]>
         {
             { "outer_radius", new[] { "right" } }, { "sweep_radius", new[] { "left" } }, { "flyover_radius", new[] { "left" } }, { "left_radius", new[] { "left" } }, { "loop_radius", new[] { "loop", "left" } },
-            { "ring_radius", new[] { "ring" } }, { "ring_roundness", new[] { "ring" } }, { "reach", new[] { "off A", "on A" } }, { "turn_radius", new[] { "off left" } }, { "slip_radius", new[] { "off right" } }
+            { "ring_radius", new[] { "ring" } }, { "ring_roundness", new[] { "ring" } }, { "reach", new[] { "off ", "on " } }, { "turn_radius", new[] { "off left", "on left" } }, { "slip_radius", new[] { "off right", "on right" } }
         };
 
-        /// <summary>Where the sizes of the plan can be dragged, at most two places for each.</summary>
+        /// <summary>Where the sizes of the plan can be dragged: one place on each ramp, or two for a ring.</summary>
         public List<Handle> Handles()
         {
             var r = new List<Handle>(); var tracks = roads.GroupBy(x => x.track).ToDictionary(g => g.Key, g => g.ToList());
@@ -70,9 +78,14 @@ namespace Instachange
                 foreach (string start in starts)
                 {
                     var on = tracks.Where(t => t.Key.StartsWith(start, StringComparison.Ordinal) && Fits(u.Key, start, t.Value)).OrderBy(t => t.Key, StringComparer.Ordinal).Select(t => t.Value).ToList(); if (on.Count == 0) continue;
-                    var one = on[0]; r.Add(On(u.Key, u.Value, one));
-                    // The second one across the middle, so that one of them is always at hand.
-                    var p = r[r.Count - 1].at.Flat - aim.at; var other = on.Skip(1).Select(t => On(u.Key, u.Value, t)).OrderBy(h => (h.at.Flat - aim.at).Dot(p)).Take(1).ToList(); r.AddRange(other); break;
+                    foreach (var t in on)
+                    {
+                        var h = On(u.Key, u.Value, t); if (!u.Key.StartsWith("ring", StringComparison.Ordinal) && t[0].track != "loop") { h.own = Solver.One(u.Key, t[0].track); if (used.TryGetValue(h.own, out double alone)) h.value = alone; if (ramps.TryGetValue(h.own, out alone)) h.value = alone; }
+                        // An outer ramp that goes around others is moved by where it runs: its bend follows from that.
+                        if (u.Key == "outer_radius" && ramps.TryGetValue(Solver.One(Settings.kOuter, t[0].track), out double way)) { h.knob = Settings.kOuter; h.own = Solver.One(Settings.kOuter, t[0].track); h.value = way; }
+                        r.Add(h);
+                    }
+                    if (u.Key == "loop_radius") break; // "left" is for the types whose loops have no name of their own
                 }
             }
             return r;
@@ -81,6 +94,7 @@ namespace Instachange
         /// <summary>Loops and flyovers can have the same names: a loop turns by far more than half a circle.</summary>
         private static bool Fits(string knob, string start, List<Road> track)
         {
+            if (knob == "reach") return !track[0].track.StartsWith(start + "left", StringComparison.Ordinal) && !track[0].track.StartsWith(start + "right", StringComparison.Ordinal);
             if (start != "left" || knob != "loop_radius" && knob != "flyover_radius") return true;
             return Math.Abs(Turned(track)) > 3.7 == (knob == "loop_radius");
         }

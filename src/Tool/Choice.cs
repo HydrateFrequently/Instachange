@@ -33,8 +33,20 @@ namespace Instachange
         private string m_HeldType;
         private Dictionary<string, double> m_Held;
         public bool Holds => m_Held != null;
-        /// <summary>Keeps the sizes of a plan for the next questions, except where the player fixes another value.</summary>
-        public void Hold(string planType, IDictionary<string, double> used) { if (auto) return; m_HeldType = planType; m_Held = new Dictionary<string, double>(used); }
+        /// <summary>
+        /// Keeps the sizes of a plan for the next questions, except where the player fixes another value. ramps: also where the outer ramps run, for a
+        /// change of one ramp alone. That holds the others even when all may change.
+        /// </summary>
+        public void Hold(string planType, IDictionary<string, double> used, IDictionary<string, double> ramps = null)
+        {
+            if (auto && ramps == null) { LetGo(); return; }
+            m_HeldType = planType; m_Held = new Dictionary<string, double>(used); if (ramps != null) foreach (var x in ramps) if (x.Key.StartsWith("outer_", StringComparison.Ordinal)) m_Held[x.Key] = x.Value;
+        }
+        /// <summary>Sizes of one ramp alone, by names of Solver.One. They belong to the interchange that is being shaped, so the next one begins without them.</summary>
+        private readonly Dictionary<string, double> m_Own = new Dictionary<string, double>();
+        public void ForgetOwn() => m_Own.Clear();
+        /// <summary>The ramps that have this size for themselves. They keep it when the size of all is set.</summary>
+        public List<string> Owned(string name) => m_Own.Keys.Where(k => k.StartsWith(name + "@", StringComparison.Ordinal) || name == "outer_radius" && k.StartsWith(Settings.kOuter, StringComparison.Ordinal)).ToList();
         public void LetGo() { m_Held = null; m_HeldType = null; }
         public bool Held(string name, out double value) { value = 0; return m_Held != null && m_Held.TryGetValue(name, out value); }
 
@@ -50,7 +62,7 @@ namespace Instachange
         public double LeastAngle => type == null ? 60 : Turned ? 180 - type.most : type.least;
         public double MostAngle => type == null ? 120 : Turned ? 180 - type.least : type.most;
 
-        public void Pick(Recipe recipe) { LetGo(); type = recipe; variant = 1; angle = Math.Max(LeastAngle, Math.Min(MostAngle, angle)); }
+        public void Pick(Recipe recipe) { LetGo(); m_Own.Clear(); type = recipe; variant = 1; angle = Math.Max(LeastAngle, Math.Min(MostAngle, angle)); }
 
         private Dictionary<string, double> Of(string name)
         {
@@ -60,17 +72,22 @@ namespace Instachange
             return l;
         }
 
-        public bool Fixed(string name, out double value) { var l = Of(name); value = 0; return l != null && l.TryGetValue(name, out value); }
+        public bool Fixed(string name, out double value) { if (name.IndexOf('@') > 0 || name == Settings.kOuter) return m_Own.TryGetValue(name, out value); var l = Of(name); value = 0; return l != null && l.TryGetValue(name, out value); }
         /// <summary>Fixes a setting. False when the type has none with this name.</summary>
         public bool Fix(string name, double value)
         {
-            var row = Sheet.Find(type, name); if (row == null || double.IsNaN(value) || double.IsInfinity(value)) return false;
-            value = Math.Round(Math.Max(row.least, Math.Min(row.most, value)) / row.step) * row.step; Of(name)[name] = Math.Round(value, 3); return true;
+            int one = name.IndexOf('@'); var row = Sheet.Find(type, one < 0 ? name : name.Substring(0, one)); if (row == null || double.IsNaN(value) || double.IsInfinity(value)) return false;
+            value = Math.Round(Math.Round(Math.Max(row.least, Math.Min(row.most, value)) / row.step) * row.step, 3); if (one >= 0 || name == Settings.kOuter) { m_Own[name] = value; return true; }
+            Of(name)[name] = value; return true;
         }
-        public void Free(string name) { Of(name)?.Remove(name); m_Held?.Remove(name); }
+        public void Free(string name)
+        {
+            Of(name)?.Remove(name); m_Held?.Remove(name);
+            foreach (string own in Owned(name)) { m_Own.Remove(own); m_Held?.Remove(own); }
+        }
         /// <summary>Lets go of everything that is fixed for this type.</summary>
-        public void FreeAll() { LetGo(); m_General.Clear(); if (type != null) m_Sizes.Remove(type.name); gap = null; }
-        public bool AnyFixed => m_General.Count > 0 || gap != null || type != null && m_Sizes.TryGetValue(type.name, out var l) && l.Count > 0;
+        public void FreeAll() { LetGo(); m_Own.Clear(); m_General.Clear(); if (type != null) m_Sizes.Remove(type.name); gap = null; }
+        public bool AnyFixed => m_General.Count > 0 || m_Own.Count > 0 || gap != null || type != null && m_Sizes.TryGetValue(type.name, out var l) && l.Count > 0;
 
         /// <summary>The question for a place. seconds: how long to look.</summary>
         public JObject Ask(Aim aim, double seconds)
@@ -81,6 +98,7 @@ namespace Instachange
             foreach (var x in m_General) s[x.Key] = x.Value;
             if (m_Held != null) foreach (var x in m_Held) s[x.Key] = x.Value;
             if (type != null && m_Sizes.TryGetValue(type.name, out var sizes)) foreach (var x in sizes) s[x.Key] = x.Value;
+            foreach (var x in m_Own) s[x.Key] = x.Value;
             q["settings"] = s; return q;
         }
 
@@ -127,6 +145,9 @@ namespace Instachange
             r.AddRange(s_General.Values.Where(x => x.name != "road_slope" || type?.joins == "road")); return r;
         }
 
-        public static Row Find(Recipe type, string name) => Of(type).FirstOrDefault(r => r.name == name);
+        /// <summary>Where the outer ramps run is only set on the map, so it has no line in the panels.</summary>
+        private static readonly Row s_Outer = new Row { name = Settings.kOuter, section = "shape", unit = "m", least = 0, most = 3000 };
+
+        public static Row Find(Recipe type, string name) => name == Settings.kOuter && type != null && Settings.Has(type, name) ? s_Outer : Of(type).FirstOrDefault(r => r.name == name);
     }
 }
