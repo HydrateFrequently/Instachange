@@ -98,7 +98,7 @@ namespace Instachange
             json = new JObject
             {
                 ["type"] = recipe.name, ["about"] = recipe.about,
-                ["size_m"] = new JArray((int)Math.Round(size.x), (int)Math.Round(size.z)), ["highest_road_m"] = (int)Math.Round(plan.Top), ["tightest_ramp_m"] = (int)Math.Round(plan.Ramps.Min(t => t.radius)),
+                ["size_m"] = new JArray((int)Math.Round(size.x), (int)Math.Round(size.z)), ["across_m"] = (int)Math.Round(plan.across), ["highest_road_m"] = (int)Math.Round(plan.Top), ["tightest_ramp_m"] = (int)Math.Round(plan.Ramps.Min(t => t.radius)),
                 ["steeper"] = plan.limits.rampSlope > place.site.limits.rampSlope + 1e-9, ["weaves"] = recipe.weaves, ["layers"] = order,
                 ["settings_used"] = new JObject(plan.used.Select(u => new JProperty(u.Key, u.Value))), ["ramp_settings"] = new JObject(plan.ramps.Select(u => new JProperty(u.Key, Math.Round(u.Value, 1)))),
                 ["nodes"] = new JArray(nodes.Select(n => { var o = new JObject { ["at"] = At(n.at) }; if (n.node != null) o["joins"] = n.node.Value.ToString(); return o; })),

@@ -426,6 +426,15 @@ namespace RampSolver
         public double Top => tracks.Where(t => t.kind != Kind.Fixed).Max(t => Enumerable.Range(0, t.Count).Max(i => Counts(t, i) ? t.y[i] - Ground(t, i) : 0));
         /// <summary>How wide and how deep all ramps together are.</summary>
         public V Size { get { var q = Ramps.SelectMany(t => t.p).ToList(); return new V(q.Max(v => v.x) - q.Min(v => v.x), q.Max(v => v.z) - q.Min(v => v.z)); } }
+        /// <summary>The same along and across a highway with this heading, and of the two the larger: one number for how large the interchange is.</summary>
+        public double Across(double heading)
+        {
+            V u = V.Along(heading), r = V.Right(heading); double left = 1e9, right = -1e9, back = 1e9, front = -1e9;
+            foreach (var q in Ramps.SelectMany(t => t.p)) { double x = q.Dot(r), z = q.Dot(u); left = Math.Min(left, x); right = Math.Max(right, x); back = Math.Min(back, z); front = Math.Max(front, z); }
+            return Math.Max(right - left, front - back);
+        }
+        /// <summary>Across along the first highway: what the setting "size" steers.</summary>
+        public double across;
     }
 
     /// <summary>What the game and good taste allow. Everything can be set by whoever asks.</summary>

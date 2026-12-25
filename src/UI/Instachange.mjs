@@ -71,6 +71,25 @@ function RowStepper({ row, by, texts }) {
         h(Stepper, { value: shown(row), tip: texts.about(row.name), dim: !row.fixed, lessOff: row.value <= row.least, moreOff: row.value >= row.most, onLess: go(-by), onMore: go(by) }));
 }
 
+/** The value of a slider while it moves, and what to call when it does. The tool answers some frames later: until then the slider stays where it was put. */
+function useSlide(value, step, onSet) {
+    const [held, hold] = useState(null), timer = useRef(0);
+    useEffect(() => { if (held === null) return; const id = setTimeout(() => hold(null), 700); return () => clearTimeout(id); }, [held]);
+    useEffect(() => () => clearTimeout(timer.current), []);
+    const slide = v => { v = Math.round(v / step) * step; hold(v); clearTimeout(timer.current); timer.current = setTimeout(() => onSet(v), 180); };
+    return [held === null ? value : held, slide, held !== null];
+}
+
+/** A slider with its value. Dim while the solver chooses it. */
+function QuickSlider({ title, about, size, step, unit, onSet, onFree, freeTip }) {
+    const [value, slide, moving] = useSlide(size.value, step, onSet), fixed = size.fixed || moving;
+    return h(Line, { title },
+        size.fixed && h(ToolButton, { src: icon("lock"), selected: true, tooltip: freeTip, onSelect: onFree }),
+        h(Tooltip, { tooltip: about }, h("div", { className: "instachange-quick" },
+            h(Slider, { className: "instachange-bar", value: Math.max(size.least, Math.min(size.most, value)), start: size.least, end: size.most, onChange: slide }),
+            h("div", { className: "instachange-number" + (fixed ? "" : " instachange-dim") }, `${number(value)} ${unit}`))));
+}
+
 const toggle = (texts, s, name, src, tip) => h(ToolButton, { key: name, src, selected: s[name], multiSelect: true, tooltip: texts.t(tip || name), onSelect: () => set(name, s[name] ? 0 : 1) });
 
 function Quick() {
@@ -79,6 +98,7 @@ function Quick() {
     return h(Fragment, null,
         h(Line, { title: t("SNAP") }, toggle(texts, s, "snapRoads", "Media/Tools/Snap Options/ExistingGeometry.svg", "SNAP_ROADS"), toggle(texts, s, "snapEnds", icon("ends"), "SNAP_ENDS")),
         h(Line, { title: t("PREFER") }, toggle(texts, s, "compact", icon("compact")), toggle(texts, s, "flow", icon("flow")), toggle(texts, s, "low", icon("low"))),
+        h(QuickSlider, { key: s.type || "", title: t("SIZE"), about: t("SIZE_HINT"), size: s.size, step: 10, unit: "m", onSet: v => set("size", v), onFree: () => set("size", 0), freeTip: t("SIZE_FIXED") }),
         h(RowStepper, { row: row("max_height"), by: 5, texts }),
         h(RowStepper, { row: row("joint_angle"), by: 1, texts }),
         s.place !== "crossing" && (sides
@@ -99,12 +119,8 @@ function Marks({ row }) {
 
 /** One size: its slider, its value, and a lock that says who chose it. */
 function SizeRow({ row, texts, name, about, onSet, auto }) {
-    const [held, hold] = useState(null), timer = useRef(0), value = held === null ? row.value : held;
-    // The tool answers some frames later: until then the slider stays where it was put.
-    useEffect(() => { if (held === null) return; const id = setTimeout(() => hold(null), 700); return () => clearTimeout(id); }, [held]);
-    useEffect(() => () => clearTimeout(timer.current), []);
-    const send = v => { v = Math.round(v / row.step) * row.step; hold(v); clearTimeout(timer.current); timer.current = setTimeout(() => (onSet || (x => set("fix:" + row.name, x)))(v), 180); };
-    const fixed = row.fixed || held !== null, title = name || texts.setting(row.name);
+    const [value, send, moving] = useSlide(row.value, row.step, onSet || (x => set("fix:" + row.name, x)));
+    const fixed = row.fixed || moving, title = name || texts.setting(row.name);
     return h("div", { className: "instachange-row" },
         h(Tooltip, { tooltip: [about || texts.about(row.name), row.fresh && texts.t("REACH", { A: shown({ ...row, value: row.from }), B: shown({ ...row, value: row.to }) })].filter(Boolean).join(" ") }, h("div", { className: "instachange-name" }, title)),
         row.toggle
