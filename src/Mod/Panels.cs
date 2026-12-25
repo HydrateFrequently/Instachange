@@ -48,9 +48,9 @@ namespace Instachange
             var rows = new JArray(); var last = t.Last;
             foreach (var r in Sheet.Of(c.type))
             {
-                bool held = c.Fixed(r.name, out double v); if (!held && !c.Held(r.name, out v)) v = last != null && last.used.TryGetValue(r.name, out double used) ? used : r.usual; if (dragging && knob == r.name) v = value;
+                bool held = c.Fixed(r.name, out double v); if (!held && !c.Held(r.name, out v)) v = last != null && last.used.TryGetValue(r.name, out double used) ? used : r.usual; if (dragging && knob == r.name && !t.Alone) v = value;
                 if (!t.Workshop && r.name != "max_height" && r.name != "joint_angle") continue; // the quick rows need only these two
-                var row = new JObject { ["name"] = r.name, ["section"] = r.section, ["unit"] = r.unit, ["least"] = r.least, ["most"] = r.most, ["step"] = r.step, ["toggle"] = r.toggle, ["value"] = Math.Round(v, 1), ["fixed"] = held };
+                var row = new JObject { ["name"] = r.name, ["section"] = r.section, ["unit"] = r.unit, ["least"] = r.least, ["most"] = r.most, ["step"] = r.step, ["toggle"] = r.toggle, ["value"] = Math.Round(v, 1), ["fixed"] = held || c.Owned(r.name).Count > 0 };
                 var ends = t.Marks(r.name, out bool fresh); if (ends != null && !r.toggle) { row["from"] = Math.Round(ends[0], 1); row["to"] = Math.Round(ends[1], 1); row["fresh"] = fresh; }
                 rows.Add(row);
             }
@@ -75,8 +75,9 @@ namespace Instachange
             if (t.Dragging(out string knob, out double value))
             {
                 string size = Math.Round(value) + (Sheet.Find(t.choice.type, knob)?.unit == "°" ? "°" : " m");
-                m_Size.value = new LocalizedString($"{Catalog.kText}[SIZED]", null, new Dictionary<string, ILocElement> { ["NAME"] = LocalizedString.Id($"{Catalog.kSetting}[{knob}]"), ["N"] = LocalizedString.Value(size) }); AddMouseTooltip(m_Size); return;
+                m_Size.value = new LocalizedString($"{Catalog.kText}[{(t.Alone ? "SIZED_ONE" : "SIZED")}]", null, new Dictionary<string, ILocElement> { ["NAME"] = LocalizedString.Id($"{Catalog.kSetting}[{knob}]"), ["N"] = LocalizedString.Value(size) }); AddMouseTooltip(m_Size); return;
             }
+            if (t.OverHandle && t.CanAlone) { m_Main.color = TooltipColor.Info; m_Main.icon = null; m_Main.value = Say(t.Alone ? "DRAG_ONE" : "DRAG_ALL"); AddMouseTooltip(m_Main); return; }
             var why = t.Refused; string code = why?.title; int missing = why?.missing ?? 0; m_Main.color = code != null ? TooltipColor.Error : TooltipColor.Info; m_Main.icon = null;
             if (t.Target == null) m_Main.value = Say(t.JustBuilt ? "BUILT" : t.Workshop ? "PIN" : "POINT");
             else if (code != null) m_Main.value = Say(code);

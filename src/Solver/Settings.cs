@@ -41,6 +41,9 @@ namespace RampSolver
         {
             if (v == null || v.Length < 1 || v.Length > 2 || v.Any(x => double.IsNaN(x) || double.IsInfinity(x))) return $"{name}: give one number, or two for a range";
             Array.Sort(v = v.ToArray());
+            int at = name.IndexOf('@'); string whole = name; if (at >= 0) name = name.Substring(0, at); // the size of one ramp alone, see Solver.One
+            if (at >= 0 && (v.Length != 1 || whole.Length == at + 1 || !Solver.Recipes.Any(x => Has(x, whole)))) return $"{whole}: one number, for a size of a type and the name of one ramp";
+            if (s_Places.Contains(name)) { if (v.Length != 1 || v[0] < 0 || v[0] > 3000) return $"{whole}: one number, 0 to 3000"; site.given[whole] = v; return null; }
             switch (name)
             {
                 case "compact": return Weight(name, v, x => site.size = x); case "flow": return Weight(name, v, x => site.flow = x); case "low": return Weight(name, v, x => site.height = x);
@@ -60,7 +63,21 @@ namespace RampSolver
             // Beyond the usual range is allowed, within reason: the checks still hold.
             double least = knobs.Min(k => k.least), most = knobs.Max(k => k.to), wide = most - least; if (knobs.All(k => k.whole)) wide = 0;
             if (v[0] < Math.Max(least >= 0 ? 0 : -1e9, least - wide) || v[v.Length - 1] > most + wide * 2) return FormattableString.Invariant($"{name}: {Math.Max(0, least - wide):0} to {most + wide * 2:0}, {knobs[0].about}");
-            site.given[name] = v; return null;
+            site.given[whole] = v; return null;
+        }
+
+        /// <summary>
+        /// Where outer ramps run, at least: how far out from the middle, and how far along the highways they begin and end. Without them an outer ramp
+        /// goes as close around the others as it can, so it moves when one of those changes. For one ramp alone, or without its name for all.
+        /// </summary>
+        public const string kOuter = "outer_distance", kOuterRun = "outer_run";
+        private static readonly string[] s_Places = { kOuter, kOuterRun };
+
+        /// <summary>Whether a type has a setting with this name, also for one ramp alone.</summary>
+        public static bool Has(Recipe type, string name)
+        {
+            int at = name.IndexOf('@'); if (at > 0) name = name.Substring(0, at);
+            return type.knobs.Any(k => k.name == name && (at < 0 || !k.whole)) || s_Places.Contains(name) && type.knobs.Any(k => k.name == "outer_radius");
         }
 
         private static string Weight(string name, double[] v, Action<double> set) { if (v[0] < 0 || v[0] > 10) return $"{name}: 0 to 10, 1 is usual"; set(v[0]); return null; }

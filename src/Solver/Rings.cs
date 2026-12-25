@@ -21,7 +21,7 @@ namespace RampSolver
 
         private static Built Ring(Site site, Func<string, double> k, bool three)
         {
-            double r = k("ring_radius"), far = k("reach"); string why; Plan plan; Track[] hosts; V c; Track crossing = null;
+            double r = k("ring_radius"); string why; Plan plan; Track[] hosts; V c; Track crossing = null;
             if (three)
             {
                 plan = site.Begin("Roundabout, three levels"); hosts = site.Carriageways(site.a, plan, 0).Concat(site.Carriageways(site.b, plan, 2)).ToArray(); c = site.a.middle.At(0, out _);
@@ -39,10 +39,10 @@ namespace RampSolver
                 double x = Track.Wrap(way - g + kPi / 2); if (Math.Abs(x) > kPi / 2) x = Track.Wrap(x + kPi);
                 Func<double, double> apart = between => Math.Min(30 * kPi / 180, between / 2 - 11 * kPi / 180);
                 double a = g - kPi + apart(kPi / 2 + x); var p = c + V.Along(a) * r;
-                if (plan.Reach("off " + h.name, h, -far, true, new[] { new Line(p, a + kPi / 2 + lean) }, new[] { 95.0 }, 38, 0.5, out why) == null) return why;
+                if (plan.Reach("off " + h.name, h, -k(Solver.One("reach", "off " + h.name)), true, new[] { new Line(p, a + kPi / 2 + lean) }, new[] { 95.0 }, 38, 0.5, out why) == null) return why;
                 plan.Join(p, 45, names.ToArray());
                 a = g - apart(kPi / 2 - x); p = c + V.Along(a) * r;
-                if (plan.Reach("on " + h.name, h, far, false, new[] { new Line(p, a + kPi / 2 - lean) }, new[] { 95.0 }, 38, 0.5, out why) == null) return why;
+                if (plan.Reach("on " + h.name, h, k(Solver.One("reach", "on " + h.name)), false, new[] { new Line(p, a + kPi / 2 - lean) }, new[] { 95.0 }, 38, 0.5, out why) == null) return why;
                 plan.Join(p, 45, names.ToArray());
             }
             return plan;
@@ -72,7 +72,7 @@ namespace RampSolver
             for (int i = 0; i < 4; i++) { double most = outs[i].Last - 20; if (start > most) return FormattableString.Invariant($"Pinavia: a road is {start - most:0} m too short for the ring and its bends"); }
             Func<int, double> dir = i => { double x = f[i % 4], y = f[(i + 1) % 4]; double w = ((y - x) % (2 * kPi) + 2 * kPi) % (2 * kPi); return x + w / 2; };
             Func<int, double, Line> side = (i, off) => new Line(c + V.Along(dir((i + 4) % 4)) * (D + off), dir((i + 4) % 4) + kPi / 2);
-            double land = l.clear / l.rampSlope + 60, sr = k("outer_radius"); const double beside = 8;
+            double land = l.clear / l.rampSlope + 60; const double beside = 8;
             var into = new Track[4]; var ring = new Track[4]; var core = new Track[4]; var outof = new Track[4]; var rest = new Track[4]; double[] part = new double[4], join = new double[4];
             Func<int, double, double, V> spot = (i, off, along) => side(i, off).Key + V.Along(side(i, off).Value) * along;
             for (int i = 0; i < 4; i++)
@@ -107,7 +107,7 @@ namespace RampSolver
             for (int i = 0; i < 4; i++)
             {
                 // The right turn parts from the road in and joins the road out like any ramp, and stays outside of everything between.
-                V from = ins[i].At(-start, out double hi), to = outs[(i + 1) % 4].At(start, out double ho); V r0 = from + V.Right(hi) * (1.5 * lane), r1 = to + V.Right(ho) * (1.5 * lane); bool clear = false; why = null;
+                double sr = k(Solver.One("outer_radius", "right " + (i + 1))); V from = ins[i].At(-start, out double hi), to = outs[(i + 1) % 4].At(start, out double ho); V r0 = from + V.Right(hi) * (1.5 * lane), r1 = to + V.Right(ho) * (1.5 * lane); bool clear = false; why = null;
                 for (double off = 4.5 * lane; off < 4.5 * lane + 160 && !clear; off += lane)
                 {
                     rest[i] = Path.Corners("right " + (i + 1), new[] { new Line(r0, hi - l.stubAngle), side(i, off), new Line(r1, ho + l.stubAngle) }, new[] { sr, sr }, l.ramp, out why); if (rest[i] == null) continue;

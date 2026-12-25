@@ -92,7 +92,7 @@ Ids are the game's entities as text, `index:version`, such as `"51122:15"`. They
     "about": "a loop into the highway, and a ramp around it out of the highway",
     "size_m": [417, 605], "highest_road_m": 11, "tightest_ramp_m": 62,
     "steeper": false, "weaves": false,
-    "settings_used": { "loop_radius": 62.5 },
+    "settings_used": { "loop_radius": 62.5 }, "ramp_settings": {},
     "nodes": [ { "at": [102.25, 511.5, -340.125], "joins": "4711:3" }, { "at": [130.5, 512.75, -260.0] } ],
     "roads": [ {
       "prefab": "Highway Oneway - 3 lanes",
@@ -126,6 +126,8 @@ The numbers are made up. What each part means:
 - **`about`, `size_m`, `highest_road_m`, `tightest_ramp_m`:** for showing. The size is that of the ramps alone, along x and z.
 - **`steeper`:** nothing fitted with the usual slopes, so ramps go up to 9 % and highways to 6 %. **`weaves`:** traffic has to change lanes between an entry and the next exit.
 - **`settings_used`:** the sizes of this plan. Given back as `settings`, they fix them.
+- **`ramp_settings`:** sizes of single ramps as they came out: how far out an outer ramp runs, and a `reach` that had to be longer than asked. Only to show, they are not needed to get the same plan again.
+- **One ramp alone:** a size with `@` and the name of a ramp, blanks as `_`, holds for that ramp only: `"loop_radius@left2": 80`, `"reach@off_A+": 300`. Such names stand in `settings_used` too when they were given. `outer_distance` and `outer_run`, with or without a ramp, say where the outer ramps of a crossing run: metres from the middle, and metres along the highways to where they begin and end. They are wishes: where there is no room, the ramp runs as near to it as it can.
 - **`name`** of a road: which road of the plan it is, a tab, and its number among the pieces of that road. Only for logs.
 - **`flags`** are `m_General`, `m_Left` and `m_Right` of the game's structure.
 - **`missing_m`:** left out when no metres are missing.

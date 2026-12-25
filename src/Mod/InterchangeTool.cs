@@ -16,6 +16,7 @@ using Unity.Entities;
 using Unity.Jobs;
 using Unity.Mathematics;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace Instachange
 {
@@ -64,6 +65,8 @@ namespace Instachange
         private Drawn m_HandlesOf;
         private Drawn.Handle? m_Dragged, m_Under;
         private double m_DragFrom;
+        /// <summary>Shift is held, or was when the handle was taken: only this one ramp.</summary>
+        private bool m_Alone;
 
         public override string toolID => "Instachange Tool";
         public override PrefabBase GetPrefab() => m_Prefab;
@@ -103,7 +106,7 @@ namespace Instachange
         private static float Now => UnityEngine.Time.realtimeSinceStartup;
 
         /// <summary>The plans are for something else from now on.</summary>
-        private void Forget() { m_Planner.Stop(); m_Planner.ForgetMarks(); m_Marked = null; choice.LetGo(); m_Plans = new List<Drawn>(); m_Old = new List<Drawn>(); m_Which = 0; m_Asked = null; Change(); }
+        private void Forget() { m_Planner.Stop(); m_Planner.ForgetMarks(); m_Marked = null; choice.LetGo(); choice.ForgetOwn(); m_Plans = new List<Drawn>(); m_Old = new List<Drawn>(); m_Which = 0; m_Asked = null; Change(); }
         private void Change() { m_Changed = true; m_MovedAt = Now; }
 
         // ---- what the panels show and set ----
@@ -129,9 +132,14 @@ namespace Instachange
         internal Reason Refused => Fresh ? m_Planner.Refused : null;
         internal bool Dragging(out string knob, out double value) { knob = m_Dragged?.knob; value = 0; if (m_Dragged == null) return false; value = Dragged(m_Pointer); return true; }
         internal bool OverHandle => m_Under != null;
+        /// <summary>The handle under the pointer, or the one that is dragged, stands for its ramp alone.</summary>
+        internal bool Alone => One(m_Dragged ?? m_Under);
+        /// <summary>Whether this handle could stand for one ramp.</summary>
+        internal bool CanAlone => (m_Dragged ?? m_Under)?.own != null;
+        private bool One(Drawn.Handle? h) => h?.own != null && (m_Alone || choice.Fixed(h.Value.own, out _));
 
         /// <summary>From now on the sizes of the plan that is shown stay. Always true.</summary>
-        private bool Hold() { if (Fresh && Plan != null) choice.Hold(Plan.type, Plan.used); return true; }
+        private bool Hold(bool one = false) { if (Fresh && Plan != null) choice.Hold(Plan.type, Plan.used, one ? Plan.ramps : null); return true; }
 
         internal void Set(string name, double v)
         {
@@ -293,12 +301,14 @@ namespace Instachange
         /// <summary>Takes hold of a handle, and lets go of it. False when the click is used up.</summary>
         private bool Drag(V? p, bool pressed)
         {
+            // The game may keep a click with Shift for something else, so with Shift the button itself counts too.
+            var keys = Keyboard.current; var button = Mouse.current?.leftButton; if (m_Dragged == null) m_Alone = keys != null && keys.shiftKey.isPressed;
             if (p != null && m_Dragged != null) m_Pointer = p;
             if (m_Dragged != null)
             {
-                if (applyAction.IsPressed()) return false;
-                double v = Dragged(m_Pointer); string knob = m_Dragged.Value.knob; bool moved = Math.Abs(v - m_Dragged.Value.value) >= 1; m_Dragged = null;
-                if (moved && Hold() && choice.Fix(knob, v)) { Change(); m_MovedAt -= kRest; }
+                if (applyAction.IsPressed() || m_Alone && button != null && button.isPressed) return false;
+                double v = Dragged(m_Pointer); bool one = Alone; string knob = one ? m_Dragged.Value.own : m_Dragged.Value.knob; bool moved = Math.Abs(v - m_Dragged.Value.value) >= 1; m_Dragged = null;
+                if (moved && Hold(one) && choice.Fix(knob, v)) { Change(); m_MovedAt -= kRest; }
                 return false;
             }
             var plan = Fresh ? Plan : null; if (plan != m_HandlesOf) { m_HandlesOf = plan; m_Handles = plan?.Handles() ?? new List<Drawn.Handle>(); }
@@ -309,7 +319,7 @@ namespace Instachange
                 var s = eye.WorldToScreenPoint(Definitions.To(h.at)); if (s.z <= 0) continue;
                 float d = math.distance(new float2(s.x, s.y), new float2(mouse.x, mouse.y)); if (d < best) { best = d; m_Under = h; }
             }
-            if (!pressed || m_Under == null || p == null) return pressed;
+            if (m_Under == null || p == null || !pressed && !(m_Alone && button != null && button.wasPressedThisFrame)) return pressed;
             m_Dragged = m_Under; m_Pointer = p; m_DragFrom = (p.Value - plan.aim.at).Length; return false;
         }
 
@@ -343,7 +353,7 @@ namespace Instachange
             if (!m_Workshop || m_HandlesOf == null || !Fresh) return;
             foreach (var h in m_Handles)
             {
-                bool hot = m_Dragged != null ? m_Dragged.Value.knob == h.knob : m_Under != null && m_Under.Value.knob == h.knob; var at = Definitions.To(h.at) + new float3(0, 1f, 0);
+                var held = m_Dragged ?? m_Under; bool hot = held != null && (held.Value.at.Flat.Equals(h.at.Flat) || held.Value.knob == h.knob && !Alone && (h.own == null || !choice.Fixed(h.own, out _))); var at = Definitions.To(h.at) + new float3(0, 1f, 0);
                 b.DrawCircle(new Color(0.1f, 0.15f, 0.2f, 0.9f), hot ? s_Hot : s_Handle, 1.5f, 0, new float2(0f, 1f), at, 14f);
                 if (m_Dragged != null && m_Dragged.Value.at.Flat.Equals(h.at.Flat) && m_Pointer != null)
                 {

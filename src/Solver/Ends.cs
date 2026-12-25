@@ -73,7 +73,7 @@ namespace RampSolver
         private static Built Trumpet(Site site, Func<string, double> k)
         {
             var plan = Begin(site, "Trumpet", 0, out var near, out var far, out var way, out var back, out double t); string why;
-            double r = k("loop_radius"), ro = k("outer_radius"), al = k("swing") * Math.PI / 180;
+            double r = k("loop_radius"), al = k("swing") * Math.PI / 180;
             var loop = plan.Fit("loop", way, far, Math.PI - t - 2 * Math.PI, new[] { Part.Straight(k("loop_reach")) }.Concat(Crossings.Loop(r, k("loop_stretch"), -Math.PI - t)).ToArray(), 40, -r - 20, 0.5, out why, Side.On);
             if (loop == null) return why;
             if (plan.In(loop).station > -30) return "loop: no room for it beside the stem";
@@ -91,28 +91,29 @@ namespace RampSolver
                 gap = Gap(around, loop);
             }
             if (gap < want) return "around: runs into the loop";
-            return Rights(plan, near, way, back, loop, around, t, ro);
+            return Rights(plan, near, way, back, loop, around, t, k);
         }
 
         private static double Gap(Track a, Track b) { double d = 1e9; for (int i = 0; i < a.Count; i += 2) for (int j = 0; j < b.Count; j += 2) d = Math.Min(d, (a.p[i] - b.p[j]).Length); return d; }
 
-        private static Built Rights(Plan plan, Track near, Track way, Track back, Track into, Track outof, double t, double radius)
+        private static Built Rights(Plan plan, Track near, Track way, Track back, Track into, Track outof, double t, Func<string, double> k)
         {
             string why;
+            double radius = k(Solver.One("outer_radius", "right in")), other = k(Solver.One("outer_radius", "right out"));
             var right = plan.Fit("right in", way, near, -t, new[] { Part.Rest(radius) }, -radius - 100, radius + 100, 0.2, out why); if (right == null) return why;
-            var left = plan.Fit("right out", near, back, -(Math.PI - t), new[] { Part.Rest(radius) }, -radius - 100, radius + 100, 0.2, out why); if (left == null) return why;
+            var left = plan.Fit("right out", near, back, -(Math.PI - t), new[] { Part.Rest(other) }, -other - 100, other + 100, 0.2, out why); if (left == null) return why;
             return Finish(plan, way, back, into, outof, plan.Out(right).station, plan.In(left).station);
         }
 
         private static Built Tee(Site site, Func<string, double> k, bool y)
         {
             var plan = Begin(site, y ? "Full Y" : "Semi-directional T", y ? k("spread") : 0, out var near, out var far, out var way, out var back, out double t); string why;
-            double r = k("left_radius"), lead = k("lead"), swing = y ? 0 : k("swing") * Math.PI / 180, r1 = y ? 0 : k("swing_radius"); var on = y ? Side.Left : Side.Right;
-            var a = new List<Part> { Part.Straight(lead), Part.Rest(r), Part.Straight(lead) }; var b = new List<Part>(a);
+            double r = k(Solver.One("left_radius", "left in")), ro = k(Solver.One("left_radius", "left out")), lead = k("lead"), swing = y ? 0 : k("swing") * Math.PI / 180, r1 = y ? 0 : k("swing_radius"); var on = y ? Side.Left : Side.Right;
+            var a = new List<Part> { Part.Straight(lead), Part.Rest(r), Part.Straight(lead) }; var b = new List<Part> { Part.Straight(lead), Part.Rest(ro), Part.Straight(lead) };
             if (swing > 0.03) { a.Add(Part.Bend(-swing, r1)); b.Insert(0, Part.Bend(-swing, r1)); }
             var into = plan.Fit("left in", way, far, Math.PI - t, a, -r, r + 60, 0.6, out why, Side.On, on); if (into == null) return why;
-            var outof = plan.Fit("left out", far, back, t, b, -r - 60, r, 0.5, out why, on, Side.On); if (outof == null) return why;
-            return Rights(plan, near, way, back, into, outof, t, k("outer_radius"));
+            var outof = plan.Fit("left out", far, back, t, b, -ro - 60, ro, 0.5, out why, on, Side.On); if (outof == null) return why;
+            return Rights(plan, near, way, back, into, outof, t, k);
         }
     }
 }

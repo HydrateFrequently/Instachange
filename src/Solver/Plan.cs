@@ -59,6 +59,8 @@ namespace RampSolver
         /// <summary>How many posts of pillars would stand on a road below, which the game refuses.</summary>
         public int onRoads;
         public readonly Dictionary<string, double> used = new Dictionary<string, double>();
+        /// <summary>Sizes of one ramp alone as they came out, by names of Solver.One: how far out an outer ramp runs, and a reach that had to be longer than its setting.</summary>
+        public readonly Dictionary<string, double> ramps = new Dictionary<string, double>();
 
         /// <summary>Where junctions get traffic lights, and which turns are forbidden.</summary>
         public readonly List<V> lights = new List<V>();
