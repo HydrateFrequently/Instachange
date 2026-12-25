@@ -34,6 +34,7 @@ namespace RampSolver
             foreach (var x in plan.meetings) x.aOver = x.a.y[x.ia[x.ia.Length / 2]] > x.b.y[x.ib[x.ib.Length / 2]];
         }
 
+        /// <summary>Without the roads that pass through where a new highway is cut away later: see Plan.Keep.</summary>
         public static List<Meeting> Meetings(Plan plan)
         {
             var r = new List<Meeting>(); var all = plan.tracks;
@@ -62,6 +63,7 @@ namespace RampSolver
                 if (ia.Count == 0) return;
                 var m = new Meeting { a = a, b = b, ia = ia.ToArray(), ib = ib.ToArray(), at = a.p[ia[ia.Count / 2]] };
                 m.alongA = ia.Count * a.step; m.alongB = (ib.Max() - ib.Min() + 1) * b.step;
+                if (plan.Cut(m)) { ia.Clear(); ib.Clear(); return; }
                 foreach (var g in plan.joints)
                     if (g.Has(a, b) && ia.Any(i => (a.p[i] - g.at).Length < g.reach)) { m.same = true; break; }
                 to.Add(m); ia.Clear(); ib.Clear();
@@ -79,6 +81,15 @@ namespace RampSolver
 
         /// <summary>Decides who passes over whom by rank, and tries the other way where that gives nothing or is lower. Null and a reason when nothing fits.</summary>
         public static string Solve(Plan plan, int flips)
+        {
+            // A new highway is drawn much longer than it is built. How long it is built depends on its heights, so roads far out count only once it
+            // turns out to reach them.
+            plan.Keep(false); string why = Settle(plan, flips);
+            for (int turn = 0; turn < 4 && why == null && plan.Keep(true); turn++) why = Settle(plan, flips);
+            return why;
+        }
+
+        private static string Settle(Plan plan, int flips)
         {
             var zones = plan.meetings = Meetings(plan); Layers.Order(plan);
             foreach (var m in zones)

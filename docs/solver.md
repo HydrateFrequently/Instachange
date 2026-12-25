@@ -96,7 +96,7 @@ General settings, in metres, degrees and percent:
 | 3 | in a tunnel | on the ground |
 | 4 | on the ground | in a tunnel |
 
-`Recipe.layers` lists what a type takes: the Pinavia none, the two-level roundabout not 4, all others every one. `Layers.Of(plan)` tells what a plan has. A tunnel is at least 12 m deep where the other road passes, because the game digs an open cutting above that and can't lead a road on the ground over one. `max_cutting` doesn't count for it, and nothing goes deeper than 28 m. For 4 the Full Y needs steeper roads and more land than usual, and a semi-directional T other sizes. At the ends of its angles a trumpet has no tunnels, and a Full Y or T not number 4. An existing highway may be lifted or lowered too, between the nodes where it is replaced.
+`Recipe.layers` lists what a type takes: the Pinavia none, the two-level roundabout not 4, all others every one. `Layers.Of(plan)` tells what a plan has. A tunnel is at least 12 m deep where the other road passes, because the game digs an open cutting above that and can't lead a road on the ground over one. The same holds over any open cutting, also where sloping land makes one: the upper road is a bridge there, at least 5.5 m above the land. `max_cutting` doesn't count for a tunnel, and nothing goes deeper than 28 m. For 4 the Full Y needs steeper roads and more land than usual, and a semi-directional T other sizes. At the ends of its angles a trumpet has no tunnels, and a Full Y or T not number 4. An existing highway may be lifted or lowered too, between the nodes where it is replaced.
 
 The SPUI has sizes of its own: `turn_radius` (left turns in the middle, usually 36, at least 25), `slip_radius` (right turns), `road_distance` (where the right turns meet the road) and `road_over` (1: the road passes over the highway, 0: under it). `least_ramp_radius` doesn't count for its turns at the lights.
 
@@ -123,6 +123,8 @@ Of `Pieces`:
 - `Looks.Of(plan, pieces)`: angle, height and slope at each joint.
 
 `Trim` and `new Pieces` change the plan. Do each once, `Trim` first.
+
+New highways are drawn 1,500 m each way and cut by `Trim`. Roads that pass through are in the way only where the highway is really built (`Plan.Keep`), so several interchanges fit on one new highway when each gets the others' roads as `planned`. How close they can be depends on the types and on `highway_ends`.
 
 ## How long it takes
 

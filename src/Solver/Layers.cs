@@ -6,7 +6,7 @@ namespace RampSolver
 {
     /// <summary>
     /// Which through road lies above the other, when that was asked for (Limits.layers), and how the lower one gets into a tunnel. Without that the ranks
-    /// of the type decide, and nothing here counts.
+    /// of the type decide, and of this only Bridge counts.
     /// The game makes a tunnel of a road that is more than 12 m deep (NetCompositionHelpers.GetElevationFlags). Between that and the ground it digs an open
     /// cutting, and over one only a bridge can pass. So under a road on the ground the other one has to be a tunnel. Read from the game's code, 1.7.
     /// </summary>
@@ -186,7 +186,7 @@ namespace RampSolver
         /// <summary>How high above the land the upper road has to be, because the lower one lies in an open cutting there: the game can't lead a road on the ground over that. Null when it need not.</summary>
         internal static double? Bridge(Plan p, Track low, int from, int to)
         {
-            if (!Digs(p) || low.kind == Kind.Fixed) return null; double lo = 1e9, hi = -1e9; for (int i = from; i <= to; i++) { double v = low.y[i] - p.Ground(low, i); lo = Math.Min(lo, v); hi = Math.Max(hi, v); }
+            if (low.kind == Kind.Fixed) return null; double lo = 1e9, hi = -1e9; for (int i = from; i <= to; i++) { double v = low.y[i] - p.Ground(low, i); lo = Math.Min(lo, v); hi = Math.Max(hi, v); }
             return lo < -2 && hi > -kTunnel ? 5.5 : (double?)null;
         }
 
