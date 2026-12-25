@@ -166,6 +166,17 @@ internal static class ApiTest
                 both = Ask(city, $"{{'junction':'highway_crosses','at':[2020,900],'heading_deg':0,'second_highway':'{v[1][3]}'}}"); Check(Problems(both).StartsWith("place"), "far from the second one: " + both);
             });
 
+            Test("angles" + side, () =>
+            {
+                // The refusal names directions: what lies in them has to be taken, and what lies beside them not. The Full Y is the type whose range is not even.
+                foreach (int heading in new[] { 0, 215 }) foreach (var x in new[] { ("highway_ends", "Full Y"), ("road_crosses", "SPUI") }) for (int off = 5; off < 360; off += 10)
+                {
+                    int second = (heading + off) % 360; var r = Ask(new FakeCity { left = left }, $"{{'junction':'{x.Item1}','at':[0,0],'heading_deg':{heading},'second_heading_deg':{second},'type':'{x.Item2}','settings':{{'tries':1}}}}"); string why = string.Join("", r["refused"].Select(f => f["text"])); bool no = why.Contains("compass");
+                    Check(!why.Contains("takes angles"), "the solver's own angle: " + why); double at = off % 180, least = x.Item2 == "SPUI" ? 70 : left ? 70 : 75, most = x.Item2 == "SPUI" ? 110 : left ? 105 : 110; Check(no == (at < least || at > most), $"{x.Item2}, {heading} and {second}: {(no ? why : "taken")}");
+                    if (no) { var n = System.Text.RegularExpressions.Regex.Matches(why, @"\d+").Select(m => int.Parse(m.Value)).ToArray(); Check(n.Length == 5 && n[0] == (heading + least) % 360 && n[1] == (heading + most) % 360 && n[2] == (heading + least + 180) % 360 && n[3] == (heading + most + 180) % 360 && n[4] == second, "directions: " + why); }
+                }
+            });
+
             Test("legs" + side, () =>
             {
                 var city = new FakeCity { left = left }; var north = city.Highway(new V(0, 1000), new V(0, 2200), 40); var east = city.Highway(new V(950, 60), new V(2000, 60), 24, 100, "Highway Oneway - 2 lanes"); var south = city.Highway(new V(30, -2600), new V(30, -1600), 24);

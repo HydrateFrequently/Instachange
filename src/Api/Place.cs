@@ -26,6 +26,8 @@ namespace Instachange
         public V origin;
         public bool left;
         public int city;
+        /// <summary>Compass directions in degrees: of the first highway, and of the second road seen from the crossing.</summary>
+        public double heading, secondHeading;
         public RoadType highway, second, ramp, road, ring;
         /// <summary>The types above with another number of lanes, by that number, or null where there is none.</summary>
         private RoadType[] m_Highway, m_Second, m_Ramp;
@@ -84,6 +86,7 @@ namespace Instachange
             }
             p.highway = one != null ? one.mine.edge.type : mine ?? (q.highway != null || q.prefab != null ? null : q.Try(() => city.Need("Highway Oneway - 3 lanes", "prefab")));
             if (q.problems.Count > 0) return null;
+            p.heading = Compass(first.Value); p.secondHeading = Compass(two != null ? Math.Atan2(two.dir.z, two.dir.x) : next.Value);
             p.second = two != null ? two.mine.edge.type : other ?? p.highway;
 
             p.ring = round ?? (q.joins == "road" ? null : city.Wider(p.ramp, 2)) ?? city.One("Medium Road Oneway", k => k.oneway && !k.highway && k.lanes == 2); // a street where a road meets a highway, a highway between highways
@@ -104,6 +107,18 @@ namespace Instachange
                 p.site = p.site.Mirrored(); foreach (var o in p.old) o.line = o.line.Mirrored();
             }
             return p;
+        }
+
+        private static double Compass(double heading) => ((90 - heading * 180 / Math.PI) % 360 + 360) % 360;
+
+        /// <summary>That a type does not take this angle, in the directions of the question. The solver counts the angle of a highway that ends from the
+        /// way in, and sees a place with traffic on the left in a mirror, so its own number would only confuse. Null when the type takes it.</summary>
+        public string Angle(Recipe r)
+        {
+            bool turned = joins == "end" != left; double from = turned ? 180 - r.most : r.least, to = turned ? 180 - r.least : r.most, off = ((secondHeading - heading) % 180 + 180) % 180;
+            if (off > from - 0.02 && off < to + 0.02) return null;
+            Func<double, double> compass = x => Math.Round((heading + x) % 360, 1) % 360;
+            return FormattableString.Invariant($"{r.name} fits when the second road lies at {compass(from):0.#} to {compass(to):0.#} degrees on the compass, or at {compass(from + 180):0.#} to {compass(to + 180):0.#}, and this one lies at {Math.Round(secondHeading, 1) % 360:0.#}");
         }
 
         private static RoadType OneWay(RoadType r, string what) => r.highway && r.oneway && r.lanes > 0 ? r : throw new Refusal("question", $"{what}: \"{r.name}\" is not a one-way highway type, such as Highway Oneway - 3 lanes.");
