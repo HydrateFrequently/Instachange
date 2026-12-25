@@ -1,6 +1,8 @@
 # The game side
 
-What a mod has to do around the solver, and what is known about the game. It comes from [Subcontractor](https://github.com/HydrateFrequently/Subcontractor), a mod that already builds the solver's plans in the game. File names below are in its `src/` on the branch `wip-0.5.0`. That code is mixed with Subcontractor's own needs (an AI agent, permissions, logs), so it is not copied here. Read it as an example.
+What a mod has to do around the solver, and what is known about the game. It comes from [Subcontractor](https://github.com/HydrateFrequently/Subcontractor), a mod that built the solver's plans in the game until version 0.5.0. File names below are copies in [`reference/src/`](../reference/README.md), only to read: they are mixed with Subcontractor's own needs (an AI agent, permissions, logs).
+
+For the first step, the mod that answers Subcontractor, only steps 1 to 4 of the next section are needed. Preview, build, undo and lights matter for the player tool.
 
 Game version it was tested with: 1.7.0f1.
 
@@ -54,29 +56,36 @@ Subcontractor keeps its own list (`Undo.cs`, `Restore.cs`):
 
 ## What the game refuses
 
-The last test run in the game had 389 interchanges, on the build before this copy:
+The last test run in the game was on 25 December 2026 with Subcontractor 2d8be0f. **What came after that has not been seen in the game;** see the end of this file.
 
-| Result | Number |
-|---|---|
-| Accepted (31 really built, 323 as a preview) | 354 |
-| Refused by the game | 28 |
-| No solution from the solver | 7 |
+| Result | Run before (525e851) | Last run (2d8be0f) |
+|---|---|---|
+| Interchanges asked for | 389 | 389 |
+| Accepted | 354 | 378 |
+| Refused by the game | 28 | **4** |
+| No solution from the solver | 7 | 7 |
 
-Accepted by kind of test: 68 of 80 at other angles, 36 of 40 on curved highways, 168 of 182 with a size at its least or most, 15 of 20 on hills.
+- 31 of the accepted ones were really built, the other 347 were previews. For all 31, the game's own path finder gets from every end to every other, no pillar stood on a road, and undo gave back all of the old road. One had a fault: a Pinavia with a kink of 15 degrees and a bend of 104 m in its highway.
+- All 80 at other angles, all 40 on curved highways and 16 of 20 on hills were accepted. 7 of the 378 only with the solver's second to fifth plan.
+- The four that were refused: a Pinavia with a ring radius of 200 m (pillars on the ring), a stack and a three-flyover type on a hill (folded joints), and a Full Y with a power pylon in the way.
+- An AI agent also used this build in a real city on the same day. It built a network with a cloverstack of 525 × 563 m, and later replaced that with a three-level roundabout of 370 × 423 m.
 
-### Pillars on roads (`OverlapExisting`), the main cause
+### Pillars on roads (`OverlapExisting`), once the main cause
 
 - The game puts a pillar at every node of a bridge. It also cuts every bridge piece longer than 80 m into equal parts and puts pillars there.
-- The solver used to make pieces of 81 to 140 m over roads, and the game then put a pillar in the middle of the road below. This copy avoids that. `Posts.cs` predicts every pillar, and found 523 of the 566 pillar errors of that run at the right place.
-- **This fix has not been seen in the game yet.** Outside the game nearly all the flat test cases are clean by that rule.
-- Narrow roads stand on one post in the middle, wide ones on two. Only the node places decide where pillars go; the game gives no direct control.
+- `Posts.cs` predicts every pillar, and the solver moves its nodes so that none stands on a road. This took the refusals from 28 to 4, so the rule holds.
+- Narrow roads stand on one post in the middle, wide ones on two. **Bridges with two lanes have two posts as well,** 2 m from the middle; the solver knows that only since 89eb3aa.
+- The game wants 3 m from the middle of a post to the edge of a road.
+- Only the node places decide where pillars go; the game gives no direct control.
 
 ### Folded surfaces (`InvalidShape`)
 
 - It has one cause: the border of a road runs backwards somewhere. The game walks each half of a road, and the node pieces at its ends, in 8 steps.
 - It happens at joints. The game cuts both roads of a joint back to where their facing borders meet. If a node, or a change from ground to bridge, comes before that, the surface folds.
 - So the solver keeps both roads in one piece behind a joint (`Limits.Beside`) and keeps the whole joint either on the ground or on a bridge.
-- A few refusals are still unexplained.
+- The game cuts a road where it is 4 m above the ground. A joint near that height can fold, which is the likely cause of the refusals on hills. Since 89eb3aa joints on bridges start at least 5 m up, 5.5 m on uneven land. **Not proven, and not seen in the game.**
+- One refused plan (turbine at 60 degrees) had folded joints 20 m up. Unexplained.
+- Joints of 4 and 6 degrees were refused at first, and only a later plan of the solver passed. From 8 degrees on they pass.
 
 ### Other facts
 
@@ -85,11 +94,36 @@ Accepted by kind of test: 68 of 80 at other angles, 36 of 40 on curved highways,
 - The game would allow highway slopes up to 20 %. The solver's limits are about looks and driving.
 - Ramps leave and join at 15 degrees. Earlier test builds used 12, and the player found many of those joints too narrow; since the change nearly all of these errors are gone. 25 degrees looks too sharp in pictures.
 
+### Traffic lights and turn bans
+
+New since the SPUI, and **not seen in the game yet**.
+
+- The solver names the junctions (`Pieces.lights`) and the turns (`Bit.banTo`, `Bit.banFrom`). Setting them is the mod's part.
+- **Lights** are a road service of the game that is placed on a node after the roads stand. Subcontractor does that in the same undo step (`Lights()` in `SolveInterchange.cs`, `RoadServices.cs`). A city has them only once they are unlocked.
+- **Turn bans** are flags of the road's composition and go in with the road itself (`Bans()` in `SolveInterchange.cs`). Which side of the road they belong to depends on the end of the road, and is swapped where traffic keeps left. That swap is read from the code, not tried.
+- They only work at real intersections. At merges and roundabouts the game ignores them.
+- The game gives both directions of the road one shared green only when they line up within about 2.5 degrees. The solver keeps the road straight there.
+
 ## Known faults and gaps
 
-- Some joints are still refused as `InvalidShape`.
-- On hills about a quarter of the cases failed.
-- The built three-level roundabout had a bend of 34 m where 95 m was planned.
-- Built cloverstacks and stacks had highway slopes of about 6.5 % and bends tighter than planned, even on level ground.
-- In this copy, but never seen in the game: the pillar fix, the Pinavia ring without gaps, one shared lane between the loops of a cloverleaf, and highway-type rings for roundabouts between two highways.
-- Only tested outside the game: railways passing through, staying inside an area, traffic on the left, and the free choice of type.
+**In this copy, but never seen in the game:**
+
+- the SPUI, with its lights and turn bans;
+- the smaller turbines, cloverstacks and stacks that the new search finds;
+- pillars on the Pinavia ring, two posts under two-lane bridges, and the higher joints on hills;
+- highways that stay on the ground under a service interchange. Slanted diamonds became longer by that: 510 instead of 396 m at 60 degrees.
+
+**Look at these first** when the game sees this copy: a SPUI at 70, 80, 100 and 110 degrees with the usual gap of 24 m, because its middle pillars come within 2 to 3 m of the highway. A wider gap or `road_over` 0 avoids that. `BenchSpui.cs` also asks the game three things: whether all six roads meet in the middle node or the game splits the curves, whether the turn bans stay, and whether a road only 8.6 m above a highway is accepted.
+
+**Seen in the game, still open:**
+
+- Built highways are steeper than the 4 % that was asked for: up to 5.4 % on a cloverstack, 6.5 % on one at 75 degrees, 6 % on a Pinavia, even on level ground.
+- Some built highway bends are tight: 104 m on a Pinavia, with a kink of 15 degrees, and 162 m on a cloverstack at 75 degrees. The kink may only be the test taking the branch of a joint for one; that was changed in the test since.
+- On the test hill a Pinavia lacked 80 m to come down.
+
+**Found outside the game:**
+
+- Hills of 130 m have no solution for nearly every type, and some types fail at 70 m.
+- A turbine with `sweep_radius` 110 has four pillars only 2.2 to 2.5 m from a road.
+
+**Only tested outside the game:** railways passing through, staying inside an area, and traffic on the left.

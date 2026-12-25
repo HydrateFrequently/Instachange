@@ -59,10 +59,12 @@ Make a new `Site` for every question. The solver keeps the smoothed land in it (
 | `road`: a normal road | Diamond, Half diamond, five kinds of partial cloverleaf and folded diamond | 60 to 120 |
 | | Double roundabout | 50 to 130 |
 | | Roundabout with two levels | 65 to 115 |
-| | Single point, Diverging diamond: **only drawn**, can't become roads yet | 70 to 110, 65 to 115 |
+| | Single point (SPUI) | 70 to 110 |
+| | Diverging diamond: **only drawn**, can't become roads yet | 65 to 115 |
 
 - `Solver.Choose` tries every type for a kind of junction, or the ones with a word in their name, and sorts them, best first. It leaves out types that weave or miss directions unless they are named. When nothing fits, it tries once more with steeper roads and sets `steeper`.
 - `Solver.Run` works on one type and doesn't try steeper roads.
+- **Where the search begins:** with the usual sizes, then with sizes that are known to be good for that type and angle (`Starts.cs`, found on flat land with straight highways), then anywhere, then around the best few. Without these starts a turbine came out between 600 and 1,770 m wide.
 
 ## The settings
 
@@ -84,9 +86,13 @@ General settings, in metres, degrees and percent:
 
 `compact`, `flow` and `low` say what matters more: a small interchange, gentle bends or low bridges.
 
+The SPUI has sizes of its own: `turn_radius` (left turns in the middle, usually 36, at least 25), `slip_radius` (right turns), `road_distance` (where the right turns meet the road) and `road_over` (1: the road passes over the highway, 0: under it). `least_ramp_radius` doesn't count for its turns at the lights.
+
 ## The answer
 
-`Answer.plans` has up to five plans, best first. `Why` is the most frequent reason when there is none, such as "too steep to fit: left1 has to pass over A+ at 9.6,126.2".
+`Answer.plans` has up to five plans, best first. `Why` is the most frequent reason when there is none, such as "too steep to fit: left1 has to pass over A+ at 9.6,126.2". Where metres are missing, it tells the try that came closest.
+
+`Answer.fault` is set when the solver itself broke on a try. That try is left out and the other types go on. Log it: it is a bug.
 
 Of a `Plan`, useful for a UI: `type`, `Size`, `Top` (highest road above the ground), `used` (the sizes it took, rounded to 0.1), `tracks` (every road as points 5 m apart, with heights, good for drawing), `onRoads` (pillars that would stand on a road; the game refuses such a plan).
 
@@ -94,6 +100,8 @@ Of `Pieces`:
 
 - `bits`: roads between two nodes, each a Bézier curve `a b c d` with heights. Traffic runs from `a` to `d`. `lanes` includes extra lanes. `track` names the road it belongs to: `A+` and `A-` are the two directions of the first highway.
 - `nodes`: the places where they meet. `from` and `to` are numbers in this list. A curve can end a few metres beside its node, where lanes run straight on.
+- `lights`: the nodes that need traffic lights (the middle of a SPUI). The solver only names them; the mod has to set them.
+- `Bit.banTo` and `Bit.banFrom`: turns that must be banned at the end and at the start of that road. Also for the mod to set.
 - `Drives(from, to)`: whether traffic gets from one road to another.
 - `PostList.Of(pieces)`: where the game is expected to put pillars. `room` below 0 means on a road.
 - `Looks.Of(plan, pieces)`: angle, height and slope at each joint.
@@ -106,15 +114,17 @@ Measured with mono on 4 cloud processors, flat land, right angle. **Not measured
 
 | | First plan | 120 tries | One try with fixed sizes |
 |---|---|---|---|
-| Diamond, partial cloverleafs, double roundabout | 0.01 to 0.03 s | 0.5 to 1.4 s | 16 to 40 ms |
-| Trumpet | 0.05 s | 1 s | 60 ms |
-| Cloverleaf, Pinavia | 0.1 to 0.2 s | 2 s | 20 to 190 ms |
-| Full Y, semi-directional T | 0.02 to 0.05 s | 7 to 10 s | 160 to 400 ms, at most 1.9 s |
-| Turbine, Cloverstack | 0.4 to 0.7 s | 5 to 6 s | 0.4 s |
-| Stack, three flyovers | 0.4 to 0.9 s | 10 to 15 s | 0.7 to 0.9 s, at most 2.5 s |
-| All types for two highways (`Choose`) | 0.6 s | 28 s | |
+| Diamond, partial cloverleafs, double roundabout, two-level roundabout | 0.02 to 0.05 s | 0.8 to 1.9 s | 20 to 60 ms |
+| Single point (SPUI) | 0.1 s | 2 s | 80 ms |
+| Trumpet | 0.1 s | 2 s | 110 ms |
+| Cloverleaf | 0.3 s | 2.4 s | 310 ms |
+| Full Y, semi-directional T | 0.05 to 0.1 s | 5 to 11 s | 50 to 480 ms |
+| Turbine, Cloverstack, Stack, three flyovers | 0.6 to 1 s | 11 to 21 s | 500 to 700 ms |
+| All types for two highways (`Choose`) | 0.7 s | over 40 s, where the example stops | |
 
-Turning an interchange in steps of 1 degree over 10 degrees with **all sizes kept** still fitted at every step for the diamonds, the trumpet, the stack and the cloverstack. It fitted at only 4 of 11 steps for the turbine, 2 of 11 for the Pinavia and 1 of 11 for the other trumpet. So a live preview needs small ranges around the last sizes, not fixed ones.
+The first copy (2d8be0f) needed about half as long for the big types. The new search looks harder and finds smaller ones. Lower `tries` where speed matters.
+
+**Measured on the first copy:** turning an interchange in steps of 1 degree over 10 degrees with **all sizes kept** still fitted at every step for the diamonds, the trumpet, the stack and the cloverstack. It fitted at only 4 of 11 steps for the turbine, 2 of 11 for the Pinavia and 1 of 11 for the other trumpet. So a live preview needs small ranges around the last sizes, not fixed ones.
 
 ## Tests
 
@@ -122,13 +132,14 @@ Turning an interchange in steps of 1 degree over 10 degrees with **all sizes kep
 
 | Command | What |
 |---|---|
-| `tests/run.sh` | everything, 13 minutes on 4 processors |
+| `tests/run.sh` | everything, 13 to 17 minutes on 4 processors |
 | `tests/run.sh 0/18` to `17/18` | one part of it, for spreading it out |
 | `tests/run.sh place`, `slopes`, `hills`, `stumps` | only cases of that kind |
-| `tests/run.sh <file>` | answers one saved question |
+| `tests/run.sh type=SPUI` | the cases that are the same for each type, for one type. Takes a part as well: `type=SPUI 0/4` |
+| `tests/run.sh <file>` | answers one saved question, with all types for that junction |
 
-Last full run, on this copy: 1,535 cases, 1,103,229 checks passed, none failed. 2 of 94,247 predicted pillars stood on a road. The lines "nothing fits" are not failures: at the end of a range that can happen, and the solver says why.
+Last full run, on this copy: 1,647 cases, 1,122,535 checks passed, none failed. 1 of 105,265 predicted pillars stood on a road. The lines "nothing fits" are not failures: at the end of a range that can happen, and the solver says why.
 
 `Case.Write(site, type)` turns a question into text and `Case.Read` reads it back. When something fails in the game, save the question there and replay it here. Such files hold the terrain of the player's city, so don't publish them.
 
-`tests/BenchCases.cs` is the list of questions that Subcontractor also asked in the real game. It keeps Subcontractor's namespace `CityMcp`, so that updates apply cleanly.
+`tests/BenchCases.cs` is the list of questions that Subcontractor's test batch asked in the real game. It still has Subcontractor's namespace `CityMcp`.

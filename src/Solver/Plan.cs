@@ -10,6 +10,8 @@ namespace RampSolver
         public string[] names;
         public V at;
         public double reach = 30;
+        /// <summary>One junction for several ramps: they end beside the middle of the road, each on its own side, and not in it.</summary>
+        public bool beside;
         public bool Has(Track a, Track b) => Array.IndexOf(names, a.name) >= 0 && Array.IndexOf(names, b.name) >= 0;
     }
 
@@ -30,6 +32,11 @@ namespace RampSolver
         /// <summary>For an entry with an exit soon after it, and for that exit: the other one. One extra lane runs from the first to the second.</summary>
         public Mouth mate;
     }
+
+    [Flags] public enum Turning { None = 0, Left = 1, Right = 2, Straight = 4 }
+
+    /// <summary>A turn that traffic of a road may not make where it arrives at a junction. heading: only traffic that drives about that way, for a two-way road.</summary>
+    public sealed class Ban { public string track; public V at; public Turning turns; public double? heading; }
 
     /// <summary>One interchange while it is being worked out: its roads, where they join, and in the end their heights.</summary>
     public sealed class Plan
@@ -52,6 +59,15 @@ namespace RampSolver
         /// <summary>How many posts of pillars would stand on a road below, which the game refuses.</summary>
         public int onRoads;
         public readonly Dictionary<string, double> used = new Dictionary<string, double>();
+
+        /// <summary>Where junctions get traffic lights, and which turns are forbidden.</summary>
+        public readonly List<V> lights = new List<V>();
+        public readonly List<Ban> bans = new List<Ban>();
+
+        /// <summary>Added to the score of a layout that is only for places where the usual one does not fit.</summary>
+        public double malus;
+        /// <summary>The highways should stay on the ground: each metre that they are lifted counts.</summary>
+        public bool low;
 
         /// <summary>Stretches of highways that are not where the highway would be by itself: they belong to the interchange.</summary>
         public readonly Dictionary<string, double> bent = new Dictionary<string, double>();
@@ -78,6 +94,9 @@ namespace RampSolver
         public double Slope(Track t) => t.level ? 0 : t.kind == Kind.Main ? limits.highwaySlope : t.kind == Kind.Ramp ? limits.rampSlope : limits.roadSlope;
         private double[] Land(Track t) { if (!m_Land.TryGetValue(t, out var y) || y.Length != t.Count) m_Land[t] = y = t.p.Select(q => land == null ? 0 : land(q)).ToArray(); return y; }
         private readonly Dictionary<Track, double[]> m_Land = new Dictionary<Track, double[]>();
+        /// <summary>Whether the land around the middle is anything but level.</summary>
+        public bool Uneven { get { if (m_Uneven == null) { double y = Ground(new V()); m_Uneven = land != null && Enumerable.Range(0, 48).Any(i => Math.Abs(Ground(V.Along(i % 12 * Math.PI / 6) * (100 + i / 12 * 120)) - y) > 0.5); } return m_Uneven.Value; } }
+        private bool? m_Uneven;
         public double Ground(V q) => land == null ? 0 : land(q);
         public double Ground(Track t, int i) => t.kind == Kind.Fixed ? t.y[i] : Land(t)[i];
         public double Floor(Track t, int i) => Floors(t)[i];
@@ -342,7 +361,7 @@ namespace RampSolver
             var r = new Plan(limits) { type = type, highest = highest, score = score }; if (land != null) r.land = q => land(new V(-q.x, q.z)); if (graded != null) r.graded = q => graded(new V(-q.x, q.z));
             var to = new Dictionary<Track, Track>();
             foreach (var t in tracks) { var f = to[t] = t.Flipped(Other(t.name)); r.tracks.Add(f); if (ranks.TryGetValue(t.name, out var k)) { var was = t; r.ranks[f.name] = (x, i) => k(was, was.Count - 1 - i); } }
-            foreach (var j in joints) r.joints.Add(new Joint { at = new V(-j.at.x, j.at.z), reach = j.reach, names = j.names.Select(Other).ToArray() });
+            foreach (var j in joints) r.joints.Add(new Joint { at = new V(-j.at.x, j.at.z), reach = j.reach, beside = j.beside, names = j.names.Select(Other).ToArray() });
             foreach (var m in mouths) r.mouths.Add(new Mouth { ramp = to[m.ramp], host = to[m.host], station = -m.station, leaves = !m.leaves, side = m.side, lanes = m.lanes });
             foreach (var x in bent) r.bent[Other(x.Key)] = x.Value;
             foreach (string w in ways) { int i = w.IndexOf(" to ", StringComparison.Ordinal); r.ways.Add(Other(w.Substring(i + 4)) + " to " + Other(w.Substring(0, i))); }
@@ -376,10 +395,11 @@ namespace RampSolver
         /// How far from the middle of a road its posts stand: one below the middle of a narrow road, two below a wide one (0: one). The game chooses the
         /// frame that is nearest to the road's width less 1 m, and the frame says where its posts are; it does not look at what lies below. The frame
         /// itself ends 3 m under the surface, clear of the road below. Read from the game's code and road types on 2026-12-25 (SubObjectSystem).
+        /// Seen on rc7 and rc8: two lanes stand on two posts 2 m from the middle, and the game wants 3 m from the middle of a post to a road.
         /// </summary>
         public double Post(Track t, int lanes) => Post(t.kind == Kind.Road || t.level, t.width, lanes);
         public double Post(Bit b) => Post(b.kind == Kind.Road || b.ring, b.width, b.lanes);
-        private static double Post(bool street, double width, int lanes) => street ? width < 14 ? 0 : 6 : lanes <= 2 ? 0 : lanes == 3 ? 4 : lanes == 4 ? 5.75 : 7.25;
+        private static double Post(bool street, double width, int lanes) => street ? width < 14 ? 2 : 6 : lanes <= 1 ? 0 : lanes == 2 ? 2 : lanes == 3 ? 4 : lanes == 4 ? 5.75 : 7.25;
         /// <summary>How wide the road of a roundabout is.</summary>
         public double ringWidth = 12;
         public double loop = 50, ramp = 65;

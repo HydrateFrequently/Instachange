@@ -1,0 +1,180 @@
+# The interface for Subcontractor
+
+**Status: agreed on 25 December 2026, not built yet.** This is the first thing to build here. [Subcontractor](https://github.com/HydrateFrequently/Subcontractor) 0.5.0 waits for it.
+
+Subcontractor is a mod with an AI agent that builds in a player's city. Until now it had this solver inside. The owner has decided:
+
+- The solver leaves Subcontractor and lives only here.
+- **Subcontractor doesn't work without Instachange.** It is a required dependency.
+- Instachange is the preferred way to build interchanges, between two highways and between a highway and a road, for every AI model. Two of Subcontractor's tools use it: `solve_interchange` for one interchange, and `build_network` for each junction of a network.
+
+## Who does what
+
+**Instachange works out the interchange and returns finished roads as data. Subcontractor shows, builds and undoes them itself.**
+
+| Instachange | Subcontractor |
+|---|---|
+| reads the place from the city | asks the question for its agent |
+| solves | shows the game's preview, while searching and after |
+| turns the plan into roads with road types, joined to the highways that are there | asks the player before old highway is replaced |
+| says why nothing fits | checks price, permissions and the selected area; builds; sets the lights; undoes |
+
+Subcontractor keeps the second column because its other road tools need the same code, and because the player has *one* undo list there. It also avoids two mods competing for the game's single tool slot.
+
+So **Subcontractor doesn't wait for Instachange's own preview, build and undo.** The tool for players needs those later.
+
+## The calls
+
+One public static class, `Instachange.Api`, in an assembly named `Instachange`. It uses only .NET's own types, because Subcontractor finds it while the game runs and isn't compiled against it.
+
+```csharp
+namespace Instachange
+{
+    public static class Api
+    {
+        public static int Version => 1;
+        public static string Describe(string type);   // JSON. type: a word in a type's name, or null
+        public static Task<string> Solve(string question, Action<string> better, CancellationToken stop);   // JSON in and out
+    }
+}
+```
+
+### Rules
+
+1. **Any thread may call `Solve`.** Reading the city happens on the game's main thread, in a system of Instachange's own. So nobody may *block* the main thread while waiting for the task: that would hang the game. Await it.
+2. **`better`** is called from another thread, each time the search finds a better plan. It gets an answer with that one plan, already joined to the roads in the city.
+3. **`stop` and the time limit are not errors.** The answer then holds the best plans so far. The limit is `seconds` in the question, 40 by default.
+4. **The task never fails.** A wrong question, a refusal and a fault of the solver all come back as an answer.
+5. **Up to five plans:** the best of each type first, then the second choices. Subcontractor tries them in the game in that order until one is accepted. Each plan stands alone, so building after a preview needs no second search.
+6. **All problems of a question come in one answer.** Names it doesn't know are refused by name, not ignored.
+7. **`Version` goes up only when something changes its meaning or goes away.** New names in questions and answers don't raise it. Subcontractor treats a version it doesn't know like a missing mod, so raising it stops every player's Subcontractor until both are updated.
+8. **One search at a time.** A second call waits, because one search already uses half of the processors. *(Claude's suggestion, not discussed with the Subcontractor side.)*
+
+### The question
+
+JSON. Only `junction` and a place are needed. The names are those of today's tool `solve_interchange`.
+
+| Name | Meaning | Default |
+|---|---|---|
+| `junction` | `highway_crosses`, `highway_ends` or `road_crosses` | needed |
+| `highway`, `t` | an existing highway: segment id, and the position 0 to 1 on it where the middle should be | `t` 0.5 |
+| `second_highway` | id of an existing highway that crosses it; only for `highway_crosses` | |
+| `at`, `heading_deg` | instead of `highway`: `[x, z]`, and the compass direction of a new one (0 north, 90 east) | |
+| `second_heading_deg` | direction of the second road seen from the crossing. For `highway_ends`: the side it comes from | needed without `second_highway`, unless a leg gives it |
+| `bend_radius`, `second_bend_radius` | metres, for new highways. Above 0 bends left, below 0 right, at least 150 | straight |
+| `type` | a word in the type's name | the best of all |
+| `settings` | name to number, or to `[from, to]` | |
+| `prefab`, `second_prefab` | one-way highway types for new highways | that of the legs, otherwise `Highway Oneway - 3 lanes` |
+| `crossing_road` | two-way road type, for `road_crosses` | `Medium Road` |
+| `ring_road` | one-way road type of roundabouts | a street at a road, a highway between highways |
+| `carriageway_gap` | metres between the middles of the two directions, 8 to 80 | 24, or as it is |
+| `legs` | list of `{"highway": id}`, the open end of a highway that the leg runs into, at most 1,300 m away, or `{"heading_deg", "gap"}` | |
+| `keep_roads`, `look_around` | pass over roads and railways that are there, and how far around to look, 100 to 1,200 m | true, 600 |
+| `inside` | list of `[x, z]`: the ramps stay inside this outline. **New name:** today it is `inside_selection`, and the tool reads the outline itself | |
+| `seconds` | time limit. **New** | 40 |
+| `diagnostics` | true: the answer also has `joints`, `posts` and `case`. **New** | false |
+
+`dry_run`, `replace_highway` and `list_settings` stay behind in Subcontractor. They are not part of the question.
+
+Ids are the game's entities as text, `index:version`, such as `"51122:15"`. They are only valid in the running city.
+
+### The answer
+
+```json
+{
+  "ok": true,
+  "stopped": false,
+  "plans": [{
+    "type": "Trumpet",
+    "about": "a loop into the highway, and a ramp around it out of the highway",
+    "size_m": [417, 605], "highest_road_m": 11, "tightest_ramp_m": 62,
+    "steeper": false, "weaves": false,
+    "settings_used": { "loop_radius": 62.5 },
+    "nodes": [ { "at": [102.25, 511.5, -340.125], "joins": "4711:3" }, { "at": [130.5, 512.75, -260.0] } ],
+    "roads": [ {
+      "prefab": "Highway Oneway - 3 lanes",
+      "from": 0, "to": 1,
+      "curve": [[102.25, 511.5, -340.125], [111, 511.9, -313], [120, 512.3, -287], [130.5, 512.75, -260.0]],
+      "flags": { "general": 0, "left": 0, "right": 0 },
+      "name": "A+\t1/5"
+    } ],
+    "remove": ["4708:1", "4709:1"],
+    "lights": []
+  }],
+  "refused": [ { "type": "Full Y", "code": "too_short", "text": "A- is 26 m too short for ...", "missing_m": 26 } ],
+  "faults": []
+}
+```
+
+The numbers are made up. What each part means:
+
+| Name | Meaning |
+|---|---|
+| `nodes` | places where roads meet, in the city's coordinates. `joins`: an existing node to join |
+| `roads` | `from` and `to` are numbers in `nodes`. `curve` is a cubic Bézier curve; traffic of a one-way road runs from its first to its last point. A curve may end beside its node, where lanes run straight on |
+| heights | exact, not above the ground. Bridges and cuttings follow from them |
+| `flags` | the game's `CompositionFlags` for this road, as three numbers. They hold the turn bans, already swapped where traffic keeps left |
+| `remove` | existing segments that this plan replaces, in the same step |
+| `lights` | numbers in `nodes` that get traffic lights |
+| `refused` | per type, why it doesn't fit. `text` names the nearest miss |
+| `faults` | types on which the solver itself broke. That is a bug, not a bad place |
+
+- **Don't round coordinates.** Roads only join when their nodes are at the same place.
+- When the question can't be answered at all: `"ok": false`, no plans, and `problems`, a list of `{code, text}`. When no type fits: `"ok": false`, with `refused`.
+- Suggested codes: `question` (wrong or missing input), `place` (what is there doesn't suit), `locked` (a road type isn't unlocked), `too_short`, `too_steep`, `outside`, `in_the_way`, `no_fit`, `fault`. The solver gives only a sentence today, so **codes are new work**. `Solver.Miss` already reads the missing metres from the sentence.
+
+### `Describe`
+
+Lists `types` with `name`, `junction`, `about`, `least` and `most` angle, `weaves`, and `settings`; and the general `settings`. Each setting has `name`, `about`, `least`, `usual` and `most`. Subcontractor's test batch makes its cases from this list, so it has to hold numbers, not only text. For the types they are in `Recipe.knobs`; the general ones are private in `Settings.cs` (`s_Rules`), which offers only text today.
+
+## Where the code for this is
+
+Nearly all of it exists, in [`reference/`](../reference/README.md).
+
+| Needed | Today in `SolveInterchange.cs` |
+|---|---|
+| Question and place to `Site` | `Read`, `Ends`, `Legs`, `Heading`, `New`, `Existing`, `Line`, `Cross` |
+| Plan to roads, joined to what is there | `Roads`, `Short`, `Bans`, `World`, `Flat` |
+| Solve beside the game, with better plans on the way | the first half of `Run` |
+| Case text | `Case.Write`, called in `Run` |
+
+They use these parts of other files: `Mainline`, `RoadKind`, `Site.Roads` and `Site.Water` in `Courses.cs`; `Highway.Wider`; `MadeRoads.One`; `GameLimits.Of`; `City` in `World.cs`; `MainThread.cs` with `Work.cs`. Subcontractor keeps its own copies of those.
+
+Take care with these:
+
+- `Roads` changes the plan (`Trim`, `new Pieces`). Run it once per plan and keep the result.
+- `Roads` can refuse a plan that the solver liked, for example when no node of the highway is free. Then the next plan counts.
+- `Lights` in that file, the loop that builds, and `Preview` stay in Subcontractor.
+
+## How Subcontractor depends on Instachange
+
+Checked in the game's own code (version 1.7) and in Paradox's documentation. **Not tried with two real mods.**
+
+- **On Paradox Mods,** Subcontractor names Instachange in `PublishConfiguration.xml`: `<Dependency Id="..." DisplayName="Instachange" />`. The number is that of Instachange's page, so **Instachange has to be published first.** A player who adds Subcontractor to a playset is [asked whether to add the mods it needs](https://www.paradoxinteractive.com/games/cities-skylines-ii/modding/dev-diary-1-paradox-mods).
+- **In the game,** Subcontractor looks for the class `Instachange.Api` while running, and isn't compiled against it. Otherwise the game would not load Subcontractor at all without Instachange, and Subcontractor could not tell the player what is missing.
+- **Order:** the game may run the `OnLoad` of either mod first. Subcontractor asks only once a city is loaded.
+- **Versions:** the game doesn't check them, and nothing in its code lets a mod ask for a least version. Only `Version` protects against a mismatch.
+- **Not confirmed:** what Paradox Mods does when the player later removes or switches off a mod that another one needs.
+
+An example of another mod with such an interface is [BuildingIconGenerator](https://github.com/dvovo/BuildingIconGenerator).
+
+## How to know that it works
+
+- **Outside the game:** the same question gives the same plans as before, because `seed` is fixed, as long as the time limit doesn't cut the search short. Keep that so.
+- **In the game:** Subcontractor's test batch of 389 interchanges stays on its branch `wip-0.5.0` until both mods have passed a test together. It then runs through this interface, with `diagnostics`. After that it is taken out of Subcontractor. So Instachange can be tested before it can build by itself, and needs its own batch later; the files are in `reference/`.
+- `diagnostics` gives that batch: `joints` (place, angle, height and slope of each joint, from `Looks.Of`), `posts` (where pillars are expected, from `PostList.Of`), and `case` (from `Case.Write`).
+
+## What the first agent run showed
+
+On 25 December an AI agent built a highway network with the solver for the first time, with commit `2d8be0f`. It took 2 min 20 s. This held it back:
+
+| What happened | Now |
+|---|---|
+| Preview, then build, searched twice for the same question. That cost 30 s | Solved by the interface: each plan stands alone |
+| To get a smaller interchange, the agent demolished the old one (116 segments) before it knew that a smaller one fits | Open. A question that replaces an interchange in one step would solve it |
+| One type crashed and took all others with it | Fixed in the solver (`Answer.fault`) |
+| The reason named the first try ("274 m too short"), not the nearest miss (26 m) | Fixed in the solver |
+| With four bad legs, it learned of them one call at a time | Fixed in `Ends` |
+| "Smaller" did not lead to the smallest one. Steeper roads are only tried when nothing else fits | Open. Setting `ramp_slope` and `highway_slope` higher does it; the answer could say so |
+
+The fixes are newer than the last game test.
