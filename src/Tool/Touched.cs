@@ -39,7 +39,7 @@ namespace Instachange
             // What moves over the ground counts most. Heights show only when nothing does, and then the ends, for what makes roads longer or shorter.
             Func<Look, double> by = l => l.aside; if (looks.Max(by) < kLeast) by = l => l.up; if (looks.Max(by) < kLeast) { Ends(now, looks, changed); by = l => l.cut; }
             // Where ramps move, the extra lanes of the highway go along with them. That is no change of the highway.
-            Func<Look, bool> main = l => now[l.road].track.Length == 2; if (looks.Any(l => !main(l) && l.aside >= kLeast)) for (int i = 0; i < looks.Count; i++) if (main(looks[i]) && looks[i].aside < kLane) { var l = looks[i]; l.aside = 0; looks[i] = l; }
+            Func<Look, bool> main = l => Pointed.Highway(now[l.road].track); if (looks.Any(l => !main(l) && l.aside >= kLeast)) for (int i = 0; i < looks.Count; i++) if (main(looks[i]) && looks[i].aside < kLane) { var l = looks[i]; l.aside = 0; looks[i] = l; }
             double least = Math.Max(kLeast, kPart * looks.Max(by)), all = 0, on = 0; var known = looks.GroupBy(l => now[l.road].track).ToDictionary(g => g.Key, g => g.ToList()); var lit = new List<KeyValuePair<Look, bool>>();
             foreach (var l in Looks(shown))
             {
@@ -68,14 +68,14 @@ namespace Instachange
         /// <summary>The roads that the settings of the place are about, or null for a setting of the solver.</summary>
         public static Func<string, bool> Place(string name)
         {
-            Func<string, bool> first = t => t.Length == 2 && t[0] == 'A', second = t => t.Length == 2 && t[0] == 'B', road = t => t.StartsWith("road", StringComparison.Ordinal);
+            Func<string, bool> first = t => Pointed.Highway(t) && t[0] == 'A', second = t => Pointed.Highway(t) && t[0] == 'B', road = t => t.StartsWith("road", StringComparison.Ordinal);
             switch (name)
             {
                 case "lanes": case "gap": return t => first(t) || second(t);
                 case "roadLanes": return road;
                 case "bend": return first;
                 case "secondBend": case "angle": return t => second(t) || road(t);
-                case "spokes": return t => t.Length == 2 && (t[1] == '+' || t[1] == '-') || road(t) || t.StartsWith("in ", StringComparison.Ordinal) || t.StartsWith("out ", StringComparison.Ordinal); // its legs
+                case "spokes": return t => Pointed.Highway(t) || road(t) || t.StartsWith("in ", StringComparison.Ordinal) || t.StartsWith("out ", StringComparison.Ordinal); // its legs
                 default: return null;
             }
         }
