@@ -19,8 +19,12 @@ namespace RampSolver
         {
             R("joint_length", 10, 80, 1, l => l.stub, (l, v) => l.stub = v, "straight piece of a ramp right where it leaves or joins a highway"),
             R("joint_angle", 2, 30, kDeg, l => l.stubAngle, (l, v) => l.stubAngle = v, "degrees between that piece and the highway"),
-            R("extra_lane", 40, 400, 1, l => l.extra, (l, v) => l.extra = v, "length of the highway's extra lane before an exit and after an entry"),
-            R("leg_length", 30, 200, 1, l => l.leg, (l, v) => l.leg = v, "how far the highways and the road go on after the last lane, bridge or ramp"),
+            R("extra_lane", 40, 400, 1, l => l.extra, (l, v) => l.extra = v, "length of the highway's extra lane before an exit"),
+            R("entry_lane", 40, 400, 1, l => l.entry, (l, v) => l.entry = v, "length of the highway's extra lane after an entry"),
+            R("ramp_lanes", 1, 2, 1, l => l.rampLanes, (l, v) => l.rampLanes = v, "lanes of the ramps, for heavy traffic; loops keep one"),
+            R("lane_drop", 0, 3, 1, l => l.laneDrop, (l, v) => l.laneDrop = v, "highways whose right lane ends as an exit, so that they are a lane narrower from there; 0: none, 1: the first, 2: the second, 3: both"),
+            R("lane_back", 0, 1, 1, l => l.laneBack, (l, v) => l.laneBack = v, "1: that lane begins again at the entry, 0: the highway stays narrower, for a new one"),
+            R("leg_length", 30, 700, 1, l => l.leg, (l, v) => l.leg = v, "how far the highways and the road go on after the last lane, bridge or ramp"),
             R("leg_to_ground", 0, 1, 1, l => l.legToGround, (l, v) => l.legToGround = v, "1: new highways come down to the ground before they end, 0: they may end on a bridge, which makes them shorter"),
             R("leg_radius", 150, 3000, 1, l => l.legBend, (l, v) => l.legBend = v, "bend with which the two directions go over to another gap at the end of a leg"),
             R("ramp_slope", 2, 12, 0.01, l => l.rampSlope, (l, v) => l.rampSlope = v, "steepest ramp, percent"),
@@ -52,6 +56,10 @@ namespace RampSolver
                 var one = s_Rules.First(x => x.name == name); if (v.Length != 1 || whole.Length == at + 1 || v[0] < one.least || v[0] > one.most) return FormattableString.Invariant($"{whole}: one number, {one.least:0} to {one.most:0} metres, for one end of a road");
                 site.given[whole] = v; return null;
             }
+            if (Pulls(name))
+            {
+                bool aside = name != Pull.kAt; double from = aside ? -Pull.kMost : Pull.kFirst, to = aside ? Pull.kMost : Pull.kLast; if (at < 0 || v.Length != 1 || whole.Length == at + 1 || v[0] < from || v[0] > to) return FormattableString.Invariant($"{name}@ and the name of a ramp: one number, {from:0.##} to {to:0.##}"); site.given[whole] = v; return null;
+            }
             if (at >= 0 && name == Stack.kLevel)
             {
                 if (v.Length != 1 || whole.Length == at + 1 || v[0] < 0 || v[0] > Stack.kMost || v[0] != Math.Floor(v[0])) return $"{whole}: one whole number, over how many of the roads that it crosses this ramp passes, from 0 for none"; site.given[whole] = v; return null;
@@ -66,6 +74,7 @@ namespace RampSolver
             switch (name)
             {
                 case "compact": return Weight(name, v, x => site.size = x); case "flow": return Weight(name, v, x => site.flow = x); case "low": return Weight(name, v, x => site.height = x);
+                case kTight: if (v.Length != 1 || v[0] != 0 && v[0] != 1 && v[0] != 2) return kTight + ": 0, 1 or 2"; site.tight = v[0] > 0; site.atOnce = v[0] > 1; return null;
                 case "tries": if (v[0] < 1 || v[0] > 2000) return "tries: 1 to 2000"; site.tries = (int)v[0]; return null;
                 case "variant": site.seed = (int)Math.Max(-1e6, Math.Min(1e6, v[0])); return null;
             }
@@ -75,8 +84,10 @@ namespace RampSolver
                 if (v.Length != 1) return $"{name}: give one number";
                 if (v[0] < r.least || v[0] > r.most) return FormattableString.Invariant($"{name}: {r.least:0.##} to {r.most:0.##}, {r.about}");
                 if (name == "layers" && v[0] != Math.Floor(v[0])) return "layers: a whole number, 0 to 8";
+                if (name == "ramp_lanes" && v[0] != Math.Floor(v[0])) return "ramp_lanes: 1 or 2";
+                if ((name == "lane_drop" || name == "lane_back") && v[0] != Math.Floor(v[0])) return $"{name}: a whole number";
                 if (name == "leg_to_ground" && v[0] != Math.Floor(v[0])) return "leg_to_ground: 0 or 1";
-                r.set(site.limits, v[0] * r.scale); if (name.EndsWith("_slope", StringComparison.Ordinal)) site.slopesGiven = true; return null;
+                r.set(site.limits, v[0] * r.scale); site.set.Add(name); if (name.EndsWith("_slope", StringComparison.Ordinal)) site.slopesGiven = true; return null;
             }
             var knobs = Solver.Recipes.SelectMany(x => x.knobs).Concat(Crossings.Extra).Where(k => k.name == name).ToList();
             if (knobs.Count == 0) return $"there is no setting \"{name}\"";
@@ -85,6 +96,9 @@ namespace RampSolver
             if (v[0] < Math.Max(least >= 0 ? 0 : -1e9, least - wide) || v[v.Length - 1] > most + wide * 2) return FormattableString.Invariant($"{name}: {Math.Max(0, least - wide):0} to {most + wide * 2:0}, {knobs[0].about}");
             site.given[whole] = v; return null;
         }
+
+        /// <summary>Settings that are only for one ramp, see Pull.</summary>
+        private static bool Pulls(string name) => name == Pull.kAt || name == Pull.kAside || name == Pull.kMoveAside || name == Pull.kMoveAhead;
 
         /// <summary>
         /// Where outer ramps run, at least: how far out from the middle, and how far along the highways they begin and end. Without them an outer ramp
@@ -96,10 +110,13 @@ namespace RampSolver
         /// <summary>How large the whole interchange should be, in metres: see Plan.Across.</summary>
         public const string kSize = "size";
 
+        /// <summary>1: sizes may go below those of real roads, see Site.Tighter. 2: they do, so that a plan with such roads keeps them while one of its sizes changes.</summary>
+        public const string kTight = "tight";
+
         /// <summary>Whether a type has a setting with this name, also for one ramp alone.</summary>
         public static bool Has(Recipe type, string name)
         {
-            int at = name.IndexOf('@'); if (at > 0) name = name.Substring(0, at); if (at > 0 && name == Stack.kLevel) return true;
+            int at = name.IndexOf('@'); if (at > 0) name = name.Substring(0, at); if (at > 0 && (name == Stack.kLevel || Pulls(name))) return true;
             return type.knobs.Any(k => k.name == name && (at < 0 || !k.whole)) || s_Places.Contains(name) && type.knobs.Any(k => k.name == "outer_radius");
         }
 
@@ -117,6 +134,7 @@ namespace RampSolver
             r.Add(new General { name = "flow", about = "what matters more, gentle bends", least = 0, usual = 1, most = 10 });
             r.Add(new General { name = "low", about = "what matters more, low bridges", least = 0, usual = 1, most = 10 });
             r.Add(new General { name = kSize, about = "metres that the ramps should reach across along the first highway or beside it, whichever is more; the nearest that fits, 0 for what suits best", least = 0, usual = 0, most = 5000 });
+            r.Add(new General { name = kTight, about = "1: bends, joints and extra lanes may be smaller than on real roads, and slopes steeper, where the usual ones don't fit or are larger than was asked for; 2: at once, to get a plan with \"tighter\" again", least = 0, usual = 0, most = 2 });
             r.Add(new General { name = "tries", about = "how long to look", least = 1, usual = 120, most = 2000 });
             r.Add(new General { name = "variant", about = "another number gives another solution", least = -1e6, usual = 1, most = 1e6 });
             return r;

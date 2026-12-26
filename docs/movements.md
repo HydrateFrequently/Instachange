@@ -81,7 +81,7 @@ Both mods are found by the names of their types (`src/Mod/OtherMods.cs`). When a
 The tile "Clean up traffic rules" gives the same rules to interchanges that are in the city, whoever built them. **Not seen in the game yet.** The owner asked for it, with a warning and a save before anything changes.
 
 - **The order** (`src/Mod/CleanSystem.cs`): a warning with the number of junctions, then a normal save under a new name with the date, then the changes. When the save fails nothing changes. It is no autosave of the game, because the game deletes the oldest of those.
-- **One interchange** by a click on one of its roads, **or the whole city** by the button in the small panel.
+- **One interchange** by a click on one of its roads, **or the whole city** by the button in the panel.
 - **How it finds them** (`src/Tool/Existing.cs`): from the road that was clicked it follows ramps without limit, a highway for 1,300 m and a road for 500 m to the next ramp, and so on from junction to junction, up to 1,200 pieces of road at a time. A ramp is a road with one direction that leaves or joins a highway. A highway without a ramp that is shorter than 1,500 m between two others counts as a ramp too, which changes little. A ring is a round of one-way roads in gentle bends.
 - **What stays as it is**: junctions of ordinary streets, the game's own roundabouts, level crossings, and every junction where somebody has set turn bans, traffic lights, lane connections, a right of way or a group of lights. Interchanges that Instachange built with its rules are among those.
 - A way from ramp to ramp across a road stays when it is the only one from a highway to another.
@@ -381,6 +381,66 @@ round of lights at -0, 0
   phases 1: 3 to 40 s, 40 s for each car a second
   phases 2: 3 to 40 s, 40 s for each car a second
   phases 3: 5 to 40 s, 80 s for each car a second
+```
+
+### Road cloverleaf
+
+```
+at 203, 0 (junction)
+  from road east: road west (straight), on A+ (90 right); first; bans Left
+  from road west: road east (straight); first; bans Left
+  from off A+: road east (90 right); yield; bans Left, Straight
+at 90, 0 (junction) without lights
+  from road east: road west (straight); first; bans Left
+  from road west: road east (straight), loop on A+ (40 right); first; bans Left
+  from loop off A+: road west (40 right); yield; bans Left
+at -90, 0 (junction) without lights
+  from road east: road west (straight), loop on A- (40 right); first; bans Left
+  from road west: road east (straight); first; bans Left
+  from loop off A-: road east (40 right); yield; bans Left
+at -203, 0 (junction)
+  from road east: road west (straight); first; bans Left
+  from road west: road east (straight), on A- (90 right); first; bans Left
+  from off A-: road west (90 right); yield; bans Left, Straight
+```
+
+### Diverging diamond
+
+```
+at 252, -0 (junction) without lights
+  from road in: road 1 in (straight)
+  from road 2 out: road in (straight)
+at -252, 0 (junction) without lights
+  from road out: road 2 in (straight)
+  from road 1 out: road out (straight)
+at 99, 0 (junction) with lights
+  from road 1 in: road 1 (straight); bans Left
+  from road 2: road 2 out (straight); bans Right
+  green: road 1 in; walk: road 2, road 2 out
+  green: road 2; walk: road 1 in, road 1
+at 37, -9 without lights
+  from road east: road west (straight); first
+  from off A+: road west (55 left); yield
+at -99, -0 (junction) with lights
+  from road 1: road 1 out (straight); bans Right
+  from road 2 in: road 2 (straight); bans Left
+  green: road 1; walk: road 2 in, road 2
+  green: road 2 in; walk: road 1, road 1 out
+at -188, 11 without lights
+  from road east: road west (straight); first
+  from off right A-: road west (55 right); yield
+at -37, 9 without lights
+  from road west: road east (straight); first
+  from off A-: road east (55 left); yield
+at 188, -11 without lights
+  from road west: road east (straight); first
+  from off right A+: road east (55 right); yield
+round of lights at 99, 0
+  phases 1: 3 to 40 s, 40 s for each car a second
+  phases 2: 3 to 40 s, 40 s for each car a second
+round of lights at -99, -0
+  phases 1: 3 to 40 s, 40 s for each car a second
+  phases 2: 3 to 40 s, 40 s for each car a second
 ```
 
 ### Roundabout, two levels

@@ -41,7 +41,7 @@ namespace RampSolver
         public double Aside(Track t) { var q = t.At(station, out double h); double d = (node - q).Dot(V.Right(h)); return Math.Abs(d) < 0.05 ? 0 : d; }
 
         /// <summary>The metres that a carriageway needs to get over to the node.</summary>
-        public double Room(Plan p, Track t) { double d = Math.Abs(Aside(t)); if (stump.One) return Narrow.Room(p.limits, d, t.lanes, Lanes); return d < 0.3 ? 0 : Math.Max(60, Math.Sqrt(6 * d * p.limits.legBend)); }
+        public double Room(Plan p, Track t) { double d = Math.Abs(Aside(t) - p.Shift(t, end)); if (stump.One) return Narrow.Room(p.limits, d, t.lanes, Lanes); return d < 0.3 ? 0 : Math.Max(60, Math.Sqrt(6 * d * p.limits.legBend)); }
 
         /// <summary>The lowest height at a distance, given the one that the land asks for: from the node on no steeper than the road may be.</summary>
         public double Floor(double s, double land, double deepest, double slope)
@@ -89,11 +89,26 @@ namespace RampSolver
         /// <summary>A leg goes on for so long behind the nodes while it is worked out, so that everything is smooth there.</summary>
         private const double kPast = 20;
 
+        /// <summary>The bends that are tried, the widest first: for highways, and for normal roads.</summary>
+        private static readonly double[] s_Wide = { 1000, 700, 500, 350, 250 }, s_Road = { 1000, 500, 250, 150, 80 };
+
+        /// <summary>Whether a straight leg from the crossing can bend into an open end: heading is the direction of the leg there, and to.heading the way on.</summary>
+        public static bool Bends(V from, double heading, V to, double on, bool road)
+        {
+            double far = (to - from).Length, least = (road ? s_Road : s_Wide).Last(); for (double s = far - 20; s >= 0; s -= 20) if (Bend(from + V.Along(heading) * s, heading, to, on, least) != null) return true; return false;
+        }
+
+        /// <summary>The same as below for a normal road. Its new middle line is in road.</summary>
+        public static string Join(ref Track road, IList<Stump> stumps)
+        {
+            var h = new Highway { middle = road }; string no = Join(h, stumps, 1500, true); road = h.middle; return no;
+        }
+
         /// <summary>
         /// Bends the legs of a highway so that they end at stumps. Near the crossing it keeps its line for as long as it can. Null, or why it cannot.
         /// Every stump has to lie on the side that its leg goes to.
         /// </summary>
-        public static string Join(Highway h, IList<Stump> stumps, double half = 1500)
+        public static string Join(Highway h, IList<Stump> stumps, double half = 1500, bool road = false)
         {
             var sides = new List<V>[2];
             for (int k = 0; k < 2; k++)
@@ -107,14 +122,14 @@ namespace RampSolver
                 // Straight for long and a wide bend first; then less of both.
                 foreach (double least in new[] { 400.0, 0 })
                 {
-                    foreach (double radius in new[] { 1000.0, 700, 500, 350, 250 })
+                    foreach (double radius in road ? s_Road : s_Wide)
                     {
                         for (double s = far - 20; s >= least && found == null; s -= 20) { var p = At(s); var l = Bend(p.Key, p.Value, to.at, to.heading, radius); if (l == null) continue; found = new List<V>(); for (double x = 5; x < s; x += 5) found.Add(At(x).Key); if (s > 0) found.Add(p.Key); found.AddRange(l); }
                         if (found != null) break;
                     }
                     if (found != null) break;
                 }
-                if (found == null) return FormattableString.Invariant($"no bend of at least 250 m radius leads from the crossing into {to.id}, {far:0} m away: turn the highway's heading more towards it, or move the crossing");
+                if (found == null) return FormattableString.Invariant($"no bend of at least {(road ? s_Road : s_Wide).Last():0} m radius leads from the crossing into {to.id}, {far:0} m away: turn the {(road ? "road" : "highway")}'s heading more towards it, or move the crossing");
                 line.AddRange(found); for (double s = 5; s <= kPast; s += 5) line.Add(to.at + V.Along(to.heading) * s);
                 h.stumps.Add(to);
             }
@@ -152,9 +167,9 @@ namespace RampSolver
         /// <summary>The stump that a carriageway runs into at its end (1) or its beginning (-1), or null.</summary>
         public static Meet At(Plan p, Track t, int end)
         {
-            if (t.kind != Kind.Main) return null;
+            bool road = t.kind == Kind.Road && t.twoWay && !t.level; if (t.kind != Kind.Main && !road || road && p.roadEnds.Count == 0) return null;
             var q = end > 0 ? t.p[t.Count - 1] : t.p[0]; double h = end > 0 ? t.heading[t.Count - 1] : t.heading[0] + Math.PI;
-            foreach (var s in p.legs.SelectMany(l => l.stumps))
+            foreach (var s in road ? p.roadEnds : p.legs.SelectMany(l => l.stumps))
             {
                 var d = q - s.at; if (Math.Cos(h - s.heading) < 0.9 || Math.Abs(d.Dot(V.Along(s.heading)) - kPast) > 10 || Math.Abs(d.Dot(V.Right(s.heading))) > 60) continue;
                 // Traffic keeps right: what goes away does so on the right.
@@ -174,9 +189,9 @@ namespace RampSolver
                     if (p.Needs(t, false, out double lo, out double hi))
                     {
                         double left = end > 0 ? m.station - hi : lo - m.station, need = 20 + m.Room(p, t);
-                        if (left < need) { string no = FormattableString.Invariant($"{t.name} is {need - left:0} m too short: the interchange needs more room before the highway {m.stump.id}"); if (p.faults == null) return no; p.Note(no, 1 + (need - left) / 10); }
+                        if (left < need) { string no = FormattableString.Invariant($"{t.name} is {need - left:0} m too short: the interchange needs more room before the {(t.kind == Kind.Road ? "road" : "highway")} {m.stump.id}"); if (p.faults == null) return no; p.Note(no, 1 + (need - left) / 10); }
                     }
-                    double off = m.y - t.Height(m.station); if (Math.Abs(off) > 0.6) { string no = FormattableString.Invariant($"{t.name} would reach the highway {m.stump.id} {Math.Abs(off):0.0} m too {(off < 0 ? "high" : "low")}"); if (p.faults == null) return no; p.Note(no, 1 + Math.Abs(off)); }
+                    double off = m.y - t.Height(m.station); if (Math.Abs(off) > 0.6) { string no = FormattableString.Invariant($"{t.name} would reach the {(t.kind == Kind.Road ? "road" : "highway")} {m.stump.id} {Math.Abs(off):0.0} m too {(off < 0 ? "high" : "low")}"); if (p.faults == null) return no; p.Note(no, 1 + Math.Abs(off)); }
                     for (int i = 0; i < t.Count; i++) { double d = Math.Abs(t.Station(i) - m.station); if (d < 100) t.y[i] += off * (1 - d / 100); }
                 }
             return null;

@@ -51,6 +51,9 @@ namespace Instachange
         /// <summary>The mod runs and is as expected.</summary>
         public bool On { get { Look(); return m_Types != null; } }
 
+        /// <summary>The mod is loaded, as expected or not. Can be asked at any time.</summary>
+        public bool There => AppDomain.CurrentDomain.GetAssemblies().Any(x => x.GetName().Name == m_Assembly);
+
         /// <summary>Only to be asked once a city is loaded: then all mods are there.</summary>
         private void Look()
         {
@@ -102,6 +105,7 @@ namespace Instachange
         private object Call(string method, string what, params object[] with) => typeof(OtherMod).GetMethod(method, kStatic).MakeGenericMethod(m_Types[what]).Invoke(null, with);
 
         public bool Has(EntityManager em, string what, Entity e) => em.HasComponent(e, ComponentType.ReadOnly(m_Types[what]));
+        public void Drop(EntityManager em, string what, Entity e) { if (Has(em, what, e)) em.RemoveComponent(e, ComponentType.ReadWrite(m_Types[what])); }
         public void Mark(EntityManager em, string what, Entity e) => em.AddComponent(e, ComponentType.ReadWrite(m_Types[what]));
         public void Put(EntityManager em, string what, Entity e, object v) => Call(nameof(Write), what, em, e, v);
         public void PutRows(EntityManager em, string what, Entity e, List<object> rows) => Call(nameof(WriteRows), what, em, e, rows);

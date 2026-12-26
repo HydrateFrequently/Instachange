@@ -49,8 +49,22 @@ namespace Instachange
             }
         }
 
+        /// <summary>A road that was replaced, just as it was and free of charge: without SubElevation it costs nothing. from, to: the nodes that are there already, or none. How high it lies above the land comes from DitchSystem.</summary>
+        internal static void Again(EntityManager em, EntityCommandBuffer cb, UndoSystem.Old o, Entity from, Entity to)
+        {
+            var r = o.road; float limit = em.HasComponent<NetGeometryData>(o.prefab) ? em.GetComponentData<NetGeometryData>(o.prefab).m_ElevationLimit : 4f; var c = To(new[] { r.curve.a, r.curve.b, r.curve.c, r.curve.d }, p => p); var d = cb.CreateEntity();
+            cb.AddComponent(d, new CreationDefinition { m_Prefab = o.prefab, m_RandomSeed = o.seed }); cb.AddComponent(d, default(Updated));
+            cb.AddComponent(d, new NetCourse
+            {
+                m_Curve = c, m_Length = MathUtils.Length(c), m_FixedIndex = -1,
+                m_StartPosition = new CoursePos { m_Entity = from, m_Position = To(r.start), m_Rotation = NetUtils.GetNodeRotation(MathUtils.StartTangent(c)), m_Elevation = limit, m_CourseDelta = 0f, m_ParentMesh = -1, m_Flags = CoursePosFlags.IsFirst },
+                m_EndPosition = new CoursePos { m_Entity = to, m_Position = To(r.end), m_Rotation = NetUtils.GetNodeRotation(MathUtils.EndTangent(c)), m_Elevation = -limit, m_CourseDelta = 1f, m_ParentMesh = -1, m_Flags = CoursePosFlags.IsLast }
+            });
+            if (o.flags != default) cb.AddComponent(d, new Upgraded { m_Flags = o.flags });
+        }
+
         /// <summary>A road that the plan replaces goes away in the same step, with what belongs to it.</summary>
-        private static void Remove(EntityManager em, EntityCommandBuffer cb, Entity e)
+        internal static void Remove(EntityManager em, EntityCommandBuffer cb, Entity e)
         {
             var c = Course(em, e); Remove(cb, e, default, c); if (!em.HasBuffer<Game.Net.SubNet>(e)) return;
             var owner = new OwnerDefinition { m_Prefab = em.GetComponentData<PrefabRef>(e).m_Prefab, m_Position = c.m_Curve.a, m_Rotation = new quaternion(new float4(c.m_Curve.d, 0f)) };

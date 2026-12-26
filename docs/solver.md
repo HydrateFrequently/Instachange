@@ -42,13 +42,15 @@ var roads = new Pieces(plan);      // roads.bits: one game road each; roads.node
 | `spokes` | in place of `a` and `b` or `road`: three legs or more, see [below](#more-than-four-legs) |
 | `tries`, `seed` | how long to look, and where to begin. The same question with the same seed gives the same answer |
 
-A `Highway` has a middle line (straight or bent), a number of lanes for each direction, and `gap`, the distance between the middles of its two directions. `Site.Leg` gives one leg another gap. `Stumps.Join` bends legs into the open ends of highways that exist. `stays` marks a highway that exists and keeps its heights, and `loose` one of those that ends loosely, so that what is new may go on past it and its two directions end side by side. A `Stump` with `rightLanes` and `leftLanes` is a highway with both directions on one road: there both carriageways end at one node. `one` and `oneAt` are for a new highway that is one two-way road outside the interchange: the lanes in each direction, and how far their middle lies from the middle of that road. Its two directions then close again at each end (`Plan.Closes`); on uneven land they get 60 m more to come to the same height.
+A `Highway` has a middle line (straight or bent), a number of lanes for each direction, and `gap`, the distance between the middles of its two directions. `Site.Leg` gives one leg another gap. `Stumps.Join` bends legs into the open ends of highways that exist, and the new road of a service interchange into those of normal roads (`Site.roadEnds`, at most one on each side; `roadend` in a case). `Stumps.Bends` says beforehand whether a bend leads there. `Plan.snapped` lists the ends that join something, as `Plan.tips` lists the open ones. `stays` marks a highway that exists and keeps its heights, and `loose` one of those that ends loosely, so that what is new may go on past it and its two directions end side by side. A `Stump` with `rightLanes` and `leftLanes` is a highway with both directions on one road: there both carriageways end at one node. `one` and `oneAt` are for a new highway that is one two-way road outside the interchange: the lanes in each direction, and how far their middle lies from the middle of that road. Its two directions then close again at each end (`Plan.Closes`); on uneven land they get 60 m more to come to the same height.
+
+`whole` marks a highway that is and stays one two-way road (`Whole.cs`). The recipes know only a one-way road for each direction, so while a plan is worked out each direction is a track half as wide as the road (`beside` above 0), and one long joint keeps the two level. Ramps end on the outer lane without extra lanes. Those of the two directions that lie almost across from each other move onto one node (`Meet`), and any others need 48 m between them (`Near`). In the end `Fold` makes one two-way track of the two, `A+-`. When no type fits like that, `Choose` looks once more with `Site.Parted()`: a one-way road for each direction, with the lanes that are there. `type=whole` runs only these tests.
 
 Make a new `Site` for every question. The solver keeps the smoothed land in it (`graded`), which would be wrong after a change of the land or the slopes.
 
 ## The types
 
-`Solver.Recipes` lists all 26. The diverging diamond is only drawn, so 25 can become roads. `joins` says what meets.
+`Solver.Recipes` lists all of them. `joins` says what meets.
 
 | `joins` | Types | Angles |
 |---|---|---|
@@ -64,7 +66,8 @@ Make a new `Site` for every question. The solver keeps the smoothed land in it (
 | | Double roundabout, Dogbone | 50 to 130 |
 | | Roundabout with two levels | 65 to 115 |
 | | Single point (SPUI) | 70 to 110 |
-| | Diverging diamond: **only drawn**, can't become roads yet | 65 to 115 |
+| | Road cloverleaf (weaves) | 60 to 120 |
+| | Diverging diamond, from one-way streets | 65 to 115 |
 
 - `Solver.Choose` tries every type for a kind of junction, or the ones with a word in their name, and sorts them, best first. It leaves out types that weave or miss directions unless they are named, the two Ys, which lay the first highway in a way of their own, and the cloverleaf with C-D roads, which takes far more land than others (`Recipe.named`). When nothing fits, it tries once more with steeper roads (ramps 9 %, highways 6 %, other roads 8 %) and sets `steeper`. It doesn't when `ramp_slope` or `highway_slope` was changed, so asking for 7 % can fail where the usual 6 % succeeds.
 - `Solver.Run` works on one type and doesn't try steeper roads.
@@ -87,6 +90,19 @@ A collector-distributor (C-D) road runs beside each side of a highway. It leaves
 - A plan `weaves` unless both highways have such roads. A highway without them has the same weave as in the plain cloverleaf.
 - Ctrl + click doesn't change its ramps into other kinds. That is only for a cloverleaf without these roads.
 
+## Options from the design guide
+
+They follow chapter 7 of the [guide of Massachusetts](https://www.mass.gov/info-details/pddg-chapter-7-interchanges).
+
+| Setting | Types | |
+|---|---|---|
+| `roundabouts` | diamond, folded diamonds and partial cloverleafs | 0: none, 1: where the ramps of the first side meet the road, 2: the other side, 3: both. `ring_radius` is their size |
+| `open_corner` | road cloverleaf | 0: loops in all four corners, 1 to 4: this corner has none, and its left turn crosses the road |
+| `cross_angle` | diverging diamond | the angle at which the two directions of the road cross each other: 45, never below 40 by itself unless tight bends are allowed. The [manual of Texas](https://www.txdot.gov/manuals/des/rdw/chapter-14--alternative-intersections-and-intercha/14-10-diverging-diamond-interchange--ddi-/14-10-2-design-considerations.html) asks for 40 to 50 or more, and for bends of 46 to 91 m beside it; ours have 70 |
+| `ramp_lanes`, `lane_drop`, `lane_back` | nearly all | see [the settings](#the-settings) |
+
+**Two interchanges close together:** when the next interchange on an existing highway has its nearest ramp within 457 m (1,500 ft) of ours, one extra lane runs from its entry to our exit, or from our entry to its exit (`Plan.Tie`). Traffic then doesn't merge twice. No setting is needed. It takes a highway type with one lane more, and the highway has to be on its old height at that ramp. C-D roads don't run through two interchanges.
+
 ## More than four legs
 
 `Recipe.spokes` says how many legs a type can have: 8 for the two roundabouts, 6 for the Pinavia, 0 for the others. `Site.spokes` holds the legs, each a `Spoke`: a highway or a normal road that ends at the middle (`half` 0), or one half of a highway that runs through (`half` 1 for `a`, 2 for `b`). `Site.Star` is true then, `joins` is `star`, and `Site.Angle` means nothing.
@@ -107,7 +123,7 @@ General settings, in metres, degrees and percent:
 |---|---|---|---|---|
 | `joint_angle` | 15 | | `clearance` | 11 |
 | `joint_length` | 30 | | `clearance_existing` | 11 |
-| `extra_lane` | 140 | | `max_height` | 40 |
+| `extra_lane`, `entry_lane` | 140 each | | `max_height` | 40 |
 | `leg_length` | 30 | | `leg_to_ground` | 1 |
 | `leg_radius` | 700 | | `max_cutting` | 9 |
 | `ramp_slope` | 6 | | `longest_span` | 80 |
@@ -115,10 +131,18 @@ General settings, in metres, degrees and percent:
 | `road_slope` | 6 | | `weave_distance` | 600 |
 | `least_loop_radius` | 50 | | `compact`, `flow`, `low` | 1 each, 0 to 10 |
 | `least_ramp_radius` | 65 | | `tries`, `variant` | 160 in a new `Site`, 1 |
+| `ramp_lanes` | 1 | | `lane_drop`, `lane_back` | 0, 1 |
+| `tight` | 0, see "Tight bends" | | | |
+
+`ramp_lanes` 2 gives all ramps two lanes, but not the loops, whose bends are too tight for traffic side by side. Where such a ramp forks into two, it has three lanes before: the one in the middle leads both ways, which design manuals call lane balance. A highway gets two lanes more at such an exit or entry, also where three lead off. The ring of a Pinavia has its own lanes and ignores the setting.
+
+`lane_drop` 1 ends the right lane of the first highway as its first exit, 2 that of the second, 3 both. The highway is a lane narrower from there, and with `lane_back` 1 gets the lane back as its last entry. With 0 it stays narrower beyond the interchange, but only a new highway: one that is there always gets its lane back. It takes three lanes at least, and does nothing at a Y, where all highways end. `Mouth.runs` marks such an exit or entry: its extra lane has no end.
+
+`entry_lane` is the lane after an entry, `extra_lane` the one before an exit. Manuals of US states ask for longer entry lanes than exit lanes: at 60 mph about 170 m after a ramp and 310 m after a loop.
 
 `compact`, `flow` and `low` say what matters more: a small interchange, gentle bends or low bridges.
 
-`leg_length` (30 to 200) is what each highway and road goes on after the last thing that needs it. Mostly the way down from a bridge is much longer: at 4 % a highway that is 20 m up needs 500 m. With `leg_to_ground` 0 new highways may end on the bridge. Its two directions can then end at different heights. Highways that exist, legs that run into one, cuttings and tunnels, and the normal road still go all the way.
+`leg_length` (30 to 700) is what each highway and road goes on after the last thing that needs it. Mostly the way down from a bridge is much longer: at 4 % a highway that is 20 m up needs 500 m. With `leg_to_ground` 0 new highways may end on the bridge. Its two directions can then end at different heights. Highways that exist, legs that run into one, cuttings and tunnels, and the normal road still go all the way.
 
 `leg_length@A_ahead` and the like set one end alone (`Plan.Stub` has the names, `Plan.tips` the open ends of a trimmed plan). Both directions of a highway end together.
 
@@ -164,9 +188,38 @@ At 135 and at 90 the ramps change over from one shape to the other. Between thos
 
 A plan can also have a kind of its own for each ramp (`src/Solver/Mixed.cs`). The name of such a type says what it is: `Mixed crossing LFSF` has a letter for each left turn (L loop, F flyover, S sweep around the middle), and `Mixed diamond Da` one for each side of the highway (D plain ramps, a loop onto the highway, b loop off it, A and B the same with both plain ramps too). They are not in `Solver.Recipes`, so nothing tries or lists them unasked; `Solver.Find` makes one from its name. `Mixed.Next` tells what a ramp can become. Two loops side by side weave, so it only leads there where they weave already. Not every order of flyovers, sweeps and loops fits everywhere, mostly because of slopes or because an outer ramp would have to go too far out; `type=mixed` prints those without a plan at a right angle. In a mix the swing of the sweeps is called `sweep_swing`, so that flyovers keep theirs.
 
-The Turbine's `sweep_roundness` goes from 0 (each left turn a long oval loop) to 100 percent (nearly one circle around the middle), and `sweep_size` is the distance from the crossing to where the left turns cross the highways in every shape. `Crossings.Sweep` turns the two into a bend and the straights beside it. On exactly one circle each ramp would run along above the next one, with no room for pillars, so 100 stops a little before that. The search takes `sweep_size` from 228 m, because there every shape fits at a right angle on level land, so the roundness can be changed with the other sizes kept; from 130 m may be asked for. Unless `sweep_roundness` is given it stays at 50. Both are free over their whole range with a wish for the size of the whole or for the order of the two roads (`layers`). On a slant only a part of the shapes fits with the others kept. The right turns split off beside the left turns and rejoin after one bend. Where a rounder shape leaves no room for that (about 65 to 90 at a right angle), `Crossings.Beside` lays them on the shortest way around the outside, and the whole gets about 1,200 m wide. In the wide corners of a slant (more than 110 degrees) they may also run between the crossing and the left turns, as before.
+The Turbine's `sweep_roundness` goes from 0 (each left turn a long oval loop) to 100 percent (nearly one circle around the middle), and `sweep_size` is the distance from the crossing to where the left turns cross the highways in every shape. `Crossings.Sweep` turns the two into a bend and the straights beside it. On exactly one circle each ramp would run along above the next one, with no room for pillars, so 100 stops a little before that. Unless a roundness is given, the search looks from 10 to 50 percent, where a Turbine is smallest: about 610 m wide at a right angle, 670 m on a slant. A rounder one needs more room, up to about 870 m. So the player's tool holds the other sizes when the slider moves, and lets them follow where they have no room, as with the arms of a Y. With a wish for the size of the whole, for the order of the two roads (`layers`) or for the level of one ramp, the settings marked `gives` are free over their whole range.
+
+The right turns of a Turbine split off beside the left turns and rejoin after one bend (`Crossings.Beside`). Between straight highways a plan without room for that is refused, because other sizes have it. Where a highway bends, or one ramp has a level of its own, they may go around the outside instead, which gets much wider. In the wide corners of a slant (more than 110 degrees) they may also run between the crossing and the left turns, as before.
 
 The Pinavia's `ring_roundness` goes from 0 (a square ring with rounded corners) to 100 percent (a circle), and `ring_size` is the distance to its sides in every shape. `Loop.cs` works the line out. The search takes rings from 260 m, because there every shape fits near a right angle on level land, so the roundness can be changed with the other sizes kept. From 200 m may be asked for: that small, only squarer ones fit. A type's setting marked `hard` takes nothing beyond its range.
+
+## Pulling and moving one ramp
+
+`Pull.cs` changes the line of one ramp after the plan is laid out. The settings belong to a ramp, as in `pull_aside@left2`:
+
+| Setting | What it does |
+|---|---|
+| `pull_at@…`, `pull_aside@…` | the place at that part of its way (0.05 to 0.95, along the traffic) goes that many metres to the right, and the whole ramp bends along |
+| `move_aside@…`, `move_ahead@…` | the whole ramp goes that many metres to the right and ahead, seen from its middle, and keeps its shape as far as its ends let it |
+
+With traffic on the left, aside counts to the left. Metres are real ones, not from the mirrored plan the solver works with; `Pull.Turned` converts between the two.
+
+The ramp is a line of 60 to 240 pieces with a bend at each. A pull looks for the line with the least change of bend along the way that goes through the place, leaves both roads as before and is nowhere tighter than the type allows. The ends slide along their roads only when it would get too tight. A move is the other way round: the ends slide freely, and seven places along the ramp hold it to its shape. An end that has no more room stays, and the ramp stretches there. An entry and the exit after it never come closer to each other, because traffic changes lanes between them: about 140 m between two loops of a cloverleaf. A move ends when the middle of the ramp stays behind by more than 5 m and 15 % of the way. When something can't be done in full, it goes as far as it can, and the answer says how far that was.
+
+The rest of the interchange is laid out as if nothing was pulled. Then a right turn gives way where a loop needs its room (`Pull.Beside`), so pulling doesn't make the others jump. Known: a Stack with a flyover pulled by about 50 m has no such room and lays one right turn anew, about 100 m away.
+
+## Tight bends
+
+By default no ramp bends tighter than on real roads: 65 m, loops 50 m. With `tight` 1 sizes may go below that. The player's tool sets it when "Allow tight bends" is on in the game's options (`Sheet.Tight`), which also gives the sliders and points lower ends (`Knob.Tightest`, `Sheet.Across`).
+
+- **Realistic first.** `Solver.Choose` searches as ever. Only when nothing fits, or the wished `size` isn't reached within 5 %, it searches again in `Site.Tighter`: bends from 25 m, extra and entry lanes of 80 m, joints of 20 m, distances down to half their least, slopes as in `Steeper`. So a new interchange starts as large as without the switch, and without `tight` all plans are the same as before.
+- What was set by name (`least_ramp_radius`, a slope, `extra_lane`) stays. All other checks hold: clearance, pillars, slopes, exits before entries.
+- **`tight` 2** goes there at once. A plan with `tighter` needs it to come out the same again, because its joints and lanes are shorter. The tool sends it while it holds the sizes of such a plan.
+- Plans whose joints take up a whole piece, or with a piece more than 1.4 m beside its line, score worse there.
+- Ramps can be pulled down to 25 m as well.
+
+The game's own check for tight curves only counts for rail tracks (`Game.Net.ValidationHelpers.ValidateLane`). How the game takes the smallest ones **has not been seen yet**.
 
 ## The answer
 
@@ -196,7 +249,14 @@ New highways are drawn 1,500 m each way and cut by `Trim`. Roads that pass throu
 
 ## How long it takes
 
-Measured with mono on 4 cloud processors, flat land, right angle. **Not measured inside the game**, where Unity's own runtime and the running city change the numbers.
+**About five times as fast since 26 December 2026, with the same plans.** All types together, 120 tries each on flat land, took 71 s and now take 14 s with two processors, a Turbine 13 s and now 1.2 s. The table below is older.
+
+What to keep when you change the solver:
+
+- **Several processors:** `Solver.Run` works out the next tries of one type at the same time (`Ahead.cs`), as if none of them changed where the search looks next, and does those again where one did. So the result is the one that one processor gives, and the solver test compares the two. A recipe and all that judges a plan therefore run on several threads at once: they may change their own plan, but nothing in the site and nothing static. All searches together take half of the processors (`Processors.most`).
+- **Inner loops:** heights, meetings, bends and pieces are worked out thousands of times for one plan. There, no texts, lists, `Linq` or lambdas, and `x` and `z` by hand instead of `V`: the game's runtime does not make those cheap. Texts for a refusal are made only once it is known that they are needed.
+
+Measured before that with mono on 4 cloud processors, flat land, right angle. **Not measured inside the game**, where Unity's own runtime and the running city change the numbers.
 
 | | First plan | 120 tries | One try with fixed sizes |
 |---|---|---|---|

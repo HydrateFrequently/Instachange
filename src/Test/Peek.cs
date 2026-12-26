@@ -26,7 +26,7 @@ namespace Instachange
         /// <summary>The search is over, nothing else will be tried, and the game has said what it thinks of what is shown.</summary>
         internal bool Rests => m_Aim != null && Fresh && !m_Relax && !choice.Switching && !m_Planner.Busy && (m_Trials.Settled || m_Trials.Plans.Count == 0) && (Plan == null ? Refused != null : Shown && m_Frames >= 8);
         internal IReadOnlyList<Drawn.Handle> Handles => m_Handles;
-        internal bool Opened => m_Workshop;
+        internal bool Opened => m_Placed;
         /// <summary>The last drag was let go where nothing could be drawn. good: the size it went back to.</summary>
         internal bool WentBack(out double good) { good = m_GoodSize; return m_None; }
         internal Drawn.Handle? Under => m_Under;
@@ -39,7 +39,7 @@ namespace Instachange
         /// <summary>As when the tool was never used.</summary>
         internal void Renew()
         {
-            Set("workshop", 0); Set("advanced", 0); choice.FreeAll(); choice.rotation = 0; choice.lanes = 3; choice.avenueLanes = 2; choice.roadLanes = 2; choice.through = Through.Highway; choice.auto = false; choice.variant = 1; choice.spokes = Choice.kUsualSpokes;
+            Set("placed", 0); Set("advanced", 0); choice.FreeAll(); choice.rotation = 0; choice.lanes = 3; choice.avenueLanes = 2; choice.roadLanes = 2; choice.through = Through.Highway; choice.auto = false; choice.variant = 1; choice.spokes = Choice.kUsualSpokes;
             choice.compact = choice.flow = choice.low = choice.tidy = choice.realistic = choice.snapRoads = choice.snapEnds = true; choice.angle = Math.Max(choice.LeastAngle, Math.Min(choice.MostAngle, 90)); m_Old = null; Forget();
         }
 
@@ -57,6 +57,13 @@ namespace Instachange
 
         /// <summary>How many roads of the preview the game draws in red.</summary>
         internal int Red() { int n = 0; using (var all = m_Temps.ToEntityArray(Allocator.Temp)) foreach (var e in all) if (EntityManager.HasComponent<Game.Net.Edge>(e) && EntityManager.HasComponent<Error>(e)) n++; return n; }
+    }
+
+    public partial class UndoSystem
+    {
+        /// <summary>A road of the city as Undo notes it.</summary>
+        internal Old Look(Id id) => Of(Definitions.To(id));
+        internal int Money { get { var e = World.GetOrCreateSystemManaged<Game.Simulation.CitySystem>().City; return EntityManager.HasComponent<Game.City.PlayerMoney>(e) ? EntityManager.GetComponentData<Game.City.PlayerMoney>(e).money : 0; } }
     }
 
     public partial class RulesSystem

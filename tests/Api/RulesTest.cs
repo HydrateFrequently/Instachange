@@ -20,8 +20,8 @@ internal static class RulesTest
     internal static void Sound(FakeCity city, Drawn d, string what)
     {
         var r = Rules.Of(d, city.Type, city.left); int n = d.nodes.Count, away = city.left ? -1 : 1; var reached = r.Reached(); Check(reached.Count > 0, what + ": leads nowhere");
-        // Every way that is there without any rule, except turning round and changing from ramp to ramp, is still there.
-        var free = Rules.Of(d, city.Type, city.left); foreach (var m in free.meetings) for (int i = 0; i < m.arms.Count; i++) for (int j = 0; j < m.arms.Count; j++) m.may[i, j] = m.arms[i].comes && m.arms[j].goes && i != j && !(m.arms[i].Ramp && m.arms[j].Ramp && m.arms.Any(a => a.Two)) && !(m.arms[i].Main && m.arms[j].Main && m.arms[i].track != m.arms[j].track);
+        // Every way that is there without any rule, except turning round, also into the other direction's ramp, and changing from ramp to ramp, is still there.
+        var free = Rules.Of(d, city.Type, city.left); foreach (var m in free.meetings) for (int i = 0; i < m.arms.Count; i++) for (int j = 0; j < m.arms.Count; j++) m.may[i, j] = m.arms[i].comes && m.arms[j].goes && i != j && !(m.arms[i].Ramp && m.arms[j].Ramp && m.arms.Any(a => a.Two)) && !(m.arms[i].Main && m.arms[j].Main && m.arms[i].track != m.arms[j].track) && !Rules.Against(m.arms[i], m.arms[j]);
         Check(free.Reached().SetEquals(reached), $"{what}: lost {string.Join(", ", free.Reached().Except(reached))}");
         foreach (var m in r.meetings)
         {
@@ -56,6 +56,16 @@ internal static class RulesTest
             {
                 string side = t.name + (left ? ", on the left" : ""); var city = new FakeCity { left = left }; foreach (double angle in new[] { 90.0, 60, 115 }) { var d = Plan(city, t, angle); if (d != null) Sound(city, d, $"{side}, {angle} degrees"); }
                 if (t.joins != "road") continue; foreach (var kind in new[] { Through.Single, Through.Avenue }) { var d = Plan(city, t, 90, c => c.through = kind); if (d != null) Sound(city, d, $"{side}, {kind}"); }
+            }
+        });
+
+        // Settings that give a type other roads or other lanes.
+        foreach (var t in Solver.Recipes.Where(r => !r.drawn)) Test("rules: options, " + t.name, () =>
+        {
+            foreach (bool left in new[] { false, true })
+            {
+                var city = new FakeCity { left = left }; Action<string, double> with = (name, v) => { if (Sheet.Find(t, name) == null) return; var d = Plan(city, t, 90, c => c.Fix(name, v)); if (d != null) Sound(city, d, $"{t.name}{(left ? ", on the left" : "")}, {name} {v:0}"); };
+                with("ramp_lanes", 2); with("lane_drop", 1); if (t.knobs.Any(k => k.name == "roundabouts")) foreach (int v in new[] { 1, 2, 3 }) with("roundabouts", v); if (t.knobs.Any(k => k.name == "open_corner")) foreach (int v in new[] { 1, 2, 3, 4 }) with("open_corner", v);
             }
         });
 

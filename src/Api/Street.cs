@@ -26,6 +26,9 @@ namespace Instachange
         /// <summary>A road that an interchange can take the place of: with as many lanes each way, and no tramway, which would be lost.</summary>
         public static bool Suits(Segment s) => !s.owned && !s.track && s.type.road && !s.type.highway && !s.type.oneway && s.ahead > 0 && s.ahead == s.back;
 
+        /// <summary>A normal two-way road that a new one can go on from at an open end.</summary>
+        public static bool Goes(Segment s) => !s.owned && !s.track && s.type.road && !s.type.highway && !s.type.oneway;
+
         /// <summary>From then on the highway runs through the crossing. Fails when the road does not cross it.</summary>
         public Street(ICity city, Id id, Mainline highway, string what, double far)
         {

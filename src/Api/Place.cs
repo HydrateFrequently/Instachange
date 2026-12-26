@@ -16,7 +16,7 @@ namespace Instachange
         private const double kMeet = 1300;
 
         /// <summary>The open end of a highway that a leg runs into.</summary>
-        public struct Meet { public Id node; public P at; /* where the curve ends: beside the node when the highway has both directions on one road */ public P end; public bool leaves; public Id highway; }
+        public struct Meet { public Id node; public P at; /* where the curve ends: beside the node when the highway has both directions on one road */ public P end; public bool leaves; public Id highway; /* a normal road, with both directions on it */ public bool road; /* a two-way highway, its type */ public RoadType both; }
         /// <summary>A highway too far away for that: its direction from the crossing and how far away it begins, as the solver sees it.</summary>
         public struct Far { public V way; public double far; public Id highway; }
 
@@ -29,10 +29,13 @@ namespace Instachange
         /// <summary>Compass directions in degrees: of the first highway, and of the second road seen from the crossing.</summary>
         public double heading, secondHeading;
         public RoadType highway, second, ramp, road, ring;
+        /// <summary>What the two directions of the road become where it parts, as at a diverging diamond, or null where there is no road.</summary>
+        public RoadType way;
         /// <summary>The types above with another number of lanes, by that number, or null where there is none.</summary>
         private RoadType[] m_Highway, m_Second, m_Ramp;
-        /// <summary>The two-way road that a new highway closes into at both ends, or null.</summary>
-        public RoadType single;
+        /// <summary>The two-way roads that the two highways are and stay, or null for a road in each direction. Types that can't be built on one part it around the interchange, and a new one closes again at both ends.</summary>
+        public RoadType single, secondSingle;
+        private bool m_Whole, m_SecondWhole;
         /// <summary>The most lanes that the highway can get.</summary>
         public int most;
         public TurnFlags turns;
@@ -54,6 +57,8 @@ namespace Instachange
             bool isSecond = track.StartsWith("B", StringComparison.Ordinal); if (m_Named.TryGetValue(track.Substring(0, 1), out var own)) return m_Wide.TryGetValue(own.name, out var all) ? With(all, lanes) ?? own : own;
             return With(isSecond ? m_Second : m_Highway, lanes) ?? (isSecond ? second : highway);
         }
+        /// <summary>The type of a highway that is one two-way road in a plan.</summary>
+        public RoadType Both(string track) => track[0] == 'B' ? secondSingle : single;
         /// <summary>The type of a normal road of a plan.</summary>
         public RoadType Road(string track) => m_Named.TryGetValue(track, out var own) ? own : road;
         private readonly Dictionary<string, RoadType[]> m_Wide = new Dictionary<string, RoadType[]>();
@@ -70,14 +75,17 @@ namespace Instachange
             Mainline one = q.highway == null ? null : q.Try(() => new Mainline(city, q.highway.Value, q.t, "highway", q.joins == "road"));
             Mainline two = q.second == null ? null : q.Try(() => new Mainline(city, q.second.Value, 0.5, "second_highway"));
             if (one != null && q.existing != null) p.street = q.Try(() => new Street(city, q.existing.Value, one, "existing_road", kReach));
-            // A highway with both directions on one road does not say what its two carriageways in the interchange are like.
-            bool open = one != null && one.Both, open2 = two != null && two.Both;
-            RoadType mine = q.prefab == null || q.highway != null && !open ? null : q.Try(() =>
+            // A two-way road stays what it is, or becomes the two-way road that is asked for. Only a one-way type parts it into two roads.
+            bool open = one != null && one.Both, open2 = two != null && two.Both; Func<RoadType, RoadType> parts = r => city.Pair(r.lanes / 2) ?? throw new Refusal("locked", "This city has no one-way highway unlocked yet.");
+            Func<RoadType, bool, bool> both = (r, avenue) => !r.oneway && r.lanes >= 2 && r.lanes % 2 == 0 && (r.highway || avenue && r.Avenue);
+            RoadType mine = q.prefab == null ? null : q.Try(() =>
             {
-                // Without a highway that is there, a two-way road is what the new one closes into behind the interchange.
-                var r = city.Need(q.prefab, "prefab"); if (q.highway != null || q.joins != "road" || r.oneway || !r.Avenue && !(r.highway && r.lanes >= 2) || r.lanes % 2 != 0) return OneWay(r, "prefab");
-                p.single = r; return city.Pair(r.lanes / 2) ?? throw new Refusal("locked", "This city has no one-way highway unlocked yet.");
-            }), other = q.secondPrefab == null || q.second != null && !open2 || q.joins == "road" ? null : q.Try(() => OneWay(city.Need(q.secondPrefab, "second_prefab"), "second_prefab"));
+                var r = city.Need(q.prefab, "prefab"); if (!both(r, q.joins == "road") || q.highway != null && !open) return OneWay(r, "prefab"); p.single = r; return parts(r);
+            }), other = q.secondPrefab == null || q.joins == "road" ? null : q.Try(() =>
+            {
+                var r = city.Need(q.secondPrefab, "second_prefab"); if (!both(r, false) || q.second != null && !open2) return OneWay(r, "second_prefab"); p.secondSingle = r; return parts(r);
+            });
+            if (open && q.prefab == null) p.single = one.mine.edge.type; if (open2 && q.secondPrefab == null) p.secondSingle = two.mine.edge.type;
             p.ramp = q.Try(() => city.One("Highway Oneway - 1 lane", k => k.highway && k.oneway && k.lanes == 1) ?? throw new Refusal("locked", "This city has no one-lane highway ramp unlocked yet."));
             if (q.joins == "road") p.road = q.Try(() =>
             {
@@ -107,26 +115,40 @@ namespace Instachange
             });
             if (first != null)
             {
+                // Between the ends of two-way roads of one kind the new one is such a road too.
+                Func<bool, RoadType> same = along => { var l = ends.Where(e => Beside(e.way, first.Value) == along).Select(e => e.both).Distinct().ToList(); return l.Count == 1 && l[0] != null && l[0].lanes % 2 == 0 ? l[0] : null; };
+                if (one == null && q.prefab == null && same(true) is RoadType s1) { p.single = s1; mine = mine ?? parts(s1); } if (two == null && q.secondPrefab == null && q.joins != "road" && same(false) is RoadType s2) { p.secondSingle = s2; other = other ?? parts(s2); }
                 mine = mine ?? ends.Where(e => Beside(e.way, first.Value) && e.type != null).Select(e => e.type).FirstOrDefault(); other = other ?? ends.Where(e => !Beside(e.way, first.Value) && e.type != null).Select(e => e.type).FirstOrDefault();
                 // One with both directions on one road only says it when nothing else does.
                 mine = mine ?? ends.Where(e => Beside(e.way, first.Value)).Select(e => e.pair).FirstOrDefault(t => t != null);
             }
             Func<Mainline, RoadType> pair = m => city.Pair(Math.Max(m.mine.edge.ahead, m.mine.edge.back)) ?? throw new Refusal("locked", "This city has no one-way highway unlocked yet.");
-            p.highway = open ? mine ?? q.Try(() => pair(one)) : one != null ? one.mine.edge.type : mine ?? (q.highway != null || q.prefab != null ? null : q.Try(() => city.Need("Highway Oneway - 3 lanes", "prefab")));
+            p.highway = open ? mine ?? q.Try(() => pair(one)) : one != null ? mine ?? one.mine.edge.type : mine ?? (q.highway != null || q.prefab != null ? null : q.Try(() => city.Need("Highway Oneway - 3 lanes", "prefab")));
             if (q.problems.Count > 0) return null;
             p.heading = Compass(first.Value); p.secondHeading = Compass(two != null ? Math.Atan2(two.dir.z, two.dir.x) : next.Value);
-            p.second = open2 ? other ?? q.Try(() => pair(two)) : two != null ? two.mine.edge.type : other ?? p.highway; if (q.problems.Count > 0) return null;
+            p.second = open2 ? other ?? q.Try(() => pair(two)) : two != null ? other ?? two.mine.edge.type : other ?? p.highway; if (q.problems.Count > 0) return null;
+            if (two == null && other == null && q.joins != "road" && p.single != null && p.single.highway) p.secondSingle = p.single; // a new highway is like the one that it meets
+            // Where it runs into anything else than such a road it is one road only at its ends.
+            Func<RoadType, bool, bool> fits = (r, along) => r != null && q.legs.All(l => l.highway != null) && ends.Where(e => Beside(e.way, first.Value) == along).All(e => e.both != null && e.both.lanes == r.lanes);
+            p.m_Whole = fits(p.single, true); p.m_SecondWhole = q.joins == "cross" && fits(p.secondSingle, false);
 
             p.ring = round ?? (q.joins == "road" ? null : city.Wider(p.ramp, 2)) ?? city.One("Medium Road Oneway", k => k.oneway && !k.highway && k.lanes == 2); // a street where a road meets a highway, a highway between highways
-            p.Widths(city); p.Limits();
+            p.Ways(city); p.Widths(city); p.Limits();
             p.Lines(q, city, one, two, first, next, ends);
             foreach (var s in q.settings) { string wrong = Settings.Set(p.site, s.Key, s.Value); if (wrong != null) q.problems.Add(new Refusal("question", $"settings: {wrong}.")); }
             if (q.problems.Count > 0) return null;
-            if (p.single != null) { p.site.a.one = p.single.lanes / 2; p.site.a.oneAt = p.single.Aside; p.site.limits.legToGround = 1; /* side by side, so at one height */ }
+            foreach (var h in new[] { p.site.a, p.site.b }) if (h != null && !h.stays && (h.whole != null || h.one > 0)) p.site.limits.legToGround = 1; // side by side, so at one height
             p.Land(city); var lim = p.site.limits;
             foreach (var x in p.m_Loose) x.Key.middle = Mainline.Longer(x.Key.middle, x.Value[0], x.Value[1], p.site.land, Math.Min(0.035, lim.highwaySlope), lim.dig);
             if (p.street != null) p.site.road = p.street.Road(p.site.land, Math.Min(0.05, lim.roadSlope), lim.dig);
             p.Rest(q, city); return p;
+        }
+
+        /// <summary>A one-way street with the lanes that the road has in one direction, or the next wider one, or else the widest.</summary>
+        private void Ways(ICity city)
+        {
+            if (road == null) return; int need = Math.Max(1, road.lanes / 2);
+            foreach (int n in Enumerable.Range(need, 7 - need).Concat(Enumerable.Range(1, need).Reverse())) if (way == null) way = city.One("Medium Road Oneway", k => k.oneway && !k.highway && k.lanes == n);
         }
 
         /// <summary>The road types with other numbers of lanes, for extra lanes.</summary>
@@ -177,7 +199,7 @@ namespace Instachange
             ramp = city.One("Highway Oneway - 1 lane", k => k.highway && k.oneway && k.lanes == 1) ?? throw new Refusal("locked", "This city has no one-lane highway ramp unlocked yet.");
             if (q.ringRoad != null) { ring = city.Need(q.ringRoad, "ring_road"); if (!ring.oneway) throw new Refusal("question", $"ring_road: \"{ring.name}\" is a two-way road, and a roundabout needs a one-way one."); }
             else ring = (star.legs.Any(l => l.road) ? null : city.Wider(ramp, 2)) ?? city.One("Medium Road Oneway", k => k.oneway && !k.highway && k.lanes == 2);
-            Widths(city); Limits();
+            Ways(city); Widths(city); Limits();
             foreach (var s in q.settings) { string wrong = Settings.Set(site, s.Key, s.Value); if (wrong != null) q.problems.Add(new Refusal("question", $"settings: {wrong}.")); } if (q.problems.Count > 0) return null;
             Land(city); foreach (var x in m_Loose) x.Key.middle = Longer(x.Key.middle, x.Value[0], x.Value[1]); star.Longer(site, Longer); Rest(q, city); return this;
         }
@@ -203,10 +225,11 @@ namespace Instachange
         {
             var l = site.limits; if (road != null) site.roadWidth = road.width;
             if (ring != null) l.ringWidth = Clamp(ring.width, 8, 24);
+            if (way != null) { l.wayWidth = way.width; l.wayLanes = way.lanes; l.wayAside = road.Aside; }
             l.border = Clamp(highway.width - highway.lanes * l.lane, 2, 8);
             if (ramp.bridge > 0 && highway.bridge > 0) l.bridge = Math.Min(l.bridge, Math.Min(ramp.bridge, highway.bridge));
-            l.pillar = Math.Max(l.pillar, Math.Max(ramp.pillar, highway.pillar) + 1);
-            l.clear = Clamp(Math.Ceiling(Math.Max(highway.above, second.above) - ramp.below + 1.5 - 1e-4), 11, 14); // the game's numbers are not quite round
+            l.pillar = Math.Max(l.pillar, Math.Max(ramp.pillar, Math.Max(highway.pillar, single?.highway == true ? single.pillar : 0)) + 1);
+            l.clear = Clamp(Math.Ceiling(new[] { highway, second, single, secondSingle }.Max(t => t?.above ?? 0) - ramp.below + 1.5 - 1e-4), 11, 14); // the game's numbers are not quite round
         }
 
         private static double Clamp(double v, double least, double most) => Math.Max(least, Math.Min(most, v));
@@ -218,16 +241,25 @@ namespace Instachange
         private void Lines(Question q, ICity city, Mainline one, Mainline two, double? first, double? next, List<End> ends)
         {
             double gap = q.gap ?? (one != null && !one.Both ? Clamp(one.Gap, 8, 80) : 24);
-            site.a = one != null ? Existing(city, one, "A", highway, gap) : RampSolver.Highway.Bent("A", new V(), first.Value, q.bend, 1500, highway.lanes, Math.Max(gap, highway.width), q.bendBehind);
-            if (two != null) site.b = Existing(city, two, "B", second, gap);
+            site.a = One(one != null ? Existing(city, one, "A", highway, gap) : RampSolver.Highway.Bent("A", new V(), first.Value, q.bend, 1500, highway.lanes, Math.Max(gap, highway.width), q.bendBehind), single, one, m_Whole);
+            if (two != null) site.b = One(Existing(city, two, "B", second, gap), secondSingle, two, m_SecondWhole);
             else
             {
                 bool towards = joins == "end"; double h = next.Value + (towards ? Math.PI : 0);
                 var b = RampSolver.Highway.Bent("B", new V(), h, towards ? -q.secondBend : q.secondBend, 1500, second.lanes, Math.Max(gap, second.width), towards ? (double?)null : q.secondBendBehind); // of one that ends there is only one side
                 if (street != null) Taken(city, street.old); // its line follows once the land is known
-                else if (joins == "road") { b.middle.name = "road"; b.middle.kind = Kind.Road; site.road = b.middle; } else site.b = b;
+                else if (joins == "road") { b.middle.name = "road"; b.middle.kind = Kind.Road; site.road = b.middle; } else site.b = One(b, secondSingle, null, m_SecondWhole);
             }
-            site.ends = joins == "end"; Legs(q, ends);
+            site.ends = joins == "end"; Legs(q, city, ends);
+        }
+
+        /// <summary>Makes a highway one two-way road, all along or, where that does not go, only behind the interchange. h: with a road in each direction. there: the road that it is now, if any.</summary>
+        private static Highway One(Highway h, RoadType type, Mainline there, bool all)
+        {
+            if (type == null) return h; bool same = there != null && there.mine.edge.type == type; var e = there?.mine.edge; int n = type.lanes / 2;
+            var w = new Whole { width = same && e.width > 0 ? e.width : type.width, ahead = same ? e.ahead : n, back = same ? e.back : n, aheadAt = same ? Math.Abs(e.aheadAt) : type.Aside, backAt = same ? Math.Abs(e.backAt) : type.Aside, lane = type.highway ? 4 : 3, street = !type.highway, lanes = h.lanes, gap = h.gap };
+            if (!all) { if (!h.stays) { h.one = w.ahead; h.oneAt = w.aheadAt; } return h; }
+            h.whole = w; h.lanes = Math.Max(w.ahead, w.back); h.gap = w.aheadAt + w.backAt; return h;
         }
 
         /// <summary>A road that is there is not in its own way, and roads that join at its last nodes belong to it.</summary>
@@ -237,7 +269,7 @@ namespace Instachange
         }
 
         /// <summary>A highway that is there. Its middle line is worked out from one carriageway; the two have to run side by side. type and gap: of the two
-        /// carriageways that take the place of a highway with both directions on one road.</summary>
+        /// carriageways that take the place of a highway with both directions on one road, or of a pair that gets other lanes.</summary>
         private Highway Existing(ICity city, Mainline m, string name, RoadType type, double gap)
         {
             foreach (var w in m.Ways)
@@ -251,7 +283,9 @@ namespace Instachange
                 return new Highway { middle = on, lanes = type.lanes, gap = Math.Max(gap, type.width), stays = true };
             }
             var middle = old[old.Count - 2].line.Beside(name, (left ? 1 : -1) * m.Gap / 2, false); middle.first = 0; middle.first = -middle.Nearest(new V());
-            var h = new Highway { middle = middle, lanes = m.mine.edge.type.lanes, gap = m.Gap, stays = true }; if (!m.Crossed) return h;
+            // Only as far as both of them run freely: a ramp of the next interchange can end one of them earlier.
+            if (!m.Crossed) { var other = old[old.Count - 1].line; double lo = middle.Nearest(other.p[other.Count - 1]), hi = middle.Nearest(other.p[0]); if (lo > middle.first + 5 || hi < middle.Last - 5) middle = middle.Part(Math.Max(lo, middle.first), Math.Min(hi, middle.Last)) ?? middle; }
+            var h = new Highway { middle = middle, lanes = type.lanes, gap = m.Gap + (type.lanes - m.mine.edge.type.lanes) * site.limits.lane, stays = true /* the inner lanes run straight on */ }; if (!m.Crossed) return h;
             // A crossing that was drawn to show where the interchange goes can be short: where both directions end loosely, the new highway goes on.
             Old a = old[old.Count - 2], b = old[old.Count - 1]; Func<Old, bool, bool> loose = (o, first) => Mainline.Loose(city, o.nodes[first ? 0 : o.nodes.Count - 1].Key); bool begins = loose(a, true) && loose(b, false), ends = loose(a, false) && loose(b, true); // the middle line runs along the first one
             if (!begins && !ends) return h;
@@ -278,7 +312,7 @@ namespace Instachange
 
         // ---- legs ----
 
-        private sealed class End { public Id id; public RoadType type, pair; /* pair: for the two carriageways that run into one road */ public double way, far; public Stump stump; public Id right, left; public P rightAt, leftAt, rightEnd, leftEnd; public readonly List<Id> edges = new List<Id>(); }
+        private sealed class End { public Id id; public RoadType type, both, pair; /* the two-way road that it is, and what its two directions are where they are roads of their own */ public double way, far; public Stump stump; public Id right, left; public P rightAt, leftAt, rightEnd, leftEnd; public readonly List<Id> edges = new List<Id>(); }
 
         /// <summary>Whether a direction from the crossing lies along a highway with a heading, one way or the other.</summary>
         private static bool Beside(double way, double heading) => Math.Abs(Math.Cos(way - heading)) > 0.7;
@@ -323,15 +357,17 @@ namespace Instachange
             // What goes away from the interchange is on the right, or on the left in a city that drives there.
             int away = starts ? o.ahead : o.back, back = starts ? o.back : o.ahead; double awayAt = starts ? o.aheadAt : -o.backAt, backAt = starts ? o.backAt : -o.aheadAt; Func<double, P> beside = x => new P(node.Value.Flat + V.Right(s.heading) * x, node.Value.y);
             e.edges.AddRange(o.edges); e.right = e.left = node.Key; e.rightAt = e.leftAt = node.Value; e.rightEnd = beside(left ? backAt : awayAt); e.leftEnd = beside(left ? awayAt : backAt); s.rightLanes = left ? back : away; s.leftLanes = left ? away : back;
-            s.right = Local(e.rightEnd.Flat); s.left = Local(e.leftEnd.Flat); s.rightY = s.leftY = node.Value.y; s.at = Local(node.Value.Flat); e.far = s.at.Length; e.way = Math.Atan2(s.at.z, s.at.x); e.type = null; e.pair = city.Pair(Math.Max(away, back));
+            s.right = Local(e.rightEnd.Flat); s.left = Local(e.leftEnd.Flat); s.rightY = s.leftY = node.Value.y; s.at = Local(node.Value.Flat); e.far = s.at.Length; e.way = Math.Atan2(s.at.z, s.at.x); e.type = null; e.both = m.mine.edge.type; e.pair = city.Pair(Math.Max(away, back));
             return e;
         }
 
         /// <summary>Where each leg ends: at the highway that it runs into, or with the gap that was given.</summary>
-        private void Legs(Question q, List<End> ends)
+        private void Legs(Question q, ICity city, List<End> ends)
         {
             var wide = new Dictionary<Highway, List<double>>(); var into = new Dictionary<Highway, List<Stump>>(); double least = Math.Max(highway.width, second.width);
-            foreach (var leg in q.legs)
+            foreach (var leg in q.legs.Where(l => l.road != null)) q.Try<object>(() => { RoadEnd(city, leg.road.Value); return null; });
+            if (site.roadEnds.Count > 0) { string no = Stumps.Join(ref site.road, site.roadEnds); if (no != null) q.problems.Add(new Refusal("place", $"legs: {no}.")); }
+            foreach (var leg in q.legs.Where(l => l.road == null))
                 q.Try<object>(() =>
                 {
                     var end = leg.highway == null ? null : ends.First(e => e.id.Equals(leg.highway.Value)); string name = end == null ? FormattableString.Invariant($"towards {leg.heading:0} degrees") : "into " + end.id;
@@ -349,12 +385,30 @@ namespace Instachange
                         // The outer lanes end on the way, so the middle of a carriageway that has them lies farther out.
                         var r = V.Right(end.stump.heading) * (site.limits.lane / 2); end.stump.right += r * (h.lanes - end.stump.rightLanes); end.stump.left -= r * (h.lanes - end.stump.leftLanes); end.stump.at = (end.stump.right + end.stump.left) * 0.5;
                     }
+                    else
+                    {
+                        // With another number of lanes the inner ones run straight on, and the outer ones begin or end at the node.
+                        end.rightEnd = end.rightAt; end.leftEnd = end.leftAt; int more = h.lanes - (end.type?.lanes ?? h.lanes); var aside = V.Right(end.stump.heading) * (site.limits.lane / 2 * more);
+                        if (more != 0 && Math.Abs(more) <= 2) { end.stump.right += aside; end.stump.left -= aside; end.rightEnd = new P(end.rightAt.Flat + aside, end.rightAt.y); end.leftEnd = new P(end.leftAt.Flat - aside, end.leftAt.y); }
+                    }
                     if (!into.TryGetValue(h, out var s)) into[h] = s = new List<Stump>(); s.Add(end.stump);
-                    meets.Add(new Meet { node = end.right, at = end.rightAt, end = one ? end.rightEnd : end.rightAt, leaves = !left, highway = end.id }); meets.Add(new Meet { node = end.left, at = end.leftAt, end = one ? end.leftEnd : end.leftAt, leaves = left, highway = end.id }); return null;
+                    meets.Add(new Meet { node = end.right, at = end.rightAt, end = end.rightEnd, leaves = !left, highway = end.id, both = end.both }); meets.Add(new Meet { node = end.left, at = end.leftAt, end = end.leftEnd, leaves = left, highway = end.id, both = end.both }); return null;
                 });
             // In the middle something between them, when nobody said what.
             if (q.gap == null) foreach (var w in wide) w.Key.gap = Clamp(w.Value.Average(), least, Math.Max(least, 40));
             foreach (var h in into) { string no = Stumps.Join(h.Key, h.Value); if (no != null) q.problems.Add(new Refusal("place", $"legs: {no}.")); }
+        }
+
+        /// <summary>The open end of a normal road that the crossing road runs into: of the segment that was given, the one that is nearest to the crossing.</summary>
+        private void RoadEnd(ICity city, Id id)
+        {
+            if (!city.Alive(id)) throw new Refusal("place", $"legs: {id} is not there any more. Look at the area again.");
+            var e = city.Segment(id); if (e == null || !Street.Goes(e)) throw new Refusal("place", $"legs: {id} is no normal two-way road that the crossing road can run into.");
+            var open = new[] { true, false }.Where(x => Mainline.Loose(city, x ? e.start : e.end)).OrderBy(x => Local(e.curve.At(x ? 0 : 1).Flat).Length).ToList(); if (open.Count == 0) throw new Refusal("place", $"legs: the road {id} has no open end.");
+            bool start = open[0]; var n = city.Node(start ? e.start : e.end); V at = Local(n.at.Flat), way = e.curve.Along(start ? 0 : 1) * (start ? 1 : -1); double t = Math.Min(1, 10 / Math.Max(1, e.curve.Length)); P further = e.curve.At(start ? t : 1 - t);
+            if (at.Length > kMeet) throw new Refusal("place", FormattableString.Invariant($"legs: the road {id} begins {at.Length:0} m away, and {kMeet:0} m is the most."));
+            site.roadEnds.Add(new Stump { id = id.ToString(), at = at, right = at, left = at, rightY = n.at.y, leftY = n.at.y, heading = Math.Atan2(way.z, way.x), grade = (further.y - n.at.y) / Math.Max(0.1, (further.Flat - n.at.Flat).Length) });
+            m_Skip.Add(id); foreach (var x in city.Node(start ? e.end : e.start).ends) m_Skip.Add(x); meets.Add(new Meet { node = n.id, at = n.at, end = n.at, highway = id, road = true });
         }
 
         // ---- the land and what passes through ----
