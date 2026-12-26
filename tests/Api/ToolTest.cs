@@ -484,9 +484,14 @@ internal static class ToolTest
             {
                 var d = Solid.Sign(shape); double wide = shape == Solid.Shape.Tunnel ? Solid.kSquare : Solid.kSignWide, high = Solid.High(shape); for (int i = 1; i < d.Count; i++) Check(d[i].along >= d[i - 1].along, "the lowest of the sign first");
                 Check(d.All(x => x.half > 0 && Math.Abs(x.side) + x.half <= wide / 2 + 1e-9 && Math.Abs(x.near) + x.wide / 2 <= Solid.kSignDeep / 2 + 1e-9), "the sign is too large"); Check(d.Max(x => x.side + x.half) > wide / 2 - 1e-9 && Math.Abs(d.Max(x => x.along) - high) < 1e-9, "the sign is too small");
-                Func<double, bool> level = y => d.Where(x => Math.Abs(x.along - y) < 1e-9).Any(x => Math.Abs(x.side) - x.half < 1e-9); Check(level(0) == (shape == Solid.Shape.Ditch) && level(high) == (shape != Solid.Shape.Ditch), $"{shape}: the level part is on the wrong side");
+                Func<double, bool> level = y => d.Where(x => Math.Abs(x.along - y) < 1e-9).Any(x => Math.Abs(x.side) - x.half < 1e-9 && x.half > Solid.kPillar); Check(level(0) == (shape == Solid.Shape.Ditch) && level(high) == (shape != Solid.Shape.Ditch), $"{shape}: the level part is on the wrong side");
             }
             Check(Solid.Size(0) == 0 && Math.Abs(Solid.Size(0.6) - 1) < 1e-9 && Enumerable.Range(1, 60).Max(i => Solid.Size(i / 100.0)) > 1.4, "it jumps up and settles"); for (int i = 1; i < 500; i++) Check(Math.Abs(Solid.Size(i / 100.0) - Solid.Size((i - 1) / 100.0)) < 0.08 && (i < 60 || Math.Abs(Solid.Size(i / 100.0) - 1) < 0.05), $"it jerks at {i / 100.0} s");
+            for (int level = Layers.kInTunnel; level <= Layers.kOnBridge; level++) foreach (bool up in new[] { true, false })
+            {
+                var d = Solid.Whole(level, up); double tall = Solid.Tall(level), rest = tall - Solid.kLength; Check(Math.Abs(d[0].along) < 1e-9 && Math.Abs(d.Max(x => x.along) - tall) < 1e-9 && (rest == 0) == (level == Layers.kOnGround), $"{level}: from the foot to the top"); for (int i = 1; i < d.Count; i++) Check(d[i].along >= d[i - 1].along, $"{level}: the lowest first");
+                if (rest > 0) Check(!d.Any(x => up ? x.along > rest - Solid.kGap + 0.01 && x.along < rest - 0.01 : x.along > Solid.kLength + 0.01 && x.along < Solid.kLength + Solid.kGap - 0.01), $"{level}, up {up}: no gap between arrow and sign"); Check(d.Count < 650, $"{level}: {d.Count} shapes");
+            }
             Check(new[] { Layers.kInTunnel, Layers.kInDitch, Layers.kOnBridge }.Select(x => string.Join(" ", Solid.Color(x))).Distinct().Count() == 3 && Solid.Color(Layers.kInDitch).SequenceEqual(Solid.Color(Layers.kOnGround)), "blue, green and brown");
         });
 
