@@ -44,6 +44,8 @@ var roads = new Pieces(plan);      // roads.bits: one game road each; roads.node
 
 A `Highway` has a middle line (straight or bent), a number of lanes for each direction, and `gap`, the distance between the middles of its two directions. `Site.Leg` gives one leg another gap. `Stumps.Join` bends legs into the open ends of highways that exist. `stays` marks a highway that exists and keeps its heights, and `loose` one of those that ends loosely, so that what is new may go on past it and its two directions end side by side. A `Stump` with `rightLanes` and `leftLanes` is a highway with both directions on one road: there both carriageways end at one node. `one` and `oneAt` are for a new highway that is one two-way road outside the interchange: the lanes in each direction, and how far their middle lies from the middle of that road. Its two directions then close again at each end (`Plan.Closes`); on uneven land they get 60 m more to come to the same height.
 
+`whole` marks a highway that is and stays one two-way road (`Whole.cs`). The recipes know only a one-way road for each direction, so while a plan is worked out each direction is a track half as wide as the road (`beside` above 0), and one long joint keeps the two level. Ramps end on the outer lane without extra lanes. Those of the two directions that lie almost across from each other move onto one node (`Meet`), and any others need 48 m between them (`Near`). In the end `Fold` makes one two-way track of the two, `A+-`. When no type fits like that, `Choose` looks once more with `Site.Parted()`: a one-way road for each direction, with the lanes that are there. `type=whole` runs only these tests.
+
 Make a new `Site` for every question. The solver keeps the smoothed land in it (`graded`), which would be wrong after a change of the land or the slopes.
 
 ## The types
@@ -118,7 +120,7 @@ General settings, in metres, degrees and percent:
 
 `compact`, `flow` and `low` say what matters more: a small interchange, gentle bends or low bridges.
 
-`leg_length` (30 to 200) is what each highway and road goes on after the last thing that needs it. Mostly the way down from a bridge is much longer: at 4 % a highway that is 20 m up needs 500 m. With `leg_to_ground` 0 new highways may end on the bridge. Its two directions can then end at different heights. Highways that exist, legs that run into one, cuttings and tunnels, and the normal road still go all the way.
+`leg_length` (30 to 700) is what each highway and road goes on after the last thing that needs it. Mostly the way down from a bridge is much longer: at 4 % a highway that is 20 m up needs 500 m. With `leg_to_ground` 0 new highways may end on the bridge. Its two directions can then end at different heights. Highways that exist, legs that run into one, cuttings and tunnels, and the normal road still go all the way.
 
 `leg_length@A_ahead` and the like set one end alone (`Plan.Stub` has the names, `Plan.tips` the open ends of a trimmed plan). Both directions of a highway end together.
 
@@ -169,6 +171,21 @@ The Turbine's `sweep_roundness` goes from 0 (each left turn a long oval loop) to
 The right turns of a Turbine split off beside the left turns and rejoin after one bend (`Crossings.Beside`). Between straight highways a plan without room for that is refused, because other sizes have it. Where a highway bends, or one ramp has a level of its own, they may go around the outside instead, which gets much wider. In the wide corners of a slant (more than 110 degrees) they may also run between the crossing and the left turns, as before.
 
 The Pinavia's `ring_roundness` goes from 0 (a square ring with rounded corners) to 100 percent (a circle), and `ring_size` is the distance to its sides in every shape. `Loop.cs` works the line out. The search takes rings from 260 m, because there every shape fits near a right angle on level land, so the roundness can be changed with the other sizes kept. From 200 m may be asked for: that small, only squarer ones fit. A type's setting marked `hard` takes nothing beyond its range.
+
+## Pulling and moving one ramp
+
+`Pull.cs` changes the line of one ramp after the plan is laid out. The settings belong to a ramp, as in `pull_aside@left2`:
+
+| Setting | What it does |
+|---|---|
+| `pull_at@…`, `pull_aside@…` | the place at that part of its way (0.05 to 0.95, along the traffic) goes that many metres to the right, and the whole ramp bends along |
+| `move_aside@…`, `move_ahead@…` | the whole ramp goes that many metres to the right and ahead, seen from its middle, and keeps its shape as far as its ends let it |
+
+With traffic on the left, aside counts to the left. Metres are real ones, not from the mirrored plan the solver works with; `Pull.Turned` converts between the two.
+
+The ramp is a line of 60 to 240 pieces with a bend at each. A pull looks for the line with the least change of bend along the way that goes through the place, leaves both roads as before and is nowhere tighter than the type allows. The ends slide along their roads only when it would get too tight. A move is the other way round: the ends slide freely, and seven places along the ramp hold it to its shape. An end that has no more room stays, and the ramp stretches there. An entry and the exit after it never come closer to each other, because traffic changes lanes between them: about 140 m between two loops of a cloverleaf. A move ends when the middle of the ramp stays behind by more than 5 m and 15 % of the way. When something can't be done in full, it goes as far as it can, and the answer says how far that was.
+
+The rest of the interchange is laid out as if nothing was pulled. Then a right turn gives way where a loop needs its room (`Pull.Beside`), so pulling doesn't make the others jump. Known: a Stack with a flyover pulled by about 50 m has no such room and lays one right turn anew, about 100 m away.
 
 ## The answer
 

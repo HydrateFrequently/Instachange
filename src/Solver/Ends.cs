@@ -54,12 +54,12 @@ namespace RampSolver
             if (s.land != null) { var land = s.land; r.land = q => land(new V(-q.x, q.z)); }
             if (s.graded != null) { var graded = s.graded; r.graded = q => graded(new V(-q.x, q.z)); }
             foreach (var t in s.through) r.through.Add(t.Flipped(t.name));
-            foreach (var g in s.given) r.given[g.Key] = g.Value;
+            foreach (var g in s.given) r.given[g.Key] = g.Value.Select(v => Pull.Turned(g.Key, v)).ToArray();
             return r;
         }
         /// <summary>The stem comes from the same side as before: only then is the way in the way out.</summary>
-        private static Highway Flip(Highway h) { var m = h.middle.Flipped(h.middle.name); return new Highway { middle = Turned(m), lanes = h.lanes, gap = h.gap, stays = h.stays, loose = h.loose }; }
-        internal static Highway Turned(Highway h) => new Highway { middle = Turned(h.middle), lanes = h.lanes, gap = h.gap, stays = h.stays, loose = h.loose };
+        private static Highway Flip(Highway h) { var m = h.middle.Flipped(h.middle.name); return new Highway { middle = Turned(m), lanes = h.lanes, gap = h.gap, stays = h.stays, loose = h.loose, whole = h.whole?.Turned() }; }
+        internal static Highway Turned(Highway h) => new Highway { middle = Turned(h.middle), lanes = h.lanes, gap = h.gap, stays = h.stays, loose = h.loose, whole = h.whole?.Turned() };
         /// <summary>The same line driven the other way.</summary>
         internal static Track Turned(Track t) { var r = t.Beside(t.name, 0, true); r.radius = t.radius; r.begin = -t.end; r.end = -t.begin; if (t.floor != null) r.floor = Enumerable.Reverse(t.floor).ToArray(); return r; }
 
@@ -99,19 +99,18 @@ namespace RampSolver
             if (loop == null) return why;
             if (plan.In(loop).station > -30) return "loop: no room for it beside the stem";
             double rr = r + k("around");
-            var around = plan.Fit("around", far, back, t, new[] { Part.Bend(-al, k("swing_radius")), Part.Straight(30), Part.Rest(rr), Part.Straight(20) }, -rr * 2 - 150, -40, 0.4, out why, Side.Right, Side.On);
-            if (around == null) return why;
             // The straight part of the ramp around the loop decides how far out it passes: long enough to clear the loop.
-            double gap = Gap(around, loop); double want = (loop.width + around.width) / 2 + 3;
-            for (int i = 0; i < 13 && gap < want; i++)
+            double want = 0; Func<Track> lay = () =>
             {
-                int more = i < 5 ? i + 1 : 2 * i - 3;
-                Crossings.Drop(plan, around);
-                around = plan.Fit("around", far, back, t, new[] { Part.Bend(-al, k("swing_radius")), Part.Straight(30), Part.Rest(rr + more * 9), Part.Straight(20 + more * 14) }, -rr * 2 - 200, -40, 0.4, out why, Side.Right, Side.On);
-                if (around == null) return why;
-                gap = Gap(around, loop);
-            }
-            if (gap < want) return "around: runs into the loop";
+                for (int i = -1; i < 13; i++)
+                {
+                    int more = i < 5 ? i + 1 : 2 * i - 3; var x = plan.Fit("around", far, back, t, new[] { Part.Bend(-al, k("swing_radius")), Part.Straight(30), Part.Rest(rr + more * 9), Part.Straight(20 + more * 14) }, -rr * 2 - (i < 0 ? 150 : 200), -40, 0.4, out why, Side.Right, Side.On); if (x == null) return null;
+                    want = (loop.width + x.width) / 2 + 3; if (Gap(x, loop) >= want) return x; Crossings.Drop(plan, x);
+                }
+                why = "around: runs into the loop"; return null;
+            };
+            // Where the loop was pulled this keeps its place, and makes way from there. Then it is pulled itself.
+            plan.later = true; var around = Pull.Beside(plan, new[] { loop }, lay, x => Gap(x, loop) >= want) ?? lay(); plan.later = false; if (around == null) return why; Pull.Apply(plan, around); if (Gap(around, loop) < want) return "around: runs into the loop";
             return Rights(plan, near, way, back, loop, around, t, k);
         }
 
@@ -151,7 +150,7 @@ namespace RampSolver
             t.p[zero] = m.p[zero]; for (int i = zero + 1; i < n; i++) t.p[i] = t.p[i - 1] + (m.p[i] - m.p[i - 1]).Turn((by[i] + by[i - 1]) / 2); for (int i = zero - 1; i >= 0; i--) t.p[i] = t.p[i + 1] + (m.p[i] - m.p[i + 1]).Turn((by[i] + by[i + 1]) / 2);
             t.radius = Math.Min(m.radius, turn == 0 ? 1e9 : w / (0.75 * Math.Abs(turn))); return Like(h, t);
         }
-        private static Highway Like(Highway h, Track middle) => new Highway { middle = middle, lanes = h.lanes, gap = h.gap, ahead = h.ahead, behind = h.behind, one = h.one, oneAt = h.oneAt, stays = h.stays, loose = h.loose };
+        private static Highway Like(Highway h, Track middle) => new Highway { middle = middle, lanes = h.lanes, gap = h.gap, ahead = h.ahead, behind = h.behind, one = h.one, oneAt = h.oneAt, stays = h.stays, loose = h.loose, whole = h.whole };
 
         /// <summary>One arm of a new highway: the part before the crossing or behind it, turned, and straight on for a while past the crossing.</summary>
         private static Track Arm(Track m, bool ahead, double turn)
@@ -243,21 +242,21 @@ namespace RampSolver
                     r = beside ? wide : Math.Round(wide * Math.Pow(1.08, u), 3); len = Math.Round(beside ? 15 * u : start + 12 * u, 3);
                     var x = right(name, from, to, turn, r, len, beside, n, off, on); none = x == null; no = none ? why : Room(plan, from, true) ?? Room(plan, to, false); if (x != null && no != null) Crossings.Drop(plan, x); return no == null ? x : null;
                 };
-                Track best = null; double u1 = 0;
+                plan.later = true; Track best = null; double u1 = 0;
                 foreach (bool second in beside ? new[] { true } : can ? new[] { false, true } : new[] { false })
                 {
                     beside = second;
-                    for (u1 = 0; best == null && u1 <= (second ? 40 : 14); u1++) { best = with(u1); if (none && (second || !can)) return null; if (none) break; }
+                    for (u1 = 0; best == null && u1 <= (second ? 40 : 14); u1++) { best = with(u1); if (none && (second || !can)) { plan.later = false; return null; } if (none) break; }
                     if (best != null) break;
                 }
-                if (best == null) { why = no; return null; }
+                if (best == null) { plan.later = false; why = no; return null; }
                 if (--u1 > 0)
                 {
                     // Between the last that has no room and the first that has.
                     Crossings.Drop(plan, best); double few = u1 - 1, enough = u1; for (int i = 0; i < 6; i++) { double mid = (few + enough) / 2; var x = with(mid); if (x == null) few = mid; else { enough = mid; Crossings.Drop(plan, x); } }
                     best = with(enough);
                 }
-                if (r != wide) { plan.ramps[Solver.One("outer_radius", name)] = r; plan.ramps[own1] = len; } return best; // with these two the same ramp comes out at once
+                if (r != wide) { plan.ramps[Solver.One("outer_radius", name)] = r; plan.ramps[own1] = len; } plan.later = false; Pull.Apply(plan, best); return best; // with these two the same ramp comes out at once
             };
             if (around("right in", way, outTwo, -tm, rr, two, Side.Right, own) == null || around("right out", inOne, back2, -tl, rs, two, own, Side.Right) == null) return why;
             if (!outside && around("right across", inTwo, outOne, -bow, ra2, one, Side.Right, Side.Right) == null) return why;

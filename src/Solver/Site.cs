@@ -16,6 +16,8 @@ namespace RampSolver
         /// <summary>For a new highway whose two directions close into one two-way road at both ends: the lanes that each direction has there, and how far from
         /// its middle those lie. 0: they end as two one-way roads.</summary>
         public int one; public double oneAt;
+        /// <summary>Both directions are one road and stay so, or null for a road for each. Then lanes and gap are those of the two directions on it. See Whole.</summary>
+        public Whole whole;
         /// <summary>It is there already and keeps its heights.</summary>
         public bool stays;
         /// <summary>And it ends loosely, so that what is new may go on from there: then its two directions end side by side.</summary>
@@ -70,7 +72,7 @@ namespace RampSolver
         public static Spoke[] Of(Highway h, int half, int number)
         {
             var on = h.middle.Part(0, h.middle.Last); var back = Ends.Turned(h.middle.Part(h.middle.first, 0)); on.first = back.first = 0; on.name = Name(number, false); back.name = Name(number + 1, false);
-            return new[] { on, back }.Select(t => new Spoke { highway = new Highway { middle = t, lanes = h.lanes, gap = h.gap, stays = h.stays }, half = half }).ToArray();
+            return new[] { on, back }.Select(t => new Spoke { highway = new Highway { middle = t, lanes = h.lanes, gap = h.gap, stays = h.stays, whole = h.whole }, half = half }).ToArray();
         }
         internal Spoke Mirrored() => new Spoke { highway = highway == null ? null : Site.Mirrored(highway), road = road?.Mirrored(), roadWidth = roadWidth, half = half };
     }
@@ -128,6 +130,8 @@ namespace RampSolver
 
         /// <summary>Plans that break rules are taken too: see Nearest.</summary>
         public bool lenient;
+        /// <summary>Only for lenient ones: nobody waits for the answer any more, so a try that takes long may end with nothing.</summary>
+        internal Func<bool> dropped;
         internal Site Copy() { var r = (Site)MemberwiseClone(); r.limits = limits.Copy(); return r; }
 
         /// <summary>The same place with one more setting, or with another value for it. Null when it cannot have that value.</summary>
@@ -135,6 +139,12 @@ namespace RampSolver
         {
             var r = (Site)MemberwiseClone(); r.limits = limits.Copy(); r.given = new Dictionary<string, double[]>(given); if (Settings.Set(r, name, new[] { value }) != null) return null;
             if (r.limits.rampSlope != limits.rampSlope || r.limits.highwaySlope != limits.highwaySlope) r.graded = null; return r;
+        }
+
+        /// <summary>The same place with a road for each direction of its highways in the interchange, for types that can't be built on one two-way road, or null when all are like that.</summary>
+        public Site Parted()
+        {
+            if (a?.whole == null && b?.whole == null) return null; var r = Copy(); r.a = a?.whole == null ? a : a.whole.Parted(a); r.b = b?.whole == null ? b : b.whole.Parted(b); return r;
         }
 
         /// <summary>The leg that lies in a direction from the crossing ends with another gap. Gives its highway, or null when none goes there.</summary>
@@ -155,6 +165,7 @@ namespace RampSolver
         /// <summary>The two carriageways of a highway, each in the direction of its traffic.</summary>
         public Track[] Carriageways(Highway h, Plan plan, double rank)
         {
+            if (h.whole != null) return h.whole.Lay(h, plan, rank);
             var r = new[] { h.middle.Beside(h.middle.name + "+", h.gap / 2, false), h.middle.Beside(h.middle.name + "-", -h.gap / 2, true) };
             foreach (var t in r) { t.kind = Kind.Main; t.lanes = h.lanes; t.width = limits.Width(h.lanes); if (h.stays && t.y != null) t.floor = t.y.ToArray(); else t.y = null; plan.Add(t, rank); }
             return r;
@@ -175,7 +186,8 @@ namespace RampSolver
         /// <summary>The same place as the recipes see it when the interchange is flipped: in a mirror, with the first highway driven the other way.</summary>
         internal Site Turned()
         {
-            var r = Mirrored(); r.flipped = false; r.turned = !turned; r.lenient = lenient; r.a = Turned(a); if (graded != null) { var g = graded; r.graded = v => g(new V(-v.x, v.z)); } return r;
+            var r = Mirrored(); r.flipped = false; r.turned = !turned; r.lenient = lenient; r.a = Turned(a); if (graded != null) { var g = graded; r.graded = v => g(new V(-v.x, v.z)); }
+            foreach (var x in given) r.given[x.Key] = x.Value.Select(v => Pull.Turned(x.Key, v)).ToArray(); return r;
         }
         internal static Highway Turned(Highway h)
         {
@@ -183,7 +195,7 @@ namespace RampSolver
         }
         internal static Highway Mirrored(Highway h)
         {
-            if (h == null) return null; var r = new Highway { middle = h.middle.Mirrored(), lanes = h.lanes, gap = h.gap, ahead = h.ahead, behind = h.behind, one = h.one, oneAt = h.oneAt, stays = h.stays, loose = h.loose };
+            if (h == null) return null; var r = new Highway { middle = h.middle.Mirrored(), lanes = h.lanes, gap = h.gap, ahead = h.ahead, behind = h.behind, one = h.one, oneAt = h.oneAt, stays = h.stays, loose = h.loose, whole = h.whole };
             foreach (var s in h.stumps) r.stumps.Add(s.Mirrored()); return r;
         }
 
@@ -193,6 +205,12 @@ namespace RampSolver
             foreach (var t in through) { var c = t.Part(t.first, t.Last); c.kind = Kind.Fixed; p.tracks.Add(c); }
             foreach (var g in given) if (g.Key.StartsWith(Settings.kStub + "@", StringComparison.Ordinal)) p.stubs[g.Key.Substring(Settings.kStub.Length + 1)] = g.Value[0];
             foreach (var g in given) if (g.Key.StartsWith(Stack.kLevel + "@", StringComparison.Ordinal)) p.stack[g.Key.Substring(Stack.kLevel.Length + 1)] = (int)g.Value[0];
+            foreach (var g in given)
+            {
+                bool aside = g.Key.StartsWith(Pull.kMoveAside + "@", StringComparison.Ordinal); if (!aside && !g.Key.StartsWith(Pull.kMoveAhead + "@", StringComparison.Ordinal)) continue;
+                string ramp = g.Key.Substring(g.Key.IndexOf('@') + 1); p.moves.TryGetValue(ramp, out V by); p.moves[ramp] = by + (aside ? new V(g.Value[0], 0) : new V(0, g.Value[0]));
+            }
+            foreach (var g in given) if (g.Key.StartsWith(Pull.kAside + "@", StringComparison.Ordinal)) { string ramp = g.Key.Substring(Pull.kAside.Length + 1); p.pulls[ramp] = new KeyValuePair<double, double>(given.TryGetValue(Pull.kAt + "@" + ramp, out var at) ? at[0] : 0.5, g.Value[0]); }
             return p;
         }
     }

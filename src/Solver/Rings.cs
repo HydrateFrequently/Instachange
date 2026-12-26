@@ -190,7 +190,7 @@ namespace RampSolver
                 {
                     rest[i] = Path.Corners("right " + (i + 1), new[] { new Line(r0, hi - l.stubAngle), side(i, off), new Line(r1, ho + l.stubAngle) }, new[] { sr, sr }, l.ramp, out why); if (rest[i] == null) continue;
                     clear = true; int skip = (int)(90 / rest[i].step);
-                    foreach (var o in new[] { into[i], outof[i], ring[i], ring[(i + 1) % n], core[i] }) for (int x = o == into[i] ? skip : 0; clear && x < rest[i].Count - (o == outof[i] ? skip : 0); x += 2) for (int y = 0; y < o.Count; y += 2) if ((rest[i].p[x] - o.p[y]).Length < (o.width + lane + 4) / 2 + 3) { clear = false; break; }
+                    foreach (var o in new[] { into[i], outof[i], ring[i], ring[(i + 1) % n], core[i] }) if (clear && Near(rest[i], o == into[i] ? skip : 0, rest[i].Count - (o == outof[i] ? skip : 0), o, (o.width + lane + 4) / 2 + 3)) clear = false;
                 }
                 if (rest[i] == null) return why; if (!clear) return $"right {i + 1}: no room outside the ring";
             }
@@ -210,6 +210,23 @@ namespace RampSolver
             foreach (var whole in outs) { var tail = whole.Part(start, whole.Last); tail.name = whole.name + " on"; plan.Add(tail, 0); foreach (var g in plan.joints.ToArray()) if (g.names.Contains(whole.name) && g.names[0].StartsWith("out")) plan.Join(g.at, g.reach, g.names[0], g.names[1], tail.name); }
             for (int i = 0; i < n; i++) for (int j = 1; j < n; j++) plan.ways.Add($"{ins[i].name} to {outs[(i + j) % n].name} on");
             return plan;
+        }
+
+        /// <summary>Whether every second place of a track, from one to before another, lies nearer than so many metres to one of every second place of the other track.</summary>
+        private static bool Near(Track t, int from, int to, Track other, double least)
+        {
+            V[] a = t.p, b = other.p; double step = other.step;
+            for (int i = from; i < to; i += 2)
+            {
+                double x = a[i].x, z = a[i].z;
+                for (int j = 0; j < b.Length;)
+                {
+                    double u = x - b[j].x, w = z - b[j].z, d = Math.Sqrt(u * u + w * w); if (d < least) return true;
+                    // From one place to the next it comes nearer by a step at most, so those before that can be left out.
+                    double spare = (d - least - 0.01) / step; j += spare > 0 && spare < 1e6 ? ((int)spare | 1) + 1 : 2;
+                }
+            }
+            return false;
         }
 
         /// <summary>
@@ -232,8 +249,9 @@ namespace RampSolver
             if (on > corner) { double low = on - 5; for (int pass = 0; pass < 20; pass++) { double m = (low + on) / 2; if (over(m) < 0) low = m; else on = m; } }
             var place = loop.At(on, beside, out double heading); var bend = Path.Corners(name, new[] { leg, new Line(place, heading) }, new[] { radius }, l.ramp, out why); if (bend == null) return null;
             // Down from where it is over the ring.
-            int cross = 0; double least = 1e9; for (int x = 0; x < bend.Count; x++) for (double s = corner - 60; s < corner + 100; s += 4) { double d = (bend.p[x] - loop.At(s, 0, out _)).Length; if (d < least) { least = d; cross = x; } }
-            double free = room - (bend.Count - 1 - cross) * bend.step, need = on; for (double done = 0; done < free; need += 5) done += (loop.At(need + 5, beside, out _) - loop.At(need, beside, out _)).Length;
+            int cross = 0; double least = 1e18; var line = new List<V>(); for (double s = corner - 60; s < corner + 100; s += 4) line.Add(loop.At(s, 0, out _)); var corners = line.ToArray();
+            for (int x = 0; x < bend.Count; x++) { V q = bend.p[x]; for (int m = 0; m < corners.Length; m++) { double dx = q.x - corners[m].x, dz = q.z - corners[m].z, d = dx * dx + dz * dz; if (d < least && Math.Sqrt(d) < Math.Sqrt(least)) { least = d; cross = x; } } }
+            double free = room - (bend.Count - 1 - cross) * bend.step, need = on; V here = loop.At(need, beside, out _); for (double done = 0; done < free; need += 5) { V next = loop.At(need + 5, beside, out _); done += (next - here).Length; here = next; }
             join = Math.Max(join, Math.Max(need, on + lead + 5) - mid); if (join > late && join <= late + spare) join = late; if (join > late) { why = FormattableString.Invariant($"{name}: {join - late:0} m too little room to come down beside the ring"); return null; }
             var all = bend.p.ToList(); double last = mid + join; for (double s = on + 4; s < last - lead - 2; s += 4) all.Add(loop.At(s, beside, out _));
             for (int x = first; x < end.Count; x++) all.Add(loop.At(last + end.p[x].x, -end.p[x].z, out _));

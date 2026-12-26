@@ -27,6 +27,21 @@ namespace Instachange
         /// <summary>Whether the lanes are those of a new avenue at this place.</summary>
         public bool OnAvenue(Aim aim) => Joins == "road" && through == Through.Avenue && aim?.highway == null;
         public void SetLanes(int to, bool avenue) { if (avenue) avenueLanes = Math.Max(kLeastLanes, Math.Min(kRoads.Length, to)); else lanes = Math.Max(kLeastLanes, Math.Min(kMostLanes, to)); }
+        /// <summary>The lanes that the player has set for a road that is there, and what that road was like (Aim.there). It keeps its own until the slider is moved, and any other road does all the same.</summary>
+        private string m_Was; private int m_Moved;
+        /// <summary>The lanes in each direction that the player wants instead of those that are there, or null to leave the road as it is.</summary>
+        public int? Moved(Aim aim) => aim?.there != null && aim.there == m_Was && m_Moved != aim.thereLanes ? m_Moved : (int?)null;
+        /// <summary>The lanes in each direction as the slider shows them: those of the road that is there, or of a new one.</summary>
+        public int LanesAt(Aim aim) => aim?.there != null ? Moved(aim) ?? aim.thereLanes : OnAvenue(aim) ? avenueLanes : lanes;
+        /// <summary>A two-way highway can have one lane in each direction.</summary>
+        public int LeastLanesAt(Aim aim) => aim != null && aim.TwoWay ? 1 : kLeastLanes;
+        public int MostLanesAt(Aim aim) => aim != null && aim.IsAvenue || OnAvenue(aim) ? kRoads.Length : kMostLanes;
+        /// <summary>The next road that is there keeps its lanes again.</summary>
+        public void ForgetLanes() => m_Was = null;
+        public void SetLanes(int to, Aim aim)
+        {
+            to = Math.Max(LeastLanesAt(aim), Math.Min(MostLanesAt(aim), to)); if (aim?.there == null) SetLanes(to, OnAvenue(aim)); else { m_Was = to == aim.thereLanes ? null : aim.there; m_Moved = to == aim.thereLanes ? 0 : to; } // back at what is there: nothing is set
+        }
         /// <summary>Lanes in each direction of a normal road that crosses a highway.</summary>
         public int roadLanes = 2;
         /// <summary>Between the two directions of new highways, or null for the usual.</summary>
@@ -82,7 +97,7 @@ namespace Instachange
         public void Hold(string planType, IDictionary<string, double> used, IDictionary<string, double> ramps = null, bool always = false)
         {
             if (auto && ramps == null && !always) { LetGo(); return; }
-            m_Here = null; m_HeldType = planType; m_Swapped = null; m_Held = new Dictionary<string, double>(used); if (ramps != null) foreach (var x in ramps) if (x.Key.StartsWith(Settings.kOuter + "@", StringComparison.Ordinal) || x.Key.StartsWith(Settings.kOuterRun + "@", StringComparison.Ordinal)) m_Held[x.Key] = x.Value;
+            Firm(); m_Here = null; m_HeldType = planType; m_Swapped = null; m_Held = new Dictionary<string, double>(used); if (ramps != null) foreach (var x in ramps) if (x.Key.StartsWith(Settings.kOuter + "@", StringComparison.Ordinal) || x.Key.StartsWith(Settings.kOuterRun + "@", StringComparison.Ordinal)) m_Held[x.Key] = x.Value;
         }
         /// <summary>
         /// For a point that is dragged on the map: everything as this plan has it, also where its outer ramps run. They make way only where they have to.
@@ -93,6 +108,8 @@ namespace Instachange
             Hold(plan, true, true); if (to == null) return;
             // The bend and the straights of a right turn that got wider by itself (see Ends.Split) belong together.
             if (one && h.own != null && m_Held != null && plan.ramps.TryGetValue(h.own.Replace("outer_radius@", "lead@"), out double straight)) m_Held[h.own.Replace("outer_radius@", "lead@")] = straight;
+            // What is dragged goes along, also when it had a size of its own before.
+            if (!one && h.own != null) { m_Own.Remove(h.own); m_Held?.Remove(h.own); }
             if (one || h.knob != Settings.kOuter) { Fix(one ? h.own : h.knob, to.Value, kFine); return; }
             foreach (var x in plan.ramps) if (x.Key.StartsWith(Settings.kOuter + "@", StringComparison.Ordinal)) Fix(x.Key, x.Value + to.Value - h.value, kFine);
         }
@@ -115,7 +132,7 @@ namespace Instachange
 
         /// <summary>
         /// Flips it: loops, ramps, their levels and the road ends change sides, with every size of the plan. New roads go along, those that are there stay. Every name stays with its ramp,
-        /// so nothing that the player has set has to change. A second time gives exactly what was there before, also where the mirror image needed other sizes. plan: what is shown, or null.
+        /// so of what the player has set only where along its traffic a ramp was pulled or moved has to change. A second time gives exactly what was there before, also where the mirror image needed other sizes. plan: what is shown, or null.
         /// shaping: it is being shaped, so the sizes are held at other places too. Otherwise the next place gets its own again.
         /// </summary>
         public void TurnOver(Aim aim, Drawn plan, bool shaping)
@@ -128,6 +145,7 @@ namespace Instachange
                 if (m_Held == null && plan != null) Hold(plan, true, true); var held = m_Held == null ? null : new Dictionary<string, double>(m_Held); string of = m_HeldType; var swapped = m_Swapped;
                 m_Before = () => { m_Held = held == null ? null : new Dictionary<string, double>(held); m_HeldType = of; m_Swapped = swapped; };
             }
+            foreach (string name in m_Own.Keys.ToList()) m_Own[name] = Math.Round(Pull.Turned(name, m_Own[name]), 4); // a ramp that was pulled goes along with its traffic
             flip = !flip; bool many = aim != null && Many(aim);
             if (many) TurnSpokesOver();
             else
@@ -217,13 +235,72 @@ namespace Instachange
         public int? Lifted(string ramp) => m_Own.TryGetValue(ramp, out double v) ? (int)v : (int?)null;
         /// <summary>Whether a plan has every ramp on the level that it was put on.</summary>
         public bool Lifts(Drawn plan) => Owned(Stack.kLevel).All(k => plan != null && plan.levels.TryGetValue(k, out var l) && l[0] == (int)m_Own[k]);
+        /// <summary>Holds a ramp so many metres aside of where it would run (see Pull), and everything else as the plan has it. It belongs to the interchange that is being shaped.</summary>
+        public void PullRamp(Drawn plan, string ramp, double at, double aside)
+        {
+            Hold(plan, true, true); string name = "@" + ramp.Replace(' ', '_'); if (Math.Abs(aside) < 1) { m_Own.Remove(Pull.kAt + name); m_Own.Remove(Pull.kAside + name); return; }
+            m_Own[Pull.kAt + name] = Math.Round(Math.Max(Pull.kFirst, Math.Min(Pull.kLast, at)), 4); m_Own[Pull.kAside + name] = Math.Round(Math.Max(-Pull.kMost, Math.Min(Pull.kMost, aside)), 1);
+        }
+        /// <summary>Moves a ramp as a whole, so many metres to the right and ahead of where it would run, both seen from its middle. Where it is pulled it stays pulled.</summary>
+        public void MoveRamp(Drawn plan, string ramp, double aside, double ahead)
+        {
+            Hold(plan, true, true); if (Math.Abs(aside) < 1 && Math.Abs(ahead) < 1) { m_Own.Remove(Solver.One(Pull.kMoveAside, ramp)); m_Own.Remove(Solver.One(Pull.kMoveAhead, ramp)); return; }
+            m_Own[Solver.One(Pull.kMoveAside, ramp)] = Math.Round(Math.Max(-Pull.kMost, Math.Min(Pull.kMost, aside)), 1); m_Own[Solver.One(Pull.kMoveAhead, ramp)] = Math.Round(Math.Max(-Pull.kMost, Math.Min(Pull.kMost, ahead)), 1);
+        }
+        /// <summary>
+        /// The player has taken a ramp and gone that way with it. plan: how it was then. from: where on the ramp it was taken. whole: all of it moves. A ramp that is held already goes along by as much, wherever it was taken.
+        /// Brought back close to where it would run by itself, it does that again.
+        /// </summary>
+        public void TakeRamp(Drawn plan, string ramp, V from, V by, bool whole)
+        {
+            if (whole) { plan.Along(ramp, by, left, out double right, out double ahead); if (plan.pulls.ContainsKey(ramp) && new V(right, ahead).Length < kBack) right = ahead = 0; MoveRamp(plan, ramp, right, ahead); return; }
+            double? near; double at; if (plan.pulls.TryGetValue(ramp, out var p) && Math.Abs(p.came) > 0.5) { near = p.at; from = p.place; } else { plan.Through(ramp, from, left, null, out at, out _); near = at; }
+            plan.Through(ramp, from + by, left, near, out at, out double aside); PullRamp(plan, ramp, at, p != null && Math.Abs(aside) < kBack ? 0 : aside);
+        }
+        private const double kBack = 4;
+        /// <summary>The ramp runs again as if it had never been pulled or moved.</summary>
+        public void LetRampGo(string ramp) { foreach (string what in new[] { Pull.kAt, Pull.kAside, Pull.kMoveAside, Pull.kMoveAhead }) m_Own.Remove(Solver.One(what, ramp)); }
         /// <summary>The setting of one type that says the same.</summary>
         private const string kOver = "road_over";
         /// <summary>The ramps that have this size for themselves. They keep it when the size of all is set.</summary>
         public List<string> Owned(string name) => m_Own.Keys.Where(k => k.StartsWith(name + "@", StringComparison.Ordinal) || name == "outer_radius" && k.StartsWith(Settings.kOuter, StringComparison.Ordinal)).ToList();
         /// <summary>How steep the sides of a ditch are, in degrees.</summary>
         public double Sides => Fixed(Ditch.kSides, out double v) ? v : Ditch.kUsual;
-        public void LetGo() { m_Here = null; m_Held = null; m_Swapped = null; m_HeldType = null; }
+        public void LetGo() { Firm(); m_Here = null; m_Held = null; m_Swapped = null; m_HeldType = null; }
+
+        // ---- sizes that give way ----
+
+        /// <summary>How far the held sizes may change, as a part of themselves, one step after the other. After the last one they are free.</summary>
+        private static readonly double[] s_Parts = { 0.2, 0.5 };
+        private int m_Step;
+        private double m_Part;
+        /// <summary>The sizes as they were held before they gave way, or null.</summary>
+        private Dictionary<string, double> m_Firm;
+        private void Firm() { m_Step = 0; m_Part = 0; m_Firm = null; }
+
+        /// <summary>
+        /// After an answer with held sizes: whether to ask again, because these let go now. When nothing fits with them all do. When a road only fits with steeper
+        /// slopes than usual they give way step by step, only as much as needed. What the player has set stays, and with slopes set by the player a steep road is
+        /// what was asked for. When nothing helps, all is as it was at the end. plan: the best one, or null. said: why there is none.
+        /// </summary>
+        public bool Again(Drawn plan, string said)
+        {
+            if (m_Step < 0 || m_Held == null && m_Firm == null) return false;
+            if (plan == null && m_Firm == null) { if (!MoveOut(said)) LetGo(); return true; }
+            if (plan != null && (!plan.steeper || Caution.s_Slopes.Any(n => Fixed(n, out _)))) { if (m_Firm != null) Hold(plan, false, true); return false; }
+            if (m_Firm == null) m_Firm = m_Held;
+            if (m_Step < s_Parts.Length) { m_Part = s_Parts[m_Step++]; return true; }
+            if (m_Step == s_Parts.Length) { m_Step++; m_Held = null; m_Part = 0; return true; }
+            m_Held = m_Firm; Firm(); m_Step = -1; return true;
+        }
+
+        /// <summary>A held size as the question has it: the number, or from where to where it may go.</summary>
+        private JToken Give(string name, double value)
+        {
+            var k = m_Part <= 0 || name.IndexOf('@') >= 0 ? null : Solver.Find(type?.name ?? m_HeldType)?.At(between).knobs.FirstOrDefault(x => x.name == name); if (k == null || k.whole) return value;
+            double by = m_Part * Math.Max(Math.Abs(value), (k.to - k.from) / 4); return new JArray(Math.Max(Math.Min(value, k.least), value - by), Math.Min(Math.Max(value, k.to), value + by));
+        }
+
         public bool Held(string name, out double value) { value = 0; return m_Held != null && m_Held.TryGetValue(name, out value); }
 
         // ---- spokes ----
@@ -250,6 +327,12 @@ namespace Instachange
             else if (LeastSpokes == 4) { add(false, new double[] { 0, 180, 90, 270 }); add(true, n == 4 ? new double[0] : n == 5 ? new double[] { 45 } : new double[] { 45, 225 }); }
             else add(false, Enumerable.Range(0, n).Select(i => 360.0 * i / n).ToArray());
             r.Sort((x, y) => x.Key.CompareTo(y.Key)); if (m_Turns != null && m_Turns.Length == r.Count) r = r.Select((x, i) => new KeyValuePair<double, bool>(x.Key + m_Turns[i], x.Value)).ToList(); return r;
+        }
+
+        /// <summary>One of the two roads swings by so many degrees, clockwise, from how it lay, as far as the type allows. The other one stays.</summary>
+        public void Swing(bool second, double rotationWas, double angleWas, double by)
+        {
+            angle = Math.Round(Math.Max(LeastAngle, Math.Min(MostAngle, second ? angleWas + by : angleWas - by)), 1); rotation = second ? rotationWas : Turn(rotationWas + angleWas - angle);
         }
 
         /// <summary>The number of the spoke that lies nearest to a direction, in degrees from the first highway.</summary>
@@ -299,7 +382,7 @@ namespace Instachange
 
         public void Pick(Recipe recipe)
         {
-            LetGo(); ForgetOwn(); m_Turns = null; flip = false; type = recipe; if (type != null) foreach (var k in type.knobs.Where(k => k.preset)) Free(k.name); // a tile always begins as what its picture shows
+            LetGo(); ForgetOwn(); ForgetLanes(); m_Turns = null; flip = false; type = recipe; if (type != null) foreach (var k in type.knobs.Where(k => k.preset)) Free(k.name); // a tile always begins as what its picture shows
             variant = 1; angle = Math.Max(LeastAngle, Math.Min(MostAngle, angle)); foreach (bool second in new[] { false, true }) foreach (bool behind in new[] { false, true }) Bend(second, behind, BendOf(second, behind));
         }
 
@@ -311,6 +394,8 @@ namespace Instachange
             return l;
         }
 
+        /// <summary>What the player has locked this setting to, or null.</summary>
+        public double? Locked(string name) => Fixed(name, out double v) ? v : (double?)null;
         public bool Fixed(string name, out double value) { if (name.IndexOf('@') > 0 || name == Settings.kOuter) return m_Own.TryGetValue(name, out value); var l = Of(name); value = 0; return l != null && l.TryGetValue(name, out value); }
         /// <summary>Sizes that are dragged go in steps of this, finer than those of the sliders.</summary>
         public const double kFine = 0.1;
@@ -336,7 +421,7 @@ namespace Instachange
             foreach (string own in Owned(name)) { m_Own.Remove(own); m_Held?.Remove(own); }
         }
         /// <summary>Lets go of everything that is fixed for this type.</summary>
-        public void FreeAll() { LetGo(); ForgetOwn(); flip = false; m_General.Clear(); if (type != null) m_Sizes.Remove(type.name); gap = null; m_Turns = null; Array.Clear(m_Bends, 0, 4); Across = null; }
+        public void FreeAll() { LetGo(); ForgetOwn(); ForgetLanes(); flip = false; m_General.Clear(); if (type != null) m_Sizes.Remove(type.name); gap = null; m_Turns = null; Array.Clear(m_Bends, 0, 4); Across = null; }
         public bool AnyFixed => IsMixed || flip || m_General.Count > 0 || m_Own.Count > 0 || layers != 0 || m_Turns != null || gap != null || m_Bends.Any(b => b != 0) || Across != null || type != null && m_Sizes.TryGetValue(type.name, out var l) && l.Count > 0;
 
         /// <summary>The question for a place. seconds: how long to look. round: above 0 it looks elsewhere, because the game refused all that came before.</summary>
@@ -348,7 +433,7 @@ namespace Instachange
             var s = new JObject { ["compact"] = Weight(compact), ["flow"] = Weight(flow), ["low"] = Weight(low), ["variant"] = variant + 1000 * round };
             if (Across != null) s[Settings.kSize] = Across.Value;
             foreach (var x in m_General) if (x.Key != Ditch.kSides) s[x.Key] = x.Value;
-            if (m_Held != null) foreach (var x in m_Held) s[x.Key] = x.Value;
+            if (m_Held != null) foreach (var x in m_Held) if (m_Part <= 0 || !x.Key.StartsWith(Settings.kOuter, StringComparison.Ordinal)) s[x.Key] = Give(x.Key, x.Value);
             if (type != null && m_Sizes.TryGetValue(type.name, out var sizes)) foreach (var x in sizes) s[x.Key] = x.Value;
             foreach (var x in m_Own) s[x.Key] = x.Value;
             // The setting of one type is an order too, and as one it keeps the lower road on the ground.
@@ -360,6 +445,49 @@ namespace Instachange
         public JObject AskAs(Aim aim, Drawn plan)
         {
             var q = Ask(aim, 1); q["type"] = "=" + plan.type; if (plan.swapped != null) q["swapped"] = new JArray(plan.swapped); foreach (var x in plan.used) if (q["settings"]["layers"] == null || x.Key != kOver) q["settings"][x.Key] = x.Value; return q;
+        }
+
+        // ---- taking back ----
+
+        private static readonly System.Reflection.FieldInfo[] s_Fields = typeof(Choice).GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
+        /// <summary>What is held or worked out for the plan that is shown: no change of the player's.</summary>
+        private static readonly HashSet<string> s_Own = new HashSet<string> { nameof(m_Held), nameof(m_HeldType), nameof(m_Swapped), nameof(m_Here), nameof(m_Before), nameof(m_After), nameof(m_Next), nameof(m_Back), nameof(m_Take), nameof(m_Loose), nameof(m_Step), nameof(m_Part), nameof(m_Firm), nameof(m_Star), nameof(between), nameof(left) };
+
+        /// <summary>Notes everything as it is now. What it returns puts all of it back, as often as it is called. A new field needs nothing here, unless it is of a kind that Copy does not know: a test says so.</summary>
+        public Action Keep()
+        {
+            Settle(); var was = s_Fields.Select(f => Copy(f.GetValue(this))).ToArray();
+            return () => { for (int i = 0; i < s_Fields.Length; i++) s_Fields[i].SetValue(this, Copy(was[i])); };
+        }
+
+        /// <summary>Everything that the player has set, as text, to see whether something has changed.</summary>
+        public string Told() => string.Join("\n", s_Fields.Where(f => !s_Own.Contains(f.Name)).Select(f => f.Name + " " + Text(f.GetValue(this))));
+
+        internal static object Copy(object o)
+        {
+            switch (o)
+            {
+                case double[] a: return a.Clone();
+                case Dictionary<string, double> d: return new Dictionary<string, double>(d);
+                case Dictionary<string, Dictionary<string, double>> d: return d.ToDictionary(x => x.Key, x => new Dictionary<string, double>(x.Value));
+                case null: case string _: case ValueType _: case string[] _: case Recipe _: case Aim _: case Delegate _: return o; // nobody changes one of these
+                default: throw new NotSupportedException("Choice can't keep a " + o.GetType());
+            }
+        }
+
+        /// <summary>Whether Copy knows this kind.</summary>
+        internal static bool Keeps(Type t) => t.IsValueType || typeof(Delegate).IsAssignableFrom(t) || new[] { typeof(double[]), typeof(string[]), typeof(string), typeof(Recipe), typeof(Aim), typeof(Dictionary<string, double>), typeof(Dictionary<string, Dictionary<string, double>>) }.Contains(t);
+
+        private static string Text(object o)
+        {
+            switch (o)
+            {
+                case Recipe r: return r.name;
+                case double[] a: return string.Join(" ", a.Select(x => Text(x)));
+                case Dictionary<string, double> d: return string.Join(" ", d.OrderBy(x => x.Key, StringComparer.Ordinal).Select(x => x.Key + "=" + Text(x.Value)));
+                case Dictionary<string, Dictionary<string, double>> d: return string.Join(" ", d.Where(x => x.Value.Count > 0).OrderBy(x => x.Key, StringComparer.Ordinal).Select(x => x.Key + "(" + Text(x.Value) + ")"));
+                default: return Convert.ToString(o, System.Globalization.CultureInfo.InvariantCulture);
+            }
         }
 
         /// <summary>With nothing preferred, all three count again.</summary>
@@ -417,6 +545,7 @@ namespace Instachange
         /// <summary>The least and the most of that slider. Without a type it is for the crossing of two highways. A new type works without a line above, only with a slider that is too long.</summary>
         public static double[] Across(Recipe type) => type != null && s_Across.TryGetValue(type.name, out var r) ? r : new double[] { type == null ? 480 : 300, 2000 };
 
+        public static Row General(string name) => s_General[name];
         public static bool IsGeneral(string name) => s_General.ContainsKey(name);
 
         private static Dictionary<string, Row> Generals()

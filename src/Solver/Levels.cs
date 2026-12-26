@@ -66,13 +66,50 @@ namespace RampSolver
             return r;
         }
 
+        /// <summary>Numbers of places by the square of land that they lie in. Kept for each thread and used again and again, because a search asks for hundreds of thousands of them.</summary>
+        private sealed class Buckets
+        {
+            private long[] m_Keys = new long[256];
+            private int[] m_First = new int[256], m_Last = new int[256], m_Round = new int[256];
+            /// <summary>For each number the next one in the same square, or -1.</summary>
+            public int[] next = new int[256];
+            /// <summary>The first number in each of the nine squares around the last place that was asked for, or -1.</summary>
+            public readonly int[] around = new int[9];
+            private int m_Now, m_AtX, m_AtZ;
+            private bool m_Known;
+            public int Count { get; private set; }
+
+            public void Clear(int most)
+            {
+                if (next.Length < most) next = new int[2 * most]; int n = m_Keys.Length; while (n < 2 * most) n *= 2;
+                if (n > m_Keys.Length) { m_Keys = new long[n]; m_First = new int[n]; m_Last = new int[n]; m_Round = new int[n]; m_Now = 0; }
+                if (++m_Now == int.MaxValue) { Array.Clear(m_Round, 0, m_Round.Length); m_Now = 1; } m_Known = false; Count = 0;
+            }
+
+            private int Slot(long key) { int mask = m_Keys.Length - 1, i = (int)((ulong)key * 0x9E3779B97F4A7C15UL >> 40) & mask; while (m_Round[i] == m_Now && m_Keys[i] != key) i = i + 1 & mask; return i; }
+            private static long Key(int x, int z) => (long)x << 32 ^ (uint)z;
+
+            public void Add(int x, int z, int k)
+            {
+                long key = Key(x, z); int i = Slot(key); next[k] = -1; Count++;
+                if (m_Round[i] == m_Now) next[m_Last[i]] = k; else { m_Round[i] = m_Now; m_Keys[i] = key; m_First[i] = k; } m_Last[i] = k;
+            }
+
+            public void Around(int cx, int cz)
+            {
+                if (m_Known && cx == m_AtX && cz == m_AtZ) return; m_Known = true; m_AtX = cx; m_AtZ = cz; int n = 0;
+                for (int x = cx - 1; x <= cx + 1; x++) for (int z = cz - 1; z <= cz + 1; z++) { int i = Slot(Key(x, z)); around[n++] = m_Round[i] == m_Now ? m_First[i] : -1; }
+            }
+        }
+        [ThreadStatic] private static Buckets s_Buckets;
+
         private static void Pair(Plan plan, Track a, Track b, double near, List<Meeting> to)
         {
-            // Buckets of b, as wide as the reach.
-            double cell = Math.Max(near, b.step) + 0.01; var grid = new Dictionary<long, List<int>>();
-            Func<int, int, long> Key = (x, z) => ((long)x << 32) ^ (uint)z;
-            Func<double, int> Cell = v => (int)Math.Floor(v / cell);
-            for (int k = 0; k < b.Count; k++) { long key = Key(Cell(b.p[k].x), Cell(b.p[k].z)); List<int> l; if (!grid.TryGetValue(key, out l)) grid[key] = l = new List<int>(); l.Add(k); }
+            // Buckets of b, as wide as the reach. Only its places near the box around a count, and most pairs have none.
+            double x0 = 1e18, z0 = 1e18, x1 = -1e18, z1 = -1e18; V[] pa = a.p, pb = b.p; foreach (var q in pa) { if (q.x < x0) x0 = q.x; if (q.x > x1) x1 = q.x; if (q.z < z0) z0 = q.z; if (q.z > z1) z1 = q.z; }
+            x0 -= near + 1; z0 -= near + 1; x1 += near + 1; z1 += near + 1; double cell = Math.Max(near, b.step) + 0.01; var grid = s_Buckets ?? (s_Buckets = new Buckets()); grid.Clear(pb.Length);
+            for (int k = 0; k < pb.Length; k++) { var q = pb[k]; if (q.x >= x0 && q.x <= x1 && q.z >= z0 && q.z <= z1) grid.Add((int)Math.Floor(q.x / cell), (int)Math.Floor(q.z / cell), k); }
+            if (grid.Count == 0) return;
             var ia = new List<int>(); var ib = new List<int>();
             Action Close = () =>
             {
@@ -82,13 +119,13 @@ namespace RampSolver
                 if (plan.Cut(m) || plan.through.Count > 0 && plan.Runs(m)) { ia.Clear(); ib.Clear(); return; }
                 foreach (var g in plan.joints)
                     if (g.Has(a, b) && ia.Any(i => (a.p[i] - g.at).Length < g.reach)) { m.same = true; break; }
+                m.same |= Whole.Level(plan, a, b, ia.Select(i => a.p[i]));
                 to.Add(m); ia.Clear(); ib.Clear();
             };
             for (int i = 0; i < a.Count; i++)
             {
-                int cx = Cell(a.p[i].x), cz = Cell(a.p[i].z), best = -1; double least = near * near;
-                for (int x = cx - 1; x <= cx + 1; x++) for (int z = cz - 1; z <= cz + 1; z++)
-                    if (grid.TryGetValue(Key(x, z), out var l)) foreach (int k in l) { var d = a.p[i] - b.p[k]; double q = d.Dot(d); if (q < least) { least = q; best = k; } }
+                double ax = pa[i].x, az = pa[i].z, least = near * near; int cx = (int)Math.Floor(ax / cell), cz = (int)Math.Floor(az / cell), best = -1; grid.Around(cx, cz);
+                for (int c = 0; c < 9; c++) for (int k = grid.around[c]; k >= 0; k = grid.next[k]) { double dx = ax - pb[k].x, dz = az - pb[k].z, q = dx * dx + dz * dz; if (q < least) { least = q; best = k; } }
                 // A track may meet the same other one twice in a row, at places far apart along it: two meetings.
                 if (best < 0) Close(); else { if (ib.Count > 0 && Math.Abs(best - ib[ib.Count - 1]) * b.step > 60) Close(); ia.Add(i); ib.Add(best); }
             }
@@ -210,27 +247,41 @@ namespace RampSolver
         /// <summary>Metres of height, added up along every road.</summary>
         private static double Cost(Plan plan) { double c = 0; foreach (var t in plan.tracks) for (int i = 0; i < t.Count; i++) c += Math.Abs(t.y[i] - plan.Ground(t, i)) * t.step; return c; }
 
+        /// <summary>What stays the same for a meeting while the heights are worked out: the ends of its places, and for a joint the stretches that have to be of one kind.</summary>
+        private struct Known { public int upFrom, upTo, lowFrom, lowTo; public int[] ra, rb; }
+
+        private static Known Know(Plan plan, Meeting m)
+        {
+            var r = new Known(); if (Joint(m)) { r.ra = Stretch(plan, m, m.a, m.b, m.ia); r.rb = Stretch(plan, m, m.b, m.a, m.ib); }
+            if (!m.same) { Span(m.aOver ? m.ia : m.ib, out r.upFrom, out r.upTo); Span(m.aOver ? m.ib : m.ia, out r.lowFrom, out r.lowTo); } return r;
+        }
+
+        private static void Span(int[] l, out int from, out int to) { from = to = l[0]; foreach (int i in l) { if (i < from) from = i; if (i > to) to = i; } }
+
+        // This is where a search spends most of its time, so nothing here makes a text or a list before it is needed: only what was the last to push is noted.
         private static string Heights(Plan plan)
         {
             foreach (var t in plan.tracks)
             {
                 if (t.kind == Kind.Fixed) continue;
                 if (t.y == null || t.y.Length != t.Count) t.y = new double[t.Count];
-                plan.arches.TryGetValue(t, out var arch); for (int i = 0; i < t.Count; i++) t.y[i] = arch == null ? plan.Low(t, i) : Math.Max(arch[i], plan.Low(t, i));
+                plan.arches.TryGetValue(t, out var arch); var low = plan.Lows(t); var y = t.y; if (arch == null) Array.Copy(low, y, y.Length); else for (int i = 0; i < y.Length; i++) y[i] = Math.Max(arch[i], low[i]);
             }
-            string pushed = null, high = null; double most = 0; V where = new V(); Meeting above = plan.stuck = null;
+            var tracks = plan.tracks.ToArray(); var meetings = plan.meetings.ToArray(); var known = new Known[meetings.Length]; for (int n = 0; n < known.Length; n++) known[n] = Know(plan, meetings[n]); double wider = Wider(plan);
+            Meeting pusher = null; bool join = false; Track highest = null; int highAt = 0; double highBy = 0, most = 0; Meeting above = plan.stuck = null;
+            Func<string> pushed = () => pusher == null ? null : join ? $"{pusher.a.name} and {pusher.b.name} have to join on the ground or on a bridge" : pusher.same ? $"{pusher.a.name} and {pusher.b.name} have to be level" : $"{pusher.Over.name} has to pass over {pusher.Under.name}";
             for (int turn = 0; turn < 500; turn++)
             {
                 double moved = 0;
-                foreach (var m in plan.meetings)
+                for (int n = 0; n < meetings.Length; n++)
                 {
-                    double[] a = m.a.y, b = m.b.y; double before = moved;
+                    var m = meetings[n]; double[] a = m.a.y, b = m.b.y; double before = moved;
                     if (m.same)
                     {
-                        for (int k = 0; k < m.ia.Length; k++)
+                        int[] ia = m.ia, ib = m.ib;
+                        for (int k = 0; k < ia.Length; k++)
                         {
-                            double h = Math.Max(a[m.ia[k]], b[m.ib[k]]);
-                            moved = Math.Max(moved, Lift(m.a, m.ia[k], h)); moved = Math.Max(moved, Lift(m.b, m.ib[k], h));
+                            double ya = a[ia[k]], yb = b[ib[k]]; if (ya == yb) continue; double d = ya < yb ? Lift(m.a, ia[k], yb) : Lift(m.b, ib[k], ya); if (d > moved) moved = d;
                         }
                         // Up to where they part, which is between two points: the next one is as high as it has to be for that.
                         for (int e = 0; e < 2; e++)
@@ -241,42 +292,42 @@ namespace RampSolver
                     }
                     else
                     {
-                        Track up = m.Over, low = m.Under; int[] iu = m.aOver ? m.ia : m.ib, il = m.aOver ? m.ib : m.ia;
+                        Track up = m.Over, low = m.Under; double[] yu = up.y, yl = low.y;
                         double[] eu = m.aOver ? m.alongIa : m.alongIb, el = m.aOver ? m.alongIb : m.alongIa;
-                        int wide = (int)Math.Ceiling(kSmooth / low.step); double wider = Wider(plan), from = el[0] - wider / low.step, to = el[1] + wider / low.step, top = Math.Max(At(low.y, from), At(low.y, to));
-                        for (int i = Math.Max(0, (int)Math.Ceiling(from)), e = Math.Min(low.Count - 1, (int)to); i <= e; i++) top = Math.Max(top, low.y[i]);
-                        double? bridge = Layers.Bridge(plan, low, Math.Max(0, il.Min() - wide), Math.Min(low.Count - 1, il.Max() + wide)); top += plan.Clear(low, up);
-                        if (up.kind == Kind.Fixed) { if (iu.Min(i => up.y[i]) < top - 0.05) { plan.stuck = m; return FormattableString.Invariant($"{low.name} does not fit under {up.name} at {m.at}: {top - iu.Min(i => up.y[i]):0.0} m too high"); } }
+                        int wide = (int)Math.Ceiling(kSmooth / low.step); double from = el[0] - wider / low.step, to = el[1] + wider / low.step, top = Math.Max(At(yl, from), At(yl, to));
+                        for (int i = Math.Max(0, (int)Math.Ceiling(from)), e = Math.Min(low.Count - 1, (int)to); i <= e; i++) if (yl[i] > top) top = yl[i];
+                        double? bridge = Layers.Bridge(plan, low, Math.Max(0, known[n].lowFrom - wide), Math.Min(low.Count - 1, known[n].lowTo + wide)); top += plan.Clear(low, up);
+                        if (up.kind == Kind.Fixed) { double least = 1e9; foreach (int i in m.aOver ? m.ia : m.ib) least = Math.Min(least, yu[i]); if (least < top - 0.05) { plan.stuck = m; return FormattableString.Invariant($"{low.name} does not fit under {up.name} at {m.at}: {top - least:0.0} m too high"); } }
                         else
                         {
                             // The points just outside are as high as they have to be for the road to be up at the edge.
                             double rise = plan.Slope(up) * up.step; from = eu[0] - wider / up.step; to = eu[1] + wider / up.step;
-                            for (int i = Math.Max(0, (int)Math.Floor(from)), e = Math.Min(up.Count - 1, (int)Math.Ceiling(to)); i <= e; i++) moved = Math.Max(moved, Lift(up, i, top - rise * Math.Max(0, Math.Max(from - i, i - to))));
-                            int more = (int)Math.Ceiling(kSmooth / up.step); if (bridge != null) for (int i = Math.Max(0, iu.Min() - more), e = Math.Min(up.Count - 1, iu.Max() + more); i <= e; i++) moved = Math.Max(moved, Lift(up, i, plan.Ground(up, i) + bridge.Value));
+                            for (int i = Math.Max(0, (int)Math.Floor(from)), e = Math.Min(up.Count - 1, (int)Math.Ceiling(to)); i <= e; i++) { double d = Lift(up, i, top - rise * Math.Max(0, Math.Max(from - i, i - to))); if (d > moved) moved = d; }
+                            if (bridge != null) { int more = (int)Math.Ceiling(kSmooth / up.step); for (int i = Math.Max(0, known[n].upFrom - more), e = Math.Min(up.Count - 1, known[n].upTo + more); i <= e; i++) moved = Math.Max(moved, Lift(up, i, plan.Ground(up, i) + bridge.Value)); }
                         }
                     }
-                    if (moved > before) { pushed = m.same ? $"{m.a.name} and {m.b.name} have to be level" : $"{m.Over.name} has to pass over {m.Under.name}"; where = m.at; if (!m.same) above = m; }
+                    if (moved > before) { pusher = m; join = false; if (!m.same) above = m; }
                 }
-                foreach (var m in plan.meetings) if (Joint(m)) { double up = OneKind(plan, m); if (up > 0) { moved = Math.Max(moved, up); pushed = $"{m.a.name} and {m.b.name} have to join on the ground or on a bridge"; where = m.at; } }
-                foreach (var t in plan.tracks)
+                for (int n = 0; n < meetings.Length; n++) if (known[n].ra != null) { double up = OneKind(plan, meetings[n], known[n].ra, known[n].rb); if (up > 0) { moved = Math.Max(moved, up); pusher = meetings[n]; join = true; } }
+                foreach (var t in tracks)
                 {
                     if (t.kind == Kind.Fixed) continue;
-                    double g = plan.Slope(t) * t.step;
-                    for (int i = 1; i < t.Count; i++) if (t.y[i] < t.y[i - 1] - g) t.y[i] = t.y[i - 1] - g;
-                    for (int i = t.Count - 2; i >= 0; i--) if (t.y[i] < t.y[i + 1] - g) t.y[i] = t.y[i + 1] - g;
+                    double g = plan.Slope(t) * t.step; var y = t.y;
+                    for (int i = 1; i < y.Length; i++) { double least = y[i - 1] - g; if (y[i] < least) y[i] = least; }
+                    for (int i = y.Length - 2; i >= 0; i--) { double least = y[i + 1] - g; if (y[i] < least) y[i] = least; }
                 }
-                foreach (var t in plan.tracks) if (t.kind == Kind.Fixed && t.floor != null) { t.floor = null; plan.stuck = plan.meetings.FirstOrDefault(m => !m.same && (m.a == t || m.b == t)); return $"{t.name} would have to be raised: {pushed} at {where}"; }
+                foreach (var t in tracks) if (t.kind == Kind.Fixed && t.floor != null) { t.floor = null; plan.stuck = plan.meetings.FirstOrDefault(m => !m.same && (m.a == t || m.b == t)); return $"{t.name} would have to be raised: {pushed()} at {pusher?.at ?? new V()}"; }
                 if (moved < 0.01)
                 {
                     // The highest place is told, and rounded up: it says what the limit would have to be.
-                    string over = null; double top = plan.highest;
-                    foreach (var t in plan.tracks) for (int i = 0; i < t.Count; i++) if (t.kind != Kind.Fixed && t.y[i] - plan.Ground(t, i) > top && plan.Counts(t, i)) { top = t.y[i] - plan.Ground(t, i); over = FormattableString.Invariant($"{t.name} is {Math.Ceiling(top - 1e-6):0} m above the ground at {t.p[i]}, and {plan.highest:0.#} m is the most"); }
-                    return over;
+                    Track over = null; int at = 0; double top = plan.highest;
+                    foreach (var t in tracks) if (t.kind != Kind.Fixed) { double[] y = t.y, g = plan.Grounds(t); for (int i = 0; i < y.Length; i++) if (y[i] - g[i] > top && plan.Counts(t, i)) { top = y[i] - g[i]; over = t; at = i; } }
+                    return over == null ? null : FormattableString.Invariant($"{over.name} is {Math.Ceiling(top - 1e-6):0} m above the ground at {over.p[at]}, and {plan.highest:0.#} m is the most");
                 }
-                foreach (var t in plan.tracks) if (t.kind != Kind.Fixed) for (int i = 0; i < t.Count; i++) { double d = t.y[i] - plan.Floor(t, i); if (d > most && plan.Counts(t, i)) { most = d; high = $"{t.name} is already {d:0} m above the ground at {t.p[i]}"; } }
+                foreach (var t in tracks) if (t.kind != Kind.Fixed) { double[] y = t.y, f = plan.Floors(t); for (int i = 0; i < y.Length; i++) { double d = y[i] - f[i]; if (d > most && plan.Counts(t, i)) { most = highBy = d; highest = t; highAt = i; } } }
                 if (most > plan.highest + 15) break; most = 0;
             }
-            plan.stuck = above; return $"too steep to fit: {pushed} at {where}, and there is no room to climb{(high == null ? "" : ": " + high)}";
+            plan.stuck = above; return $"too steep to fit: {pushed()} at {pusher?.at ?? new V()}, and there is no room to climb{(highest == null ? "" : $": {highest.name} is already {highBy:0} m above the ground at {highest.p[highAt]}")}";
         }
 
         /// <summary>A new ramp beside the highway or ramp that it leaves or joins.</summary>
@@ -290,14 +341,14 @@ namespace RampSolver
         /// with such a cut in the stretch where the two are one surface (seen in its test city on 2026-12-25). So that stretch lies on the ground, or is
         /// lifted until all of it is a bridge. See Limits.Beside.
         /// </summary>
-        private static double OneKind(Plan plan, Meeting m)
+        private static double OneKind(Plan plan, Meeting m, int[] ra, int[] rb)
         {
             // The land is known every 40 m only, so where it is uneven the real one can lie higher or lower than this by about a metre.
-            double kGround = m.up ? kDown : plan.Uneven ? 0.8 : 1.2, kBridge = plan.Uneven ? 5.5 : 5, lo = 1e9, hi = -1e9; int[] ra = Stretch(plan, m, m.a, m.b, m.ia), rb = Stretch(plan, m, m.b, m.a, m.ib);
-            foreach (bool a in new[] { true, false })
+            double kGround = m.up ? kDown : plan.Uneven ? 0.8 : 1.2, kBridge = plan.Uneven ? 5.5 : 5, lo = 1e9, hi = -1e9;
+            for (int side = 0; side < 2; side++)
             {
-                Track t = a ? m.a : m.b; var r = a ? ra : rb;
-                for (int i = r[0]; i <= r[1]; i++) { double y = t.y[i] - plan.Ground(t, i); lo = Math.Min(lo, y); hi = Math.Max(hi, y); }
+                Track t = side == 0 ? m.a : m.b; var r = side == 0 ? ra : rb; double[] h = t.y, g = plan.Grounds(t);
+                for (int i = r[0]; i <= r[1]; i++) { double y = h[i] - g[i]; if (y < lo) lo = y; if (y > hi) hi = y; }
             }
             double least = hi <= kGround ? -kGround : kBridge; if (lo >= least || hi <= -kBridge && lo > -11.5 || hi <= -Layers.kTunnel - 0.3) return 0;
             double moved = 0;

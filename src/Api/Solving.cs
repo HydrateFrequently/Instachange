@@ -18,7 +18,7 @@ namespace Instachange
         internal static volatile IGame game;
         internal static Action<string> warn = m => { };
 
-        internal const int kPlans = 5; private const int kShow = 300; // ms between looks for a better plan
+        internal const int kPlans = 5; private const int kFirst = 100, kShow = 300; // ms between looks for a plan until there is one, and then for a better one
         /// <summary>One search uses half of the processors, so there is never a second one beside it.</summary>
         private static readonly SemaphoreSlim s_One = new SemaphoreSlim(1, 1);
 
@@ -68,7 +68,7 @@ namespace Instachange
             Func<Recipe, Plan, Finished> finish = (r, p) => { if (!done.TryGetValue(p, out var f)) done[p] = f = Finished.Of(place, r, p, q.diagnostics); return f; };
             Func<Task<List<KeyValuePair<Recipe, Answer>>>, Func<JObject, JObject>, Task> watching = async (solving, as1) =>
             {
-                while (better != null && await Task.WhenAny(solving, Task.Delay(kShow)).ConfigureAwait(false) != solving)
+                while (better != null && await Task.WhenAny(solving, Task.Delay(shown == null ? kFirst : kShow)).ConfigureAwait(false) != solving)
                 {
                     var p = Volatile.Read(ref newest); if (p == null || p == shown || stop.IsCancellationRequested) continue;
                     shown = p;
@@ -104,7 +104,7 @@ namespace Instachange
 
             // Nothing fits, but the player wants to see what comes nearest, and to change it until it does.
             newest = shown = null; watch.Restart(); double most = Math.Max(1, q.seconds / 2); Func<JObject, JObject> near = x => { var o = Plans(new JObject[0], false); o["nearest"] = x; return o; };
-            var closest = Task.Run(() => Solver.Closest(place.site, place.joins, place.type, p => Volatile.Write(ref newest, p), () => stop.IsCancellationRequested || watch.Elapsed.TotalSeconds > most)); await watching(closest, near).ConfigureAwait(false);
+            var closest = Task.Run(() => Solver.Closest(place.site, place.joins, place.type, p => Volatile.Write(ref newest, p), () => stop.IsCancellationRequested || watch.Elapsed.TotalSeconds > most, () => stop.IsCancellationRequested)); await watching(closest, near).ConfigureAwait(false);
             foreach (var x in (await closest.ConfigureAwait(false)).SelectMany(f => f.Value.plans.Select(p => new { recipe = f.Key, plan = p })).OrderBy(x => x.plan.score).Take(3 * kPlans).ToList())
             {
                 Finished f; try { f = finish(x.recipe, x.plan); } catch (Exception e) { Warn($"solver, {x.recipe.name} as roads, with faults: {e}"); continue; }
