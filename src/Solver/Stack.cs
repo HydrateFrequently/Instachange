@@ -42,8 +42,8 @@ namespace RampSolver
                 var t = p.tracks.FirstOrDefault(q => q.kind == Kind.Ramp && Plain(q.name) == x.Key); var all = t == null ? null : Crossed(p, t);
                 if (all == null || all.Count == 0) { why = $"{kLevel}@{x.Key}: {(t == null ? "there is no ramp with this name here" : "this ramp crosses no other road")}"; return r; }
                 if (x.Value > all.Count) { why = $"{kLevel}@{x.Key}: 0 to {all.Count}, because it crosses {all.Count} road{(all.Count == 1 ? "" : "s")}"; return r; }
-                Func<Meeting, double> rank = m => m.a == t ? p.Rank(m.b, m.ib[m.ib.Length / 2]) : p.Rank(m.a, m.ia[m.ia.Length / 2]); int n = 0;
-                foreach (var g in all.OrderBy(g => g.Value.Min(rank)).ThenBy(g => g.Key, StringComparer.Ordinal))
+                int n = 0;
+                foreach (var g in Sorted(p, t, all))
                 {
                     bool over = n++ < x.Value;
                     foreach (var m in g.Value)
@@ -77,25 +77,27 @@ namespace RampSolver
             return r;
         }
 
-        /// <summary>All ramps of a plan that cross something. Whether a level can be reached is estimated from the length of the ramp up to each crossing, as if everything else lay on the ground.</summary>
+        /// <summary>
+        /// All ramps of a plan that cross something, with the levels that the order of the highways leaves them. The way up to a level may need a longer ramp.
+        /// In a turbine whose lower highway is dug in none of the sweeps can change its place: each is held by the next one.
+        /// </summary>
         public static List<Level> Of(Plan p)
         {
-            var r = new List<Level>();
+            var r = new List<Level>(); bool pinned = Layers.Digs(p) && p.used.ContainsKey("sweep_radius");
             foreach (var t in p.tracks.Where(t => t.kind == Kind.Ramp && !t.level))
             {
-                var all = Crossed(p, t); if (all.Count == 0) continue; int now = all.Count(g => g.Value.Count(m => m.Over == t) * 2 > g.Value.Count), can = 0; double slope = p.Slope(t);
-                foreach (var g in all)
+                var all = Crossed(p, t); if (all.Count == 0) continue; int now = all.Count(g => g.Value.Count(m => m.Over == t) * 2 > g.Value.Count), least = 0, most = all.Count, n = 0;
+                foreach (var g in Sorted(p, t, all))
                 {
-                    bool fits = g.Value.All(m =>
-                    {
-                        var at = m.a == t ? m.ia : m.ib; double first = at.Min() * t.step - 15, last = t.Length - at.Max() * t.step - 15, need = at.Max(i => p.Ground(t, i)) + p.limits.clear;
-                        return Math.Min(t.y[0] + slope * first, t.y[t.Count - 1] + slope * last) >= need;
-                    });
-                    if (fits || g.Value.Any(m => m.Over == t)) can++;
+                    n++; foreach (var m in g.Value.Where(m => Layers.Keeps(p, m))) if (m.Over == t) least = Math.Max(least, n); else most = Math.Min(most, n - 1);
                 }
-                r.Add(new Level { ramp = Plain(t.name), now = now, least = p.limits.layers > 0 ? now : 0, most = p.limits.layers > 0 ? now : Math.Max(now, can) });
+                r.Add(new Level { ramp = Plain(t.name), now = now, least = pinned ? now : Math.Min(now, least), most = pinned ? now : Math.Max(now, most) });
             }
             return r;
         }
+
+        /// <summary>The roads that a ramp crosses, the lowest first.</summary>
+        private static IEnumerable<KeyValuePair<string, List<Meeting>>> Sorted(Plan p, Track t, List<KeyValuePair<string, List<Meeting>>> all) =>
+            all.OrderBy(g => g.Value.Min(m => m.a == t ? p.Rank(m.b, m.ib[m.ib.Length / 2]) : p.Rank(m.a, m.ia[m.ia.Length / 2]))).ThenBy(g => g.Key, StringComparer.Ordinal);
     }
 }

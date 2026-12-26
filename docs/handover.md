@@ -146,6 +146,7 @@ The tool for players:
 
 - Does the tab stand after Intersections, with 25 interchange tiles and the one that cleans up, and does it unlock with the highways?
 - The Y: does the game take an evenly split and a narrow one, from 25 to 180 degrees with the slider, also with traffic on the left? Do the places where all of a highway goes over into two ramps look right?
+- **Arrows at single ramps, asked for by the owner on 26 December 2026:** each ramp that crosses other roads has them about halfway, where it is highest. A click takes it over or under one more road (`level@...`) and the others keep their levels. The sizes are held first; where the level does not fit with them, those that the player has not set give way once, as with the arrows of the highways. A level belongs to the interchange that is being shaped, like the sizes of one ramp. They are 0.7 times as large as those of the highways. Where many ramps cross, as in a stack, are there too many of them, and can each be told from its neighbour?
 - One ramp on another level (`level@...`): does it rise evenly to its middle, and do its ends stay on the road?
 - Does a city that was saved with the mod load without it? The tab and the tiles are prefabs.
 - Is the preview smooth while it follows the pointer? It is written again up to 20 times a second (`kStep` in `InterchangeTool`), with 100 roads or more.

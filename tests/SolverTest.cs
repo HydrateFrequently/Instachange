@@ -538,6 +538,7 @@ internal static class SolverTest
                 double angle = kind == 1 ? r.least : kind == 2 ? r.most : 90; string what = $"{r.name}, layers {layers}, " + (kind == 3 ? "hills" : kind == 4 ? "bent" : $"{angle:0} degrees"); var s = Place(r, angle, kind == 4 ? 1500 : 0, 24); s.ends = r.joins == "end";
                 if (kind == 3) s.land = v => 7 * (Math.Sin(v.x / 310) * Math.Cos(v.z / 360 + 1) + Math.Sin((v.x + v.z) / 430 + 2)); string no = Settings.Set(s, "layers", new[] { (double)layers }); Check(no == null, $"{what}: {no}");
                 var q = Run(s, r); if (!r.layers.Contains(layers)) { Check(q.Best == null && q.Why.Contains("layers"), $"{what}: taken"); return; }
+                if (q.Best == null && q.Why.Contains("no road that runs through")) return; // a Y between its presets has nothing to put in order
                 if (q.Best == null) { s.tries = 100; q = Run(s, r); } if (q.Best == null) { lock (s_Lock) buried.Add($"{what}: {q.Why}"); Check(!string.IsNullOrEmpty(q.Why), what + ": no reason"); return; }
                 var p = q.Best; Check(Layers.Of(p) == layers, $"{what}: it has {Layers.Of(p)}"); Sound(what, p); Under(what, p); p.Trim(); Level(what, p); Cut(what, r, p); Under(what + ", cut", p);
                 // Where a road ends, it lies on the land again.

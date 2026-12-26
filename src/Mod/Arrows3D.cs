@@ -21,10 +21,13 @@ namespace Instachange
         /// <summary>From here on, in metres from the eye, they grow with the distance, up to so many times.</summary>
         private const float kFar = 450f, kMost = 2.5f, kLift = 1.5f;
 
+        /// <summary>Those of a single ramp are so much smaller than those of a road: there can be many.</summary>
+        private const float kRamp = 0.7f;
+
         private static void Stand(Drawn.Arrow a, Camera eye, out float3 foot, out float3 axis, out float size)
         {
             float3 up = eye.transform.up, at = Definitions.To(a.at), from = eye.transform.position;
-            size = math.clamp(math.distance(at, from) / kFar, 1f, kMost); axis = math.normalize(up + new float3(0f, 0.25f, 0f));
+            size = math.clamp(math.distance(at, from) / kFar, 1f, kMost) * (a.ramp == null ? 1f : kRamp); axis = math.normalize(up + new float3(0f, 0.25f, 0f));
             foot = at + Side(eye) * ((a.up ? -kApart : kApart) * size) + new float3(0f, kLift, 0f);
         }
 
@@ -42,7 +45,7 @@ namespace Instachange
         public static void Draw(OverlayRenderSystem.Buffer b, Drawn.Arrow a, Camera eye, bool hot)
         {
             Stand(a, eye, out var foot, out var axis, out float size); float3 right = eye.transform.right, ahead = math.normalizesafe(new float3(axis.x, 0f, axis.z), new float3(0f, 0f, 1f)), light = math.normalize(-0.6f * right - 0.8f * ahead); light.y = 0f;
-            int level = Layers.Level(a.to, a.first); if (hot) size *= 1.15f; float3 side = Side(eye);
+            int level = a.Level; if (hot) size *= 1.15f; float3 side = Side(eye);
             b.DrawCircle(new Color(0.05f, 0.08f, 0.1f, 0.45f), foot - new float3(0f, 0.5f, 0f), 9f * size); Pile(b, a.up ? s_Up : s_Down, foot, axis, side, light, -ahead, size, level, hot);
             if (level == Layers.kInTunnel || level == Layers.kInDitch) Pile(b, level == Layers.kInTunnel ? s_Tunnel : s_Ditch, foot + side * ((a.up ? -kBeside : kBeside) * size) + axis * ((float)(Solid.kLength - Solid.kSignHigh) / 2 * size), axis, side, light, -ahead, size, level, hot);
         }

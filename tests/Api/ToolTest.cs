@@ -549,7 +549,7 @@ internal static class ToolTest
                 while (next.Count > 0)
                 {
                     int now = next.Dequeue(); var arrows = p.Arrows(now); Check(arrows.Count >= 2 && arrows.Select(x => x.first).Distinct().Count() == 2, $"{what}: {arrows.Count} arrows from {now}");
-                    foreach (var x in arrows) { Check(Catalog.HasText(Reason.Arrow(x.to, x.first)), "no text for an arrow"); double d = p.Handles().Select(h => (h.at.Flat - x.at.Flat).Length).DefaultIfEmpty(99).Min(); Check(d > 20, $"{what}: an arrow {d:0} m from a handle"); if (seen.Add(x.to)) next.Enqueue(x.to); }
+                    foreach (var x in arrows) { Check(Catalog.HasText(Reason.Arrow(x)), "no text for an arrow"); double d = p.Handles().Select(h => (h.at.Flat - x.at.Flat).Length).DefaultIfEmpty(99).Min(); Check(d > 20, $"{what}: an arrow {d:0} m from a handle"); if (seen.Add(x.to)) next.Enqueue(x.to); }
                 }
                 Check(seen.Count == c.type.layers.Length, $"{what}: the arrows lead to {string.Join(", ", seen)}");
                 foreach (int to in seen.Where(s => s != p.layers).OrderBy(s => s))
@@ -564,6 +564,26 @@ internal static class ToolTest
                     if (at == 1 || at == 3) Check(d.remove.Count > 0, what + ": replaces nothing");
                 }
             }
+        });
+
+        foreach (string t in Solver.Recipes.Where(r => !r.drawn).Select(r => r.name)) Test("tool: ramp arrows, " + t, () =>
+        {
+            foreach (bool left in new[] { false, true })
+            {
+                string what = t + (left ? ", left" : ""); var city = new FakeCity { left = left }; var c = Pick(t); c.left = left; var a = Aim.At(city, new V(), c); var r = Ask(city, c.Ask(a, 4).ToString()); if (!(bool)r["ok"]) { Check(false, what + ": " + Said(r)); continue; }
+                var p = Drawn.Of(r["plans"][0], a, 0); var roads = p.Arrows(p.layers); var arrows = p.RampArrows(c.Lifted, roads); int fits = 0;
+                Check(p.levels.All(l => arrows.Count(x => x.ramp == l.Key) == (l.Value[0] > l.Value[1] ? 1 : 0) + (l.Value[0] < l.Value[2] ? 1 : 0)), $"{what}: {arrows.Count} arrows for {p.levels.Count} ramps"); Check(arrows.Count > 0 || !new[] { "Turbine", "Stack", "Cloverstack", "Semi-directional T", "Three flyovers and a loop" }.Contains(t), what + ": no arrows");
+                foreach (var x in arrows)
+                {
+                    Check(Catalog.HasText(Reason.Arrow(x)) && x.Level == (x.to > 0 ? Layers.kOnBridge : Layers.kOnGround), "the text or the colour of an arrow"); double d = p.Handles().Select(h => (h.at.Flat - x.at.Flat).Length).Concat(arrows.Where(o => o.ramp != x.ramp).Concat(roads).Select(o => (o.at.Flat - x.at.Flat).Length)).DefaultIfEmpty(99).Min(); Check(d > 20, $"{what}: an arrow of {x.ramp} {d:0} m from something else to click");
+                    // As the tool does it: first with the sizes held.
+                    c.Hold(p.type, p.used); c.Lift(x.ramp, x.to, p.type); Check(!c.Lifts(p), what + ": was there already"); var q = Ask(city, c.Ask(a, 3).ToString()); bool held = (bool)q["ok"]; if (!held) { c.LetGo(); q = Ask(city, c.Ask(a, 5).ToString()); }
+                    Console.WriteLine($"  {what}, {x.ramp} to {x.to}: {(held ? "same sizes" : (bool)q["ok"] ? "other sizes" : Said(q))}"); if ((bool)q["ok"]) { fits++; Whole(city, q, $"{what}, {x.ramp} to {x.to}", t != "Half diamond"); var now = Drawn.Of(q["plans"][0], a, 0); Check(c.Lifts(now) && now.type == p.type, $"{what}: {x.ramp} is on {now.levels[x.ramp][0]}, asked for {x.to}"); }
+                    c.LetGo(); c.ForgetOwn(); Check(c.Lifted(x.ramp) == null, "the next interchange keeps the level");
+                }
+                Check(fits >= 0.8 * arrows.Count, $"{what}: only {fits} of {arrows.Count} arrows lead to something that fits");
+            }
+            if (Pick(t).Joins == "end") { var c = Pick(t); c.Lift("level@left_out", 1, t); c.Order(2, t); Check(c.Lifted("level@left_out") == null, "a level that hangs on the order"); }
         });
 
         foreach (var recipe in Solver.Recipes.Where(r => !r.drawn)) Test("tool: road ends, " + recipe.name, () =>
