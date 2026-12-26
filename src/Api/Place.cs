@@ -84,7 +84,7 @@ namespace Instachange
                 if (first == null && q.highway == null && !q.Wrong("highway") && !q.Wrong("heading_deg")) q.NoHeading();
                 else if (first != null && next == null && q.second == null && !q.Wrong("second_heading_deg") && !q.Wrong("second_highway")) q.NoSecondHeading();
             }
-            if (one != null && two != null) q.Try<object>(() => { p.origin = Cross(one, two); return null; });
+            if (one != null && two != null) q.Try<object>(() => { Mainline.Through(one, two, kReach); p.origin = Cross(one, two); return null; });
             else if (two != null && q.at != null) q.Try<object>(() =>
             {
                 // The new highway crosses the one that is there on its middle line.
@@ -113,7 +113,9 @@ namespace Instachange
             foreach (var s in q.settings) { string wrong = Settings.Set(p.site, s.Key, s.Value); if (wrong != null) q.problems.Add(new Refusal("question", $"settings: {wrong}.")); }
             if (q.problems.Count > 0) return null;
             if (p.single != null) { p.site.a.one = p.single.lanes / 2; p.site.a.oneAt = p.single.Aside; p.site.limits.legToGround = 1; /* side by side, so at one height */ }
-            p.Land(city); if (p.street != null) p.site.road = p.street.Road(p.site.land, Math.Min(0.05, p.site.limits.roadSlope), p.site.limits.dig);
+            p.Land(city); var lim = p.site.limits;
+            foreach (var x in p.m_Loose) x.Key.middle = Mainline.Longer(x.Key.middle, x.Value[0], x.Value[1], p.site.land, Math.Min(0.035, lim.highwaySlope), lim.dig);
+            if (p.street != null) p.site.road = p.street.Road(p.site.land, Math.Min(0.05, lim.roadSlope), lim.dig);
             p.Through(q, city);
             if (q.inside != null) { p.site.inside = q.inside.Select(p.Local).ToArray(); p.site.mustStayInside = true; }
             // So far as in the world; the solver knows only traffic on the right.
@@ -192,8 +194,16 @@ namespace Instachange
                 return new Highway { middle = on, lanes = type.lanes, gap = Math.Max(gap, type.width), stays = true };
             }
             var middle = old[old.Count - 2].line.Beside(name, (left ? 1 : -1) * m.Gap / 2, false); middle.first = 0; middle.first = -middle.Nearest(new V());
-            return new Highway { middle = middle, lanes = m.mine.edge.type.lanes, gap = m.Gap, stays = true };
+            var h = new Highway { middle = middle, lanes = m.mine.edge.type.lanes, gap = m.Gap, stays = true }; if (!m.Crossed) return h;
+            // A crossing that was drawn to show where the interchange goes can be short: where both directions end loosely, the new highway goes on.
+            Old a = old[old.Count - 2], b = old[old.Count - 1]; Func<Old, bool, bool> loose = (o, first) => Mainline.Loose(city, o.nodes[first ? 0 : o.nodes.Count - 1].Key); bool begins = loose(a, true) && loose(b, false), ends = loose(a, false) && loose(b, true); // the middle line runs along the first one
+            if (!begins && !ends) return h;
+            foreach (var o in new[] { a, b }) { o.looseFirst = o == a ? begins : ends; o.looseLast = o == a ? ends : begins; double here = o.line.Nearest(new V()); o.middle = o.nodes.FindIndex(n => o.line.Nearest(Local(n.Value.Flat)) > here); }
+            h.loose = true; m_Loose.Add(h, new[] { begins, ends }); return h;
         }
+
+        /// <summary>Highways that are there and go on past their first or their last place.</summary>
+        private readonly Dictionary<Highway, bool[]> m_Loose = new Dictionary<Highway, bool[]>();
 
         /// <summary>Where the middle lines of two highways cross.</summary>
         private static V Cross(Mainline one, Mainline two)

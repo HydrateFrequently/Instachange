@@ -98,7 +98,7 @@ namespace Instachange
                 case "least_ramp_radius": return Whole(roads, t => ramp(t) && turned[t] <= Drawn.kLoop);
                 case "ramp_slope": return Whole(roads, ramp);
                 case "highway_slope": case "weave_distance": return Whole(roads, main);
-                case "road_slope": return Whole(roads, road);
+                case "road_slope": case "neck_width": return Whole(roads, road);
                 case "longest_span": case "pillar_gap": return roads.Where(r => r.curve.Average(p => p.y) > ground + kBridge).Select(r => r.curve).ToList();
                 default: return Whole(roads, t => Drawn.Shows(name, t, turned[t]));
             }
