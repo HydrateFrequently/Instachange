@@ -38,6 +38,29 @@ internal static class ToolTest
         }
     }
 
+    /// <summary>Raised land: a road that passes over another one is a bridge there, elsewhere the land carries it, and it buries no road.</summary>
+    private static void Heaped(FakeCity city, Drawn d, Ditch land, string what)
+    {
+        var all = d.roads.Select(r => { var c = new Curved(r.curve[0], r.curve[1], r.curve[2], r.curve[3]); return new { r, at = Enumerable.Range(0, 41).Select(i => c.At(i / 40.0)).ToArray(), way = Enumerable.Range(0, 41).Select(i => c.Along(i / 40.0)).ToArray(), half = city.Type(r.prefab).width / 2 }; }).ToList(); int high = 0, bridges = 0;
+        foreach (var up in all)
+        {
+            // Up to 3 m above the banks of a lower road the game itself brings the land up to it. As the game has it: 0 on the ground, and a bridge as soon as an end or the middle is 8 m up.
+            bool bridge = Math.Max(land.Middle(up.at, 0, up.half), Math.Max(land.Node(up.at[0], 0, up.way[0], up.half), land.Node(up.at[40], 0, up.way[40], up.half))) >= 8; if (bridge) bridges++;
+            foreach (var low in all)
+            {
+                if (up == low || up.r.from == low.r.from || up.r.from == low.r.to || up.r.to == low.r.from || up.r.to == low.r.to || bridge) continue;
+                foreach (var p in up.at) foreach (var q in low.at) if ((p.Flat - q.Flat).Length < low.half && p.y > q.y + 5) { Check(false, $"{what}: {up.r.track} is no bridge over {low.r.track} at {p.Flat}"); goto next; }
+                next:;
+            }
+            for (int i = 0; i < 41; i += 8)
+            {
+                double now = city.Ground(up.at[i].Flat), y = land.Shaped(up.at[i].Flat, now, 25); if (now < up.at[i].y - 0.5) Check(y < up.at[i].y + 0.3, $"{what}: {up.r.track} lies {y - up.at[i].y:0.0} m under the raised land at {up.at[i].Flat}");
+                if (!bridge && up.at[i].y - now > 3) { high++; Check(y > up.at[i].y - 3.1, $"{what}: {up.r.track} is {up.at[i].y - y:0.0} m above the raised land at {up.at[i].Flat}"); }
+            }
+        }
+        Check(high > 0 && bridges > 0, $"{what}: {high} places on raised land, {bridges} bridges");
+    }
+
     private static string Source([CallerFilePath] string file = null) => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(file), "../../src"));
 
     private static Choice Pick(string type) { var c = new Choice(); c.Pick(type == null ? null : Solver.Recipes.First(r => r.name == type)); return c; }
@@ -472,21 +495,46 @@ internal static class ToolTest
             var c = Pick("Diamond"); Check(c.Sides == Ditch.kUsual, "the usual sides"); c.Fix(Ditch.kSides, 90); Check(c.Sides == Ditch.kMost && c.Ask(new Aim(), 1)["settings"][Ditch.kSides] == null, "the solver is asked for the sides"); Check(Sheet.Few(c.type, 5).Contains(Ditch.kSides) && !Sheet.Few(c.type, 1).Contains(Ditch.kSides), "the simple view");
         });
 
+        Test("tool: raised land", () =>
+        {
+            // A road 11 m up over one on the ground, on level land, and one farther on that is there already.
+            var d = new Drawn { layers = Layers.kFirstRaised }; Action<string, P, P> road = (n, a, b) => d.roads.Add(new Drawn.Road { prefab = "x", track = n, curve = new[] { a, P(a, b, 1), P(a, b, 2), b } });
+            road("A+", new P(new V(-150, 0), 11), new P(new V(150, 0), 11)); road("B+", new P(new V(0, -80), 0), new P(new V(0, 80), 0)); Func<V, double> land = v => 0; Func<string, double> wide = n => 12; var x = Ditch.Of(d, land, wide); V along = new V(1, 0);
+            Check(x.raised && x.roads.Count == 1 && x.roads[0].track == "A+", "the road on it"); Check(x.Node(new P(new V(100, 0), 11), 11, along, 6) == 0, "it lies on the ground there"); Check(x.Node(new P(new V(5, 0), 11), 11, along, 6) == 8, "no bridge over the other road"); Check(x.Node(new P(new V(0, 40), 0), 0, new V(0, 1), 6) == 0, "the lower road is on the ground");
+            Check(x.Middle(new[] { new P(new V(-30, 0), 11), new P(new V(0, 0), 11), new P(new V(30, 0), 11) }, 11, 6) == 8 && x.Middle(new[] { new P(new V(60, 0), 11), new P(new V(90, 0), 11) }, 11, 6) == 0, "a bridge at the wrong place");
+            foreach (double sides in new[] { 15.0, 25, 45, 54 })
+            {
+                double far = Ditch.Wide(11, 6, sides); Func<double, double> at = z => x.Shaped(new V(100, z), 0, sides); Check(Math.Abs(at(5) - 11) < 0.01 && Math.Abs(at(far)) < 0.2 && at(far + 3) == 0, $"{sides}: the foot"); double slope = Math.Atan((at(far - 3) - at(far - 1)) / 2) * 180 / Math.PI; Check(Math.Abs(slope - sides) < 1.5, $"{slope:0} degrees, asked for {sides}");
+                Check(x.Shaped(new V(0, 0), 0, sides) == 0 && x.Shaped(new V(0, 30), 0, sides) == 0, "it buries the lower road"); Check(x.Shaped(new V(100, 0), 20, sides) == 20, "a hill is dug away"); x.Area(sides, out var a, out var b); Check(b.z > far && a.z < -far, "the corners");
+                var edges = x.Edges(sides, land, wide); Check(edges.Count > 10 && edges.All(e => Math.Abs(Math.Abs(e[0].z) - far) < 0.5 && Math.Abs(e[0].x) > 5), "the feet");
+            }
+            Check(!x.Wet(25, v => null) && x.Wet(25, v => v.x > 60 && Math.Abs(v.z) < 10 ? 1 : (double?)null) && !x.Wet(25, v => v.z > 90 ? 1 : (double?)null), "water");
+            var line = new Curved(new P(new V(90, -80), 0), new P(new V(90, -30), 0), new P(new V(90, 30), 0), new P(new V(90, 80), 0)); var o = Ditch.Of(d, land, wide, new[] { new KeyValuePair<Curved, double>(line, 12) }); Check(o.Node(new P(new V(90, 0), 11), 11, along, 6) == 8 && o.Shaped(new V(90, 3), 0, 25) == 0 && o.roads.Count == 1, "it buries a road that is there");
+            line = new Curved(new P(new V(90, -80), -14), new P(new V(90, -30), -14), new P(new V(90, 30), -14), new P(new V(90, 80), -14)); o = Ditch.Of(d, land, wide, new[] { new KeyValuePair<Curved, double>(line, 12) }); Check(o.Node(new P(new V(90, 0), 11), 11, along, 6) == 0 && o.Shaped(new V(90, 3), 0, 25) > 10, "a bridge over a tunnel");
+            Check(Sheet.Few(Pick("Diamond").type, 7).Contains(Ditch.kSides), "the simple view"); foreach (bool first in new[] { true, false }) foreach (int to in new[] { 7, 8 }) Check(Catalog.HasText(Reason.Arrow(to, first)), "no text");
+        });
+
         Test("tool: solid arrows", () =>
         {
             foreach (bool up in new[] { true, false })
             {
-                var d = Solid.Arrow(up); Check(Math.Abs(d[0].along) < 1e-9 && Math.Abs(d[d.Count - 1].along - Solid.kLength) < 1e-9, "from the foot to the top"); double widest = d.OrderByDescending(x => x.wide).First().along; Check(widest > Solid.kLength / 2 == up || Math.Abs(widest - Solid.kLength / 2) < 1, $"the head is {widest:0.0} m up");
-                for (int i = 1; i < d.Count; i++) Check(d[i].along >= d[i - 1].along, "the lowest first"); foreach (var l in d.GroupBy(x => x.along)) { double most = l.First().wide; Check(l.All(x => Math.Abs(x.light) + x.wide / 2 <= most / 2 + 1e-9), "a disc sticks out"); }
+                var d = Solid.Arrow(up); Check(Math.Abs(d[0].along) < 1e-9 && Math.Abs(d[d.Count - 1].along - Solid.kLength) < 1e-9, "from the foot to the top"); double widest = d.OrderByDescending(x => x.half).First().along; Check(widest > Solid.kLength / 2 == up, $"the head is {widest:0.0} m up");
+                Check(d.All(x => x.half > 0 && x.half <= Solid.kWide / 2 + 1e-9 && Math.Abs(x.near) + x.wide / 2 <= Solid.kDeep / 2 + 1e-9) && d.Max(x => x.half) > Solid.kWide / 2 - 0.1, "the arrow is too large or too small");
+                for (int i = 1; i < d.Count; i++) Check(d[i].along >= d[i - 1].along, "the lowest first"); foreach (var l in d.GroupBy(x => x.along)) Check(l.All(x => x.half <= l.First().half + 1e-9) && l.Count() <= 3, "a layer sticks out"); Check(d.Count < 300, $"{d.Count} shapes for one arrow");
             }
-            foreach (bool ditch in new[] { true, false })
+            foreach (Solid.Shape shape in Enum.GetValues(typeof(Solid.Shape)))
             {
-                var d = Solid.Sign(ditch); for (int i = 1; i < d.Count; i++) Check(d[i].along >= d[i - 1].along, "the lowest of the sign first"); Check(d.All(x => x.half > 0), "a round part in the sign");
-                Check(d.All(x => Math.Abs(x.side) + x.half <= Solid.kSignWide / 2 + 1e-9 && Math.Abs(x.near) + x.wide / 2 <= Solid.kSignDeep / 2 + 1e-9), "the sign is too large");
-                Check(d.Max(x => x.side + x.half) > Solid.kSignWide / 2 - 1e-9, "the sign is too narrow"); foreach (double y in new[] { 0, Solid.kSignHigh }) Check(d.Where(x => Math.Abs(x.along - y) < 1e-9).Any(x => Math.Abs(x.side) - x.half < 1e-9) == (y == 0 == ditch), "the level part is on the wrong side");
+                var d = Solid.Sign(shape); double wide = shape == Solid.Shape.Tunnel ? Solid.kSquare : Solid.kSignWide, high = Solid.High(shape); for (int i = 1; i < d.Count; i++) Check(d[i].along >= d[i - 1].along, "the lowest of the sign first");
+                Check(d.All(x => x.half > 0 && Math.Abs(x.side) + x.half <= wide / 2 + 1e-9 && Math.Abs(x.near) + x.wide / 2 <= Solid.kSignDeep / 2 + 1e-9), "the sign is too large"); Check(d.Max(x => x.side + x.half) > wide / 2 - 1e-9 && Math.Abs(d.Max(x => x.along) - high) < 1e-9, "the sign is too small");
+                Func<double, bool> level = y => d.Where(x => Math.Abs(x.along - y) < 1e-9).Any(x => Math.Abs(x.side) - x.half < 1e-9 && x.half > Solid.kPillar); Check(level(0) == (shape == Solid.Shape.Ditch) && level(high) == (shape != Solid.Shape.Ditch), $"{shape}: the level part is on the wrong side");
             }
-            Func<bool, double> foot = ditch => Solid.Sign(ditch).Where(x => x.along == 0).Max(x => Math.Abs(x.side) + x.half);
-            Check(foot(true) < foot(false), "a ditch is open at the top, a tunnel at the bottom"); Check(new[] { 1, 2, 3, 4 }.Select(x => string.Join(" ", Solid.Color(x))).Distinct().Count() == 4, "four colours");
+            Check(Solid.Size(0) == 0 && Math.Abs(Solid.Size(0.6) - 1) < 1e-9 && Enumerable.Range(1, 60).Max(i => Solid.Size(i / 100.0)) > 1.4, "it jumps up and settles"); for (int i = 1; i < 500; i++) Check(Math.Abs(Solid.Size(i / 100.0) - Solid.Size((i - 1) / 100.0)) < 0.08 && (i < 60 || Math.Abs(Solid.Size(i / 100.0) - 1) < 0.05), $"it jerks at {i / 100.0} s");
+            for (int level = Layers.kInTunnel; level <= Layers.kOnBridge; level++) foreach (bool up in new[] { true, false })
+            {
+                var d = Solid.Whole(level, up); double low = Solid.Lowest(level); Check(Math.Abs(d[0].along - low) < 1e-9 && Math.Abs(d.Max(x => x.along) - Solid.kTop) < 1e-9 && low >= 0 && (low == Solid.kFoot) == (level == Layers.kOnGround), $"{level}: from the foot to the top"); for (int i = 1; i < d.Count; i++) Check(d[i].along >= d[i - 1].along, $"{level}: the lowest first");
+                Check(d.Count(x => x.along >= Solid.kFoot - 1e-9) == Solid.Arrow(up).Count && !d.Any(x => x.along > Solid.kFoot - Solid.kGap + 0.01 && x.along < Solid.kFoot - 0.01) && (level == Layers.kOnGround || d.Any(x => Math.Abs(x.along - Solid.kFoot + Solid.kGap) < 1e-9)), $"{level}, up {up}: the arrow or the gap moves"); Check(d.Count < 650, $"{level}: {d.Count} shapes");
+            }
+            Check(Solid.Color(Layers.kOnRaised).SequenceEqual(Solid.Color(Layers.kOnGround)), "raised land is green"); Check(new[] { Layers.kInTunnel, Layers.kInDitch, Layers.kOnBridge }.Select(x => string.Join(" ", Solid.Color(x))).Distinct().Count() == 3 && Solid.Color(Layers.kInDitch).SequenceEqual(Solid.Color(Layers.kOnGround)), "blue, green and brown");
         });
 
         // Every ramp of every type that can have another kind, as with Ctrl and a click on its point. Only the type is changed by it, and the tile has its own type again afterwards.
@@ -526,7 +574,7 @@ internal static class ToolTest
         Test("tool: arrows", () =>
         {
             // From each order a road goes up or down by one, and back again.
-            var all = new[] { 1, 2, 3, 4, 5, 6 };
+            var all = new[] { 1, 2, 3, 4, 5, 6, 7, 8 };
             foreach (int now in all) foreach (bool first in new[] { true, false }) foreach (bool up in new[] { true, false })
             {
                 int to = Layers.Step(now, first, up, all), was = Layers.Level(now, first); Check(to == 0 ? was == (up ? Layers.kOnBridge : Layers.kInTunnel) : Layers.Level(to, first) == was + (up ? 1 : -1), $"from {now}, first {first}, up {up}: {to}");
@@ -559,7 +607,7 @@ internal static class ToolTest
                     c.Hold(p); c.Order(to, p.type); r = Ask(city, c.Ask(a, 3).ToString()); bool held = (bool)r["ok"]; if (!held) { c.LetGo(); r = Ask(city, c.Ask(a, 5).ToString()); }
                     Console.WriteLine($"  {what}, {to}: {(held ? "same sizes" : (bool)r["ok"] ? "other sizes" : Said(r))}"); c.LetGo(); if (!(bool)r["ok"]) { Check(to > 2, $"{what}: {to} does not fit"); continue; }
                     Whole(city, r, $"{what}, {to}", t != "Half diamond"); var d = Drawn.Of(r["plans"][0], a, 0); Check(d.layers == to && d.type == p.type, $"{what}: asked for {to}, and got {d.layers}");
-                    var ditch = Ditch.Of(d, city.Ground, n => city.Type(n).width); if ((ditch != null) != to >= Layers.kFirstDitch) Check(false, $"{what}, {to}: a ditch that nobody asked for, or none"); else if (ditch != null) Dug(city, d, ditch, $"{what}, {to}");
+                    var ditch = Ditch.Of(d, city.Ground, n => city.Type(n).width); if ((ditch != null) != to >= Layers.kFirstDitch || ditch != null && ditch.raised != to >= Layers.kFirstRaised) Check(false, $"{what}, {to}: a ditch or raised land that nobody asked for, or none"); else if (ditch != null) { if (ditch.raised) Heaped(city, d, ditch, $"{what}, {to}"); else Dug(city, d, ditch, $"{what}, {to}"); }
                     // The road that is to lie on the ground does, also when it is a bridge now.
                     foreach (bool first in new[] { true, false }) if (at == 3 && t != "Roundabout, three levels") { double y = d.roads.Where(x => x.track == (first ? "A+" : "B+")).SelectMany(x => x.curve).OrderBy(q => q.Flat.Length).First().y - 500; int level = Layers.Level(to, first); Check(level == Layers.kInTunnel ? y < -11.9 : level == Layers.kInDitch ? y < -8 : level == Layers.kOnGround ? Math.Abs(y) < 7 : y > 4, $"{what}, {to}: {(first ? "the first" : "the second")} lies at {y:0.0} m"); }
                     if (at == 1 || at == 3) Check(d.remove.Count > 0, what + ": replaces nothing");

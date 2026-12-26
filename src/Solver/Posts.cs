@@ -40,7 +40,7 @@ namespace RampSolver
             var lines = cut.bits.Select(b => Enumerable.Range(0, (int)Math.Ceiling(b.length / 3) + 1).Select(i => { double t = i / Math.Ceiling(b.length / 3); return new P(b.At(t), b.Height(t)); }).ToArray()).ToList();
             foreach (var e in ends)
             {
-                var node = cut.nodes[e.Key]; if (Layers.Rise(plan, node.Flat, node.y) <= Pieces.kHigh) continue; int first = r.Count;
+                var node = cut.nodes[e.Key]; if (e.Value.Max(x => Layers.Rise(plan, node.Flat, node.y, x.Item2 ? x.Item1.b.Flat - x.Item1.a.Flat : x.Item1.d.Flat - x.Item1.c.Flat, x.Item1.width / 2)) <= Pieces.kHigh) continue; int first = r.Count;
                 // Which of the roads there gives the pillar its shape is the game's choice: the posts of all of them.
                 foreach (var x in e.Value.Where(x => !x.Item1.ring))
                 {
@@ -50,13 +50,13 @@ namespace RampSolver
             }
             foreach (var b in cut.bits)
             {
-                int n = Cuts(b.Run(), plan.limits.bridge); if (n < 2) continue; double run = b.Run(), gone = 0, high = 0; for (int i = 0; i <= 8; i++) high = Math.Max(high, Layers.Rise(plan, b.At(i / 8.0), b.Height(i / 8.0)));
+                int n = Cuts(b.Run(), plan.limits.bridge); if (n < 2) continue; double run = b.Run(), gone = 0, high = 0; for (int i = 0; i <= 8; i++) high = Math.Max(high, Layers.Rise(plan, b, i / 8.0));
                 if (high <= Pieces.kHigh) continue; V was = b.a.Flat; int next = 1;
                 for (int i = 1; i <= 200 && next < n; i++)
                 {
                     double t = i / 200.0; V q = b.At(t); gone += (q - was).Length; if (gone < run * next / n) { was = q; continue; }
                     double y = b.Height(t); V way = q - was; was = q; next++;
-                    if (Layers.Rise(plan, q, y) > Pieces.kHigh) Add(r, plan, b, new P(q, y), Math.Atan2(way.z, way.x), true, r.Count);
+                    if (Layers.Rise(plan, q, y, way, b.width / 2) > Pieces.kHigh) Add(r, plan, b, new P(q, y), Math.Atan2(way.z, way.x), true, r.Count);
                 }
             }
             foreach (var p in r)

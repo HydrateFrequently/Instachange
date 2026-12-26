@@ -118,6 +118,15 @@ Read from the code of 1.7 on 26 December 2026, **not seen in the game**.
 - Bare rock: the shader that paints the land gets `_SplatRockLimit` = (500, 1500, 0.75, 0) and `_SplatGrassLimit` = (20, 300, 500, 0.5) from `TerrainMaterialSystem`. If the third number is a slope, rock begins at about 37 to 41 degrees. The shader itself is not readable, so **where it really begins has to be seen in the game**.
 - The preview changes no land, so a road in a ditch is hidden below it until it is built. The tool paints it on the land, with the edges of the ditch.
 
+### Raised land
+
+The same upside down, for `layers` 7 and 8, built on 26 December 2026, **not seen in the game**.
+
+- A road that is told to lie 0 m above the land gets the land brought up to it. So `DitchSystem` sets the height of all roads of the plan to 0, and to 8 m where they pass over another road, also over one that was there before. A road in a tunnel, 12 m deep or more, doesn't count.
+- `Digging` raises the height map after the click, for banks as gentle as "Land sides" says. Beside a lower road the land stays down (`Ditch.Bank`), and the bank there is as steep as the game's own, 1.4 m per metre. The land stays raised when the roads are removed.
+- Where the banks would lie in water the plan is refused.
+- In the preview the land is still flat, so the roads hang in the air until they are built. The tool paints the feet of the banks.
+
 ### Where two one-way roads become a two-way highway
 
 Read from the game's own interchanges (version 1.7, `resources.assets`) on 25 December 2026. **What the solver makes of it has not been seen in the game.**
