@@ -17,6 +17,8 @@ namespace Instachange
             public string knob; public P at; public double value, perMetre;
             /// <summary>The name of this size for this ramp alone, or null where there is only one such ramp.</summary>
             public string own;
+            /// <summary>The direction in which the size gets larger, where that is not away from the middle.</summary>
+            public V? pull;
             /// <summary>The ramp or road that it is on.</summary>
             public string track;
             /// <summary>For the end of a road: the entry of the question that bends this side of it, and the direction in which the road leaves the crossing. Null where it can't bend.</summary>
@@ -141,7 +143,7 @@ namespace Instachange
         private static readonly Dictionary<string, string[]> s_On = new Dictionary<string, string[]>
         {
             { "outer_radius", new[] { "right" } }, { "sweep_radius", new[] { "left" } }, { "flyover_radius", new[] { "left" } }, { "left_radius", new[] { "left" } }, { "around_radius", new[] { "left across", "right across" } }, { "loop_radius", new[] { "loop", "left" } },
-            { "ring_radius", new[] { "ring", "dogbone" } }, { "ring_roundness", new[] { "ring" } }, { "reach", new[] { "off ", "on " } }, { "turn_radius", new[] { "off left", "on left" } }, { "slip_radius", new[] { "off right", "on right" } }
+            { "ring_radius", new[] { "ring", "dogbone" } }, { "ring_roundness", new[] { "ring" } }, { "reach", new[] { "off ", "on " } }, { "turn_radius", new[] { "off left", "on left" } }, { "slip_radius", new[] { "off right", "on right" } }, { "cd_gap", new[] { Collector.kName } }, { "cd_lead", new[] { Collector.kName } }
         };
 
         /// <summary>Where the sizes of the plan can be dragged: one place on each ramp, one on each piece of a ring, and one at the end of each road.</summary>
@@ -253,8 +255,14 @@ namespace Instachange
         {
             // At the end on the highway for the reach, otherwise in the middle of the ramp.
             if (knob == "reach") { bool off = track[0].track.StartsWith("off", StringComparison.Ordinal); return new Handle { knob = knob, value = value, perMetre = PerMetre(knob), at = off ? track[0].curve[0] : track[track.Count - 1].curve[3] }; }
-            double all = track.Sum(x => Long(x)), half = all / 2;
-            foreach (var x in track) { double l = Long(x); if (half <= l) return new Handle { knob = knob, value = value, perMetre = PerMetre(knob), at = new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]).At(l > 0 ? half / l : 0) }; half -= l; }
+            if (knob == Collector.Lead.name) return new Handle { knob = knob, value = value, perMetre = PerMetre(knob), at = track[0].curve[0] }; // where it leaves the highway
+            double all = track.Sum(x => Long(x)), half = all / 2; V? pull = null;
+            if (knob == Collector.Gap.name)
+            {
+                // In the middle it lies at the crossing, so before that, and pulled to the side: away from the highway, which is on its left where traffic keeps right.
+                half = all * 0.32; double to = half; foreach (var x in track) { double l = Long(x); if (to > l) { to -= l; continue; } var c = new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]); V way = c.Along(to / l), out_ = new V(way.z, -way.x); pull = out_.Dot(c.At(to / l).Flat - aim.at) < 0 ? out_ * -1 : out_; break; }
+            }
+            foreach (var x in track) { double l = Long(x); if (half <= l) return new Handle { pull = pull, knob = knob, value = value, perMetre = PerMetre(knob), at = new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]).At(l > 0 ? half / l : 0) }; half -= l; }
             return new Handle { knob = knob, value = value, perMetre = PerMetre(knob), at = track[track.Count - 1].curve[3] };
         }
 

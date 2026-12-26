@@ -95,7 +95,7 @@ namespace Instachange
             {
                 case "max_height": return at(roads.Max(r => r.curve.Max(p => p.y)));
                 case "max_cutting": { double low = roads.Min(r => r.curve.Min(p => p.y)); return low < ground - 1 ? at(low) : new List<P[]>(); }
-                case "least_loop_radius": return Whole(roads, t => ramp(t) && turned[t] > Drawn.kLoop);
+                case "least_loop_radius": case "loop_stretch": return Whole(roads, t => ramp(t) && turned[t] > Drawn.kLoop);
                 case "least_ramp_radius": return Whole(roads, t => ramp(t) && turned[t] <= Drawn.kLoop);
                 case "ramp_slope": return Whole(roads, ramp);
                 case "highway_slope": case "weave_distance": return Whole(roads, main);

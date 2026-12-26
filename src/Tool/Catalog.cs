@@ -36,6 +36,7 @@ namespace Instachange
             T("Pinavia", "pinavia", "Pinavia", "One wide ring. No lane changes."),
             T("Roundabout, three levels", "roundabout-three", "Three-level roundabout", "Highways run through. Turns use a roundabout between them."),
             T("Cloverleaf", "cloverleaf", "Cloverleaf", "Four loops, one bridge. Cheap, but traffic weaves."),
+            T("Cloverleaf with C-D roads", "cloverleaf-cd", "Cloverleaf with C-D roads", "Traffic weaves on its own road, beside the highway."),
             // One highway ends at another.
             T("Trumpet", "trumpet", "Trumpet", "For a highway that ends. One loop, one bridge."),
             T("Trumpet, other way round", "trumpet-other", "Trumpet, mirrored", "The loop takes traffic off the main highway."),
@@ -104,6 +105,10 @@ namespace Instachange
             "reach", "Ramp length", "From the crossing to the ramp ends.",
             "road_distance", "Junction distance", "From the crossing to the junctions.",
             "around", "Ramp to loop", "Distance between loops and outer ramps.",
+            "cd_roads", "C-D roads", "0: none. 1: first highway. 2: second. 3: both.",
+            "cd_lanes", "C-D road lanes", "Lanes on the roads beside the highways.",
+            "cd_gap", "C-D road gap", "Space between the highway and the road beside it.",
+            "cd_lead", "Exit to first ramp", "From the highway exit to the first ramp.",
             "ring_radius", "Ring", "Bend of the roundabouts.",
             "dogbone", "Dogbone", "0%: two roundabouts. 100%: gentlest bends.",
             "neck_width", "Neck width", "Space between directions at the highway.",

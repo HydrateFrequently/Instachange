@@ -53,6 +53,10 @@ namespace RampSolver
         public double loose;
         /// <summary>It has one height all along, like a roundabout.</summary>
         public bool level;
+        /// <summary>A ramp that runs beside a highway, and that other ramps leave and join as they do a highway. See Collector.</summary>
+        public bool collector;
+        /// <summary>Ramps have extra lanes on it, and it has its own lanes between them. Another ramp that forks only has those of the ramps that it becomes.</summary>
+        public bool Carries => kind != Kind.Ramp || collector;
 
         public int Count => p.Length;
         public double Last => first + step * (p.Length - 1);

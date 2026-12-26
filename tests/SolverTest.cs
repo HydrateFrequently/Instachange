@@ -67,7 +67,7 @@ internal static class SolverTest
             Check(least > l.clear - 1, $"{what}: only {least:0.0} m between {s.name} and {t.name} at {at}");
         }
         // The game refuses a joint where a road goes onto a bridge or into a cutting beside it.
-        foreach (var m in p.meetings.Where(m => m.same && !m.a.level && !m.b.level && (m.a.kind == Kind.Ramp || m.b.kind == Kind.Ramp) && m.a.kind != Kind.Road && m.b.kind != Kind.Road))
+        foreach (var m in p.meetings.Where(m => m.same && !m.aside && !m.a.level && !m.b.level && (m.a.kind == Kind.Ramp || m.b.kind == Kind.Ramp) && m.a.kind != Kind.Road && m.b.kind != Kind.Road))
         {
             var kinds = new HashSet<int>(); double lo = 1e9, hi = -1e9; Action<Track, int[]> add = (t, at) => { for (int i = at.Min(); i <= at.Max(); i++) { double y = t.y[i] - p.Ground(t, i); lo = Math.Min(lo, y); hi = Math.Max(hi, y); kinds.Add(new[] { -12.0, -4, -2, 2, 4 }.Count(x => y > x)); } };
             add(m.a, m.ia); add(m.b, m.ib); Check(kinds.Count == 1, $"{what}: {m.a.name} and {m.b.name} join from {lo:0.0} to {hi:0.0} m above the ground at {m.at}");
@@ -307,6 +307,22 @@ internal static class SolverTest
                 var q = Run(s, x); Check(q.Best != null, $"{what}: {q.Why}"); if (q.Best == null) return; Sound(what, q.Best);
                 Check(q.Best.tracks.Any(t => t.name == "dogbone") == v > 0 && q.Best.tracks.Count(t => t.name.StartsWith("ring ")) == (v > 0 ? 0 : 2), $"{what}: other roads than asked for"); Cut(what, x, q.Best);
                 var t0 = Place(x, g, radius, 40); Settings.Set(t0, "dogbone", new[] { v }); Settings.Set(t0, "layers", new[] { 4.0 }); if (v > 0) { var no = Solver.Run(t0, x); Check(no.Best == null && no.Why.Contains("layers"), $"{what}: taken with layers 4"); }
+            });
+        }
+        // Roads beside the highways of a cloverleaf, along each of them, along both and along none, from either preset: with them the highway has one exit and one entry, and the rest happens beside it.
+        foreach (var r in kinds.Where(k => k.knobs.Any(x => x.name == "cd_roads"))) foreach (double angle in new[] { r.least, 75, 90, r.most }) foreach (int roads in new[] { 0, 1, 2, 3 }) foreach (int lanes in roads == 0 ? new[] { 2 } : new[] { 1, 2 }) foreach (int bent in new[] { 0, 1500 })
+        {
+            var x = r; double g = angle; int v = roads, sideLanes = lanes, radius = bent; work.Add(() =>
+            {
+                string what = $"{x.name}, {g:0} degrees, radius {radius}, roads {v}, {sideLanes} lanes"; var s = Place(x, g, radius, 40); Settings.Set(s, "cd_roads", new[] { (double)v }); Settings.Set(s, "cd_lanes", new[] { (double)sideLanes }); Settings.Set(s, "cd_lead", new[] { 150.0 });
+                var q = Run(s, x); Check(q.Best != null, $"{what}: {q.Why}"); if (q.Best == null) return; var p = q.Best; Sound(what, p); Cut(what, x, p);
+                foreach (var t in p.tracks.Where(t => t.kind == Kind.Main))
+                {
+                    bool has = (v & (t.name[0] == 'A' ? 1 : 2)) != 0; var side = p.tracks.FirstOrDefault(o => o.name == "side " + t.name); Check(side != null == has, $"{what}: the road beside {t.name}"); var on = p.mouths.Where(m => m.host == t).ToList(); Check(on.Count == (has ? 2 : 4), $"{what}: {t.name} has {on.Count} exits and entries"); if (side == null) continue;
+                    Check(side.lanes == sideLanes && p.mouths.Count(m => m.host == side) == 4, $"{what}: {side.name} has {side.lanes} lanes and {p.mouths.Count(m => m.host == side)} ramps");
+                    foreach (var m in p.mouths.Where(m => m.host == side)) { var at = m.leaves ? m.ramp.p[0] : m.ramp.p[m.ramp.Count - 1]; double off = (side.At(m.station, out _) - at).Length - p.Aside(side); Check(Math.Abs(off) < 0.5, $"{what}: {m.ramp.name} is {off:0.0} m beside its place on {side.name}"); }
+                    for (int i = 0; i < side.Count; i++) { double s0 = t.Nearest(side.p[i]), up = Math.Abs(side.y[i] - t.Height(s0)), off = (t.At(s0, out _) - side.p[i]).Length, gap = off - (t.width + side.width) / 2; Check(up < 0.4, $"{what}: {side.name} lies {up:0.0} m above or below {t.name} at {side.p[i]}"); if (Math.Abs(side.Station(i)) < 100) Check(Math.Abs(gap - p.used["cd_gap"]) < 0.6, $"{what}: {side.name} is {gap:0.0} m from {t.name}"); }
+                }
             });
         }
         // From a T to a narrow Y, from each of the three presets and with the third highway turned: always whole, and every ramp leaves and joins on the right.

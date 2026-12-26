@@ -156,9 +156,10 @@ namespace RampSolver
         /// <summary>The sizes to look through: those of the type, or what was asked for. Null when that cannot be, and why.</summary>
         private static Knob[] Knobs(Site site, Recipe recipe, out string why)
         {
-            why = null; var r = new List<Knob>();
+            why = null; var r = new List<Knob>(); double beside = recipe.knobs.Where(k => k.name == Collector.kRoads).Select(k => site.given.TryGetValue(k.name, out var g) ? g[g.Length - 1] : k.usual).DefaultIfEmpty(0).First();
             foreach (var k in recipe.knobs)
             {
+                if (Collector.Idle(k.name, beside)) { double kept = site.given.TryGetValue(k.name, out var idle) ? idle[0] : k.usual; r.Add(new Knob(k.name, kept, kept, kept, k.about) { whole = k.whole }); continue; } // nothing to look for
                 // The rules for bends count for the sizes as well.
                 double floor = k.name == "loop_radius" ? site.limits.loop : k.name.EndsWith("_radius", StringComparison.Ordinal) && k.name != "ring_radius" && !k.street ? site.limits.ramp : 0; string rule = k.name == "loop_radius" ? "least_loop_radius" : "least_ramp_radius";
                 double usual = k.usual, from = k.preset ? usual : k.from, to = k.preset ? usual : k.to;
@@ -208,7 +209,7 @@ namespace RampSolver
                 return to == null ? $"{m.ramp.name} would need {m.host.name} to be longer" : FormattableString.Invariant($"{m.host.name} is {Math.Max(m.host.first - m.station, m.station - m.host.Last):0} m too short for {m.ramp.name}: the interchange needs more room before the highway {to.stump.id}");
             }
             p.Mate();
-            if (!recipe.weaves) { string w = Weaves(p); if (w != null) return w; }
+            if (!(p.weaves ?? recipe.weaves)) { string w = Weaves(p); if (w != null) return w; }
             string why = Levels.Solve(p, flips); if (why != null) return why;
             why = Stumps.Reached(p) ?? Spans(p); if (why != null) return why;
             foreach (var t in p.tracks) { double lacks = p.Lacks(t); if (lacks > 0) return FormattableString.Invariant($"the road that is there is {Math.Ceiling(lacks):0} m too short: it has to come down again before its next junction"); }

@@ -53,9 +53,10 @@ namespace Instachange
             o["size"] = new JObject { ["value"] = Math.Round(across), ["least"] = ends[0], ["most"] = ends[1], ["fixed"] = c.Across != null };
             var rows = new JArray(); var main = Sheet.Few(c.type, c.layers); if (why != null) main.UnionWith(why.Settings());
             if (!c.Fixed(RampSolver.Ends.kArms, out double arms) && !(last != null && last.used.TryGetValue(RampSolver.Ends.kArms, out arms))) arms = c.type?.knobs.FirstOrDefault(k => k.name == RampSolver.Ends.kArms)?.usual ?? 0;
+            if (!c.Fixed(RampSolver.Collector.kRoads, out double beside) && !(last != null && last.used.TryGetValue(RampSolver.Collector.kRoads, out beside))) beside = c.type?.knobs.FirstOrDefault(k => k.name == RampSolver.Collector.kRoads)?.usual ?? 0;
             foreach (var r in Sheet.Of(c.Shape))
             {
-                if (!Sheet.Counts(r.name, aim, arms)) continue;
+                if (!Sheet.Counts(r.name, aim, arms, beside)) continue;
                 bool held = c.Fixed(r.name, out double v); if (!held && !c.Held(r.name, out v)) v = last != null && last.used.TryGetValue(r.name, out double used) ? used : r.usual; if (dragging && knob == r.name && !t.Alone) v = value;
                 if (!t.Workshop && r.name != "max_height" && r.name != "joint_angle") continue; // the quick rows need only these two
                 var row = new JObject { ["name"] = r.name, ["section"] = r.section, ["unit"] = r.unit, ["least"] = r.least, ["most"] = r.most, ["step"] = r.step, ["toggle"] = r.toggle, ["value"] = Math.Round(v, 1), ["fixed"] = held || c.Owned(r.name).Count > 0, ["main"] = main.Contains(r.name) };
