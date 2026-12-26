@@ -58,7 +58,13 @@ namespace RampSolver
         /// <summary>A ramp that runs beside a highway, and that other ramps leave and join as they do a highway. See Collector.</summary>
         public bool collector;
         /// <summary>Ramps have extra lanes on it, and it has its own lanes between them. Another ramp that forks only has those of the ramps that it becomes.</summary>
-        public bool Carries => kind != Kind.Ramp || collector;
+        public bool Carries => (kind != Kind.Ramp || collector) && !both;
+        /// <summary>One direction of a highway that is and stays one two-way road, or in the end all of that road: ramps join it as it is, without lanes of their own. See Whole.</summary>
+        public bool both;
+        /// <summary>For one direction of it: from the middle of its lanes to the middle of the road and to the middle of its outer lane, and the width and the lanes of the whole road. Otherwise 0.</summary>
+        public double beside, rim, all; public int allLanes;
+        /// <summary>It is an avenue, with sidewalks: its bridges stand on other pillars than those of a highway.</summary>
+        public bool street;
 
         public int Count => p.Length;
         public double Last => first + step * (p.Length - 1);

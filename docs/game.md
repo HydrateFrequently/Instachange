@@ -54,6 +54,21 @@ Subcontractor keeps its own list (`Undo.cs`, `Restore.cs`):
 - Undo left nothing behind in 31 of 31 test builds.
 - **Zoned buildings in the way are demolished and don't come back.** The solver doesn't see buildings. The game's preview marks them, so a tool can count them and warn before the click.
 
+The player's tool has an undo of its own, one button for both cases. **Written on 26 December 2026, not seen in the game yet.**
+
+**While an interchange is being shaped** it takes back the last change (`src/Tool/Steps.cs`). Before each change `Choice.Keep()` copies every field, together with the place and the plans that were shown, so the very same shape is back at once. A slider that moves is one change. A new field in `Choice` needs nothing more; a test fails when it is of a kind that can't be copied.
+
+**With nothing placed** it takes back the interchange that was built last, up to 20 of them, until another city is loaded (`src/Mod/UndoSystem.cs`):
+
+- Right before the build it notes the old roads with their nodes, heights above the land, upgrades and trees, what was set at the nodes that stay, the zoned cells nearby, the places of the land that a ditch or raised land changes, and what the game charges (the sum of `Temp.m_Cost`, as `ToolApplySystem` counts it).
+- The built roads are found again by where they run (`src/Tool/Former.cs`), because the game and the player split and join roads. What was joined with a road outside is cut at the node where the interchange began.
+- Removal and old roads are one step, shown to the game first. When the game refuses it, everything stays, and the panel says so. The old roads have no `SubElevation`, so they are free. `DitchSystem` gives them the heights above the land that they had, so a bridge is a bridge again.
+- The money comes out even: the game's own refund and what is added make up what was paid.
+- Six frames later come the settings at the nodes that stayed, trees, and zones. Land that somebody has changed since stays.
+- `NodeReductionSystem` is off while the tool is in use, as in Subcontractor.
+
+What doesn't come back: demolished buildings, rules that the player had set on the old roads with Traffic or Traffic Manager, and stops and lines on them. There is no redo.
+
 ## What the game refuses
 
 The last test run in the game was on 25 December 2026 with Subcontractor 2d8be0f. **What came after that has not been seen in the game;** see the end of this file.
@@ -126,6 +141,13 @@ The same upside down, for `layers` 7 and 8, built on 26 December 2026, **not see
 - `Digging` raises the height map after the click, for banks as gentle as "Land sides" says. Beside a lower road the land stays down (`Ditch.Bank`), and the bank there is as steep as the game's own, 1.4 m per metre. The land stays raised when the roads are removed.
 - Where the banks would lie in water the plan is refused.
 - In the preview the land is still flat, so the roads hang in the air until they are built. The tool paints the feet of the banks.
+
+### Ramps at a two-way highway
+
+Read from the game's code (`LaneSystem`, `NetUtils.IsTurn`), not seen in the game.
+
+- A ramp that comes in at 15 degrees is almost a U-turn for the other direction, and the game counts it as a left turn, or a right turn where traffic keeps left. The game offers such turns, so the plan forbids that side for the highway and for the ramp (`Rules.Against`, `Rules.Forbid`).
+- The ramps end on the outer lane, so for traffic on its own side the way on and off is no turn.
 
 ### Where two one-way roads become a two-way highway
 

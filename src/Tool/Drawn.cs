@@ -31,6 +31,8 @@ namespace Instachange
             public bool still;
             /// <summary>The road that this end of a road is joined to, or null while it is free.</summary>
             public Id? joins;
+            /// <summary>The type of that road, where it is a two-way highway.</summary>
+            public string twoWay;
             /// <summary>Which end of a road it is, as "A_ahead", and whether that is the first road.</summary>
             public string End => own.Substring(own.IndexOf('@') + 1);
             public bool First => End[0] == 'A';
@@ -55,6 +57,8 @@ namespace Instachange
         /// <summary>The whole plan as text. Two plans with the same one are the same.</summary>
         public string key;
         public double width, depth, top, tight;
+        /// <summary>The steepest grades, tightest bends and the greatest height, by the names of the settings that limit them.</summary>
+        public readonly Dictionary<string, double> extremes = new Dictionary<string, double>();
         /// <summary>How far it reaches along the first highway or beside it, whichever is more: what the size slider sets.</summary>
         public double across;
         public bool steeper, weaves;
@@ -99,6 +103,7 @@ namespace Instachange
         {
             var d = new Drawn { aim = aim, rotation = rotation, key = p.ToString(Newtonsoft.Json.Formatting.None), type = (string)p["type"], width = (double)p["size_m"][0], depth = (double)p["size_m"][1], across = (double)p["across_m"], top = (double)p["highest_road_m"], tight = (double)p["tightest_ramp_m"], steeper = (bool)p["steeper"], weaves = (bool)p["weaves"], flipped = (bool?)p["flipped"] ?? false, layers = (int?)p["layers"] ?? 0 };
             foreach (var u in (JObject)p["settings_used"]) d.used[u.Key] = (double)u.Value;
+            if (p["extremes"] is JObject extremes) foreach (var u in extremes) d.extremes[u.Key] = (double)u.Value; d.extremes["max_height"] = d.top;
             d.swapped = p["swapped"]?.Select(x => (string)x).ToArray();
             if (p["ramp_settings"] is JObject own) foreach (var u in own) d.ramps[u.Key] = (double)u.Value;
             if (p["ramp_levels"] is JObject levels) foreach (var u in levels) d.levels[Solver.One(Stack.kLevel, u.Key)] = u.Value.Select(x => (int)x).ToArray();
@@ -116,7 +121,7 @@ namespace Instachange
                 knob = Settings.kStub, own = (string)e["setting"], value = (double)e["length_m"], perMetre = 1, at = Place(e["at"]),
                 bend = (Place(e["at"]).Flat - (aim?.at ?? new V())).Length < kNear ? null : Bends(aim, (string)e["bend"]), turns = e["bend"] == null && aim?.star == null && (aim?.highway == null || !((string)e["setting"]).Contains("@A_")), way = V.Along((90 - (double)e["heading_deg"]) * Math.PI / 180)
             });
-            foreach (var e in p["joined_ends"] ?? new JArray()) if (Id.Read((string)e["joins"], out var to)) d.snapped.Add(new Handle { knob = Settings.kStub, own = (string)e["setting"], value = (double)e["length_m"], perMetre = 1, at = Place(e["at"]), joins = to, way = V.Along((90 - (double)e["heading_deg"]) * Math.PI / 180) });
+            foreach (var e in p["joined_ends"] ?? new JArray()) if (Id.Read((string)e["joins"], out var to)) d.snapped.Add(new Handle { knob = Settings.kStub, own = (string)e["setting"], value = (double)e["length_m"], perMetre = 1, at = Place(e["at"]), joins = to, twoWay = (string)e["two_way"], way = V.Along((90 - (double)e["heading_deg"]) * Math.PI / 180) });
             for (int i = 0; i < d.ends.Count; i++) { var h = d.ends[i]; h.still = d.snapped.Any(s => s.End[0] == h.End[0]); d.ends[i] = h; }
             foreach (var l in p["lanes"] ?? new JArray()) { P at = Place(l["at"]); V away = Place(l["away"]).Flat - at.Flat; d.lanes.Add(new Handle { knob = kLane, track = (string)l["ramp"], value = (double)l["length_m"], perMetre = 1, at = at, pull = away * (1 / Math.Max(1e-6, away.Length)) }); }
             foreach (var r in p["remove"]) if (Id.Read((string)r, out var id)) d.remove.Add(id);

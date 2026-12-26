@@ -26,15 +26,49 @@ namespace Instachange
             {
                 string limit = settings.FirstOrDefault(locked); var c = limit == null ? new Caution { text = text } : new Caution { text = "OVER", limit = limit }; if (!r.Any(x => x.text == c.text && x.limit == c.limit)) r.Add(c);
             };
-            foreach (string s in plan.faults) { string text = Kind(s, out var settings); add(text, settings); }
-            // With steeper slopes than usual all three may be steeper. Which one is, the plan doesn't say.
-            if (plan.steeper && !plan.faults.Any(s => Kind(s, out _) == "STEEP")) add("STEEP", s_Slopes);
+            foreach (string s in plan.faults) { string text = Kind(s, out var settings); if (!Shown(text) || settings.Any(locked)) add(text, settings); }
+            if (plan.steeper && s_Slopes.Any(locked)) add("STEEP", s_Slopes);
             if (plan.weaves) add("WEAVES", new string[0]);
             return r.OrderBy(c => c.limit == null).ToList();
         }
 
-        /// <summary>The first setting that the player has locked and that the plan breaks, or null. Such a plan is shown, and can't be built.</summary>
-        public static string Limit(Drawn plan, Func<string, bool> locked) => plan.faults.Count == 0 && !plan.steeper ? null : Of(plan, locked).FirstOrDefault(c => c.limit != null)?.limit;
+        /// <summary>These have a number of their own in the panel, always and in a colour, so nothing else speaks of them.</summary>
+        private static bool Shown(string text) => text == "STEEP" || text == "TIGHT" || text == "HIGH";
+
+        /// <summary>The first setting whose limit the plan breaks, or null: one that the player has locked, or the end of its slider. Such a plan is shown, and can't be built.</summary>
+        public static string Limit(Drawn plan, Func<string, double?> locked) => Of(plan, n => locked(n) != null).FirstOrDefault(c => c.limit != null)?.limit ?? Value.Of(plan, locked).FirstOrDefault(v => v.state == 2)?.setting;
+
+        /// <summary>A number that the panel always shows: steepest grade, tightest bend and height.</summary>
+        internal sealed class Value
+        {
+            /// <summary>Id of its text, and the setting that limits it.</summary>
+            public string text, setting;
+            /// <summary>usual: up to there nothing is said. most: the player's own limit, or else the end of the slider.</summary>
+            public double value, usual, most;
+            /// <summary>0: as usual. 1: beyond that, and allowed. 2: beyond the most, so it can't be built.</summary>
+            public int state;
+
+            private static readonly KeyValuePair<string, string[]>[] s_All = { new KeyValuePair<string, string[]>("GRADE", s_Slopes), new KeyValuePair<string, string[]>("BEND", new[] { "least_ramp_radius", "least_loop_radius" }), new KeyValuePair<string, string[]>("HEIGHT", new[] { "max_height" }) };
+
+            /// <summary>One for each text: where several roads count, the one that is worst.</summary>
+            public static List<Value> Of(Drawn plan, Func<string, double?> locked)
+            {
+                var broken = new HashSet<string>(Caution.Of(plan, n => locked(n) != null).Select(c => c.limit).Where(n => n != null)); var r = new List<Value>();
+                foreach (var kind in s_All)
+                {
+                    bool least = kind.Key == "BEND"; double sign = least ? -1 : 1;
+                    // The solver rounds slopes off, which makes stretches up to 0.7 % steeper than what it was asked for: that is as usual too. Turns at a junction are tighter than ramps.
+                    double spare = kind.Key == "GRADE" ? 1 : 0, turn = RampSolver.Solver.Recipes.FirstOrDefault(x => x.name == plan.type)?.knobs.Where(k => k.street).Select(k => k.usual).DefaultIfEmpty(1e9).Min() ?? 1e9;
+                    var all = kind.Value.Where(plan.extremes.ContainsKey).Select(n =>
+                    {
+                        var row = Sheet.General(n); double end = least ? row.least : row.most, v = plan.extremes[n]; var x = new Value { text = kind.Key, setting = n, value = v, usual = least ? Math.Min(row.usual, turn) : row.usual + spare, most = locked(n) ?? end };
+                        x.state = broken.Contains(n) || (v - end) * sign > spare + 0.5 ? 2 : (v - x.usual) * sign > 0.05 ? 1 : 0; return x;
+                    }).OrderByDescending(x => x.state).ThenByDescending(x => x.value * sign).ToList();
+                    if (all.Count > 0) r.Add(all[0]);
+                }
+                return r;
+            }
+        }
 
         /// <summary>Whether no road comes too near to another one. Otherwise the plan is only possible, because the game takes it.</summary>
         public static bool Clear(Drawn plan) => plan.faults.All(s => Kind(s, out _) != "NARROW");

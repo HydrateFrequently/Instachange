@@ -133,7 +133,7 @@ namespace Instachange
         private void Mean()
         {
             foreach (var m in meetings)
-                for (int i = 0; i < m.arms.Count; i++) for (int j = 0; j < m.arms.Count; j++) { var a = m.arms[i]; var b = m.arms[j]; m.may[i, j] = a.comes && b.goes && i != j && !(a.Main && b.Main && a.track != b.track); }
+                for (int i = 0; i < m.arms.Count; i++) for (int j = 0; j < m.arms.Count; j++) { var a = m.arms[i]; var b = m.arms[j]; m.may[i, j] = a.comes && b.goes && i != j && !(a.Main && b.Main && a.track != b.track) && !Against(a, b); }
             var need = m_There == null ? null : Reached(); var spare = new List<Tuple<double, Meeting, int, int>>();
             foreach (var m in meetings.Where(m => m.Junction && m.arms.Any(a => a.Two) && (m_There == null || m_There(m.node)))) Each(m, (i, j) =>
             {
@@ -155,6 +155,9 @@ namespace Instachange
         {
             foreach (var s in ways.OrderByDescending(s => s.Item1)) { if (m_There != null && !Others(s.Item2, s.Item3, s.Item4)) continue; s.Item2.may[s.Item3, s.Item4] = false; if (!need.IsSubsetOf(Reached())) s.Item2.may[s.Item3, s.Item4] = true; }
         }
+
+        /// <summary>Between a ramp and the other direction of a highway that is one road. Nobody turns there, also where the plan leaves no other way to go.</summary>
+        internal static bool Against(Arm a, Arm b) => (a.Main && a.Two && b.Ramp || a.Ramp && b.Main && b.Two) && Math.Abs(Angle(a, b)) > 90;
 
         private static void Each(Meeting m, Action<int, int> f) { for (int i = 0; i < m.arms.Count; i++) for (int j = 0; j < m.arms.Count; j++) if (m.may[i, j]) f(i, j); }
         /// <summary>Whether traffic from arm i can go anywhere else than to arm j, and arm j is reached from elsewhere.</summary>
@@ -199,12 +202,16 @@ namespace Instachange
         {
             banTo = new Turn[m_Plan.roads.Count]; banFrom = new Turn[m_Plan.roads.Count];
             foreach (var m in meetings.Where(m => m.Junction && m.arms.All(a => a.road >= 0)))
+            {
+                // Ramps along a road that has both directions end in line with its lanes: there straight on is no turn, and turning round is one.
+                var both = m.arms.Where(a => a.Two).ToList(); bool beside = both.Count == 2 && both[0].way.Dot(both[1].way) < -0.89 && m.arms.All(a => Math.Abs(a.way.Dot(both[0].way)) > 0.89);
                 for (int i = 0; i < m.arms.Count; i++)
                 {
-                    var a = m.arms[i]; if (!a.comes) continue; Turn meant = Turn.None, not = Turn.None; Func<Arm, bool> twin = x => m.arms.Any(o => o != x && o.way.Dot(x.way) > 0.89);
+                    var a = m.arms[i]; if (!a.comes) continue; Turn meant = Turn.None, not = Turn.None; Func<Arm, bool> twin = x => !beside && m.arms.Any(o => o != x && o.way.Dot(x.way) > 0.89);
                     for (int j = 0; j < m.arms.Count; j++) if (m.arms[j].goes) { var k = i == j ? (m_Left ? Turn.Right : Turn.Left) : Kind(Angle(a, m.arms[j])); if (m.may[i, j]) meant |= twin(a) || twin(m.arms[j]) ? Turn.Left | Turn.Right | Turn.Straight : k; else not |= k; } // where two run side by side the game may see a turn
                     if (meant == Turn.None) continue; if (a.starts) banFrom[a.road] = not & ~meant; else banTo[a.road] = not & ~meant;
                 }
+            }
         }
 
         // ---- who gives way ----
