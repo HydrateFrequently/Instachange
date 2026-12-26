@@ -50,17 +50,21 @@ namespace Instachange
             if (!m_EM.HasComponent<Edge>(e) || !m_EM.HasComponent<Curve>(e) || !m_EM.HasComponent<PrefabRef>(e)) return null;
             var ends = m_EM.GetComponentData<Edge>(e); var c = m_EM.GetComponentData<Curve>(e).m_Bezier; var prefab = m_EM.GetComponentData<PrefabRef>(e).m_Prefab;
             var s = new Segment { id = I(e), start = I(ends.m_Start), end = I(ends.m_End), curve = new Curved(At(c.a), At(c.b), At(c.c), At(c.d)), owned = m_EM.HasComponent<Owner>(e), type = Type(prefab), track = m_EM.HasComponent<TrackData>(prefab) };
+            var lanes = new List<KeyValuePair<double, bool>>();
             if (m_EM.HasComponent<Composition>(e))
             {
                 var made = m_EM.GetComponentData<Composition>(e).m_Edge;
                 if (made != Entity.Null && m_EM.HasComponent<NetCompositionData>(made)) s.width = m_EM.GetComponentData<NetCompositionData>(made).m_Width;
+                if (made != Entity.Null && s.type.road && !s.type.oneway && m_EM.HasBuffer<NetCompositionLane>(made))
+                    foreach (var l in m_EM.GetBuffer<NetCompositionLane>(made, true))
+                        if ((l.m_Flags & LaneFlags.Road) != 0 && (l.m_Flags & (LaneFlags.Master | LaneFlags.BicyclesOnly)) == 0) lanes.Add(new KeyValuePair<double, bool>(l.m_Position.x, (l.m_Flags & LaneFlags.Invert) != 0));
             }
-            return s;
+            s.Lanes(lanes, Left); return s;
         }
 
         public Node Node(Id id)
         {
-            var e = E(id); var n = new Node { id = id, at = At(m_EM.GetComponentData<GameNode>(e).m_Position), border = m_EM.HasComponent<Game.Net.OutsideConnection>(e) };
+            var e = E(id); var n = new Node { id = id, at = At(m_EM.GetComponentData<GameNode>(e).m_Position), border = m_EM.HasComponent<Game.Net.OutsideConnection>(e), roundabout = m_EM.HasComponent<Roundabout>(e) };
             if (m_EM.HasBuffer<ConnectedEdge>(e))
                 foreach (var c in m_EM.GetBuffer<ConnectedEdge>(e, true))
                 {

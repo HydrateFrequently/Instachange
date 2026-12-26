@@ -21,6 +21,9 @@ namespace Instachange
             updateSystem.UpdateAt<MainThreadSystem>(SystemUpdatePhase.UIUpdate); // runs while the game is paused too
             updateSystem.UpdateBefore<MenuSystem, PrefabInitializeSystem>(SystemUpdatePhase.PrefabUpdate);
             updateSystem.UpdateAt<InterchangeTool>(SystemUpdatePhase.ToolUpdate);
+            updateSystem.UpdateAt<CleanTool>(SystemUpdatePhase.ToolUpdate);
+            updateSystem.UpdateAt<RulesSystem>(SystemUpdatePhase.ToolUpdate); // after the tool, and on when it is put away
+            updateSystem.UpdateAt<CleanSystem>(SystemUpdatePhase.UIUpdate);
             updateSystem.UpdateAt<PanelSystem>(SystemUpdatePhase.UIUpdate);
             updateSystem.UpdateAt<InterchangeTooltips>(SystemUpdatePhase.UITooltip);
             try { Menu.AddTexts(); } catch (Exception e) { log.Error(e, "texts"); }

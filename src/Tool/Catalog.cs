@@ -13,12 +13,17 @@ namespace Instachange
             /// <summary>Name of the solver's type, or null for the one that finds the best.</summary>
             public string type;
             public string title, text, icon;
+            /// <summary>For a tile that is no interchange.</summary>
+            public string name;
             /// <summary>Name of the game's prefab object. It stays the same when titles change.</summary>
-            public string Prefab => "Instachange " + (type ?? "Best fit");
+            public string Prefab => "Instachange " + (name ?? type ?? "Best fit");
             public Recipe Recipe => type == null ? null : Solver.Recipes.First(r => r.name == type);
         }
 
         private static Tile T(string type, string icon, string title, string text) => new Tile { type = type, icon = icon, title = title, text = text };
+
+        /// <summary>The tile behind the interchanges: it cleans up the traffic rules of those that are there.</summary>
+        public static readonly Tile Clean = new Tile { name = "Clean up", icon = "clean-up", title = "Clean up traffic rules", text = "Gives an interchange that is in the city already the rules of a new one: every ramp only leads where it is meant to, and ramps give way. The city is saved first." };
 
         public static readonly IReadOnlyList<Tile> Tiles = new[]
         {
@@ -40,6 +45,7 @@ namespace Instachange
             T("Diamond", "diamond", "Diamond", "Four ramps to two junctions on a road. Small and cheap."),
             T("Single point (SPUI)", "spui", "Single point", "All left turns meet in one junction with traffic lights. The most compact for a busy road."),
             T("Double roundabout", "double-roundabout", "Double roundabout", "A diamond with a roundabout at both junctions."),
+            T("Dogbone", "dogbone", "Dogbone", "A double roundabout in one piece: a single one-way road with gentler bends runs around both junctions and over the highway."),
             T("Roundabout, two levels", "roundabout-two", "Two-level roundabout", "A large roundabout over the highway, which runs through below."),
             T("Partial cloverleaf A", "partial-a", "Partial cloverleaf A", "Loops lead onto the highway, before the bridge."),
             T("Partial cloverleaf B", "partial-b", "Partial cloverleaf B", "Loops lead off the highway, after the bridge."),
@@ -55,6 +61,8 @@ namespace Instachange
             "joint_angle", "Ramp angle", "Angle at which ramps leave and join a highway. A small one looks smoother and takes more length.",
             "joint_length", "Straight before the bend", "Straight piece of a ramp right where it leaves or joins.",
             "extra_lane", "Extra lane", "Length of the extra lane before an exit and after an entry.",
+            "leg_length", "Stub length", "How far the ends of the roads stand out beyond the last lane, bridge or ramp.",
+            "leg_to_ground", "Stubs reach the ground", "On: highways come down to the ground before they end. Off: they may end on a bridge, which makes them much shorter.",
             "leg_radius", "Bend to another gap", "How gently the two directions go over to another gap at the end of a new highway.",
             "ramp_slope", "Steepest ramp", "How steep ramps may be.",
             "highway_slope", "Steepest highway", "How steep highways may be.",
@@ -90,6 +98,9 @@ namespace Instachange
             "road_distance", "Junction distance", "From the crossing to where the ramps meet the road.",
             "around", "Ramp to loop", "From the loops to where the outer ramps meet the road.",
             "ring_radius", "Ring", "Bend of the roundabout.",
+            "end_radius", "Round ends", "Bend of the two round ends of the dogbone.",
+            "neck_radius", "Neck bend", "Bend with which the round ends narrow towards the highway.",
+            "neck_width", "Neck width", "Between the middles of the two directions where they pass the highway.",
             "ring_roundness", "Ring shape", "From a square ring at 0% to a full circle at 100%.",
             "ring_size", "Ring size", "From the middle to the sides of the ring.",
             "entry_radius", "Roads in and out", "Bend of the roads into and out of the ring.",
@@ -105,19 +116,32 @@ namespace Instachange
             "ROTATION", "Rotation", "ROTATION_HINT", "Right click turns by 45°. Hold the right button and move to turn freely.", "SIDE", "Side", "SIDE_HINT", "Which side of the highway the new one goes to",
             "PREFER", "Prefer", "compact", "Little land", "flow", "Gentle bends", "low", "Low bridges",
             "SNAP", "Snapping", "SNAP_ROADS", "Use the highways that are there", "SNAP_ENDS", "Join open highway ends nearby",
-            "LANES", "Lanes", "LANES_HINT", "Lanes in each direction of new highways", "ANGLE", "Crossing angle", "ANGLE_HINT", "Angle between the two roads", "GAP", "Middle gap", "GAP_HINT", "Between the two directions of a new highway",
-            "PLACE", "Place", "shape", "Shape", "joints", "Ramp ends", "slopes", "Slopes and heights", "limits", "Limits",
+            "TRAFFIC", "Traffic rules", "TIDY", "Only intended turns", "TIDY_HINT", "Every ramp only leads where it is meant to: no turning round, no crossing from one ramp to another. With the Traffic mod it is set lane by lane, otherwise with the game's forbidden turns.",
+            "REALISTIC", "Right of way", "REALISTIC_HINT", "As in most countries' traffic law: ramps give way, and traffic on a roundabout goes first. This needs the Traffic mod. Without it, ramps that end across a road get traffic lights. Traffic Manager adds light phases and lower speeds in bends.",
+            "THROUGH", "Through road", "THROUGH_HIGHWAY", "Highway: two one-way roads", "THROUGH_SINGLE", "Two-way highway: one road with a lane in each direction. It parts in two for the interchange and closes again behind it.", "THROUGH_AVENUE", "Avenue: a normal two-way road. It parts in two for the interchange and closes again behind it.", "AVENUE_LANES", "Avenue lanes",
+            "LANES", "Lanes", "LANES_HINT", "Lanes in each direction of new highways", "HIGHWAY_LANES", "Highway lanes", "ROAD_LANES", "Road lanes", "ROAD_LANES_HINT", "Lanes in each direction of the road that crosses the highway", "ANGLE", "Crossing angle", "ANGLE_HINT", "Angle between the two roads", "GAP", "Middle gap", "GAP_HINT", "Between the two directions of a new highway",
+            "BEND_FIRST", "Bend of highway 1", "BEND_SECOND", "Bend of highway 2", "BEND_THROUGH", "Main highway bend", "BEND_ENDING", "Ending highway bend", "BEND_HIGHWAY", "Highway bend", "BEND_ROAD", "Road bend",
+            "BEND_HINT", "Radius of the curve that this road follows through the interchange. In the middle of the slider it is straight; to either side it bends that way.", "STRAIGHT", "Straight",
+            "PLACE", "Place", "shape", "Shape", "joints", "Ramp ends", "legs", "Highway ends", "slopes", "Slopes and heights", "limits", "Limits",
             "FIXED", "Set by you, also for the next interchange. Click to let the solver choose.", "FREE", "The solver chooses. Click to fix this value.", "HELD", "Stays while you change others. Click to keep it for the next interchange too.",
             "SIMPLE", "Simple", "SIMPLE_HINT", "The few settings that matter most, and those that you have set yourself", "ADVANCED", "Advanced", "ADVANCED_HINT", "Every setting",
             "AUTO", "Auto change all", "AUTO_HINT", "On: with each setting you change, the others change too, to what suits best. Off: they stay as they are.",
             "REACH", "Fits from {A} to {B} while the others stay", "HOLDS", "Does not fit while the other settings stay", "OTHERS", "Let the others change", "RESET", "Reset all", "BUILD", "Build", "CLOSE", "Close",
-            "SIZE", "Size", "HIGHEST", "Highest road", "TIGHTEST", "Tightest ramp", "PRICE", "Price",
+            "SIZE", "Size", "SIZE_HINT", "Makes the whole interchange smaller or larger. Sizes that you have fixed in the workshop stay.", "SIZE_FIXED", "Set by you. Click to let the solver choose.", "HIGHEST", "Highest road", "TIGHTEST", "Tightest ramp", "PRICE", "Price",
             "SEARCHING", "Looking for a solution", "BETTER", "Looking for a better solution", "READY", "Ready to build", "POINT", "Point at a highway or at free land", "PIN", "Click the map to choose the place", "BUILT", "Built",
             "WEAVES", "Traffic weaves between the ramps", "STEEPER", "Some roads are steeper than your limit", "ZONED", "Homes and workplaces that make way: {N}",
             "SIZED", "{NAME}: {N}", "SIZED_ONE", "{NAME}, only this ramp: {N}", "DRAG_ALL", "Drag to change every ramp of this kind. Shift + drag changes only this one.", "DRAG_ONE", "Drag to change only this ramp", "MISSING", "{N} m too short", "question", "These settings do not work together", "place", "This place does not suit", "locked", "Unlock highways first", "no_city", "No city is loaded", "too_short", "Too little length for the ramps", "too_steep", "Too steep here",
             "outside", "Too close to the edge", "in_the_way", "Something is in the way", "no_fit", "Does not fit here", "too_high", "Higher than you allow", "fault", "Something went wrong. The log says what.",
             "TO_BRIDGE", "Click to raise this road onto a bridge over the other one", "TO_TUNNEL", "Click to put this road in a tunnel under the other one", "TO_GROUND_UNDER", "Click to put this road on the ground, with the other one on a bridge over it", "TO_GROUND_OVER", "Click to put this road on the ground, with the other one in a tunnel under it",
             "order", "The roads do not fit in this order", "DO_order", "The ramps have no room for it here. Click an arrow to try another order, or allow steeper ramps.",
+            "CLEAN", "Clean up traffic rules", "CLEAN_YES", "Save and clean up", "CANCEL", "Cancel",
+            "CLEAN_WARN", "This changes the traffic rules and lane connections of {N} junctions of this interchange. Junctions where you have set rules yourself stay as they are.\n\nThe city is saved under a new name first. To undo the clean-up, load that save.",
+            "CLEAN_WARN_CITY", "This changes the traffic rules and lane connections of {N} junctions at {M} interchanges, in the whole city. Junctions where you have set rules yourself stay as they are.\n\nThe city is saved under a new name first. To undo the clean-up, load that save.",
+            "CLEAN_POINT", "Point at a ramp of an interchange", "CLEAN_READY", "Click to clean up {N} junctions", "CLEAN_NOTHING", "No ramps near this road",
+            "CLEAN_CITY", "Whole city", "CLEAN_CITY_HINT", "Clean up every interchange of the city. You are asked first, and the city is saved before anything changes.",
+            "CLEAN_LOOKING", "Looking for interchanges", "CLEAN_ASKING", "Waiting for your answer", "CLEAN_SAVING", "Saving the city first", "CLEAN_WORKING", "Cleaning up",
+            "CLEAN_DONE", "{N} junctions cleaned up", "CLEAN_KEPT", "{N} had rules already and stay as they are", "CLEAN_MISSED", "{N} could not be read and stay as they are",
+            "CLEAN_RIGHT", "Every junction is right already", "CLEAN_NONE", "No interchange found", "CLEAN_CANCELLED", "Nothing was changed", "CLEAN_UNSAVED", "The city could not be saved, so nothing was changed", "CLEAN_OFF", "Turn on at least one of the two traffic rules",
             "PAST", "The red lines show the last one that fitted.",
             "DO_HIGH", "A road has to rise {A} m here, and you allow {B} m. Raise “Highest road”, or lower “Height between roads”.",
             "DO_TIGHT", "“{A}” is tighter than “{B}” allows. Raise the first or lower the second.",
@@ -142,7 +166,7 @@ namespace Instachange
         public static Dictionary<string, string> Texts()
         {
             var r = new Dictionary<string, string> { [$"SubServices.NAME[{kCategory}]"] = "Instachange", [$"Assets.SUB_SERVICE_DESCRIPTION[{kCategory}]"] = "Interchanges that are worked out for the place where you build them." };
-            foreach (var t in Tiles) { r[$"Assets.NAME[{t.Prefab}]"] = t.title; r[$"Assets.DESCRIPTION[{t.Prefab}]"] = t.text; }
+            foreach (var t in Tiles.Append(Clean)) { r[$"Assets.NAME[{t.Prefab}]"] = t.title; r[$"Assets.DESCRIPTION[{t.Prefab}]"] = t.text; }
             for (int i = 0; i < s_Settings.Length; i += 3) { r[$"{kSetting}[{s_Settings[i]}]"] = s_Settings[i + 1]; r[$"{kAbout}[{s_Settings[i]}]"] = s_Settings[i + 2]; }
             for (int i = 0; i < s_Texts.Length; i += 2) r[$"{kText}[{s_Texts[i]}]"] = s_Texts[i + 1];
             return r;
