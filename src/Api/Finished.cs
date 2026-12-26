@@ -113,7 +113,7 @@ namespace Instachange
             {
                 if (o == street || o.looseFirst || o.looseLast)
                 {
-                    // Past a loose end the new road goes on by itself, and all of the old one makes way.
+                    // Past a loose end what is new goes on by itself, and all of the old one makes way.
                     if (!used.TryGetValue(o, out var met2)) met2 = new List<int>(); int end = o.nodes.Count - 1, a = met2.Where(i => i < o.middle).DefaultIfEmpty(o.looseFirst ? 0 : -1).Min(), b = met2.Where(i => i >= o.middle).DefaultIfEmpty(o.looseLast ? end : -1).Max();
                     if (a < 0 || b < 0) { string no = o == street ? "the road that crosses the highway is not free for long enough on both sides of it" : "the highway is not free for long enough on both sides of the middle"; if (!Apart(plan, no)) return no; if (a < 0) a = 0; if (b < 0) b = end; }
                     for (int i = a; i < b; i++) remove.Add(o.edges[i]); continue;
