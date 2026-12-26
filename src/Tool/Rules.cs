@@ -51,6 +51,8 @@ namespace Instachange
             public bool Junction => arms.Count > 2 && arms.Any(a => a.Two) || arms.Count > 1 && arms[arms.Count - 1].road < 0 && arms.Count(a => a.road >= 0) > 1;
             /// <summary>Only traffic lights help here when no other rule can be set: a ramp ends across a road, and the game would let the road wait for it.</summary>
             public bool lamps;
+            /// <summary>No way that is meant crosses another here, as at every entry of a ring. The game puts traffic lights on it all the same when a road with four lanes or more meets it.</summary>
+            public bool calm;
         }
 
         /// <summary>From one lane to another. Lanes are counted from the left as the driver sees them, on each arm those that come and those that go for themselves.</summary>
@@ -76,7 +78,7 @@ namespace Instachange
         /// <summary>Everything for a plan. type: the road types by name; left: traffic keeps left.</summary>
         public static Rules Of(Drawn plan, Func<string, RoadType> type, bool left)
         {
-            var r = new Rules(plan, left); var types = plan.roads.Select(x => type(x.prefab)).ToList(); r.Meet(types); r.Mean(); r.Forbid(); r.GiveWay(); r.Light(); r.Speed(types); return r;
+            var r = new Rules(plan, left); var types = plan.roads.Select(x => type(x.prefab)).ToList(); r.Meet(types); r.Mean(); r.Forbid(); r.GiveWay(); r.Light(); r.Calm(types); r.Speed(types); return r;
         }
 
         private Rules(Drawn plan, bool left) { m_Plan = plan; m_Left = left; }
@@ -178,8 +180,9 @@ namespace Instachange
         private static readonly double kSteep = Math.Cos(60 * Math.PI / 180);
 
         /// <summary>
-        /// Who runs through goes first: the highway before the ramps, a ring before everything that enters it. A ramp that meets a road across it stops,
-        /// one that joins alongside gives way. Where a lane begins for the ramp nobody has to wait.
+        /// Who runs through goes first: the highway before the ramps, a ring before everything that enters it. Everything else gives way, as the Vienna
+        /// Conventions have it. A stop sign belongs where drivers can't see far enough, which a plan doesn't know, so there is none. Where a lane begins
+        /// for the ramp nobody has to wait. docs/movements.md names the law behind each rule.
         /// </summary>
         private void GiveWay()
         {
@@ -189,7 +192,7 @@ namespace Instachange
                 var through = m.arms.Where(a => a.comes && m.arms.Any(b => b != a && b.goes && b.track == a.track)).ToList(); if (through.Count == 0 || through.Select(a => a.track).Distinct().Count() > 1) continue; string track = through[0].track;
                 var comes = m.arms.Where(a => a.comes && a.track != track).ToList(); if (comes.Count == 0) continue; bool two = through.Any(a => a.Two), ring = through[0].Ring;
                 if (!two && !ring && m.arms.Where(a => a.goes).Sum(a => a.lanes) >= m.arms.Where(a => a.comes).Sum(a => a.lanes)) continue;
-                foreach (var a in comes) { bool steep = two && Math.Abs(a.way.Dot(through[0].way)) < kSteep; m.gives[m.arms.IndexOf(a)] = steep ? Way.Stop : Way.Yield; m.lamps |= steep; }
+                foreach (var a in comes) { bool steep = two && Math.Abs(a.way.Dot(through[0].way)) < kSteep; m.gives[m.arms.IndexOf(a)] = Way.Yield; m.lamps |= steep; }
                 foreach (var a in through) m.gives[m.arms.IndexOf(a)] = Way.First;
             }
         }
@@ -214,6 +217,14 @@ namespace Instachange
                 // Nobody may wait for ever. A crossing without a time of its own goes with the ramps that turn into it, or gets a light for people alone.
                 for (int k = 0; k < n; k++) if (!m.phases.Any(p => p.walk[k])) { var p = m.phases.FirstOrDefault(q => ramps.Any(i => q.go[i] != Turn.None) && !ramps.Contains(k)); if (p != null) p.walk[k] = true; }
                 if (Enumerable.Range(0, n).Any(k => !m.phases.Any(p => p.walk[k]))) m.phases.Add(new Phase { go = new Turn[n], walk = Enumerable.Repeat(true, n).ToArray() });
+            }
+        }
+
+        private void Calm(List<RoadType> types)
+        {
+            foreach (var m in meetings.Where(m => m.arms.Count > 2 && m.phases == null && !m.lamps && !m_Plan.lights.Contains(m.node) && m.arms.All(a => a.road >= 0) && m.arms.Any(a => types[a.road] != null && !types[a.road].highway)))
+            {
+                m.calm = true; Each(m, (i, j) => { Arm a = m.arms[i], b = m.arms[j]; if (a.Two != b.Two && m.arms.Count(x => x.Two) > 1 && Side(a, b) > 0 == !m_Left) m.calm = false; });
             }
         }
 
@@ -268,6 +279,8 @@ namespace Instachange
             {
                 bool left = ends(g.First()); var best = g.OrderBy(l => left ? l.lane : -l.lane).First(); foreach (var l in g) if (!l.Equals(best) && r.Any(o => o.from == l.from && o.lane == l.lane && o.to != l.to)) r.Remove(l);
             }
+            // Off a ring only from its outer lane: from the others one would cross those who go on beside.
+            foreach (var l in r.Where(l => arms[l.from].Ring && !arms[l.to].Ring && l.lane != (ends(l) ? 0 : comes[l.from] - 1)).ToList()) if (r.Any(o => o.from == l.from && o.lane == l.lane && o.to != l.to) && r.Any(o => o.from == l.from && o.lane != l.lane && o.to == l.to)) r.Remove(l);
             // A rare way that crosses to a lane which has its own traffic.
             foreach (var l in r.Where(l => l.rare).ToList()) if (r.Any(o => o.from == l.from && o.lane == l.lane && !o.Equals(l)) && r.Any(o => o.to == l.to && o.into == l.into && !o.Equals(l))) r.Remove(l);
             // Every lane leads on.

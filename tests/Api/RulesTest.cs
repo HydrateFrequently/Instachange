@@ -39,6 +39,8 @@ internal static class RulesTest
                 }
             }
             Check(!lit || m.gives.All(g => g == Rules.Way.None), at + ": a sign at traffic lights"); Check(m.gives.All(g => g == Rules.Way.None) || m.gives.Contains(Rules.Way.First) && m.gives.Any(g => g > Rules.Way.First), at + ": signs without sense");
+            // Without traffic lights nothing may cross: a ring needs none anywhere, a junction with a ramp that turns across the road keeps those of the game.
+            bool ring = m.arms.Any(a => a.Ring), road = m.arms.Any(a => a.road >= 0 && !city.Type(d.roads[a.road].prefab).highway); if (k > 2 && ring && road) Check(m.calm, at + ": lights at a ring"); if (m.calm) Check(!lit && !m.lamps && m.phases == null && (ring || !Enumerable.Range(0, k).Any(i => Enumerable.Range(0, k).Any(j => m.may[i, j] && m.arms[i].Two != m.arms[j].Two && Rules.Angle(m.arms[i], m.arms[j]) * away > 27))), at + ": needs its lights");
             if (m.phases == null) continue; Check(m.phases.Count > 1 && m.phases.Count <= 16, at + ": phases"); for (int i = 0; i < k; i++) { Check(!m.arms[i].comes || m.phases.Any(p => p.go[i] == (Rules.Turn)7) || m.arms[i].Two && m.phases.Any(p => p.go[i] != 0), $"{at}: {m.arms[i].track} never gets green"); Check(m.phases.Any(p => p.walk[i]), $"{at}: nobody ever crosses {m.arms[i].track}"); }
             foreach (var p in m.phases) for (int i = 0; i < k; i++) for (int j = 0; j < k; j++) if (i != j && m.arms[i].Two && m.arms[j].Two && p.go[i] != 0 && p.go[j] != 0) Check(p.go[i] != (Rules.Turn)7 && p.go[j] != (Rules.Turn)7, at + ": both directions have green while one turns across the other");
         }
@@ -74,6 +76,14 @@ internal static class RulesTest
             // Two lanes that may both turn into either of two keep beside each other.
             comes[off] = 2; var pair = Rules.Tidy((from a in new[] { 0, 1 } from b in new[] { 0, 1 } select l(off, a, outer, b, false)).ToList(), m.arms, (i, j) => m.may[i, j], comes, goes); Check(pair != null && pair.Count == 2 && pair.Contains(l(off, 0, outer, 0, false)) && pair.Contains(l(off, 1, outer, 1, false)), "two lanes that turn side by side");
         });
+
+        Test("rules: off a ring from the outer lane", () => { foreach (bool left in new[] { false, true })
+        {
+            var city = new FakeCity { left = left }; var d = Plan(city, Solver.Recipes.First(r => r.name == "Double roundabout")); if (d == null) return; var m = Rules.Of(d, city.Type, left).meetings.First(x => x.Junction && x.arms.Any(a => a.Ring && a.lanes == 2)); int n = m.arms.Count;
+            int[] comes = m.arms.Select(a => a.comes ? a.lanes : 0).ToArray(), goes = m.arms.Select(a => a.goes ? a.lanes : 0).ToArray(); var game = (from i in Enumerable.Range(0, n) from j in Enumerable.Range(0, n) from a in Enumerable.Range(0, comes[i]) from b in Enumerable.Range(0, goes[j]) select new Rules.Link(i, a, j, b)).ToList();
+            var tidy = Rules.Tidy(game, m.arms, (i, j) => m.may[i, j], comes, goes); var off = tidy.Where(l => m.arms[l.from].Ring && m.arms[l.to].Two).ToList(); int outer = left ? 0 : 1; Check(off.Count == 1 && off[0].lane == outer && off[0].into == (left ? 0 : goes[off[0].to] - 1), "off the ring: " + string.Join(" ", off));
+            Check(Enumerable.Range(0, n).All(i => Enumerable.Range(0, comes[i]).All(k => tidy.Any(l => l.from == i && l.lane == k))), "a lane that leads nowhere"); Check(tidy.Count(l => m.arms[l.from].Two) == 2, "onto the ring");
+        } });
 
         Test("rules: bends", () => { Check(Rules.Fast(60) == 40 && Rules.Fast(130) == 60 && Rules.Fast(10) == 30, "speeds"); Check(Rules.Slower(60, 80) && !Rules.Slower(80, 80) && !Rules.Slower(0, 80), "signs"); });
     }

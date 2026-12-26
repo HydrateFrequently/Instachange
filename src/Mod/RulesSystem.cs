@@ -93,15 +93,15 @@ namespace Instachange
         /// <summary>Gives traffic lights to the junctions that need them, and takes them from those where the game puts them for nothing.</summary>
         private void Lights(Built j, City city)
         {
-            var lit = new HashSet<int>(j.plan.lights); if (j.realistic && !OtherMod.Traffic.On) lit.UnionWith(j.rules.meetings.Where(m => m.lamps).Select(m => m.node)); int set = 0;
-            foreach (int i in lit.Concat(j.plan.dark).Distinct())
+            var lit = new HashSet<int>(j.plan.lights); if (j.realistic && !OtherMod.Traffic.On) lit.UnionWith(j.rules.meetings.Where(m => m.lamps).Select(m => m.node)); var dark = new HashSet<int>(j.plan.dark); if (j.realistic && j.tidy) dark.UnionWith(j.rules.meetings.Where(m => m.calm).Select(m => m.node)); int set = 0;
+            foreach (int i in lit.Concat(dark).Distinct())
             {
                 var node = Find(city, j.plan.nodes[i].at); if (node == null) continue; var e = Definitions.To(node.id);
-                var u = EntityManager.HasComponent<Upgraded>(e) ? EntityManager.GetComponentData<Upgraded>(e) : default; u.m_Flags.m_General |= j.plan.dark.Contains(i) ? CompositionFlags.General.RemoveTrafficLights : CompositionFlags.General.TrafficLights;
+                var u = EntityManager.HasComponent<Upgraded>(e) ? EntityManager.GetComponentData<Upgraded>(e) : default; u.m_Flags.m_General |= dark.Contains(i) ? CompositionFlags.General.RemoveTrafficLights : CompositionFlags.General.TrafficLights;
                 if (EntityManager.HasComponent<Upgraded>(e)) EntityManager.SetComponentData(e, u); else EntityManager.AddComponentData(e, u);
                 Renew(e, node.ends.Select(Definitions.To)); set++;
             }
-            int all = lit.Concat(j.plan.dark).Distinct().Count(); if (set < all) Mod.log.Warn($"Traffic lights: {set} of {all} junctions set");
+            int all = lit.Concat(dark).Distinct().Count(); if (set < all) Mod.log.Warn($"Traffic lights: {set} of {all} junctions set");
         }
 
         // ---- the Traffic mod ----
