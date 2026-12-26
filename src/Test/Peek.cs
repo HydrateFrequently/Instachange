@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Colossal.Mathematics;
 using Game.Common;
 using Game.Net;
 using Game.Notifications;
@@ -57,7 +58,18 @@ namespace Instachange
 
         /// <summary>What the game marked when it last refused the way back.</summary>
         internal List<KeyValuePair<string, float3>> Hindered { get; private set; } = new List<KeyValuePair<string, float3>>();
-        partial void NotBack() => Hindered = Marked();
+        partial void NotBack()
+        {
+            Hindered = Marked(); if (Hindered.Count > 0) return;
+            // Without a mark: roads and things that the game holds for wrong, or that have changed under the preview.
+            using (var all = GetEntityQuery(ComponentType.ReadOnly<Error>()).ToEntityArray(Allocator.Temp)) foreach (var e in all) Hindered.Add(new KeyValuePair<string, float3>("no mark, error on " + What(e), Where(e)));
+            using (var all = GetEntityQuery(ComponentType.ReadOnly<Temp>(), ComponentType.Exclude<Deleted>()).ToEntityArray(Allocator.Temp)) foreach (var e in all)
+            {
+                var old = EntityManager.GetComponentData<Temp>(e).m_Original; if (old != Entity.Null && !EntityManager.Exists(old)) Hindered.Add(new KeyValuePair<string, float3>("its old one is gone: " + What(e), Where(e)));
+            }
+        }
+        private string What(Entity e) => (EntityManager.HasComponent<PrefabRef>(e) && World.GetOrCreateSystemManaged<PrefabSystem>().TryGetPrefab(EntityManager.GetComponentData<PrefabRef>(e).m_Prefab, out PrefabBase p) ? p.name : "?") + (EntityManager.HasComponent<Temp>(e) ? ", " + EntityManager.GetComponentData<Temp>(e).m_Flags : ", in the city");
+        private float3 Where(Entity e) => EntityManager.HasComponent<Game.Net.Curve>(e) ? MathUtils.Position(EntityManager.GetComponentData<Game.Net.Curve>(e).m_Bezier, 0.5f) : EntityManager.HasComponent<Game.Net.Node>(e) ? EntityManager.GetComponentData<Game.Net.Node>(e).m_Position : EntityManager.HasComponent<Game.Objects.Transform>(e) ? EntityManager.GetComponentData<Game.Objects.Transform>(e).m_Position : default;
 
         /// <summary>How many roads of the preview the game draws in red.</summary>
         internal int Red() { int n = 0; using (var all = m_Temps.ToEntityArray(Allocator.Temp)) foreach (var e in all) if (EntityManager.HasComponent<Game.Net.Edge>(e) && EntityManager.HasComponent<Error>(e)) n++; return n; }
@@ -219,7 +231,7 @@ namespace Instachange
 
         /// <summary>
         /// Follows the lanes from each end where traffic comes in. From there one has to get to all ends that the plan leads to; which those are is read from the plan's own roads,
-        /// so a half diamond is no fault.
+        /// so a half diamond is no fault. Nor is it one that nobody can turn round, back on the same highway: at a single point the plan forbids it, at a diamond one can.
         /// </summary>
         private void Drive(City city, Drawn plan, Rules rules, Seen r)
         {
@@ -233,7 +245,7 @@ namespace Instachange
             foreach (int from in ends)
             {
                 if (outs[from].Count == 0) continue; var meant = new HashSet<int> { from }; var next = new Queue<int>(meant); while (next.Count > 0) foreach (int k in outs[next.Dequeue()]) if (meant.Add(k)) next.Enqueue(k);
-                var to = ends.Where(k => k != from && meant.Contains(k) && plan.roads.Any(x => x.to == k || known[x.prefab]?.oneway == false && x.from == k)).ToList(); r.ways += to.Count; if (nodes[from] == null && !roads.ContainsKey(from)) { r.cut.Add($"end {from} is not there"); continue; }
+                var to = ends.Where(k => k != from && meant.Contains(k) && !Rules.Back(plan.roads.First(x => x.from == from || x.to == from).track, plan.roads.First(x => x.from == k || x.to == k).track) && plan.roads.Any(x => x.to == k || known[x.prefab]?.oneway == false && x.from == k)).ToList(); r.ways += to.Count; if (nodes[from] == null && !roads.ContainsKey(from)) { r.cut.Add($"end {from} is not there"); continue; }
                 var had = new HashSet<Tuple<Id, bool>>(); var walk = new Queue<Tuple<Id, bool>>(); var reached = new HashSet<int>(); var stops = new List<string>(); // a road, and whether it is driven to its end
                 if (nodes[from] == null)
                 {

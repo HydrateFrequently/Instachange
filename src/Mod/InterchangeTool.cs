@@ -325,6 +325,8 @@ namespace Instachange
         /// <summary>The interchange that is being taken back, and the roads that come back for it. That goes over some frames, as with everything that the game shows first.</summary>
         private UndoSystem.Entry m_Taking;
         internal List<UndoSystem.Old> Laid { get; private set; }
+        /// <summary>Frames until the game's no to the way back is taken for good.</summary>
+        private const int kPatience = 60;
         private string m_Said;
         private int m_Lost;
 
@@ -341,6 +343,8 @@ namespace Instachange
                 Laid = back; m_Frames = 0; return deps;
             }
             applyMode = ApplyMode.None; if (++m_Frames < 6) return deps;
+            // A refusal counts only when it stays: the game may still be at work on a large interchange.
+            if (!GetAllowApply() && m_Frames < kPatience) return deps;
             if (!GetAllowApply()) { NotBack(); Mod.log.Warn($"Undo: the game refuses it, so {one.plan.type} stays"); end("UNDO_NOT"); return Clear(deps); }
             m_Undo.Taken(one, Laid); applyMode = ApplyMode.Apply; m_Seed++; end("UNDONE"); return DestroyDefinitions(m_Definitions, m_Barrier, deps);
         }

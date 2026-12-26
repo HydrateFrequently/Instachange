@@ -186,7 +186,7 @@ namespace Instachange
             return r;
         }
 
-        private static bool Back(string a, string b) => a.Length > 1 && b.Length > 1 && a[0] == b[0] && (a[1] == '+' && b[1] == '-' || a[1] == '-' && b[1] == '+');
+        internal static bool Back(string a, string b) => a.Length > 1 && b.Length > 1 && a[0] == b[0] && (a[1] == '+' && b[1] == '-' || a[1] == '-' && b[1] == '+');
 
         /// <summary>The same without names: one leaves beside where one came in, in the opposite direction.</summary>
         private bool Home(Arm from, Arm to)
