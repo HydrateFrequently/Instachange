@@ -105,8 +105,8 @@ namespace RampSolver
                 // With the nodes that stand in the tunnel beside the upper road.
                 // Where the road ends so close behind that no node fits between, its end has to be in the tunnel too.
                 int[] r = Reach(m); int from = r[0] * t.step < Pieces.kShortest ? 0 : r[0] - 1, to = (t.Count - 1 - r[1]) * t.step < Pieces.kShortest ? t.Count - 1 : r[1] + 1;
-                // A ramp that meets the road just behind leaves no room for a node before it either, so the tunnel has to reach that far.
-                foreach (var x in p.mouths) if (x.host == t) { int at = t.Index(x.station); if (at < r[0] && (r[0] - at) * t.step < Pieces.kShortest) from = Math.Min(from, at); if (at > r[1] && (at - r[1]) * t.step < Pieces.kShortest) to = Math.Max(to, at); }
+                // A junction just behind leaves no room for a node before it either, so the tunnel has to reach that far.
+                foreach (var x in p.joints) if (x.names.Contains(t.name)) { int at = t.Index(t.Nearest(x.at)); if (at < r[0] && (r[0] - at) * t.step < Pieces.kShortest) from = Math.Min(from, at); if (at > r[1] && (at - r[1]) * t.step < Pieces.kShortest) to = Math.Max(to, at); }
                 double high = -1e9; for (int i = from; i <= to; i++) high = Math.Max(high, Height(p, t, i)); if (high > -kTunnel - 0.1) return FormattableString.Invariant($"too steep to fit: {t.name} is {Math.Max(0, -high):0} m deep under {m.Over.name} at {m.at}, and a tunnel has to be {kTunnel:0} m deep");
             }
             return null;
