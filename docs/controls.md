@@ -45,7 +45,7 @@ If this document has no answer, ask the owner before building. When a rule chang
 - **Clean map** (owner, 26 December 2026): at rest only the road ends have points. What the pointer is at lights up and shows its own points and arrows, nothing else. A new point or arrow says in `Pointed` what it belongs to.
 - **While dragging:** only the point that is held (yellow), one number, and dashed lines for how it was.
 - A ramp brought back close to where it was is as before.
-- Swinging, the bend points, the clean map and the one panel are written and tested outside the game, but not in a build yet.
+- Swinging, the bend points, the clean map, the one panel and the sizes that give way are written and tested outside the game, but not in a build yet.
 - A free road end pulled to within 40 m of an open end of the same kind of road joins it, end to end only for now (owner). Joined, it keeps its point and stays through small pulls; 80 m in any direction, shorter included, frees it, and then it swings again (owner; the distances are proposed). It takes a longer pull to come loose than to join, so that it doesn't flicker. The road becomes an S where it needs one, and the interchange as a whole doesn't turn while an end is joined. The text at the pointer says "Connected", or why it can't connect. Written and tested outside the game (PR 38).
 - Where an existing highway simply runs on through the interchange, its ends have no point (proposed).
 - Every point and arrow says at the pointer what it does.
@@ -91,7 +91,7 @@ One button, left of "Reset all". No key and no redo. While you shape, it takes b
 
 ## What changes, and what is remembered
 
-- **Sizes, in the panel and on the map:** one setting changes and the others stay, unless "Auto change all" is ticked (owner). When it no longer fits, the others give way, only as much as needed and without a jump. What the player has set stays (owner; not built yet: today arrows and bends let all others go once, and size sliders refuse). Only when that isn't enough does the nearest shape show in red.
+- **Sizes, in the panel and on the map:** one setting changes and the others stay, unless "Auto change all" is ticked (owner). When it no longer fits, the others give way, only as much as needed, and what the player has set stays (owner). That goes for sliders, points, bends, road ends, turning and arrows alike, also while something is dragged. While the same setting moves back, the others go back too. Only when that isn't enough does the nearest shape show in red. A new setting gets this by itself (`Put` in InterchangeTool, `Choice.Again`).
 - **Preferences, number of roads and overall size** work out a new design, so the sizes may change.
 - **All of a kind:** the value is kept for the next interchange.
 - **Only one ramp, road or end:** it belongs to this interchange, and the next one starts without it.
