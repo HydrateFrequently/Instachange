@@ -58,6 +58,8 @@ namespace Instachange
         public readonly Dictionary<string, int[]> levels = new Dictionary<string, int[]>();
         /// <summary>The codes of the rules that it breaks, the worst first: then it is what comes nearest where nothing fits. See Nearest.</summary>
         public readonly List<string> breaks = new List<string>();
+        /// <summary>The same as the solver says them.</summary>
+        public readonly List<string> faults = new List<string>();
         /// <summary>The worst of them as the answer has it: code, text, missing_m.</summary>
         public JToken worst;
         public bool Broken => breaks.Count > 0;
@@ -85,7 +87,7 @@ namespace Instachange
                 string name = (string)r["name"] ?? ""; int tab = name.IndexOf('\t'); var f = r["flags"];
                 d.roads.Add(new Road { prefab = (string)r["prefab"], track = tab < 0 ? name : name.Substring(0, tab), from = (int)r["from"], to = (int)r["to"], curve = r["curve"].Select(Place).ToArray(), general = (uint)f["general"], left = (uint)f["left"], right = (uint)f["right"] });
             }
-            if (p["breaks"] is JArray broken) { d.breaks.AddRange(broken.Select(b => (string)b["code"])); d.joined = (bool)p["joined"]; d.worst = broken.FirstOrDefault(); }
+            if (p["breaks"] is JArray broken) { d.breaks.AddRange(broken.Select(b => (string)b["code"])); d.faults.AddRange(broken.Select(b => (string)b["text"])); d.joined = (bool)p["joined"]; d.worst = broken.FirstOrDefault(); }
             foreach (var e in p["ends"] ?? new JArray()) d.ends.Add(new Handle
             {
                 knob = Settings.kStub, own = (string)e["setting"], value = (double)e["length_m"], perMetre = 1, at = Place(e["at"]),
