@@ -86,7 +86,15 @@ namespace Instachange
         public int layers { get; private set; }
         /// <summary>The type whose roads were put in another order: it stays, also with the tile that takes the best one.</summary>
         private string m_OrderType;
-        public void Order(int to, string planType) { layers = to; m_OrderType = to == 0 ? null : planType; if (to != 0) Free(kOver); }
+        public void Order(int to, string planType) { layers = to; m_OrderType = to == 0 ? null : planType; if (to != 0) Free(kOver); if (Joins == "end") foreach (string own in Owned(Stack.kLevel)) { m_Own.Remove(own); m_Held?.Remove(own); } }
+        /// <summary>
+        /// Puts one ramp on a level (see Stack.kLevel). It belongs to the interchange that is being shaped, like the sizes of one ramp. Where the second highway
+        /// ends, its ramps are what crosses the first one, so another order of the two takes the levels away again.
+        /// </summary>
+        public void Lift(string ramp, int to, string planType) { m_Own[ramp] = to; if (layers == 0) m_OrderType = planType; }
+        public int? Lifted(string ramp) => m_Own.TryGetValue(ramp, out double v) ? (int)v : (int?)null;
+        /// <summary>Whether a plan has every ramp on the level that it was put on.</summary>
+        public bool Lifts(Drawn plan) => Owned(Stack.kLevel).All(k => plan != null && plan.levels.TryGetValue(k, out var l) && l[0] == (int)m_Own[k]);
         /// <summary>The setting of one type that says the same.</summary>
         private const string kOver = "road_over";
         /// <summary>The ramps that have this size for themselves. They keep it when the size of all is set.</summary>

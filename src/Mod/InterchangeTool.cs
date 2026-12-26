@@ -185,7 +185,7 @@ namespace Instachange
         internal int Zoned => m_Zoned;
         internal int Variant => choice.type == null && m_Trials.Plans.Count > 1 ? (choice.variant - 1) * Solving.kPlans + m_Trials.Which + 1 : choice.variant;
         internal string Tile => m_Prefab?.tile.title;
-        internal Reason Refused { get { var r = Fresh ? m_Planner.Refused : null; return r == null || m_Relax || m_Dragged != null || m_Trials.Now != null ? null : choice.layers != 0 && choice.layers != Last?.layers ? r.Ordered() : r; } }
+        internal Reason Refused { get { var r = Fresh ? m_Planner.Refused : null; return r == null || m_Relax || m_Dragged != null || m_Trials.Now != null ? null : choice.layers != 0 && choice.layers != Last?.layers ? r.Ordered() : !choice.Lifts(Last) ? r.Lifted() : r; } }
         /// <summary>The bend of the side that is dragged, as in Choice, or null while its end was not pulled to the side.</summary>
         internal double? Bending => m_Dragged != null && m_Bending ? m_BendNow : (double?)null;
         /// <summary>The end under the pointer can also be pulled to the side.</summary>
@@ -194,7 +194,7 @@ namespace Instachange
         internal bool OverHandle => m_Under != null;
         /// <summary>The handle under the pointer, or the one that is dragged, is at the end of a road.</summary>
         internal bool AtStub => (m_Dragged ?? m_Under)?.knob == Settings.kStub;
-        internal bool OverArrow(out string text) { text = m_Over == null ? null : Reason.Arrow(m_Over.Value.to, m_Over.Value.first); return m_Over != null; }
+        internal bool OverArrow(out string text) { text = m_Over == null ? null : Reason.Arrow(m_Over.Value); return m_Over != null; }
         /// <summary>The handle under the pointer, or the one that is dragged, stands for its ramp alone.</summary>
         internal bool Alone => One(m_Dragged ?? m_Under);
         /// <summary>Whether this handle could stand for one ramp.</summary>
@@ -467,7 +467,7 @@ namespace Instachange
             var plan = Shaped; int now = choice.layers != 0 ? choice.layers : plan?.layers ?? 0;
             if (plan != m_ArrowsOf || now != m_ArrowsNow)
             {
-                m_ArrowsOf = plan; m_ArrowsNow = now; m_Arrows = plan?.Arrows(now) ?? new List<Drawn.Arrow>(); var city = new City(MainThreadSystem.Instance);
+                m_ArrowsOf = plan; m_ArrowsNow = now; m_Arrows = plan?.Arrows(now) ?? new List<Drawn.Arrow>(); if (plan != null) m_Arrows.AddRange(plan.RampArrows(choice.Lifted, m_Arrows)); var city = new City(MainThreadSystem.Instance);
                 m_Arrows = m_Arrows.Select(a => { a.at = new P(a.at.Flat, Math.Max(a.at.y, city.Ground(a.at.Flat))); return a; }).ToList(); // above a tunnel on the ground
             }
             m_Over = null; var eye = Camera.main; if (eye == null || m_Arrows.Count == 0) return false;
@@ -477,7 +477,7 @@ namespace Instachange
                 double d = Arrows3D.Far(a, eye, new float2(mouse.x, mouse.y)); if (d < best) { best = (float)d; m_Over = a; }
             }
             if (!pressed || m_Over == null) return false;
-            m_Relax = false; Hold(); choice.Order(m_Over.Value.to, plan.type); m_Relax = choice.Holds; m_Over = null; Change(); m_MovedAt -= kRest; return true;
+            m_Relax = false; Hold(); if (m_Over.Value.ramp != null) choice.Lift(m_Over.Value.ramp, m_Over.Value.to, plan.type); else choice.Order(m_Over.Value.to, plan.type); m_ArrowsOf = null; m_Relax = choice.Holds; m_Over = null; Change(); m_MovedAt -= kRest; return true;
         }
 
         /// <summary>The size while a handle is dragged: away from the middle makes it larger, in steps of 0.1 m.</summary>
@@ -515,7 +515,7 @@ namespace Instachange
             }
             DrawTouched(b);
             var eye = Camera.main;
-            if (m_Workshop && Fresh && m_Dragged == null && eye != null) foreach (var a in m_Arrows.OrderByDescending(a => math.distance(Definitions.To(a.at), eye.transform.position))) Arrows3D.Draw(b, a, eye, m_Over != null && m_Over.Value.first == a.first && m_Over.Value.up == a.up);
+            if (m_Workshop && Fresh && m_Dragged == null && eye != null) foreach (var a in m_Arrows.OrderByDescending(a => math.distance(Definitions.To(a.at), eye.transform.position))) Arrows3D.Draw(b, a, eye, m_Over != null && m_Over.Value.Same(a));
             if (!m_Workshop || m_HandlesOf == null || !Fresh) return;
             var held = m_Dragged ?? m_Under; Drawn.Handle? mine = null;
             // On the newest plan the point that is dragged is the one of the same ramp, or else the nearest for the same size.
