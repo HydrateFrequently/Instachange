@@ -105,7 +105,7 @@ namespace Instachange
         /// </summary>
         public void Drag(Drawn plan, Drawn.Handle h, bool one, double? to)
         {
-            Hold(plan, true, true); if (to == null) return;
+            Hold(plan, true, true); m_Rest = null; if (to == null) return;
             // The bend and the straights of a right turn that got wider by itself (see Ends.Split) belong together.
             if (one && h.own != null && m_Held != null && plan.ramps.TryGetValue(h.own.Replace("outer_radius@", "lead@"), out double straight)) m_Held[h.own.Replace("outer_radius@", "lead@")] = straight;
             // What is dragged goes along, also when it had a size of its own before.
@@ -291,6 +291,8 @@ namespace Instachange
         private string m_By;
         private Dictionary<string, double> m_Rest;
         private string[] m_RestSwapped;
+        /// <summary>For the last change other sizes had to give way.</summary>
+        public bool Gave => m_Rest != null;
         /// <summary>Before each change, with the plan held: name says what is changed.</summary>
         public void By(string name)
         {
