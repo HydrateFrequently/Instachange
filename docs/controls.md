@@ -34,6 +34,13 @@ If this document has no answer, ask the owner before building. When a rule chang
 | Rest on a slider | shows on the map what it changes | nothing | owner |
 
 - No further keys without the owner's yes.
+- **Shift means "this ramp by itself, all of it".** What a drag changes depends on what is held, and the text at the pointer says it before the drag:
+
+  | Held | Drag | Shift + drag |
+  |---|---|---|
+  | a white point on a ramp (a size) | that size, for all ramps of the kind | that size, only for this ramp |
+  | the ramp itself, away from its points | bends only this ramp | moves only this ramp, as a whole |
+
 - **Clean map** (owner, 26 December 2026): at rest only the road ends have points. What the pointer is at lights up and shows its own points and arrows, nothing else. A new point or arrow says in `Pointed` what it belongs to.
 - **While dragging:** only the point that is held (yellow), one number, and dashed lines for how it was.
 - A ramp brought back close to where it was is as before.
