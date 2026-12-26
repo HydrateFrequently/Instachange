@@ -374,7 +374,7 @@ namespace RampSolver
             }
             foreach (var h in halves)
             {
-                int o = 1 - h.k; V cross = h.road.At(-j, out _); plan.Join(cross, 45, streets[h.k][0].name, streets[h.k][1].name, streets[o][1].name, streets[o][2].name); plan.lights.Add(cross);
+                int o = 1 - h.k; double bend = site.tighter ? Math.Max(l.ramp, 35) : kTurn; V cross = h.road.At(-j, out _); plan.Join(cross, 45, streets[h.k][0].name, streets[h.k][1].name, streets[o][1].name, streets[o][2].name); plan.lights.Add(cross);
                 plan.Join(h.road.At(-far, out _), 60, h.k == 0 ? "road in" : "road out", streets[h.k][0].name, streets[o][2].name);
                 foreach (var t in new[] { streets[h.k][0], streets[o][1] }) plan.bans.Add(new Ban { track = t.name, at = cross, turns = Turning.Left | Turning.Right });
                 foreach (bool leaves in new[] { true, false })
@@ -386,8 +386,8 @@ namespace RampSolver
                     // The angle at the highway's side decides how the ramp comes in, as steeply as a junction can have it and as gently as there is room for.
                     double left = Meets(hi, g, side, 1), right = Meets(ho, g, side, -1);
                     // It runs beside the highway, further out than its end, and bends back towards the street that leads over it.
-                    double lean = Math.Abs(Track.Wrap(left - g)); V beside = c + V.Right(g) * (Math.Sin(lean) * (kTurn * Path.Tangent(lean) + 6)); double reach = k(Solver.One("reach", name));
-                    var lines = leaves ? new[] { L(beside, g), L(c, left) } : new[] { L(c, left), L(beside, g) }; var ramp = plan.Reach(name, h.host, b - side * reach, leaves, lines, leaves ? new[] { 220.0, kTurn } : new[] { kTurn, 220.0 }, 45, 0.5, out why); if (ramp == null) return why;
+                    double lean = Math.Abs(Track.Wrap(left - g)); V beside = c + V.Right(g) * (Math.Sin(lean) * (bend * Path.Tangent(lean) + 6)); double reach = k(Solver.One("reach", name));
+                    var lines = leaves ? new[] { L(beside, g), L(c, left) } : new[] { L(c, left), L(beside, g) }; var ramp = plan.Reach(name, h.host, b - side * reach, leaves, lines, leaves ? new[] { 220.0, bend } : new[] { bend, 220.0 }, site.tighter ? l.ramp : 45, 0.5, out why); if (ramp == null) return why;
                     double fork = leaves ? 60 : ramp.Last - 60; var slip = plan.Reach(turn, ramp, fork, leaves, new[] { L(d, right) }, new[] { 180.0 }, 40, 0.5, out why, slide: leaves ? 140 : -140, both: false); if (slip == null) return why;
                     plan.Join(c, 45, inner.name, name); plan.Join(d, 45, outer.name, turn);
                 }

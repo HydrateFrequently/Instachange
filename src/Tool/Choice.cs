@@ -571,7 +571,7 @@ namespace Instachange
         {
             { "Cloverleaf", 440 }, { "Cloverleaf with C-D roads", 960 }, { "Cloverstack", 580 }, { "Three flyovers and a loop", 760 }, { "Stack", 620 }, { "Turbine", 420 }, { "Pinavia", 790 }, { "Roundabout, three levels", 320 }, { "Roundabout, two levels", 320 },
             { "Trumpet", 240 }, { "Trumpet, other way round", 240 }, { "Semi-directional T", 340 }, { "Full Y", 210 }, { "Evenly split Y", 230 }, { "Narrow Y", 530 }, { "Diamond", 230 }, { "Double roundabout", 380 }, { "Dogbone", 260 }, { "Half diamond", 120 }, { "Single point (SPUI)", 260 },
-            { "Folded diamond", 310 }, { "Folded diamond, other side", 310 }, { "Partial cloverleaf A", 620 }, { "Partial cloverleaf A, two ramps a side", 620 }, { "Partial cloverleaf B", 620 }, { "Road cloverleaf", 610 }, { "Diverging diamond", 460 }
+            { "Folded diamond", 310 }, { "Folded diamond, other side", 310 }, { "Partial cloverleaf A", 620 }, { "Partial cloverleaf A, two ramps a side", 620 }, { "Partial cloverleaf B", 620 }, { "Road cloverleaf", 610 }, { "Diverging diamond", 370 }
         };
 
         public static Row General(string name) => s_General[name];
