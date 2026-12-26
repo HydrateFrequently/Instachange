@@ -91,7 +91,8 @@ namespace RampSolver
                 var t = m.Under; if (t.kind == Kind.Ramp && !Ends(p)) continue; // it may pass under a low bridge
                 if (Open(p)) { double least = (m.aOver ? m.ib : m.ia).Max(i => t.y[i] - p.Ground(t, i)); if (least > -kDitch) return FormattableString.Invariant($"too steep to fit: {t.name} is {Math.Max(0, -least):0} m deep under {m.Over.name} at {m.at}, and a ditch has to be {kDitch:0} m deep"); continue; }
                 // With the nodes that stand in the tunnel beside the upper road.
-                int[] r = Reach(m); double high = -1e9; for (int i = Math.Max(0, r[0] - 1), e = Math.Min(t.Count - 1, r[1] + 1); i <= e; i++) high = Math.Max(high, Height(p, t, i)); if (high > -kTunnel - 0.1) return FormattableString.Invariant($"too steep to fit: {t.name} is {Math.Max(0, -high):0} m deep under {m.Over.name} at {m.at}, and a tunnel has to be {kTunnel:0} m deep");
+                // Where the road ends so close behind that no node fits between, its end has to be in the tunnel too.
+                int[] r = Reach(m); int from = r[0] * t.step < Pieces.kShortest ? 0 : r[0] - 1, to = (t.Count - 1 - r[1]) * t.step < Pieces.kShortest ? t.Count - 1 : r[1] + 1; double high = -1e9; for (int i = from; i <= to; i++) high = Math.Max(high, Height(p, t, i)); if (high > -kTunnel - 0.1) return FormattableString.Invariant($"too steep to fit: {t.name} is {Math.Max(0, -high):0} m deep under {m.Over.name} at {m.at}, and a tunnel has to be {kTunnel:0} m deep");
             }
             return null;
         }

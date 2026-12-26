@@ -14,7 +14,7 @@ namespace RampSolver
         public const string kLevel = "level";
         internal const int kMost = 12;
         /// <summary>So much may the road at an end of the ramp come to lie higher for it than without it, in metres.</summary>
-        private const double kEnds = 0.5;
+        private const double kEnds = 0.8;
 
         /// <summary>One ramp that crosses something: the level that it has, and from which to which it can get with the length that it has.</summary>
         public struct Level { public string ramp; public int now, least, most; }

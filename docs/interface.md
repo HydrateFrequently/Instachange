@@ -79,7 +79,7 @@ JSON. `junction`, a place and the directions of new roads are needed. The names 
 | `seconds` | time limit. **New** | 40 |
 | `diagnostics` | true: the answer also has `joints`, `posts` and `case`. **New** | false |
 | `nearest` | true: when nothing fits, the answer also has the plan that [comes nearest](#the-plan-that-comes-nearest). Looks for up to half of `seconds` more | false |
-| `swapped` | the entry of the same name of a plan that came before: its roads then pass over each other in the same order. Without it, a question with all sizes of that plan can get other bridges. Where nothing fits that way, the order is chosen anew | |
+| `swapped` | the entry of the same name of a plan that came before: its roads then pass over each other in the same order. Without it, a question with all sizes of that plan can get other bridges. Where nothing fits that way, one crossing changes, and only where that is not enough the order is chosen anew: compare `swapped` of the new plan | |
 
 `dry_run`, `replace_highway` and `list_settings` stay behind in Subcontractor. They are not part of the question.
 
@@ -133,7 +133,7 @@ The numbers are made up. What each part means:
 - **`about`, `size_m`, `across_m`, `highest_road_m`, `tightest_ramp_m`:** for showing. The size is that of the ramps alone, along x and z. `across_m` is one number: along the first highway or beside it, whichever is more.
 - **`steeper`:** nothing fitted with the usual slopes, so ramps go up to 9 % and highways to 6 %. **`weaves`:** traffic has to change lanes between an entry and the next exit.
 - **`settings_used`:** the sizes of this plan. Given back as `settings`, they fix them.
-- **`swapped`:** the crossings where the usual upper road is the lower one, such as `"left1/B+"`. Given back as `swapped` in the question, together with `settings_used`, it gives the same bridges again.
+- **`swapped`:** the crossings where the usual upper road is the lower one, such as `"left1/B+"`. Given back as `swapped` in the question, together with `settings_used`, it gives the same bridges again. Entries that end in ` up`, such as `"left3/A+ up"`, are joints that lie on a bridge: given back, one comes down to the ground only when it would lie well below the limit.
 - **`ramp_settings`:** sizes of single ramps as they came out: how far out an outer ramp runs, and a `reach` that had to be longer than asked. Only to show, they are not needed to get the same plan again.
 - **`layers`:** which road lies on top, 0 when no through roads cross: 1 the second road on a bridge over the first, 2 the first over the second, 3 the first in a tunnel under the second, 4 the second in a tunnel under the first. The same numbers as the general setting `layers`; left out or 0, the type decides, as before. `Describe` lists for each type which it takes. 5 is the first in an open ditch under the second, and 6 the second in one under the first. **Only the player's tool can build these two:** the game refuses them unless it is told which roads are bridges (docs/game.md, "Open ditches"), and nothing in the answer says that yet. So leave `layers` at 0 to 4.
 - **`ramp_levels`:** for each ramp that crosses other roads `[now, least, most]`: over how many of them it passes, the lowest first, and what the order of the highways allows it. Whether it fits there only trying shows: often the ramp needs other sizes for it. The setting `"level@left_out": 1` puts that ramp on such a level; without it the type decides. The ramp keeps the height of the roads at its ends and is highest halfway along.

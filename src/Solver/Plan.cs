@@ -165,7 +165,7 @@ namespace RampSolver
                 // The other direction of the same highway counts too, so that both are cut off at the same place.
                 at.AddRange(mouths.Where(m => Opposite(t, m.host)).Select(m => t.Nearest(m.host.At(m.station, out _))));
                 if (t.kind == Kind.Main && bent.Count > 0) { double far = bent.Values.Max(); at.Add(-far); at.Add(far); }
-                double legs = kLegs + (this.legs.Any(h => h.ahead > 0 || h.behind > 0 || h.one > 0) ? 300 : 0);
+                double legs = kLegs + (this.legs.Any(h => h.ahead > 0 || h.behind > 0 || h.one > 0) || !Uneven ? 300 : 0); // on level land a high one may take as long as it needs to come down
                 Func<int, double> more = end => Math.Max(0, Stands(t, end) - kUsual); // a longer stub is not cut short by that
                 Meet from = Stumps.At(this, t, -1), to = Stumps.At(this, t, 1);
                 if (at.Count > 0) { int a = from != null ? 0 : t.Index(Math.Min(0, at.Min()) - legs - more(-1)), b = to != null ? t.Count - 1 : t.Index(Math.Max(0, at.Max()) + legs + more(1)); m_Ends[t] = new[] { t.Station(a), t.Station(b) }; for (int i = 0; i < a; i++) y[i] = y[a]; for (int i = b + 1; i < y.Length; i++) y[i] = y[b]; }
@@ -398,7 +398,9 @@ namespace RampSolver
             if (t.y != null)
             {
                 bool high = limits.legToGround < 0.5 && t.kind == Kind.Main && t.floor == null; Func<int, bool> off = n => { double d = t.y[n] - Floor(t, n); return d < -0.3 || d > 0.3 && !high; };
-                int i = t.Index(lo), k = t.Index(hi); int most = (int)(kDown / t.step), i0 = Math.Max(0, i - most), k0 = Math.Min(t.Count - 1, k + most); while (i > i0 && off(i)) i--; while (k < k0 && off(k)) k++; lo = Math.Min(lo, t.Station(i)); hi = Math.Max(hi, t.Station(k));
+                // On level land a high one goes on past kDown to where it is down; on hills the land may only fall away from it.
+                Func<int, int, int> down = (from, way) => { int far = (int)(kDown / t.step), n = from; while ((way < 0 ? n > 0 : n < t.Count - 1) && Math.Abs(n - from) < (Uneven ? far : 2 * far) && off(n)) n += way; return !off(n) || Math.Abs(n - from) <= far ? n : from + way * far; };
+                lo = Math.Min(lo, t.Station(down(t.Index(lo), -1))); hi = Math.Max(hi, t.Station(down(t.Index(hi), 1)));
             }
             return true;
         }

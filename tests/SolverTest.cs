@@ -323,6 +323,31 @@ internal static class SolverTest
                 if (v < Ends.kNarrow) foreach (string name in out2 > 0 ? new[] { "left across", "right across" } : new[] { "left across" }) { var t = q.Best.tracks.First(z => z.name == name); Check(t.p.Max(p => p.Length) > 60, $"{what}: {name} does not go around"); }
             });
         }
+        // Sizes that are dragged, in steps of 0.5 m with all else held: a road end follows, and does not jump. Where a ramp itself is laid elsewhere, or a joint goes from the ground onto a bridge, it may.
+        foreach (var r in kinds)
+        {
+            var x = r; work.Add(() =>
+            {
+                double angle = x.least <= 90 && x.most >= 90 ? 90 : (x.least + x.most) / 2; var first = Run(Place(x, angle, 0, 40), x).Best; Check(first != null, x.name + ": nothing to drag"); if (first == null) return; double most = 0, other = 0; string at = "", otherAt = "";
+                foreach (var k in x.knobs.Where(k => !k.whole && k.name != Ends.kArms && k.name != "dogbone").Take(4))
+                {
+                    Dictionary<string, double> was = null, wasFar = null; string wasUp = null; double from = first.used[k.name], to = Math.Min(k.to, from + 15);
+                    for (double v = from; v <= to; v += 0.5)
+                    {
+                        var s = Place(x, angle, 0, 1); foreach (var u in first.used) Settings.Set(s, u.Key, new[] { u.Key == k.name ? v : u.Value }); s.swapped = first.swapped.ToArray(); var p = Solver.Run(s, x).Best; if (p == null) { was = null; continue; }
+                        p.Trim(); var now = new Dictionary<string, double>(); foreach (var e in p.tips) { var t = p.tracks.First(o => o.name == e.Item2); now[e.Item1 + "/" + t.name] = (e.Item3 < 0 ? t.p[0] : t.p[t.Count - 1]).Length; }
+                        var far = p.mouths.GroupBy(m => m.ramp.name + "/" + m.host.name + m.leaves).ToDictionary(g => g.Key, g => g.First().station); string up = string.Join(" ", p.swapped);
+                        if (was != null) foreach (var e in now) if (was.TryGetValue(e.Key, out double before))
+                        {
+                            double by = Math.Abs(e.Value - before); bool elsewhere = up != wasUp || far.Any(m => !wasFar.TryGetValue(m.Key, out double b) || Math.Abs(b - m.Value) > 4); string where = $"{k.name} at {v:0.0}, {e.Key}";
+                            if (elsewhere) { if (by > other) { other = by; otherAt = where; } } else if (by > most) { most = by; at = where; }
+                        }
+                        was = now; wasFar = far; wasUp = up;
+                    }
+                }
+                Console.WriteLine($"dragged: {x.name}: a road end moves by {most:0} m at most ({at}), by {other:0} m where a ramp or a bridge changes ({otherAt})"); Check(most <= 25, $"{x.name}: a step of 0.5 m moves a road end by {most:0} m: {at}");
+            });
+        }
         // One ramp on every level that the plan says it can have: there it goes, its ends stay down, and it is highest about halfway.
         foreach (string name in new[] { "Semi-directional T", "Evenly split Y", "Narrow Y", "Trumpet", "Turbine", "Cloverstack" }.Where(z => kinds.Any(k => k.name == z)))
         {
