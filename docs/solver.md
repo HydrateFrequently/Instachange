@@ -117,6 +117,7 @@ General settings, in metres, degrees and percent:
 | `road_slope` | 6 | | `weave_distance` | 600 |
 | `least_loop_radius` | 50 | | `compact`, `flow`, `low` | 1 each, 0 to 10 |
 | `least_ramp_radius` | 65 | | `tries`, `variant` | 160 in a new `Site`, 1 |
+| `tight` | 0, see "Tight bends" | | | |
 
 `compact`, `flow` and `low` say what matters more: a small interchange, gentle bends or low bridges.
 
@@ -186,6 +187,18 @@ With traffic on the left, aside counts to the left. Metres are real ones, not fr
 The ramp is a line of 60 to 240 pieces with a bend at each. A pull looks for the line with the least change of bend along the way that goes through the place, leaves both roads as before and is nowhere tighter than the type allows. The ends slide along their roads only when it would get too tight. A move is the other way round: the ends slide freely, and seven places along the ramp hold it to its shape. An end that has no more room stays, and the ramp stretches there. An entry and the exit after it never come closer to each other, because traffic changes lanes between them: about 140 m between two loops of a cloverleaf. A move ends when the middle of the ramp stays behind by more than 5 m and 15 % of the way. When something can't be done in full, it goes as far as it can, and the answer says how far that was.
 
 The rest of the interchange is laid out as if nothing was pulled. Then a right turn gives way where a loop needs its room (`Pull.Beside`), so pulling doesn't make the others jump. Known: a Stack with a flyover pulled by about 50 m has no such room and lays one right turn anew, about 100 m away.
+
+## Tight bends
+
+By default no ramp bends tighter than on real roads: 65 m, loops 50 m. With `tight` 1 sizes may go below that. The player's tool sets it when "Allow tight bends" is on in the game's options (`Sheet.Tight`), which also gives the sliders and points lower ends (`Knob.Tightest`, `Sheet.Across`).
+
+- **Realistic first.** `Solver.Choose` searches as ever. Only when nothing fits, or the wished `size` isn't reached within 5 %, it searches again in `Site.Tighter`: bends from 25 m, extra lanes of 80 m, joints of 20 m, distances down to half their least, slopes as in `Steeper`. So a new interchange starts as large as without the switch, and without `tight` all plans are the same as before.
+- What was set by name (`least_ramp_radius`, a slope, `extra_lane`) stays. All other checks hold: clearance, pillars, slopes, exits before entries.
+- **`tight` 2** goes there at once. A plan with `tighter` needs it to come out the same again, because its joints and lanes are shorter. The tool sends it while it holds the sizes of such a plan.
+- Plans whose joints take up a whole piece, or with a piece more than 1.4 m beside its line, score worse there.
+- Ramps can be pulled down to 25 m as well.
+
+The game's own check for tight curves only counts for rail tracks (`Game.Net.ValidationHelpers.ValidateLane`). How the game takes the smallest ones **has not been seen yet**.
 
 ## The answer
 

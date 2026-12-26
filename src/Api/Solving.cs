@@ -129,7 +129,7 @@ namespace Instachange
                 Func<Plan, bool> suits = p => !joins || Finished.Of(place, recipe, p, false).why == null;
                 await Task.Run(() =>
                 {
-                    var site = place.site; if (Solver.Run(site, recipe).Best == null && ((site = site.Steeper()) == null || Solver.Run(site, recipe).Best == null)) return;
+                    var site = Solver.Way(place.site, recipe); if (site == null) return;
                     Parallel.ForEach(System.Collections.Concurrent.Partitioner.Create(rows, System.Collections.Concurrent.EnumerablePartitionerOptions.NoBuffering), new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) }, r =>
                     {
                         if (stop.IsCancellationRequested) return; var ends = Reach.Of(site, recipe, r.name, r.usual, r.least, r.most, r.step, suits, () => stop.IsCancellationRequested);
@@ -150,8 +150,8 @@ namespace Instachange
             var place = await Read(city => Place.Read(q, city)).ConfigureAwait(false); var recipe = place == null ? null : Solver.Types(place.joins, place.type).FirstOrDefault(); if (recipe == null) return r;
             return await Task.Run(() =>
             {
-                var site = place.site; Func<Site, JObject> make = s => { var p = s == null || stop.IsCancellationRequested ? null : Solver.Run(s, recipe).Best; if (p == null) return null; var f = Finished.Of(place, recipe, p, false); return f.why == null ? f.json : null; };
-                var now = make(site); if (now == null && (site = site.Steeper()) != null) now = make(site); if (now == null) return r; r.Add(now);
+                var site = Solver.Way(place.site, recipe); if (site == null) return r; Func<Site, JObject> make = s => { var p = s == null || stop.IsCancellationRequested ? null : Solver.Run(s, recipe).Best; if (p == null) return null; var f = Finished.Of(place, recipe, p, false); return f.why == null ? f.json : null; };
+                var now = make(site); if (now == null) return r; r.Add(now);
                 double far = row.toggle ? 1 : Math.Max(row.step, (row.most - row.least) * 0.08);
                 foreach (int way in new[] { -1, 1 })
                     foreach (double by in new[] { far, far / 4, row.step }.Where(x => x >= row.step).Distinct())

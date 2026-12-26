@@ -271,7 +271,7 @@ namespace RampSolver
                 if (first) plan.Start(m.host, s + u, m.side, out p, out h, t.lanes); else plan.Stop(m.host, s + u, m.side, out p, out h, t.lanes); return new KeyValuePair<V, double>(p, h);
             };
             var r = new Pull(t.p, t.heading, t.Length, at) { start = u => end(a, sa, u, true), stop = u => end(b, sb, u, false), joinsOut = a != null && a.side != Side.On, joinsIn = b != null && b.side != Side.On, stub = plan.limits.stub, back = kBack, roomOut = Room(plan, a), roomIn = Room(plan, b) };
-            r.least = Math.Min(turned > Math.PI ? Math.Max(kLoop, plan.limits.loop) : Math.Max(kRamp, plan.limits.ramp), r.Tightest * kTighter); r.back = a == null || b == null ? r.least : Math.Min(kBack, r.Back * kTighter); return r;
+            r.least = plan.tightest != null ? turned > Math.PI ? plan.tightest.loop : plan.tightest.ramp : Math.Min(turned > Math.PI ? Math.Max(kLoop, plan.limits.loop) : Math.Max(kRamp, plan.limits.ramp), r.Tightest * kTighter); r.back = a == null || b == null ? r.least : Math.Min(kBack, r.Back * kTighter); return r;
         }
 
         /// <summary>The ramp gets this shape.</summary>
