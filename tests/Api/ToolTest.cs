@@ -939,6 +939,38 @@ internal static class ToolTest
             Check(piece.Up(cut).x == 5 && piece.Up(starts ? piece.start : piece.end).x == (starts ? 1 : 9) && piece.Up(piece.curve.At(0.5)).x == 5, type + ": heights above the land"); Check(piece.Has(piece.curve.At(0.1), piece.curve.At(0.3), piece.curve.At(0.6)) && !piece.Has(at, new P(at.Flat + new V(way.z, -way.x) * 20, at.y), far), type + ": what runs along it");
         });
 
+        // A two-way road that stays one: the interchange takes its pieces away and lays the same kind again, or one with other lanes. Everything back has to give the very same city.
+        foreach (string kind in new[] { "Highway Twoway - 2 lanes", "Medium Road" }) foreach (string type in kind == "Medium Road" ? new[] { "Diamond", "Single point (SPUI)" } : new[] { "Diamond", "Double roundabout" }) foreach (int lanes in kind == "Medium Road" ? new[] { 0, 3 } : new[] { 0, 2, 3 }) Test($"tool: undo, a road that stays one, {type} on {kind}{(lanes > 0 ? $", now {lanes} lanes" : "")}", () =>
+        {
+            foreach (bool joined in new[] { false, true })
+            {
+                string what = $"{type} on {kind}, {lanes} lanes{(joined ? ", joined with the road outside" : "")}"; var city = new FakeCity(); var h = Two(city, kind, new V(0, -2500), new V(0, 2500), false); Two(city, "Small Road", new V(900, -1500), new V(900, 1500), false);
+                Func<List<Segment>> all = () => city.Near(new V(-4000, -4000), new V(4000, 4000)); Func<Segment, Former> of = s => new Former { id = s.id, curve = s.curve, start = city.Node(s.start).at, end = city.Node(s.end).at };
+                var c = Pick(type); var a = Aim.At(city, new V(8, 40), c); if (lanes > 0)
+                {
+                    string told = c.Told(); var undo = c.Keep(); int there = c.LanesAt(a); c.SetLanes(lanes, a); Check(c.Told() != told, what + ": other lanes are no change"); c.SetLanes(there, a); Check(c.Told() == told, what + ": the slider is back, and still something is set");
+                    c.SetLanes(lanes, a); undo(); Check(c.Told() == told && Aim.At(city, new V(8, 40), c).Same(a), what + ": taken back it asks for something else"); c.SetLanes(lanes, a); a = Aim.At(city, new V(8, 40), c);
+                } var d = Plan(city, c, a, what); if (d == null) continue; Check(h.Any(id => id.Equals(a.highway)), what + ": it is not on the road");
+                var own = d.roads.Where(r => r.track == "A+-").ToList(); if (kind != "Medium Road" || lanes > 0) Console.WriteLine($"  {what}: {own.Count} pieces of {string.Join(", ", own.Select(r => r.prefab).Distinct())}, {d.remove.Count} replaced"); if (lanes == 0) Check(own.Count > 2 && own.All(r => r.prefab == kind), what + ": the road does not stay");
+                var was = all().Select(s => Tuple.Create(s.type.name, of(s))).ToList(); var old = d.remove.Select(city.Segment).Where(s => s != null).Select(s => Tuple.Create(s.type.name, of(s))).ToList(); Check(old.Count == d.remove.Count && old.Count > 0, what + ": roads that are replaced");
+                var ends = d.nodes.Where(n => n.joins != null).Select(n => n.at).ToList(); foreach (var id in d.remove) city.Remove(id); var made = city.Put(d); var built = d.roads.Select(r => new Curved(r.curve[0], r.curve[1], r.curve[2], r.curve[3])).ToList();
+                if (joined)
+                {
+                    // At the node where it began the game makes one road of two of the same kind, as soon as the tool is put away.
+                    int n = 0; foreach (P e in ends)
+                    {
+                        var two = all().Where(s => (s.curve.a.Flat - e.Flat).Length < 1 || (s.curve.d.Flat - e.Flat).Length < 1).ToList(); if (two.Count != 2 || two[0].type != two[1].type) continue; if ((two[0].curve.a.Flat - e.Flat).Length < 1) two.Reverse(); if ((two[0].curve.d.Flat - e.Flat).Length >= 1 || (two[1].curve.a.Flat - e.Flat).Length >= 1) continue;
+                        P from = two[0].curve.a, to = two[1].curve.d; foreach (var s in two) city.Remove(s.id); city.Lay(two[0].type.name, new[] { from, P(from, to, 1), P(from, to, 2), to }); n++;
+                    }
+                    Check(n == (lanes == 0 ? 2 : 0), $"{what}: {n} places joined"); if (n == 0) continue;
+                }
+                var gone = Traces.Find(all(), built, ends, out var kept); Check(gone.All(s => made.Contains(s.id) || joined && !was.Any(w => w.Item2.id.Equals(s.id))), what + ": takes a road that is not its own"); Check(joined ? kept.Count == 2 : kept.Count == 0, $"{what}: {kept.Count} pieces left over");
+                var back = old.Concat(kept.Select(k => Tuple.Create(k.Item1.type.name, of(k.Item1).Piece(k.Item2, k.Item3)))).ToList(); foreach (var s in gone) city.Remove(s.id); foreach (var b in back) city.Lay(b.Item1, new[] { b.Item2.curve.a, b.Item2.curve.b, b.Item2.curve.c, b.Item2.curve.d });
+                Func<Curved, Curved, bool> same = (x, y) => new[] { 0, 0.5, 1 }.All(t => (x.At(t).Flat - y.At(t).Flat).Length < 1 && Math.Abs(x.At(t).y - y.At(t).y) < 0.5); var now = all(); var missing = was.Where(w => !now.Any(s => s.type.name == w.Item1 && same(s.curve, w.Item2.curve))).ToList();
+                Check(missing.Count == 0, $"{what}: {missing.Count} of {was.Count} roads are missing"); Check(now.Count == was.Count, $"{what}: {now.Count} roads, and there were {was.Count}");
+            }
+        });
+
         Test("tool: texts are short", () =>
         {
             Check(!Catalog.Twice().Any(), "two texts with one id: " + string.Join(", ", Catalog.Twice()));

@@ -40,7 +40,7 @@ namespace Instachange
         public void ForgetLanes() => m_Was = null;
         public void SetLanes(int to, Aim aim)
         {
-            to = Math.Max(LeastLanesAt(aim), Math.Min(MostLanesAt(aim), to)); if (aim?.there == null) SetLanes(to, OnAvenue(aim)); else { m_Was = aim.there; m_Moved = to; }
+            to = Math.Max(LeastLanesAt(aim), Math.Min(MostLanesAt(aim), to)); if (aim?.there == null) SetLanes(to, OnAvenue(aim)); else { m_Was = to == aim.thereLanes ? null : aim.there; m_Moved = to == aim.thereLanes ? 0 : to; } // back at what is there: nothing is set
         }
         /// <summary>Lanes in each direction of a normal road that crosses a highway.</summary>
         public int roadLanes = 2;
