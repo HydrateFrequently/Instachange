@@ -144,11 +144,31 @@ internal static class SolverTest
         }
     }
 
+    /// <summary>How far the borders of the lanes that arrive at a node lie from those of the lanes that leave it, on the left and on the right: above 0 where it gets wider. Null where there is nothing to compare.</summary>
+    private static double[] Borders(Pieces c, int node)
+    {
+        var all = c.bits.Where(b => b.from == node || b.to == node).ToList(); var comes = all.Where(b => b.to == node).ToList(); var goes = all.Where(b => b.from == node).ToList();
+        if (comes.Count == 0 || goes.Count == 0 || all.Any(b => b.twoWay || b.ring || b.kind == Kind.Road)) return null;
+        var main = all.OrderByDescending(b => b.lanes).First(); V way = main.to == node ? main.d.Flat - main.c.Flat : main.b.Flat - main.a.Flat, right = V.Right(Math.Atan2(way.z, way.x)), at = c.nodes[node].Flat;
+        Func<Bit, double> mid = b => ((b.to == node ? b.d : b.a).Flat - at).Dot(right); Func<IEnumerable<Bit>, int, double> border = (l, side) => l.Max(b => side * mid(b) + b.lanes * 2.0);
+        return new[] { border(goes, -1) - border(comes, -1), border(goes, 1) - border(comes, 1) };
+    }
+
+    /// <summary>Lanes begin or end on one side of a road only: with both at once, traffic weaves into one lane from the left and the right.</summary>
+    private static void OneSided(string what, Pieces c)
+    {
+        for (int n = 0; n < c.nodes.Count; n++)
+        {
+            var d = Borders(c, n); if (d == null) continue;
+            Check(!(Math.Min(d[0], d[1]) > 0.5 || Math.Max(d[0], d[1]) < -0.5), $"{what}: lanes begin or end on both sides at {c.nodes[n].Flat}, {d[0]:0.0} m on the left and {d[1]:0.0} m on the right, {string.Join(" ", c.bits.Where(b => b.to == n || b.from == n).Select(b => b.track + ":" + b.lanes))}");
+        }
+    }
+
     /// <summary>Cut into roads, it still follows the lines, hangs together, and every direction can be driven.</summary>
     private static void Cut(string what, Recipe r, Plan p)
     {
         if (r.drawn) return; // their crossings on one level are not cut into roads yet
-        var c = new Pieces(p); Grounded(what, c, p);
+        var c = new Pieces(p); Grounded(what, c, p); OneSided(what, c);
         foreach (var b in c.bits)
         {
             Check(b.length > 12, $"{what}: a piece of {b.track} is {b.length:0} m short"); Check(b.length < 200, $"{what}: a piece of {b.track} is {b.length:0} m long");
@@ -325,6 +345,21 @@ internal static class SolverTest
                 }
             });
         }
+        // Where a highway ends, its right lane goes on as the ramp, and where it begins the ramp becomes its left lane. With traffic on the left it is the other way round.
+        foreach (var r in kinds.Where(k => k.joins == "end")) foreach (int lanes in new[] { 1, 2, 3, 5 }) foreach (bool left in new[] { false, true })
+        {
+            var x = r; int each = lanes; bool l = left; work.Add(() =>
+            {
+                string what = $"{x.name}, {each} lanes, traffic on the {(l ? "left" : "right")}"; var s = Place(x, 90, 0, 60); foreach (var h in new[] { s.a, s.b }) h.lanes = each; if (l) s = s.Mirrored();
+                var q = Run(s, x); Check(q.Best != null, $"{what}: {q.Why}"); if (q.Best == null) return; var p = q.Best; p.Trim(); var c = new Pieces(p); if (l) c.Mirror(); OneSided(what, c); int found = 0;
+                foreach (var b in c.bits.Where(b => b.kind == Kind.Main && b.track[0] == 'B')) foreach (var o in c.bits.Where(o => o.kind == Kind.Ramp && (o.from == b.to && c.bits.Count(z => z.from == b.to) == 1 || o.to == b.from && c.bits.Count(z => z.to == b.from) == 1)))
+                {
+                    bool ends = o.from == b.to; var d = Borders(c, ends ? b.to : b.from); found++; double kept = d[ends != l ? 1 : 0], moved = d[ends != l ? 0 : 1], want = (each - 1) * 4 * (ends ? -1 : 1);
+                    Check(Math.Abs(kept) < 0.3 && Math.Abs(moved - want) < 0.3, $"{what}: the stem {(ends ? "ends" : "begins")} with {d[0]:0.0} m on the left and {d[1]:0.0} m on the right");
+                }
+                Check(found == 2, $"{what}: {found} places where the stem goes on as a ramp, not 2");
+            });
+        }
         // Too close, or on the wrong side: it says why.
         work.Add(() =>
         {
@@ -440,7 +475,7 @@ internal static class SolverTest
         // On a gentle slope, about 3 %, the road that an arrow puts on the ground lies there. In the game it stood 6 m high, because all its joints had become bridges (2026-12-26).
         foreach (string name in new[] { "Single point (SPUI)", "Diamond", "Partial cloverleaf A", "Double roundabout" }.Where(q => kinds.Any(k => k.name == q))) foreach (int order in new[] { 2, 3 }) foreach (int side in new[] { 1, -1 })
         {
-            var r = kinds.First(x => x.name == name); int layers = order, way = side; work.Add(() =>
+            var r = kinds.FirstOrDefault(x => x.name == name); if (r == null) continue; int layers = order, way = side; work.Add(() =>
             {
                 string what = $"{r.name}, layers {layers}, a slope {way}"; var s = Place(r, 90, 0, 40); s.limits.layers = layers; s.land = v => way * 0.025 * (v.z + 0.6 * v.x) + Math.Sin(v.x / 170) * Math.Cos(v.z / 210); var p = Run(s, r).Best; Check(p != null, what + ": nothing fits"); if (p == null) return;
                 double up = p.tracks.Where(t => t.name.StartsWith("road")).Max(t => Enumerable.Range(0, t.Count).Where(i => t.p[i].Length < 300).Max(i => t.y[i] - p.Ground(t, i))); Check(up < 2, $"{what}: the road is {up:0.0} m high"); Sound(what, p);
