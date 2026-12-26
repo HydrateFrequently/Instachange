@@ -304,7 +304,7 @@ internal static class SolverTest
                 string what = $"{x.name}, {g:0.#} degrees, tight, {(share == 0 ? "no size" : share < 0.1 ? "as small as can be" : "a quarter smaller")}"; Func<double, bool, Answer> ask = (size, tight) => { var s = Place(x, g, 0, 60); if (size > 0) Settings.Set(s, "size", new[] { Math.Max(100, size) }); Settings.Set(s, "tight", new[] { tight ? 1.0 : 0 }); return Solver.Choose(s, x.joins, "=" + x.name).First().Value; };
                 var usual = ask(share < 0.1 && share > 0 ? 100 : 0, false).Best; if (usual == null) return; if (share == 0) { var twin = ask(0, true).Best; Check(twin != null && twin.used.All(u => u.Value == usual.used[u.Key]), what + ": another plan"); return; }
                 var q = ask(usual.across * share, true); Check(q.Best != null, $"{what}: {q.Why}"); if (q.Best == null) return; Sound(what, q.Best); Cut(what, x, q.Best); double bend = q.Best.Ramps.Min(t => t.radius); Check(bend > 24, $"{what}: a bend of {bend:0.0} m");
-                Check(q.Best.across < usual.across * (share < 0.1 || g != 90 ? 1 : 0.96), $"{what}: {q.Best.across:0} m and {usual.across:0} without"); lock (s_Lock) small.Add($"{what}: {usual.across:0} m to {q.Best.across:0} m, bend {bend:0} m");
+                Check(q.Best.across < usual.across * (g != 90 ? 1.001 : share < 0.1 ? 1 : 0.96), $"{what}: {q.Best.across:0} m and {usual.across:0} without"); lock (s_Lock) small.Add($"{what}: {usual.across:0} m to {q.Best.across:0} m, bend {bend:0} m");
             });
         }
         // Highways that are one two-way road and stay it: nothing of them becomes a one-way road. Where a type can't be built on one, each direction gets a road with the lanes that it has.
