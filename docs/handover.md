@@ -53,7 +53,7 @@ Newer than the last test in the game, so all of it **not seen in the game**:
 
 ## Open in the solver
 
-- **Missing types:** the diverging diamond is only drawn. Windmill, hybrid, braided, diverging windmill and double trumpet don't exist. See the next section.
+- **Missing types:** windmill, hybrid, braided, diverging windmill and double trumpet don't exist. See the next section.
 - Two parallel ramps can't share one two-way road, a trick the owner likes.
 - All loops of an interchange share one radius, and so do all flyovers. That is why the Full Y, the Pinavia and the T only work near a right angle.
 - It looks at random and finds a good answer, not the best. The result still depends on `seed`.
@@ -72,7 +72,7 @@ What is open in the game is at the end of [game.md](game.md).
 
 1. **Which missing types should be built?** There is a [plan](https://claude.ai/artifact/UYA648dw7zFPSB4iY8gm6Q) (private to the owner). The SPUI came first; the owner put all others off until later. They will be built here or not at all. The plan's order:
    1. the small ones: windmill, two more partial cloverleafs (the dogbone is built);
-   2. diverging diamond;
+   2. (the diverging diamond is built);
    3. two ramps on one two-way road, then the double trumpet;
    4. wider angles for the Full Y, Pinavia, T and roundabouts;
    5. side roads beside the highway, and ramps that cross over each other;
@@ -180,7 +180,7 @@ The tool for players:
 - Pulling the end of a road sideways swings the whole road through the crossing (`Choice.Swing`, the angle). Its bend has a point of its own, halfway out on each side (`Drawn.Bends`), so both sides can make an S. Only free ends swing. Is it easy to pull an end straight out without swinging it?
 - At rest only the ends of the roads have points. What the pointer is at lights up and shows its points and arrows (`Pointed`). Is it easy to reach a point before it goes away again, and to find the arrows? `Pointed.arrowsAlways` puts the arrows back for good.
 - Dragging a ramp anywhere bends all of it smoothly, and with Shift moves all of it (`Choice.TakeRamp`, `Pull.cs`). Brought back to within 4 m it is as before. Dashed lines show how it was. Does the preview keep up? In the cloud most answers took about 0.1 s, a Stack up to 3.7 s.
-- The junctions of a diamond or single point slide along the road, and extra lanes can be made longer at their ends.
+- The junctions of a diamond or single point slide along the road, and extra lanes can be made longer at their ends: those before exits and those after entries each by themselves.
 - "Allow tight bends" on the same page lets sizes go below realistic ones (docs/solver.md, "Tight bends"). Does the game take the smallest ones, and can cars drive them well? The test group `tight` builds each.
 - "Performance rendering" on the mod's page in the options (`OptionsPage`) draws lines in place of the preview while a point is dragged or a slider moves. Is the page there, does it keep the value after a restart, do the lines lie at the heights of the roads, and does it help?
 

@@ -41,7 +41,7 @@ namespace RampSolver
         public double Aside(Track t) { var q = t.At(station, out double h); double d = (node - q).Dot(V.Right(h)); return Math.Abs(d) < 0.05 ? 0 : d; }
 
         /// <summary>The metres that a carriageway needs to get over to the node.</summary>
-        public double Room(Plan p, Track t) { double d = Math.Abs(Aside(t)); if (stump.One) return Narrow.Room(p.limits, d, t.lanes, Lanes); return d < 0.3 ? 0 : Math.Max(60, Math.Sqrt(6 * d * p.limits.legBend)); }
+        public double Room(Plan p, Track t) { double d = Math.Abs(Aside(t) - p.Shift(t, end)); if (stump.One) return Narrow.Room(p.limits, d, t.lanes, Lanes); return d < 0.3 ? 0 : Math.Max(60, Math.Sqrt(6 * d * p.limits.legBend)); }
 
         /// <summary>The lowest height at a distance, given the one that the land asks for: from the node on no steeper than the road may be.</summary>
         public double Floor(double s, double land, double deepest, double slope)

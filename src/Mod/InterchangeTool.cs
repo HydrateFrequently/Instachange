@@ -491,7 +491,7 @@ namespace Instachange
             var recipe = Solver.Find(plan.type); if (recipe == null) return;
             foreach (var r in Sheet.Of(recipe.At(choice.Between(m_Aim))))
             {
-                if (r.toggle || r.name == Ditch.kSides || !Sheet.Counts(r.name, m_Aim, plan.used.TryGetValue(Ends.kArms, out double arms) ? arms : 0, plan.used.TryGetValue(Collector.kRoads, out double beside) ? beside : 0)) continue; rows.Add(plan.used.TryGetValue(r.name, out double now) || choice.Fixed(r.name, out now) ? r.From(now) : r);
+                if (r.toggle || r.name == Ditch.kSides || !Sheet.Counts(r.name, m_Aim, recipe, n => plan.used.TryGetValue(n, out double set) ? set : 0)) continue; rows.Add(plan.used.TryGetValue(r.name, out double now) || choice.Fixed(r.name, out now) ? r.From(now) : r);
             }
             var main = Sheet.Few(recipe); m_Planner.Mark(choice.AskAs(m_Aim, plan), rows.OrderBy(r => main.Contains(r.name) ? 0 : 1).ToList()); // those that are in sight first
         }

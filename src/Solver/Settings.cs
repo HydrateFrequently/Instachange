@@ -19,7 +19,11 @@ namespace RampSolver
         {
             R("joint_length", 10, 80, 1, l => l.stub, (l, v) => l.stub = v, "straight piece of a ramp right where it leaves or joins a highway"),
             R("joint_angle", 2, 30, kDeg, l => l.stubAngle, (l, v) => l.stubAngle = v, "degrees between that piece and the highway"),
-            R("extra_lane", 40, 400, 1, l => l.extra, (l, v) => l.extra = v, "length of the highway's extra lane before an exit and after an entry"),
+            R("extra_lane", 40, 400, 1, l => l.extra, (l, v) => l.extra = v, "length of the highway's extra lane before an exit"),
+            R("entry_lane", 40, 400, 1, l => l.entry, (l, v) => l.entry = v, "length of the highway's extra lane after an entry"),
+            R("ramp_lanes", 1, 2, 1, l => l.rampLanes, (l, v) => l.rampLanes = v, "lanes of the ramps, for heavy traffic; loops keep one"),
+            R("lane_drop", 0, 3, 1, l => l.laneDrop, (l, v) => l.laneDrop = v, "highways whose right lane ends as an exit, so that they are a lane narrower from there; 0: none, 1: the first, 2: the second, 3: both"),
+            R("lane_back", 0, 1, 1, l => l.laneBack, (l, v) => l.laneBack = v, "1: that lane begins again at the entry, 0: the highway stays narrower, for a new one"),
             R("leg_length", 30, 700, 1, l => l.leg, (l, v) => l.leg = v, "how far the highways and the road go on after the last lane, bridge or ramp"),
             R("leg_to_ground", 0, 1, 1, l => l.legToGround, (l, v) => l.legToGround = v, "1: new highways come down to the ground before they end, 0: they may end on a bridge, which makes them shorter"),
             R("leg_radius", 150, 3000, 1, l => l.legBend, (l, v) => l.legBend = v, "bend with which the two directions go over to another gap at the end of a leg"),
@@ -80,6 +84,8 @@ namespace RampSolver
                 if (v.Length != 1) return $"{name}: give one number";
                 if (v[0] < r.least || v[0] > r.most) return FormattableString.Invariant($"{name}: {r.least:0.##} to {r.most:0.##}, {r.about}");
                 if (name == "layers" && v[0] != Math.Floor(v[0])) return "layers: a whole number, 0 to 8";
+                if (name == "ramp_lanes" && v[0] != Math.Floor(v[0])) return "ramp_lanes: 1 or 2";
+                if ((name == "lane_drop" || name == "lane_back") && v[0] != Math.Floor(v[0])) return $"{name}: a whole number";
                 if (name == "leg_to_ground" && v[0] != Math.Floor(v[0])) return "leg_to_ground: 0 or 1";
                 r.set(site.limits, v[0] * r.scale); site.set.Add(name); if (name.EndsWith("_slope", StringComparison.Ordinal)) site.slopesGiven = true; return null;
             }

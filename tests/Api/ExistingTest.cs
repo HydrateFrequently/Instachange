@@ -40,7 +40,7 @@ internal static class ExistingTest
                 {
                     int k = i; while (k < ids.Count && !new Rules.Arm { track = d.roads[k].track }.Ramp) k++; if (k == ids.Count) break; var e = Existing.At(streets, ids[k]); Check(e != null, $"{what}: nothing at {d.roads[k].track}"); if (e == null) continue;
                     if (found < 0) Check(Rounds(rules) == Rounds(e.rules), $"{what}: lights of the plan {Rounds(rules)}, of the city {Rounds(e.rules)}");
-                    if (found < 0) foreach (var x in plan) { string y = null; bool has = Said(e.plan, e.rules, m => true).TryGetValue(x.Key, out y); Check(has && Bare(x.Value) == Bare(y), $"{what}: at {x.Key} the plan says {x.Value}\n   and the city {y ?? "nothing"}"); }
+                    if (found < 0) foreach (var x in plan) { string y = null; bool has = Said(e.plan, e.rules, m => true).TryGetValue(x.Key, out y); /* which of two like ramps that become one runs on is a guess in the city, so nobody gives way there */ bool guess = t.name == "Diverging diamond" && through == Through.Avenue; Check(has && (Bare(x.Value) == Bare(y) || guess && Bare(x.Value).Replace(" gives", "") == Bare(y)), $"{what}: at {x.Key} the plan says {x.Value}\n   and the city {y ?? "nothing"}"); }
                     Check(found < 0 || found == e.junctions.Count, $"{what}: {e.junctions.Count} junctions from {d.roads[k].track} and not {found}"); found = e.junctions.Count;
                 }
                 var all = Existing.All(new Streets(city, true)); Check(all.Count == 1 && all[0].junctions.Count == found, $"{what}: {all.Count} in the whole city");

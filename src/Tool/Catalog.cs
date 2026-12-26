@@ -46,12 +46,14 @@ namespace Instachange
             // A road that crosses a highway.
             T("Diamond", "diamond", "Diamond", "Four ramps, two junctions. Small and cheap."),
             T("Single point (SPUI)", "spui", "Single point", "One junction with traffic lights. Compact, for busy roads."),
+            T("Diverging diamond", "diverging", "Diverging diamond", "The road swaps sides, so left turns meet no traffic."),
             T("Double roundabout", "double-roundabout", "Double roundabout", "A diamond with two roundabouts."),
             T("Dogbone", "dogbone", "Dogbone", "Two roundabouts joined into one. Gentler bends."),
             T("Roundabout, two levels", "roundabout-two", "Two-level roundabout", "A large roundabout over the highway."),
             T("Partial cloverleaf A", "partial-a", "Partial cloverleaf A", "Loops lead onto the highway."),
             T("Partial cloverleaf B", "partial-b", "Partial cloverleaf B", "Loops lead off the highway."),
             T("Partial cloverleaf A, two ramps a side", "partial-a-two", "Partial cloverleaf, four ramps", "Like type A, with four ramps."),
+            T("Road cloverleaf", "road-cloverleaf", "Road cloverleaf", "Loops in four corners, no left turns. Traffic weaves."),
             T("Folded diamond", "folded", "Folded diamond", "All ramps on one side. Flip changes the side."),
             T("Half diamond", "half-diamond", "Half diamond", "Two ramps, for half of the directions."),
         };
@@ -67,9 +69,13 @@ namespace Instachange
         /// <summary>The names of a setting and what it does, for the panel.</summary>
         private static readonly string[] s_Settings =
         {
+            "ramp_lanes", "Ramp lanes", "2 for heavy traffic. Loops keep one lane.",
+            "lane_drop", "Lane ends at exit", "0: none. 1: first highway. 2: second. 3: both. Needs 3 lanes.",
+            "lane_back", "Lane comes back", "On: it begins again at the entry. Off: only for new highways.",
             "joint_angle", "Ramp angle", "Smaller looks smoother and needs more length.",
             "joint_length", "Straight at ramp ends", "Straight piece where a ramp leaves or joins.",
-            "extra_lane", "Extra lane", "Length of the lane before exits and after entries.",
+            "extra_lane", "Exit lane", "Length of the lane before exits.",
+            "entry_lane", "Entry lane", "Length of the lane after entries. Longer gives more room to merge.",
             "leg_length", "Road end length", "How far road ends stand out.",
             "leg_to_ground", "Road ends on ground", "Off: they may end on a bridge, which is shorter.",
             "leg_radius", "Gap change", "How gently the gap between directions changes.",
@@ -100,6 +106,7 @@ namespace Instachange
             "split", "Exit to split", "Distance until the ramp splits.",
             "shared_exits", "Shared exits", "One exit for left and right turns.",
             "corners", "Loop corners", "Which corners have loops.",
+            "open_corner", "Corner without loop", "0: none. 1 to 4: this corner has no loop.",
             "arms", "Angle of the Y", "180° is a T, 120° an even split.",
             "around_radius", "Way around", "Bend of the outside ramps.",
             "outside", "Both ways outside", "Off: one ramp turns between the arms. Uses less land.",
@@ -110,8 +117,10 @@ namespace Instachange
             "spread", "Spread", "Space between the highway's directions.",
             "reach", "Ramp length", "From the crossing to the ramp ends.",
             "road_distance", "Junction distance", "From the crossing to the junctions.",
+            "cross_angle", "Crossover angle", "Where the two directions swap sides.",
             "around", "Ramp to loop", "Distance between loops and outer ramps.",
             "cd_roads", "C-D roads", "0: none. 1: first highway. 2: second. 3: both.",
+            "roundabouts", "Roundabouts", "0: none. 1: one side. 2: other side. 3: both.",
             "cd_lanes", "C-D road lanes", "Lanes on the roads beside the highways.",
             "cd_gap", "C-D road gap", "Space between the highway and the road beside it.",
             "cd_lead", "Exit to first ramp", "From the highway exit to the first ramp.",

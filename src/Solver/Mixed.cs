@@ -10,7 +10,7 @@ namespace RampSolver
     /// </summary>
     public static class Mixed
     {
-        private const string kCrossing = "Mixed crossing ", kDiamond = "Mixed diamond ", kLefts = "LFS", kSides = "DabAB";
+        private const string kCrossing = "Mixed crossing ", kDiamond = "Mixed diamond ", kLefts = "LFS", kSides = "DabABC";
 
         internal static Recipe Make(string name)
         {
@@ -28,7 +28,7 @@ namespace RampSolver
         {
             if (Letters(type, kCrossing, kLefts, 4, out string l) || Letters(type, kDiamond, kSides, 2, out l)) return l;
             if (type == null || Solver.Recipes.Count == 0) return null; if (used != null && used.TryGetValue(Collector.kRoads, out double beside) && beside > 0) return null; // a mix has no roads beside its highways
-            if (Roads.Sides.TryGetValue(type, out l)) return l;
+            if (Roads.Sides.TryGetValue(type, out l)) return l; if (type == Roads.kFull) return Roads.Fours[used != null && used.TryGetValue(Roads.kOpen, out double none) ? (int)Math.Max(0, Math.Min(Roads.Fours.Length - 1, none)) : 0];
             if (!Crossings.Lefts.TryGetValue(type, out var all)) return null;
             return all[used != null && used.TryGetValue("corners", out double c) ? (int)Math.Max(0, Math.Min(all.Length - 1, c)) : 0];
         }
@@ -49,8 +49,13 @@ namespace RampSolver
             }
             // The first side of the highway is A+, as in Roads.Begin.
             int side = ramp.EndsWith("A+", StringComparison.Ordinal) ? 0 : ramp.EndsWith("A-", StringComparison.Ordinal) ? 1 : -1; if (side < 0) return r; char was = now[side], next;
-            if (ramp.StartsWith("loop", StringComparison.Ordinal)) next = Roads.kPlain; // with both plain ramps
-            else if (was != Roads.kPlain) return r; // one loop for each side
+            if (was == Roads.kLoops) { if (ramp.StartsWith("loop on", StringComparison.Ordinal)) next = Roads.kLoopOffAll; else if (ramp.StartsWith("loop off", StringComparison.Ordinal)) next = Roads.kLoopOnAll; else return r; }
+            else if (ramp.StartsWith("loop", StringComparison.Ordinal)) next = Roads.kPlain; // with both plain ramps
+            else if (was != Roads.kPlain)
+            {
+                // A second loop only where traffic weaves already.
+                if (now.IndexOf(Roads.kLoops) < 0 || was != (ramp.StartsWith("off ", StringComparison.Ordinal) ? Roads.kLoopOnAll : Roads.kLoopOffAll)) return r; next = Roads.kLoops;
+            }
             else next = ramp.StartsWith("on ", StringComparison.Ordinal) ? Roads.kLoopOn : Roads.kLoopOff;
             r.Add(kDiamond + (side == 0 ? next.ToString() + now[1] : now[0].ToString() + next)); return r;
         }
