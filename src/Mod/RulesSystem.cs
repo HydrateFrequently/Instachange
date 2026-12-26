@@ -203,16 +203,18 @@ namespace Instachange
         /// <summary>Sets where each lane leads. The game's own connections are read and those that are not meant left out. False when they are right already.</summary>
         private bool Connect(Entity node, Flow flow, Rules.Meeting m, List<There> there, List<Ends> ends)
         {
-            const PathMethod kBoth = PathMethod.Road | PathMethod.Track; const uint kMostLane = 0xff; var edges = EntityManager.GetBuffer<ConnectedEdge>(node, true); var raw = new List<Raw>();
+            const PathMethod kBoth = PathMethod.Road | PathMethod.Track; const uint kMostLane = 0xff; var edges = EntityManager.GetBuffer<ConnectedEdge>(node, true); var raw = new List<Raw>(); var banned = new List<Raw>();
             foreach (var s in EntityManager.GetBuffer<SubLane>(node, true))
             {
                 if ((s.m_PathMethods & kBoth) == 0 || EntityManager.HasComponent<MasterLane>(s.m_SubLane) || !EntityManager.HasComponent<Lane>(s.m_SubLane)) continue; var lane = EntityManager.GetComponentData<Lane>(s.m_SubLane);
                 Entity a = Owner(edges, lane.m_StartNode), b = lane.m_StartNode.OwnerEquals(lane.m_EndNode) ? a : Owner(edges, lane.m_EndNode); int i = there.FindIndex(t => t.edge == a), k = there.FindIndex(t => t.edge == b); if (i < 0 || k < 0) continue;
                 var car = EntityManager.HasComponent<CarLane>(s.m_SubLane) ? EntityManager.GetComponentData<CarLane>(s.m_SubLane).m_Flags : default;
-                if ((car & Game.Net.CarLaneFlags.Forbidden) != 0) continue; raw.Add(new Raw { from = i, fromLane = (int)(lane.m_StartNode.GetLaneIndex() & kMostLane), to = k, toLane = (int)(lane.m_EndNode.GetLaneIndex() & kMostLane), method = s.m_PathMethods, rare = (car & Game.Net.CarLaneFlags.Unsafe) != 0 });
+                bool shut = (car & Game.Net.CarLaneFlags.Forbidden) != 0; (shut ? banned : raw).Add(new Raw { from = i, fromLane = (int)(lane.m_StartNode.GetLaneIndex() & kMostLane), to = k, toLane = (int)(lane.m_EndNode.GetLaneIndex() & kMostLane), method = s.m_PathMethods, rare = !shut && (car & Game.Net.CarLaneFlags.Unsafe) != 0 });
             }
             var arms = there.Select((t, i) => t.arm >= 0 ? m.arms[t.arm] : new Rules.Arm { road = -1, starts = !t.end, way = t.curve.Along(t.end ? 1 : 0) * (t.end ? -1 : 1), lean = Rules.Lean(t.curve, !t.end), comes = ends[i].comes.Count > 0, goes = ends[i].goes.Count > 0 }).ToList();
             int old = m.arms.FindIndex(a => a.road < 0); Func<int, int, bool> may = (a, b) => a != b && (there[a].arm < 0 && there[b].arm < 0 || m.may[there[a].arm < 0 ? old : there[a].arm, there[b].arm < 0 ? old : there[b].arm]);
+            // A sign shuts a whole side of a road. A way that is meant and has no other lane is opened here, and Unban takes the sign away.
+            var opened = banned.Where(r => may(r.from, r.to) && !raw.Any(o => o.from == r.from && o.to == r.to)).ToList(); raw.AddRange(opened);
             var links = new List<Rules.Link>(); var kept = new List<Raw>();
             foreach (var r in raw)
             {
@@ -222,7 +224,7 @@ namespace Instachange
             }
             var tidy = Rules.Tidy(links, arms, may, ends.Select(e => e.comes.Count).ToArray(), ends.Select(e => e.goes.Count).ToArray());
             Func<int, bool> known = i => there[i].arm >= 0; var sorted = Flow.Sort(tidy ?? links, arms, ends.Select(e => e.comes.Count).ToArray(), ends.Select(e => e.goes.Count).ToArray(), there.Select((t, i) => known(i) && flow.Apart(m, t.arm)).ToArray(), there.Select((t, i) => known(i) ? flow.Kept(m, t.arm) : 0).ToArray(), m.left);
-            tidy = sorted ?? tidy; if (tidy == null) return false;
+            tidy = sorted ?? tidy; if (tidy == null) { if (opened.Count == 0) return false; tidy = links; }
             foreach (var l in tidy)
             {
                 int a = ends[l.from].comes[l.lane], b = ends[l.to].goes[l.into]; var same = kept.FirstOrDefault(r => r.from == l.from && r.fromLane == a && r.to == l.to && r.toLane == b); var was = raw.FirstOrDefault(r => r.from == l.from && r.fromLane == a && r.to == l.to && r.toLane == b && (r.method & PathMethod.Road) != 0);

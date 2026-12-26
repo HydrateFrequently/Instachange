@@ -226,7 +226,9 @@ namespace Instachange
     {
         internal string Name => m_SaveName;
         internal int Found => m_Open.Count;
-        /// <summary>For when the button of the question can't be pressed by a script.</summary>
+        /// <summary>While a test runs the question is asked without the game's window.</summary>
+        partial void Silent(ref bool silent) => silent = TestSystem.Running;
+        /// <summary>The answer in place of the window's button.</summary>
         internal void Yes() { if (Now == Stage.Asking) m_Answer = 0; }
         internal System.Threading.Tasks.Task<bool> Keep(string name) => Save(name);
         /// <summary>Saves the open city under a name that no other save has.</summary>

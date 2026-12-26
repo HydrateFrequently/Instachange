@@ -1,3 +1,6 @@
+using System.Collections;
+using Colossal.UI.Binding;
+using Game.SceneFlow;
 using Newtonsoft.Json;
 
 namespace Instachange
@@ -21,6 +24,18 @@ var row=function(){var r=document.createElement('div');r.style.cssText='display:
 row();var bar=document.createElement('div');bar.style.cssText='height:5rem;margin:6rem 0 6rem 0;border-radius:2.5rem;background-color:rgba(255,255,255,0.16);overflow:hidden;';var full=document.createElement('div');full.style.cssText='height:100%;width:0%;background-color:#4bc3f1;';bar.appendChild(full);b.appendChild(bar);
 var low=row();low.style.fontSize='12rem';low.style.color='rgba(255,255,255,0.7)';low.children[0].style.cssText='max-width:290rem;overflow:hidden;text-overflow:ellipsis;';document.body.appendChild(b);}
 var c=b.children,set=function(e,t){if(e.textContent!==t)e.textContent=t;};set(c[0].children[0]," + JsonConvert.ToString(title) + ");set(c[0].children[1]," + JsonConvert.ToString(time) + ");c[1].children[0].style.width='" + part + "%';set(c[2].children[0]," + JsonConvert.ToString(now) + ");set(c[2].children[1]," + JsonConvert.ToString((count == "" ? "" : count + ". ") + "Press End to stop") + ");})();");
+        }
+
+        private string m_Covered;
+        private bool m_Hears;
+
+        /// <summary>Looks for a window of the game or of another mod that lies over the city, such as a question or a welcome. It is told once and left open: whoever plays closes it.</summary>
+        private IEnumerator Windows()
+        {
+            if (!m_Hears) { m_Hears = true; try { GameManager.instance.userInterface.bindings.AddBinding(new TriggerBinding<string>("instachange", "testWindow", said => m_Covered = said)); } catch (System.Exception e) { Mod.log.Warn("Test, looking for windows: " + e.Message); } }
+            string was = m_Covered; m_Covered = ""; Script(@"(function(){var all=document.querySelectorAll('[class*=""dialog""],[class*=""modal""],[class*=""popup""],[class*=""welcome""]'),w=window.innerWidth,h=window.innerHeight;
+for(var i=0;i<all.length;i++){var r=all[i].getBoundingClientRect();if(r.width>w*0.15&&r.height>h*0.1&&r.left<w*0.6&&r.right>w*0.4&&r.top<h*0.7&&r.bottom>h*0.3){engine.trigger('instachange.testWindow',(''+all[i].textContent).substring(0,80));return;}}})();");
+            yield return Frames(3); if (m_Covered != "" && m_Covered != was) m_To.Add("nothing covers the pictures", Results.kLook, "a window is open: " + m_Covered);
         }
 
         private void Hide(bool hidden) { if (!m_NoBanner) Script("(function(){var b=document.getElementById('" + kBanner + "');if(b)b.style.visibility='" + (hidden ? "hidden" : "visible") + "';})();"); }

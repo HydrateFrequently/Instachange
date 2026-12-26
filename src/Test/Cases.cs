@@ -115,7 +115,7 @@ namespace Instachange
 
         private IEnumerable<KeyValuePair<string, Script_>> There(News news)
         {
-            string[] roads = { "Diamond", "Single point (SPUI)", "Dogbone", "Double roundabout", "Partial cloverleaf A", "Trumpet", "Turbine" }, cross = { null, "Turbine", "Cloverstack", "Pinavia" }; var r = List(); const string h = Lay.kHighway, spui = "Single point (SPUI)"; Func<string, string> title = t => t ?? "Best fit";
+            string[] roads = { "Diamond", "Single point (SPUI)", "Diverging diamond", "Dogbone", "Double roundabout", "Partial cloverleaf A", "Trumpet", "Turbine" }, cross = { null, "Turbine", "Cloverstack", "Pinavia", "Roundabout, three levels" }; var r = List(); const string h = Lay.kHighway, spui = "Single point (SPUI)"; Func<string, string> title = t => t ?? "Best fit";
             Action<string, string, Func<Lay[]>, Action> add = (t, where, lay, set) => { if (t == null || Catalog.Tiles.Any(x => x.type == t)) r.Add(C(title(t) + where, () => On(t, lay, set))); };
             foreach (string t in roads) add(t, " on a highway", () => new[] { New().Way(h, m_Field, 0, -Out, Out) }, null);
             // New types that are not among those above, each on roads that it is for.
@@ -207,7 +207,8 @@ namespace Instachange
         private void Kept(string what, string name, double to, Dictionary<string, double> before, string except = null)
         {
             var plan = m_Tool.Plan; bool fixed_ = m_Tool.choice.Fixed(name, out double got); m_To.Is(what + " is set", fixed_ && Math.Abs(got - to) <= Math.Max(1.1, Math.Abs(to) * 0.01), fixed_ ? FormattableString.Invariant($"{to:0.#}, and it is {got:0.#}") : "nothing was set"); if (plan == null) { m_To.Is(what + " shows a plan", false, Why(Told())); return; }
-            var changed = Results.Changed(before, plan.used, except ?? name); bool gave = m_Tool.choice.Gave; m_To.Is(what + " leaves the other sizes alone, or they had to give way", changed.Count == 0 || gave, changed.Count == 0 ? null : (gave ? "they gave way: " : "") + string.Join(", ", changed.Take(6)));
+            var changed = Results.Changed(before, plan.used, except ?? name); bool gave = m_Tool.choice.Gave, outward = changed.Count == 1 && before.TryGetValue(Drawn.kJunction, out double near) && plan.used.TryGetValue(Drawn.kJunction, out double far) && far > near + 0.1; // a wider ring moves the junctions out: Choice.MoveOut
+            m_To.Is(what + " leaves the other sizes alone, or they had to give way", changed.Count == 0 || gave || outward, changed.Count == 0 ? null : (gave || outward ? "they gave way: " : "") + string.Join(", ", changed.Take(6)));
             // Where it no longer fits the nearest plan is shown, and the game marks what it does not take.
             bool taken = m_Tool.Buildable && !plan.Broken; m_To.Add(what + ", the answer", taken ? Results.kPass : Results.kLook, taken ? "fits" : $"{(plan.Broken ? "breaks " + string.Join(", ", plan.breaks.Take(3)) : "refused")}, {m_Tool.Red()} roads red");
         }
@@ -560,13 +561,10 @@ namespace Instachange
         {
             m_WorstFrame = m_FrameSum = 0; m_FrameCount = 0; float from = Now; m_Clean.Begin(one, true, true); yield return Until(() => m_Clean.Now == CleanSystem.Stage.Asking || m_Clean.Now == CleanSystem.Stage.Idle, 240);
             m_To.Is("it asks first", m_Clean.Now == CleanSystem.Stage.Asking, FormattableString.Invariant($"{m_Clean.Found} interchanges found in {Now - from:0.0} s, the longest frame {m_WorstFrame * 1000:0} ms")); if (m_Clean.Now != CleanSystem.Stage.Asking) yield break;
-            yield return ShotHere("question"); Script("(function(){var d=document.querySelectorAll('[class*=\"confirmation-dialog\"] button');if(d.length)d[0].click();})();"); yield return Until(() => m_Clean.Now != CleanSystem.Stage.Asking, 3); bool pressed = m_Clean.Now != CleanSystem.Stage.Asking; if (pressed && m_Clean.Now == CleanSystem.Stage.Idle) { m_To.Add("a no changes nothing", Results.kPass, "the script's first button was the one to cancel"); m_Clean.Begin(one, true, true); yield return Until(() => m_Clean.Now == CleanSystem.Stage.Asking, 240); pressed = false; }
-            m_To.Add("the question takes a yes", pressed ? Results.kPass : Results.kLook, pressed ? null : "a script could not press its button, so the test answered for it"); if (!pressed) { m_Clean.Yes(); yield return Until(() => m_Clean.Now != CleanSystem.Stage.Asking, 3); }
+            m_Clean.Yes(); yield return Until(() => m_Clean.Now != CleanSystem.Stage.Asking, 3); // the game's window is not shown, see CleanSystem.Silent
             m_To.Is("it saves before it changes anything", m_Clean.Now == CleanSystem.Stage.Saving); yield return Until(() => m_Clean.Now != CleanSystem.Stage.Saving, 300); if (!m_Order.mine) m_To.Is("the save is in the list", Save(m_Clean.Name) != null, m_Clean.Name); else m_To.Is("the save is in the list", Save(m_Clean.Name) != null);
             m_WorstFrame = 0; yield return Until(() => m_Clean.Now == CleanSystem.Stage.Idle, 300); m_To.Is("it comes to its end", m_Clean.Result == "CLEAN_DONE" || m_Clean.Result == "CLEAN_RIGHT", FormattableString.Invariant($"{m_Clean.Result}: {m_Clean.Cleaned} junctions cleaned up, {m_Clean.Kept} left as they were, {m_Clean.Missed} not read, the longest frame {m_WorstFrame * 1000:0} ms"));
         }
-
-        private IEnumerator ShotHere(string what) { var cam = World.GetOrCreateSystemManaged<Game.Rendering.CameraUpdateSystem>().gamePlayController; yield return Shot(what, new V(cam.pivot.x, cam.pivot.z), cam.zoom, cam.angle.y); }
 
         private static SaveGameMetadata Save(string name) => AssetDatabase.user.GetAssets<SaveGameMetadata>().FirstOrDefault(m => m.isValidSaveGame && m.target != null && m.target.displayName == name);
 

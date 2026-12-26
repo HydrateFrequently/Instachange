@@ -362,10 +362,10 @@ at 76, 0 (junction) without lights
   from road west: road east (straight); first; bans Left
   from off right A+: road east (40 right); yield; bans Left
 at -0, 0 (junction) with lights
-  from road east: road west (straight), on left A- (straight)
-  from road west: road east (straight), on left A+ (straight)
-  from off left A+: road west (straight)
-  from off left A-: road east (straight)
+  from road east: road west (straight), on left A- (straight); bans Right
+  from road west: road east (straight), on left A+ (straight); bans Right
+  from off left A+: road west (straight); bans Left
+  from off left A-: road east (straight); bans Left
   green: road east; walk: off left A+, on left A+, off left A-
   green: road west; walk: off left A+, off left A-, on left A-
   green: off left A+, off left A-; walk: road east, road west, on left A+, on left A-

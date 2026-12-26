@@ -93,9 +93,12 @@ namespace Instachange
             var args = new Dictionary<string, ILocElement>(); for (int i = 0; i < with.Length; i += 2) args[with[i]] = LocalizedString.Value(with[i + 1]); return new LocalizedString($"{Catalog.kText}[{id}]", null, args);
         }
 
+        /// <summary>For the test in the game, which answers by itself: the game's window can't be closed by a script and would cover its pictures. Other builds have no such part.</summary>
+        partial void Silent(ref bool silent);
+
         private void Ask()
         {
-            Now = Stage.Asking; m_Answer = -1; int question = ++m_Question, junctions = m_Open.Sum(e => e.junctions.Count);
+            Now = Stage.Asking; m_Answer = -1; bool silent = false; Silent(ref silent); if (silent) return; int question = ++m_Question, junctions = m_Open.Sum(e => e.junctions.Count);
             GameManager.instance.userInterface.appBindings.ShowConfirmationDialog(new ConfirmationDialog(Say("CLEAN"), Say(m_Whole ? "CLEAN_WARN_CITY" : "CLEAN_WARN", "N", junctions.ToString(), "M", m_Open.Count.ToString()), Say("CLEAN_YES"), Say("CANCEL")), answer => { if (question == m_Question && Now == Stage.Asking) m_Answer = answer; });
         }
 

@@ -96,7 +96,7 @@ The End key stops a test. What was found up to then is kept.
 | `does not fit` | sizes that can't fit: the nearest plan is shown, the game marks it, and a click builds nothing |
 | `shaping` | for some types: what lights up, every kind of point dragged both ways and whether the interchange comes along, one ramp alone, a road end pulled to the side, which swings the road (also with performance rendering), the points of its bend, the arrows, the sliders at their marks, size and bends, and one built when it is shaped |
 | `lanes`, `angles`, `hill` | only the preview: every number of lanes, the range of angles, a slope |
-| `clean-up` | builds a diamond without rules, cleans up, and compares with the rules of a new one: the question, the save before anything changes, one interchange and the whole city |
+| `clean-up` | builds a diamond without rules, cleans up, and compares with the rules of a new one: the save before anything changes, one interchange and the whole city. The question is answered without its window, which no script could close |
 | `saved` | saves two interchanges, loads them and compares again |
 | `paint` | trials for painting roads by itself, only when it is asked for, not a part of the test before publishing: every painted line of the game with its name and width; stripes by day, at night, in rain and snow, and from far; on a bridge; one lane moved by a metre, saved without it, loaded, moved again; the game's lines hidden, ours in their place, and back; 5,000 pieces and the frames; the game's arrows hidden at a crossing of two avenues, whose zebra crossings have to stay; a word of short pieces, and what the pictures of the game's lines show. Whether cars and trailers follow a moved lane has to be looked at, the test city has no traffic. Last, the whole paint: an interchange that is built and painted by itself in each region, saved, and given back to the game |
 | `my city` | the clean-up of a whole city that the player has loaded |
@@ -106,6 +106,8 @@ The End key stops a test. What was found up to then is kept.
 ## The results
 
 A folder for each run: `summary.txt` with what failed first, `results.jsonl` with every check (written at once, so it can be read while the test runs), the pictures, and a copy of `Instachange.log`.
+
+Before each picture the test looks for an open window of the game or another mod, and names it as a `look`. It does not close it.
 
 `FAIL` is a fault. `look` needs a person or the picture: a slider at its mark where the game says no, a pointer that finds another point at the same place, a slope.
 

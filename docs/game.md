@@ -222,6 +222,7 @@ New since the SPUI, and **not seen in the game yet**.
 **Lanes that lead nowhere, from the test in the game of 26 December 2026 and the game's code:**
 
 - Where two roads go on in one line the game has no lanes in the node. It joins the roads' own lanes there, and only at nodes marked `Updated` (`LaneReferencesSystem`, `FixSkippedLanesJob`). So whoever marks a road has to mark **both its end nodes** too. `RulesSystem` marked only the junction and its roads, and at the other ends of those roads the way was cut. That is changed, and not seen in the game yet.
+- The game sees a turn from where two lanes lie, not only from their directions (`NetUtils.IsTurn`): 10 m to the side within a junction is a left or right turn, although both roads go the same way. In the middle of a single point the plan forbade left and right turns for all four arms, so each left turn there was shut, and `Connect` passed over the shut lanes. `Rules.Aside` now looks at the place too, and `Connect` opens a way that is meant and has only shut lanes. Read from the game's code and the test's results, not seen in the game yet.
 - The game takes out a node where the same road goes on straight, or moves it (`NodeReductionSystem`). So an interchange on a highway that was there has fewer nodes than its plan.
 
 **Found outside the game:**

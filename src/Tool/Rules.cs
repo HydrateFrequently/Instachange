@@ -214,11 +214,18 @@ namespace Instachange
                 for (int i = 0; i < m.arms.Count; i++)
                 {
                     var a = m.arms[i]; if (!a.comes) continue; Turn meant = Turn.None, not = Turn.None; Func<Arm, bool> twin = x => !beside && m.arms.Any(o => o != x && o.way.Dot(x.way) > 0.89);
-                    for (int j = 0; j < m.arms.Count; j++) if (m.arms[j].goes) { var k = i == j ? (m_Left ? Turn.Right : Turn.Left) : Kind(Angle(a, m.arms[j])); if (m.may[i, j]) meant |= twin(a) || twin(m.arms[j]) ? Turn.Left | Turn.Right | Turn.Straight : k; else not |= k; } // where two run side by side the game may see a turn
+                    for (int j = 0; j < m.arms.Count; j++) if (m.arms[j].goes) { var k = i == j ? (m_Left ? Turn.Right : Turn.Left) : Kind(Angle(a, m.arms[j])); if (m.may[i, j]) meant |= twin(a) || twin(m.arms[j]) ? Turn.Left | Turn.Right | Turn.Straight : beside ? k | Aside(a, m.arms[j]) : k; else not |= k; } // where two run side by side the game may see a turn
                     if (meant == Turn.None) continue; if (a.starts) banFrom[a.road] = not & ~meant; else banTo[a.road] = not & ~meant;
                 }
             }
         }
+
+        /// <summary>So far to the side of a road's middle a ramp ends in line with its lanes, in metres. At 10 m, in the middle of a single point, the game sees a turn although both go the same way.</summary>
+        private const double kInLine = 7;
+
+        /// <summary>The turn that the game sees from arm i to arm j when j begins well to one side of where i ends.</summary>
+        private Turn Aside(Arm i, Arm j) { var h = i.way * -1; double off = h.Cross(End(j) - End(i)); return Math.Abs(off) < kInLine ? Turn.None : off > 0 ? Turn.Left : Turn.Right; }
+        private V End(Arm a) { var c = m_Plan.roads[a.road].curve; return (a.starts ? c[0] : c[3]).Flat; }
 
         // ---- who gives way ----
 
