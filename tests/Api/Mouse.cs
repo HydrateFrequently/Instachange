@@ -8,14 +8,14 @@ using RampSolver;
 internal sealed class Mouse
 {
     private double m_Away, m_Down, m_Turn; private readonly Choice m_Choice; private Drawn m_Plan; private float m_Now; private string m_Placed; private List<Drawn.Handle> m_Points;
-    public readonly Steady steady = new Steady(); public readonly Apart apart = new Apart(); public bool follow, slides, busy, between; public Func<List<Drawn.Arrow>, List<Drawn.Arrow>> stand; public float frame = 1 / 60f; public V look; private List<string> m_Keys = new List<string>(); public List<Apart.Thing> things = new List<Apart.Thing>(); public float Clock => m_Now; public string lit; public List<Pointed.Spot> spots; public List<Drawn.Arrow> arrows;
+    public readonly Steady steady = new Steady(); public readonly Apart apart = new Apart(); public bool follow, slides, busy, between, settled; public Func<List<Drawn.Arrow>, List<Drawn.Arrow>> stand; public float frame = 1 / 60f; public V look; private List<string> m_Keys = new List<string>(); public List<Apart.Thing> things = new List<Apart.Thing>(); public float Clock => m_Now; public string lit; public List<Pointed.Spot> spots; public List<Drawn.Arrow> arrows;
     private const double kWide = 540 / 0.5773502691896257; // the game looks through 60 degrees from top to bottom
 
     public Mouse(Drawn plan, Choice choice, double away, double down, double turn) { m_Choice = choice; m_Away = away; m_Down = down * Math.PI / 180; m_Turn = turn * Math.PI / 180; Show(plan); }
 
     public void Show(Drawn plan) { m_Plan = plan; spots = Pointed.Spots(plan); m_Points = plan.Handles(); m_Keys = Apart.Keys(m_Points); m_Placed = null; Stand(); }
     public void Turn(double away, double down, double turn) { m_Away = away; m_Down = down * Math.PI / 180; m_Turn = turn * Math.PI / 180; }
-    public void Fresh() { steady.Forget(); apart.Forget(); lit = null; over = null; m_Placed = null; Stand(); m_Now += 1; }
+    public void Fresh() { steady.Forget(); apart.Forget(); lit = null; over = null; m_Placed = null; Stand(); m_Now += 1; for (int i = 0; slides && settled && i < 3; i++) { Spread(); m_Now += 1; } }
 
     public void Stand()
     {

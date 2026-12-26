@@ -472,34 +472,34 @@ internal static class ToolTest
                 var city = new FakeCity(); var c = Pick(type); var a = Aim.At(city, new V(), c); var d = Plan(city, c, a, type); if (d == null) return; var random = new Random(7); int ways = 0, across = 0, small = 0, clicks = 0, covered = 0;
                 foreach (double away in new[] { 250.0, 700 }) foreach (double down in new[] { 30.0, 70 }) foreach (double turn in new[] { 0.0, 35, 215 })
                 {
-                    string view = $"{type}, {away} m away, {down} degrees down, {turn} round"; var m = new Mouse(d, c, away, down, turn); m.Fresh(); var stood = m.arrows.ToList(); Func<bool> still = () => m.arrows.Count == stood.Count && m.arrows.Zip(stood, (x, y) => x.Same(y) && x.at.Flat.Equals(y.at.Flat) && x.at.y == y.at.y && x.room == y.room).All(x => x);
+                    string view = $"{type}, {away} m away, {down} degrees down, {turn} round"; var m = new Mouse(d, c, away, down, turn) { slides = true, settled = true }; m.Fresh(); var stood = m.arrows.ToList(); Func<bool> still = () => m.arrows.Count == stood.Count && m.arrows.Zip(stood, (x, y) => x.Same(y) && x.at.Flat.Equals(y.at.Flat) && x.at.y == y.at.y && x.room == y.room).All(x => x);
                     // Wherever the pointer comes from, each arrow is where it was, and a click takes it.
                     foreach (var arrow in stood)
                     {
                         V to = m.Middle(arrow); if (!m.Inside(to)) continue; if (stood.Any(x => !x.Same(arrow) && m.Box(x) is double[] q && to.x > q[0] && to.x < q[1] && to.z > q[2] && to.z < q[3])) { covered++; continue; } // another one is before it, seen from the side
-                        for (int k = 0; k < 4; k++) { V from = new V(random.NextDouble() * 1920, random.NextDouble() * 1080); int n = random.Next(1, 60); for (int i = 0; i <= n; i++) { m.To(from + (to - from) * (i / (double)n)); if (!still()) { Check(false, view + ": an arrow moved"); break; } } clicks++; Check(m.over != null && m.over.Value.Same(arrow), $"{view}: at the arrow {arrow.ramp ?? (arrow.first ? "first" : "second")} {(arrow.up ? "up" : "down")} a click takes {(m.over == null ? "nothing" : "another one")}, a point is {m.Points.Where(h => Pointed.Shows(h, m.lit)).Select(h => (m.See(h.at).Key - to).Length).DefaultIfEmpty(1e9).Min():0} pixels away, at {to.x:0} {to.z:0}"); }
+                        for (int k = 0; k < 4; k++) { V from = new V(random.NextDouble() * 1920, random.NextDouble() * 1080); int n = random.Next(1, 60); for (int i = 0; i <= n; i++) { m.To(from + (to - from) * (i / (double)n)); if (!still()) { Check(false, view + ": an arrow moved"); break; } } clicks++; Check(m.over != null && m.over.Value.Same(arrow), $"{view}: at the arrow {arrow.ramp ?? (arrow.first ? "first" : "second")} {(arrow.up ? "up" : "down")} a click takes {(m.over == null ? "nothing" : "another one")}, a point is {m.Points.Where(h => Pointed.Shows(h, m.lit)).Select(h => (m.Stands(h) - to).Length).DefaultIfEmpty(1e9).Min():0} pixels away, at {to.x:0} {to.z:0}"); }
                     }
                     foreach (string road in m.spots.Select(x => x.thing).Distinct().ToList())
                     {
                         m.Fresh(); var starts = m.spots.Where(x => x.thing == road && m.Inside(m.See(x.at).Key) && m.See(x.at).Value > 0).ToList(); if (starts.Count == 0) continue; var mine = m.Points.Where(h => h.knob != Settings.kStub && Pointed.Shows(h, road)).ToList(); Func<V> start = () => m.See(starts[random.Next(starts.Count)].at).Key; Action<V> rest = p => { m.Fresh(); for (int i = 0; i < 20; i++) m.To(p); };
                         foreach (var point in mine) for (int k = 0; k < 2; k++) foreach (double speed in new[] { 60.0, 500, 4000 })
                         {
-                            V from = start(), to = m.See(point.at).Key; if (!m.Inside(to) || m.Road(from) != road) continue; rest(from); if (m.over != null) continue; Check(m.shown.Contains(road), $"{view}, {road}: its points don't show"); Func<bool> there = () => m.marks.Any(x => x.point.at.Equals(point.at) && x.point.knob == point.knob);
+                            V from = start(), to = m.Stands(point); if (!m.Inside(to) || m.Road(from) != road) continue; rest(from); if (m.over != null) continue; Check(m.shown.Contains(road), $"{view}, {road}: its points don't show"); Func<bool> there = () => m.marks.Any(x => x.point.at.Equals(point.at) && x.point.knob == point.knob);
                             // A hand is not a ruler: the way swings to one side, and shakes a little.
                             double length = (to - from).Length, bow = (random.NextDouble() - 0.5) * 0.3 * length; int n = Math.Max(1, (int)(length / speed * 60)); V side = new V(-(to - from).z, (to - from).x) * (1 / Math.Max(1, length)); string lost = null; bool crossed = false;
                             for (int i = 1; i <= n && lost == null; i++) { double t = i / (double)n; var p = from + (to - from) * t + side * (Math.Sin(t * Math.PI) * bow + (i < n ? (random.NextDouble() - 0.5) * 2 : 0)); string on = m.Road(p); crossed |= on != null && on != road; m.To(p); if (!there()) lost = $"gone at {t * 100:0} % of the way"; }
                             // At the end the click takes it. One that lies before it, seen from the side, may be the nearest too.
-                            if (lost == null && m.over == null && (m.under == null || (m.See(m.under.Value.at).Key - to).Length > 1)) lost = "a click takes " + (m.under?.knob ?? "nothing");
+                            if (lost == null && m.over == null && (m.under == null || (m.Stands(m.under.Value) - to).Length > 1)) lost = "a click takes " + (m.under?.knob ?? "nothing");
                             ways++; if (crossed) across++; Check(lost == null, FormattableString.Invariant($"{view}, {road}, to the point for {point.knob}, {speed} pixels a second from {from.x:0} {from.z:0} to {to.x:0} {to.z:0}: {lost}"));
                         }
                         // A small move: from a point to one near it, whichever road that is on, and back. Both show all the time, and at once the nearest is taken.
                         foreach (var h in mine) foreach (var near in m.Points.Where(x => !x.at.Equals(h.at)))
                         {
-                            V a1 = m.See(h.at).Key, b1 = m.See(near.at).Key; double gap = (a1 - b1).Length; if (gap > 40 || gap < 1 || !m.Inside(a1) || !m.Inside(b1)) continue; rest(a1); if (m.over != null) continue; small++;
+                            V a1 = m.Stands(h), b1 = m.Stands(near); double gap = (a1 - b1).Length; if (gap > 45 || gap < 1 || !m.Inside(a1) || !m.Inside(b1)) continue; rest(a1); if (m.over != null) continue; small++;
                             foreach (double t in new[] { 0, 0.2, 0.4, 0.6, 0.8, 1, 0.8, 0.6, 0.4, 0.2, 0 })
                             {
                                 V p = a1 + (b1 - a1) * t; m.To(p); if (m.over != null) continue; bool both = m.marks.Any(x => x.point.at.Equals(h.at)) && m.marks.Any(x => x.point.at.Equals(near.at)); Check(both, $"{view}: {h.knob} on {h.track} and {near.knob} on {near.track} are {gap:0} pixels apart, and one doesn't show at {t}");
-                                if (m.under != null) Check(m.marks.All(x => (x.at - p).Length > (m.See(m.under.Value.at).Key - p).Length - 1e-6), $"{view}: between {h.knob} on {h.track} and {near.knob} on {near.track} a click at {t} doesn't take the nearest"); else Check(t > 0.1 && t < 0.9, $"{view}: on {h.knob} or {near.knob} a click takes nothing");
+                                if (m.under != null) Check(m.marks.All(x => (x.at - p).Length > (m.Stands(m.under.Value) - p).Length - 1e-6), $"{view}: between {h.knob} on {h.track} and {near.knob} on {near.track} a click at {t} doesn't take the nearest"); else Check(t > 0.1 && t < 0.9, $"{view}: on {h.knob} or {near.knob} a click takes nothing");
                             }
                         }
                         rest(start()); for (int i = 0; i < 60; i++) m.To(new V(-9e5, 9e5)); Check(m.shown.Count == 0, $"{view}, {road}: its points stay on the map");
