@@ -48,7 +48,23 @@ namespace Instachange
         }
 
         /// <summary>A point on the screen, and how large it is there.</summary>
-        public struct Mark { public Drawn.Handle point; public V at; public double half; }
+        public struct Mark
+        {
+            public Drawn.Handle point; public V at; public double half, high;
+            /// <summary>Whether the pointer is right on it. Points are drawn over the arrows, so there the click is for the point.</summary>
+            public bool Under(V p) => Part(p) <= 1;
+            /// <summary>How far the pointer is from its edge, or 0 on it.</summary>
+            public double Edge(V p) { double n = Math.Sqrt(Part(p)); return n <= 1 ? 0 : (p - at).Length * (1 - 1 / n); }
+            private double Part(V p) { double x = (p.x - at.x) / Math.Max(1, half), z = (p.z - at.z) / Math.Max(1, high); return x * x + z * z; }
+        }
+
+        /// <summary>Halfway between two things a click takes neither. edges: how far the pointer is from the edge of each, or 0 on it.</summary>
+        public static bool Between(IEnumerable<double> edges)
+        {
+            double first = 1e9, second = 1e9; foreach (double d in edges) if (d < first) { second = first; first = d; } else if (d < second) second = d;
+            return first > 0 && second < kTakes && second - first < kNeither;
+        }
+        private const double kNeither = 2.5;
 
         /// <summary>
         /// The point that a click takes: the nearest one, whichever road it is on. on: the road under the pointer, if that can be pulled itself, or null. It comes before a point of another road that the pointer isn't on.

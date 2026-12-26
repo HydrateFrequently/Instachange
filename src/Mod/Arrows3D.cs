@@ -18,13 +18,21 @@ namespace Instachange
 
         private static void Stand(Drawn.Arrow a, Camera eye, out float3 foot, out float3 axis, out float size)
         {
-            float3 up = eye.transform.up, at = Definitions.To(a.at), from = eye.transform.position;
-            size = (float)Solid.Scale(math.distance(at, from), a.ramp != null, a.room); axis = math.normalize(up + new float3(0f, 0.25f, 0f));
+            float3 up = eye.transform.up, at = Definitions.To(a.moved ?? a.at), from = eye.transform.position;
+            size = (float)(Solid.Scale(math.distance(Definitions.To(a.at), from), a.ramp != null, a.room) * (a.moved != null ? a.zoom : 1)); axis = math.normalize(up + new float3(0f, 0.25f, 0f));
             foot = at + Side(eye) * ((float)(a.up ? -Solid.kApart : Solid.kApart) * size) + new float3(0f, kLift, 0f);
         }
 
         /// <summary>The middle of an arrow with its sign as it stands for this eye.</summary>
         public static float3 Middle(Drawn.Arrow a, Camera eye) { Stand(a, eye, out var foot, out var axis, out float size); return foot + axis * (float)((Solid.Lowest(a.Level) + Solid.kTop) * size / 2); }
+
+        /// <summary>What an arrow covers on the screen with room for any sign, as left, right, lower and upper edge, in its pixels.</summary>
+        public static double[] Box(Drawn.Arrow a, Camera eye)
+        {
+            Stand(a, eye, out var foot, out var axis, out float size); float3 side = Side(eye) * (float)(Solid.kWide / 2 * size), top = axis * (float)(Solid.kTop * size); double x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+            foreach (float3 p in new[] { foot - side, foot + side, foot + top - side, foot + top + side }) { var s = eye.WorldToScreenPoint(p); x0 = Math.Min(x0, s.x); x1 = Math.Max(x1, s.x); y0 = Math.Min(y0, s.y); y1 = Math.Max(y1, s.y); }
+            return new[] { x0, x1, y0, y1 };
+        }
 
         /// <summary>How far the pointer is from the middle line of an arrow, in pixels of the screen. half: so far its sides are from that line.</summary>
         public static double Far(Drawn.Arrow a, Camera eye, float2 pointer, out double half)

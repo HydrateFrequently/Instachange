@@ -49,6 +49,8 @@ namespace Instachange
             public bool off;
             /// <summary>Metres to the next place with arrows (see Solid.Scale).</summary>
             public double room;
+            /// <summary>Where it is drawn while it stands beside its true place (see Apart), and how many times as large, because that is nearer to the eye.</summary>
+            public P? moved; public double zoom;
             /// <summary>Where the road lies after that, as in Layers.Level. A ramp that passes over nothing any more stays down.</summary>
             public int Level => ramp == null ? Layers.Level(to, first) : to > 0 ? Layers.kOnBridge : Layers.kOnGround;
             public bool Same(Arrow o) => first == o.first && up == o.up && ramp == o.ramp;

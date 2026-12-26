@@ -531,6 +531,86 @@ internal static class ToolTest
             });
         }
 
+        // The owner's recording of 27 December 2026, a narrow Y: two white points on the arrows of a ramp. They slide apart when the camera rests, and are held until it moves.
+        foreach (string type in new[] { "Narrow Y", "Single point (SPUI)", "Cloverstack", "Stack", "Turbine", "Cloverleaf", "Three flyovers and a loop" }) Test("tool: what overlaps slides apart, " + type, () =>
+        {
+            int views = 0, all = 0, over = 0, after = 0, onto = 0, full = 0; double most = 0, slow = 0, sum = 0; int moved = 0;
+            foreach (double part in new[] { 0, 0.4 })
+            {
+                var city = new FakeCity(); var c = Pick(type); c.Across = c.Ends[0] + (c.Ends[1] - c.Ends[0]) * part; var aim = Aim.At(city, new V(), c); var d = Plan(city, c, aim, type); if (d == null) continue;
+                foreach (double away in new[] { 200.0, 450, 900, 1800, 3500 }) foreach (double down in new[] { 20.0, 40, 75 }) foreach (double turn in new[] { 0.0, 35, 130, 215, 290 })
+                {
+                    var m = new Mouse(d, c, away, down, turn) { slides = true }; m.Fresh(); m.To(new V(960, 1000)); Func<Instachange.Apart.Thing, V> at = x => m.apart.At(x.key, x.at); views++;
+                    var sight = m.things.Where(x => x.at.x + x.left > 0 && x.at.x + x.right < 1920 && x.at.z + x.down > 0 && x.at.z + x.up < 1080 && Instachange.Apart.Covered(1920, false).All(w => x.at.x + x.right < w[0] || x.at.x + x.left > w[1] || x.at.z + x.up < w[2] || x.at.z + x.down > w[3])).ToList(); all += sight.Count;
+                    foreach (var x in m.things) Check((at(x) - x.at).Length < 1e-6, "it moves before the camera rests"); var watch = System.Diagnostics.Stopwatch.StartNew(); Instachange.Apart.Arrange(m.things, new Dictionary<string, V>(), Instachange.Apart.Covered(1920, false), 1920); slow = Math.Max(slow, watch.Elapsed.TotalMilliseconds);
+                    var last = m.things.ToDictionary(x => x.key, at); for (int i = 0; i < 30; i++) { m.To(new V(960, 1000)); foreach (var x in m.things) { Check((at(x) - last[x.key]).Length <= Instachange.Apart.kMost * 0.25 + 1, "it jumps"); last[x.key] = at(x); } } Check(m.apart.Rests, "it doesn't come to rest");
+                    int bad = 0; for (int i = 0; i < sight.Count; i++) for (int j = 0; j < i; j++) { if (Instachange.Apart.Touch(sight[i], sight[i].at, sight[j], sight[j].at, 0)) over++; if (Instachange.Apart.Touch(sight[i], at(sight[i]), sight[j], at(sight[j]), Instachange.Apart.kClear - 0.1)) bad++; }
+                    after += bad; if (bad > 0) full++; foreach (var x in sight) { double far = (at(x) - x.at).Length; if (far < 0.1) continue; moved++; sum += far; most = Math.Max(most, far); if (sight.Any(o => o.key != x.key && Instachange.Apart.Touch(x, at(x), o, o.at, -1))) onto++; }
+                    // Whatever the pointer does, nothing moves.
+                    var random = new Random(3); for (int i = 0; i < 40; i++) { m.To(new V(random.Next(1920), random.Next(1080))); foreach (var x in m.things) Check((at(x) - last[x.key]).Length < 1e-6, "it moves with the pointer"); }
+                    // The camera moves: back to the true places, without a jump, and the same view gives the same answer again.
+                    for (int i = 0; i < 30; i++) { m.Turn(away, down, turn + (i < 15 ? i : 29 - i) * 0.6); m.To(new V(960, 1000)); if (i > 13) foreach (var x in m.things) Check((at(x) - x.at).Length < 0.5, "it isn't at its true place while the camera moves"); }
+                    for (int i = 0; i < 30; i++) m.To(new V(960, 1000)); foreach (var x in m.things) Check((at(x) - last[x.key]).Length < 1e-3, $"{type}, {away} m: the same view gives another place for {x.key}, {(at(x) - last[x.key]).Length:0} pixels");
+                }
+            }
+            Console.WriteLine(FormattableString.Invariant($"  {type}: {views} views, {all / Math.Max(1, views)} things in one; {over} overlaps before, {after} after, in {full} views; {moved} moved, {sum / Math.Max(1, moved):0} pixels on average and {most:0} at most; {onto} stand on the true place of another; at most {slow:0.0} ms")); Check(over > 0, "nothing overlapped"); Check(after == 0, $"{after} are not clear of each other"); Check(onto < 10, $"{onto} stand where another belongs");
+        });
+
+        // His picture, with an arrow drawn on each thing: the point of the highway along it, that of the ramp off the ramp, and the pair of arrows straight down.
+        Test("tool: slides apart as in the owner's picture", () =>
+        {
+            Func<double, double, V> px = (x, y) => new V(x * 1080 / 1116, 1080 - y * 1080 / 1116); Func<V, V, List<V>> line = (from, to) => Enumerable.Range(0, 101).Select(i => from + (to - from) * (i / 100.0)).ToList(); var ring = new[] { px(905, 330), px(1010, 385), px(1065, 463), px(1080, 560), px(1000, 680) };
+            var highway = new Instachange.Apart.Thing { key = "highway", at = px(1058, 443), left = -23, right = 23, down = -11, up = 11, disc = true, way = px(1770, 280) - px(1058, 443), along = () => line(px(600, 545), px(1770, 280)), rank = 3 };
+            var ramp = new Instachange.Apart.Thing { key = "ramp", at = px(1065, 463), left = -24, right = 24, down = -12, up = 12, disc = true, way = px(1125, 498) - px(1065, 463), along = () => Enumerable.Range(0, 4).SelectMany(i => line(ring[i], ring[i + 1])).ToList(), rank = 4 };
+            var arrows = new Instachange.Apart.Thing { key = "arrows", at = px(1045, 516), left = -26, right = 26, down = 0, up = 50, way = new V(0, -1), rank = 1 };
+            var all = new List<Instachange.Apart.Thing> { highway, ramp, arrows }; var to = Instachange.Apart.Arrange(all, new Dictionary<string, V>(), Instachange.Apart.Covered(1920, false), 1920); foreach (var x in all) Console.WriteLine($"  {x.key}: {(to[x.key] - x.at).x:0} to the right, {(to[x.key] - x.at).z:0} up");
+            V h = to["highway"] - highway.at, r = to["ramp"] - ramp.at, a = to["arrows"] - arrows.at; Check(h.x > 0 && h.z > 0, "the highway's point doesn't go along the highway"); Check(r.x > 0 && r.z < 0, "the ramp's point doesn't go off the ramp"); Check(a.x == 0 && a.z < 0 && a.z > -80, "the arrows don't go straight down");
+            Check(all.All(x => all.All(y => x.key == y.key || !Instachange.Apart.Touch(x, to[x.key], y, to[y.key], 1))), "they still touch"); Check(all.All(x => (to[x.key] - x.at).Length < 90), "one goes too far");
+        });
+        foreach (string kind in new[] { "Narrow Y", "Single point (SPUI)", "Cloverstack" }) Test("tool: what slid apart holds, on slow computers too, " + kind, () =>
+        {
+            var city = new FakeCity(); int jumps = 0, clicks = 0;
+            foreach (string type in new[] { kind })
+            {
+                var c = Pick(type); c.Across = c.Ends[0]; var aim = Aim.At(city, new V(), c); var d = Plan(city, c, aim, type); if (d == null) continue; var other = Pick(type); other.Across = other.Ends[0] * 1.15; var shape = Plan(city, other, aim, type); var random = new Random(4);
+                foreach (double away in new[] { 450.0, 900, 1800 }) foreach (double turn in new[] { 0.0, 70, 200 })
+                {
+                    Dictionary<string, V> first = null; Func<Mouse, Dictionary<string, V>> now = x => x.things.ToDictionary(t => t.key, t => x.apart.At(t.key, t.at));
+                    foreach (float frame in new[] { 1 / 60f, 1 / 5f, 1 / 2f, 1 / 3f })
+                    {
+                        // The camera comes from the side and stops. What stands there in the end doesn't depend on how fast the computer is, or from where the camera came.
+                        var m = new Mouse(d, c, away, 35, turn - 20) { slides = true, frame = frame }; m.Fresh(); for (int i = 0; i <= 10; i++) { m.Turn(away, 35, turn - 20 + 2 * i); m.To(new V(900, 1000)); } int seen = 0; for (; !m.apart.Rests && seen < 60; seen++) m.To(new V(900, 1000)); Check(seen * frame < 0.5 + frame, $"{type}: it takes {seen} frames of {frame:0.00} s"); if (frame > 0.1) Check(seen <= 1, "slow frames still show a slide");
+                        var held = now(m); if (first == null) first = held; foreach (var x in held) Check((x.Value - first[x.Key]).Length < 1e-3, $"{type}: at {1 / frame:0} frames a second {x.Key} stands somewhere else");
+                        // The hand trembles, and so does the camera a little.
+                        for (int i = 0; i < 20; i++) { m.Turn(away, 35 + random.NextDouble() * 0.05, turn + random.NextDouble() * 0.05); m.To(new V(900 + random.Next(9), 990 + random.Next(9))); foreach (var x in now(m)) if ((x.Value - held[x.Key]).Length > 1e-6) jumps++; }
+                        m.Turn(away, 35, turn); m.To(new V(900, 990));
+                        // While the solver works, its shapes come and go under them. Afterwards nothing has moved if the plan is the same.
+                        if (shape != null) { m.follow = true; m.busy = true; for (int i = 0; i < 6; i++) { m.Show(i % 2 == 0 ? shape : d); m.To(new V(900, 990)); foreach (var x in now(m)) if (held.TryGetValue(x.Key, out V was) && (x.Value - was).Length > 1e-6) jumps++; } m.Show(d); m.busy = false; for (int i = 0; i < 30; i++) m.To(new V(900, 990)); foreach (var x in now(m)) if (held.TryGetValue(x.Key, out V was) && (x.Value - was).Length > 1e-6) jumps++; }
+                        // What is drawn takes the click.
+                        foreach (var t in m.things.Where(t => t.disc).ToList()) { V at = m.apart.At(t.key, t.at); if (!m.Inside(at)) continue; m.To(at); clicks++; Check(m.over == null && m.under != null && (m.Stands(m.under.Value) - at).Length < 0.01, $"{type}: on {t.key} a click takes {(m.over != null ? "an arrow" : m.under?.knob ?? "nothing")}"); }
+                        foreach (var a in m.arrows.ToList()) { V at = m.Middle(a); if (!m.Inside(at)) continue; m.To(at); clicks++; Check(m.over != null && m.over.Value.Same(a), $"{type}: on an arrow a click takes {(m.over != null ? "another one" : m.under?.knob ?? "nothing")}"); }
+                    }
+                }
+            }
+            Check(jumps == 0, $"{jumps} jumps while the camera rested"); Console.WriteLine($"  {kind}: {clicks} clicks, all on what is drawn there");
+        });
+        Test("tool: nearly the same view gives nearly the same places", () =>
+        {
+            var city = new FakeCity(); foreach (string type in new[] { "Narrow Y", "Single point (SPUI)", "Cloverstack", "Stack" })
+            {
+                int all = 0, sides = 0; var c = Pick(type); c.Across = c.Ends[0]; var aim = Aim.At(city, new V(), c); var d = Plan(city, c, aim, type); if (d == null) continue;
+                foreach (double away in new[] { 300.0, 600, 1200, 2400 })
+                {
+                    Dictionary<string, V> last = null; for (double turn = 0; turn < 360; turn += 1)
+                    {
+                        var m = new Mouse(d, c, away, 35, turn) { slides = true, frame = 0.5f }; m.Fresh(); m.To(new V(9, 9)); m.To(new V(9, 9)); var now = m.things.ToDictionary(t => t.key, t => m.apart.At(t.key, t.at) - t.at);
+                        if (last != null) foreach (var x in now) if (last.TryGetValue(x.Key, out V was) && (x.Value.Length > 1 || was.Length > 1)) { all++; if ((x.Value - was).Length > 40) sides++; } last = now;
+                    }
+                }
+                Console.WriteLine($"  {type}: of {all} things aside {sides} went elsewhere, by more than 40 pixels, when the camera turned by one degree"); Check(sides < all * 0.1, type + ": too many change sides");
+            }
+        });
+
         // An arrow puts a road into a ditch or a tunnel or on raised land. The sizes give way before a road gets steeper than usual, and those of the player stay.
         foreach (var x in new[] { ("Three flyovers and a loop", 5, "loop_radius"), ("Three flyovers and a loop", 6, ""), ("Stack", 4, ""), ("Single point (SPUI)", 4, ""), ("Single point (SPUI)", 6, "slip_radius"), ("Cloverleaf", 5, "") }) Test($"tool: another order without steep roads, {x.Item1}, {x.Item2}", () =>
         {
