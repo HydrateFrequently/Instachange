@@ -52,8 +52,8 @@ namespace Instachange
             lock (m_Lock) { if (m_Now != s) return; if (plans.Count > 0) m_New = plans; m_Done = done; m_Reason = reason; }
         }
 
-        /// <summary>Plans that came since the last call, best first, or null.</summary>
-        public List<Drawn> News() { lock (m_Lock) { var r = m_New; m_New = null; return r; } }
+        /// <summary>Plans that came since the last call, best first, or null. done: the search is over.</summary>
+        public List<Drawn> News(out bool done) { lock (m_Lock) { var r = m_New; m_New = null; done = m_Done; return r; } }
 
         // ---- how far each setting can go ----
 

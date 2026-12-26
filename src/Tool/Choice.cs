@@ -126,12 +126,12 @@ namespace Instachange
         public void FreeAll() { LetGo(); ForgetOwn(); m_General.Clear(); if (type != null) m_Sizes.Remove(type.name); gap = null; bend = secondBend = 0; Across = null; }
         public bool AnyFixed => m_General.Count > 0 || m_Own.Count > 0 || layers != 0 || gap != null || bend != 0 || secondBend != 0 || Across != null || type != null && m_Sizes.TryGetValue(type.name, out var l) && l.Count > 0;
 
-        /// <summary>The question for a place. seconds: how long to look.</summary>
-        public JObject Ask(Aim aim, double seconds)
+        /// <summary>The question for a place. seconds: how long to look. round: above 0 it looks elsewhere, because the game refused all that came before.</summary>
+        public JObject Ask(Aim aim, double seconds, int round = 0)
         {
             var q = new JObject { ["junction"] = Question.Word(Joins), ["seconds"] = seconds }; string name = type?.name ?? m_HeldType ?? m_OrderType; if (name != null) q["type"] = "=" + name;
             aim.Tell(q, this);
-            var s = new JObject { ["compact"] = Weight(compact), ["flow"] = Weight(flow), ["low"] = Weight(low), ["variant"] = variant };
+            var s = new JObject { ["compact"] = Weight(compact), ["flow"] = Weight(flow), ["low"] = Weight(low), ["variant"] = variant + 1000 * round };
             if (Across != null) s[Settings.kSize] = Across.Value;
             foreach (var x in m_General) s[x.Key] = x.Value;
             if (m_Held != null) foreach (var x in m_Held) s[x.Key] = x.Value;
@@ -152,7 +152,12 @@ namespace Instachange
     }
 
     /// <summary>One setting as the panel shows it.</summary>
-    internal sealed class Row { public string name, section, unit; public double least, most, usual, step = 1; public bool toggle; }
+    internal sealed class Row
+    {
+        public string name, section, unit; public double least, most, usual, step = 1; public bool toggle;
+        /// <summary>The same with another usual value. The rows of the general settings are there only once, so they must not be changed.</summary>
+        public Row From(double value) { var r = (Row)MemberwiseClone(); r.usual = value; return r; }
+    }
 
     /// <summary>The settings of a type, in the order and sections of the panel. The numbers come from the solver, so a new type needs nothing here.</summary>
     internal static class Sheet
