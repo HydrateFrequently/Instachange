@@ -28,7 +28,7 @@ namespace Instachange
         }
 
         /// <summary>lit: what the pointer is at, or null.</summary>
-        public static bool Shows(Drawn.Handle h, string lit) => h.knob == Settings.kStub || lit != null && Thing(h.track) == lit;
+        public static bool Shows(Drawn.Handle h, string lit) => h.knob == Settings.kStub || lit != null && (Thing(h.track) == lit || h.knob == Drawn.kJunction && (lit == "road" || (lit.StartsWith("off", StringComparison.Ordinal) || lit.StartsWith("on", StringComparison.Ordinal)) && lit.EndsWith(h.track.Substring(h.track.Length - 3), StringComparison.Ordinal)));
         public static bool Shows(Drawn.Arrow a, string lit) => arrowsAlways || lit != null && (a.ramp != null ? Solver.One(Stack.kLevel, lit) == a.ramp : a.first ? lit == "A" : lit == "B" || lit == "road");
     }
 }

@@ -171,6 +171,38 @@ internal static class ToolTest
                 if (m != null) { c.TakeRamp(moved, ramp, at + by, by * -1, true); var home = ask(); Check(home != null && !home.pulls.ContainsKey(ramp), ramp + ": still moved"); }
             }
         });
+        foreach (string type in new[] { "Cloverleaf", "Diamond", "Single point (SPUI)", "Trumpet", "Turbine", "Stack" }) Test("tool: a road swings by its end, " + type, () =>
+        {
+            foreach (bool left in new[] { false, true })
+            {
+                var city = new FakeCity { left = left }; var c = Pick(type); c.left = left; c.rotation = 20; var a = Aim.At(city, new V(), c); var plan = Plan(city, c, a, type); if (plan == null) return; int held = 0, all = 0; double angle = c.angle;
+                Func<Drawn, string, V> to = (d, own) => { V v = d.ends.First(e => e.own == own).at.Flat - a.at; return v * (1 / v.Length); };
+                foreach (var h in plan.ends.Where(e => e.Swings)) foreach (double by in new[] { -10.0, -4, 4, 10 })
+                {
+                    double r = -by * Math.PI / 180, x = plan.Swing(h, a.at + (h.at.Flat - a.at).Turn(r), out double turn); Check(Math.Abs(turn - by) < 0.1 && Math.Abs(x) < 1, $"{h.own}: {turn:0.0} for {by} degrees"); c.Drag(plan, h, false, null); c.Swing(h.Second, 20, angle, turn); all++;
+                    var q = Ask(city, c.Ask(a, 8).ToString()); if ((bool)q["ok"]) held++; else { c.LetGo(); q = Ask(city, c.Ask(a, 8).ToString()); } Check((bool)q["ok"], $"{type}, {h.own} by {by}: no plan"); if (!(bool)q["ok"]) { c.angle = angle; c.rotation = 20; continue; }
+                    // The end is where it was pulled to, and the other road where it was.
+                    var d = Drawn.Of(q["plans"][0], a, c.rotation); if (c.angle > c.LeastAngle && c.angle < c.MostAngle) Check((to(d, h.own) - to(plan, h.own).Turn(r)).Length < 0.06, $"{type}{(left ? ", left" : "")}, {h.own} by {by}: is {Math.Acos(Math.Min(1, to(d, h.own).Dot(to(plan, h.own).Turn(r)))) * 57.3:0.0} degrees beside");
+                    foreach (var o in plan.ends.Where(e => e.Swings && e.Second != h.Second)) Check((to(d, o.own) - to(plan, o.own)).Length < 0.06, $"{type}{(left ? ", left" : "")}, {h.own} by {by}: {o.own} turns too"); c.angle = angle; c.rotation = 20;
+                }
+                Console.WriteLine($"       {type}: the sizes held {held} of {all} times"); Check(all > 0, "nothing swings"); foreach (var h in plan.Handles().Where(h => h.knob == Drawn.kBend)) Check(plan.roads.Any(r => r.track == h.track), $"{type}: {h.track} is not there");
+                Check(plan.Handles().Count(h => h.knob == Drawn.kBend) == plan.ends.Count(e => e.Swings), $"{type}: {plan.Handles().Count(h => h.knob == Drawn.kBend)} points for bends");
+            }
+        });
+        Test("tool: junctions and extra lanes by hand", () =>
+        {
+            foreach (string type in new[] { "Diamond", "Single point (SPUI)", "Double roundabout", "Cloverleaf", "Trumpet" }) foreach (bool left in new[] { false, true })
+            {
+                var city = new FakeCity { left = left }; var c = Pick(type); c.left = left; c.rotation = 30; var a = Aim.At(city, new V(), c); var plan = Plan(city, c, a, type); if (plan == null) continue; string what = type + (left ? ", left" : "");
+                foreach (string knob in new[] { Drawn.kJunction, Drawn.kLane })
+                {
+                    var on = plan.Handles().Where(h => h.knob == knob).ToList(); if (knob == Drawn.kJunction && Solver.Find(type).joins != "road") { Check(on.Count == 0, what + ": junctions"); continue; } Check(on.Count >= (knob == Drawn.kLane ? 4 : 2), $"{what}: {on.Count} points for {knob}"); if (on.Count == 0) continue;
+                    // Pulled by 10 m, everything of its kind goes along by about as much.
+                    var h1 = on[0]; Check(plan.roads.Min(r => new[] { r.curve[0], r.curve[3] }.Min(p => (p.Flat - h1.at.Flat).Length)) < (knob == Drawn.kLane ? 60 : 25), $"{what}, {knob}: no road begins there"); c.Drag(plan, h1, false, h1.value + 10); var d = Plan(city, c, a, what + ", " + knob); c.FreeAll(); c.rotation = 30; if (d == null) continue;
+                    var now = d.Handles().Where(h => h.knob == knob && h.track == h1.track).OrderBy(h => (h.at.Flat - h1.at.Flat).Length).First(); double went = (now.at.Flat - h1.at.Flat).Dot(h1.pull.Value); Check(Math.Abs(now.value - h1.value - 10) < 0.2 && went > 4 && went < 20, $"{what}, {knob}: from {h1.value} to {now.value}, and it went {went:0.0} m");
+                }
+            }
+        });
         Test("tool: points and arrows only where the pointer is", () =>
         {
             foreach (string type in new[] { "Single point (SPUI)", "Cloverleaf", "Turbine", "Roundabout, two levels" })
@@ -179,7 +211,7 @@ internal static class ToolTest
                 Check(d.Handles().Where(h => Pointed.Shows(h, null)).All(h => h.knob == Settings.kStub), type + ": other points than road ends at rest"); Check(!arrows.Any(a => Pointed.Shows(a, null)), type + ": arrows at rest");
                 // Everything can be reached, and never much at once.
                 foreach (var h in d.Handles()) Check(things.Any(t => Pointed.Shows(h, t)), $"{type}: the point for {h.knob} on {h.track} never shows"); foreach (var a in arrows) Check(things.Any(t => Pointed.Shows(a, t)), $"{type}: the arrow for {a.ramp ?? (a.first ? "the first road" : "the second road")} never shows");
-                foreach (string t in things) Check(d.Handles().Count(h => h.knob != Settings.kStub && Pointed.Shows(h, t)) <= 3 && arrows.Count(a => Pointed.Shows(a, t)) <= 2, $"{type}, {t}: {d.Handles().Count(h => h.knob != Settings.kStub && Pointed.Shows(h, t))} points and {arrows.Count(a => Pointed.Shows(a, t))} arrows");
+                foreach (string t in things) Check(d.Handles().Count(h => h.knob != Settings.kStub && Pointed.Shows(h, t)) <= (t == "road" ? 4 : 3) && arrows.Count(a => Pointed.Shows(a, t)) <= 2, $"{type}, {t}: {d.Handles().Count(h => h.knob != Settings.kStub && Pointed.Shows(h, t))} points and {arrows.Count(a => Pointed.Shows(a, t))} arrows");
             }
         });
         foreach (bool left in new[] { false, true }) foreach (string kind in new[] { "Small Road", "Medium Road", "Large Road", "XL Road Divided" }) Test($"tool: a road that crosses already, {kind}{(left ? ", traffic on the left" : "")}", () =>

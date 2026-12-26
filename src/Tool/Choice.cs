@@ -278,6 +278,12 @@ namespace Instachange
             r.Sort((x, y) => x.Key.CompareTo(y.Key)); if (m_Turns != null && m_Turns.Length == r.Count) r = r.Select((x, i) => new KeyValuePair<double, bool>(x.Key + m_Turns[i], x.Value)).ToList(); return r;
         }
 
+        /// <summary>One of the two roads swings by so many degrees, clockwise, from how it lay, as far as the type allows. The other one stays.</summary>
+        public void Swing(bool second, double rotationWas, double angleWas, double by)
+        {
+            angle = Math.Round(Math.Max(LeastAngle, Math.Min(MostAngle, second ? angleWas + by : angleWas - by)), 1); rotation = second ? rotationWas : Turn(rotationWas + angleWas - angle);
+        }
+
         /// <summary>The number of the spoke that lies nearest to a direction, in degrees from the first highway.</summary>
         public int SpokeAt(double at) { var l = Spokes(); return Enumerable.Range(0, l.Count).OrderBy(i => Apart(l[i].Key, at)).First(); }
         private static double Apart(double x, double y) { double d = Turn(x - y); return Math.Min(d, 360 - d); }

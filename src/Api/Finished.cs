@@ -179,7 +179,13 @@ namespace Instachange
                 {
                     ["prefab"] = place.single.name, ["from"] = number[x.Item1], ["to"] = number[x.Item2], ["curve"] = new JArray(x.Item3.Select(At)), ["flags"] = new JObject { ["general"] = 0, ["left"] = 0, ["right"] = 0 }, ["name"] = FormattableString.Invariant($"stub {i + 1}\t1/1")
                 }))),
-                ["remove"] = new JArray(remove.Select(e => e.ToString())), ["lights"] = new JArray(cut.lights.Select(n => number[n]).Distinct()), ["no_lights"] = new JArray(dark), ["ends"] = ends
+                ["remove"] = new JArray(remove.Select(e => e.ToString())), ["lights"] = new JArray(cut.lights.Select(n => number[n]).Distinct()), ["no_lights"] = new JArray(dark), ["ends"] = ends,
+                ["lanes"] = new JArray(plan.mouths.Where(m => m.host.kind == Kind.Main && !m.host.collector && m.side != Side.On && m.mate == null && m.extra > 0).Select(m =>
+                {
+                    // Where the extra lane of the highway for this ramp begins, or ends, and which way it gets longer.
+                    double s = m.station + (m.leaves ? -1 : 1) * m.extra; V on = m.host.At(s, out double h), away = V.Along(h) * (m.leaves ? -1 : 1); if (place.left) { on = new V(-on.x, on.z); away = new V(-away.x, away.z); } var there = At(world(new P(on, m.host.Height(s)))); var further = At(world(new P(on + away * 10, m.host.Height(s))));
+                    return new JObject { ["ramp"] = m.ramp.name, ["at"] = there, ["away"] = further, ["length_m"] = Math.Round(plan.limits.extra, 1) };
+                }))
             };
             if (plan.faults != null) { json["breaks"] = new JArray(plan.faults.OrderByDescending(f => f.weight).Select(f => { var x = new JObject { ["code"] = Solving.Code(f.text), ["text"] = f.text }; double metres = Solver.Miss(f.text); if (metres > 0) x["missing_m"] = (int)metres; return x; })); json["joined"] = m_Joined; }
             if (!diagnostics) return null;

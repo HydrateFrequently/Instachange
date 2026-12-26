@@ -105,6 +105,8 @@ namespace Instachange
         /// <summary>The leg of a place where many meet whose end is dragged, and by how much it was turned before. How much it is turned now is in m_BendNow.</summary>
         private int m_Spoke;
         private double m_SpokeFrom;
+        /// <summary>How the two roads lay when the end of one was taken.</summary>
+        private double m_RotationWas, m_AngleWas;
         /// <summary>The size itself has changed in this drag, and not only the bend.</summary>
         private bool m_Longer;
         /// <summary>When a slider moved last. For performance rendering a slider counts as moving until it has rested for a moment.</summary>
@@ -203,11 +205,14 @@ namespace Instachange
         internal string Tile => m_Prefab?.tile.title;
         internal Reason Refused { get { var r = Fresh ? m_Planner.Refused : null; return r == null || m_Relax || m_Dragged != null || m_Trials.Now != null ? null : choice.layers != 0 && choice.layers != Last?.layers ? r.Ordered() : !choice.Lifts(Last) ? r.Lifted() : r; } }
         /// <summary>The bend of the side that is dragged, as in Choice, or null while its end was not pulled to the side.</summary>
-        internal double? Bending => m_Dragged?.bend != null && m_Bending ? m_BendNow : (double?)null;
-        /// <summary>The end under the pointer can also be pulled to the side.</summary>
-        internal bool CanBend => (m_Dragged ?? m_Under)?.bend != null;
-        /// <summary>Pulled to the side it turns its leg.</summary>
-        internal bool CanTurn => (m_Dragged ?? m_Under)?.turns == true;
+        internal double? Bending => m_Dragged?.knob == Drawn.kBend && m_Bending ? m_BendNow : (double?)null;
+        /// <summary>The angle between the two roads while the end of one is pulled to the side, or null.</summary>
+        internal double? Swung => m_Dragged?.Swings == true && m_Bending ? choice.angle : (double?)null;
+        /// <summary>The point under the pointer bends a side of a road.</summary>
+        internal bool CanBend => (m_Dragged ?? m_Under)?.knob == Drawn.kBend;
+        /// <summary>Pulled to the side it turns its leg, or its road.</summary>
+        internal bool CanTurn => (m_Dragged ?? m_Under) is Drawn.Handle h && (h.turns || h.Swings);
+        internal string Knob => (m_Dragged ?? m_Under)?.knob;
         internal bool Dragging(out string knob, out double value) { knob = m_Dragged?.knob; value = 0; if (m_Dragged == null) return false; value = OverRamp ? m_Live != null && m_Live.pulls.TryGetValue(m_Dragged.Value.track, out var p) ? p.tightest : 0 : Dragged(); return true; }
         internal bool OverHandle => m_Under != null;
         /// <summary>A ramp itself is under the pointer, or it is dragged.</summary>
@@ -467,7 +472,7 @@ namespace Instachange
             if (m_Under == null && on is Pointed.Spot spot && plan.can.Contains(spot.thing)) m_Under = new Drawn.Handle { knob = Pull.kAside, own = Solver.One(Pull.kAside, spot.thing), track = spot.thing, at = spot.at, perMetre = 1 };
             if (m_Under == null || p == null || !pressed && !((m_Alone || m_Slow) && button != null && button.wasPressedThisFrame)) return pressed;
             m_Pointer = p; m_DragFrom = (p.Value - plan.aim.at).Length; m_Hand = m_HandAt = p.Value; m_DragPlan = m_Live = plan; m_LiveFor = null; m_LiveAt = 0; m_Relax = m_Bending = m_Longer = m_None = false;
-            var taken = m_Under.Value; m_Pulled = p.Value; m_BendFrom = m_BendNow = m_GoodBend = taken.bend == null ? 0 : choice.BendOf(taken.Second, taken.Behind); if (taken.turns) { m_Spoke = choice.SpokeAt(Aim.Compass(taken.way) - m_Aim.First(choice)); m_SpokeFrom = choice.SpokeTurn(m_Spoke); } m_GoodSize = taken.value; m_GoodBy = m_AskedBy = new V(); m_Dragged = m_Under; m_DragTrack = taken.track; m_Click = m_Slow && taken.track != null; m_ClickAt = new float2(mouse.x, mouse.y); choice.Settle(); return false;
+            var taken = m_Under.Value; m_Pulled = p.Value; m_BendFrom = m_BendNow = m_GoodBend = taken.knob != Drawn.kBend ? 0 : choice.BendOf(taken.Second, taken.Behind); m_RotationWas = choice.rotation; m_AngleWas = choice.angle; if (taken.turns) { m_Spoke = choice.SpokeAt(Aim.Compass(taken.way) - m_Aim.First(choice)); m_SpokeFrom = choice.SpokeTurn(m_Spoke); } m_GoodSize = taken.value; m_GoodBy = m_AskedBy = new V(); m_Dragged = m_Under; m_DragTrack = taken.track; m_Click = m_Slow && taken.track != null; m_ClickAt = new float2(mouse.x, mouse.y); choice.Settle(); return false;
         }
 
         /// <summary>Ctrl was held when a point on a ramp was pressed, and the pointer has not moved since: when it is let go now the ramp gets another kind.</summary>
@@ -521,7 +526,7 @@ namespace Instachange
             // Let go where nothing can even be drawn, it goes back to where something could.
             if (last && m_None && now == m_LiveFor) { v = m_GoodSize; m_BendNow = m_GoodBend; }
             m_LiveFor = now; m_LiveAt = Now; m_AskedSize = v; m_AskedBend = m_BendNow;
-            if (longer) m_Longer = true; choice.Drag(m_DragPlan, h, one, m_Longer ? v : (double?)null); if (h.bend != null) choice.Bend(h.Second, h.Behind, m_BendNow); else if (h.turns && m_Bending) { choice.TurnSpoke(m_Spoke, m_SpokeFrom + m_BendNow); choice.between = choice.Between(m_Aim); }
+            if (longer) m_Longer = true; choice.Drag(m_DragPlan, h, one, m_Longer ? v : (double?)null); if (h.knob == Drawn.kBend) choice.Bend(h.Second, h.Behind, m_BendNow); else if (h.Swings) { if (m_Bending) choice.Swing(h.Second, m_RotationWas, m_AngleWas, m_BendNow); } else if (h.turns && m_Bending) { choice.TurnSpoke(m_Spoke, m_SpokeFrom + m_BendNow); choice.between = choice.Between(m_Aim); }
             if (last) { if (choice.auto && !one) choice.LetGo(); return; }
             m_Asked = m_Aim; m_Round = 0; m_Planner.Start(choice.Ask(m_Aim, kLiveSeconds), m_Aim, choice.rotation);
         }
@@ -586,7 +591,8 @@ namespace Instachange
         private double Dragged()
         {
             var h = m_Dragged.Value; var row = Sheet.Find(choice.Shape, h.knob); double by;
-            if (h.turns) { by = m_DragPlan.Swing(h, h.at.Flat + (m_Hand - m_Pulled), out double turn); m_Bending |= turn != 0; m_BendNow = Math.Round(turn, 1); if (m_Bending && Math.Abs(by) < 10) by = 0; }
+            if (h.knob == Drawn.kBend) { double bend = m_BendFrom; m_DragPlan.Pull(h, h.at.Flat + (m_Hand - m_Pulled), ref bend, ref m_Bending); m_BendNow = Math.Round(Math.Max(-choice.MostBend, Math.Min(choice.MostBend, bend)), 2); return h.value; }
+            if (h.turns || h.Swings) { by = m_DragPlan.Swing(h, h.at.Flat + (m_Hand - m_Pulled), out double turn); m_Bending |= turn != 0; m_BendNow = Math.Round(turn, 1); if (m_Bending && Math.Abs(by) < 10) by = 0; }
             else if (h.knob == Settings.kStub) { double bend = m_BendFrom; by = m_DragPlan.Pull(h, h.at.Flat + (m_Hand - m_Pulled), ref bend, ref m_Bending); m_BendNow = Math.Round(Math.Max(-choice.MostBend, Math.Min(choice.MostBend, bend)), 2); }
             else if (h.pull is V side) by = (m_Hand - m_Pulled).Dot(side);
             else by = (m_Hand - m_DragPlan.aim.at).Length - m_DragFrom;

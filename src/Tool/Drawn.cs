@@ -25,6 +25,8 @@ namespace Instachange
             public string bend; public V way;
             /// <summary>For the end of a leg of a place where many meet: pulled to the side, it turns the leg. Never for a leg that lies on a road that is there: that road says where it goes.</summary>
             public bool turns;
+            /// <summary>The end of a road that turns as a whole when it is pulled to the side. Its bend has a point of its own.</summary>
+            public bool Swings => bend != null && knob == Settings.kStub;
             public bool Second => bend.StartsWith("second", StringComparison.Ordinal);
             public bool Behind => bend.IndexOf("behind", StringComparison.Ordinal) > 0;
         }
@@ -75,6 +77,8 @@ namespace Instachange
         public bool joined = true;
         /// <summary>The ends of its roads that belong to nothing else: the setting of each, how long it is, and where it ends.</summary>
         public readonly List<Handle> ends = new List<Handle>();
+        /// <summary>Where the extra lanes of the highways begin and end.</summary>
+        public readonly List<Handle> lanes = new List<Handle>();
         public readonly List<Joint> nodes = new List<Joint>();
         public readonly List<Road> roads = new List<Road>();
         public readonly List<Id> remove = new List<Id>();
@@ -103,6 +107,7 @@ namespace Instachange
                 knob = Settings.kStub, own = (string)e["setting"], value = (double)e["length_m"], perMetre = 1, at = Place(e["at"]),
                 bend = (Place(e["at"]).Flat - (aim?.at ?? new V())).Length < kNear ? null : Bends(aim, (string)e["bend"]), turns = e["bend"] == null && aim?.star == null && (aim?.highway == null || !((string)e["setting"]).Contains("@A_")), way = V.Along((90 - (double)e["heading_deg"]) * Math.PI / 180)
             });
+            foreach (var l in p["lanes"] ?? new JArray()) { P at = Place(l["at"]); V away = Place(l["away"]).Flat - at.Flat; d.lanes.Add(new Handle { knob = kLane, track = (string)l["ramp"], value = (double)l["length_m"], perMetre = 1, at = at, pull = away * (1 / Math.Max(1e-6, away.Length)) }); }
             foreach (var r in p["remove"]) if (Id.Read((string)r, out var id)) d.remove.Add(id);
             d.lights.AddRange(p["lights"].Select(l => (int)l)); if (p["no_lights"] is JArray dark) d.dark.AddRange(dark.Select(l => (int)l)); return d;
         }
@@ -213,7 +218,31 @@ namespace Instachange
             }
             // Where a ramp is held.
             foreach (var u in pulls) if (Math.Abs(u.Value.came) > 0.5 && tracks.TryGetValue(u.Key, out var held)) r.Add(new Handle { knob = RampSolver.Pull.kAside, own = Solver.One(RampSolver.Pull.kAside, u.Key), track = u.Key, value = u.Value.aside, perMetre = 1, at = new P(u.Value.place, held.SelectMany(x => { var c = new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]); return Enumerable.Range(0, 9).Select(i => c.At(i / 8.0)); }).OrderBy(q => (q.Flat - u.Value.place).Length).First().y) });
-            r.AddRange(ends); return r;
+            r.AddRange(Junctions(tracks)); r.AddRange(lanes); r.AddRange(Bends()); r.AddRange(ends); return r;
+        }
+
+        internal const string kLane = "extra_lane", kJunction = "road_distance", kBend = "bend";
+
+        /// <summary>Where ramps meet the crossing road: pulled along that, all of them go. One point for each side of the highway.</summary>
+        private IEnumerable<Handle> Junctions(Dictionary<string, List<Road>> tracks)
+        {
+            if (aim == null || !used.TryGetValue(kJunction, out double value)) yield break;
+            foreach (string side in new[] { "A+", "A-" })
+            {
+                var t = tracks.Where(x => x.Key.EndsWith(" " + side, StringComparison.Ordinal) && (x.Key.StartsWith("off", StringComparison.Ordinal) || x.Key.StartsWith("on", StringComparison.Ordinal))).OrderByDescending(x => x.Key.Contains("right")).ThenBy(x => x.Key, StringComparer.Ordinal).FirstOrDefault(); if (t.Value == null) continue;
+                P at = t.Key.StartsWith("off", StringComparison.Ordinal) ? t.Value[t.Value.Count - 1].curve[3] : t.Value[0].curve[0]; V away = at.Flat - aim.at; if (away.Length < 1) continue; yield return new Handle { knob = kJunction, track = t.Key, value = value, perMetre = 1, at = at, pull = away * (1 / away.Length) };
+            }
+        }
+
+        /// <summary>Halfway out on each side of a road that can bend. Its end swings the road, this one bends that side.</summary>
+        private IEnumerable<Handle> Bends()
+        {
+            foreach (var e in ends.Where(e => e.Swings))
+            {
+                double half = (e.at.Flat - aim.at).Length / 2; bool second = e.Second; P best = default(P); double near = 1e9;
+                foreach (var x in roads.Where(x => Pointed.Thing(x.track) is string t && (second ? t == "B" || t == "road" : t == "A"))) for (int i = 0; i <= 4; i++) { P p = new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]).At(i / 4.0); V v = p.Flat - aim.at; double off = Math.Abs(v.Length - half) + (v.Dot(e.at.Flat - aim.at) > 0 ? 0 : 1e6); if (off < near) { near = off; best = p; } }
+                if (near < 40) yield return new Handle { knob = kBend, track = second ? roads.Any(r => r.track.StartsWith("road", StringComparison.Ordinal)) ? "road" : "B+" : "A+", bend = e.bend, way = e.way, at = best, perMetre = 1 };
+            }
         }
 
         /// <summary>The arrows at both roads. now: the order from which they lead on. Each stands beside the crossing where the sizes leave most room.</summary>

@@ -30,7 +30,7 @@ namespace Instachange
                 foreach (string t in types.Concat(Catalog.Tiles.Where(x => types.Contains(x.type) || types.Contains(x.title)).SelectMany(x => new[] { x.type, x.title })).Where(x => x != null).Distinct())
                 {
                     bool whole = name == t, begins = name.StartsWith(t + " ", StringComparison.OrdinalIgnoreCase); if (group == "shaping") { if (s_Shaped.Any(s => name == t + ", " + s)) return true; continue; }
-                    if (group == "types" || group == "hill" || group == "other kinds") { if (whole) return true; } else if ((group == "roads there" || group == "angles") && begins) return true;
+                    if (group == "types" || group == "hill" || group == "other kinds" || group == "ramps") { if (whole) return true; } else if ((group == "roads there" || group == "angles") && begins) return true;
                 }
                 return false;
             }

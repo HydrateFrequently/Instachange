@@ -6,6 +6,6 @@
     { "what": "Loop shape of the Turbine", "run": ["shaping"], "only": ["turbine"] },
     { "what": "Raised land", "run": ["ditches"], "only": ["raised land"] },
     { "what": "Pull and move ramps", "run": ["ramps"] },
-    { "what": "Points and arrows only where you point", "run": ["shaping"], "only": ["cloverleaf"] }
+    { "what": "Points and arrows only where you point, roads that swing", "run": ["shaping"], "only": ["cloverleaf", "single point"] }
   ]
 }
