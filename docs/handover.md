@@ -60,7 +60,8 @@ Newer than the last test in the game, so all of it **not seen in the game**:
 - It doesn't go on from a near miss. Where legs join highways nearby, many types miss by 1 to 20 m.
 - `compact` doesn't lead to the smallest one: steeper roads are only tried when nothing else fits, or when `ramp_slope` and `highway_slope` are set higher.
 - Tunnels only for one of the two through roads, when `layers` asks for it. It doesn't see buildings or power lines.
-- **Avenues as through roads** (service interchanges only): the two directions part to 24 m and close again, which takes about 1.2 km of road without side streets. A crossing of two avenues that is there can't be replaced, streets with one lane each way and avenues with a tramway are refused, and the carriageways in between are highways without sidewalks.
+- **Avenues as through roads** (service interchanges only): the avenue stays one road, and only a type that doesn't fit on it parts it into two highways without sidewalks. The stretch must have no side streets. A crossing of two avenues that is there can't be replaced, and streets with one lane each way and avenues with a tramway are refused.
+- **The road that is there stays** (the owner's rule, 26 December 2026: "it should read the lanes and road type that is there and build the interchange. If i set the number of lanes diffrently with the slider the highway should change accordingly"). In the tool the lanes slider begins at what is there, and `Choice.Moved` says whether the player has moved it. Not seen in the game yet: ramps that join a two-way highway or an avenue directly.
 - Where a pair of one-way roads becomes a two-way highway, that place itself can't be replaced: an interchange on either side has to end before it.
 - An existing highway must be free of other junctions on the stretch that is replaced. One that ends here can only be joined at its open end.
 - An interchange that exists can't be replaced by another in one step.

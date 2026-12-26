@@ -142,6 +142,13 @@ The same upside down, for `layers` 7 and 8, built on 26 December 2026, **not see
 - Where the banks would lie in water the plan is refused.
 - In the preview the land is still flat, so the roads hang in the air until they are built. The tool paints the feet of the banks.
 
+### Ramps at a two-way highway
+
+Read from the game's code (`LaneSystem`, `NetUtils.IsTurn`), not seen in the game.
+
+- A ramp that comes in at 15 degrees is almost a U-turn for the other direction, and the game counts it as a left turn, or a right turn where traffic keeps left. The game offers such turns, so the plan forbids that side for the highway and for the ramp (`Rules.Against`, `Rules.Forbid`).
+- The ramps end on the outer lane, so for traffic on its own side the way on and off is no turn.
+
 ### Where two one-way roads become a two-way highway
 
 Read from the game's own interchanges (version 1.7, `resources.assets`) on 25 December 2026. **What the solver makes of it has not been seen in the game.**

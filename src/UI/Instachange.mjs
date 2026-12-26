@@ -172,7 +172,7 @@ function Settings() {
         h("div", { className: "instachange-group" },
             line({ ...own("auto", 0, 1, 1, "", s.auto ? 1 : 0), toggle: true, silent: true }, t("AUTO"), t("AUTO_HINT")),
             s.hasSpokes && line(own("spokes", s.leastSpokes, s.mostSpokes, 1, "", s.spokes), t("SPOKES"), t("SPOKES_HINT")),
-            s.hasLanes && line(own("lanes", 2, s.mostLanes, 1, "", s.lanes), s.joins === "road" ? t(s.onAvenue ? "AVENUE_LANES" : "HIGHWAY_LANES") : t("LANES"), t("LANES_HINT")),
+            s.hasLanes && line(own("lanes", s.leastLanes, s.mostLanes, 1, "", s.lanes), s.joins === "road" ? t(s.onAvenue ? "AVENUE_LANES" : "HIGHWAY_LANES") : t("LANES"), t("LANES_HINT")),
             s.roadMost > 1 && line(own("roadLanes", 1, s.roadMost, 1, "", Math.min(s.roadLanes, s.roadMost)), t("ROAD_LANES"), t("ROAD_LANES_HINT")),
             h(SizeRow, { key: s.type + "size", row: { ...s.size, name: "size", step: 10, unit: "m", silent: true }, texts, auto: true, name: t("SIZE"), about: t("SIZE_HINT"), onSet: v => set("size", v), onFree: () => set("size", 0) }),
             s.rows.filter(r => r.main).map(sized)),
