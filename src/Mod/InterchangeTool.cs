@@ -391,7 +391,7 @@ namespace Instachange
 
         // ---- lines on the ground ----
 
-        private static readonly Color s_Line = new Color(0.55f, 0.85f, 1f, 0.75f), s_Faint = new Color(0.55f, 0.85f, 1f, 0.3f), s_Past = new Color(1f, 0.4f, 0.35f, 0.5f), s_Handle = new Color(1f, 1f, 1f, 0.95f), s_Hot = new Color(1f, 0.75f, 0.25f, 1f);
+        private static readonly Color s_Line = new Color(0.55f, 0.85f, 1f, 0.75f), s_Faint = new Color(0.55f, 0.85f, 1f, 0.3f), s_Road = new Color(1f, 0.62f, 0.2f, 0.85f), s_FaintRoad = new Color(1f, 0.62f, 0.2f, 0.4f), s_Past = new Color(1f, 0.4f, 0.35f, 0.5f), s_Handle = new Color(1f, 1f, 1f, 0.95f), s_Hot = new Color(1f, 0.75f, 0.25f, 1f);
 
         private void Paint(Drawn shown)
         {
@@ -400,13 +400,15 @@ namespace Instachange
             {
                 // When nothing fits, the last one that did is only drawn in red lines, so that nobody takes it for an answer to what was set since.
                 var last = Last; bool past = Refused != null;
-                if (last != null && (last.aim.Free ? past && aim.Free : last.aim.Same(aim))) { var to = last.To(aim, choice.rotation); foreach (var r in last.roads) b.DrawCurve(past ? s_Past : s_Faint, Definitions.To(r.curve, to), 5f); }
+                if (last != null && (last.aim.Free ? past && aim.Free : last.aim.Same(aim))) { var to = last.To(aim, choice.rotation); foreach (var r in last.roads) b.DrawCurve(past ? s_Past : r.track.StartsWith("road", StringComparison.Ordinal) ? s_FaintRoad : s_Faint, Definitions.To(r.curve, to), 5f); }
                 if (m_Ghost != null) return;
                 b.DrawCircle(s_Line, ground, 24f);
-                if (aim.Free) foreach (double way in new[] { choice.rotation, choice.rotation + choice.angle })
+                // Highways are blue, and the normal road that crosses one is orange.
+                if (aim.Free) foreach (bool first in new[] { true, false })
                 {
+                    double way = choice.rotation + (first ? 0 : choice.angle);
                     var v = V.Along((90 - way) * Math.PI / 180) * 120; var d = new float3((float)v.x, 0f, (float)v.z);
-                    b.DrawDashedLine(s_Line, new Colossal.Mathematics.Line3.Segment(way == choice.rotation || choice.Joins != "end" ? ground - d : ground, ground + d), 4f, 12f, 8f);
+                    b.DrawDashedLine(first || choice.Joins != "road" ? s_Line : s_Road, new Colossal.Mathematics.Line3.Segment(first || choice.Joins != "end" ? ground - d : ground, ground + d), 4f, 12f, 8f);
                 }
             }
             var eye = Camera.main;
