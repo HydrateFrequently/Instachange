@@ -77,6 +77,14 @@ internal static class RulesTest
             comes[off] = 2; var pair = Rules.Tidy((from a in new[] { 0, 1 } from b in new[] { 0, 1 } select l(off, a, outer, b, false)).ToList(), m.arms, (i, j) => m.may[i, j], comes, goes); Check(pair != null && pair.Count == 2 && pair.Contains(l(off, 0, outer, 0, false)) && pair.Contains(l(off, 1, outer, 1, false)), "two lanes that turn side by side");
         });
 
+        Test("rules: off a ring from the outer lane", () => { foreach (bool left in new[] { false, true })
+        {
+            var city = new FakeCity { left = left }; var d = Plan(city, Solver.Recipes.First(r => r.name == "Double roundabout")); if (d == null) return; var m = Rules.Of(d, city.Type, left).meetings.First(x => x.Junction && x.arms.Any(a => a.Ring && a.lanes == 2)); int n = m.arms.Count;
+            int[] comes = m.arms.Select(a => a.comes ? a.lanes : 0).ToArray(), goes = m.arms.Select(a => a.goes ? a.lanes : 0).ToArray(); var game = (from i in Enumerable.Range(0, n) from j in Enumerable.Range(0, n) from a in Enumerable.Range(0, comes[i]) from b in Enumerable.Range(0, goes[j]) select new Rules.Link(i, a, j, b)).ToList();
+            var tidy = Rules.Tidy(game, m.arms, (i, j) => m.may[i, j], comes, goes); var off = tidy.Where(l => m.arms[l.from].Ring && m.arms[l.to].Two).ToList(); int outer = left ? 0 : 1; Check(off.Count == 1 && off[0].lane == outer && off[0].into == (left ? 0 : goes[off[0].to] - 1), "off the ring: " + string.Join(" ", off));
+            Check(Enumerable.Range(0, n).All(i => Enumerable.Range(0, comes[i]).All(k => tidy.Any(l => l.from == i && l.lane == k))), "a lane that leads nowhere"); Check(tidy.Count(l => m.arms[l.from].Two) == 2, "onto the ring");
+        } });
+
         Test("rules: bends", () => { Check(Rules.Fast(60) == 40 && Rules.Fast(130) == 60 && Rules.Fast(10) == 30, "speeds"); Check(Rules.Slower(60, 80) && !Rules.Slower(80, 80) && !Rules.Slower(0, 80), "signs"); });
     }
 }

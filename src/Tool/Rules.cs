@@ -279,6 +279,8 @@ namespace Instachange
             {
                 bool left = ends(g.First()); var best = g.OrderBy(l => left ? l.lane : -l.lane).First(); foreach (var l in g) if (!l.Equals(best) && r.Any(o => o.from == l.from && o.lane == l.lane && o.to != l.to)) r.Remove(l);
             }
+            // Off a ring only from its outer lane: from the others one would cross those who go on beside.
+            foreach (var l in r.Where(l => arms[l.from].Ring && !arms[l.to].Ring && l.lane != (ends(l) ? 0 : comes[l.from] - 1)).ToList()) if (r.Any(o => o.from == l.from && o.lane == l.lane && o.to != l.to) && r.Any(o => o.from == l.from && o.lane != l.lane && o.to == l.to)) r.Remove(l);
             // A rare way that crosses to a lane which has its own traffic.
             foreach (var l in r.Where(l => l.rare).ToList()) if (r.Any(o => o.from == l.from && o.lane == l.lane && !o.Equals(l)) && r.Any(o => o.to == l.to && o.into == l.into && !o.Equals(l))) r.Remove(l);
             // Every lane leads on.

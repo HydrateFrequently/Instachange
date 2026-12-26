@@ -7,7 +7,7 @@ At a junction the game lets traffic go from every road into every other one, and
 1. Nobody turns round, and nobody crosses from one ramp straight to another.
 2. A turn between road and ramp is left out when another ramp leads to the same place: a ramp for right turns is then only for right turns. The sharpest turns go first.
 3. Nothing is left out that somebody needs to get from one road to another. The tests check that for every type.
-4. At junctions each lane keeps to itself straight on. A ramp joins only the lane beside it, and only that lane leads onto a ramp.
+4. At junctions each lane keeps to itself straight on. A ramp joins only the lane beside it, and only that lane leads onto a ramp. Traffic leaves a ring from its outer lane.
 
 Merges and splits of one-way roads stay as the game makes them.
 
@@ -24,7 +24,7 @@ The owner asked for rules from real traffic law, the part that is more or less t
 | No traffic lights where no ways cross, as at a roundabout | MUTCD 2B.06: the least control that is safe. **A choice, not law** |
 | Who turns across the oncoming traffic has a green light alone | RS 23. **Stricter than the law**, which also lets him wait for a gap |
 | People cross with the traffic that turns, which lets them go first | RT 16(2), 21 |
-| Right turns from the right lane, left turns from the left lane | RT 16(1) |
+| Right turns from the right lane, left turns from the left lane | RT 16(1); for a ring also HC 186 |
 | No turning round on highways | RT 25(1)(b) |
 | No turning round on the crossing road either | **Not law**: allowed there unless a sign forbids it (RS, sign C,12). The owner's pictures |
 | A ramp only leads where it is meant to, so not straight across from an off-ramp onto the on-ramp | **Not law**: none of these sources forbids it. The owner's pictures |
