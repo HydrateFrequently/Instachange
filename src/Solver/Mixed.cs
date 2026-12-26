@@ -27,7 +27,8 @@ namespace RampSolver
         public static string Of(string type, IDictionary<string, double> used)
         {
             if (Letters(type, kCrossing, kLefts, 4, out string l) || Letters(type, kDiamond, kSides, 2, out l)) return l;
-            if (type == null || Solver.Recipes.Count == 0 || used != null && used.TryGetValue(Collector.kRoads, out double beside) && beside > 0) return null; // a mix has no roads beside its highways if (Roads.Sides.TryGetValue(type, out l)) return l;
+            if (type == null || Solver.Recipes.Count == 0) return null; if (used != null && used.TryGetValue(Collector.kRoads, out double beside) && beside > 0) return null; // a mix has no roads beside its highways
+            if (Roads.Sides.TryGetValue(type, out l)) return l;
             if (!Crossings.Lefts.TryGetValue(type, out var all)) return null;
             return all[used != null && used.TryGetValue("corners", out double c) ? (int)Math.Max(0, Math.Min(all.Length - 1, c)) : 0];
         }
