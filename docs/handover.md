@@ -179,6 +179,7 @@ The tool for players:
 - At rest only the ends of the roads have points. What the pointer is at lights up and shows its points and arrows (`Pointed`). Is it easy to reach a point before it goes away again, and to find the arrows? `Pointed.arrowsAlways` puts the arrows back for good.
 - Dragging a ramp anywhere bends all of it smoothly, and with Shift moves all of it (`Choice.TakeRamp`, `Pull.cs`). Brought back to within 4 m it is as before. Dashed lines show how it was. Does the preview keep up? In the cloud most answers took about 0.1 s, a Stack up to 3.7 s.
 - The junctions of a diamond or single point slide along the road, and extra lanes can be made longer at their ends.
+- "Allow tight bends" on the same page lets sizes go below realistic ones (docs/solver.md, "Tight bends"). Does the game take the smallest ones, and can cars drive them well? The test group `tight` builds each.
 - "Performance rendering" on the mod's page in the options (`OptionsPage`) draws lines in place of the preview while a point is dragged or a slider moves. Is the page there, does it keep the value after a restart, do the lines lie at the heights of the roads, and does it help?
 
 ## Building and loading a mod

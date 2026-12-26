@@ -145,6 +145,10 @@ namespace RampSolver
             double gap = station > 0 ? best.ahead : best.behind; return gap > 0 ? (gap - best.gap) / 2 : 0;
         }
 
+        /// <summary>How tight a ramp may be pulled, where bends may be unrealistic (see Site.Tighter), or null.</summary>
+        internal Limits tightest;
+        /// <summary>It was laid out with the limits of Site.Tighter.</summary>
+        public bool tighter;
         public Plan(Limits l) { limits = l; highest = l.highest; }
 
         public Track Add(Track t, double rank) { tracks.Add(t); ranks[t.name] = (x, i) => rank; return t; }
@@ -628,6 +632,8 @@ namespace RampSolver
         /// <summary>How wide the road of a roundabout is.</summary>
         public double ringWidth = 12;
         public double loop = 50, ramp = 65;
+        /// <summary>The tightest bend that can be asked for: a road of two lanes still has a clear inner border there.</summary>
+        public const double kTightest = 25;
         /// <summary>The least distance between an entry and the next exit on the same side; closer than this traffic weaves.</summary>
         public double weave = 600;
         /// <summary>

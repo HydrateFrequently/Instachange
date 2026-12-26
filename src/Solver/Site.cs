@@ -46,6 +46,10 @@ namespace RampSolver
         public double least;
         /// <summary>The search itself does not go higher than this, or 0. Up to the end of the range may be asked for.</summary>
         public double high;
+        /// <summary>Whether a larger value makes the interchange larger, rather than turning or choosing something.</summary>
+        public bool Grows => !whole && !about.StartsWith("degrees", StringComparison.Ordinal) && !about.StartsWith("percent", StringComparison.Ordinal);
+        /// <summary>The smallest value where bends may be unrealistically tight (see Site.Tighter). The checks still hold, so most plans stop before that.</summary>
+        public double Tightest => !Grows || hard ? least : Math.Min(least, name.EndsWith("_radius", StringComparison.Ordinal) ? street || name == "ring_radius" && least < 40 ? least : name == "ring_radius" ? 40 : Limits.kTightest : Math.Round(least / 2));
         public Knob(string name, double from, double usual, double to, string about) { this.name = name; this.from = from; this.usual = usual; this.to = to; this.about = about; least = from; }
     }
 
@@ -122,6 +126,29 @@ namespace RampSolver
             var r = (Site)MemberwiseClone(); r.limits = limits.Copy(); r.limits.rampSlope = 0.09; r.limits.highwaySlope = 0.06; r.limits.roadSlope = Math.Max(limits.roadSlope, 0.08); r.graded = null; return r;
         }
 
+        /// <summary>Bends and lanes may get smaller than on real roads, where the usual ones don't fit or are larger than was asked for.</summary>
+        public bool tight;
+        /// <summary>Without a look at real roads first.</summary>
+        public bool atOnce;
+        /// <summary>This is the place in that second search.</summary>
+        internal bool tighter;
+        /// <summary>The general settings that were given, by name: they stay as they are when others give way.</summary>
+        internal HashSet<string> set = new HashSet<string>();
+
+        /// <summary>How large the whole should be, in metres, or 0.</summary>
+        internal double Wanted => given.TryGetValue(Settings.kSize, out var v) ? v[0] : 0;
+        /// <summary>Whether a plan is small enough for that, or nearly.</summary>
+        internal bool Reaches(Plan p) => p != null && (Wanted <= 0 || p.across <= Wanted * 1.05);
+
+        /// <summary>The same place with the smallest bends, joints and lanes that the game takes, and steeper slopes. What was asked for stays. Null when that is not allowed, or is so already.</summary>
+        public Site Tighter()
+        {
+            if (!tight || tighter) return null; var r = Copy(); r.tighter = true; r.graded = null; var l = r.limits; Func<string, double, double, double> small = (name, now, to) => set.Contains(name) ? now : Math.Min(now, to);
+            l.ramp = small("least_ramp_radius", l.ramp, Limits.kTightest); l.loop = small("least_loop_radius", l.loop, Limits.kTightest); l.extra = small("extra_lane", l.extra, 80); l.stub = small("joint_length", l.stub, 20);
+            if (!slopesGiven) { l.rampSlope = Math.Max(l.rampSlope, 0.09); l.highwaySlope = Math.Max(l.highwaySlope, 0.06); l.roadSlope = Math.Max(l.roadSlope, 0.08); }
+            return r;
+        }
+
         /// <summary>The interchange as its mirror image on the same roads: its ramps, their levels and its road ends change sides, and all traffic goes the other way, so that it keeps to its side
         /// of the road. Across the first highway, so what lies before the crossing comes to lie behind it. Every name stays with its ramp, so "off A+" leads onto the highway then.</summary>
         public bool flipped;
@@ -135,7 +162,7 @@ namespace RampSolver
         /// <summary>The same place with one more setting, or with another value for it. Null when it cannot have that value.</summary>
         public Site With(string name, double value)
         {
-            var r = (Site)MemberwiseClone(); r.limits = limits.Copy(); r.given = new Dictionary<string, double[]>(given); if (Settings.Set(r, name, new[] { value }) != null) return null;
+            var r = (Site)MemberwiseClone(); r.limits = limits.Copy(); r.given = new Dictionary<string, double[]>(given); r.set = new HashSet<string>(set); if (Settings.Set(r, name, new[] { value }) != null) return null;
             if (r.limits.rampSlope != limits.rampSlope || r.limits.highwaySlope != limits.highwaySlope) r.graded = null; return r;
         }
 
@@ -172,7 +199,7 @@ namespace RampSolver
         /// <summary>The same place in a mirror: how a place with traffic on the left looks to the solver, which knows only the right.</summary>
         public Site Mirrored()
         {
-            var r = new Site { a = Mirrored(a), b = Mirrored(b), road = road?.Mirrored(), roadWidth = roadWidth, limits = limits, mustStayInside = mustStayInside, ends = ends, tries = tries, seed = seed, flow = flow, size = size, height = height, slopesGiven = slopesGiven };
+            var r = new Site { a = Mirrored(a), b = Mirrored(b), road = road?.Mirrored(), roadWidth = roadWidth, limits = limits, mustStayInside = mustStayInside, ends = ends, tries = tries, seed = seed, flow = flow, size = size, height = height, slopesGiven = slopesGiven, tight = tight, atOnce = atOnce, tighter = tighter, set = set };
             if (land != null) { var l = land; r.land = v => l(new V(-v.x, v.z)); }
             foreach (var t in through) r.through.Add(t.Mirrored());
             r.swapped = swapped; r.flipped = flipped;
@@ -199,7 +226,7 @@ namespace RampSolver
 
         public Plan Begin(string type)
         {
-            var p = new Plan(limits) { type = type, land = land, graded = graded, turned = turned };
+            var p = new Plan(limits) { type = type, land = land, graded = graded, turned = turned, tightest = tighter ? limits : Tighter()?.limits };
             foreach (var t in through) { var c = t.Part(t.first, t.Last); c.kind = Kind.Fixed; p.tracks.Add(c); }
             foreach (var g in given) if (g.Key.StartsWith(Settings.kStub + "@", StringComparison.Ordinal)) p.stubs[g.Key.Substring(Settings.kStub.Length + 1)] = g.Value[0];
             foreach (var g in given) if (g.Key.StartsWith(Stack.kLevel + "@", StringComparison.Ordinal)) p.stack[g.Key.Substring(Stack.kLevel.Length + 1)] = (int)g.Value[0];
