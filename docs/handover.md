@@ -106,6 +106,8 @@ Suggested by Claude, not decided by the owner:
 
 - Turning the interchange by hand with the mouse.
 - Pointing at a highway or a crossing, and the tool reads the angle, lanes and gap from what is there.
+- Pointing at a normal road up to 150 m from where it crosses a highway, or at the highway up to 90 m from there: the interchange takes the place of that crossing (`Aim.Crossed`, `src/Api/Street.cs`). Best fit then looks through the types for a road. Asked for by the owner on 26 December 2026. Not seen in the game yet.
+- Pointing at two highways that cross on the same level: the interchange takes the place of their junction too (`Mainline.Through`). The cross can be drawn short, with loose ends, just to show where the roads go: the new highways then go on past it, about 1.2 km at most. More than four legs aren't read from it. Asked for by the owner on 26 December 2026. Not seen in the game yet.
 - The next best type or variant at one key, because the search is random and tastes differ.
 - Sliders made from `recipe.knobs`. A value the player sets is fixed; the rest stays free.
 - The solver's reason in plain words when nothing fits, at the place it names.
