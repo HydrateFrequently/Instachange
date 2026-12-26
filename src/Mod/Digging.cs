@@ -20,7 +20,7 @@ namespace Instachange
     /// <summary>
     /// Makes an open ditch out of what the game would build with walls or as a tunnel. The game measures how high each road lies above the land
     /// (CourseSplitSystem), and that decides what it becomes. Right after that this tells it that the roads in the ditch lie on the ground, so that it
-    /// digs the land away for them, and that those over the ditch are bridges. See Layers and docs/game.md.
+    /// digs the land away for them, and that those over the ditch are bridges. In the same way it makes raised land out of what would be long bridges. See Layers and docs/game.md.
     /// </summary>
     public sealed partial class DitchSystem : GameSystemBase
     {
@@ -42,23 +42,23 @@ namespace Instachange
             using (var all = m_Courses.ToEntityArray(Allocator.Temp)) foreach (var e in all)
             {
                 var d = EntityManager.GetComponentData<CreationDefinition>(e); if (d.m_Original != Entity.Null || (d.m_Flags & CreationFlags.Delete) != 0) continue;
-                var c = EntityManager.GetComponentData<NetCourse>(e); float2 part = new float2(c.m_StartPosition.m_CourseDelta, c.m_EndPosition.m_CourseDelta); var along = new P[9];
+                var c = EntityManager.GetComponentData<NetCourse>(e); float2 part = new float2(c.m_StartPosition.m_CourseDelta, c.m_EndPosition.m_CourseDelta); var along = new P[9]; double half = EntityManager.HasComponent<NetGeometryData>(d.m_Prefab) ? EntityManager.GetComponentData<NetGeometryData>(d.m_Prefab).m_DefaultWidth / 2 : 6;
                 for (int i = 0; i < along.Length; i++) along[i] = Of(MathUtils.Position(c.m_Curve, math.lerp(part.x, part.y, i / (along.Length - 1f))));
-                c.m_StartPosition.m_Elevation = (float)ditch.Node(Of(c.m_StartPosition.m_Position), math.cmin(c.m_StartPosition.m_Elevation)); c.m_EndPosition.m_Elevation = (float)ditch.Node(Of(c.m_EndPosition.m_Position), math.cmin(c.m_EndPosition.m_Elevation));
-                c.m_Elevation = (float)ditch.Middle(along, math.cmin(c.m_Elevation)); EntityManager.SetComponentData(e, c);
+                c.m_StartPosition.m_Elevation = (float)ditch.Node(Of(c.m_StartPosition.m_Position), math.cmin(c.m_StartPosition.m_Elevation), along[1].Flat - along[0].Flat, half); c.m_EndPosition.m_Elevation = (float)ditch.Node(Of(c.m_EndPosition.m_Position), math.cmin(c.m_EndPosition.m_Elevation), along[8].Flat - along[7].Flat, half);
+                c.m_Elevation = (float)ditch.Middle(along, math.cmin(c.m_Elevation), half); EntityManager.SetComponentData(e, c);
             }
         }
 
         private static P Of(float3 p) => new P(new V(p.x, p.z), p.y);
     }
 
-    /// <summary>Lowers the land itself, as the game's own terrain tool does, for sides that are gentler than those that the game makes beside a road.</summary>
+    /// <summary>Lowers or raises the land itself, as the game's own terrain tool does, for sides that are gentler than those that the game makes beside a road.</summary>
     internal static class Digging
     {
         public static void Dig(World world, Ditch ditch, double sides)
         {
-            ditch.Area(sides, out var from, out var to); int lower = Change(world, from, to, (p, now) => Math.Min(now, ditch.Land(p, sides)));
-            if (lower > 0) Mod.log.Info($"Ditch: sides of {sides:0} degrees, {lower} places of the land are lower now"); else if (lower < 0) Mod.log.Warn("Ditch: the sides stay steep");
+            ditch.Area(sides, out var from, out var to); int changed = Change(world, from, to, (p, now) => ditch.Shaped(p, now, sides));
+            if (changed > 0) Mod.log.Info($"Land: sides of {sides:0} degrees, {changed} places of the land are {(ditch.raised ? "higher" : "lower")} now"); else if (changed < 0) Mod.log.Warn("Land: the sides stay steep");
         }
 
         /// <summary>Gives the land in this area new heights, each from its place and its height now. How many places have changed, or -1 when the land can't be reached.</summary>

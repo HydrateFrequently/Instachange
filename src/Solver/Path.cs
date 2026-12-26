@@ -39,6 +39,14 @@ namespace RampSolver
         /// <summary>Where a bend of radius 1 ends.</summary>
         public static V End(double turn) { var u = Unit(turn, 8 + (int)(Math.Abs(turn) * 8)); return u[u.Length - 1]; }
 
+        /// <summary>The middle of a bend of radius 1.</summary>
+        public static V Middle(double turn) { int half = 4 + (int)(Math.Abs(turn) * 4); return Unit(turn, 2 * half)[half]; }
+        /// <summary>The places of a bend of radius 1 from its middle on, seen from there and along the heading that it has there.</summary>
+        internal static V[] Half(double turn)
+        {
+            int half = 12 + (int)(Math.Abs(turn) * 12); var u = Unit(turn, 2 * half); var r = new V[half + 1]; for (int i = 0; i <= half; i++) r[i] = (u[half + i] - u[half]).Turn(-turn / 2); return r;
+        }
+
         /// <summary>From the corner of two lines back to where a bend of radius 1 between them begins. The other side is as long.</summary>
         public static double Tangent(double turn, bool plain) => plain ? Math.Tan(Math.Abs(turn) / 2) : Tangent(turn);
         public static double Tangent(double turn) { var e = End(turn); return e.x - e.z / Math.Tan(turn); }

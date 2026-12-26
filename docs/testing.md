@@ -90,7 +90,7 @@ The End key stops a test. What was found up to then is kept.
 | `spokes` | roundabouts and the Pinavia with three, five and six roads, and where three or five highways meet on one level |
 | `flip` | places types of every sort, flips them with the button, builds and compares; flipped twice it is as it was |
 | `other kinds` | Ctrl and a click on the points of ramps |
-| `ditches` | clicks the arrows until a road lies in a ditch, builds, and measures the land. The land stays dug, so this group has to be the last |
+| `ditches` | clicks the arrows until a road lies in a ditch, then on raised land, builds, and measures the land. The land stays as it is then, so this group has to be the last |
 | `does not fit` | sizes that can't fit: the nearest plan is shown, the game marks it, and a click builds nothing |
 | `shaping` | for some types: what lights up, every kind of point dragged both ways and whether the interchange comes along, one ramp alone, a road end pulled to the side (also with performance rendering), the arrows, the sliders at their marks, size and bends, and one built when it is shaped |
 | `lanes`, `angles`, `hill` | only the preview: every number of lanes, the range of angles, a slope |

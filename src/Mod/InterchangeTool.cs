@@ -52,17 +52,23 @@ namespace Instachange
         private Drawn m_Preview;
         /// <summary>The ditch of what is shown, or null. DitchSystem asks for it while the game makes the preview.</summary>
         internal Ditch Ditch { get; private set; }
-        private Ditch DitchOf(Drawn plan, City city) => Ditch.Of(plan, city.Ground, n => city.Named(n, out _)?.width ?? 12);
+        private Ditch DitchOf(Drawn plan, City city) => Ditch.Of(plan, city.Ground, n => city.Named(n, out _)?.width ?? 12, plan != null && plan.layers >= Layers.kFirstRaised ? Others(plan, city) : null);
+        /// <summary>The roads around a plan that are there already and stay.</summary>
+        private static List<KeyValuePair<Curved, double>> Others(Drawn plan, City city)
+        {
+            var all = plan.roads.SelectMany(r => r.curve).ToList(); if (all.Count == 0) return null; var gone = new HashSet<Id>(plan.remove);
+            return city.Near(new V(all.Min(p => p.x) - 60, all.Min(p => p.z) - 60), new V(all.Max(p => p.x) + 60, all.Max(p => p.z) + 60)).Where(s => !gone.Contains(s.id)).Select(s => new KeyValuePair<Curved, double>(s.curve, s.width > 0 ? s.width : s.type.width)).ToList();
+        }
         private List<P[]> m_Edges;
         private Ditch m_EdgesOf;
         private double m_EdgesAt;
 
-        /// <summary>The land hides a road in a ditch until it is built. So its surface is painted on the land, with the edges that the ditch will have.</summary>
+        /// <summary>The land hides a road in a ditch until it is built. So its surface is painted on the land, with the edges that the ditch will have. Of raised land the preview shows the road, and only the feet are painted.</summary>
         private void PaintDitch(OverlayRenderSystem.Buffer b)
         {
             if (Ditch == null) return;
             if (m_EdgesOf != Ditch || m_EdgesAt != choice.Sides) { var city = new City(MainThreadSystem.Instance); m_EdgesOf = Ditch; m_EdgesAt = choice.Sides; m_Edges = Ditch.Edges(m_EdgesAt, city.Ground, n => city.Named(n, out _)?.width ?? 12); }
-            foreach (var r in Ditch.roads) { float wide = m_Widths.TryGetValue(r.prefab, out float w) ? w : m_Widths[r.prefab] = (float)(new City(MainThreadSystem.Instance).Named(r.prefab, out _)?.width ?? 12); b.DrawCurve(s_DitchRoad, s_DitchRoad, 0f, OverlayRenderSystem.StyleFlags.Projected, Definitions.To(r.curve, p => p), wide); }
+            if (!Ditch.raised) foreach (var r in Ditch.roads) { float wide = m_Widths.TryGetValue(r.prefab, out float w) ? w : m_Widths[r.prefab] = (float)(new City(MainThreadSystem.Instance).Named(r.prefab, out _)?.width ?? 12); b.DrawCurve(s_DitchRoad, s_DitchRoad, 0f, OverlayRenderSystem.StyleFlags.Projected, Definitions.To(r.curve, p => p), wide); }
             foreach (var e in m_Edges) b.DrawLine(s_DitchEdge, s_DitchEdge, 0f, OverlayRenderSystem.StyleFlags.Projected, new Colossal.Mathematics.Line3.Segment(Definitions.To(e[0]), Definitions.To(e[1])), 2f, new float2(1f, 1f));
         }
         private static readonly Color s_DitchRoad = new Color(0.25f, 0.27f, 0.29f, 0.6f), s_DitchEdge = new Color(0.82f, 0.57f, 0.29f, 0.95f);
@@ -182,7 +188,13 @@ namespace Instachange
         internal bool Fresh => m_Aim != null && !m_Changed && !m_Cut && m_Aim.Same(m_Asked);
         internal bool Shown => Fresh && m_Preview != null && m_Preview == Plan && m_Frames >= 3;
         /// <summary>One that breaks rules can be built where the game takes it, as long as every road ends where it should.</summary>
-        internal bool Buildable => Shown && GetAllowApply() && (!Plan.Broken || Plan.joined);
+        /// <summary>The game takes the plan, but it goes beyond this setting, which the player has locked: then it can't be built.</summary>
+        internal string Over => Shown && GetAllowApply() && Plan.joined ? Limit(Plan) : null;
+        internal bool Buildable => Shown && GetAllowApply() && Plan.joined && Limit(Plan) == null;
+        private Drawn m_LimitOf;
+        private string m_Limit;
+        /// <summary>A lock that is set or opened starts a new search, so the answer holds for as long as the plan does.</summary>
+        private string Limit(Drawn plan) { if (plan != m_LimitOf) { m_LimitOf = plan; m_Limit = Caution.Limit(plan, n => choice.Fixed(n, out _)); } return m_Limit; }
         internal bool JustBuilt => m_BuiltAt != null;
         internal int Price => m_Price;
         internal int Zoned => m_Zoned;
@@ -327,7 +339,7 @@ namespace Instachange
         /// <summary>The preview stands, and the game has said whether it takes it. When it took none of all plans, the search begins again elsewhere.</summary>
         private void Judge(Drawn plan)
         {
-            bool fits = GetAllowApply(); if (fits && Ditch != null) { var city = new City(MainThreadSystem.Instance); if (Ditch.Wet(choice.Sides, city.Water)) { fits = false; Mod.log.Info("The ditch of this plan would fill with water"); } }
+            bool fits = GetAllowApply(); if (fits && Ditch != null) { var city = new City(MainThreadSystem.Instance); if (Ditch.Wet(choice.Sides, city.Water)) { fits = false; Mod.log.Info(Ditch.raised ? "The raised land of this plan would lie in water" : "The ditch of this plan would fill with water"); } }
             if (m_Trials.Judge(plan, fits) && !fits) Mod.log.Info($"The game refuses this plan{(Plan != plan ? ", so another one is shown" : "")}: {plan.type}, {string.Join(", ", plan.used.Select(u => FormattableString.Invariant($"{u.Key} {u.Value:0.#}")))}");
             // With all sizes held there is only one plan.
             if (!m_Trials.Stuck || m_Planner.Busy || choice.Holds || m_Round >= kRounds) return;

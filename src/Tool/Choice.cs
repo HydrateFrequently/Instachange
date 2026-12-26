@@ -173,7 +173,7 @@ namespace Instachange
             var names = Mixed.Next(plan.type, plan.used, ramp); if (names.Count == 0) return false;
             Settle(); Hold(plan.type, plan.used); var was = type; var tile = m_Tile; bool mixed = IsMixed; var held = m_Held; string heldType = m_HeldType; var own = new Dictionary<string, double>(m_Own);
             m_Back = () => { type = was; m_Tile = tile; IsMixed = mixed; m_Held = held; m_HeldType = heldType; m_Own.Clear(); foreach (var x in own) m_Own[x.Key] = x.Value; };
-            bool turbine = Solver.Find(plan.type).knobs.Any(k => k.name == "sweep_radius") && !Solver.Find(plan.type).knobs.Any(k => k.name == "sweep_swing"); double? across = Across; Dictionary<string, double> set = null; if (was != null) m_Sizes.TryGetValue(was.name, out set); string mine = "@" + ramp.Replace(' ', '_');
+            bool turbine = Solver.Find(plan.type).knobs.Any(k => k.name == "sweep_size") && !Solver.Find(plan.type).knobs.Any(k => k.name == "sweep_swing"); double? across = Across; Dictionary<string, double> set = null; if (was != null) m_Sizes.TryGetValue(was.name, out set); string mine = "@" + ramp.Replace(' ', '_');
             m_Next = new Queue<string>(names); m_Take = name =>
             {
                 m_Back(); if (!mixed) m_Tile = was; type = Solver.Find(name); IsMixed = true; m_Loose = false; Across = across;
@@ -299,7 +299,7 @@ namespace Instachange
 
         public void Pick(Recipe recipe)
         {
-            LetGo(); ForgetOwn(); m_Turns = null; flip = false; type = recipe; if (type != null) foreach (var k in type.knobs.Where(k => k.preset)) Free(k.name); // a tile always begins as what its picture shows
+            LetGo(); ForgetOwn(); m_Turns = null; flip = false; type = recipe; if (type != null) foreach (var k in type.knobs.Where(k => k.preset && Solver.Recipes.Count(r => r.knobs.Any(o => o.name == k.name)) > 1)) Free(k.name); // a tile that shares its shapes with others always begins as what its picture shows
             variant = 1; angle = Math.Max(LeastAngle, Math.Min(MostAngle, angle)); foreach (bool second in new[] { false, true }) foreach (bool behind in new[] { false, true }) Bend(second, behind, BendOf(second, behind));
         }
 
@@ -382,7 +382,7 @@ namespace Instachange
         private static readonly Dictionary<string, Row> s_General = Generals();
 
         /// <summary>The sizes that change most of what one sees, the most telling first.</summary>
-        private static readonly string[] s_Main = { Ends.kArms, "loop_radius", "cd_roads", "sweep_radius", "flyover_radius", "left_radius", "ring_size", "ring_roundness", "dogbone", "ring_radius", "turn_radius", "road_distance", "reach", "entry_radius", "loop_stretch", "flyover_lead", "sweep_lead", "slip_radius", "spread", "outer_radius" };
+        private static readonly string[] s_Main = { Ends.kArms, "loop_radius", "cd_roads", "sweep_size", "flyover_radius", "left_radius", "ring_size", "ring_roundness", "dogbone", "ring_radius", "turn_radius", "road_distance", "reach", "entry_radius", "loop_stretch", "flyover_lead", "sweep_roundness", "slip_radius", "spread", "outer_radius" };
 
         /// <summary>
         /// The few settings of the simple view: up to three sizes and the highest road. Where two highways cross, the outer ramps go around the others,

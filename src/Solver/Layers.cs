@@ -11,18 +11,20 @@ namespace RampSolver
     /// cutting, and over one only a bridge can pass. So under a road on the ground the other one has to be a tunnel. Read from the game's code, 1.7.
     /// A ditch is the other way: the mod tells the game that the lower road lies on the ground, which digs the land away there, and that the upper one is
     /// a bridge where it crosses the ditch, although it is no higher than the land beside it. So a ditch has no least depth but the clearance.
+    /// Raised land is the same upside down: the upper road runs as high as on a bridge, but the mod tells the game that it lies on the ground, which raises
+    /// the land to it, and that it is a bridge only where it crosses another road.
     /// </summary>
     public static class Layers
     {
         /// <summary>1: the second road over the first, which stays on the ground. 2: the first over the second. 3: the first in a tunnel under the second,
         /// which stays on the ground. 4: the second in a tunnel under the first. 5: the first in an open ditch under the second, which stays on the ground.
-        /// 6: the second in a ditch under the first.</summary>
-        public const int kSecondOver = 1, kFirstOver = 2, kFirstTunnel = 3, kSecondTunnel = 4, kFirstDitch = 5, kSecondDitch = 6;
+        /// 6: the second in a ditch under the first. 7: the first on raised land over the second, which stays on the ground. 8: the second on raised land over the first.</summary>
+        public const int kSecondOver = 1, kFirstOver = 2, kFirstTunnel = 3, kSecondTunnel = 4, kFirstDitch = 5, kSecondDitch = 6, kFirstRaised = 7, kSecondRaised = 8;
         /// <summary>Where a road lies, from the bottom to the top (see Level).</summary>
-        public const int kInTunnel = 1, kInDitch = 2, kOnGround = 3, kOnBridge = 4;
+        public const int kInTunnel = 1, kInDitch = 2, kOnGround = 3, kOnRaised = 4, kOnBridge = 5;
         /// <summary>From here on a road is a tunnel. A road under one that is on the ground lies at least so deep, and the solver aims a little deeper.</summary>
         internal const double kTunnel = 12;
-        private const double kAim = 13, kAimUneven = 14, kLow = 7, kDeepest = 28, kDitch = 8, kSpare = 0.3;
+        private const double kAim = 13, kAimUneven = 14, kLow = 7, kDeepest = 28, kDitch = 8, kSpare = 0.3, kHeap = 4;
 
         /// <summary>
         /// On sloping land a joint that leaves the ground in one corner only has to become a bridge as a whole (see Levels.OneKind), and then it lifts the
@@ -31,10 +33,14 @@ namespace RampSolver
         /// </summary>
         internal const double kFollow = 0.9, kBed = 0.8;
 
-        public static bool Digs(Plan p) => p.limits.layers >= kFirstTunnel;
+        public static bool Digs(Plan p) => p.limits.layers >= kFirstTunnel && !Heaps(p);
         /// <summary>Whether the lower road is to lie in an open ditch.</summary>
-        public static bool Open(Plan p) => p.limits.layers >= kFirstDitch;
-        public static bool FirstOver(double layers) => layers == kFirstOver || layers == kSecondTunnel || layers == kSecondDitch;
+        public static bool Open(Plan p) => p.limits.layers >= kFirstDitch && !Heaps(p);
+        /// <summary>Whether the upper roads are to lie on raised land.</summary>
+        public static bool Heaps(Plan p) => p.limits.layers >= kFirstRaised;
+        /// <summary>Whether the land is shaped for the roads, so that the mod says what is a bridge (Rise), and not the height above the land as it is.</summary>
+        internal static bool Shapes(Plan p) => Open(p) || Heaps(p);
+        public static bool FirstOver(double layers) => layers == kFirstOver || layers == kSecondTunnel || layers == kSecondDitch || layers == kFirstRaised;
 
         private static bool First(Track t) => t.kind == Kind.Main && t.name[0] == 'A' || t.collector && t.name[Collector.kName.Length] == 'A';
         /// <summary>A leg of a star that ends at the ring.</summary>
@@ -79,6 +85,12 @@ namespace RampSolver
         /// <summary>Why the lower road is no tunnel or ditch where it has to be one, or null.</summary>
         internal static string Reached(Plan p)
         {
+            if (Heaps(p)) foreach (var m in p.meetings)
+            {
+                // A highway that is there on a bridge stays the bridge that it is.
+                if (m.same || !Through(m.Over) || !Through(m.Under) && !m.Under.level || m.Over.floor == null) continue; var l = m.aOver ? m.ia : m.ib; double was = l.Min(i => m.Over.floor[i] - p.Ground(m.Over, i));
+                if (was > kHeap && l.Max(i => m.Over.y[i] - m.Over.floor[i]) < 0.3) return FormattableString.Invariant($"{m.Over.name} is on a bridge already at {m.at}, {was:0} m above the ground, and no land is raised under that");
+            }
             if (!Digs(p)) return null; foreach (var t in p.tracks) if (t.kind != Kind.Fixed) for (int i = 0; i < t.Count; i++) if (t.y[i] - p.Ground(t, i) < -kDeepest) return FormattableString.Invariant($"too steep to fit: {t.name} would be {p.Ground(t, i) - t.y[i]:0} m deep at {t.p[i]}, and {kDeepest:0} m is the most");
             if (Open(p)) foreach (var m in p.meetings) if (!m.same && m.Over.kind == Kind.Fixed)
             {
@@ -118,16 +130,16 @@ namespace RampSolver
                 if (m.same || !First(m.a) && !First(m.b)) continue; var o = First(m.a) ? m.b : m.a; if (First(o) || o.kind == Kind.Fixed || o.kind == Kind.Ramp && !Ends(p)) continue;
                 var low = m.Under; bool deep = (m.aOver ? m.ib : m.ia).Max(i => low.y[i] - p.Ground(low, i)) <= -least; if (Between(p) && !o.level) continue;
                 bool first = First(m.Over); if (Between(p) && !deep) { var second = p.tracks.First(t => t.kind == Kind.Main && !First(t)); var mid = p.meetings.FirstOrDefault(x => !x.same && (x.a == second || x.b == second) && (x.a.level || x.b.level)); if (mid != null) { var l = mid.Under; if (!l.level && (mid.aOver ? mid.ib : mid.ia).Max(i => l.y[i] - p.Ground(l, i)) <= -least) deep = true; } }
-                return first ? deep ? Open(p) ? kSecondDitch : kSecondTunnel : kFirstOver : deep ? Open(p) ? kFirstDitch : kFirstTunnel : kSecondOver;
+                if (Heaps(p)) return first ? kFirstRaised : kSecondRaised; return first ? deep ? Open(p) ? kSecondDitch : kSecondTunnel : kFirstOver : deep ? Open(p) ? kFirstDitch : kFirstTunnel : kSecondOver;
             }
             return 0;
         }
 
-        /// <summary>Which of the orders comes next when one road goes up or down by one, or 0 when it can't: tunnel, ditch, ground, bridge. The other road makes way.</summary>
+        /// <summary>Which of the orders comes next when one road goes up or down by one, or 0 when it can't: tunnel, ditch, ground, raised land, bridge. The other road makes way.</summary>
         public static int Step(int now, bool first, bool up, int[] can)
         {
             // For the first road from the bottom to the top. On the ground it lies under the other one, over its ditch or over its tunnel.
-            var l = first ? new[] { kFirstTunnel, kFirstDitch, kSecondOver, kSecondDitch, kSecondTunnel, kFirstOver } : new[] { kSecondTunnel, kSecondDitch, kFirstOver, kFirstDitch, kFirstTunnel, kSecondOver };
+            var l = first ? new[] { kFirstTunnel, kFirstDitch, kSecondOver, kSecondRaised, kSecondDitch, kSecondTunnel, kFirstRaised, kFirstOver } : new[] { kSecondTunnel, kSecondDitch, kFirstOver, kFirstRaised, kFirstDitch, kFirstTunnel, kSecondRaised, kSecondOver };
             int at = Level(now, first); if (at == 0 || can == null) return 0; int to = at + (up ? 1 : -1);
             // Up from the ditch the other one comes over it, down from the bridge the other one goes under it.
             foreach (int next in up ? l : Enumerable.Reverse(l)) if (can.Contains(next) && (up ? Level(next, first) >= to : Level(next, first) <= to)) return next;
@@ -140,7 +152,8 @@ namespace RampSolver
             switch (layers)
             {
                 case kSecondOver: return first ? kOnGround : kOnBridge; case kFirstOver: return first ? kOnBridge : kOnGround; case kFirstTunnel: return first ? kInTunnel : kOnGround;
-                case kSecondTunnel: return first ? kOnGround : kInTunnel; case kFirstDitch: return first ? kInDitch : kOnGround; case kSecondDitch: return first ? kOnGround : kInDitch; default: return 0;
+                case kSecondTunnel: return first ? kOnGround : kInTunnel; case kFirstDitch: return first ? kInDitch : kOnGround; case kSecondDitch: return first ? kOnGround : kInDitch;
+                case kFirstRaised: return first ? kOnRaised : kOnGround; case kSecondRaised: return first ? kOnGround : kOnRaised; default: return 0;
             }
         }
 
@@ -251,7 +264,7 @@ namespace RampSolver
         /// <summary>How high above the land the upper road has to be, because the lower one lies in an open cutting there: the game can't lead a road on the ground over that. Null when it need not.</summary>
         internal static double? Bridge(Plan p, Track low, int from, int to)
         {
-            if (low.kind == Kind.Fixed || Open(p)) return null; double lo = 1e9, hi = -1e9; for (int i = from; i <= to; i++) { double v = low.y[i] - p.Ground(low, i); lo = Math.Min(lo, v); hi = Math.Max(hi, v); }
+            if (low.kind == Kind.Fixed || Shapes(p)) return null; double lo = 1e9, hi = -1e9; for (int i = from; i <= to; i++) { double v = low.y[i] - p.Ground(low, i); lo = Math.Min(lo, v); hi = Math.Max(hi, v); }
             return lo < -2 && hi > -kTunnel ? kBridge + (p.Uneven ? kRough : 0) : (double?)null;
         }
 
@@ -263,27 +276,36 @@ namespace RampSolver
 
         /// <summary>
         /// How high a road stands above what is below it, for its pillars and for the pieces that are bridges: the land, or the ditch of a road that it crosses.
+        /// On raised land it is the road that it crosses, with the banks beside that, and nothing elsewhere.
         /// </summary>
         internal static double[] Rise(Plan p, Track t)
         {
-            var r = new double[t.Count]; for (int i = 0; i < r.Length; i++) r[i] = t.y[i] - p.Ground(t, i); if (!Open(p)) return r;
+            var r = new double[t.Count]; for (int i = 0; i < r.Length; i++) r[i] = t.y[i] - p.Ground(t, i); if (!Shapes(p)) return r; bool heaps = Heaps(p); if (heaps) for (int i = 0; i < r.Length; i++) r[i] = Math.Min(0, r[i]);
             foreach (var m in p.meetings)
             {
-                if (m.same || m.Over != t || m.Under.kind == Kind.Fixed) continue; var low = m.Under; int[] u = m.aOver ? m.ia : m.ib, l = m.aOver ? m.ib : m.ia; int more = (int)Math.Ceiling(25 / t.step), beyond = (int)Math.Ceiling(40 / low.step);
+                if (m.same || m.Over != t || m.Under.kind == Kind.Fixed && !heaps) continue; var low = m.Under; int[] u = m.aOver ? m.ia : m.ib, l = m.aOver ? m.ib : m.ia; int more = (int)Math.Ceiling(25 / t.step), beyond = (int)Math.Ceiling(40 / low.step);
                 for (int i = Math.Max(0, u.Min() - more), e = Math.Min(t.Count - 1, u.Max() + more); i <= e; i++) for (int k = Math.Max(0, l.Min() - beyond), n = Math.Min(low.Count - 1, l.Max() + beyond); k <= n; k++)
                 {
-                    if (low.y[k] > t.y[i] - 4 || low.y[k] > p.Ground(low, k) - 1) continue;
-                    r[i] = Math.Max(r[i], t.y[i] - low.y[k] - kBank * Math.Max(0, (low.p[k] - t.p[i]).Length - low.width / 2 - kFlat));
+                    if (low.y[k] > t.y[i] - 4 || !heaps && low.y[k] > p.Ground(low, k) - 1) continue;
+                    r[i] = Math.Max(r[i], t.y[i] - low.y[k] - kBank * Math.Max(0, (heaps ? Away(low.p[k] - t.p[i], V.Along(t.heading[i]), t.width / 2) : (low.p[k] - t.p[i]).Length) - low.width / 2 - kFlat));
                 }
             }
             return r;
         }
 
-        /// <summary>The same for a place on a finished piece.</summary>
-        internal static double Rise(Plan p, V at, double y)
+        /// <summary>How far a place is from a road across its whole width: on a slant its border is over the other road long before its middle. by: from the middle of the road to the place.</summary>
+        internal static double Away(V by, V way, double half)
         {
-            double r = y - p.Ground(at); if (!Open(p)) return r;
-            foreach (var low in p.tracks) if (low.kind != Kind.Fixed) for (int k = 0; k < low.Count; k++) if (low.y[k] <= y - 4 && low.y[k] <= p.Ground(low, k) - 1) r = Math.Max(r, y - low.y[k] - kBank * Math.Max(0, (low.p[k] - at).Length - low.width / 2 - kFlat));
+            double l = way.Length; if (l < 1e-6) return Math.Max(0, by.Length - half); double along = by.Dot(way) / l, side = Math.Max(0, Math.Abs(by.x * way.z - by.z * way.x) / l - half); return Math.Sqrt(along * along + side * side);
+        }
+
+        internal static double Rise(Plan p, Bit b, double t) => Rise(p, b.At(t), b.Height(t), b.At(Math.Min(1, t + 0.01)) - b.At(Math.Max(0, t - 0.01)), b.width / 2);
+
+        /// <summary>The same for a place on a finished piece. way and half: its direction there and half its width, which count on raised land.</summary>
+        internal static double Rise(Plan p, V at, double y, V way, double half)
+        {
+            double r = y - p.Ground(at); if (!Shapes(p)) return r; bool heaps = Heaps(p); if (heaps) r = Math.Min(0, r);
+            foreach (var low in p.tracks) if (low.kind != Kind.Fixed || heaps) for (int k = 0; k < low.Count; k++) if (low.y[k] <= y - 4 && (heaps || low.y[k] <= p.Ground(low, k) - 1)) r = Math.Max(r, y - low.y[k] - kBank * Math.Max(0, (heaps ? Away(low.p[k] - at, way, half) : (low.p[k] - at).Length) - low.width / 2 - kFlat));
             return r;
         }
     }

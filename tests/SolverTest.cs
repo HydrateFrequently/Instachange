@@ -101,7 +101,7 @@ internal static class SolverTest
     /// <summary>What passes under another road is a tunnel, or that one is a bridge: the game can't lead a road on the ground over an open cutting.</summary>
     private static void Under(string what, Plan p)
     {
-        if (Layers.Open(p)) return; // over a ditch every road is made a bridge
+        if (Layers.Open(p) || Layers.Heaps(p)) return; // there every road that crosses another is made a bridge
         foreach (var m in p.meetings.Where(m => !m.same && m.a.kind != Kind.Fixed && m.b.kind != Kind.Fixed))
         {
             Track low = m.Under, up = m.Over; double lo = (m.aOver ? m.ib : m.ia).Min(i => low.y[i] - p.Ground(low, i)), hi = (m.aOver ? m.ib : m.ia).Max(i => low.y[i] - p.Ground(low, i)), top = (m.aOver ? m.ia : m.ib).Min(i => up.y[i] - p.Ground(up, i));
@@ -131,7 +131,7 @@ internal static class SolverTest
     /// <summary>Two roads that count as roads on the ground may not cross: the game refuses that, whatever their heights.</summary>
     private static void Grounded(string what, Pieces c, Plan p)
     {
-        if (!p.Uneven && p.limits.layers < 3) return; if (Layers.Open(p)) { Bridged(what, c, p); return; }
+        if (!p.Uneven && p.limits.layers < 3) return; if (Layers.Open(p) || Layers.Heaps(p)) { Bridged(what, c, p); return; }
         for (int i = 0; i < c.bits.Count; i++) for (int k = 0; k < i; k++)
         {
             Bit a = c.bits[i], b = c.bits[k]; if (a.from == b.from || a.from == b.to || a.to == b.from || a.to == b.to || (a.At(0.5) - b.At(0.5)).Length > (a.length + b.length) / 2 + 30) continue;
@@ -154,7 +154,7 @@ internal static class SolverTest
                 V way = up.At(Math.Min(40, m + 1) / 40.0) - up.At(Math.Max(0, m - 1) / 40.0), q = up.At(m / 40.0) + new V(way.z, -way.x) * (side * up.width / 2 / Math.Max(0.01, way.Length));
                 for (int o = 0; o <= 40; o++) { double d = (low.At(o / 40.0) - q).Length; if (d < best) { best = d; x = m / 40.0; y = o / 40.0; } }
             }
-            if (best > low.width / 2 + 0.5 || up.Height(x) - low.Height(y) < 5) continue; double high = Enumerable.Range(0, 21).Max(m => Layers.Rise(p, up.At(m / 20.0), up.Height(m / 20.0)));
+            if (best > low.width / 2 + 0.5 || up.Height(x) - low.Height(y) < 5) continue; double high = Enumerable.Range(0, 21).Max(m => Layers.Rise(p, up, m / 20.0));
             Check(high >= 8, $"{what}: {up.track} is {high:0.0} m above {low.track} at {up.At(x)}, and no bridge there"); Check(up.Height(x) - low.Height(y) > 9, $"{what}: only {up.Height(x) - low.Height(y):0.0} m between {up.track} and {low.track} at {up.At(x)}");
         }
     }
@@ -295,6 +295,24 @@ internal static class SolverTest
                 var q = Run(s, x); Check(q.Best != null, $"{what}: {q.Why}"); if (q.Best == null) return; Sound(what, q.Best);
                 var ring = q.Best.tracks.Where(t => t.name.StartsWith("ring") || t.name.StartsWith("core")).SelectMany(t => t.p).Select(p => p.Length).ToList(); double side = q.Best.used["ring_size"], far = ring.Max() - side, near = ring.Min() - side;
                 Check(near > -5, $"{what}: the ring comes {-near:0} m nearer than its sides"); if (v == 100) Check(far < 5, $"{what}: a circle reaches out by {far:0} m"); if (v == 0) Check(far > 0.25 * (side - 115), $"{what}: a square reaches out by only {far:0} m at its corners");
+                Cut(what, x, q.Best);
+            });
+        }
+        // The left turns of a Turbine from oval to round. At a right angle the sizes it finds by itself take nearly every shape, so that the slider can be moved with the others kept.
+        foreach (var r in kinds.Where(k => k.name == "Turbine")) foreach (double angle in new[] { 60.0, 75, 90, 105, 120 }) foreach (double round in new[] { 0.0, 20, 40, 60, 80, 100 }) foreach (bool kept in angle == 90 ? new[] { false, true } : new[] { false })
+        {
+            var x = r; double g = angle, v = round; bool holds = kept; work.Add(() =>
+            {
+                string what = $"Turbine, {g:0} degrees, {v:0} percent round" + (holds ? ", other sizes kept" : ""); var s = Place(x, g, 0, 60);
+                if (holds) { var was = Run(Place(x, g, 0, 60), x).Best; if (was == null) { Check(false, $"{what}: nothing to begin with"); return; } s.tries = 1; foreach (var u in was.used) s.given[u.Key] = new[] { u.Value }; }
+                Settings.Set(s, "sweep_roundness", new[] { v }); var q = Run(s, x); Check(q.Best != null, $"{what}: {q.Why}"); if (q.Best == null) return; Sound(what, q.Best); double size = q.Best.used["sweep_size"];
+                foreach (var t in q.Best.tracks.Where(t => t.name.StartsWith("left")))
+                {
+                    // At a right angle a sweep crosses both highways at that distance, and reaches further out between them the more oval it is.
+                    double far = t.p[t.Count / 2].Length / size, broad = 0.31 + 0.53 * v / 100; Check(g != 90 || Math.Abs(t.radius - broad * far * size) < 3, $"{what}: {t.name} bends with {t.radius:0} m and reaches out {far * size:0} m"); if (g != 90) continue;
+                    foreach (var h in q.Best.tracks.Where(h => h.name == "A+" || h.name == "B+")) for (int i = 1; i < t.Count; i++) { V a = V.Right(h.heading[0]), b = V.Along(h.heading[0]); double one = t.p[i - 1].Dot(a), two = t.p[i].Dot(a); if (one * two >= 0) continue; double at = Math.Abs(t.p[i].Dot(b)); Check(Math.Abs(at - size) < 6, $"{what}: {t.name} crosses {h.name} {at:0} m out, and {size:0} were asked for"); }
+                    Check(v > 0 || far > 1.3, $"{what}: an oval that reaches out only {far:0.00} times as far"); Check(v < 100 || far < 1.12, $"{what}: a circle that reaches out {far:0.00} times as far");
+                }
                 Cut(what, x, q.Best);
             });
         }
@@ -572,7 +590,7 @@ internal static class SolverTest
         if (only != null) work = work.Take(same).Concat(work.Skip(hilly).Take(alike - hilly)).ToList();
         int ordered = work.Count;
         // Which road lies on top was asked for: every type in every order that it takes. The lower one is a tunnel in half of them.
-        foreach (var x in kinds.Where(x => !x.drawn)) foreach (int at in new[] { 0, 1, 2, 3, 4 }) foreach (int order in new[] { 1, 2, 3, 4, 5, 6 })
+        foreach (var x in kinds.Where(x => !x.drawn)) foreach (int at in new[] { 0, 1, 2, 3, 4 }) foreach (int order in new[] { 1, 2, 3, 4, 5, 6, 7, 8 })
         {
             var r = x; int layers = order, kind = at; work.Add(() =>
             {
@@ -636,7 +654,7 @@ internal static class SolverTest
         Parallel.ForEach(work, new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount }, w => { try { w(); } catch (Exception e) { Check(false, e.ToString()); } Interlocked.Increment(ref n); });
         foreach (string x in slow) Console.WriteLine("slow: " + x);
         foreach (string x in hills) Console.WriteLine("hills, nothing fits: " + x);
-        foreach (string x in buried) Console.WriteLine("layers, nothing fits: " + x); Check(buried.Count < 25, buried.Count + " orders give nothing");
+        foreach (string x in buried) Console.WriteLine("layers, nothing fits: " + x); Check(buried.Count < 35, buried.Count + " orders give nothing");
         if (mixes.Count > 0 && unfit.Count > 0) Console.WriteLine($"mixed, no plan for {unfit.Count}, at a right angle: " + string.Join(", ", unfit.Where(x => x.Contains(" 90 degrees, radius 0:")).Select(x => x.Split(' ')[2].TrimEnd(',')).OrderBy(x => x)));
         foreach (string x in none) Console.WriteLine("nothing fits: " + x); Check(none.Count < 15, none.Count + " settings give nothing");
         s_Slopes.Sort(); if (s_Slopes.Count > 0) Console.WriteLine($"joints: {s_Slopes.Count}, slopes apart by {s_Slopes[s_Slopes.Count / 2]:0.00}% in the middle, {s_Slopes[s_Slopes.Count * 99 / 100]:0.00}% at 99 of 100, {s_Slopes.Last():0.00}% at most; steps up to {s_Steps:0.00} m");

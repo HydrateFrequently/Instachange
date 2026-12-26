@@ -38,6 +38,8 @@ namespace RampSolver
         public bool hard;
         /// <summary>Its usual value is what the type is known for: the search keeps it, and only what was asked for changes it.</summary>
         public bool preset;
+        /// <summary>With a wish for the size of the whole interchange, or for the order of its roads, the search looks through all of its range: from least on, and also when it is a preset. Other shapes can get smaller or have more room.</summary>
+        public bool gives;
         /// <summary>The smallest value that may be asked for, where the search itself does not go that low.</summary>
         public double least;
         public Knob(string name, double from, double usual, double to, string about) { this.name = name; this.from = from; this.usual = usual; this.to = to; this.about = about; least = from; }
@@ -106,10 +108,13 @@ namespace RampSolver
         /// <summary>From the first highway's direction to the right, to the second one's: 90 crosses it squarely.</summary>
         public double Angle { get { if (Star) return Math.PI / 2; a.middle.At(0, out double x); double y; if (b != null) b.middle.At(0, out y); else road.At(0, out y); return ((x - y) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI); } }
 
-        /// <summary>The same place with slopes that are only taken when nothing fits with the usual ones, or null when other slopes were asked for.</summary>
+        /// <summary>One of the slopes was given: then no plan with steeper ones takes its place.</summary>
+        internal bool slopesGiven;
+
+        /// <summary>The same place with slopes that are only taken when nothing fits with the usual ones, or null when slopes were asked for, also the usual ones.</summary>
         public Site Steeper()
         {
-            var usual = new Limits(); if (limits.rampSlope != usual.rampSlope || limits.highwaySlope != usual.highwaySlope) return null;
+            var usual = new Limits(); if (slopesGiven || limits.rampSlope != usual.rampSlope || limits.highwaySlope != usual.highwaySlope) return null;
             var r = (Site)MemberwiseClone(); r.limits = limits.Copy(); r.limits.rampSlope = 0.09; r.limits.highwaySlope = 0.06; r.limits.roadSlope = Math.Max(limits.roadSlope, 0.08); r.graded = null; return r;
         }
 
@@ -156,7 +161,7 @@ namespace RampSolver
         /// <summary>The same place in a mirror: how a place with traffic on the left looks to the solver, which knows only the right.</summary>
         public Site Mirrored()
         {
-            var r = new Site { a = Mirrored(a), b = Mirrored(b), road = road?.Mirrored(), roadWidth = roadWidth, limits = limits, mustStayInside = mustStayInside, ends = ends, tries = tries, seed = seed, flow = flow, size = size, height = height };
+            var r = new Site { a = Mirrored(a), b = Mirrored(b), road = road?.Mirrored(), roadWidth = roadWidth, limits = limits, mustStayInside = mustStayInside, ends = ends, tries = tries, seed = seed, flow = flow, size = size, height = height, slopesGiven = slopesGiven };
             if (land != null) { var l = land; r.land = v => l(new V(-v.x, v.z)); }
             foreach (var t in through) r.through.Add(t.Mirrored());
             r.swapped = swapped; r.flipped = flipped;
@@ -215,7 +220,7 @@ namespace RampSolver
         /// <summary>It lays the first highway in a way of its own, or repeats another type with other sizes: only tried when it is asked for by name.</summary>
         public bool named;
         /// <summary>The orders of its through roads that it can have: see Layers.</summary>
-        public int[] layers = { 1, 2, 3, 4, 5, 6 };
+        public int[] layers = { 1, 2, 3, 4, 5, 6, 7, 8 };
         /// <summary>Its crossings on one level cannot be cut into roads yet, so it is only drawn.</summary>
         public bool drawn;
     }
