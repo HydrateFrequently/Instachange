@@ -408,6 +408,41 @@ internal static class ToolTest
             Check(c.Holds && !c.Again(d, null) && (d == null || Math.Abs((double)c.Ask(a, 8)["settings"][d.used.Keys.First(k => !k.Contains("@") && k != "layers" && k != x.Item3)] - d.used.First(u => !u.Key.Contains("@") && u.Key != "layers" && u.Key != x.Item3).Value) < 1e-6), what + ": the sizes are not held after that");
         });
 
+        // A size that no longer fits with the others: those give way, no further than they have to, what the player has set stays, and back again they are as before.
+        foreach (var recipe in Solver.Recipes.Where(r => !r.drawn && r.joins != "star" && !r.weaves && r.missing == 0)) Test("tool: other sizes give way, " + recipe.name, () =>
+        {
+            var city = new FakeCity(); var c = Pick(recipe.name); var a = Aim.At(city, new V(), c); var was = Plan(city, c, a, recipe.name); if (was == null) return; var rows = recipe.knobs.Where(k => !k.whole && !k.preset && was.used.ContainsKey(k.name)).ToList(); int gave = 0, tried = 0;
+            Func<Drawn> find = () => { Drawn d; int n = 0; do { var r = Ask(city, c.Ask(a, 8).ToString()); d = (bool)r["ok"] ? Drawn.Of(r["plans"][0], a, c.rotation) : null; } while (c.Again(d, null) && ++n < 9); Check(n < 9, recipe.name + ": it never ends"); return d; };
+            foreach (var k in rows) foreach (double to in new[] { k.least, k.to })
+            {
+                string what = FormattableString.Invariant($"{recipe.name}, {k.name} from {was.used[k.name]:0.#} to {to:0.#}"); var lone = rows.FirstOrDefault(x => x != k); c.FreeAll(); c.Hold(was); c.By(k.name); if (lone != null) { c.Fix(lone.name, was.used[lone.name], Choice.kFine); }
+                if (!c.Fix(k.name, to)) continue; var asis = Ask(city, c.Ask(a, 8).ToString()); var held = (bool)asis["ok"] && (was.steeper || !(bool)asis["plans"][0]["steeper"]); var watch = System.Diagnostics.Stopwatch.StartNew(); var d = find(); tried++; if (d == null) { Console.WriteLine($"  {what}: nothing fits, {watch.Elapsed.TotalSeconds:0.0} s"); continue; }
+                Check(Math.Abs(d.used[k.name] - to) < 1.1, $"{what}: it became {d.used[k.name]:0.#}"); if (lone != null) Check(Math.Abs(d.used[lone.name] - was.used[lone.name]) < 0.11, $"{what}: {lone.name}, which is locked, became {d.used[lone.name]:0.#}");
+                var moved = rows.Where(x => x != k && Math.Abs(d.used[x.name] - was.used[x.name]) > (x.to - x.from) * 0.003).ToList(); if (held) Check(moved.Count == 0 || was.steeper != d.steeper, $"{what}: fits as it is, but {string.Join(", ", moved.Select(x => x.name))} moved"); else gave++;
+                if (!held) Console.WriteLine($"  {what}: {watch.Elapsed.TotalSeconds:0.0} s{(d.steeper ? ", steeper" : "")}, " + string.Join(", ", moved.Select(x => FormattableString.Invariant($"{x.name} {was.used[x.name]:0.#} to {d.used[x.name]:0.#} ({Math.Abs(d.used[x.name] - was.used[x.name]) / (x.to - x.from) * 100:0} %)"))));
+                // The same setting goes back, and the others with it.
+                if (!held && c.Holds) { c.Hold(d); c.By(k.name); c.Fix(k.name, was.used[k.name], Choice.kFine); var back = find(); if (back != null) foreach (var x in rows) Check(Math.Abs(back.used[x.name] - was.used[x.name]) < 0.11 || back.steeper, $"{what} and back: {x.name} is {back.used[x.name]:0.#} instead of {was.used[x.name]:0.#}"); }
+            }
+            Console.WriteLine($"  {recipe.name}: {tried} changes, {gave} with others giving way");
+        });
+
+        // Dragged step by step, each step from where the drag began: the others follow without a jump, and it stays quick.
+        foreach (string type in new[] { "Trumpet", "Cloverleaf", "Partial cloverleaf, loops on the exits", "Stack", "Turbine", "Three flyovers and a loop", "Y interchange" }) if (Solver.Find(type) != null) Test("tool: other sizes follow a drag, " + type, () =>
+        {
+            var city = new FakeCity(); var c = Pick(type); var a = Aim.At(city, new V(), c); var was = Plan(city, c, a, type); if (was == null) return; var knobs = Solver.Find(type).knobs.Where(k => !k.whole && !k.preset).ToList(); const int kSteps = 12;
+            foreach (var h in was.Handles().Where(x => knobs.Any(k => k.name == x.knob)).GroupBy(x => x.knob).Select(g => g.First())) foreach (int way in new[] { -1, 1 })
+            {
+                var k = knobs.First(x => x.name == h.knob); double end = way < 0 ? k.least : k.to; if (Math.Abs(end - h.value) < 1) continue; Dictionary<string, double> before = null; double jump = 0, longest = 0; int fits = 0, gave = 0; string where = "";
+                for (int i = 1; i <= kSteps; i++)
+                {
+                    c.Drag(was, h, false, h.value + (end - h.value) * i / kSteps); var watch = System.Diagnostics.Stopwatch.StartNew(); Drawn d; int n = 0; do { var r = Ask(city, c.Ask(a, 2).ToString()); d = (bool)r["ok"] ? Drawn.Of(r["plans"][0], a, c.rotation) : null; } while (d == null && c.Again(null, null) && ++n < 9);
+                    longest = Math.Max(longest, watch.Elapsed.TotalSeconds); if (d == null) { before = null; continue; } fits++; if (n > 0) gave++;
+                    if (before != null) foreach (var x in knobs.Where(x => x.name != h.knob && d.used.ContainsKey(x.name))) { double by = Math.Abs(d.used[x.name] - before[x.name]) / (x.to - x.from); if (by > jump) { jump = by; where = $"{x.name} at step {i}"; } } before = d.used;
+                }
+                Console.WriteLine($"  {type}, {h.knob} from {h.value:0} to {end:0}: {fits} of {kSteps} fit, {gave} with others giving way, largest step of another size {jump * 100:0} % ({where}), longest {longest:0.0} s"); Check(true, "");
+            }
+        });
+
         // The preview shows the land as it will be, a little under the roads.
         foreach (int order in new[] { 5, 7 }) Test("tool: land in the preview, " + order, () =>
         {

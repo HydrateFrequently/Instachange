@@ -213,7 +213,7 @@ namespace Instachange
             m_Back(); Firm(); Settle(); return false;
         }
         /// <summary>The kind that is there now stays.</summary>
-        public void Settle() { m_Next = null; m_Back = null; m_Take = null; m_Loose = false; }
+        public void Settle() { m_Next = null; m_Back = null; m_Take = null; m_Loose = false; if (m_Firm != null) { m_Held = m_Firm; m_Swapped = m_FirmSwapped; } Firm(); }
 
         /// <summary>The text that says what a ramp becomes, or null when it has only one kind.</summary>
         public static string Becomes(Drawn plan, string ramp)
@@ -285,6 +285,17 @@ namespace Instachange
         private void Firm() { m_Step = 0; m_Part = 0; m_Firm = null; m_FirmSwapped = null; m_Fits = -1; }
         /// <summary>While sizes give way, nobody needs to see what comes nearest to a try on the way.</summary>
         private bool Giving => m_Firm != null;
+        /// <summary>Sizes are held that have not tried to give way yet.</summary>
+        public bool CanGive => m_Step >= 0 && (m_Held != null || m_Firm != null);
+        /// <summary>The setting that was changed last, and the sizes before the others gave way for it: while the same one moves on they go back as soon as they can.</summary>
+        private string m_By;
+        private Dictionary<string, double> m_Rest;
+        private string[] m_RestSwapped;
+        /// <summary>Before each change, with the plan held: name says what is changed.</summary>
+        public void By(string name)
+        {
+            if (name == m_By && m_Rest != null && m_Held != null) { m_Held = new Dictionary<string, double>(m_Rest); m_Swapped = m_RestSwapped; } else m_Rest = null; m_By = name;
+        }
 
         /// <summary>
         /// After an answer with held sizes: whether to ask again, because these let go now. When nothing fits with them, or a road only with steeper slopes than usual,
@@ -295,7 +306,7 @@ namespace Instachange
         {
             if (m_Step < 0 || m_Held == null && m_Firm == null) return false;
             if (plan == null && m_Firm == null && MoveOut(said)) return true;
-            if (plan != null && (!plan.steeper || m_Steep || m_Step > kLast || Caution.s_Slopes.Any(n => Fixed(n, out _)))) { if (m_Firm != null) Hold(plan, false, true); return false; }
+            if (plan != null && (!plan.steeper || m_Steep || m_Step > kLast || Caution.s_Slopes.Any(n => Fixed(n, out _)))) { if (m_Firm != null) { m_Rest = m_Firm; m_RestSwapped = m_FirmSwapped; Hold(plan, false, true); } return false; }
             if (plan != null && m_Fits < 0) m_Fits = m_Step; // steep, but better than nothing
             if (m_Firm == null) { m_Firm = m_Held; m_FirmSwapped = m_Swapped; }
             if (m_Step < kLast) { m_Part = s_Parts[m_Step++]; if (m_Part >= 1) m_Swapped = null; return true; }
@@ -460,7 +471,7 @@ namespace Instachange
 
         private static readonly System.Reflection.FieldInfo[] s_Fields = typeof(Choice).GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
         /// <summary>What is held or worked out for the plan that is shown: no change of the player's.</summary>
-        private static readonly HashSet<string> s_Own = new HashSet<string> { nameof(m_Held), nameof(m_HeldType), nameof(m_Swapped), nameof(m_Here), nameof(m_Before), nameof(m_After), nameof(m_Next), nameof(m_Back), nameof(m_Take), nameof(m_Loose), nameof(m_Step), nameof(m_Part), nameof(m_Firm), nameof(m_FirmSwapped), nameof(m_Fits), nameof(m_Steep), nameof(m_Star), nameof(between), nameof(left) };
+        private static readonly HashSet<string> s_Own = new HashSet<string> { nameof(m_Held), nameof(m_HeldType), nameof(m_Swapped), nameof(m_Here), nameof(m_Before), nameof(m_After), nameof(m_Next), nameof(m_Back), nameof(m_Take), nameof(m_Loose), nameof(m_Step), nameof(m_Part), nameof(m_Firm), nameof(m_By), nameof(m_Rest), nameof(m_RestSwapped), nameof(m_FirmSwapped), nameof(m_Fits), nameof(m_Steep), nameof(m_Star), nameof(between), nameof(left) };
 
         /// <summary>Notes everything as it is now. What it returns puts all of it back, as often as it is called. A new field needs nothing here, unless it is of a kind that Copy does not know: a test says so.</summary>
         public Action Keep()
