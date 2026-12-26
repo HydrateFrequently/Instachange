@@ -23,7 +23,7 @@ namespace Instachange
         private EntityQuery m_Icons;
 
         /// <summary>The search is over, nothing else will be tried, and the game has said what it thinks of what is shown.</summary>
-        internal bool Rests => m_Aim != null && Fresh && !m_Relax && !m_Planner.Busy && (m_Trials.Settled || m_Trials.Plans.Count == 0) && (Plan == null ? Refused != null : Shown && m_Frames >= 8);
+        internal bool Rests => m_Aim != null && Fresh && !m_Relax && !choice.Switching && !m_Planner.Busy && (m_Trials.Settled || m_Trials.Plans.Count == 0) && (Plan == null ? Refused != null : Shown && m_Frames >= 8);
         internal IReadOnlyList<Drawn.Handle> Handles => m_Handles;
         internal Drawn.Handle? Under => m_Under;
         internal Drawn.Handle? Taken => m_Dragged;

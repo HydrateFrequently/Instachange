@@ -42,6 +42,18 @@ internal static class GameTestTest
         {
             foreach (string road in new[] { Lay.kTwoway, "Large Road" }) { var city = new FakeCity(); city.Put(new Lay(city.ground, false).Way(road, new V(0, 0), 0, -1400, 1400, 0).roads); var c = new Choice(); c.Pick(Solver.Recipes.First(x => x.name == "Single point (SPUI)")); var aim = Aim.At(city, new V(0, 0), c, false); Check(!aim.Free, road + " is not seen"); }
         });
+        // The test in the game looks for the same after each drag.
+        foreach (string type in new[] { "Single point (SPUI)", "Turbine", "Dogbone", "Trumpet", "Cloverleaf" }) Test("game test: a dragged point leaves the rest alone, " + type, () =>
+        {
+            var city = new FakeCity(); var c = new Choice(); c.Pick(Solver.Recipes.First(r => r.name == type)); var aim = Aim.At(city, new V(0, 0), c, false); Func<Drawn> ask = () => { var a = Ask(city, c.Ask(aim, 20).ToString()); return (bool)a["ok"] ? Drawn.Of(a["plans"][0], aim, c.rotation) : null; };
+            var plan = ask(); if (plan == null) { Check(false, "no plan"); return; } int fits = 0;
+            foreach (var h in plan.Handles().Where(h => h.knob != Settings.kStub).GroupBy(h => h.knob).Select(g => g.First()))
+            {
+                c.FreeAll(); double to = h.value + 4; c.Drag(plan, h, false, to); string name = h.knob == Settings.kOuter && h.own != null ? h.own : h.knob; Check(c.Fixed(name, out double got) && Math.Abs(got - to) < 1.1, $"{name} is not set"); var now = ask(); if (now == null) continue; fits++;
+                var changed = Results.Changed(plan.used, now.used, h.knob); Check(changed.Count == 0, $"{h.knob} changes {string.Join(", ", changed)}");
+            }
+            Console.WriteLine($"  {type}: {fits} fit");
+        });
         Test("game test: what changed", () =>
         {
             Func<double, double, double, Dictionary<string, double>> of = (a, b, c) => new Dictionary<string, double> { { "loop_radius", a }, { "gap", b }, { "loop_radius@1", c } };
