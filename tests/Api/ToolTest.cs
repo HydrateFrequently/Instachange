@@ -1380,6 +1380,16 @@ internal static class ToolTest
             }
         });
 
+        Test("tool: a double click counts once", () =>
+        {
+            var one = new Once(); int frame = 0; Func<double, double, double, bool> at = (seconds, x, frames) => one.Counts("map", new V(x, 0), seconds, frame += (int)frames);
+            Check(at(1, 100, 9), "the first click"); Check(!at(1.2, 100, 12), "the second one of a double click"); Check(!at(1.6, 100, 24), "the third one of a quick row, though 0.6 seconds after the first");
+            Check(at(2.2, 100, 36), "a calm second click"); Check(!at(2.4, 110, 12), "a hand that shakes"); Check(at(2.5, 200, 6), "somewhere else");
+            Check(one.Counts("turn", new V(200, 0), 2.6, frame), "another button"); Check(one.Counts("turn", new V(200, 0), 3.2, frame + 36), "that button again, calmly");
+            // Three frames a second, and one frame that takes two seconds.
+            Check(at(5, 100, 1) && !at(5.33, 100, 1) && at(6, 100, 2), "a slow computer"); Check(at(9, 100, 9) && !at(11, 100, 1) && at(13, 100, 2), "a frame that hangs"); Check(!at(13, 100, 0), "twice in one frame");
+        });
+
         Test("tool: texts are short", () =>
         {
             Check(!Catalog.Twice().Any(), "two texts with one id: " + string.Join(", ", Catalog.Twice()));

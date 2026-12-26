@@ -29,8 +29,12 @@ namespace Instachange
         {
             base.OnCreate(); m_Tool = World.GetOrCreateSystemManaged<InterchangeTool>(); m_Clean = World.GetOrCreateSystemManaged<CleanTool>();
             AddBinding(m_State = new ValueBinding<string>(kGroup, "state", "{}"));
-            AddBinding(new TriggerBinding<string, double>(kGroup, "set", (name, value) => { if (m_Tool.Active) { m_Tool.Set(name, value); m_Frame = 0; } else if (m_Clean.Active) { m_Clean.Set(name, value); m_Frame = 0; } }));
+            AddBinding(new TriggerBinding<string, double>(kGroup, "set", Set));
+            // A button, a tick or a lock. Sliders and what the pointer is at report many times in a row, so those use "set".
+            AddBinding(new TriggerBinding<string, double>(kGroup, "click", (name, value) => { if (m_Tool.Counts("panel")) Set(name, value); }));
         }
+
+        private void Set(string name, double value) { if (m_Tool.Active) { m_Tool.Set(name, value); m_Frame = 0; } else if (m_Clean.Active) { m_Clean.Set(name, value); m_Frame = 0; } }
 
         protected override void OnUpdate()
         {
