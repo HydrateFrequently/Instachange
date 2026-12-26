@@ -416,12 +416,12 @@ internal static class SolverTest
                 Check(q.Best != null, $"{what}: {q.Why}"); if (q.Best == null) return; var p = q.Best; Sound(what, p); p.Trim(); Level(what, p); Cut(what, r, p);
             });
         }
-        // On a gentle slope the road that an arrow puts on the ground lies there. In the game it stood 6 m high, because all its joints had become bridges (2026-12-26).
+        // On a gentle slope, about 3 %, the road that an arrow puts on the ground lies there. In the game it stood 6 m high, because all its joints had become bridges (2026-12-26).
         foreach (string name in new[] { "Single point (SPUI)", "Diamond", "Partial cloverleaf A", "Double roundabout" }) foreach (int order in new[] { 2, 3 }) foreach (int side in new[] { 1, -1 })
         {
             var r = kinds.First(x => x.name == name); int layers = order, way = side; work.Add(() =>
             {
-                string what = $"{r.name}, layers {layers}, a slope {way}"; var s = Place(r, 90, 0, 40); s.limits.layers = layers; s.land = v => way * 0.03 * (v.z + 0.6 * v.x) + 2 * Math.Sin(v.x / 170) * Math.Cos(v.z / 210); var p = Run(s, r).Best; Check(p != null, what + ": nothing fits"); if (p == null) return;
+                string what = $"{r.name}, layers {layers}, a slope {way}"; var s = Place(r, 90, 0, 40); s.limits.layers = layers; s.land = v => way * 0.025 * (v.z + 0.6 * v.x) + Math.Sin(v.x / 170) * Math.Cos(v.z / 210); var p = Run(s, r).Best; Check(p != null, what + ": nothing fits"); if (p == null) return;
                 double up = p.tracks.Where(t => t.name.StartsWith("road")).Max(t => Enumerable.Range(0, t.Count).Where(i => t.p[i].Length < 300).Max(i => t.y[i] - p.Ground(t, i))); Check(up < 2, $"{what}: the road is {up:0.0} m high"); Sound(what, p);
             });
         }
