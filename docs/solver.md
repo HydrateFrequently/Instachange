@@ -245,6 +245,8 @@ Of `Pieces`:
 
 `Trim` and `new Pieces` change the plan. Do each once, `Trim` first.
 
+A new road ends at the first place past all ramps where it lies on the ground. On hills there are several, and the first of them comes and goes with every small change of a size, by hundreds of metres. So `Trim` takes `shown`, which is `Plan.rests` of the plan on the map: the end stays there (`Plan.Rest`), and moves out only as far as something needs the road. With `moving` it stays also where the road is a bridge there, and without it goes to the nearest place on the ground.
+
 New highways are drawn 1,500 m each way and cut by `Trim`. Roads that pass through are in the way only where the highway is really built (`Plan.Keep`), so several interchanges fit on one new highway when each gets the others' roads as `planned`. How close they can be depends on the types and on `highway_ends`.
 
 ## How long it takes

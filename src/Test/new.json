@@ -22,6 +22,7 @@
     { "what": "Road ends join other road ends", "run": ["joined ends"] },
     { "what": "Other sizes give way", "run": ["shaping"], "only": ["trumpet", "turbine"] },
     { "what": "Undo", "run": ["undo"] },
+    { "what": "Shapes hold still while they change", "run": ["shaping"] },
     { "what": "Medians from Median Controller", "run": ["undo"], "only": ["medians"] },
     { "what": "Two-way highways and avenues stay one road", "run": ["roads there"], "only": ["two-way", "avenue"] },
     { "what": "Tight bends", "run": ["tight"] },

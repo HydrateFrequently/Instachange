@@ -6,6 +6,7 @@ using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using System.Threading;
 using Instachange;
+using Newtonsoft.Json.Linq;
 using RampSolver;
 using static ApiTest;
 using Path = System.IO.Path;
@@ -1574,6 +1575,34 @@ internal static class ToolTest
                 var p = Drawn.Of(n, a, 0); var h = p.Handles().First(); c.Drag(p, h, false, null); r = Ask(city, c.Ask(a, 2).ToString()); n = (bool)r["ok"] ? r["plans"][0] : r["nearest"]; Check(n != null && (bool)r["ok"] != p.Broken, $"{type.name}, {place}: another answer"); if (n == null) continue;
                 var d = Drawn.Of(n, a, 0); double off = Apart(p, d); Check(off < 0.1, $"{type.name}, {place}{(p.Broken ? ", nearest" : "")}: begins {off:0.0} m off, with {string.Join(" ", d.swapped)} in place of {string.Join(" ", p.swapped)}");
             }
+        });
+        // On hills a road meets the ground at several places. Its end stays where it is shown while something is dragged, goes on only where more road is needed, and comes to lie on the ground at the end.
+        foreach (string name in new[] { "Diamond", "Trumpet", "Cloverleaf", "Turbine", "Stack", "Cloverstack" }) Test("tool: road ends hold still, " + name, () =>
+        {
+            var city = new FakeCity { ground = v => 500 + 9 * Math.Sin(v.x / 210 + 0.4) + 7 * Math.Cos(v.z / 170) + 4 * Math.Sin((v.x + v.z) / 90) }; var c = Pick(name); var a = Aim.At(city, new V(), c); var r = Ask(city, c.Ask(a, 8).ToString()); if (!(bool)r["ok"]) { Console.WriteLine("       " + name + ": no plan here"); return; }
+            var p = Drawn.Of(r["plans"][0], a, 0); Check(p.rests != null && p.rests.Any(), "no road ends in the answer"); var h = p.Handles().First(x => x.knob != Drawn.kBend && x.knob != Settings.kStub); var shown = p; double far = 0, free = 0;
+            Func<Drawn, Drawn, double> ends = (x, y) => ((JObject)x.rests).Properties().Max(e => y.rests[e.Name] == null ? 0 : Enumerable.Range(0, 2).Max(i => { double by = (double)y.rests[e.Name][i] - (double)e.Value[i]; return Math.Abs((double)e.Value[i]) < 200 ? 0 : i == 0 ? by : -by; })); // only back inwards: outwards more road was needed. Close to the middle is where the highway of a T ends, which moves with its ramps
+            for (int i = 1; i <= 8; i++)
+            {
+                c.Drag(p, h, false, h.value + i * 2); r = Ask(city, c.AskOn(a, shown, true, 2).ToString()); if (!(bool)r["ok"]) continue; var d = Drawn.Of(r["plans"][0], a, 0); double back = ends(shown, d); far = Math.Max(far, back); shown = d;
+                r = Ask(city, c.Ask(a, 2).ToString()); if ((bool)r["ok"]) free = Math.Max(free, ends(shown, Drawn.Of(r["plans"][0], a, 0)));
+            }
+            Check(far < 0.1, $"{name}: a road end jumps back by {far:0} m while dragging"); Console.WriteLine($"       {name}: back by {far:0.0} m at most, without it {free:0} m");
+            r = Ask(city, c.AskOn(a, shown, false, 4).ToString()); if (!(bool)r["ok"]) return; var last = Drawn.Of(r["plans"][0], a, 0); r = Ask(city, c.AskOn(a, last, false, 4).ToString()); Check((bool)r["ok"] && Apart(last, Drawn.Of(r["plans"][0], a, 0)) < 0.1, name + ": asked again it moves once more");
+        });
+        Test("tool: sizes give way from what is shown", () =>
+        {
+            var city = new FakeCity(); var c = Pick("Cloverleaf"); var a = Aim.At(city, new V(), c); var p = Plan(city, c, a, "Cloverleaf", true); if (p == null) return; var h = p.Handles().First(x => x.knob != Drawn.kBend && x.knob != Settings.kStub); string other = p.used.Keys.First(k => k != h.knob && k != "shared_exits" && k != "corners");
+            var on = Drawn.Of(Ask(city, c.Ask(a, 3).ToString())["plans"][0], a, 0); on.used[other] = p.used[other] + 7; c.Drag(p, h, false, h.value + 1); var q = c.AskOn(a, on, true, 1); Check(q["road_ends"] != null && (bool)q["moving"] && Math.Abs((double)q["settings"][other] - p.used[other]) < 0.01, "the first try is not with the sizes of the start");
+            Check(c.Again(null, null), "gives up"); q = c.AskOn(a, on, true, 1); Check(Math.Abs((double)q["settings"][other] - on.used[other]) < 0.01 && Math.Abs((double)q["settings"][h.knob] - h.value - 1) < 0.06, "the second try is not what is shown, with the size that is set");
+            Check(c.Again(null, null) && c.AskOn(a, on, true, 1)["settings"][other] is JArray l && Math.Abs((double)l[1] - on.used[other]) < 0.01, "they don't give way from what is shown"); c.Settle(); Check(Math.Abs((double)c.Ask(a, 1)["settings"][other] - p.used[other]) < 0.01, "the sizes of the start are lost");
+            var far = Aim.At(city, new V(400, 0), c); Check(c.AskOn(far, on, false, 1)["road_ends"] == null, "road ends of another place");
+        });
+        Test("interface: road ends", () =>
+        {
+            var c = Pick("Diamond"); var a = Aim.At(new FakeCity(), new V(), c); foreach (string bad in new[] { "3", "{'A+':1}", "{'A+':[1]}", "{'A+':['x',2]}" }) { var q = c.Ask(a, 1); q["road_ends"] = JToken.Parse(bad.Replace('\'', '"')); Check(!(bool)Ask(new FakeCity(), q.ToString())["ok"], "taken: " + bad); }
+            // Names of another type and places far off do no harm.
+            var o = c.Ask(a, 2); o["road_ends"] = JObject.Parse("{\"X+\":[1,2],\"A+\":[-90000,90000]}"); Check((bool)Ask(new FakeCity(), o.ToString())["ok"], "road ends that can't be kept");
         });
         Test("tool: which highways can bend", () =>
         {
