@@ -28,7 +28,7 @@ namespace Instachange
                 case "does not fit": return new[] { C("Cloverleaf, wide loops and low", () => Nothing("Cloverleaf", c => { c("max_height", 6); c("loop_radius", 200); })), C("Turbine, much too small", () => Nothing("Turbine", c => c("sweep_radius", 0))), C("Single point, much too wide", () => Nothing("Single point (SPUI)", c => c("slip_radius", 1e9))) };
                 case "spokes": return Spokes();
                 case "other kinds": return new[] { "Cloverleaf", "Turbine", "Cloverstack", "Diamond", "Partial cloverleaf A" }.Where(n => Catalog.Tiles.Any(t => t.type == n)).Select(n => C(n, () => Kinds(n)));
-                case "ditches": return new[] { C("Diamond, highway in a ditch", () => InDitch("Diamond", 5, -1)), C("Diamond, road in a ditch", () => InDitch("Diamond", 6, 1)) };
+                case "ditches": return new[] { C("Diamond, highway in a ditch", () => InDitch("Diamond", 5, -1)), C("Diamond, road in a ditch", () => InDitch("Diamond", 6, 1)), C("Diamond, road on raised land", () => InDitch("Diamond", 8, 0)) };
                 case "lanes": return Lanes();
                 case "angles": return Angles();
                 case "hill": return Catalog.Tiles.Where(t => t.type != null).Select(t => C(t.title, () => Hill(t)));
@@ -313,22 +313,22 @@ namespace Instachange
         // ---- ditches ----
 
         /// <summary>
-        /// Clicks the arrows until one road lies in a ditch, builds, and measures the land. The land stays as it was dug, so this comes last, and each one has a place of its own.
+        /// Clicks the arrows until one road lies in a ditch or on raised land, builds, and measures the land. The land stays as it was shaped, so this comes last, and each one has a place of its own.
         /// </summary>
         private IEnumerator InDitch(string type, int layers, int place)
         {
             yield return Find(false); yield return Empty(); V at = m_Field + new V(place * m_Half / 2, 0); yield return Pick(type); yield return Aim(at); m_Tool.Set("workshop", 1); yield return Frames(3); yield return Rest(); if (m_Tool.Plan == null) { Answer("there is a plan", Told()); yield break; }
             double view = Math.Max(300, m_Tool.Plan.across); Turn(at, view, 35); yield return Wait(1); var been = new HashSet<int> { m_Tool.Plan.layers }; var way = new List<int>(been);
-            for (int i = 0; i < 6 && m_Tool.Plan != null && m_Tool.Plan.layers != layers; i++)
+            for (int i = 0; i < 8 && m_Tool.Plan != null && m_Tool.Plan.layers != layers; i++)
             {
                 var next = m_Tool.Arrows.Where(a => !been.Contains(a.to)).OrderBy(a => a.to == layers ? 0 : 1).ToList(); if (next.Count == 0 || Camera.main == null) break; var arrow = next[0]; been.Add(arrow.to); way.Add(arrow.to); m_Hand.at = arrow.at; m_Hand.over = m_Tool.Spot(arrow, Camera.main); yield return Frames(3);
                 if (!m_Tool.OverArrow(out _)) { m_To.Add($"arrow to {arrow.to}", Results.kLook, "the pointer does not find it"); continue; } m_Hand.Click(); yield return Frames(3); yield return Rest();
             }
-            m_Hand.over = null; var told = Told(); if (!m_To.Is("the arrows lead to a ditch", m_Tool.Plan?.layers == layers, "by way of " + string.Join(", ", way), told)) { yield return Empty(); yield break; }
-            var ditch = m_Tool.Ditch; m_To.Is("the ditch is known", ditch != null); Answer("the game takes it", told); yield return Shot("preview", at, view, 35); if (!m_Tool.Buildable || ditch == null) { yield return Empty(); yield break; }
-            // Where the road is deep down: how high the land is there before and after.
-            var deep = ditch.roads.SelectMany(r => new[] { r.curve[0], r.curve[3] }).Select(p => new { p, before = Here.Ground(p.Flat) }).Where(x => x.before - x.p.y > 6).ToList(); yield return Build(false, false); yield return Wait(3);
-            double off = deep.Count == 0 ? 1e9 : deep.Max(x => Math.Abs(Here.Ground(x.p.Flat) - x.p.y)); m_To.Is("the land is dug down to the road", off < 2.5, deep.Count == 0 ? "no part of it is deep" : FormattableString.Invariant($"{deep.Count} places, {deep.Max(x => x.before - x.p.y):0.0} m deep, at most {off:0.0} m beside the road's height"));
+            m_Hand.over = null; var told = Told(); if (!m_To.Is("the arrows lead there", m_Tool.Plan?.layers == layers, "by way of " + string.Join(", ", way), told)) { yield return Empty(); yield break; }
+            var ditch = m_Tool.Ditch; m_To.Is("the ditch or raised land is known", ditch != null); Answer("the game takes it", told); yield return Shot("preview", at, view, 35); if (!m_Tool.Buildable || ditch == null) { yield return Empty(); yield break; }
+            // Where the road is deep down or high up: how high the land is there before and after. Not where it is a bridge.
+            var deep = ditch.roads.SelectMany(r => new[] { r.curve[0], r.curve[3] }).Select(p => new { p, before = Here.Ground(p.Flat) }).Where(x => ditch.raised ? x.p.y - x.before > 6 && ditch.Shaped(x.p.Flat, x.before, 25) > x.p.y - 1 : x.before - x.p.y > 6).ToList(); yield return Build(false, false); yield return Wait(3);
+            double off = deep.Count == 0 ? 1e9 : deep.Max(x => Math.Abs(Here.Ground(x.p.Flat) - x.p.y)); m_To.Is("the land is at the road", off < 2.5, deep.Count == 0 ? "no part of it is deep or high" : FormattableString.Invariant($"{deep.Count} places, {deep.Max(x => Math.Abs(x.before - x.p.y)):0.0} m deep or high, at most {off:0.0} m beside the road's height"));
             yield return Shot("built", at, view, 35); yield return Shot("built, near", at, 160, 20); yield return Empty();
         }
 

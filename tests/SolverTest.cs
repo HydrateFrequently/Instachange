@@ -101,7 +101,7 @@ internal static class SolverTest
     /// <summary>What passes under another road is a tunnel, or that one is a bridge: the game can't lead a road on the ground over an open cutting.</summary>
     private static void Under(string what, Plan p)
     {
-        if (Layers.Open(p)) return; // over a ditch every road is made a bridge
+        if (Layers.Open(p) || Layers.Heaps(p)) return; // there every road that crosses another is made a bridge
         foreach (var m in p.meetings.Where(m => !m.same && m.a.kind != Kind.Fixed && m.b.kind != Kind.Fixed))
         {
             Track low = m.Under, up = m.Over; double lo = (m.aOver ? m.ib : m.ia).Min(i => low.y[i] - p.Ground(low, i)), hi = (m.aOver ? m.ib : m.ia).Max(i => low.y[i] - p.Ground(low, i)), top = (m.aOver ? m.ia : m.ib).Min(i => up.y[i] - p.Ground(up, i));
@@ -131,7 +131,7 @@ internal static class SolverTest
     /// <summary>Two roads that count as roads on the ground may not cross: the game refuses that, whatever their heights.</summary>
     private static void Grounded(string what, Pieces c, Plan p)
     {
-        if (!p.Uneven && p.limits.layers < 3) return; if (Layers.Open(p)) { Bridged(what, c, p); return; }
+        if (!p.Uneven && p.limits.layers < 3) return; if (Layers.Open(p) || Layers.Heaps(p)) { Bridged(what, c, p); return; }
         for (int i = 0; i < c.bits.Count; i++) for (int k = 0; k < i; k++)
         {
             Bit a = c.bits[i], b = c.bits[k]; if (a.from == b.from || a.from == b.to || a.to == b.from || a.to == b.to || (a.At(0.5) - b.At(0.5)).Length > (a.length + b.length) / 2 + 30) continue;
@@ -154,7 +154,7 @@ internal static class SolverTest
                 V way = up.At(Math.Min(40, m + 1) / 40.0) - up.At(Math.Max(0, m - 1) / 40.0), q = up.At(m / 40.0) + new V(way.z, -way.x) * (side * up.width / 2 / Math.Max(0.01, way.Length));
                 for (int o = 0; o <= 40; o++) { double d = (low.At(o / 40.0) - q).Length; if (d < best) { best = d; x = m / 40.0; y = o / 40.0; } }
             }
-            if (best > low.width / 2 + 0.5 || up.Height(x) - low.Height(y) < 5) continue; double high = Enumerable.Range(0, 21).Max(m => Layers.Rise(p, up.At(m / 20.0), up.Height(m / 20.0)));
+            if (best > low.width / 2 + 0.5 || up.Height(x) - low.Height(y) < 5) continue; double high = Enumerable.Range(0, 21).Max(m => Layers.Rise(p, up, m / 20.0));
             Check(high >= 8, $"{what}: {up.track} is {high:0.0} m above {low.track} at {up.At(x)}, and no bridge there"); Check(up.Height(x) - low.Height(y) > 9, $"{what}: only {up.Height(x) - low.Height(y):0.0} m between {up.track} and {low.track} at {up.At(x)}");
         }
     }
@@ -556,7 +556,7 @@ internal static class SolverTest
         if (only != null) work = work.Take(same).Concat(work.Skip(hilly).Take(alike - hilly)).ToList();
         int ordered = work.Count;
         // Which road lies on top was asked for: every type in every order that it takes. The lower one is a tunnel in half of them.
-        foreach (var x in kinds.Where(x => !x.drawn)) foreach (int at in new[] { 0, 1, 2, 3, 4 }) foreach (int order in new[] { 1, 2, 3, 4, 5, 6 })
+        foreach (var x in kinds.Where(x => !x.drawn)) foreach (int at in new[] { 0, 1, 2, 3, 4 }) foreach (int order in new[] { 1, 2, 3, 4, 5, 6, 7, 8 })
         {
             var r = x; int layers = order, kind = at; work.Add(() =>
             {
@@ -620,7 +620,7 @@ internal static class SolverTest
         Parallel.ForEach(work, new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount }, w => { try { w(); } catch (Exception e) { Check(false, e.ToString()); } Interlocked.Increment(ref n); });
         foreach (string x in slow) Console.WriteLine("slow: " + x);
         foreach (string x in hills) Console.WriteLine("hills, nothing fits: " + x);
-        foreach (string x in buried) Console.WriteLine("layers, nothing fits: " + x); Check(buried.Count < 25, buried.Count + " orders give nothing");
+        foreach (string x in buried) Console.WriteLine("layers, nothing fits: " + x); Check(buried.Count < 35, buried.Count + " orders give nothing");
         if (mixes.Count > 0 && unfit.Count > 0) Console.WriteLine($"mixed, no plan for {unfit.Count}, at a right angle: " + string.Join(", ", unfit.Where(x => x.Contains(" 90 degrees, radius 0:")).Select(x => x.Split(' ')[2].TrimEnd(',')).OrderBy(x => x)));
         foreach (string x in none) Console.WriteLine("nothing fits: " + x); Check(none.Count < 15, none.Count + " settings give nothing");
         s_Slopes.Sort(); if (s_Slopes.Count > 0) Console.WriteLine($"joints: {s_Slopes.Count}, slopes apart by {s_Slopes[s_Slopes.Count / 2]:0.00}% in the middle, {s_Slopes[s_Slopes.Count * 99 / 100]:0.00}% at 99 of 100, {s_Slopes.Last():0.00}% at most; steps up to {s_Steps:0.00} m");

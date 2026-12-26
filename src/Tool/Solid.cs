@@ -69,7 +69,7 @@ namespace Instachange
         public static double High(Shape shape) => shape == Shape.Tunnel ? kSquare : kSignHigh;
 
         /// <summary>The sign for where a road lies after the click (see Layers.Level), or null on the ground.</summary>
-        public static Shape? Of(int level) => level == Layers.kOnBridge ? Shape.Bridge : level == Layers.kInDitch ? Shape.Ditch : level == Layers.kInTunnel ? Shape.Tunnel : (Shape?)null;
+        public static Shape? Of(int level) => level == Layers.kOnBridge ? Shape.Bridge : level == Layers.kOnRaised ? Shape.Raised : level == Layers.kInDitch ? Shape.Ditch : level == Layers.kInTunnel ? Shape.Tunnel : (Shape?)null;
 
         /// <summary>The foot of every arrow, and its top. There is room below for the highest sign, and it is kept where there is none, so that nothing moves when the level changes.</summary>
         public const double kFoot = kSquare + kGap, kTop = kFoot + kLength;
