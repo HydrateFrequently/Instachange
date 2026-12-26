@@ -85,12 +85,12 @@ internal static class GameTestTest
         Test("game test: the list of what is new in this build", () =>
         {
             var folder = new DirectoryInfo(AppContext.BaseDirectory); while (folder != null && !File.Exists(Path.Combine(folder.FullName, "src", "Test", "new.json"))) folder = folder.Parent; Check(folder != null, "src/Test/new.json is not there"); if (folder == null) return;
-            var n = News.Read(File.ReadAllText(Path.Combine(folder.FullName, "src", "Test", "new.json"))); Check(!string.IsNullOrEmpty(n.since), "it does not say since which build"); var groups = Order.Publish(null).run;
+            var n = News.Read(File.ReadAllText(Path.Combine(folder.FullName, "src", "Test", "new.json"))); Check(!string.IsNullOrEmpty(n.since), "it does not say since which build"); var groups = Order.Release(n, null).run; Check(groups[0] == "first" && groups.Last() == "ditches" && !Order.Publish(null).run.Contains("paint"), "trials are in the wrong test");
             foreach (var x in n.all) { foreach (string g in x.run) Check(groups.Contains(g), $"{x.what}: there is no group {g}"); foreach (string t in x.types) Check(Catalog.Tiles.Any(y => y.type == t || y.title == t), $"{x.what}: there is no type {t}"); }
         });
         Test("game test: order and results", () =>
         {
-            var o = Order.Read("{\"name\":\"a\",\"run\":[\"types\"],\"only\":[\"stack\"],\"quit\":false,\"next\":{\"run\":[\"first\"]},\"options\":\"--x\"}"); Check(o.Wants("types Cloverstack") && !o.Wants("types Diamond") && !o.quit && !o.mine && (string)o.next["run"][0] == "first", "the order is read wrongly");
+            var o = Order.Read("{\"name\":\"a\",\"run\":[\"types\"],\"only\":[\"stack\"],\"quit\":false}"); Check(o.Wants("types Cloverstack") && !o.Wants("types Diamond") && !o.quit && !o.mine, "the order is read wrongly");
             string folder = Path.Combine(Path.GetTempPath(), "instachange-" + Guid.NewGuid().ToString("N")); try
             {
                 var r = new Results(folder) { group = "types", name = "Stack" }; r.Is("fits", true); r.Is("stands", false, "3 of 4"); r.Add("shape", Results.kLook); r.Write("Done."); string all = File.ReadAllText(Path.Combine(folder, "summary.txt"));
@@ -98,7 +98,7 @@ internal static class GameTestTest
             }
             finally { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
             var whole = Order.Publish("C:\\x"); Check(!whole.quit && whole.button && whole.news == null && whole.run[0] == "first" && whole.run.Last() == "ditches" && whole.run.Distinct().Count() == whole.run.Count, "the order before publishing");
-            var second = Order.Read(whole.next.ToString()); Check(second.says && !second.quit && second.results == "C:\\x" && second.run.All(whole.run.Contains) && second.next == null && whole.options.Contains("--disablePdxSdk"), "its second part");
+            var second = Order.Publish("C:\\x", true); Check(second.without && !whole.without && second.button && !second.quit && second.results == "C:\\x" && second.run.Count < whole.run.Count && second.run.All(whole.run.Contains), "its part without the traffic mods");
             Check(Results.File_("Types / Single point (SPUI)") == "types-single-point-spui", Results.File_("Types / Single point (SPUI)"));
         });
     }

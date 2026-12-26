@@ -8,6 +8,7 @@
     { "what": "Pull and move ramps", "run": ["ramps"] },
     { "what": "One panel, a click places and the button builds", "run": ["first"] },
     { "what": "Length of road ends", "run": ["shaping"], "only": ["diamond"] },
-    { "what": "Points and arrows only where you point, roads that swing", "run": ["shaping"], "only": ["cloverleaf", "single point"] }
+    { "what": "Points and arrows only where you point, roads that swing", "run": ["shaping"], "only": ["cloverleaf", "single point"] },
+    { "what": "Trials for painted roads", "run": ["paint"] }
   ]
 }
