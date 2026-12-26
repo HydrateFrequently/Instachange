@@ -248,11 +248,12 @@ namespace Instachange
         /// <summary>Halfway out on each side of a road that can bend. Its end swings the road, this one bends that side.</summary>
         private IEnumerable<Handle> Bends()
         {
+            Func<string, string> line = name => roads.Any(r => r.track == name + "+-") ? name + "+-" : name + "+";
             foreach (var e in ends.Where(e => e.Swings))
             {
                 double half = (e.at.Flat - aim.at).Length / 2; bool second = e.Second; P best = default(P); double near = 1e9;
                 foreach (var x in roads.Where(x => Pointed.Thing(x.track) is string t && (second ? t == "B" || t == "road" : t == "A"))) for (int i = 0; i <= 4; i++) { P p = new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]).At(i / 4.0); V v = p.Flat - aim.at; double off = (v - (e.at.Flat - aim.at) * 0.5).Length; if (off < near) { near = off; best = p; } }
-                if (near < Math.Max(40, half * 0.5)) yield return new Handle { knob = kBend, track = second ? roads.Any(r => r.track.StartsWith("road", StringComparison.Ordinal)) ? "road" : "B+" : "A+", bend = e.bend, way = e.way, at = best, perMetre = 1 };
+                if (near < Math.Max(40, half * 0.5)) yield return new Handle { knob = kBend, track = second ? roads.Any(r => r.track.StartsWith("road", StringComparison.Ordinal)) ? "road" : line("B") : line("A"), bend = e.bend, way = e.way, at = best, perMetre = 1 };
             }
         }
 
@@ -263,7 +264,7 @@ namespace Instachange
             foreach (bool first in new[] { true, false })
             {
                 int up = Layers.Step(now, first, true, can), down = Layers.Step(now, first, false, can); if (up == 0 && down == 0) continue;
-                var line = roads.Where(x => first ? x.track[0] == 'A' && x.track.Length == 2 : x.track[0] == 'B' && x.track.Length == 2 || x.track.StartsWith("road", StringComparison.Ordinal)).SelectMany(x => { var c = new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]); int n = 1 + (int)(Long(x) / 5); return Enumerable.Range(0, n + 1).Select(i => new { x.track, at = c.At(i / (double)n) }); }).ToList();
+                var line = roads.Where(x => first ? x.track[0] == 'A' && Pointed.Highway(x.track) : x.track[0] == 'B' && Pointed.Highway(x.track) || x.track.StartsWith("road", StringComparison.Ordinal)).SelectMany(x => { var c = new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]); int n = 1 + (int)(Long(x) / 5); return Enumerable.Range(0, n + 1).Select(i => new { x.track, at = c.At(i / (double)n) }); }).ToList();
                 double best = -1e9; P spot = default(P);
                 // Where a highway ends further out, beside that end.
                 foreach (double most in new[] { 180.0, 500 }) if (best < -1e8) foreach (var a in line)

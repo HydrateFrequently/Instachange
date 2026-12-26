@@ -249,7 +249,7 @@ internal static class ToolTest
             {
                 // On slanted roads and hills, and with a diagnosis: the case has to keep everything.
                 var city = new FakeCity { left = left, ground = v => hill == 0 ? 500 : 500 + 5 * Math.Sin(v.z / 260 + hill) + 5 * Math.Sin(v.x / 220 + hill) }; var road = Crossed(city, "Medium Road", out var h, slant: hill == 1 ? 0.25 : 0); var c = Pick(type.name); c.left = left; string what = $"hill {hill}{(left ? ", left" : "")}";
-                var a = Aim.At(city, new V(50, 8), c); Check(a.crossing != null && a.roadMost == 0 && !a.TakesAngle && !a.TakesLanes(c), what + ": not the crossing"); var q = c.Ask(a, 20); q["diagnostics"] = true; var r = Ask(city, q.ToString()); Whole(city, r, what, type.missing == 0);
+                var a = Aim.At(city, new V(50, 8), c); Check(a.crossing != null && a.roadMost == 0 && !a.TakesAngle && a.TakesLanes(c) && a.prefab == null, what + ": not the crossing"); var q = c.Ask(a, 20); q["diagnostics"] = true; var r = Ask(city, q.ToString()); Whole(city, r, what, type.missing == 0);
                 foreach (var p in r["plans"]) Replaced(city, Drawn.Of(p, a, 0), road, h, "Medium Road", what); string text = (string)r["case"]; Check(text != null && RampSolver.Case.Write(RampSolver.Case.Read(text, out string t), t, 40, 1400) == text, what + ": the case loses something");
             }
         });
@@ -424,7 +424,7 @@ internal static class ToolTest
                     c.through = Through.Avenue; c.SetLanes(lanes, true); var a = Aim.At(city, new V(), c); Check(a.prefab == Choice.kRoads[lanes - 1] && a.TakesLanes(c) && c.OnAvenue(a) && !a.Same(usual), $"{t}: aims at {a.prefab}"); var p = Plan(city, c, a, $"{t}, avenue with {lanes} lanes");
                     if (p != null) Check(all(p, Choice.kRoads[lanes - 1]) && p.roads.Any(r => r.track == "road" && r.prefab == "Medium Road"), $"{t}: an avenue with {lanes} lanes");
                 }
-                c.through = Through.Single; var s = Aim.At(city, new V(), c); Check(s.prefab == "Highway Twoway - 2 lanes" && !s.TakesLanes(c), t + ": aims at " + s.prefab); var one = Plan(city, c, s, t + ", a highway with one lane each way"); if (one != null) Check(all(one, "Highway Twoway - 2 lanes"), t + ": a highway with one lane each way");
+                c.through = Through.Single; var s = Aim.At(city, new V(), c); Check(s.prefab == "Highway Twoway - 2 lanes" && !s.TakesLanes(c), t + ": aims at " + s.prefab); var one = Plan(city, c, s, t + ", a highway with one lane each way"); if (one != null) Check(all(one, "Highway Twoway - 2 lanes") && one.Arrows(one.layers).Any(x => x.first) && one.Handles().Count(h => h.bend != null && h.track == "A+-") == 2 && Pointed.Spots(one).Any(x => x.thing == "A") && one.roads.Any(r => Touched.Place("lanes")(r.track)), t + ": a highway with one lane each way");
                 foreach (string r in new[] { "Medium Road", "Large Road", "XL Road Divided", "Highway Twoway - 2 lanes" }) city.locked.Add(r); foreach (var k in new[] { Through.Single, Through.Avenue }) { c.through = k; Check(Aim.At(city, new V(), c).prefab == "Highway Oneway - 3 lanes", $"{t}: {k} while it is locked"); }
                 // One that is there, under the pointer and only there; a street is none, and a highway nearby goes first.
                 city = new FakeCity { left = left }; var h = Two(city, "Medium Road", new V(0, -1300), new V(0, 1300), false); Two(city, "Small Road", new V(400, -1300), new V(400, 1300), false); c.through = Through.Highway;

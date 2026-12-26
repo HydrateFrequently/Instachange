@@ -17,8 +17,11 @@ namespace Instachange
         /// <summary>A place on one of the roads, and what it belongs to.</summary>
         public struct Spot { public string thing; public P at; }
 
+        /// <summary>Whether a track is one of the highways: a direction of it, "A+", or all of it where it is one two-way road, "A+-".</summary>
+        public static bool Highway(string track) => (track.Length == 2 || track.Length == 3 && track[2] == '-') && (track[1] == '+' || track[1] == '-');
+
         /// <summary>Both directions of a highway are one thing, and all pieces of the road that crosses it. Any other road is one by itself.</summary>
-        public static string Thing(string track) => track == null ? null : track.Length == 2 && (track[0] == 'A' || track[0] == 'B') && (track[1] == '+' || track[1] == '-') ? track.Substring(0, 1) : track.StartsWith("road", StringComparison.Ordinal) ? "road" : track;
+        public static string Thing(string track) => track == null ? null : Highway(track) && (track[0] == 'A' || track[0] == 'B') ? track.Substring(0, 1) : track.StartsWith("road", StringComparison.Ordinal) ? "road" : track;
 
         private const double kEvery = 8;
         public static List<Spot> Spots(Drawn plan)
