@@ -10,7 +10,7 @@ namespace Instachange
     internal static class PaintChoice
     {
         /// <summary>Whether players get to see road paint. While false its lines are not on the page, nothing is painted, and cities are saved without a trace of it.</summary>
-        private const bool kReady = false;
+        private const bool kReady = true;
         private static readonly PaintPick s_Pick = new PaintPick(kReady);
 
         public static bool Ready => kReady;

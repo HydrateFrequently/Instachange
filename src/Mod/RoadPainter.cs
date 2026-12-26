@@ -76,7 +76,12 @@ namespace Instachange
             m_Map.Clear(); m_Queue.Clear(); m_Entities.Clear(); m_Looks.Clear(); m_Noticed.Clear(); m_IsNoticed.Clear(); m_Open.Clear(); m_IsOpen.Clear(); m_Places.Clear(); m_Ready.Clear(); m_First = false;
         }
 
-        protected override void OnUpdate()
+        protected override void OnUpdate() { try { Step(); } catch (Exception e) { Enabled = false; if (m_Layer is RoadPaintSystem layer) layer.Fail("working out the paint", e); else throw; } }
+
+        /// <summary>Everything that was asked for has been painted.</summary>
+        internal bool Idle => m_Running && !m_First && m_Noticed.Count + m_Open.Count + m_Places.Count + m_Ready.Count + m_Queue.Count == 0 && m_Work == null;
+
+        private void Step()
         {
             if (!m_On()) { if (m_Running) Stop(); return; } if (!MainThreadSystem.InCity) return;
             if (m_Running && m_City != MainThreadSystem.Number) Stop();

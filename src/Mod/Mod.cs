@@ -29,15 +29,12 @@ namespace Instachange
             updateSystem.UpdateAt<CleanSystem>(SystemUpdatePhase.UIUpdate);
             updateSystem.UpdateAt<PanelSystem>(SystemUpdatePhase.UIUpdate);
             updateSystem.UpdateAt<InterchangeTooltips>(SystemUpdatePhase.UITooltip);
-            PaintChoice.Register(updateSystem);
+            PaintChoice.Register(updateSystem); RoadPaintSystem.Register(updateSystem);
 #if GAMETEST
             updateSystem.UpdateAt<LayTool>(SystemUpdatePhase.ToolUpdate);
             updateSystem.UpdateAt<TestSystem>(SystemUpdatePhase.UIUpdate);
             updateSystem.UpdateAt<TouchSystem>(SystemUpdatePhase.Modification1);
             updateSystem.UpdateBefore<PaintSystem, Game.Net.UpdateCollectSystem>(SystemUpdatePhase.Modification5); // the lanes and lines are made, and neither drawn nor sorted yet
-            updateSystem.UpdateBefore<LineTypesSystem, PrefabInitializeSystem>(SystemUpdatePhase.PrefabUpdate);
-            updateSystem.UpdateBefore<GameArrowsEarlySystem, Game.Objects.SearchSystem>(SystemUpdatePhase.Modification5);
-            updateSystem.UpdateAt<GameArrowsSystem>(SystemUpdatePhase.ModificationEnd); // the game has hidden and shown its own objects by then
             updateSystem.UpdateBefore<BeforeSaveSystem, Game.Serialization.BeginPrefabSerializationSystem>(SystemUpdatePhase.Serialize);
             updateSystem.UpdateAfter<AfterSaveSystem, Game.Serialization.WriteSystem>(SystemUpdatePhase.Serialize);
 #endif
