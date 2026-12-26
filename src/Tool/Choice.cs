@@ -287,7 +287,7 @@ namespace Instachange
         {
             if (m_Step < 0 || m_Held == null && m_Firm == null) return false;
             if (plan == null && m_Firm == null) { if (!MoveOut(said)) LetGo(); return true; }
-            if (plan != null && (!plan.steeper || Caution.Limit(plan, n => Fixed(n, out _)) != null)) { if (m_Firm != null) Hold(plan, false, true); return false; }
+            if (plan != null && (!plan.steeper || Caution.s_Slopes.Any(n => Fixed(n, out _)))) { if (m_Firm != null) Hold(plan, false, true); return false; }
             if (m_Firm == null) m_Firm = m_Held;
             if (m_Step < s_Parts.Length) { m_Part = s_Parts[m_Step++]; return true; }
             if (m_Step == s_Parts.Length) { m_Step++; m_Held = null; m_Part = 0; return true; }
@@ -451,7 +451,7 @@ namespace Instachange
 
         private static readonly System.Reflection.FieldInfo[] s_Fields = typeof(Choice).GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
         /// <summary>What is held or worked out for the plan that is shown: no change of the player's.</summary>
-        private static readonly HashSet<string> s_Own = new HashSet<string> { nameof(m_Held), nameof(m_HeldType), nameof(m_Swapped), nameof(m_Here), nameof(m_Before), nameof(m_After), nameof(m_Next), nameof(m_Back), nameof(m_Take), nameof(m_Loose), nameof(m_Star), nameof(between), nameof(left) };
+        private static readonly HashSet<string> s_Own = new HashSet<string> { nameof(m_Held), nameof(m_HeldType), nameof(m_Swapped), nameof(m_Here), nameof(m_Before), nameof(m_After), nameof(m_Next), nameof(m_Back), nameof(m_Take), nameof(m_Loose), nameof(m_Step), nameof(m_Part), nameof(m_Firm), nameof(m_Star), nameof(between), nameof(left) };
 
         /// <summary>Notes everything as it is now. What it returns puts all of it back, as often as it is called. A new field needs nothing here, unless it is of a kind that Copy does not know: a test says so.</summary>
         public Action Keep()
