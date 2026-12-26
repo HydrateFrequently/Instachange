@@ -85,7 +85,7 @@ namespace Instachange
         /// <summary>Pulling the end of a road less than this many metres to the side, or a thirtieth of how far out it is, leaves its bend alone.</summary>
         private const double kSide = 10;
         /// <summary>An end so near to the crossing has no room for a bend.</summary>
-        private const double kNear = 60;
+        private const double kNear = 100;
 
         /// <summary>
         /// What pulling the end of a road does. Outwards makes it longer, sideways bends its side of the road: the end goes along on a curve from the crossing.

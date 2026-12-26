@@ -18,6 +18,8 @@ namespace RampSolver
         public int one; public double oneAt;
         /// <summary>It is there already and keeps its heights.</summary>
         public bool stays;
+        /// <summary>And it ends loosely, so that what is new may go on from there: then its two directions end side by side.</summary>
+        public bool loose;
         /// <summary>Highways that are there and that its legs run into, at most one for each leg. See Stumps.</summary>
         public readonly List<Stump> stumps = new List<Stump>();
         public static Highway Bent(string name, V at, double heading, double radius = 0, double half = 1500, int lanes = 3, double gap = 24, double? behind = null) => new Highway { middle = Track.Arc(name, at, heading, behind ?? radius, radius, half, 5), lanes = lanes, gap = gap };
@@ -118,7 +120,7 @@ namespace RampSolver
         }
         private static Highway Mirrored(Highway h)
         {
-            if (h == null) return null; var r = new Highway { middle = h.middle.Mirrored(), lanes = h.lanes, gap = h.gap, ahead = h.ahead, behind = h.behind, one = h.one, oneAt = h.oneAt, stays = h.stays };
+            if (h == null) return null; var r = new Highway { middle = h.middle.Mirrored(), lanes = h.lanes, gap = h.gap, ahead = h.ahead, behind = h.behind, one = h.one, oneAt = h.oneAt, stays = h.stays, loose = h.loose };
             foreach (var s in h.stumps) r.stumps.Add(s.Mirrored()); return r;
         }
 

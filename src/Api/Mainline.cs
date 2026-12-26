@@ -17,6 +17,10 @@ namespace Instachange
         public bool Both => ahead > 0;
         /// <summary>The direction of the line at each node, in the city. Only for such a highway.</summary>
         public readonly List<V> ways = new List<V>();
+        /// <summary>Where something crosses it on its level: whether nothing else is at its first and at its last node, so that what is new may go on from there.</summary>
+        public bool looseFirst, looseLast;
+        /// <summary>The number of the first node behind the crossing.</summary>
+        public int middle;
     }
 
     /// <summary>An existing highway around a place on it: both carriageways, or the one road that has both directions, followed along the way as far as needed.</summary>
@@ -32,6 +36,10 @@ namespace Instachange
         private readonly ICity m_City;
         /// <summary>The roads that cross it on its level and make way: it runs on where only they meet it. See Street.</summary>
         public HashSet<Id> pass;
+        /// <summary>The nodes that it shares with another highway that crosses it on its level: there it runs straight on. See Through.</summary>
+        public Func<Id, bool> cross;
+        /// <summary>Whether something crosses it on its level and makes way.</summary>
+        public bool Crossed => pass != null || cross != null;
 
         /// <summary>Between the middles of the two carriageways, 0 when they are one road.</summary>
         public double Gap => Both ? 0 : (mine.at.Flat - twin.at.Flat).Length;
@@ -77,7 +85,7 @@ namespace Instachange
             for (int guard = 0; guard < 60; guard++)
             {
                 r.Add(new KeyValuePair<Segment, bool>(e, up == with)); var node = m_City.Node(up ? e.end : e.start);
-                var ends = pass == null ? node.ends : node.ends.Where(x => !pass.Contains(x)).ToList(); if (node.border || ends.Count != 2 || (node.at.Flat - centre).Dot(way) >= far) break;
+                var ends = pass == null ? node.ends : node.ends.Where(x => !pass.Contains(x)).ToList(); if (ends.Count == 4 && cross != null && cross(node.id)) ends = Straight(e, node, up); if (node.border || ends.Count != 2 || (node.at.Flat - centre).Dot(way) >= far) break;
                 var next = m_City.Segment(ends[0].Equals(e.id) ? ends[1] : ends[0]);
                 if (Both)
                 {
@@ -93,6 +101,44 @@ namespace Instachange
             }
             return r;
         }
+
+        /// <summary>Of the roads at a junction of two highways this one and the one that goes on from it, or only this one.</summary>
+        private List<Id> Straight(Segment e, Node node, bool up)
+        {
+            var r = new List<Id> { e.id }; V way = e.curve.Along(up ? 1 : 0) * (up ? 1 : -1); double best = 0.85;
+            foreach (var s in node.ends.Where(x => !x.Equals(e.id)).Select(m_City.Segment))
+            {
+                if (s == null || s.owned || !s.type.highway || s.Both != Both) continue; bool starts = s.start.Equals(node.id); if (!Both && starts != up) continue;
+                double on = (s.curve.Along(starts ? 0 : 1) * (starts ? 1 : -1)).Dot(way); if (on > best) { best = on; r = new List<Id> { e.id, s.id }; }
+            }
+            return r;
+        }
+
+        /// <summary>Lets two highways that cross on the same level run through their junction, and through no other one that they share. Nothing changes where one passes above the other.</summary>
+        public static void Through(Mainline one, Mainline two, double far)
+        {
+            one.cross = two.cross = n => true; Func<Mainline, List<KeyValuePair<Id, P>>> nodes = m => m.Ways.SelectMany(w => m.Line(w, far).nodes).ToList(); var other = new HashSet<Id>(nodes(two).Select(n => n.Key));
+            var shared = nodes(one).Where(n => other.Contains(n.Key)).OrderBy(n => (n.Value.Flat - one.centre).Length).ToList(); if (shared.Count == 0) { one.cross = two.cross = null; return; }
+            var here = new HashSet<Id>(shared.Where(n => (n.Value.Flat - shared[0].Value.Flat).Length < (one.Gap + two.Gap) * 1.4 + 40).Select(n => n.Key)); one.cross = two.cross = here.Contains;
+        }
+
+        /// <summary>A line that goes on, straight, past one or both of its ends: up and down with the land, as steep as it may be, and never so deep that it would be a tunnel. Its places and those of the land are around the crossing.</summary>
+        public static Track Longer(Track line, bool first, bool last, Func<V, double> land, double slope, double dig)
+        {
+            const double far = 1200; var p = line.p.ToList(); var y = line.y.ToList();
+            foreach (bool start in new[] { true, false })
+            {
+                if (start ? !first : !last) continue; V u = V.Along(line.heading[start ? 0 : line.Count - 1]) * (start ? -5 : 5);
+                for (int i = 0; i < far / 5; i++)
+                {
+                    int k = start ? 0 : p.Count - 1; V q = p[k] + u; double g = land(q), h = Math.Max(g - dig, Math.Max(y[k] - slope * 5, Math.Min(y[k] + slope * 5, g)));
+                    if (start) { p.Insert(0, q); y.Insert(0, h); } else { p.Add(q); y.Add(h); }
+                }
+            }
+            var t = Track.Through(line.name, line.kind, p, 5, y); t.first = -t.Nearest(new V()); return t;
+        }
+
+        public static bool Loose(ICity city, Id node) { var n = city.Node(node); return !n.border && n.ends.Count == 1; }
 
         /// <summary>A carriageway as far as it runs freely, in places of the city.</summary>
         public Old Line(Way w, double far)
