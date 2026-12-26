@@ -1,0 +1,75 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Instachange;
+using RampSolver;
+using static ApiTest;
+using Path = System.IO.Path;
+
+/// <summary>Tests the parts of the test in the game (src/Test) that need no game: that the roads it lays are what the tool finds, its order and its results.</summary>
+internal static class GameTestTest
+{
+    private static Aim Found(FakeCity city, params Lay[] lays) { foreach (var l in lays) city.Put(l.roads); return Aim.At(city, new V(0, 0), Best(), false); }
+    private static Choice Best() { var c = new Choice(); c.Pick(null); return c; }
+
+    public static void Run()
+    {
+        foreach (double radius in new[] { 0, 1500.0, 900 }) Test($"game test: a highway it lays, bend {radius}", () =>
+        {
+            var city = new FakeCity { ground = v => 500 + v.x * 0.01 }; var lay = new Lay(city.ground, false).Way(Lay.kHighway, new V(0, 0), 0, -1400, 1400, 24, radius); var aim = Found(city, lay);
+            Check(aim.highway != null && !aim.Free, "the tool does not see it"); double worst = 0;
+            foreach (var r in lay.roads.roads) { var c = new Curved(r.curve[0], r.curve[1], r.curve[2], r.curve[3]); foreach (double t in new[] { 0, 0.25, 0.5, 0.75, 1 }) { var p = c.At(t).Flat; double off = radius == 0 ? Math.Abs(Math.Abs(p.x) - 12) : Math.Abs(Math.Abs((p - new V(radius, 0)).Length - radius) - 12); worst = Math.Max(worst, off); } }
+            Check(worst < 0.1, $"{worst:0.00} m beside its line"); // on the right side of the road each way
+            foreach (var r in lay.roads.roads) { V go = r.curve[3].Flat - r.curve[0].Flat, mid = (r.curve[0].Flat + r.curve[3].Flat) * 0.5; if (radius == 0) Check(go.z > 0 == mid.x > 0, "it drives on the left"); }
+        });
+        Test("game test: two highways on two levels", () =>
+        {
+            var city = new FakeCity(); var aim = Found(city, new Lay(city.ground, false).Way(Lay.kHighway, new V(0, 0), 0, -1400, 1400), new Lay(city.ground, false).Way(Lay.kHighway, new V(0, 0), 90, -1400, 1400, 24, 0, Lay.kOver));
+            Check(aim.highway != null && aim.second != null, "the tool does not see both"); var top = city.Near(new V(-20, -20), new V(20, 20)).Max(s => s.curve.At(0.5).y); Check(Math.Abs(top - 511) < 0.5, $"the upper one is at {top:0.0}");
+        });
+        foreach (int n in new[] { 3, 5 }) Test($"game test: {n} highways that meet", () =>
+        {
+            var city = new FakeCity(); var lay = new Lay(city.ground, false); for (int i = 0; i < n; i++) lay.Way(Lay.kTwoway, new V(0, 0), 360.0 * i / n, 0, 1400, 0); Check(lay.roads.nodes.Count(x => x.at.Flat.Length < 1) == 1, "they do not share a node");
+            var aim = Found(city, lay); Check(aim.star == n, $"the tool sees {aim.star?.ToString() ?? "no"} spokes");
+        });
+        Test("game test: open ends", () =>
+        {
+            var city = new FakeCity(); var lay = new Lay(city.ground, false); foreach (double c in new[] { 0.0, 90, 180, 270 }) lay.Way(Lay.kHighway, new V(0, 0), c, 640, 1400); var aim = Found(city, lay);
+            Check(aim.legs.Count == 4, $"{aim.legs.Count} open ends"); Check(!aim.Free, "it counts as empty land");
+        });
+        Test("game test: a two-way highway and an avenue", () =>
+        {
+            foreach (string road in new[] { Lay.kTwoway, "Large Road" }) { var city = new FakeCity(); city.Put(new Lay(city.ground, false).Way(road, new V(0, 0), 0, -1400, 1400, 0).roads); var c = new Choice(); c.Pick(Solver.Recipes.First(x => x.name == "Single point (SPUI)")); var aim = Aim.At(city, new V(0, 0), c, false); Check(!aim.Free, road + " is not seen"); }
+        });
+        // The test in the game looks for the same after each drag.
+        foreach (string type in new[] { "Single point (SPUI)", "Turbine", "Dogbone", "Trumpet", "Cloverleaf" }) Test("game test: a dragged point leaves the rest alone, " + type, () =>
+        {
+            var city = new FakeCity(); var c = new Choice(); c.Pick(Solver.Recipes.First(r => r.name == type)); var aim = Aim.At(city, new V(0, 0), c, false); Func<Drawn> ask = () => { var a = Ask(city, c.Ask(aim, 20).ToString()); return (bool)a["ok"] ? Drawn.Of(a["plans"][0], aim, c.rotation) : null; };
+            var plan = ask(); if (plan == null) { Check(false, "no plan"); return; } int fits = 0;
+            foreach (var h in plan.Handles().Where(h => h.knob != Settings.kStub).GroupBy(h => h.knob).Select(g => g.First()))
+            {
+                c.FreeAll(); double to = h.value + 4; c.Drag(plan, h, false, to); string name = h.knob == Settings.kOuter && h.own != null ? h.own : h.knob; Check(c.Fixed(name, out double got) && Math.Abs(got - to) < 1.1, $"{name} is not set"); var now = ask(); if (now == null) continue; fits++;
+                var changed = Results.Changed(plan.used, now.used, h.knob); Check(changed.Count == 0, $"{h.knob} changes {string.Join(", ", changed)}");
+            }
+            Console.WriteLine($"  {type}: {fits} fit");
+        });
+        Test("game test: what changed", () =>
+        {
+            Func<double, double, double, Dictionary<string, double>> of = (a, b, c) => new Dictionary<string, double> { { "loop_radius", a }, { "gap", b }, { "loop_radius@1", c } };
+            Check(Results.Changed(of(60, 24, 60), of(60.3, 24, 60), null).Count == 0, "a rounding counts"); Check(Results.Changed(of(60, 24, 60), of(80, 24, 80), "loop_radius").Count == 0, "the changed one counts");
+            Check(Results.Changed(of(60, 24, 60), of(60, 24, 80), "loop_radius@1").Count == 0, "one ramp alone counts"); var r = Results.Changed(of(60, 24, 60), of(80, 30, 80), "loop_radius"); Check(r.Count == 1 && r[0] == "gap 24 > 30", string.Join(", ", r));
+        });
+        Test("game test: order and results", () =>
+        {
+            var o = Order.Read("{\"name\":\"a\",\"run\":[\"types\"],\"only\":[\"stack\"],\"quit\":false,\"next\":{\"run\":[\"first\"]},\"options\":\"--x\"}"); Check(o.Wants("types Cloverstack") && !o.Wants("types Diamond") && !o.quit && !o.mine && (string)o.next["run"][0] == "first", "the order is read wrongly");
+            string folder = Path.Combine(Path.GetTempPath(), "instachange-" + Guid.NewGuid().ToString("N")); try
+            {
+                var r = new Results(folder) { group = "types", name = "Stack" }; r.Is("fits", true); r.Is("stands", false, "3 of 4"); r.Add("shape", Results.kLook); r.Write("Done."); string all = File.ReadAllText(Path.Combine(folder, "summary.txt"));
+                Check(all.Contains("1 passed, 1 failed, 1 to look at. Done.") && all.Contains("types / Stack: stands: 3 of 4"), all); Check(File.ReadAllLines(Path.Combine(folder, "results.jsonl")).Length == 3, "a line is missing");
+            }
+            finally { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
+            Check(Results.File_("Types / Single point (SPUI)") == "types-single-point-spui", Results.File_("Types / Single point (SPUI)"));
+        });
+    }
+}

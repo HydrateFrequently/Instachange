@@ -22,7 +22,9 @@ namespace RampSolver
         public static IEnumerable<Recipe> All()
         {
             yield return New("Diamond", "four ramps to two junctions on the road", 60, 120, new[] { s_Reach, s_Apart }, (s, k) => Diamond(s, k, 0));
-            yield return New("Double roundabout", "a diamond with a roundabout at both junctions", 50, 130, new[] { s_Reach, new Knob("road_distance", 70, 80, 140, s_Apart.about), new Knob("ring_radius", 24, 32, 50, "radius of the roundabouts") }, (s, k) => Diamond(s, k, k("ring_radius")));
+            // One interchange with two presets: kDogbone shapes the one into the other.
+            yield return New("Double roundabout", "a diamond with a roundabout at both junctions", 50, 130, Bones(70, 80, 140, 24, 32, 50, 0), Bone);
+            yield return new Recipe { name = "Dogbone", about = "one one-way road around both junctions and over the highway, shaped like a bone: gentler bends than two roundabouts, and nobody gives way on the bridge", joins = "road", least = 50, most = 130, layers = new[] { 1, 2, 3, 5 }, build = Bone, knobs = Bones(90, 125, 200, 30, 40, 60, 100) };
             var half = New("Half diamond", "only the ramps on the side the first highway direction comes from", 60, 120, new[] { s_Reach, s_Apart }, (s, k) => Diamond(s, k, 0, true)); half.missing = 4; yield return half;
             yield return New("Partial cloverleaf A", "loops onto the highway, before the bridge", 60, 120, new[] { s_Reach, s_Loop, s_Out, s_Room }, (s, k) => Leaf(s, k, "AA", true));
             yield return New("Partial cloverleaf B", "loops off the highway, after the bridge", 60, 120, new[] { s_Reach, s_Loop, s_Out, s_Room }, (s, k) => Leaf(s, k, "BB", true));
@@ -38,6 +40,24 @@ namespace RampSolver
                 new Knob("road_over", 0, 1, 1, "1: the road passes over the highway, 0: under it, with the junction on the ground") { whole = true }
             }, Single);
             var swap = New("Diverging diamond", "the road swaps sides on the bridge, so left turns meet no traffic", 65, 115, new[] { s_Reach, new Knob("road_distance", 105, 115, 160, "from the crossing to where the road swaps sides"), new Knob("cross_angle", 40, 45, 60, "degrees between the two directions where they swap") }, Diverging); swap.drawn = true; yield return swap;
+        }
+
+        /// <summary>From two roundabouts, 0, to one one-way road with gentle bends, 100.</summary>
+        internal const string kDogbone = "dogbone";
+        /// <summary>The bend with which the round ends narrow, from the first dogbone after two roundabouts to the full one.</summary>
+        private const double kNeckLeast = 30, kNeckMost = 80;
+        /// <summary>The sizes of the double roundabout and the dogbone: the same ones, each beginning elsewhere.</summary>
+        private static Knob[] Bones(double nearest, double distance, double furthest, double tightest, double ring, double widest, double shape) => new[]
+        {
+            s_Reach, new Knob("road_distance", nearest, distance, furthest, "from the crossing to the middle of each roundabout or round end") { least = 70 },
+            new Knob("ring_radius", tightest, ring, widest, "bend of the roundabouts or round ends") { least = 24 },
+            new Knob(kDogbone, 0, shape, 100, "percent: 0 is two roundabouts, above that they open into one one-way road around both, and at 100 its bends are gentlest") { hard = true, preset = true },
+            new Knob("neck_width", 20, 24, 34, "between the middles of the two directions of a dogbone where they pass the highway") { least = 18 }
+        };
+        /// <summary>Built with its sizes as a plan tells them, see Plan.used: rounded only afterwards, one at the very least it can be would not fit when it is asked for again.</summary>
+        private static Built Bone(Site site, Func<string, double> exact)
+        {
+            Func<string, double> k = name => Math.Round(exact(name), 1); return k(kDogbone) > 0 ? Dogbone(site, k) : Diamond(site, k, k("ring_radius"));
         }
 
         private static Recipe New(string name, string about, double least, double most, Knob[] knobs, Func<Site, Func<string, double>, Built> build) => new Recipe { name = name, about = about, joins = "road", least = least, most = most, knobs = knobs, build = build };
@@ -76,6 +96,7 @@ namespace RampSolver
         {
             int n = Math.Max(24, (int)(2 * kPi * radius / 5));
             var t = Track.Through(name, Kind.Road, Enumerable.Range(0, n + 1).Select(i => middle + V.Along(2 * kPi * i / n) * radius).ToList(), 2 * kPi * radius / n);
+            t.heading[0] = kPi / 2; t.heading[n = t.Count - 1] = kPi / 2 + 2 * kPi; // its ends are no ends: a node there would dent the ring
             t.radius = radius; t.width = plan.limits.ringWidth; t.lanes = 2; t.level = true;
             return plan.Add(t, rank);
         }
@@ -91,50 +112,141 @@ namespace RampSolver
                 // The nodes on the ring have posts, and those may not stand on the highway below.
                 double clear = (site.a.gap + halves[0].host.width) / 2 + plan.limits.pillar + 2 + 6 * Math.Abs(Math.Cos(halves[0].angle)), least = ring + clear / Math.Sin(halves[0].angle);
                 if (j < least) return FormattableString.Invariant($"road_distance has to be at least {least:0} m with ring_radius {ring:0}, or the roundabouts reach over the highway");
+                double most = Math.Min(-road.first, road.Last) - 40; if (j + ring > most) return FormattableString.Invariant($"Double roundabout: the road is {j + ring - most:0} m too short for its roundabouts");
                 Lay(plan, site, road, "road in", road.first, -j - ring); Lay(plan, site, road, "road", -j + ring, j - ring); Lay(plan, site, road, "road out", j + ring, road.Last);
                 foreach (var h in halves) { var at = h.road.At(-j, out _); Ring(plan, h.Name("ring"), at, ring, 2); plan.Join(at, ring + 25, h.Name("ring"), "road", "road in", "road out", h.Name("off"), h.Name("on")); }
             }
             else Lay(plan, site, road, "road", road.first, road.Last);
             foreach (var h in halves)
             {
-                var c = h.road.At(-j, out _); double b = h.Beside(j), n = h.Along(b) + (h.angle - kPi / 2) * 0.3;
-                if (!half || h.k == 0) if (plan.Reach(h.Name("off"), h.host, b - k(Solver.One("reach", h.Name("off"))), true, new[] { L(c - V.Along(n) * ring, n) }, new[] { 220.0 }, l, 0.5, out why) == null) return why;
-                if (!half || h.k == 1) if (plan.Reach(h.Name("on"), h.host, b + k(Solver.One("reach", h.Name("on"))), false, new[] { L(c + V.Along(n) * ring, n) }, new[] { 220.0 }, l, 0.5, out why) == null) return why;
-                plan.Join(c, 40, "road", h.Name("off"), h.Name("on"));
+                why = Plain(plan, h, k, j, ring, !half || h.k == 0, !half || h.k == 1); if (why != null) return why;
             }
             return plan;
+        }
+
+        /// <summary>The ramps of a diamond on one side of the highway, so far from the crossing. ring: the radius of a roundabout around their junction, or 0. Gives why they do not fit, or null.</summary>
+        private static string Plain(Plan plan, Half h, Func<string, double> k, double j, double ring, bool off, bool on)
+        {
+            var c = h.road.At(-j, out _); double b = h.Beside(j), n = h.Along(b) + (h.angle - kPi / 2) * 0.3, l = plan.limits.ramp; string why;
+            if (off && plan.Reach(h.Name("off"), h.host, b - k(Solver.One("reach", h.Name("off"))), true, new[] { L(c - V.Along(n) * ring, n) }, new[] { 220.0 }, l, 0.5, out why) == null) return why;
+            if (on && plan.Reach(h.Name("on"), h.host, b + k(Solver.One("reach", h.Name("on"))), false, new[] { L(c + V.Along(n) * ring, n) }, new[] { 220.0 }, l, 0.5, out why) == null) return why;
+            plan.Join(c, 40, "road", h.Name("off"), h.Name("on")); return null;
+        }
+
+        /// <summary>How far around a round end, counted from its tip, the ramps meet it, and at which angle to its traffic.</summary>
+        private const double kNearest = 60 * kPi / 180, kFurthest = 95 * kPi / 180, kLean = 60 * kPi / 180;
+        /// <summary>How far the gentlest neck may already bend over the highway and the room beside it that pillars keep free.</summary>
+        private const double kBeside = 12;
+
+        /// <summary>
+        /// A double roundabout whose two rings are one: traffic goes round one end, over the highway, round the other end and back beside itself. The ends open into the
+        /// narrow part between them with a bend the other way.
+        /// </summary>
+        private static Built Dogbone(Site site, Func<string, double> k)
+        {
+            if (site.limits.layers == Layers.kSecondTunnel) return "a dogbone takes layers 1, 2, 3, and not 4: put it above the ground, or set dogbone to 0";
+            var plan = Begin(site, "Dogbone", out var halves); double j = k("road_distance"), r = k("ring_radius"), l = plan.limits.ramp, neck = kNeckLeast + (kNeckMost - kNeckLeast) * k(kDogbone) / 100; string why; var road = halves[0].road;
+            double most = Math.Min(-road.first, road.Last) - 40; if (j + r > most) return FormattableString.Invariant($"Dogbone: the road is {j + r - most:0} m too short for its ends");
+            // One bridge piece may have to span a wide highway, and a single curve can't follow the neck where it bends one way and then the other. So it bends beside the highway.
+            double straight = Math.Max(0, ((site.a.gap + halves[0].host.width) / 2 + plan.limits.pillar) / Math.Sin(halves[0].angle) - kBeside * Math.Sqrt(neck / kNeckMost)); // a tighter bend leaves the straight line sooner
+            var bone = Outline(road, j, r, neck, k("neck_width"), plan.limits.ringWidth, straight, out why); if (bone == null) return why;
+            // The search counts the bends of ramps; here the bends of the ends are what the type is for.
+            plan.malus += site.flow * 60 * (1 / r - 1 / 45.0);
+            bone.width = plan.limits.ringWidth; bone.lanes = 2; bone.level = true; plan.Add(bone, 2);
+            Lay(plan, site, road, "road in", road.first, -j - r); Lay(plan, site, road, "road out", j + r, road.Last);
+            foreach (var h in halves)
+            {
+                var c = h.road.At(-j, out double way); double b = h.Beside(j), n = h.Along(b); string off = h.Name("off"), on = h.Name("on"); V tip = h.road.At(-j - r, out _);
+                plan.Join(tip, 25, bone.name, h.k == 0 ? "road in" : "road out");
+                foreach (bool leaves in new[] { true, false })
+                {
+                    // Along the highway from the middle of the end, but not where the end already narrows. It comes in with the traffic and leaves with it.
+                    double side = leaves ? 1 : -1, turn = Math.Max(kNearest, Math.Min(kFurthest, -side * Track.Wrap(n + (leaves ? kPi : 0) - way - kPi))); V to = V.Along(way + kPi - side * turn);
+                    int at = 0; double best = -1; for (int i = 0; i < bone.Count; i++) { V d = bone.p[i] - c; if (d.Length > 2 * r) continue; double x = d.Dot(to) / d.Length; if (x > best) { best = x; at = i; } }
+                    // Its node has a post, and that may not stand on the highway below.
+                    V p = bone.p[at]; double clear = h.host.width / 2 + plan.limits.pillar + 2, room = (h.host.At(h.host.Nearest(p), out _) - p).Length; bool beyond = (p - h.host.At(h.host.Nearest(p), out double g)).Dot(V.Right(g)) < 0;
+                    if (beyond || room < clear) return FormattableString.Invariant($"road_distance has to be at least {j + (clear + (beyond ? room : -room)) / Math.Sin(h.angle):0} m with ring_radius {r:0}, or the ramps meet the dogbone over the highway");
+                    var line = new[] { L(p, bone.heading[at] + side * kLean) }; string name = leaves ? off : on;
+                    if (plan.Reach(name, h.host, b - side * k(Solver.One("reach", name)), leaves, line, new[] { 220.0 }, l, 0.5, out why) == null) return why;
+                    plan.Join(p, 45, bone.name, name);
+                }
+            }
+            return plan;
+        }
+
+        /// <summary>The closed line of a dogbone along a road, driven to the left. It begins near the tip that lies before the crossing. least: its neck is straight for so long on each side of the crossing.</summary>
+        private static Track Outline(Track road, double distance, double end, double neck, double apart, double width, double least, out string why)
+        {
+            why = null; if (apart < width + 1) { why = FormattableString.Invariant($"neck_width has to be at least {width + 1:0} m, or the two directions of the dogbone touch"); return null; }
+            // The bend out of the neck decides how far the end closes again: so far that both directions are as far apart as asked.
+            Func<double, Part[]> round = a => new[] { Part.Bend(-a, neck), Part.Bend(kPi + 2 * a, end), Part.Bend(-a, neck) }; double low = 0.02, high = 1.4;
+            if (Path.Reach(round(low), kPi).z < apart || Path.Reach(round(high), kPi).z > apart) { why = FormattableString.Invariant($"neck_width {apart:0} does not go with ring_radius {end:0}: the ends of a dogbone are wider than its neck"); return null; }
+            for (int pass = 0; pass < 30; pass++) { double a = (low + high) / 2; if (Path.Reach(round(a), kPi).z > apart) low = a; else high = a; }
+            // Half of it: from the middle of the neck round one end and back.
+            var parts = round(low); double tip = Path.Lay("", new V(), 0, parts, kPi, 1).p.Max(q => q.x), straight = distance + end - tip;
+            if (straight < least) { why = FormattableString.Invariant($"road_distance has to be at least {distance + least - straight:0} m with ring_radius {end:0} and dogbone {(neck - kNeckLeast) / (kNeckMost - kNeckLeast) * 100:0}"); return null; }
+            var half = Path.Lay("", new V(0, -apart / 2), 0, new[] { Part.Straight(straight) }.Concat(parts).Concat(new[] { Part.Straight(straight) }).ToArray(), kPi, 2).p;
+            var line = half.Concat(half.Skip(1).Select(q => q * -1)).ToArray(); line[line.Length - 1] = line[0];
+            var t = Track.Through("dogbone", Kind.Road, line.Select(q => road.Beside(q.x, -q.z, out _)).ToList()); t.p[t.Count - 1] = t.p[0];
+            V first = road.At(-distance - end, out _); int near = 0; for (int i = 1; i < t.Count; i++) if ((t.p[i] - first).Length < (t.p[near] - first).Length) near = i;
+            return t.Turned(near - 4);
         }
 
         /// <summary>sides: for each side of the highway A (a loop onto it) or B (a loop off it). all: with both outer ramps on each side.</summary>
         private static Built Leaf(Site site, Func<string, double> k, string sides, bool all)
         {
-            var plan = Begin(site, all ? "Partial cloverleaf " + sides[0] : sides == "AA" ? "Partial cloverleaf A, two ramps a side" : "Folded diamond", out var halves); double r = k("loop_radius"), start = k("loop_start"), j = 2 * r + k("around"), l = plan.limits.ramp; string why;
+            var plan = Begin(site, all ? "Partial cloverleaf " + sides[0] : sides == "AA" ? "Partial cloverleaf A, two ramps a side" : "Folded diamond", out var halves);
             Lay(plan, site, halves[0].road, "road", halves[0].road.first, halves[0].road.Last);
-            foreach (var h in halves)
-            {
-                bool a = sides[h.k] == 'A'; var c = h.road.At(-j, out _); double b = h.Beside(j), g = h.Along(b), n = g + (h.angle - kPi / 2) * 0.3, slant = 38 * kPi / 180;
-                string off = h.Name("off"), on = h.Name("on"), loop = h.Name("loop"); double farOff = Math.Max(k(Solver.One("reach", off)), j * 1.2 + 190), farOn = Math.Max(k(Solver.One("reach", on)), j * 1.2 + 190), bend = k(Solver.One("loop_radius", loop));
-                plan.ramps[Solver.One("reach", off)] = farOff; plan.ramps[Solver.One("reach", on)] = farOn;
-                // On a bent highway the slanted line starts further round, so that it does not run back over the highway.
-                if (a || all) if (plan.Reach(off, h.host, b - farOff, true, new[] { L(c - V.Along(n) * 150, Math.Min(g - slant, h.Along(b - farOff) - 0.3)), L(c, n) }, new[] { 150.0, 110 }, l, 0.5, out why) == null) return why;
-                if (!a || all) if (plan.Reach(on, h.host, b + farOn, false, new[] { L(c, n), L(c + V.Along(n) * 150, Math.Max(g + slant, h.Along(b + farOn) + 0.3)) }, new[] { 110.0, 150 }, l, 0.5, out why) == null) return why;
-                plan.Join(c, 40, "road", off, on);
-                // The loop: with the road for a bit, then to the right all the way round.
-                // It meets the road at an angle that a junction can have.
-                // On a bent highway that can leave about half a turn, which only fits with a detour of kilometres: then another angle.
-                var p = h.road.At(-start, out double along); double s = h.Beside(start) + (a ? -200 : 200); Track t = null; why = null;
-                foreach (double meet in new[] { 40.0, 55, 25, 70 })
-                {
-                    double way = along + (a ? -meet : meet) * kPi / 180; string no;
-                    if (a) t = plan.Reach(loop, h.host, s, false, new[] { L(p, way + kPi) }, new[] { bend }, plan.limits.loop, 0.5, out no, Side.Right, new[] { -1.0 }, 170, false);
-                    else t = plan.Reach(loop, h.host, s, true, new[] { L(p, way) }, new[] { bend }, plan.limits.loop, 0.5, out no, Side.Right, new[] { -1.0 }, -170, false);
-                    if (t != null && t.Length > 8 * bend + 500) { no = $"{loop}: a detour of {t.Length:0} m"; Crossings.Drop(plan, t); t = null; }
-                    if (t != null) break; why = why ?? no;
-                }
-                if (t == null) return why;
-                plan.Join(p, 38, "road", loop);
-            }
+            foreach (var h in halves) { string why = Looped(plan, h, k, sides[h.k] == 'A', all); if (why != null) return why; }
             return plan;
+        }
+
+        /// <summary>The ramps with a loop on one side of the highway. a: the loop leads onto the highway, otherwise off it. all: also the plain ramp that goes the way of the loop. Gives why they do not fit, or null.</summary>
+        private static string Looped(Plan plan, Half h, Func<string, double> k, bool a, bool all)
+        {
+            double r = k("loop_radius"), start = k("loop_start"), j = 2 * r + k("around"), l = plan.limits.ramp; string why; var c = h.road.At(-j, out _); double b = h.Beside(j), g = h.Along(b), n = g + (h.angle - kPi / 2) * 0.3, slant = 38 * kPi / 180;
+            string off = h.Name("off"), on = h.Name("on"), loop = h.Name("loop"); double farOff = Math.Max(k(Solver.One("reach", off)), j * 1.2 + 190), farOn = Math.Max(k(Solver.One("reach", on)), j * 1.2 + 190), bend = k(Solver.One("loop_radius", loop));
+            plan.ramps[Solver.One("reach", off)] = farOff; plan.ramps[Solver.One("reach", on)] = farOn;
+            // On a bent highway the slanted line starts further round, so that it does not run back over the highway.
+            if (a || all) if (plan.Reach(off, h.host, b - farOff, true, new[] { L(c - V.Along(n) * 150, Math.Min(g - slant, h.Along(b - farOff) - 0.3)), L(c, n) }, new[] { 150.0, 110 }, l, 0.5, out why) == null) return why;
+            if (!a || all) if (plan.Reach(on, h.host, b + farOn, false, new[] { L(c, n), L(c + V.Along(n) * 150, Math.Max(g + slant, h.Along(b + farOn) + 0.3)) }, new[] { 110.0, 150 }, l, 0.5, out why) == null) return why;
+            plan.Join(c, 40, "road", off, on);
+            // The loop: with the road for a bit, then to the right all the way round.
+            // It meets the road at an angle that a junction can have.
+            // On a bent highway that can leave about half a turn, which only fits with a detour of kilometres: then another angle.
+            var p = h.road.At(-start, out double along); double s = h.Beside(start) + (a ? -200 : 200); Track t = null; why = null;
+            foreach (double meet in new[] { 40.0, 55, 25, 70 })
+            {
+                double way = along + (a ? -meet : meet) * kPi / 180; string no;
+                if (a) t = plan.Reach(loop, h.host, s, false, new[] { L(p, way + kPi) }, new[] { bend }, plan.limits.loop, 0.5, out no, Side.Right, new[] { -1.0 }, 170, false);
+                else t = plan.Reach(loop, h.host, s, true, new[] { L(p, way) }, new[] { bend }, plan.limits.loop, 0.5, out no, Side.Right, new[] { -1.0 }, -170, false);
+                if (t != null && t.Length > 8 * bend + 500) { no = $"{loop}: a detour of {t.Length:0} m"; Crossings.Drop(plan, t); t = null; }
+                if (t != null) break; why = why ?? no;
+            }
+            if (t == null) return why;
+            plan.Join(p, 38, "road", loop); return null;
+        }
+
+        /// <summary>What a diamond has on one side of the highway when each side is chosen for itself: plain ramps, a loop onto or off the highway in place of one, or such a loop beside both.</summary>
+        internal const char kPlain = 'D', kLoopOn = 'a', kLoopOff = 'b', kLoopOnAll = 'A', kLoopOffAll = 'B';
+        /// <summary>The kinds on the two sides of each type that is made of them.</summary>
+        internal static readonly Dictionary<string, string> Sides = new Dictionary<string, string>
+        {
+            { "Diamond", "DD" }, { "Partial cloverleaf A", "AA" }, { "Partial cloverleaf B", "BB" }, { "Partial cloverleaf A, two ramps a side", "aa" }, { "Folded diamond", "ba" }, { "Folded diamond, other side", "ab" }
+        };
+        /// <summary>A diamond with these kinds on its sides, see Mixed.</summary>
+        internal static Recipe Mix(string name, string sides)
+        {
+            bool plain = sides.IndexOf(kPlain) >= 0, loops = sides.Any(c => c != kPlain); var knobs = new List<Knob> { s_Reach }; if (plain) knobs.Add(s_Apart); if (loops) knobs.AddRange(new[] { s_Loop, s_Out, s_Room });
+            return New(name, "a diamond whose two sides have ramps of their own kind", 60, 120, knobs.ToArray(), (site, k) =>
+            {
+                var plan = Begin(site, name, out var halves); Lay(plan, site, halves[0].road, "road", halves[0].road.first, halves[0].road.Last);
+                foreach (var h in halves)
+                {
+                    char c = sides[h.k]; string why = c == kPlain ? Plain(plan, h, k, k("road_distance"), 0, true, true) : Looped(plan, h, k, c == kLoopOn || c == kLoopOnAll, c == kLoopOnAll || c == kLoopOffAll); if (why != null) return why;
+                }
+                return plan;
+            });
         }
 
         /// <summary>How far beside the middle of the road the left turns end their bend, and the angle at which the right turns meet the road.</summary>
@@ -147,8 +259,14 @@ namespace RampSolver
         private static Built Single(Site site, Func<string, double> k)
         {
             var plan = Begin(site, "Single point (SPUI)", out var halves); double j = k("road_distance"); string why; bool over = k("road_over") > 0.5;
-            Lay(plan, site, halves[0].road, "road", halves[0].road.first, halves[0].road.Last); double rank = over ? 0.5 : -0.5; plan.low = over; if (!over) { plan.ranks["road"] = (t, i) => -1; plan.malus = 6; }
-            var all = new List<string> { "road" }; var centre = halves[0].road.At(0, out _);
+            var road = Lay(plan, site, halves[0].road, "road", halves[0].road.first, halves[0].road.Last); double rank = over ? 0.5 : -0.5; plan.low = over; if (!over) { plan.ranks["road"] = (t, i) => -1; plan.malus = 6; }
+            var all = new List<string> { "road" }; var centre = halves[0].road.At(0, out double course);
+            // The node in the middle can't move, so a wide road that crosses on a slant would put its posts there on the highway.
+            double post = plan.limits.Post(road, road.lanes);
+            if (over) foreach (var h in halves) foreach (double x in new[] { -post, post })
+            {
+                V q = centre + V.Right(course) * x; if ((h.host.At(h.host.Nearest(q), out _) - q).Length - h.host.width / 2 < 1.8) return "the pillars in the middle would stand on the highway, because the road is wide and crosses on a slant: widen the gap between the directions of the highway, or put the road below it";
+            }
             foreach (var h in halves)
             {
                 double way = h.Heading, g = h.Along(0), back = way + kPi, turn = Track.Wrap(way - g); V u = V.Along(way), right = h.Right, meet = h.road.At(-j, out double along);
@@ -160,6 +278,8 @@ namespace RampSolver
                 On(plan, a, plan.Add(Path.Lay(offLeft, fork, g, new[] { Turn(turn, r0) }, turn), rank), true); On(plan, b, plan.Add(Path.Lay(onLeft, centre + right * kAside, back, new[] { Turn(kPi - turn, r1) }, kPi - turn), rank), false);
                 var c = Path.Corners(offRight, new[] { L(fork, g), L(meet, along + kPi + kMeet) }, new[] { slipOff }, Math.Min(slipOff, 25), out why, plain: true); if (c == null) return why;
                 var d = Path.Corners(onRight, new[] { L(meet, along - kMeet), L(join, g) }, new[] { slipOn }, Math.Min(slipOn, 25), out why, plain: true); if (d == null) return why; c.loose = d.loose = 1.2;
+                // Where there is less room than the bend wants it comes out tighter. Then the smaller size is the honest one, and moving its slider does something.
+                plan.malus += 5 * (Math.Max(0, 1 - c.radius / slipOff) + Math.Max(0, 1 - d.radius / slipOn));
                 On(plan, a, plan.Add(c, rank), true); On(plan, b, plan.Add(d, rank), false);
                 plan.Join(fork, 30, off, offLeft, offRight); plan.Join(join, 30, on, onLeft, onRight); plan.Join(meet, 40, "road", offRight, onRight); all.Add(offLeft); all.Add(onLeft);
                 // Where the right turns meet the road nobody turns left, and in the middle nobody turns right: that would be against the traffic of a ramp.

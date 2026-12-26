@@ -19,10 +19,16 @@ namespace Instachange
         /// <summary>The same after the player put the roads in another order: that is what does not fit. Advice about a number stays.</summary>
         public Reason Ordered() => new Reason { title = "order", advice = a != null ? advice : "DO_order", a = a, b = b, said = said };
 
-        /// <summary>The text for an arrow. to: the order that it leads to.</summary>
+        /// <summary>The same after the player put one ramp on another level.</summary>
+        public Reason Lifted() => new Reason { title = "level", advice = a != null ? advice : "DO_level", a = a, b = b, said = said };
+
+        /// <summary>The text for an arrow.</summary>
+        public static string Arrow(Drawn.Arrow a) => a.ramp == null ? Arrow(a.to, a.first) : a.up ? "TO_RAMP_OVER" : a.to > 0 ? "TO_RAMP_UNDER" : "TO_RAMP_DOWN";
+
+        /// <summary>The text for an arrow at one of the two roads. to: the order that it leads to.</summary>
         public static string Arrow(int to, bool first)
         {
-            int own = Layers.Level(to, first), other = Layers.Level(to, !first); return own == 3 ? "TO_BRIDGE" : own == 1 ? "TO_TUNNEL" : other == 3 ? "TO_GROUND_UNDER" : "TO_GROUND_OVER";
+            int own = Layers.Level(to, first), other = Layers.Level(to, !first); return own == Layers.kOnBridge ? "TO_BRIDGE" : own == Layers.kInTunnel ? "TO_TUNNEL" : own == Layers.kInDitch ? "TO_DITCH" : other == Layers.kOnBridge ? "TO_GROUND_UNDER" : other == Layers.kInDitch ? "TO_GROUND_DITCH" : "TO_GROUND_OVER";
         }
 
         /// <summary>The settings that the advice speaks of, so that the simple view shows them too.</summary>
@@ -35,7 +41,7 @@ namespace Instachange
                 case "DO_BEND": return new[] { "least_ramp_radius", "least_loop_radius" };
                 case "DO_PILLAR": return new[] { "longest_span", "pillar_gap" };
                 case "DO_WEAVE": return new[] { "weave_distance" };
-                case "DO_too_steep": case "DO_order": return new[] { "ramp_slope" };
+                case "DO_too_steep": case "DO_order": case "DO_level": return new[] { "ramp_slope" };
                 default: return new string[0];
             }
         }
@@ -53,6 +59,9 @@ namespace Instachange
             else if ((m = Regex.Match(s, @"a bend of ([\d.]+) m, and ([\d.]+) m is the least")).Success) { r.a = m.Groups[1].Value; r.b = m.Groups[2].Value; r.advice = "DO_BEND"; }
             else if (s.Contains("traffic weaves") || s.Contains("too close together on the highway")) r.advice = "DO_WEAVE";
             else if (s.Contains("fits when the second road lies") || s.Contains("takes angles from")) r.advice = "DO_ANGLE";
+            else if (s.Contains("run straight through")) r.advice = "DO_STRAIGHT";
+            else if (s.Contains("too close together for the ramps") || s.Contains("the roundabout too close") || s.Contains("degrees apart")) r.advice = "DO_SPOKES";
+            else if (s.Contains("a normal road can not end at it")) r.advice = "DO_HIGHWAYS";
             else if (Catalog.HasText("DO_" + code)) r.advice = "DO_" + code;
             return r;
         }

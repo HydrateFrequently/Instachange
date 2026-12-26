@@ -56,16 +56,20 @@ JSON. `junction`, a place and the directions of new roads are needed. The names 
 
 | Name | Meaning | Default |
 |---|---|---|
-| `junction` | `highway_crosses`, `highway_ends` or `road_crosses` | needed |
-| `highway`, `t` | an existing highway: segment id, and the position 0 to 1 on it where the middle should be | `t` 0.5 |
+| `junction` | `highway_crosses`, `highway_ends`, `road_crosses` or [`roads_meet`](#three-to-eight-roads-that-meet) | needed |
+| `highway`, `t` | an existing highway: segment id, and the position 0 to 1 on it where the middle should be. For `road_crosses` also an [avenue](#avenues-and-new-two-way-roads) | `t` 0.5 |
 | `second_highway` | id of an existing highway that crosses it; only for `highway_crosses` | |
 | `at`, `heading_deg` | instead of `highway`: `[x, z]`, and the compass direction of a new one (0 north, 90 east) | needed without `highway`; a leg can give the direction |
 | `second_heading_deg` | direction of the second road seen from the crossing. For `highway_ends`: the side it comes from | needed without `second_highway`, unless a leg gives it |
 | `bend_radius`, `second_bend_radius` | metres, for new highways. Above 0 bends left, below 0 right, at least 150. Seen from the crossing outwards for a highway that ends there. Ignored for an existing highway | straight |
-| `type` | a word in the type's name. With `=` in front, the whole name and only that type: `"=Trumpet"` leaves out `Trumpet, other way round` | the best of all |
-| `settings` | name to number, or to `[from, to]` | |
-| `prefab`, `second_prefab` | one-way highway types for new highways. An existing highway keeps its own | that of the legs, otherwise `Highway Oneway - 3 lanes`; the second then takes the type of the first |
-| `crossing_road` | two-way road type, for `road_crosses` | `Medium Road` |
+| `bend_behind_radius`, `second_bend_behind_radius` | the same for the part behind the crossing alone, seen along the road like the other. With another sign than the rest the road is an S; 0 keeps that part straight. Ignored for a highway that ends there | as the rest |
+| `type` | a word in the type's name. With `=` in front, the whole name and only that type: `"=Trumpet"` leaves out `Trumpet, other way round`. Also a mix of ramps, only by its whole name: `"=Mixed crossing LFSF"` or `"=Mixed diamond Da"`, see [solver.md](solver.md) | the best of all |
+| `settings` | name to number, or to `[from, to]`. `leg_length` (metres) and `leg_to_ground` (0 or 1) say how far new highways stand out, see docs/solver.md | |
+| `prefab`, `second_prefab` | one-way highway types for new highways. An existing highway keeps its own, unless both its directions are one road: then this is the type of the two carriageways that it gets. For `road_crosses` a new one may also be [a two-way road](#avenues-and-new-two-way-roads) | for such a highway one with its lanes in each direction, at least 2; otherwise that of the legs, otherwise `Highway Oneway - 3 lanes`; the second then takes the type of the first |
+| `crossing_road` | two-way road type, for `road_crosses`. The game's own, by lanes in each direction: `Small Road` 1, `Medium Road` 2, `Large Road` 3, `XL Road Divided` 4 | `Medium Road` |
+| `existing_road` | id of a normal road that [crosses `highway` already](#a-road-that-crosses-already), for `road_crosses`. The interchange takes the place of that crossing | |
+| `star` | for `roads_meet`: `[x, z]`, a place at a junction that is there. [Its roads are read and the junction is replaced](#three-to-eight-roads-that-meet) | |
+| `spokes` | for `roads_meet`, instead of `star`: a list of `{"heading_deg", "road"}`, one for each leg | |
 | `ring_road` | one-way road type of roundabouts | a street at a road, a highway between highways |
 | `carriageway_gap` | metres between the middles of the two directions, 8 to 80 | that of `highway`; otherwise the average of the legs' gaps, at most 40; otherwise 24. Never less than the road is wide |
 | `legs` | only for new highways: a list of `{"highway": id}`, the open end of a highway that the leg runs into, or `{"heading_deg", "gap"}`, with a gap from the width of the road to 100 m. A highway that ends more than 1,300 m away is not joined; the leg only has to stop before it | |
@@ -74,6 +78,8 @@ JSON. `junction`, a place and the directions of new roads are needed. The names 
 | `inside` | list of `[x, z]`: the ramps stay inside this outline. **New name:** today it is `inside_selection`, and the tool reads the outline itself | |
 | `seconds` | time limit. **New** | 40 |
 | `diagnostics` | true: the answer also has `joints`, `posts` and `case`. **New** | false |
+| `nearest` | true: when nothing fits, the answer also has the plan that [comes nearest](#the-plan-that-comes-nearest). Looks for up to half of `seconds` more | false |
+| `swapped` | the entry of the same name of a plan that came before: its roads then pass over each other in the same order. Without it, a question with all sizes of that plan can get other bridges. Where nothing fits that way, one crossing changes, and only where that is not enough the order is chosen anew: compare `swapped` of the new plan | |
 
 `dry_run`, `replace_highway` and `list_settings` stay behind in Subcontractor. They are not part of the question.
 
@@ -90,7 +96,7 @@ Ids are the game's entities as text, `index:version`, such as `"51122:15"`. They
   "plans": [{
     "type": "Trumpet",
     "about": "a loop into the highway, and a ramp around it out of the highway",
-    "size_m": [417, 605], "highest_road_m": 11, "tightest_ramp_m": 62,
+    "size_m": [417, 605], "across_m": 605, "highest_road_m": 11, "tightest_ramp_m": 62,
     "steeper": false, "weaves": false,
     "settings_used": { "loop_radius": 62.5 }, "ramp_settings": {},
     "nodes": [ { "at": [102.25, 511.5, -340.125], "joins": "4711:3" }, { "at": [130.5, 512.75, -260.0] } ],
@@ -119,17 +125,22 @@ The numbers are made up. What each part means:
 | `flags` | the game's `CompositionFlags` for this road, as three numbers. They hold the turn bans, already swapped where traffic keeps left |
 | `remove` | existing segments that this plan replaces, in the same step |
 | `lights` | numbers in `nodes` that get traffic lights |
+| `no_lights` | numbers in `nodes` that should get none, although the game would put them there. Mostly empty |
 | `refused` | per type, why it doesn't fit. `text` names the nearest miss |
 | `faults` | names of the types on which the solver itself broke. That is a bug, not a bad place. The details are in `Logs/Instachange.log` |
 
 - **`stopped`:** the search was cut short, by `stop` or by the time limit. With no plan yet, `ok` is false.
-- **`about`, `size_m`, `highest_road_m`, `tightest_ramp_m`:** for showing. The size is that of the ramps alone, along x and z.
+- **`about`, `size_m`, `across_m`, `highest_road_m`, `tightest_ramp_m`:** for showing. The size is that of the ramps alone, along x and z. `across_m` is one number: along the first highway or beside it, whichever is more.
 - **`steeper`:** nothing fitted with the usual slopes, so ramps go up to 9 % and highways to 6 %. **`weaves`:** traffic has to change lanes between an entry and the next exit.
 - **`settings_used`:** the sizes of this plan. Given back as `settings`, they fix them.
+- **`swapped`:** the crossings where the usual upper road is the lower one, such as `"left1/B+"`. Given back as `swapped` in the question, together with `settings_used`, it gives the same bridges again. Entries that end in ` up`, such as `"left3/A+ up"`, are joints that lie on a bridge: given back, one comes down to the ground only when it would lie well below the limit.
 - **`ramp_settings`:** sizes of single ramps as they came out: how far out an outer ramp runs, and a `reach` that had to be longer than asked. Only to show, they are not needed to get the same plan again.
-- **`layers`:** which road lies on top, 0 when no through roads cross: 1 the second road on a bridge over the first, 2 the first over the second, 3 the first in a tunnel under the second, 4 the second in a tunnel under the first. The same numbers as the general setting `layers`; left out or 0, the type decides, as before. `Describe` lists for each type which it takes.
+- **`layers`:** which road lies on top, 0 when no through roads cross: 1 the second road on a bridge over the first, 2 the first over the second, 3 the first in a tunnel under the second, 4 the second in a tunnel under the first. The same numbers as the general setting `layers`; left out or 0, the type decides, as before. `Describe` lists for each type which it takes. 5 is the first in an open ditch under the second, and 6 the second in one under the first. **Only the player's tool can build these two:** the game refuses them unless it is told which roads are bridges (docs/game.md, "Open ditches"), and nothing in the answer says that yet. So leave `layers` at 0 to 4.
+- **`ramp_levels`:** for each ramp that crosses other roads `[now, least, most]`: over how many of them it passes, the lowest first, and what the order of the highways allows it. Whether it fits there only trying shows: often the ramp needs other sizes for it. The setting `"level@left_out": 1` puts that ramp on such a level; without it the type decides. The ramp keeps the height of the roads at its ends and is highest halfway along.
+- **The whole size:** `"size": 900` looks for an interchange whose `across_m` is as near to 900 as the type can be, 100 to 5000, or 0 for what suits best. It is a wish: when the place or the type does not allow it, the nearest comes back, not a refusal. Sizes that are given stay as given. Version 0.1.0 does not know it yet.
 - **One ramp alone:** a size with `@` and the name of a ramp, blanks as `_`, holds for that ramp only: `"loop_radius@left2": 80`, `"reach@off_A+": 300`. Such names stand in `settings_used` too when they were given. `outer_distance` and `outer_run`, with or without a ramp, say where the outer ramps of a crossing run: metres from the middle, and metres along the highways to where they begin and end. They are wishes: where there is no room, the ramp runs as near to it as it can.
 - **`name`** of a road: which road of the plan it is, a tab, and its number among the pieces of that road. Only for logs.
+- **One road end alone:** `leg_length` takes an `@` as well, with the name of an end: `"leg_length@A_ahead": 80`. The names are `A_ahead`, `A_behind`, `B_ahead`, `B_behind` for highways, one for both directions, and `road_ahead`, `road_behind` and the like for a normal road. Each plan lists its open ends in `ends`: `setting` is that name in full, `at` the place, `length_m` the length now. `bend` is the entry of the question that bends this side of the road, and `heading_deg` the direction in which the road leaves the crossing towards it. Ends that join a road that is there are not among them.
 - **`flags`** are `m_General`, `m_Left` and `m_Right` of the game's structure.
 - **`missing_m`:** left out when no metres are missing.
 - **With `diagnostics`,** `joints` and `posts` stand in each plan and `case` once in the answer. [Their form](#joints-and-posts) is below.
@@ -137,6 +148,75 @@ The numbers are made up. What each part means:
 - **Don't round coordinates.** Roads only join when their nodes are at the same place.
 - When the question can't be answered at all: `"ok": false`, no plans, and `problems`, a list of `{code, text}`. When no type fits: `"ok": false`, with `refused`.
 - Suggested codes: `question` (wrong or missing input), `place` (what is there doesn't suit), `locked` (a road type isn't unlocked), `no_city` (no city is loaded), `too_short`, `too_steep`, `outside`, `in_the_way`, `no_fit`, `fault`. The solver gives only a sentence, and `Solving.Code` reads the code from it. So a new sentence in the solver needs a look there.
+
+### The plan that comes nearest
+
+With `"nearest": true` and no plan that fits, `ok` stays false, `plans` stays empty and `refused` says why as always. Beside them stands `nearest`: one plan in the same form, which breaks as few rules as can be. It is there to be looked at and changed, not to be built without a look.
+
+- **`breaks`:** what is wrong with it, the worst first, as a list of `{code, text, missing_m}` like in `refused`.
+- **`joined`:** false when one of its roads ends in the open where it should meet a road that is there. The player's tool never builds such a plan.
+- Better ones on the way come through `better`, also as `nearest` with empty `plans`.
+- The usual search is not touched: this one begins only after it has found nothing.
+
+### Two-way highways
+
+`highway`, `second_highway` and the `highway` of a leg may also be a highway with both directions on one road, such as `Highway Twoway - 2 lanes`. **New since 0.1.0.**
+
+- In the interchange it has two carriageways. A leg runs into its open end; an existing one is replaced by the two from node to node.
+- **Both carriageways join the same node.** So `joins` may stand at a node with two roads of the plan. Their curves end beside it, on their own lanes: `at` of the node and the end of the curve are 2 to 4 m apart.
+- On the way there the lanes end one by one on the outer side, 60 m each, and the inner ones run straight on. The two come in at up to 7.5 degrees each.
+- `carriageway_gap` counts for it, 24 m when it isn't given.
+- Both directions of the highway need at least one lane. Where the number of its lanes changes, the stretch that can be replaced ends.
+
+### Avenues and new two-way roads
+
+Only for `road_crosses`: the through road need not be a highway. **New since 0.1.0.**
+
+- **An avenue that is there:** `highway`, and the `highway` of a leg, may be a normal two-way road with at least two lanes in each direction and no tramway. It works like a two-way highway: inside the interchange it has two one-way carriageways of a highway type, outside it stays as it is.
+- **A new one:** `prefab` may be a two-way road, an avenue as above or a two-way highway with an even number of lanes. Its two carriageways then close again at each open end and go on as a 48 m piece of that road, always on the ground. These pieces are ordinary `roads` of the plan, named `stub`. The carriageways are the one-way highways with half its lanes, at least 2.
+- **`no_lights`** in a plan: numbers in `nodes` where both directions meet one road. Where that is an avenue, the game would put traffic lights there by itself, though nothing crosses. The mod's own tool stops them with `RemoveTrafficLights` in the node's `Upgraded`. A caller that doesn't know the list still gets a road that works, with needless lights.
+- The through road needs a free stretch of about 1.2 km with the usual settings. A crossing of two avenues that is there can't be replaced.
+- Anything else is refused with the code `place` or `question`: streets with one lane each way, and avenues with a tramway.
+
+### A road that crosses already
+
+Only for `road_crosses`, with `highway`. **New since 0.1.0.**
+
+- `existing_road` is the id of a piece of a normal two-way road, as near to the crossing as you know it. It crosses the highway on the same level, with a node at each carriageway, or on a bridge.
+- The crossing decides the place, the direction and the type of the road. `t` and `second_heading_deg` aren't needed and don't count, and `crossing_road` can't be given with it.
+- The old road and highway are in `remove` from node to node, with everything at the old junction, and the new road `joins` the nodes of the old one on both sides. Without this name the highway counts as ending at that junction, and mostly nothing fits.
+- The road has to be back on its height before it meets its next street: mostly 200 to 350 m from the crossing, about 100 m for a single point that lies under the highway. Otherwise the type is refused with the code `too_short` and `missing_m`.
+- Where the road ends loosely, all of it goes, and the new one may be longer.
+- It is refused with the code `place` when it has a tramway or other lanes in one direction than in the other, when it only ends at the highway, or when it crosses at less than 45 degrees.
+
+### Highways that cross on one level already
+
+For `highway_crosses` with `highway` and `second_highway`. **New since 0.1.0**, and without a new name in the question: before, both highways counted as ending at their junction.
+
+- Two highways that share the nodes of one junction run straight on through it, and the interchange takes its place. The old pieces of both are in `remove`, with everything at the junction.
+- Any other junction on the way still ends the free stretch.
+- Where both directions of a highway end loosely, all of the old one on that side goes, and the new one may be longer. Its two directions then end side by side and `join` nothing there. So a short cross is enough to show where the interchange goes. This isn't done for a highway with both directions on one road: it needs its full length.
+
+### Three to eight roads that meet
+
+`junction` is `roads_meet`. **New since 0.1.0.** Only the types with `spokes` above 0 in `Describe` can do it: both roundabouts and the Pinavia (six legs at most, and only highways). With `type` left out, the best of them is taken.
+
+**A junction that is there:** `"star": [x, z]`, a place on it or near it.
+
+- Its roads are followed outwards. Each leg keeps its direction, its road type and its lanes. The legs have to be at least 25 degrees apart, and at least one has to be a highway.
+- One-way highways count in pairs: a carriageway in and one out make one leg. Stubs shorter than 30 m are left out.
+- The two highway legs that lie straightest across from each other, within 30 degrees, become the highway that runs through. The two-level roundabout needs one such pair, the one with three levels two.
+- All that stood at the junction is in `remove`, and the plan `joins` the nodes further out. A leg that ends loosely goes as a whole, and the new one may be longer. So a short star is enough to show where the interchange goes.
+- `highway`, `at` and `spokes` can't be given with it.
+
+**Empty land, or a highway that is there:** `"spokes": [{"heading_deg": 0}, {"heading_deg": 180}, {"heading_deg": 70, "road": true}]` with `at`, or with `highway` and `t`. `heading_deg` is the compass direction of the leg seen from the middle; `road` makes it a normal road, otherwise it is a highway. A `highway` that is there counts as two legs, so one more is enough. The road types are `prefab` and `crossing_road`.
+
+For both:
+
+- `second_highway`, `existing_road`, `legs`, `heading_deg`, `second_heading_deg` and the bends are not for `roads_meet` and are refused by name.
+- Don't read directions from the names of the roads in a plan: each entry of `ends` has its `heading_deg`. It has no `bend`.
+- A Pinavia with five or six legs keeps two lanes on its ring, and some ways need one change of lanes on it.
+- Codes: `place` when the junction doesn't suit (too few roads, too close together, no highway), and those of the solver for each type.
 
 ### Details that the code decides
 
@@ -179,7 +259,7 @@ Only with `diagnostics`. `at` is `[x, y, z]` in the city's coordinates, like eve
 
 ### `Describe`
 
-Lists `types` with `name`, `junction`, `about`, `least` and `most` angle, `weaves`, and `settings`; and the general `settings`. Each setting has `name`, `about`, `least`, `usual` and `most`. Subcontractor's test batch makes its cases from this list, so it has to hold numbers, not only text. For the types they come from `Recipe.knobs`, the general ones from `Settings.Generals`.
+Lists `types` with `name`, `junction`, `about`, `least` and `most` angle, `weaves`, `layers`, `spokes` (how many legs it can have in `roads_meet`, 0 when it can't) and `settings`; and the general `settings`. Each setting has `name`, `about`, `least`, `usual` and `most`. Subcontractor's test batch makes its cases from this list, so it has to hold numbers, not only text. For the types they come from `Recipe.knobs`, the general ones from `Settings.Generals`.
 
 The Pinavia has `ring_roundness` (0 a square ring, 100 a circle, percent) in place of `ring_radius`, which only the roundabouts have now. A question with `ring_radius` for a Pinavia is refused by name.
 
@@ -190,6 +270,7 @@ Leave out types that are only drawn. A `Knob` has two lower limits: `least` may 
 | What | Where |
 |---|---|
 | The calls, `Describe` | `src/Api/Api.cs` |
+| A junction of many roads, its legs and what of it goes | `src/Api/Star.cs` |
 | Reading and checking the question | `src/Api/Question.cs` |
 | The place from the city to a `Site`, with highways and legs that are there | `src/Api/Place.cs`, `Mainline.cs` |
 | A plan to roads, joined to what is there | `src/Api/Finished.cs` |

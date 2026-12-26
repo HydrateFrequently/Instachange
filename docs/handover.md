@@ -15,10 +15,11 @@ The solver was made inside [Subcontractor](https://github.com/HydrateFrequently/
 |---|---|
 | `src/Solver/` | the solver. It came from Subcontractor's commit `be8f2c9` (full number in `src/Solver/COPIED_FROM`); since then it only gained `Settings.Generals` and `Solver.Types`, and each plan carries the name of its type |
 | `src/Api/` | the interface for other mods, without game types: `Question` reads the JSON, `Place` reads the city, `Finished` turns a plan into roads, `Solving` puts it together |
-| `src/Tool/` | the player's tool without game types: `Catalog` has the tiles and all texts, `Choice` the settings, `Aim` what the pointer means, `Planner` searches through `Api` and finds the marks, `Drawn` is a plan with its handles, `Reason` says what to do when nothing fits |
+| `src/Tool/` | the player's tool without game types: `Catalog` has the tiles and all texts, `Choice` the settings, `Aim` what the pointer means, `Planner` searches through `Api` and finds the marks, `Trials` decides which of the plans is shown after the game's word on each, `Drawn` is a plan with its handles, `Reason` says what to do when nothing fits. Then `Planner.Near` is the plan that comes nearest: it is shown like any other, so the game marks in red what it does not take |
 | `src/Mod/` | the only code that knows the game: `Mod` is loaded by it, `MainThread` runs the reading on its main thread, `City` reads, `Menu` adds the tab (it must do so just before the game sets up new prefabs, or the tab never shows), `InterchangeTool` is the tool, `Definitions` writes the preview, `Panels` talks to the UI |
 | `src/UI/` | the quick settings and the workshop panel, one `.mjs` without a build step, its `.css` and the icons |
 | `tests/` | the solver's test outside the game, most cases of the test in the game, and `Api/` for the interface |
+| `src/Test/` | a test that runs in the game by itself, only in a build of its own: [testing.md](testing.md) |
 | `reference/` | Subcontractor's code around the solver, only to read: [what is what](../reference/README.md) |
 | [interface.md](interface.md) | what Subcontractor calls, and how one mod depends on another |
 | [solver.md](solver.md) | how to call the solver |
@@ -52,13 +53,15 @@ Newer than the last test in the game, so all of it **not seen in the game**:
 
 ## Open in the solver
 
-- **Missing types:** the diverging diamond is only drawn. Windmill, hybrid, braided, diverging windmill, double trumpet and dogbone don't exist. See the next section.
+- **Missing types:** the diverging diamond is only drawn. Windmill, hybrid, braided, diverging windmill and double trumpet don't exist. See the next section.
 - Two parallel ramps can't share one two-way road, a trick the owner likes.
 - All loops of an interchange share one radius, and so do all flyovers. That is why the Full Y, the Pinavia and the T only work near a right angle.
 - It looks at random and finds a good answer, not the best. The result still depends on `seed`.
 - It doesn't go on from a near miss. Where legs join highways nearby, many types miss by 1 to 20 m.
 - `compact` doesn't lead to the smallest one: steeper roads are only tried when nothing else fits, or when `ramp_slope` and `highway_slope` are set higher.
 - Tunnels only for one of the two through roads, when `layers` asks for it. It doesn't see buildings or power lines.
+- **Avenues as through roads** (service interchanges only): the two directions part to 24 m and close again, which takes about 1.2 km of road without side streets. A crossing of two avenues that is there can't be replaced, streets with one lane each way and avenues with a tramway are refused, and the carriageways in between are highways without sidewalks.
+- Where a pair of one-way roads becomes a two-way highway, that place itself can't be replaced: an interchange on either side has to end before it.
 - An existing highway must be free of other junctions on the stretch that is replaced. One that ends here can only be joined at its open end.
 - An interchange that exists can't be replaced by another in one step.
 
@@ -67,7 +70,7 @@ What is open in the game is at the end of [game.md](game.md).
 ## Decisions for the owner
 
 1. **Which missing types should be built?** There is a [plan](https://claude.ai/artifact/UYA648dw7zFPSB4iY8gm6Q) (private to the owner). The SPUI came first; the owner put all others off until later. They will be built here or not at all. The plan's order:
-   1. the small ones: windmill, dogbone, two more partial cloverleafs;
+   1. the small ones: windmill, two more partial cloverleafs (the dogbone is built);
    2. diverging diamond;
    3. two ramps on one two-way road, then the double trumpet;
    4. wider angles for the Full Y, Pinavia, T and roundabouts;
@@ -96,13 +99,18 @@ Wished by the owner:
 
 - A preview with the game's own blueprint roads, not drawn lines.
 
-- In the workshop, one setting changes and all others stay. Two marks on each slider show how far it can go while they do, and "Auto change all", off at first, lets the others follow. The owner asked for this after the first test on 25 December 2026. The lanes, the angle and the gap have no marks: each look at another one reads the city again.
+- In the workshop, one setting changes and all others stay. Two marks on each slider show how far it can go while they do (also with "Auto change all" ticked, where a value past a mark makes the others follow), and "Auto change all", off at first, lets the others follow. The owner asked for this after the first test on 25 December 2026. The lanes of the highway and of the road that crosses it, the angle, the gap and the bends have no marks: each look at another one reads the city again.
+- With the pointer on a setting in the workshop, the map shows in green which stretches it changes, asked for by the owner on 26 December 2026. `Touched` compares the plan with the same one where only that setting differs a little, so new types and settings need nothing. A limit that changes nothing here lights up what it is about, such as the highest stretch or the loops.
+- Two sliders in the Advanced view bend the two new highways, asked for by the owner on 25 December 2026. They set `bend_radius` and `second_bend_radius` (docs/interface.md), counted as 1 / radius so that straight is in the middle. The sharpest bend is 500 m, about 700 m for types with flyovers and 1,000 m for the Pinavia (`Choice.MostBend`). When a bend does not fit with the other sizes held, those that the player has not fixed follow once, as with the arrows: a turbine hardly bends otherwise.
 - An own Instachange tab in the road menu, whose All Settings opens the workshop panel. The owner chose this from three drawings on 25 December 2026.
 
 Suggested by Claude, not decided by the owner:
 
 - Turning the interchange by hand with the mouse.
 - Pointing at a highway or a crossing, and the tool reads the angle, lanes and gap from what is there.
+- Pointing at a normal road up to 150 m from where it crosses a highway, or at the highway up to 90 m from there: the interchange takes the place of that crossing (`Aim.Crossed`, `src/Api/Street.cs`). Best fit then looks through the types for a road. Asked for by the owner on 26 December 2026. Not seen in the game yet.
+- Pointing at two highways that cross on the same level: the interchange takes the place of their junction too (`Mainline.Through`). The cross can be drawn short, with loose ends, just to show where the roads go: the new highways then go on past it, about 1.2 km at most. Asked for by the owner on 26 December 2026. Not seen in the game yet.
+- Pointing at a junction of three to eight roads on one level, at least one of them a highway: the tool reads the direction, the type and the lanes of each leg and shows a roundabout or a Pinavia in its place (`src/Api/Star.cs`, `Aim.Many`). A "Spokes" setting does the same on empty land, three to six legs, and pulling a leg's end sideways turns that leg. Only free legs turn: never one that lies on a road that is there (the owner, 26 December 2026). Asked for by the owner on 26 December 2026. Not seen in the game yet. Claude's choices: the legs added to a roundabout on empty land are normal roads, those of a Pinavia highways; with exactly four spokes all stays as before, so there a pulled end bends the road.
 - The next best type or variant at one key, because the search is random and tastes differ.
 - Sliders made from `recipe.knobs`. A value the player sets is fixed; the rest stays free.
 - The solver's reason in plain words when nothing fits, at the place it names.
@@ -136,16 +144,35 @@ The tool for players:
 
 ### What to look at first in the game
 
-- Does the tab stand after Intersections, with 22 tiles, and does it unlock with the highways?
+- Does the tab stand after Intersections, with 25 interchange tiles and the one that cleans up, and does it unlock with the highways?
+- The Y: does the game take an evenly split and a narrow one, from 25 to 180 degrees with the slider, also with traffic on the left? Do the places where all of a highway goes over into two ramps look right?
+- **Arrows at single ramps, asked for by the owner on 26 December 2026:** each ramp that crosses other roads has them about halfway, where it is highest. A click takes it over or under one more road (`level@...`) and the others keep their levels. The sizes are held first; where the level does not fit with them, those that the player has not set give way once, as with the arrows of the highways. A level belongs to the interchange that is being shaped, like the sizes of one ramp. They are 0.7 times as large as those of the highways. Where many ramps cross, as in a stack, are there too many of them, and can each be told from its neighbour?
+- One ramp on another level (`level@...`): does it rise evenly to its middle, and do its ends stay on the road?
 - Does a city that was saved with the mod load without it? The tab and the tiles are prefabs.
 - Is the preview smooth while it follows the pointer? It is written again up to 20 times a second (`kStep` in `InterchangeTool`), with 100 roads or more.
+- Does a drawn star of three, five and six legs give way to a roundabout, with every leg joined to the road further out? Does each leg turn when its end is pulled sideways, and does the ring stay free of lights?
 - Do the price, the warnings and the traffic lights of a single point interchange come out right?
 - Do the panels look the same in the game's own browser? The check used Chromium with the game's files, but without its fonts.
 - Do the handles follow the pointer? A drag counts metres away from the middle, which is only near the true size.
-- Do the arrows stand clear on both roads, beside the crossing, and does the upper one always look like the way up? A click takes a road from tunnel to ground to bridge or back, and the other one makes way. First the sizes are held; when nothing fits so, they are let go once.
+- The arrows are round and solid since 26 December 2026, as the owner asked: blue leads onto a bridge, green onto the ground, brown into a tunnel, with the owner's sign for a tunnel beside it. `Solid.cs` piles them up from flat discs, because the overlay draws nothing else in chosen colours with shading. Do they look solid in the game, from low and from straight above, and are they fast enough (about 400 discs each)? Do they stand clear on both roads, beside the crossing? A click takes a road from tunnel to ground to bridge or back, and the other one makes way. First the sizes are held; when nothing fits so, they are let go once.
 - Does a highway in a tunnel come out as one, with the other road on the ground above it?
+- **Ditches (`layers` 5 and 6), asked for by the owner on 26 December 2026:** a step between the ground and a tunnel, with a lighter brown arrow. "Ditch sides" goes from 15 to 55 degrees and starts at 25, because the owner wants gentle sides by default. To see in the game: Does it take the plan, and is the road above a real bridge? Do the sides come out as set, without steps beside the road? From which angle on is there rock? What happens to houses and trees on the slope? Is the land under the other end of the ditch level with the road?
+- Do the interchanges at a road stand with each of its four sizes (`roadLanes`: 1 to 4 lanes in each direction)? The posts under a two-lane, six-lane and eight-lane road are read from the game's files and were never seen. From six lanes on, a partial cloverleaf A at 120 degrees and a B at 60 find no place for a pillar, and a single point on a slant goes below the highway or needs a wider gap.
+- Do the green stretches lie on the roads and not in them, also on bridges and in tunnels, and do they stay while a slider is dragged?
+- When the game refuses a better plan, does the last one that it took come back (`Trials`)? A refused one shows for about five frames, at most once while the search goes on and twice at its end. When the game takes none, the tool looks again up to two times with other numbers. Every refusal stands in the log with its sizes: use those lines to teach the solver what the game refuses.
+- Where an avenue parts for an interchange (single point between two avenues, and an avenue over a two-lane highway): do the lanes run on straight, does the node stay without traffic lights, and does a crosswalk stand there? Does the new piece of avenue at each end look right, and can a road be drawn on from it?
+- Do the traffic rules come out as in [movements.md](movements.md)? With the Traffic mod, look at the right turns of a single point in its Lane Connector Tool, then at a diamond's junctions, and whether the lanes stay after saving and loading. With Traffic Manager, look at the phases of a diamond and the speed signs. Do both junctions of a diamond show one group with three phases, does the second follow the first, and do cars that turn onto a ramp wait in their own lane without stopping those behind? Then once without both mods.
+- The tile that cleans up, on a copy of a city: does the warning come first, is the save in the list under its new name, also when an autosave is running, and does a junction that was set by hand stay? Do the lines show the right ramps? How long does the game stand still when the whole city is read?
+- Does "Through road" in the small panel offer highway, two-lane highway and avenue, and does pointing at an avenue that is there choose it by itself?
 - Does the panel open in the simple view, and does every setting that a refusal speaks of show up there? `Sheet.Few` picks the simple settings of a type.
 - Does Shift + drag take a handle? The game may keep a click with Shift for itself, so `InterchangeTool.Drag` reads the mouse button directly then. Only that ramp may change: a loop or flyover that grows can still push the outer ramp around it, and where two ramps split they move together. In a turbine the outer ramps have hardly any room of their own.
+- Ctrl + click on the point of a loop, a flyover, a sweep or a plain ramp of a diamond gives that ramp its next kind (`Choice.Switch`). Ctrl + drag stays the drag in small steps: it counts as a click only while the pointer has not moved by 6 pixels. Does the game let Ctrl + click through, does the hint under the pointer fit beside the other one, and does "No other kind of ramp fits here" come when nothing does? With flyovers and sweeps the search took 1 to 5 seconds in the cloud.
+- When nothing fits, does the game draw the plan that comes nearest, with the failing sections red? A click on the map takes it into the workshop, and only the Build button there builds it, when the game takes it. The solver is stricter than the game in some things (slopes, heights, bends, weaving), so a plan can be all blue and still break a limit; the panel says so then.
+- Do the points at the road ends change the length of every end, and with Shift only of one? They exist only at open ends, not where a highway that is there goes on.
+- After a handle is let go the plan before stays in sight until the new one is there, now also on highways that exist. Does that flicker?
+- While a point is dragged the tool asks one question after the other (`InterchangeTool.Follow`), always for the newest place, and shows each answer. The solver takes 3 to 40 ms for most types and about 100 to 300 ms for Cloverstack, Stack, Turbine and Three flyovers (measured in the cloud on one processor). How long the game takes to read the place and to draw a new preview is not known. Is it smooth, does Ctrl slow it down, and does Shift + Ctrl work?
+- Pulling the end of a road sideways bends that side alone (`Drawn.Pull`), so both sides can make an S. Is it easy to pull an end straight out without bending it? It has to go 10 m to the side first.
+- "Performance rendering" on the mod's page in the options (`OptionsPage`) draws lines in place of the preview while a point is dragged or a slider moves. Is the page there, does it keep the value after a restart, do the lines lie at the heights of the roads, and does it help?
 
 ## Building and loading a mod
 

@@ -31,7 +31,7 @@ internal static class Example
         foreach (var f in found) Console.WriteLine($"  {f.Key.name}: " + (f.Value.Best == null ? "no, " + f.Value.Why : $"{f.Value.Best.Size.x:0} x {f.Value.Best.Size.z:0} m, {f.Value.Best.Top:0} m high, score {f.Value.Best.score:0.0}"));
 
         // 2. The plan becomes roads. Trim first: the highways are worked out far longer than the interchange needs. Both steps change the plan.
-        var plan = found[0].Value.Best; watch.Restart(); plan.Trim(60); var cut = new Pieces(plan);
+        var plan = found[0].Value.Best; watch.Restart(); plan.Trim(); var cut = new Pieces(plan);
         Console.WriteLine($"{found[0].Key.name} as roads in {watch.Elapsed.TotalMilliseconds:0} ms: {cut.bits.Count} roads, {cut.nodes.Count} nodes, {PostList.Of(cut).Count(p => p.room < 0)} pillars on a road");
         foreach (var b in cut.bits.Take(3)) Console.WriteLine($"  {b.track}, {b.lanes} lanes, node {b.from} to {b.to}, {b.length:0} m, from {b.a.Flat} at {b.a.y:0.0} m to {b.d.Flat} at {b.d.y:0.0} m");
 

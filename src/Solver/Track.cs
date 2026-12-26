@@ -43,6 +43,8 @@ namespace RampSolver
         public double[] heading, y;
         /// <summary>The lowest that each place may be, or null for the ground of the plan.</summary>
         public double[] floor;
+        /// <summary>For a normal road that is there: the distances where the part ends that an interchange may take the place of, or far away where it ends loosely.</summary>
+        public double begin = -1e9, end = 1e9;
         /// <summary>The tightest bend, and how much its bends change per metre, squared and added up: less looks and drives better.</summary>
         public double radius = 1e9, rough;
         /// <summary>All its bends added up, to the left and to the right.</summary>
@@ -123,6 +125,24 @@ namespace RampSolver
             return t;
         }
 
+        /// <summary>The same with a bend of its own on each side of that place, such as an S: behind is the radius up to there, ahead the one from there on. One goes over into the other gradually.</summary>
+        public static Track Arc(string name, V middle, double heading, double behind, double ahead, double half, double step)
+        {
+            if (behind == ahead) return Arc(name, middle, heading, ahead, half, step);
+            var t = Arc(name, middle, heading, 0, half, step); int n = t.Count / 2, fine = (int)Math.Ceiling(step); double part = step / fine; const double kOver = 60; Func<double, double> bend = r => r == 0 || Math.Abs(r) > 1e6 ? 0 : 1 / r; double k0 = bend(behind), k1 = bend(ahead);
+            Func<double, double> at = s => { double x = Math.Max(0, Math.Min(1, (s + kOver) / (2 * kOver))); return k0 + (k1 - k0) * x * x * (3 - 2 * x); };
+            foreach (int way in new[] { -1, 1 })
+            {
+                double h = heading; V p = middle; double s = 0;
+                for (int i = 1; i <= n; i++)
+                {
+                    for (int j = 0; j < fine; j++) { double turn = way * part * at(s + way * part / 2); p += V.Along(h + turn / 2) * (way * part); h += turn; s += way * part; }
+                    t.p[n + way * i] = p; t.heading[n + way * i] = h;
+                }
+            }
+            t.radius = new[] { behind, ahead }.Where(r => r != 0).Select(Math.Abs).DefaultIfEmpty(0).Min(); return t;
+        }
+
         /// <summary>A line beside this one, for the other direction when back is set. Distance 0 stays where it is across the road.</summary>
         public Track Beside(string name, double right, bool back)
         {
@@ -150,7 +170,7 @@ namespace RampSolver
         /// <summary>Mirrored (x becomes -x) and driven the other way.</summary>
         public Track Flipped(string called)
         {
-            int n = p.Length; var t = (Track)MemberwiseClone(); t.name = called; t.first = -Last;
+            int n = p.Length; var t = (Track)MemberwiseClone(); t.name = called; t.first = -Last; t.begin = -end; t.end = -begin;
             t.p = new V[n]; t.heading = new double[n]; t.y = y == null ? null : new double[n]; t.floor = floor == null ? null : new double[n];
             for (int i = 0; i < n; i++)
             {
@@ -186,10 +206,10 @@ namespace RampSolver
             return t;
         }
 
-        /// <summary>A ring that begins at another of its places.</summary>
+        /// <summary>A ring that begins at another of its places, with distance 0 there.</summary>
         public Track Turned(int at)
         {
-            int n = p.Length - 1; var t = (Track)MemberwiseClone(); t.p = new V[n + 1]; t.heading = new double[n + 1]; t.y = y == null ? null : new double[n + 1];
+            int n = p.Length - 1; var t = (Track)MemberwiseClone(); t.first = 0; t.p = new V[n + 1]; t.heading = new double[n + 1]; t.y = y == null ? null : new double[n + 1];
             for (int i = 0; i <= n; i++) { int k = (at + i) % n; t.p[i] = p[k]; if (y != null) t.y[i] = y[k]; t.heading[i] = heading[k] + (at + i >= n ? heading[n] - heading[0] : 0); }
             return t;
         }
