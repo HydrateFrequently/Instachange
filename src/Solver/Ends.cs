@@ -175,15 +175,19 @@ namespace RampSolver
             double bow = Math.PI - Rad(arms), t = 2 * Math.PI - site.Angle; int side = t > Math.PI ? -1 : 1; // away from the highway that ends
             Built r;
             if (arms >= kThrough) { if (bow > 0.001) { site = site.Copy(); site.a = h = Bowed(h, bow * side); } r = Tee(site, k, false); }
-            else r = Split(site, k, bow);
+            else
+            {
+                // Where the ways around come back too close to the other ramps, they get longer.
+                double longer = 0; do { r = Split(site, k, bow, longer); longer += 60; } while (r.plan == null && arms < kNarrow && longer <= 180 && r.why.Contains(" across") && r.why.EndsWith("too close together", StringComparison.Ordinal));
+            }
             if (r.plan != null) r.plan.legs.Add(h); return r;
         }
 
         /// <summary>
         /// Three highways that all end in the middle. Each goes on as one ramp and gives off the other one on its right, and begins as one ramp and is joined
-        /// by the other one on its right. bow: how much less than half a turn lies between the arms.
+        /// by the other one on its right. bow: how much less than half a turn lies between the arms. longer: added to the straights of the ways around.
         /// </summary>
-        private static Built Split(Site site, Func<string, double> k, double bow)
+        private static Built Split(Site site, Func<string, double> k, double bow, double longer)
         {
             var plan = site.Begin("Y"); var h = site.a; var m = h.middle; double t = 2 * Math.PI - site.Angle, half = bow / 2; string why;
             if (t > Math.PI) { m = Turned(m); t -= Math.PI; }
@@ -223,10 +227,10 @@ namespace RampSolver
             else
             {
                 // Out to the side first, then in one wide bend past the end of the arms and over or under the highway that ends, and in again from the side. The closer the arms, the further out.
-                double by = Rad(Math.Max(8, Math.Min(35, 25 + (40 - 180 + bow * 180 / Math.PI) * 0.4))), reach = ra1 * 2.5; la = plan.Fit("left across", inOne, outTwo, bow, new[] { Part.Straight(lead), Part.Bend(-by, r1), Part.Rest(ra1), Part.Bend(-by, r1), Part.Straight(lead) }, -reach, reach, 0.9, out why, Side.Right, Side.Right, one);
+                double by = Rad(Math.Max(8, Math.Min(35, 25 + (40 - 180 + bow * 180 / Math.PI) * 0.4))), reach = ra1 * 2.5; la = plan.Fit("left across", inOne, outTwo, bow, new[] { Part.Straight(lead + longer), Part.Bend(-by, r1), Part.Rest(ra1), Part.Bend(-by, r1), Part.Straight(lead + longer) }, -reach, reach, 0.9, out why, Side.Right, Side.Right, one);
             }
             if (la == null) return why;
-            if (outside) { double by = Rad(40), reach = ra2 * 3.5; ra = plan.Fit("right across", inTwo, outOne, -bow, new[] { Part.Straight(lead), Part.Bend(by, r1), Part.Rest(ra2), Part.Bend(by, r1), Part.Straight(lead) }, -reach, reach, 1.1, out why, Side.Right, Side.Right, one); if (ra == null) return why; }
+            if (outside) { double by = Rad(40), reach = ra2 * 3.5; ra = plan.Fit("right across", inTwo, outOne, -bow, new[] { Part.Straight(lead + longer), Part.Bend(by, r1), Part.Rest(ra2), Part.Bend(by, r1), Part.Straight(lead + longer) }, -reach, reach, 1.1, out why, Side.Right, Side.Right, one); if (ra == null) return why; }
             // A right turn leaves before the road goes on as the other ramp, and joins after that has come in. Where its bend is too short for that, it gets a wider one.
             Func<string, Track, Track, double, double, int, Side, Side, Track> around = (name, from, to, turn, r, n, off, on) =>
             {
