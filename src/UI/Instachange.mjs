@@ -180,7 +180,7 @@ function Settings() {
             h("div", { className: "instachange-facts" }, p && h("div", null, t("FACTS", { A: p.top, B: p.tight })), p && p.price > 0 && h("div", { className: "instachange-price" }, h("img", { src: MONEY }), number(p.price))),
             h("div", { className: "instachange-buttons" }, h(AutoNavigationScope, null,
                 s.refused && s.holds && h(Button, { variant: "flat", className: "instachange-button", onSelect: () => set("others", 1) }, t("OTHERS")),
-                h(Tooltip, { tooltip: t("MOVE_HINT") }, h("div", null, h(Button, { variant: "flat", className: "instachange-button", disabled: !s.placed, onSelect: () => set("placed", 0) }, t("MOVE")))),
+                h(Tooltip, { tooltip: [t(s.placed ? "UNFREEZE_HINT" : "FREEZE_HINT") + ".", s.key && t("KEY", { A: s.key })].filter(Boolean).join(" ") }, h("div", null, h(Button, { variant: "flat", className: "instachange-button", disabled: !s.placed && !s.placeable, onSelect: () => set("placed", s.placed ? 0 : 1) }, t(s.placed ? "UNFREEZE" : "FREEZE")))),
                 h(Button, { variant: "primary", className: "instachange-button", disabled: !s.placed || !s.ready, onSelect: () => set("build", 1) }, t("BUILD"))))));
 }
 

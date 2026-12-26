@@ -151,12 +151,12 @@ namespace Instachange
 
         protected override void OnStartRunning()
         {
-            base.OnStartRunning(); applyAction.shouldBeEnabled = true; secondaryApplyAction.shouldBeEnabled = true;
+            base.OnStartRunning(); applyAction.shouldBeEnabled = true; secondaryApplyAction.shouldBeEnabled = true; OptionsPage.Listening = true;
             if (m_City != MainThreadSystem.Number) { m_City = MainThreadSystem.Number; choice.left = new City(MainThreadSystem.Instance).Left; choice.angle = Math.Max(choice.LeastAngle, Math.Min(choice.MostAngle, choice.angle)); m_Placed = false; }
             m_Aim = null; m_Pointer = null; m_BuiltAt = null; Forget();
         }
 
-        protected override void OnStopRunning() { m_Planner.Stop(); m_Joiner.Enabled = true; m_Steps.Clear(); m_Taking = null; Laid = null; m_Aim = null; m_Preview = m_Ghost = null; m_Placed = false; m_Dragged = null; m_TurnFrom = null; base.OnStopRunning(); }
+        protected override void OnStopRunning() { OptionsPage.Listening = false; m_Planner.Stop(); m_Joiner.Enabled = true; m_Steps.Clear(); m_Taking = null; Laid = null; m_Aim = null; m_Preview = m_Ghost = null; m_Placed = false; m_Dragged = null; m_TurnFrom = null; base.OnStopRunning(); }
 
         public override void InitializeRaycast()
         {
@@ -235,7 +235,7 @@ namespace Instachange
         internal void Set(string name, double v)
         {
             if (name == "undo") { Undo(); return; }
-            // Until a click has placed it nothing is being shaped, so there is nothing to take back. To pick it up again is a change like any other.
+            // Until a click has placed it nothing is being shaped, so there is nothing to take back. To let it follow the pointer again is a change like any other.
             bool step = m_Placed && name != "advanced" && name != "build" && !(name == "placed" && v > 0.5) && !name.StartsWith(kPoint, StringComparison.Ordinal);
             if (step) Begin(name); Put(name, v); if (step) End(Steps.Slides(name));
         }
@@ -248,7 +248,7 @@ namespace Instachange
             if (m_Placed && (name == "angle" || name == "lanes" || name == "through" || name == "roadLanes" || name == "gap" || name == "bend" || name == "secondBend" || name == "rotation" || name.IndexOf(':') > 0)) Hold();
             switch (name)
             {
-                case "placed": if (on == m_Placed) return; m_Placed = on; m_Pointed = null; if (m_Dragged != null) Change(); m_Dragged = null; m_Under = null; if (!on) { m_Pointer = null; choice.LetGo(); } return;
+                case "placed": if (on == m_Placed || on && !CanPlace) return; if (on && !Fresh) { m_Aim = Look(m_Aim.at, false); m_LookedAt = Now; m_MovedAt = Now - kRest; } m_Placed = on; m_Pointed = null; if (m_Dragged != null) Change(); m_Dragged = null; m_Under = null; if (!on) { m_Pointer = null; choice.LetGo(); } return;
                 case "advanced": m_Advanced = on; return;
                 case "build": m_BuildNow = true; return;
                 // The same plan is shown again, now with or without the signs for turns that nobody should make.
@@ -372,7 +372,10 @@ namespace Instachange
             else if (news != null || done && !m_Trials.Done) m_Trials.Take(news, done);
             if (stale && m_Preview != null) { m_Preview = null; m_Changed = true; } // the city changed under it
 
-            bool pressed = over && (hand?.Press() ?? applyAction.WasPressedThisFrame()); if (pressed && hit && !m_Placed && CanPlace) { Place(new V(ray.m_HitPosition.x, ray.m_HitPosition.z)); pressed = false; }
+            bool pressed = over && (hand?.Press() ?? applyAction.WasPressedThisFrame()); bool key = OptionsPage.FreezePressed && m_Dragged == null;
+            // A click and the key do the same, and the key also with the pointer over a panel, and back again. Only the Build button builds.
+            if ((pressed && hit || key) && !m_Placed && CanPlace) { if (hit && !Fresh) m_Aim = Look(new V(ray.m_HitPosition.x, ray.m_HitPosition.z), false); Set("placed", 1); pressed = false; }
+            else if (key && m_Placed) Set("placed", 0);
             if (m_Placed) pressed = Drag(hit ? new V(ray.m_HitPosition.x, ray.m_HitPosition.z) : (V?)null, pressed); else { m_Under = null; m_Over = null; }
             Turn(over); Point(hit, ray, pressed); if (m_Dragged != null && !m_Click) Follow(false); Ask();
 
@@ -423,14 +426,7 @@ namespace Instachange
         private bool Alive(Drawn plan) { var city = new City(MainThreadSystem.Instance); return plan.remove.All(city.Alive) && plan.nodes.All(n => n.joins == null || city.Alive(n.joins.Value)); }
 
         /// <summary>Not where nothing at all fits: there is nothing to shape there. While it is still searched for it can be placed.</summary>
-        private bool CanPlace => m_Aim != null && m_TurnFrom == null && !(Fresh && Plan == null && !m_Planner.Busy);
-
-        /// <summary>From now on it stays here. Only the Build button builds it.</summary>
-        private void Place(V at)
-        {
-            if (!Fresh) { m_Aim = Look(at, false); m_Pointer = at; m_LookedAt = Now; m_MovedAt = Now - kRest; }
-            Set("placed", 1);
-        }
+        internal bool CanPlace => m_Aim != null && m_TurnFrom == null && !(Fresh && Plan == null && !m_Planner.Busy);
 
         /// <summary>Follows the pointer, and once placed it stays.</summary>
         private void Point(bool hit, RaycastHit ray, bool pressed)
