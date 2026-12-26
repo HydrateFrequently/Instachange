@@ -46,6 +46,9 @@ namespace RampSolver
             all.RemoveAll(r => r.drawn); return all;
         }
 
+        /// <summary>What breaks the rules least, for a place where Choose found nothing, in the same form. Now and then this finds a plan without faults.</summary>
+        public static List<KeyValuePair<Recipe, Answer>> Closest(Site site, string joins, string word, Action<Plan> seen = null, Func<bool> stop = null) => Once(Nearest.Of(site), joins, word, seen, stop);
+
         private static List<KeyValuePair<Recipe, Answer>> Once(Site site, string joins, string word, Action<Plan> seen, Func<bool> stop)
         {
             var all = Types(joins, word); Prepare(site); var found = new List<KeyValuePair<Recipe, Answer>>(); double least = 1e9; var gate = new object();
@@ -57,7 +60,7 @@ namespace RampSolver
             return found.OrderBy(f => f.Value.Best == null ? 1e9 : f.Value.Best.score).ThenBy(f => f.Key.name).ToList();
         }
 
-        private static void Prepare(Site site) { if (site.land != null && site.graded == null) site.graded = new Grade(site, 0.6 * Math.Min(site.limits.highwaySlope, site.limits.rampSlope)).At; }
+        private static void Prepare(Site site) { if (site.land != null && site.graded == null) site.graded = new Grade(site, (site.limits.layers > 0 ? Layers.kFollow : 0.6) * Math.Min(site.limits.highwaySlope, site.limits.rampSlope)).At; }
 
         /// <summary>Looks for the best values of one recipe. seen: each better plan as it is found, for a preview.</summary>
         public static Answer Run(Site site, Recipe recipe, Action<Plan> seen = null, Func<bool> stop = null)
@@ -66,12 +69,16 @@ namespace RampSolver
             // At an end the angle is the one between A+ and the way in; at a crossing either direction of the second road will do.
             if (recipe.joins == "end") angle = 360 - angle;
             angle %= 180;
-            if (angle < recipe.least - 0.01 || angle > recipe.most + 0.01) { r.refused[FormattableString.Invariant($"{recipe.name} takes angles from {recipe.least:0} to {recipe.most:0} degrees, and this is {angle:0}")] = 1; return r; }
+            double slant = Math.Max(recipe.least - angle, angle - recipe.most); string slanted = slant > 0.01 ? FormattableString.Invariant($"{recipe.name} takes angles from {recipe.least:0} to {recipe.most:0} degrees, and this is {angle:0}") : null;
+            if (slanted != null && !site.lenient) { r.refused[slanted] = 1; return r; }
             if (site.limits.layers > 0 && !recipe.layers.Contains((int)site.limits.layers)) { r.refused[recipe.layers.Length == 0 ? $"{recipe.name} has no through roads that cross, so layers can only be 0" : $"{recipe.name} takes layers {string.Join(", ", recipe.layers)}, and not {site.limits.layers:0}"] = 1; return r; }
             Prepare(site);
             var knobs = Knobs(site, recipe, out string no); if (knobs == null) { r.refused[no] = 1; return r; }
+            double wanted = site.given.TryGetValue(Settings.kSize, out var size) ? size[0] : 0; site.a.middle.At(0, out double ahead);
             var random = new Random(site.seed); double least = 1e9; var first = new Dictionary<string, string>();
             var starts = Starts.For(recipe.name, angle, knobs, Math.Abs(site.seed - 1));
+            // For a size the search also begins with all sizes small, larger and large. It goes on from what came nearest.
+            if (wanted > 0) starts.AddRange(new[] { 0.0, 0.25, 0.5, 0.75, 1 }.Select(x => knobs.Select(k => k.whole || !Grows(k) ? k.usual : k.from + (k.to - k.from) * x).ToArray()));
             var good = new List<KeyValuePair<double, double[]>>(); // what fitted, the best first
             int tries = knobs.All(k => k.from >= k.to) ? 1 : site.tries; // With everything given all are the same, except that the first also looks at who passes over whom. Later ones scored better in 9 of 882 cases, by less than 1 %.
             for (int n = 0; n < (tries > 1 && r.Best != null && r.Best.onRoads > 0 ? 2 : 1) * tries && !(stop != null && stop()); n++)
@@ -86,6 +93,8 @@ namespace RampSolver
                     var from = good[left < kLast ? 0 : random.Next(Math.Min(good.Count, kFew))].Value; double near = kNear * left + 0.03; at = from.ToArray(); int sure = random.Next(at.Length);
                     for (int i = 0; i < at.Length; i++) if ((i == sure || random.NextDouble() < kSome) && !knobs[i].whole) at[i] = Math.Max(knobs[i].from, Math.Min(knobs[i].to, from[i] + (random.NextDouble() - 0.5) * 2 * near * (knobs[i].to - knobs[i].from)));
                 }
+                // With no more digits than the answer tells, the same sizes give the same plan again.
+                at = at.Select(v => Math.Round(v, 3)).ToArray();
                 Func<string, double> Get = name =>
                 {
                     int one = name.IndexOf('@'); if (one < 0) return at[Array.FindIndex(knobs, k => k.name == name)];
@@ -95,20 +104,27 @@ namespace RampSolver
                 Built b = default; string why;
                 try
                 {
-                    b = recipe.build(site, Get); if (b.plan != null) { b.plan.type = recipe.name; foreach (var h in new[] { site.a, site.b }) if (h != null) b.plan.legs.Add(h); }
-                    why = b.why ?? Judge(site, recipe, b.plan, good.Count == 0 && (n % 4 == 0 || n <= starts.Count) ? 1 : 0);
+                    b = recipe.build(site, Get); string tight = b.why; if (site.lenient && b.plan == null) b = recipe.build(Nearest.Tight(site), Get); if (b.plan != null) { b.plan.type = recipe.name; b.plan.order = site.swapped; foreach (var h in new[] { site.a, site.b }) if (h != null) b.plan.legs.Add(h); }
+                    if (site.lenient && b.plan != null)
+                    {
+                        if (b.plan.faults == null) b.plan.faults = new List<Fault>(); b.plan.Note(tight, 4); b.plan.Note(slanted, 1 + slant / 5);
+                        why = Nearest.Judge(site, recipe, b.plan, good.Count == 0 && n <= starts.Count ? 1 : 0);
+                    }
+                    else why = b.why ?? Judge(site, recipe, b.plan, good.Count == 0 && (n % 4 == 0 || n <= starts.Count) ? 1 : 0);
                 }
                 catch (Exception e)
                 {
                     // One type with a fault must not take the others down with it.
-                    if (r.fault == null) { r.fault = e; broke?.Invoke(recipe.name, e); }
+                    if (r.fault == null && !site.lenient) { r.fault = e; broke?.Invoke(recipe.name, e); }
                     why = recipe.name + ": a fault of the mod on this place";
                 }
                 if (why != null) { string kind = Plain(why); r.refused.TryGetValue(first.TryGetValue(kind, out string f) ? f : why, out int c); if (f != null && Miss(why) < Miss(f)) r.refused.Remove(f); else if (f != null) why = f; first[kind] = why; r.refused[why] = c + 1; continue; }
+                // The size that was asked for is a wish. What comes nearest to it is best, and where it does not fit there is still a plan.
+                b.plan.across = b.plan.Across(ahead); if (wanted > 0) b.plan.score += kSize * Math.Abs(Math.Log(b.plan.across / wanted));
                 // A post on a road is refused by the game: any plan without one is better, and the search goes on for it.
                 if (!recipe.drawn && b.plan.score < least) { int bad = b.plan.onRoads = OnRoads(b.plan); if (bad > 0) b.plan.score += kBad + bad; }
-                for (int i = 0; i < knobs.Length; i++) b.plan.used[knobs[i].name] = Math.Round(at[i], 1);
-                foreach (var g in site.given) if (knobs.Any(k => g.Key.StartsWith(k.name + "@", StringComparison.Ordinal))) b.plan.used[g.Key] = Math.Round(g.Value[0], 1);
+                for (int i = 0; i < knobs.Length; i++) b.plan.used[knobs[i].name] = at[i];
+                foreach (var g in site.given) if (knobs.Any(k => g.Key.StartsWith(k.name + "@", StringComparison.Ordinal))) b.plan.used[g.Key] = g.Value[0];
                 int place = good.FindIndex(x => x.Key > b.plan.score); good.Insert(place < 0 ? good.Count : place, new KeyValuePair<double, double[]>(b.plan.score, at));
                 if (b.plan.score < least) { least = b.plan.score; seen?.Invoke(b.plan); r.plans.Insert(0, b.plan); if (r.plans.Count > 5) r.plans.RemoveAt(5); }
             }
@@ -117,6 +133,12 @@ namespace RampSolver
 
         /// <summary>The name of a size for one ramp alone, such as "loop_radius@left2". Without a value of its own the ramp takes the size of all.</summary>
         public static string One(string knob, string ramp) => knob + "@" + ramp.Replace(' ', '_');
+
+        /// <summary>Added to the score of a plan that is 2.7 times as large as was asked for. A tenth more or less then counts for more than all else.</summary>
+        private const double kSize = 60;
+
+        /// <summary>Whether a value makes the interchange larger, rather than turning or choosing something.</summary>
+        private static bool Grows(Knob k) => !k.whole && !k.about.StartsWith("degrees", StringComparison.Ordinal) && !k.about.StartsWith("percent", StringComparison.Ordinal);
 
         /// <summary>Of all tries: how many look anywhere, and how many at the end stay with the best. Then how far a step goes at first, how many of the values it changes, and between how many good places the search goes back and forth.</summary>
         private const double kLook = 1 / 3.0, kLast = 0.3, kNear = 0.35, kSome = 0.4;
@@ -140,7 +162,7 @@ namespace RampSolver
                         if (from < k.least || to > k.to || from != Math.Floor(from) || to != Math.Floor(to)) { why = FormattableString.Invariant($"{recipe.name} takes {k.name} from {k.least:0} to {k.to:0}, whole numbers: {k.about}"); return null; }
                         usual = from;
                     }
-                    if (to < floor) { why = FormattableString.Invariant($"{k.name} {to:0.#} is less than {rule} {floor:0.#}: raise the first or lower the second"); return null; }
+                    if (to < floor && site.lenient) floor = 0; if (to < floor) { why = FormattableString.Invariant($"{k.name} {to:0.#} is less than {rule} {floor:0.#}: raise the first or lower the second"); return null; }
                 }
                 from = Math.Max(from, floor); to = Math.Max(to, from); r.Add(new Knob(k.name, from, Math.Max(from, Math.Min(to, usual)), to, k.about) { whole = k.whole, street = k.street });
             }
@@ -157,13 +179,14 @@ namespace RampSolver
         internal static double Miss(string why) { var m = System.Text.RegularExpressions.Regex.Match(why, @"(\d+) m too (short|little)"); return m.Success ? double.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) : 0; }
 
         /// <summary>Reasons that only differ in their numbers count as one.</summary>
-        private static string Plain(string why) => System.Text.RegularExpressions.Regex.Replace(why, @"\d+(\.\d+)?", "#");
+        internal static string Plain(string why) => System.Text.RegularExpressions.Regex.Replace(why, @"\d+(\.\d+)?", "#");
+
+        /// <summary>What a joint counts that the game would most likely refuse: more than anything a good plan has.</summary>
+        internal const double kSplit = 40;
 
         /// <summary>Checks a plan and gives it its score, or says what is wrong with it.</summary>
         public static string Judge(Site site, Recipe recipe, Plan p, int flips)
         {
-            double bends = 0, length = 0;
-            foreach (var t in p.Ramps) { bends += t.rough; length += t.Length; }
             foreach (var m in p.mouths)
             {
                 if (m.side == Side.On || m.station >= m.host.first - 1 && m.station <= m.host.Last + 1) continue; var to = Stumps.At(p, m.host, m.station < 0 ? -1 : 1);
@@ -173,23 +196,39 @@ namespace RampSolver
             if (!recipe.weaves) { string w = Weaves(p); if (w != null) return w; }
             string why = Levels.Solve(p, flips); if (why != null) return why;
             why = Stumps.Reached(p) ?? Spans(p); if (why != null) return why;
+            foreach (var t in p.tracks) { double lacks = p.Lacks(t); if (lacks > 0) return FormattableString.Invariant($"the road that is there is {Math.Ceiling(lacks):0} m too short: it has to come down again before its next junction"); }
             // Rounding the heights where roads part can make a slope steeper than it was solved.
             foreach (var t in p.tracks) if (t.kind != Kind.Fixed && !t.level) for (int i = 1; i < t.Count; i++) if (Math.Abs(t.y[i] - t.y[i - 1]) > (p.Slope(t) + 0.015) * t.step) return FormattableString.Invariant($"too steep: {t.name} climbs {Math.Abs(t.y[i] - t.y[i - 1]) / t.step * 100:0.0}% at {t.p[i]}");
-            double outside = 0;
-            if (site.inside != null)
-                foreach (var t in p.Ramps) for (int i = 0; i < t.Count; i++) if (!Inside(site.inside, t.p[i])) outside += t.step;
-            if (site.mustStayInside && outside > 0) return FormattableString.Invariant($"{outside:0} m of ramps lie outside the given area");
+            // Only where a road crosses: a turbine or stack can get hundreds of metres longer for it.
+            if (recipe.joins == "road") p.malus += kSplit * Levels.Splits(p);
+            double outside = Outside(site, p); if (site.mustStayInside && outside > 0) return FormattableString.Invariant($"{outside:0} m of ramps lie outside the given area");
+            Rate(site, p, outside); return null;
+        }
+
+        /// <summary>How many metres of ramps lie outside the outline.</summary>
+        internal static double Outside(Site site, Plan p)
+        {
+            double r = 0; if (site.inside != null) foreach (var t in p.Ramps) for (int i = 0; i < t.Count; i++) if (!Inside(site.inside, t.p[i])) r += t.step;
+            return r;
+        }
+
+        /// <summary>Gives a plan its score: the less the better.</summary>
+        internal static void Rate(Site site, Plan p, double outside)
+        {
+            double bends = 0, length = 0; foreach (var t in p.Ramps) { bends += t.rough; length += t.Length; }
             var size = p.Size; double tight = p.Ramps.Min(t => t.radius), high = 0;
             foreach (var t in p.Ramps) for (int i = 0; i < t.Count; i++) high += Math.Abs(t.y[i] - p.Ground(t, i)) * t.step;
             // How much further the ramps turn than from one road to the other: a ramp that swings out and back does not flow.
             double extra = p.Ramps.Sum(t => t.radius < 50 ? 0 : t.turned - Math.Abs(t.heading[t.Count - 1] - t.heading[0]));
             double lifted = !p.low ? 0 : p.tracks.Where(t => t.kind == Kind.Main).Max(t => Enumerable.Range(0, t.Count).Max(i => p.Counts(t, i) ? t.y[i] - p.Ground(t, i) : 0));
-            p.score = p.malus + 0.7 * lifted + site.size * (Math.Max(size.x, size.z) / 150 + length / 2500 + outside / 100) + site.flow * (bends * 4e4 + 60 / tight + 0.5 * extra) + site.height * (p.Top / 15 + high / 40000 + (Layers.Digs(p) ? Layers.Depth(p) / 15 : 0));
-            return null;
+            p.score = p.malus + 0.7 * lifted + kRaised * Layers.Raised(p) + site.size * (Math.Max(size.x, size.z) / 150 + length / 2500 + outside / 100) + site.flow * (bends * 4e4 + 60 / tight + 0.5 * extra) + site.height * (p.Top / 15 + high / 40000 + (Layers.Digs(p) ? Layers.Depth(p) / 15 : 0));
         }
 
+        /// <summary>What a metre counts that a road was lifted off the ground, when an arrow put it there.</summary>
+        private const double kRaised = 0.25;
+
         /// <summary>On each side of a highway every exit has to come before every entry. Otherwise those who enter and those who leave cross.</summary>
-        private static string Weaves(Plan p)
+        internal static string Weaves(Plan p)
         {
             foreach (var g in p.mouths.Where(m => m.host.kind == Kind.Main && m.side != Side.On).GroupBy(m => m.host.name + m.side))
             {
@@ -241,7 +280,7 @@ namespace RampSolver
         }
 
         /// <summary>A bridge needs a place for a pillar at least every so many metres, and none may stand on a road below.</summary>
-        private static string Spans(Plan p)
+        internal static string Spans(Plan p)
         {
             foreach (var t in p.meetings.Where(m => !m.same).Select(m => m.Over).Distinct())
             {
