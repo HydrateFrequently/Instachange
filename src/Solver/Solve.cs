@@ -159,6 +159,9 @@ namespace RampSolver
         /// <summary>Reasons that only differ in their numbers count as one.</summary>
         private static string Plain(string why) => System.Text.RegularExpressions.Regex.Replace(why, @"\d+(\.\d+)?", "#");
 
+        /// <summary>What a joint counts that the game would most likely refuse: more than anything a good plan has.</summary>
+        private const double kSplit = 40;
+
         /// <summary>Checks a plan and gives it its score, or says what is wrong with it.</summary>
         public static string Judge(Site site, Recipe recipe, Plan p, int flips)
         {
@@ -175,6 +178,7 @@ namespace RampSolver
             why = Stumps.Reached(p) ?? Spans(p); if (why != null) return why;
             // Rounding the heights where roads part can make a slope steeper than it was solved.
             foreach (var t in p.tracks) if (t.kind != Kind.Fixed && !t.level) for (int i = 1; i < t.Count; i++) if (Math.Abs(t.y[i] - t.y[i - 1]) > (p.Slope(t) + 0.015) * t.step) return FormattableString.Invariant($"too steep: {t.name} climbs {Math.Abs(t.y[i] - t.y[i - 1]) / t.step * 100:0.0}% at {t.p[i]}");
+            p.malus += kSplit * Levels.Splits(p);
             double outside = 0;
             if (site.inside != null)
                 foreach (var t in p.Ramps) for (int i = 0; i < t.Count; i++) if (!Inside(site.inside, t.p[i])) outside += t.step;

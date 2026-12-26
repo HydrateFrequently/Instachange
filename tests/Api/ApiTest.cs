@@ -151,6 +151,25 @@ internal static class ApiTest
         foreach (bool left in new[] { false, true })
         {
             string side = left ? ", traffic on the left" : "";
+            Test("ramps at an existing highway on sloping land" + side, () =>
+            {
+                // The game cuts a road where it is about 4 m above the land. Right behind the joint with a highway that is there it refuses that.
+                foreach (double slope in new[] { 0.035, -0.035 }) foreach (string type in new[] { "Single point (SPUI)", "Diamond" }) foreach (int at in new[] { 11, 12, 13 })
+                {
+                    var city = new FakeCity { left = left, ground = v => 500 + slope * v.x + 1.5 * Math.Sin(v.x / 90 + v.z / 140) }; var h = city.Highway(new V(-1200, 0), new V(1200, 0));
+                    var r = Ask(city, $"{{'junction':'road_crosses','highway':'{h[0][at]}','second_heading_deg':0,'type':'{type}'}}"); Check((bool)r["ok"], $"{type}, {slope}: no plan. {Said(r)}"); if (!(bool)r["ok"]) continue;
+                    var roads = r["plans"][0]["roads"]; int joints = 0;
+                    foreach (bool end in new[] { false, true })
+                        foreach (var x in roads.Where(x => ((string)x["name"]).StartsWith(end ? "on" : "off")))
+                        {
+                            int k = (int)x[end ? "to" : "from"]; if (roads.Count(y => ((string)y["name"])[0] == 'A' && ((int)y["from"] == k || (int)y["to"] == k)) < 2) continue; joints++;
+                            var c = Curve(x); double length = c.Length; int n = 40; Func<double, double> high = t => { var q = c.At(end ? 1 - t : t); return q.y - city.ground(q.Flat); }; bool low = high(0) < 4; int cut = Enumerable.Range(1, n).FirstOrDefault(i => high(i / (double)n) < 4 != low);
+                            Check(cut == 0 || cut * length / n > 48, $"{type}, {slope}, {at}: {x["name"]} is cut {cut * length / n:0} m behind its joint");
+                        }
+                    Check(joints == 4, $"{type}: {joints} joints with the highway");
+                }
+            });
+
             Test("existing highways" + side, () =>
             {
                 var city = new FakeCity { left = left }; var h = city.Highway(new V(2000, -1200), new V(2000, 1300), 30); string id = h[0][12].ToString();
