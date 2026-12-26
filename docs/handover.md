@@ -59,6 +59,7 @@ Newer than the last test in the game, so all of it **not seen in the game**:
 - It doesn't go on from a near miss. Where legs join highways nearby, many types miss by 1 to 20 m.
 - `compact` doesn't lead to the smallest one: steeper roads are only tried when nothing else fits, or when `ramp_slope` and `highway_slope` are set higher.
 - Tunnels only for one of the two through roads, when `layers` asks for it. It doesn't see buildings or power lines.
+- Where a pair of one-way roads becomes a two-way highway, that place itself can't be replaced: an interchange on either side has to end before it.
 - An existing highway must be free of other junctions on the stretch that is replaced. One that ends here can only be joined at its open end.
 - An interchange that exists can't be replaced by another in one step.
 
@@ -96,7 +97,8 @@ Wished by the owner:
 
 - A preview with the game's own blueprint roads, not drawn lines.
 
-- In the workshop, one setting changes and all others stay. Two marks on each slider show how far it can go while they do, and "Auto change all", off at first, lets the others follow. The owner asked for this after the first test on 25 December 2026. The lanes of the highway and of the road that crosses it, the angle and the gap have no marks: each look at another one reads the city again.
+- In the workshop, one setting changes and all others stay. Two marks on each slider show how far it can go while they do, and "Auto change all", off at first, lets the others follow. The owner asked for this after the first test on 25 December 2026. The lanes of the highway and of the road that crosses it, the angle, the gap and the bends have no marks: each look at another one reads the city again.
+- Two sliders in the Advanced view bend the two new highways, asked for by the owner on 25 December 2026. They set `bend_radius` and `second_bend_radius` (docs/interface.md), counted as 1 / radius so that straight is in the middle. The sharpest bend is 500 m, about 700 m for types with flyovers and 1,000 m for the Pinavia (`Choice.MostBend`). When a bend does not fit with the other sizes held, those that the player has not fixed follow once, as with the arrows: a turbine hardly bends otherwise.
 - An own Instachange tab in the road menu, whose All Settings opens the workshop panel. The owner chose this from three drawings on 25 December 2026.
 
 Suggested by Claude, not decided by the owner:

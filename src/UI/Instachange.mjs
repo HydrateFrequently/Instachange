@@ -126,7 +126,7 @@ function SizeRow({ row, texts, name, about, onSet, auto }) {
         row.toggle
             ? h("div", { className: "instachange-slider" }, h(Checkbox, { checked: value > 0.5, onChange: v => set("fix:" + row.name, v ? 1 : 0) }))
             : h("div", { className: "instachange-slider" }, h(Marks, { row }), h(Slider, { className: "instachange-bar", value, start: row.least, end: row.most, onChange: send })),
-        h("div", { className: "instachange-number" + (fixed ? "" : " instachange-dim") }, row.toggle ? "" : shown({ ...row, value: Math.round(value * 10) / 10 })),
+        h("div", { className: "instachange-number" + (fixed ? "" : " instachange-dim") }, row.toggle ? "" : row.text ? row.text(value) : shown({ ...row, value: Math.round(value * 10) / 10 })),
         onSet ? h("div", { className: "instachange-lock" })
             : h(Tooltip, { tooltip: texts.t(row.fixed ? "FIXED" : auto ? "FREE" : "HELD") }, h("div", { className: "instachange-lock" }, h(Button, { variant: "icon", tinted: true, src: row.fixed ? LOCK : OPEN, className: "instachange-lock-button" + (row.fixed ? " instachange-on" : ""), onSelect: () => set((row.fixed ? "free:" : "fix:") + row.name, row.value) }))));
 }
@@ -148,6 +148,9 @@ function Workshop() {
     const s = useTool(), texts = useTexts(); if (!s || !s.workshop) return null;
     const { t } = texts, p = s.plan, close = () => set("workshop", 0);
     const own = (name, least, most, step, unit, value) => ({ name, least, most, step, unit, value, fixed: true });
+    // Bends come as 1 / km and are shown as a radius. The simple view has them only once they are set, like every other setting.
+    const radius = v => Math.abs(v) < 0.1 ? t("STRAIGHT") : `${number(Math.round(100 / Math.abs(v)) * 10)} m`;
+    const bend = (name, has, title) => has && (s.advanced || s[name] !== 0) && h(SizeRow, { row: { ...own(name, -s.mostBend, s.mostBend, 0.05, "", s[name]), text: radius }, texts, name: title, about: t("BEND_HINT"), onSet: v => set(name, v) });
     const view = (id, all) => h(Tooltip, { tooltip: t(id + "_HINT") }, h("div", null, h(Button, { variant: "flat", className: "instachange-view" + (all === s.advanced ? " instachange-chosen" : ""), onSelect: () => set("advanced", all ? 1 : 0) }, t(id))));
     const footer = h("div", { className: "instachange-foot" }, h(Status, { s, texts }), h("div", { className: "instachange-buttons" }, h(AutoNavigationScope, null,
         s.refused && s.holds && h(Button, { variant: "flat", className: "instachange-button", onSelect: () => set("others", 1) }, t("OTHERS")),
@@ -160,10 +163,12 @@ function Workshop() {
         h("div", { className: "instachange-top" },
             h(AutoNavigationScope, null, h("div", { className: "instachange-views" }, view("SIMPLE", false), view("ADVANCED", true))),
             h(Tooltip, { tooltip: t("AUTO_HINT") }, h("div", { className: "instachange-auto" }, h(Checkbox, { checked: s.auto, onChange: v => set("auto", v ? 1 : 0) }), h("div", { className: "instachange-auto-name" }, t("AUTO"))))),
-        (s.hasAngle || s.hasLanes || s.roadMost > 1 || s.hasGap && s.advanced) && h(Group, { title: t("PLACE") },
+        (s.hasAngle || s.hasLanes || s.roadMost > 1 || s.hasBend && (s.advanced || s.bend !== 0) || s.hasGap && s.advanced) && h(Group, { title: t("PLACE") },
             s.hasLanes && h(SizeRow, { row: own("lanes", 2, 5, 1, "", s.lanes), texts, name: s.joins === "road" ? t("HIGHWAY_LANES") : t("LANES"), about: t("LANES_HINT"), onSet: v => set("lanes", v) }),
             s.roadMost > 1 && h(SizeRow, { row: own("roadLanes", 1, s.roadMost, 1, "", Math.min(s.roadLanes, s.roadMost)), texts, name: t("ROAD_LANES"), about: t("ROAD_LANES_HINT"), onSet: v => set("roadLanes", v) }),
             s.hasAngle && h(SizeRow, { row: own("angle", s.leastAngle, s.mostAngle, 1, "°", s.angle), texts, name: t("ANGLE"), about: t("ANGLE_HINT"), onSet: v => set("angle", v) }),
+            bend("bend", s.hasBend, s.joins === "road" ? t("BEND_HIGHWAY") : s.joins === "end" ? t("BEND_THROUGH") : t("BEND_FIRST")),
+            bend("secondBend", s.hasSecondBend, s.joins === "road" ? t("BEND_ROAD") : s.joins === "end" ? t("BEND_ENDING") : t("BEND_SECOND")),
             s.hasGap && s.advanced && h(SizeRow, { row: own("gap", 20, 80, 1, "m", s.gap || 24), texts, name: t("GAP"), about: t("GAP_HINT"), onSet: v => set("gap", v) })),
         // The simple view also keeps what the player has set and what the advice speaks of, so nothing works out of sight.
         (s.advanced ? ["shape", "joints", "legs", "slopes", "limits"] : ["shape"]).map(k => { const rows = s.rows.filter(r => s.advanced ? r.section === k : r.main || r.fixed); return rows.length > 0 && h(Group, { key: k, title: t(k) }, rows.map(row => h(SizeRow, { key: s.type + row.name, row, texts, auto: s.auto }))); }));
