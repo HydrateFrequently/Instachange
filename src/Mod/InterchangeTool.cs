@@ -702,7 +702,7 @@ namespace Instachange
         private float m_HitAt = -100;
         private const float kBlink = 0.3f;
         /// <summary>The pointer is halfway between two things that can be clicked.</summary>
-        private bool m_Between; private readonly List<double> m_Edges = new List<double>();
+        private bool m_Between; private readonly List<double> m_ToEdges = new List<double>();
         private Drawn m_SpotsOf;
         private List<Pointed.Spot> m_Spots = new List<Pointed.Spot>();
         /// <summary>Finds what the pointer is at. The result is the place on a road right under it, or null.</summary>
@@ -713,7 +713,7 @@ namespace Instachange
             var eye = Camera.main; m_Near = null; m_Between = false; m_NearFar = m_NearEdge = 1e9; float scale = Screen.height / 1080f; float2 mouse = default(float2);
             if (eye != null && plan != null)
             {
-                mouse = Pointer(eye); m_Pointing = new V(mouse.x / scale, mouse.y / scale); m_Edges.Clear(); foreach (var a in m_Arrows) { double d = Arrows3D.Far(a, eye, mouse, out double half) / scale; m_Edges.Add(Math.Max(0, d - half / scale)); if (d < m_NearFar) { m_NearFar = d; m_NearEdge = Math.Max(0, d - half / scale); m_Near = a; } }
+                mouse = Pointer(eye); m_Pointing = new V(mouse.x / scale, mouse.y / scale); m_ToEdges.Clear(); foreach (var a in m_Arrows) { double d = Arrows3D.Far(a, eye, mouse, out double half) / scale; m_ToEdges.Add(Math.Max(0, d - half / scale)); if (d < m_NearFar) { m_NearFar = d; m_NearEdge = Math.Max(0, d - half / scale); m_Near = a; } }
                 m_Steady.Hold(m_Near, m_NearFar);
             }
             if (p != null) m_HitAt = Now; else if (Now - m_HitAt < kBlink) return null;
@@ -722,7 +722,7 @@ namespace Instachange
             Func<P, KeyValuePair<V, double>> see = at => { var s = eye.WorldToScreenPoint(Definitions.To(at)); return new KeyValuePair<V, double>(new V(s.x / scale, s.y / scale), s.z > 0 ? wide / s.z : 0); };
             var on = Pointed.Under(m_Spots, see, pointer, m_Far); Func<string, IEnumerable<V>> aims = road => m_Handles.Where(h => h.knob != Settings.kStub && Pointed.Shows(h, road)).Select(h => new KeyValuePair<V, double>(Stands(h).at, see(h.at).Value)).Where(x => x.Value > 0).Select(x => x.Key);
             m_Shown = m_Steady.Show(m_Far, on?.thing, m_NearFar < Steady.kNear, pointer, aims, Now); m_Marks.Clear(); foreach (var h in m_Handles) { double metre = see(h.at).Value; V at = Stands(h).at; if (metre > 0 && (Shows(h) || (at - pointer).Length < Steady.kShows)) m_Marks.Add(new Pointed.Mark { point = h, at = at, half = Pointed.kPoint * metre, high = Pointed.kPoint * metre * Math.Abs(eye.transform.forward.y) }); }
-            m_Between = Pointed.Between(m_Edges.Concat(m_Marks.Select(x => x.Edge(pointer)))); if (m_Between) { m_Near = null; m_Lit = on?.thing; return on; }
+            m_Between = Pointed.Between(m_ToEdges.Concat(m_Marks.Select(x => x.Edge(pointer)))); if (m_Between) { m_Near = null; m_Lit = on?.thing; return on; }
             // On an arrow, a grey one too, it is not at the road or point behind it. Beside one a point that is nearer comes first.
             if (m_NearFar >= Steady.kNear || m_Marks.Any(x => x.Under(pointer) || (x.at - pointer).Length < m_NearEdge)) m_Near = null;
             if (m_Near != null) on = null; m_Lit = on?.thing; return on;
