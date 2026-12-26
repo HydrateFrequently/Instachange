@@ -38,8 +38,12 @@ namespace RampSolver
         public bool hard;
         /// <summary>Its usual value is what the type is known for: the search keeps it, and only what was asked for changes it.</summary>
         public bool preset;
+        /// <summary>With a wish for the size of the whole interchange, or for the order of its roads, the search looks through all of its range: from least on, past high, and also when it is a preset. Other shapes can get smaller or have more room.</summary>
+        public bool gives;
         /// <summary>The smallest value that may be asked for, where the search itself does not go that low.</summary>
         public double least;
+        /// <summary>The search itself does not go higher than this, or 0. Up to the end of the range may be asked for.</summary>
+        public double high;
         public Knob(string name, double from, double usual, double to, string about) { this.name = name; this.from = from; this.usual = usual; this.to = to; this.about = about; least = from; }
     }
 

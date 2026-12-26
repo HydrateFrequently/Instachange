@@ -43,7 +43,7 @@ A longer design document with drawings is at https://claude.ai/artifact/TkCtk6Qu
 Newer than the last test in the game, so all of it **not seen in the game**:
 
 - **Single point interchange (SPUI),** a hard requirement of the owner: about 153 × 501 m at a right angle with the usual settings and 120 tries. It comes with traffic lights and turn bans, which the mod has to set.
-- **Smaller layouts** for turbines, cloverstacks and stacks, because the search starts from sizes that are known to be good. At a right angle a turbine is now 600 m wide.
+- **Smaller layouts** for turbines, cloverstacks and stacks, because the search starts from sizes that are known to be good. At a right angle a turbine is now about 610 m wide, or 480 m when it is asked to be small.
 - **Pillars and joints:** two posts under two-lane bridges, no pillars on the Pinavia's ring, joints higher up on hills.
 - **Service interchanges** leave the highway on the ground.
 - **Settings** that were ignored or crashed now work or say why not (`shared_exits`, `corners`, `least_loop_radius`).

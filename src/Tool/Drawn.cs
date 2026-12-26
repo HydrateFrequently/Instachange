@@ -138,7 +138,7 @@ namespace Instachange
         /// <summary>Which ramps show a size, by the beginning of their names.</summary>
         private static readonly Dictionary<string, string[]> s_On = new Dictionary<string, string[]>
         {
-            { "outer_radius", new[] { "right" } }, { "sweep_radius", new[] { "left" } }, { "flyover_radius", new[] { "left" } }, { "left_radius", new[] { "left" } }, { "around_radius", new[] { "left across", "right across" } }, { "loop_radius", new[] { "loop", "left" } },
+            { "outer_radius", new[] { "right" } }, { "sweep_size", new[] { "left" } }, { "flyover_radius", new[] { "left" } }, { "left_radius", new[] { "left" } }, { "around_radius", new[] { "left across", "right across" } }, { "loop_radius", new[] { "loop", "left" } },
             { "ring_radius", new[] { "ring", "dogbone" } }, { "ring_roundness", new[] { "ring" } }, { "reach", new[] { "off ", "on " } }, { "turn_radius", new[] { "off left", "on left" } }, { "slip_radius", new[] { "off right", "on right" } }
         };
 
@@ -215,7 +215,7 @@ namespace Instachange
         private bool Fits(string knob, string start, List<Road> track)
         {
             if (knob == "reach") return !track[0].track.StartsWith(start + "left", StringComparison.Ordinal) && !track[0].track.StartsWith(start + "right", StringComparison.Ordinal);
-            char kind = start == "left" ? Mixed.Kind(Mixed.Of(type, used), track[0].track) : '\0'; if (kind != '\0') return knob == (kind == 'L' ? "loop_radius" : kind == 'F' ? "flyover_radius" : "sweep_radius");
+            char kind = start == "left" ? Mixed.Kind(Mixed.Of(type, used), track[0].track) : '\0'; if (kind != '\0') return knob == (kind == 'L' ? "loop_radius" : kind == 'F' ? "flyover_radius" : "sweep_size");
             if (start != "left" || knob != "loop_radius" && knob != "flyover_radius") return true;
             return Math.Abs(Turned(track)) > kLoop == (knob == "loop_radius");
         }
@@ -252,11 +252,13 @@ namespace Instachange
             // At the end on the highway for the reach, otherwise in the middle of the ramp.
             if (knob == "reach") { bool off = track[0].track.StartsWith("off", StringComparison.Ordinal); return new Handle { knob = knob, value = value, perMetre = PerMetre(knob), at = off ? track[0].curve[0] : track[track.Count - 1].curve[3] }; }
             double all = track.Sum(x => Long(x)), half = all / 2;
-            foreach (var x in track) { double l = Long(x); if (half <= l) return new Handle { knob = knob, value = value, perMetre = PerMetre(knob), at = new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]).At(l > 0 ? half / l : 0) }; half -= l; }
+            foreach (var x in track) { double l = Long(x); if (half <= l) { var at = new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]).At(l > 0 ? half / l : 0); return new Handle { knob = knob, value = value, perMetre = PerMetre(knob, value, at), at = at }; } half -= l; }
             return new Handle { knob = knob, value = value, perMetre = PerMetre(knob), at = track[track.Count - 1].curve[3] };
         }
 
-        /// <summary>Most sizes are metres. A ring gets rounder when its corner is pulled in: from a square one to a circle that is about 0.4 of what the ring is larger than the bend at its corners.</summary>
+        /// <summary>Most sizes are metres. A ring gets rounder when its corner is pulled in: from a square one to a circle that is about 0.4 of what the ring is larger than the bend at its corners.
+        /// A sweep reaches further out halfway than where it crosses the highways, and all of it grows alike.</summary>
+        private double PerMetre(string knob, double value, P at) => knob == "sweep_size" ? Math.Min(1, value / Math.Max(1, (at.Flat - (aim?.at ?? new V())).Length)) : PerMetre(knob);
         private double PerMetre(string knob) => knob == "ring_roundness" && used.TryGetValue("ring_size", out double size) ? -100 / Math.Max(30, 0.41 * (size - 115)) : 1;
 
         private static double Long(Road x) => new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]).Length;

@@ -8,7 +8,8 @@ namespace RampSolver
     /// <summary>
     /// Sizes that gave the best layout of a type at an angle on flat ground, found outside the game with 900 tries each (2026-12-25: two straight highways with
     /// three lanes and a gap of 24 m, or five lanes where that is noted). Good places are rare for these types: from random starts a Turbine came out 600 to 1,770 m wide. The search begins with
-    /// these and goes on from there, so other places, bends and wishes still get their own answer.
+    /// these and goes on from there, so other places, bends and wishes still get their own answer. Those of the Turbine (2026-12-26) are for
+    /// loops from oval to round, so that every value of sweep_roundness finds a small one. They are tried with the roundness that was asked for.
     /// </summary>
     internal static class Starts
     {
@@ -25,11 +26,28 @@ namespace RampSolver
             "Stack|90|outer_radius=126.3,flyover_radius=169.8,flyover_lead=257.8,swing=0,swing_radius=295.2,split=190",
             "Stack|105|outer_radius=199,flyover_radius=161.1,flyover_lead=261.6,swing=0,swing_radius=169.8,split=153",
             "Stack|120|outer_radius=194.9,flyover_radius=181.1,flyover_lead=173.2,swing=4.9,swing_radius=360,split=76.8",
-            "Turbine|60|outer_radius=260,sweep_radius=157.9,sweep_lead=105.1,swing=26.1,swing_radius=254.5,split=95.9",
-            "Turbine|75|outer_radius=177.1,sweep_radius=185.2,sweep_lead=37.5,swing=30.3,swing_radius=320.1,split=143.3",
-            "Turbine|90|outer_radius=231.5,sweep_radius=117.9,sweep_lead=183.9,swing=20,swing_radius=301.9,split=116.3",
-            "Turbine|105|outer_radius=189.8,sweep_radius=236.4,sweep_lead=17.9,swing=20,swing_radius=273.8,split=163.2",
-            "Turbine|120|outer_radius=260,sweep_radius=200.5,sweep_lead=1.3,swing=20,swing_radius=290.2,split=108.2",
+            "Turbine|60|sweep_size=197.7,sweep_roundness=50,outer_radius=190.5,swing=20.9,swing_radius=231.5,split=94.1",
+            "Turbine|60|sweep_size=236.6,sweep_roundness=20,outer_radius=257.3,swing=21.9,swing_radius=285.1,split=95.3",
+            "Turbine|60|sweep_size=230.9,sweep_roundness=65,outer_radius=200.8,swing=22.3,swing_radius=222.9,split=125.7",
+            "Turbine|60|sweep_size=248.4,sweep_roundness=80,outer_radius=200.3,swing=26.9,swing_radius=194.1,split=114.6",
+            "Turbine|75|sweep_size=176.6,sweep_roundness=25,outer_radius=227.8,swing=16,swing_radius=283.6,split=95.9",
+            "Turbine|75|sweep_size=216.3,sweep_roundness=50,outer_radius=213.1,swing=16.4,swing_radius=291.5,split=170.5",
+            "Turbine|75|sweep_size=267.7,sweep_roundness=80,outer_radius=155.4,swing=16,swing_radius=184.1,split=130.3",
+            "Turbine|90|sweep_size=171.8,sweep_roundness=25,outer_radius=246.4,swing=16,swing_radius=331,split=78.2",
+            "Turbine|90|sweep_size=191,sweep_roundness=50,outer_radius=260,swing=17,swing_radius=267,split=121.5",
+            "Turbine|90|sweep_size=227.1,sweep_roundness=80,outer_radius=253.3,swing=22.3,swing_radius=234.7,split=102.9",
+            "Turbine|90|sweep_size=223.7,sweep_roundness=95,outer_radius=224.3,swing=19,swing_radius=232.9,split=128.9",
+            "Turbine|90|sweep_size=166.2,sweep_roundness=19,outer_radius=217.2,swing=26.6,swing_radius=288.1,split=79.1", // the smallest
+            "Turbine|90|sweep_size=261.4,sweep_roundness=30,outer_radius=250,swing=16,swing_radius=325.4,split=187.2", // five lanes
+            "Turbine|90|sweep_size=295,sweep_roundness=78.1,outer_radius=185.4,swing=11.6,swing_radius=348.8,split=164.3", // room to put one ramp on another level
+            "Turbine|90|sweep_size=381.9,sweep_roundness=47.1,outer_radius=93.9,swing=46.1,swing_radius=166.3,split=124", // room to put one ramp on another level
+            "Turbine|105|sweep_size=176.6,sweep_roundness=25,outer_radius=227.8,swing=16,swing_radius=283.6,split=95.9",
+            "Turbine|105|sweep_size=216.3,sweep_roundness=50,outer_radius=213.1,swing=16.4,swing_radius=291.5,split=170.5",
+            "Turbine|105|sweep_size=267.7,sweep_roundness=80,outer_radius=155.4,swing=16,swing_radius=184.1,split=130.3",
+            "Turbine|120|sweep_size=197.7,sweep_roundness=50,outer_radius=190.5,swing=20.9,swing_radius=231.5,split=94.1",
+            "Turbine|120|sweep_size=236.6,sweep_roundness=20,outer_radius=257.3,swing=21.9,swing_radius=285.1,split=95.3",
+            "Turbine|120|sweep_size=230.9,sweep_roundness=65,outer_radius=200.8,swing=22.3,swing_radius=222.9,split=125.7",
+            "Turbine|120|sweep_size=248.4,sweep_roundness=80,outer_radius=200.3,swing=26.9,swing_radius=194.1,split=114.6",
             "Three flyovers and a loop|60|loop_radius=80.1,loop_stretch=0,outer_radius=225.5,flyover_radius=177.3,flyover_lead=182.4,swing=5.9,swing_radius=282.2,split=170.8,corners=1",
             "Three flyovers and a loop|75|loop_radius=90,loop_stretch=11.3,outer_radius=240.6,flyover_radius=164.3,flyover_lead=250,swing=0,swing_radius=237.8,split=157.9,corners=0",
             "Three flyovers and a loop|90|loop_radius=90,loop_stretch=49.8,outer_radius=163.7,flyover_radius=206,flyover_lead=0.8,swing=8.1,swing_radius=334.1,split=154,corners=3",

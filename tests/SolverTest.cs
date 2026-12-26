@@ -298,6 +298,23 @@ internal static class SolverTest
                 Cut(what, x, q.Best);
             });
         }
+        // The left turns of a Turbine from oval to round. Every shape fits at every angle.
+        foreach (var r in kinds.Where(k => k.name == "Turbine")) foreach (double angle in new[] { 60.0, 75, 90, 105, 120 }) foreach (double round in new[] { 0.0, 20, 40, 60, 80, 100 })
+        {
+            var x = r; double g = angle, v = round; work.Add(() =>
+            {
+                string what = $"Turbine, {g:0} degrees, {v:0} percent round"; var s = Place(x, g, 0, 60);
+                Settings.Set(s, "sweep_roundness", new[] { v }); var q = Run(s, x); Check(q.Best != null, $"{what}: {q.Why}"); if (q.Best == null) return; Sound(what, q.Best); double size = q.Best.used["sweep_size"];
+                foreach (var t in q.Best.tracks.Where(t => t.name.StartsWith("left")))
+                {
+                    // At a right angle a sweep crosses both highways at that distance, and reaches further out between them the more oval it is.
+                    double far = t.p[t.Count / 2].Length / size, wide = 0.31 + 0.53 * v / 100; Check(g != 90 || Math.Abs(t.radius - wide * far * size) < 3, $"{what}: {t.name} bends with {t.radius:0} m and reaches out {far * size:0} m"); if (g != 90) continue;
+                    foreach (var h in q.Best.tracks.Where(h => h.name == "A+" || h.name == "B+")) for (int i = 1; i < t.Count; i++) { V a = V.Right(h.heading[0]), b = V.Along(h.heading[0]); double one = t.p[i - 1].Dot(a), two = t.p[i].Dot(a); if (one * two >= 0) continue; double at = Math.Abs(t.p[i].Dot(b)); Check(Math.Abs(at - size) < 6, $"{what}: {t.name} crosses {h.name} {at:0} m out, and {size:0} were asked for"); }
+                    Check(v > 0 || far > 1.3, $"{what}: an oval that reaches out only {far:0.00} times as far"); Check(v < 100 || far < 1.12, $"{what}: a circle that reaches out {far:0.00} times as far");
+                }
+                Cut(what, x, q.Best);
+            });
+        }
         // Two roundabouts opened into a dogbone and back, from either preset and over its angles: the same setting gives the same kind of roads in both.
         foreach (var r in kinds.Where(k => k.knobs.Any(x => x.name == "dogbone"))) foreach (double angle in new[] { r.least, 70.0, 90, 110, r.most }) foreach (double open in new[] { 0.0, 1, 25, 50, 75, 100 }) foreach (int bent in new[] { 0, 1500 })
         {
