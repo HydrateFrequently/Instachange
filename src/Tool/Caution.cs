@@ -79,7 +79,7 @@ namespace Instachange
             Match m; settings = new string[0]; string s = said ?? "";
             if (s.Contains("m above the ground") && s.Contains("is the most")) { settings = new[] { "max_height" }; return "HIGH"; }
             if (s.Contains("m deep at") && s.Contains("is the most")) return "DEEP";
-            if ((m = Regex.Match(s, @"^too steep: (\S+)(?: \S+)* climbs")).Success) { settings = new[] { Regex.IsMatch(m.Groups[1].Value, @"^[A-H][+-]?$") ? "highway_slope" : m.Groups[1].Value == "road" ? "road_slope" : "ramp_slope" }; return "STEEP"; }
+            if ((m = Regex.Match(s, @"^too steep: (\S+)(?: \S+)* climbs")).Success) { settings = new[] { Regex.IsMatch(m.Groups[1].Value, "^[A-H]$") || Pointed.Highway(m.Groups[1].Value) ? "highway_slope" : m.Groups[1].Value == "road" ? "road_slope" : "ramp_slope" }; return "STEEP"; }
             if (s.Contains("no place for a pillar")) { settings = new[] { "longest_span", "pillar_gap" }; return "SPAN"; }
             if (s.Contains("traffic weaves") || s.Contains("too close together on the highway")) { settings = new[] { "weave_distance" }; return "WEAVES"; }
             if ((m = Regex.Match(s, @"is less than (\w+) [\d.]+: raise")).Success) { settings = new[] { m.Groups[1].Value }; return "TIGHT"; }
