@@ -73,8 +73,8 @@ namespace Instachange
                 if (UnityEngine.InputSystem.Keyboard.current?.endKey.isPressed == true) { Stop("Stopped with the End key"); return; }
                 if (m_City >= 0 && !m_Loading && (m_City != MainThreadSystem.Number || !MainThreadSystem.InCity)) { Stop("The city was closed"); return; }
                 if (m_CaseDepth >= 0 && Now - m_CaseSince > kMostCase) throw new TimeoutException($"it took longer than {kMostCase} seconds");
-                // Scripts run until one waits for the next frame.
-                while (m_Run.Count > 0) { var top = m_Run.Peek(); if (!top.MoveNext()) { m_Run.Pop(); continue; } if (top.Current is IEnumerator inner) { m_Run.Push(inner); continue; } return; }
+                // Scripts run until one waits for the next frame. The last one ends the test itself, and then none is left.
+                while (m_Run.Count > 0) { var top = m_Run.Peek(); bool more = top.MoveNext(); if (m_Run.Count == 0) return; if (!more) { m_Run.Pop(); continue; } if (top.Current is IEnumerator inner) { m_Run.Push(inner); continue; } return; }
             }
             catch (Exception e)
             {
