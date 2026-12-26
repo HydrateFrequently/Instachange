@@ -19,13 +19,15 @@ namespace Instachange
         public static Bezier4x3 To(P[] c, Func<P, P> move) => new Bezier4x3(To(move(c[0])), To(move(c[1])), To(move(c[2])), To(move(c[3])));
         public static Entity To(Id id) => new Entity { Index = id.index, Version = id.version };
 
-        /// <summary>move: where the plan's places are now, for a preview that goes along with the pointer.</summary>
-        public static void Write(EntityManager em, EntityCommandBuffer cb, City city, Drawn plan, uint seed, Func<P, P> move)
+        /// <summary>move: where the plan's places are now, for a preview that goes along with the pointer. rules: the turns to forbid besides those of the plan.</summary>
+        public static void Write(EntityManager em, EntityCommandBuffer cb, City city, Drawn plan, uint seed, Func<P, P> move, Rules rules = null)
         {
             foreach (var id in plan.remove) Remove(em, cb, To(id));
             var random = new Unity.Mathematics.Random(seed | 1u); var types = new Dictionary<string, Entity>();
-            foreach (var r in plan.roads)
+            var turns = city.Turns; Func<Rules.Turn, RoadType, uint> ban = (t, k) => (((t & Rules.Turn.Left) != 0 ? turns.left : 0) | ((t & Rules.Turn.Right) != 0 ? turns.right : 0) | ((t & Rules.Turn.Straight) != 0 ? turns.straight : 0)) & k.sides;
+            for (int i = 0; i < plan.roads.Count; i++)
             {
+                var r = plan.roads[i]; uint left = r.left, right = r.right;
                 if (!types.TryGetValue(r.prefab, out var prefab)) types[r.prefab] = prefab = city.Prefab(r.prefab);
                 if (prefab == Entity.Null) throw new Refusal("place", $"The road type {r.prefab} is gone.");
                 float limit = em.HasComponent<NetGeometryData>(prefab) ? em.GetComponentData<NetGeometryData>(prefab).m_ElevationLimit : 4f;
@@ -41,7 +43,9 @@ namespace Instachange
                     m_StartPosition = new CoursePos { m_Entity = a.joins == null ? Entity.Null : To(a.joins.Value), m_Position = To(move(a.at)), m_Rotation = NetUtils.GetNodeRotation(MathUtils.StartTangent(c)), m_Elevation = limit, m_CourseDelta = 0f, m_ParentMesh = -1, m_Flags = CoursePosFlags.IsFirst },
                     m_EndPosition = new CoursePos { m_Entity = b.joins == null ? Entity.Null : To(b.joins.Value), m_Position = To(move(b.at)), m_Rotation = NetUtils.GetNodeRotation(MathUtils.EndTangent(c)), m_Elevation = -limit, m_CourseDelta = 1f, m_ParentMesh = -1, m_Flags = CoursePosFlags.IsLast }
                 });
-                if ((r.general | r.left | r.right) != 0) cb.AddComponent(d, new Upgraded { m_Flags = new CompositionFlags { m_General = (CompositionFlags.General)r.general, m_Left = (CompositionFlags.Side)r.left, m_Right = (CompositionFlags.Side)r.right } });
+                // For its end the game keeps them on the right side of a road, for its start on the left, and the other way round where traffic keeps left.
+                if (rules != null && (rules.banTo[i] | rules.banFrom[i]) != 0) { var kind = city.Named(r.prefab, out _); uint end = ban(rules.banTo[i], kind), start = ban(rules.banFrom[i], kind); left |= city.Left ? end : start; right |= city.Left ? start : end; }
+                if ((r.general | left | right) != 0) cb.AddComponent(d, new Upgraded { m_Flags = new CompositionFlags { m_General = (CompositionFlags.General)r.general, m_Left = (CompositionFlags.Side)left, m_Right = (CompositionFlags.Side)right } });
             }
         }
 

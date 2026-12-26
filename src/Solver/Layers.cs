@@ -6,7 +6,7 @@ namespace RampSolver
 {
     /// <summary>
     /// Which through road lies above the other, when that was asked for (Limits.layers), and how the lower one gets into a tunnel. Without that the ranks
-    /// of the type decide, and nothing here counts.
+    /// of the type decide, and of this only Bridge counts.
     /// The game makes a tunnel of a road that is more than 12 m deep (NetCompositionHelpers.GetElevationFlags). Between that and the ground it digs an open
     /// cutting, and over one only a bridge can pass. So under a road on the ground the other one has to be a tunnel. Read from the game's code, 1.7.
     /// </summary>
@@ -18,6 +18,13 @@ namespace RampSolver
         /// <summary>From here on a road is a tunnel. A road under one that is on the ground lies at least so deep, and the solver aims a little deeper.</summary>
         internal const double kTunnel = 12;
         private const double kAim = 13, kAimUneven = 14, kLow = 7, kDeepest = 28;
+
+        /// <summary>
+        /// On sloping land a joint that leaves the ground in one corner only has to become a bridge as a whole (see Levels.OneKind), and then it lifts the
+        /// road that was to lie on the ground with it. So with an order that was asked for the land is smoothed less, up to this part of the
+        /// steepest slope, and the roads begin a little below it: then a joint can rise and fall with the land by twice as much.
+        /// </summary>
+        internal const double kFollow = 0.9, kBed = 0.8;
 
         public static bool Digs(Plan p) => p.limits.layers >= kFirstTunnel;
         public static bool FirstOver(double layers) => layers == kFirstOver || layers == kSecondTunnel;
@@ -67,13 +74,22 @@ namespace RampSolver
             {
                 if (m.same || !Core(p, m)) continue; if (Through(m.Over)) { double up = (m.aOver ? m.ia : m.ib).Min(i => m.Over.y[i] - p.Ground(m.Over, i)); if (up > kLow && !Between(p)) return FormattableString.Invariant($"too steep to fit: {m.Over.name} would be {up:0} m above the ground at {m.at}, and it was asked to stay on it"); }
                 var t = m.Under; if (t.kind == Kind.Ramp && !Ends(p)) continue; // it may pass under a low bridge
-                double high = (m.aOver ? m.ib : m.ia).Max(i => t.y[i] - p.Ground(t, i)); if (high > -kTunnel) return FormattableString.Invariant($"too steep to fit: {t.name} is {Math.Max(0, -high):0} m deep under {m.Over.name} at {m.at}, and a tunnel has to be {kTunnel:0} m deep");
+                // With the nodes that stand in the tunnel beside the upper road.
+                int[] r = Reach(m); double high = -1e9; for (int i = Math.Max(0, r[0] - 1), e = Math.Min(t.Count - 1, r[1] + 1); i <= e; i++) high = Math.Max(high, Height(p, t, i)); if (high > -kTunnel - 0.1) return FormattableString.Invariant($"too steep to fit: {t.name} is {Math.Max(0, -high):0} m deep under {m.Over.name} at {m.at}, and a tunnel has to be {kTunnel:0} m deep");
             }
             return null;
         }
 
         /// <summary>How deep the deepest road lies below the land.</summary>
         internal static double Depth(Plan p) => p.tracks.Where(t => t.kind != Kind.Fixed).Max(t => Enumerable.Range(0, t.Count).Max(i => p.Ground(t, i) - t.y[i]));
+
+        /// <summary>How far the road that was to lie on the ground is lifted off it, by its ramps or by the land beside them.</summary>
+        internal static double Raised(Plan p)
+        {
+            if (p.limits.layers < 1) return 0; double r = 0;
+            foreach (var t in p.tracks) if (Through(t) && Level((int)p.limits.layers, First(t)) == 2) for (int i = 0; i < t.Count; i++) if (p.Counts(t, i)) r = Math.Max(r, t.y[i] - Math.Max(p.Low(t, i), p.Ground(t, i)));
+            return r;
+        }
 
         /// <summary>Which of the four a finished plan has, or 0 when its through roads don't cross.</summary>
         public static int Of(Plan p)
@@ -177,17 +193,40 @@ namespace RampSolver
 
         private static void Seed(Plan p, Dictionary<Track, double[]> deep, Meeting m, double aim)
         {
-            var t = m.Under; var l = m.aOver ? m.ib : m.ia; int more = (int)Math.Ceiling(25 / t.step);
-            for (int i = Math.Max(0, l.Min() - more), e = Math.Min(t.Count - 1, l.Max() + more); i <= e; i++) Down(deep[t], i, Math.Min(p.Floor(t, i), p.Ground(t, i)) - aim);
+            var t = m.Under; var l = m.aOver ? m.ib : m.ia; int[] r = Reach(m); int more = (int)Math.Ceiling(25 / t.step), room = (int)Math.Ceiling(kRoom / t.step);
+            for (int i = Math.Max(0, Math.Min(l.Min() - more, r[0] - room)), e = Math.Min(t.Count - 1, Math.Max(l.Max() + more, r[1] + room)); i <= e; i++) Down(deep[t], i, Math.Min(p.Floor(t, i), p.Ground(t, i)) - aim);
         }
 
+        /// <summary>So much further than the road above a tunnel goes on, for the node that has to be in it on both sides (Pieces.Tunnels).</summary>
+        private const double kRoom = 9;
+
+        /// <summary>The first and the last place of the lower road that touch the upper one, also where that has two lanes more.</summary>
+        internal static int[] Reach(Meeting m)
+        {
+            Track t = m.Under, o = m.Over; int[] l = m.aOver ? m.ib : m.ia, u = m.aOver ? m.ia : m.ib; double near = (t.width + o.width) / 2 + 10; int more = (int)Math.Ceiling(40 / o.step);
+            int from = Math.Max(0, u.Min() - more), to = Math.Min(o.Count - 1, u.Max() + more); Func<int, bool> touches = i => { for (int k = from; k <= to; k++) if ((o.p[k] - t.p[i]).Length < near) return true; return false; };
+            int lo = l.Min(), hi = l.Max(); while (lo > 0 && touches(lo - 1)) lo--; while (hi < t.Count - 1 && touches(hi + 1)) hi++; return new[] { lo, hi };
+        }
+
+        /// <summary>How high a road lies above the land at its lower border.</summary>
+        private static double Height(Plan p, Track t, int i) { V side = V.Along(t.heading[i] + Math.PI / 2) * (t.width / 2); return t.y[i] - Math.Min(p.Ground(t.p[i] + side), p.Ground(t.p[i] - side)); }
+
+        /// <summary>Whether a road is a tunnel at a place, over its whole width.</summary>
+        internal static bool Deep(Plan p, Track t, int i) => Height(p, t, i) <= -kTunnel - 0.1;
+
         private static double Down(double[] y, int i, double h) { double d = y[i] - h; if (d <= 0) return 0; y[i] = h; return Math.Min(d, 100); }
+
+        /// <summary>
+        /// From this height above the land a road is sure to be a bridge for the game. It takes a piece for one when its start, middle or end is 8 m up
+        /// (NetCompositionHelpers.GetElevationFlags). A lower one counts as a road on the ground, and that overlaps every road below that is no tunnel, however deep.
+        /// </summary>
+        private const double kBridge = 9;
 
         /// <summary>How high above the land the upper road has to be, because the lower one lies in an open cutting there: the game can't lead a road on the ground over that. Null when it need not.</summary>
         internal static double? Bridge(Plan p, Track low, int from, int to)
         {
-            if (!Digs(p) || low.kind == Kind.Fixed) return null; double lo = 1e9, hi = -1e9; for (int i = from; i <= to; i++) { double v = low.y[i] - p.Ground(low, i); lo = Math.Min(lo, v); hi = Math.Max(hi, v); }
-            return lo < -2 && hi > -kTunnel ? 5.5 : (double?)null;
+            if (low.kind == Kind.Fixed) return null; double lo = 1e9, hi = -1e9; for (int i = from; i <= to; i++) { double v = low.y[i] - p.Ground(low, i); lo = Math.Min(lo, v); hi = Math.Max(hi, v); }
+            return lo < -2 && hi > -kTunnel ? kBridge : (double?)null;
         }
 
         /// <summary>A pillar above a tunnel stands on the ground: the road below is not in its way. With half a metre to spare, because the finished pieces differ a little.</summary>

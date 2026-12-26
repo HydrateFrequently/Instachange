@@ -1,6 +1,7 @@
 /* Colours and corners come from the game's own variables, so the panel follows the interface style that the player has chosen. */
 .instachange-label { white-space: nowrap; margin-right: 16rem; }
 .instachange-value { width: 72rem; }
+.instachange-quick { display: flex; flex-direction: row; align-items: center; width: 210rem; margin-left: 8rem; height: 28rem; }
 .instachange-dim { opacity: 0.6; }
 .instachange-workshop { width: 430rem; height: 690rem; }
 .instachange-workshop.instachange-simple { height: 530rem; }
@@ -23,6 +24,7 @@
 .instachange-group { padding: 8rem 14rem 8rem 14rem; border-top: 1rem solid rgba(255, 255, 255, 0.1); }
 .instachange-title { text-transform: uppercase; font-size: var(--fontSizeXS); color: var(--textColorDim); margin-bottom: 4rem; }
 .instachange-row { display: flex; flex-direction: row; align-items: center; height: 28rem; }
+.instachange-row.instachange-check { height: 34rem; }
 .instachange-name { width: 164rem; font-size: var(--fontSizeS); color: var(--textColor); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .instachange-slider { flex: 1; display: flex; flex-direction: row; align-items: center; margin: 0 10rem 0 6rem; }
 .instachange-number { width: 58rem; text-align: right; font-size: var(--fontSizeS); color: var(--textColor); }
