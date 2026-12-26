@@ -25,19 +25,20 @@ namespace Instachange
 
         public bool Busy { get { lock (m_Lock) return m_Now != null && !m_Done; } }
 
-        public void Start(JObject question, Aim aim, double rotation)
+        /// <summary>calm: only its last answer counts, because a shape is on the map already and would jump with every better one on the way.</summary>
+        public void Start(JObject question, Aim aim, double rotation, bool calm = false)
         {
             var s = new Search { aim = aim, rotation = rotation };
             lock (m_Lock) { m_Marking?.Cancel(); m_Marking = null; m_Now?.stop.Cancel(); m_Now = s; m_New = null; m_Near = null; m_Done = false; m_Reason = null; }
-            Run(s, question.ToString(Formatting.None));
+            Run(s, question.ToString(Formatting.None), calm);
         }
 
         public void Stop() { lock (m_Lock) { m_Marking?.Cancel(); m_Marking = null; m_Now?.stop.Cancel(); m_Now = null; m_New = null; m_Near = null; m_Done = false; m_Reason = null; } }
 
-        private async void Run(Search s, string question)
+        private async void Run(Search s, string question, bool calm)
         {
             string text;
-            try { text = await Api.Solve(question, better => Take(s, better, false), s.stop.Token).ConfigureAwait(false); Take(s, text, true); }
+            try { text = await Api.Solve(question, calm ? (Action<string>)null : better => Take(s, better, false), s.stop.Token).ConfigureAwait(false); Take(s, text, true); }
             catch (Exception e) { Solving.warn("tool: " + e); lock (m_Lock) if (m_Now == s) { m_Reason = Reason.Of("fault", null, 0); m_Done = true; } }
         }
 

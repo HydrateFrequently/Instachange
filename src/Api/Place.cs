@@ -23,6 +23,8 @@ namespace Instachange
         /// <summary>As the solver sees it: around 0,0, and in a mirror where traffic keeps left.</summary>
         public Site site = new Site { tries = 120 };
         public string joins, type;
+        /// <summary>See Question.rests.</summary>
+        public Dictionary<string, double[]> rests; public bool moving;
         public V origin;
         public bool left;
         public int city;
@@ -162,7 +164,7 @@ namespace Instachange
         /// <summary>What passes through, the outline, and the mirror.</summary>
         private void Rest(Question q, ICity city)
         {
-            Through(q, city); site.swapped = q.swapped; site.flipped = q.flip;
+            Through(q, city); site.swapped = q.swapped; site.flipped = q.flip; rests = q.rests; moving = q.moving;
             if (q.inside != null) { site.inside = q.inside.Select(Local).ToArray(); site.mustStayInside = true; }
             // So far as in the world; the solver knows only traffic on the right.
             if (!left) return;

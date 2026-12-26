@@ -499,9 +499,9 @@ namespace RampSolver
         /// Ends the highways and roads a little after the last thing that needs them: a ramp, an extra lane, or a bridge that has to come down.
         /// After that a carriageway eases over to where its leg wants it. node: where such a road may end, for one that is there already: gets the road, a
         /// distance and a direction, and gives the next such distance. aside: how far to its right the old road lies there. into: the lanes that the old road has in
-        /// this direction when it is one road for both, otherwise 0.
+        /// this direction when it is one road for both, otherwise 0. shown: Plan.rests of the plan that is shown now, so that new roads end where they do there (see Rest). moving: that one is being changed.
         /// </summary>
-        public void Trim(Func<Track, double, int, double> node = null, Func<Track, double, double> aside = null, Func<Track, int> into = null)
+        public void Trim(Func<Track, double, int, double> node = null, Func<Track, double, double> aside = null, Func<Track, int> into = null, IReadOnlyDictionary<string, double[]> shown = null, bool moving = false)
         {
             if (m_Trimmed) return; m_Trimmed = true;
             var span = new Dictionary<Track, double[]>();
@@ -509,6 +509,11 @@ namespace RampSolver
             {
                 if (t.kind != Kind.Main && t.kind != Kind.Road || t.level) continue;
                 if (!Built(t, out double lo, out double hi)) continue;
+                if (t.floor == null)
+                {
+                    if (shown != null && shown.TryGetValue(t.name, out var was) && Needs(t, true, out double least, out double most)) { lo = Rest(t, -1, lo, least, was[0], moving); hi = Rest(t, 1, hi, most, was[1], moving); }
+                    rests[t.name] = new[] { lo, hi };
+                }
                 span[t] = new[] { lo - Stands(t, -1), hi + Stands(t, 1) };
             }
             foreach (var x in span.ToList())
@@ -575,6 +580,27 @@ namespace RampSolver
             }
             Together();
         }
+
+        /// <summary>From where to where each new highway and road is built, before its stubs: how far they go on until they lie on the ground.</summary>
+        public readonly Dictionary<string, double[]> rests = new Dictionary<string, double[]>();
+
+        /// <summary>
+        /// Where a new road ends when it is shown with an end already. On hills it meets the ground at several places, and the first of them comes and goes with every small change, by hundreds of metres.
+        /// So the end stays where it is while the road lies on the ground there, or else goes to the nearest place where it does. moving: until the change is over it stays also where the road is a bridge.
+        /// usual: where it would end by itself. need: as far as something needs the road. was: where it is shown.
+        /// </summary>
+        private double Rest(Track t, int end, double usual, double need, double was, bool moving)
+        {
+            if (t.y == null || Stumps.At(this, t, end) != null) return usual; double want = end < 0 ? Math.Min(was, need) : Math.Max(was, need); if (want < t.first || want > t.Last) return usual;
+            Func<int, double> off = n => t.y[n] - Floor(t, n); int from = t.Index(want); double r = usual;
+            if (Math.Abs(off(from)) <= kRests) r = want;
+            else if (moving) { int n = from; while (n > 0 && n < t.Count - 1 && off(n) < -kRests) n += end; r = n == from ? want : t.Station(n); }
+            else for (int n = t.Index(need), far = (int)(kDown / t.step), i = 0; i <= far && n >= 0 && n < t.Count; i++, n += end) if (Math.Abs(off(n)) <= kRests && Math.Abs(t.Station(n) - was) < Math.Abs(r - was)) r = t.Station(n);
+            // Further out than usual the search has not looked at what is in the way.
+            if ((r - usual) * end > 0) for (int n = t.Index(usual); (t.Station(n) - r) * end < limits.leg && n >= 0 && n < t.Count; n += end) { V at = t.p[n]; if (tracks.Any(o => o.kind == Kind.Fixed && o.p.Any(q => (q - at).Length < (o.width + t.width) / 2 + kFree))) return usual; if (n == 0 || n == t.Count - 1) break; }
+            return r;
+        }
+        private const double kRests = 0.3, kFree = 12;
 
         /// <summary>How long the piece of the two-way road is that a new highway closes into.</summary>
         public const double kStub = 48;

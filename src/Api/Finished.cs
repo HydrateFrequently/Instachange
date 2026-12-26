@@ -77,7 +77,7 @@ namespace Instachange
                 double best = 1e9;
                 foreach (var n in o.nodes) { var v = place.Local(n.Value.Flat); double x = (t.Nearest(place.left ? new V(-v.x, v.z) : v) - s) * way; if (x >= 0 && x < best) best = x; }
                 return s + way * (best < 1e9 ? best : 0);
-            }, aside, into);
+            }, aside, into, place.rests, place.moving);
             string near = Short(place, plan); if (near != null && !Apart(plan, near)) return near;
             var cut = new Pieces(plan, place.most); foreach (var t in plan.tracks) if (t.both && own.TryGetValue(t.name.Substring(0, 2), out var o3)) own[t.name] = o3; var posts = diagnostics ? PostList.Of(cut) : null;
             if (place.left) { cut.Mirror(); if (posts != null) foreach (var p in posts) p.at.x = -p.at.x; }
@@ -179,7 +179,7 @@ namespace Instachange
             {
                 ["type"] = recipe.name, ["about"] = recipe.about,
                 ["size_m"] = new JArray((int)Math.Round(size.x), (int)Math.Round(size.z)), ["across_m"] = (int)Math.Round(plan.across), ["highest_road_m"] = (int)Math.Round(plan.Top), ["tightest_ramp_m"] = (int)Math.Round(plan.Ramps.Min(t => t.radius)),
-                ["extremes"] = Extremes(plan), ["steeper"] = plan.limits.rampSlope > place.site.limits.rampSlope + 1e-9, ["tighter"] = plan.tighter, ["weaves"] = plan.weaves ?? recipe.weaves, ["flipped"] = place.site.flipped, ["layers"] = order, ["ramp_levels"] = new JObject(Stack.Of(plan).Select(l => new JProperty(l.ramp, new JArray(l.now, l.least, l.most)))), ["swapped"] = new JArray(plan.swapped),
+                ["extremes"] = Extremes(plan), ["steeper"] = plan.limits.rampSlope > place.site.limits.rampSlope + 1e-9, ["tighter"] = plan.tighter, ["weaves"] = plan.weaves ?? recipe.weaves, ["flipped"] = place.site.flipped, ["layers"] = order, ["ramp_levels"] = new JObject(Stack.Of(plan).Select(l => new JProperty(l.ramp, new JArray(l.now, l.least, l.most)))), ["swapped"] = new JArray(plan.swapped), ["road_ends"] = new JObject(plan.rests.OrderBy(x => x.Key, StringComparer.Ordinal).Select(x => new JProperty(x.Key, new JArray(x.Value.Select(v => Math.Round(v, 2)))))),
                 ["settings_used"] = new JObject(plan.used.Select(u => new JProperty(u.Key, u.Value))), ["can_pull"] = new JArray(plan.Ramps.Select(t => t.name).Where(plan.can.Contains)), ["ramp_pulls"] = new JObject(plan.pulled.OrderBy(x => x.Key, StringComparer.Ordinal).Select(x => new JProperty(x.Key, Pulled(place, x.Value)))), ["ramp_settings"] = new JObject(plan.ramps.Select(u => new JProperty(u.Key, Math.Round(u.Value, 3)))),
                 ["nodes"] = new JArray(nodes.Select(n => { var o = new JObject { ["at"] = At(n.at) }; if (n.node != null) o["joins"] = n.node.Value.ToString(); return o; })),
                 ["roads"] = new JArray(roads.Select(x =>
