@@ -145,6 +145,7 @@ function Settings() {
     const view = (id, all) => h(Tooltip, { tooltip: t(id + "_HINT") }, h("div", null, h(Button, { variant: "flat", className: "instachange-view" + (all === s.advanced ? " instachange-chosen" : ""), onSelect: () => set("advanced", all ? 1 : 0) }, t(id))));
     const flip = h(ToolButton, { key: "flip", src: icon("flip"), tooltip: t("FLIP_HINT"), onSelect: () => set("flip", 1) });
     const rest = s.rows.filter(r => !r.main), place = [s.hasAngle && line(own("angle", s.leastAngle, s.mostAngle, 1, "°", s.angle), t("ANGLE"), t("ANGLE_HINT")), ...bends, s.hasGap && line(own("gap", 20, 80, 1, "m", s.gap || 24), t("GAP"), t("GAP_HINT"))].filter(Boolean);
+    const extra = s.advanced ? [] : [...bends, ...rest.filter(r => r.fixed || r.advised).map(sized)];
     return h("div", { className: "instachange-panel" },
         s.advanced && h(Scrollable, { className: "instachange-more", vertical: true, trackVisibility: "scrollable" },
             place.length > 0 && h(Group, { title: t("PLACE") }, place),
@@ -154,6 +155,8 @@ function Settings() {
             h(AutoNavigationScope, null, h("div", { className: "instachange-views" }, view("SIMPLE", false), view("ADVANCED", true))),
             h(Button, { variant: "flat", className: "instachange-button", disabled: !s.anyFixed, onSelect: () => set("reset", 1) }, t("RESET"))),
         h(Status, { s, texts }),
+        // Simple also keeps what the player has set and what the advice speaks of, so nothing works out of sight. Up here it moves nothing below.
+        extra.length > 0 && h(Scrollable, { className: "instachange-extra", vertical: true, trackVisibility: "scrollable" }, extra),
         h("div", { className: "instachange-lines" },
             h(Line, { title: t("SNAP") }, toggle(texts, s, "snapRoads", "Media/Tools/Snap Options/ExistingGeometry.svg", "SNAP_ROADS"), toggle(texts, s, "snapEnds", icon("ends"), "SNAP_ENDS")),
             s.joins === "road" && s.place !== "highway" && !crossing && h(Line, { title: t("THROUGH") }, [[icon("through-highway"), t("THROUGH_HIGHWAY")], [icon("through-single"), t("THROUGH_SINGLE")], [icon("through-avenue"), t("THROUGH_AVENUE")]].map(([src, tooltip], i) =>
@@ -169,9 +172,7 @@ function Settings() {
             s.hasLanes && line(own("lanes", 2, s.mostLanes, 1, "", s.lanes), s.joins === "road" ? t(s.onAvenue ? "AVENUE_LANES" : "HIGHWAY_LANES") : t("LANES"), t("LANES_HINT")),
             s.roadMost > 1 && line(own("roadLanes", 1, s.roadMost, 1, "", Math.min(s.roadLanes, s.roadMost)), t("ROAD_LANES"), t("ROAD_LANES_HINT")),
             h(SizeRow, { key: s.type + "size", row: { ...s.size, name: "size", step: 10, unit: "m", silent: true }, texts, auto: true, name: t("SIZE"), about: t("SIZE_HINT"), onSet: v => set("size", v), onFree: () => set("size", 0) }),
-            s.rows.filter(r => r.main).map(sized),
-            // Simple also keeps what the player has set and what the advice speaks of, so nothing works out of sight.
-            !s.advanced && bends, !s.advanced && rest.filter(r => r.fixed || r.advised).map(sized)),
+            s.rows.filter(r => r.main).map(sized)),
         h("div", { className: "instachange-foot" },
             h("div", { className: "instachange-facts" }, p && h("div", null, t("FACTS", { A: p.top, B: p.tight })), p && p.price > 0 && h("div", { className: "instachange-price" }, h("img", { src: MONEY }), number(p.price))),
             h("div", { className: "instachange-buttons" }, h(AutoNavigationScope, null,
