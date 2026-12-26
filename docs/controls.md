@@ -20,17 +20,18 @@ If this document has no answer, ask the owner before building. When a rule chang
 
 | Gesture | What it does | Changes | From |
 |---|---|---|---|
-| Click with a new interchange | places it, with its points to drag. The Build button beside it builds it (not built yet: today the click builds) | nothing | owner |
+| Click with a new interchange | places it, with its points to drag. It never builds: that is what the Build button in the panel is for | nothing | owner |
 | Drag a white point | sets a size | all ramps of that kind | owner |
 | Shift + drag a point | sets a size | only that one | owner |
 | Drag a ramp or loop anywhere | the whole ramp reshapes smoothly, with no sudden change of bend | only that ramp | owner |
 | Shift + drag a ramp or loop | all of it moves, and its ends slide along their roads | only that ramp | owner |
 | Ctrl + drag | the same, ten times finer | as above | proposed |
-| Drag a road end | in line sets its length, sideways swings the whole road | that road | owner |
+| Drag a road end | the end follows the pointer: in and out sets its length, sideways swings the whole road, both at once | that road | owner |
 | Drag the point halfway along a side of a road | bends that side | only that side | owner |
 | Click an arrow | one level up or down | only that road or ramp | owner |
 | Ctrl + click a ramp's point | next ramp type that fits | only that ramp | owner |
 | Right click, or hold and move | turns the interchange | all of it | proposed |
+| Click beside the points, once placed | nothing. "Move" in the panel picks the interchange up again | nothing | proposed |
 | Rest on a slider | shows on the map what it changes | nothing | owner |
 
 - No further keys without the owner's yes.
@@ -44,7 +45,7 @@ If this document has no answer, ask the owner before building. When a rule chang
 - **Clean map** (owner, 26 December 2026): at rest only the road ends have points. What the pointer is at lights up and shows its own points and arrows, nothing else. A new point or arrow says in `Pointed` what it belongs to.
 - **While dragging:** only the point that is held (yellow), one number, and dashed lines for how it was.
 - A ramp brought back close to where it was is as before.
-- Swinging, the bend points and the clean map are written and tested outside the game, but not in a build yet.
+- Swinging, the bend points, the clean map and the one panel are written and tested outside the game, but not in a build yet.
 - A road end that has snapped to an open end of another road keeps its point. Small pulls do nothing; pulled far enough in any direction, shorter included, it comes loose and swings like a free one (owner; not built yet: today it has no point). Pulled close to an open end, a free one snaps to it (proposed). It takes a longer pull to come loose than to snap, so that it doesn't flicker between the two.
 - Where an existing highway simply runs on through the interchange, its ends have no point (proposed).
 - Every point and arrow says at the pointer what it does.
@@ -67,14 +68,18 @@ Shades come from the original game's UI, not from its mods.
 | Place | What belongs there |
 |---|---|
 | Tiles | one for each shape that players know by name. Shapes joined by a slider share one type and its settings, like double roundabout and dogbone |
-| The panel, Simple | snapping, preferences, rotation, number of roads, lanes, overall size, at most three main sizes of the type (`Sheet.Few`) and the highest road, plus everything the player has set |
+| The panel, Simple | snapping, preferences, rotation, number of roads, lanes, overall size, at most three main sizes of the type (`Sheet.Few`) and the height limit, plus everything the player has set |
 | The panel, Advanced | the same panel, made taller. Everything from Simple stays where it is, and all other settings join it in their groups: place, shape, traffic rules, ramp ends, road ends, slopes and heights, limits |
 | Map | the same values as in the panel, set by hand |
 | Options page | only what concerns the computer, such as performance rendering |
 
-There is one panel, beside the tiles (owner, 26 December 2026). "Advanced" expands it. Not built yet: today there is a small panel, and "All Settings" opens a second window with Simple and Advanced. The code calls that window the workshop; players should not see that word.
+There is one panel, beside the tiles (owner, 26 December 2026). "Advanced" expands it upwards, and the upper part scrolls.
 
-"Variant" goes for a type that the player picked: it finds nearly the same sizes again (the owner found it redundant, 26 December 2026). It stays only with "Best fit", where it goes through other types that fit, as "Other solutions". Not built yet.
+- The rows of Simple never move. What comes and goes stands above them: messages, and in Simple what the player has set.
+- Nothing stands there twice. A new setting goes into one of the groups of Advanced; into Simple only through `Sheet.Few`.
+- At the bottom: what came out (height, tightest bend, price), Move and Build. A result and a limit never share a name: "Height limit" is what the player allows, "15 m high" is what came out. "Size" is always the longest way across.
+
+"Variant" goes for a type that the player picked: it finds nearly the same sizes again (the owner found it redundant, 26 December 2026). It stays only with "Best fit", where it goes through other types that fit, as "Other solutions".
 
 ## What changes, and what is remembered
 
