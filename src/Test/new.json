@@ -26,6 +26,7 @@
     { "what": "Tight bends", "run": ["tight"] },
     { "what": "Road paint is off by itself", "run": ["paint"], "only": ["switched off"] },
     { "what": "Trials for painted roads", "run": ["paint"] },
-    { "what": "Trials for arrows and letters", "run": ["paint"], "only": ["arrows", "word"] }
+    { "what": "Trials for arrows and letters", "run": ["paint"], "only": ["arrows", "word"] },
+    { "what": "Stack through the middle", "types": ["Stack"] }
   ]
 }
