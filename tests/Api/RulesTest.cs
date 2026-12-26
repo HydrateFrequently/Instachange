@@ -20,8 +20,8 @@ internal static class RulesTest
     internal static void Sound(FakeCity city, Drawn d, string what)
     {
         var r = Rules.Of(d, city.Type, city.left); int n = d.nodes.Count, away = city.left ? -1 : 1; var reached = r.Reached(); Check(reached.Count > 0, what + ": leads nowhere");
-        // Every way that is there without any rule, except turning round and changing from ramp to ramp, is still there.
-        var free = Rules.Of(d, city.Type, city.left); foreach (var m in free.meetings) for (int i = 0; i < m.arms.Count; i++) for (int j = 0; j < m.arms.Count; j++) m.may[i, j] = m.arms[i].comes && m.arms[j].goes && i != j && !(m.arms[i].Ramp && m.arms[j].Ramp && m.arms.Any(a => a.Two)) && !(m.arms[i].Main && m.arms[j].Main && m.arms[i].track != m.arms[j].track);
+        // Every way that is there without any rule, except turning round, also into the other direction's ramp, and changing from ramp to ramp, is still there.
+        var free = Rules.Of(d, city.Type, city.left); foreach (var m in free.meetings) for (int i = 0; i < m.arms.Count; i++) for (int j = 0; j < m.arms.Count; j++) m.may[i, j] = m.arms[i].comes && m.arms[j].goes && i != j && !(m.arms[i].Ramp && m.arms[j].Ramp && m.arms.Any(a => a.Two)) && !(m.arms[i].Main && m.arms[j].Main && m.arms[i].track != m.arms[j].track) && !Rules.Against(m.arms[i], m.arms[j]);
         Check(free.Reached().SetEquals(reached), $"{what}: lost {string.Join(", ", free.Reached().Except(reached))}");
         foreach (var m in r.meetings)
         {

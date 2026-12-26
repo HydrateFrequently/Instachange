@@ -16,6 +16,8 @@ namespace RampSolver
         /// <summary>For a new highway whose two directions close into one two-way road at both ends: the lanes that each direction has there, and how far from
         /// its middle those lie. 0: they end as two one-way roads.</summary>
         public int one; public double oneAt;
+        /// <summary>Both directions are one road and stay so, or null for a road for each. Then lanes and gap are those of the two directions on it. See Whole.</summary>
+        public Whole whole;
         /// <summary>It is there already and keeps its heights.</summary>
         public bool stays;
         /// <summary>And it ends loosely, so that what is new may go on from there: then its two directions end side by side.</summary>
@@ -70,7 +72,7 @@ namespace RampSolver
         public static Spoke[] Of(Highway h, int half, int number)
         {
             var on = h.middle.Part(0, h.middle.Last); var back = Ends.Turned(h.middle.Part(h.middle.first, 0)); on.first = back.first = 0; on.name = Name(number, false); back.name = Name(number + 1, false);
-            return new[] { on, back }.Select(t => new Spoke { highway = new Highway { middle = t, lanes = h.lanes, gap = h.gap, stays = h.stays }, half = half }).ToArray();
+            return new[] { on, back }.Select(t => new Spoke { highway = new Highway { middle = t, lanes = h.lanes, gap = h.gap, stays = h.stays, whole = h.whole }, half = half }).ToArray();
         }
         internal Spoke Mirrored() => new Spoke { highway = highway == null ? null : Site.Mirrored(highway), road = road?.Mirrored(), roadWidth = roadWidth, half = half };
     }
@@ -139,6 +141,12 @@ namespace RampSolver
             if (r.limits.rampSlope != limits.rampSlope || r.limits.highwaySlope != limits.highwaySlope) r.graded = null; return r;
         }
 
+        /// <summary>The same place with a road for each direction of its highways in the interchange, for types that can't be built on one two-way road, or null when all are like that.</summary>
+        public Site Parted()
+        {
+            if (a?.whole == null && b?.whole == null) return null; var r = Copy(); r.a = a?.whole == null ? a : a.whole.Parted(a); r.b = b?.whole == null ? b : b.whole.Parted(b); return r;
+        }
+
         /// <summary>The leg that lies in a direction from the crossing ends with another gap. Gives its highway, or null when none goes there.</summary>
         public Highway Leg(double heading, double gap)
         {
@@ -163,6 +171,7 @@ namespace RampSolver
         /// <summary>The two carriageways of a highway, each in the direction of its traffic.</summary>
         public Track[] Carriageways(Highway h, Plan plan, double rank)
         {
+            if (h.whole != null) return h.whole.Lay(h, plan, rank);
             // Without its right lane a carriageway lies half a lane nearer to the other one. Where it has that lane, before the exit and behind the entry, it is as it was asked for.
             bool less = Drops(h, plan.type); int lanes = h.lanes - (less ? 1 : 0); double off = h.gap / 2 - (less ? limits.lane / 2 : 0); string name = h.middle.name;
             if (less) { bool away = driven && h.middle.name == "A", back = limits.laneBack > 0 || h.stays || h.stumps.Count > 0; plan.outer[name + "+"] = back ? 3 : away ? 2 : 1; plan.outer[name + "-"] = back ? 3 : away ? 1 : 2; }
@@ -195,7 +204,7 @@ namespace RampSolver
         }
         internal static Highway Mirrored(Highway h)
         {
-            if (h == null) return null; var r = new Highway { middle = h.middle.Mirrored(), lanes = h.lanes, gap = h.gap, ahead = h.ahead, behind = h.behind, one = h.one, oneAt = h.oneAt, stays = h.stays, loose = h.loose };
+            if (h == null) return null; var r = new Highway { middle = h.middle.Mirrored(), lanes = h.lanes, gap = h.gap, ahead = h.ahead, behind = h.behind, one = h.one, oneAt = h.oneAt, stays = h.stays, loose = h.loose, whole = h.whole };
             foreach (var s in h.stumps) r.stumps.Add(s.Mirrored()); return r;
         }
 

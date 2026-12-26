@@ -151,10 +151,10 @@ namespace Instachange
             "FIXED", "Locked. Click to unlock.", "FREE", "Automatic. Click to lock.", "HELD", "Click to lock for the next interchange too.",
             "SIMPLE", "Simple", "SIMPLE_HINT", "Main settings", "ADVANCED", "Advanced", "ADVANCED_HINT", "All settings",
             "AUTO", "Auto change all", "AUTO_HINT", "Other sizes follow each change",
-            "REACH", "Fits from {A} to {B}.", "HOLDS", "Doesn't fit with the other sizes", "OTHERS", "Adjust the others", "RESET", "Reset all", "BUILD", "Build", "CLOSE", "Close",
-            "SIZE", "Size", "SIZE_HINT", "Longest way across the whole interchange", "FACTS", "{A} m high, bends from {B} m", "MOVE", "Move", "MOVE_HINT", "Pick it up and place it elsewhere",
-            "SEARCHING", "Searching", "BETTER", "Improving", "READY", "Ready to build", "POINT", "Point at a highway or free land", "PIN", "Click to place", "BUILT", "Built",
-            "WEAVES", "Caution, traffic weaves", "POSSIBLE", "Possible", "STEEP", "Caution, steep grades", "HIGH", "Caution, high bridges", "DEEP", "Caution, deep roads", "TIGHT", "Caution, tight bends", "SPAN", "Caution, long spans", "SHORT", "Caution, short ramps", "SHARP", "Caution, sharp angle", "NARROW", "Caution, little room", "OVER", "Over your limit: {A}", "DO_OVER", "Change or unlock it.", "MIXED", "Custom ramps", "ZONED", "Buildings removed: {N}",
+            "REACH", "Fits from {A} to {B}.", "HOLDS", "Doesn't fit with the other sizes", "OTHERS", "Adjust the others", "RESET", "Reset all", "UNDO", "Undo the last change", "UNDO_BUILT", "Undo the last interchange. The old roads come back.", "UNDO_NONE", "Nothing to undo", "UNDONE", "Undone", "UNDO_LOST", "Buildings that don't come back: {N}", "UNDO_NOT", "Can't undo here, something is in the way", "UNDO_GONE", "Already gone", "BUILD", "Build", "CLOSE", "Close",
+            "SIZE", "Size", "SIZE_HINT", "Longest way across the whole interchange", "GRADE", "Grade", "BEND", "Bend", "HEIGHT", "Height", "USUAL_MOST", "{NAME}. Usual: {A}. Maximum: {B}.", "USUAL_LEAST", "{NAME}. Usual: {A}. Minimum: {B}.", "too_tight", "Bend too tight", "FREEZE", "Freeze", "FREEZE_HINT", "Keep it here and shape it", "UNFREEZE", "Unfreeze", "UNFREEZE_HINT", "Let it follow the pointer again", "KEY", "Key: {A}",
+            "SEARCHING", "Searching", "BETTER", "Improving", "READY", "Ready to build", "POINT", "Point at a highway or free land", "PIN", "Click to freeze it here", "BUILT", "Built",
+            "WEAVES", "Caution, traffic weaves", "POSSIBLE", "Possible", "DEEP", "Caution, deep roads", "SPAN", "Caution, long spans", "SHORT", "Caution, short ramps", "SHARP", "Caution, sharp angle", "NARROW", "Caution, little room", "OVER", "Over your limit: {A}", "DO_OVER", "Change or unlock it.", "MIXED", "Custom ramps", "ZONED", "Buildings removed: {N}",
             "SIZED", "{NAME}: {N}", "SIZED_ONE", "{NAME}, this ramp: {N}", "DRAG_ALL", "Drag: all of this kind. Shift: only this one. Ctrl: fine steps.", "DRAG_ONE", "Drag: only this ramp",
             "KIND_LOOP", "Ctrl + click: loop", "KIND_FLYOVER", "Ctrl + click: flyover", "KIND_SWEEP", "Ctrl + click: wide left turn", "KIND_RAMP", "Ctrl + click: plain ramp",
             "KIND_ONLY", "No other type for this ramp", "KIND_NONE", "No other type fits here",
@@ -195,6 +195,9 @@ namespace Instachange
 
         /// <summary>The line on the mod's page in the game's options.</summary>
         public const string kLines = "Performance rendering", kLinesAbout = "Draws thick lines instead of the full preview while you drag. Faster in large cities.";
+
+        /// <summary>The key, on the same page.</summary>
+        public const string kFreeze = "Freeze or unfreeze", kFreezeAbout = "Keeps the interchange in place, or lets it follow the pointer again.";
 
         public const string kCategory = "Instachange Interchanges", kText = "Instachange.TEXT", kSetting = "Instachange.SETTING", kAbout = "Instachange.ABOUT";
 

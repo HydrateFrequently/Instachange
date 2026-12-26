@@ -48,14 +48,14 @@ namespace Instachange
             var street = place.street?.old; if (street != null) foreach (var t in plan.tracks.Where(t => t.kind == Kind.Road && t.floor != null)) own[t.name] = street;
             // On a highway with both directions on one road a carriageway runs along the line of it or against it, and joins the middle of its own lanes.
             Func<Track, Old, bool> along = (t, o) => { var at = t.At(t.first + t.Length / 2, out double h); o.line.At(o.line.Nearest(at), out double g); return Math.Cos(g - h) > 0; };
-            Func<Track, int> into = t => own.TryGetValue(t.name, out var o) && o.Both ? along(t, o) ? o.ahead : o.back : 0;
+            Func<Track, int> into = t => !t.both && own.TryGetValue(t.name, out var o) ? o.Both ? along(t, o) ? o.ahead : o.back : t.kind == Kind.Main && o.lanes > 0 && o.lanes != t.lanes ? o.lanes : 0 : 0; // a carriageway may get other lanes than it had
             Func<Track, double, double> aside = (t, s) =>
             {
-                if (!own.TryGetValue(t.name, out var o)) return 0;
-                var at = t.At(s, out double h); double x = !o.Both ? 0 : ((along(t, o) ? o.aheadAt : -o.backAt) * (place.left ? -1 : 1) + (t.lanes - into(t)) * plan.limits.lane / 2); return x + (o.line.At(o.line.Nearest(at), out _) - at).Dot(V.Right(h));
+                if (t.both || !own.TryGetValue(t.name, out var o)) return 0; // on its lanes all along
+                var at = t.At(s, out double h); double x = !o.Both ? into(t) > 0 ? (t.lanes - into(t)) * plan.limits.lane / 2 : 0 : ((along(t, o) ? o.aheadAt : -o.backAt) * (place.left ? -1 : 1) + (t.lanes - into(t)) * plan.limits.lane / 2); return x + (o.line.At(o.line.Nearest(at), out _) - at).Dot(V.Right(h));
             };
             // Both directions end at the same node, so the one that needs more room to get there decides. A road can have more lanes one way.
-            Func<Track, double> room = t => Narrow.Room(plan.limits, aside(t, t.first + t.Length / 2), t.lanes, into(t));
+            Func<Track, double> room = t => t.both ? 0 : Narrow.Room(plan.limits, aside(t, t.first + t.Length / 2), t.lanes, into(t));
             var most = own.Where(x => x.Value.Both).GroupBy(x => x.Value).ToDictionary(g => g.Key, g => g.Max(x => room(plan.tracks.First(t => t.name == x.Key))));
             var taken = new Dictionary<Tuple<Old, bool>, int>();
             // An extra lane that runs on to the next interchange, where that one is near.
@@ -79,7 +79,7 @@ namespace Instachange
                 return s + way * (best < 1e9 ? best : 0);
             }, aside, into);
             string near = Short(place, plan); if (near != null && !Apart(plan, near)) return near;
-            var cut = new Pieces(plan, place.most); var posts = diagnostics ? PostList.Of(cut) : null;
+            var cut = new Pieces(plan, place.most); foreach (var t in plan.tracks) if (t.both && own.TryGetValue(t.name.Substring(0, 2), out var o3)) own[t.name] = o3; var posts = diagnostics ? PostList.Of(cut) : null;
             if (place.left) { cut.Mirror(); if (posts != null) foreach (var p in posts) p.at.x = -p.at.x; }
             var joints = diagnostics ? Looks.Of(plan, cut) : null;
 
@@ -94,7 +94,7 @@ namespace Instachange
             };
             foreach (var b in cut.bits)
             {
-                var type = b.kind == Kind.Main ? place.Highway(b.track, b.lanes) : b.ring ? place.ring : b.kind == Kind.Ramp ? place.Ramp(b.lanes) ?? place.ramp : place.road != null && b.twoWay ? place.Road(b.track) : place.way ?? place.ring;
+                var type = b.kind == Kind.Main && b.twoWay ? place.Both(b.track) : b.kind == Kind.Main ? place.Highway(b.track, b.lanes) : b.ring ? place.ring : b.kind == Kind.Ramp ? place.Ramp(b.lanes) ?? place.ramp : place.road != null && b.twoWay ? place.Road(b.track) : place.way ?? place.ring;
                 if (type == null) return "this city has no one-way road unlocked for the roundabout";
                 var x = new Road { bit = b, type = type, a = world(b.a), b = world(b.b), c = world(b.c), d = world(b.d) }; roads.Add(x);
                 if (b.kind != Kind.Main && !(b.twoWay && own.ContainsKey(b.track))) continue;
@@ -106,7 +106,7 @@ namespace Instachange
                         var place2 = (start ? x.a : x.d).Flat; int i = o2.nodes.FindIndex(n => (n.Value.Flat - place2).Length < 9); if (i < 0) continue;
                         if (!used.TryGetValue(o2, out var at)) used[o2] = at = new List<int>();
                         var node2 = o2.nodes[i].Value; var end = node2;
-                        if (o2.Both)
+                        if (o2.Both && !b.twoWay)
                         {
                             // Which direction it is, its own curve says: in the city, also where traffic keeps left.
                             bool with = (x.d.Flat - x.a.Flat).Dot(o2.ways[i]) > 0; end = new P(node2.Flat + V.Right(Math.Atan2(o2.ways[i].z, o2.ways[i].x)) * (with ? o2.aheadAt : o2.backAt), node2.y);
@@ -115,7 +115,7 @@ namespace Instachange
                     }
                     else
                         // Traffic leaves the interchange where a new road ends, and comes in where one begins.
-                        foreach (var m in place.meets) if (m.leaves != start && (m.end.Flat - (start ? x.a : x.d).Flat).Length <= 6) { met++; join(x, start, m.node, m.at, m.end); break; }
+                        foreach (var m in place.meets) if (b.twoWay && b.kind == Kind.Main ? (m.at.Flat - (start ? x.a : x.d).Flat).Length <= 6 : m.leaves != start && (m.end.Flat - (start ? x.a : x.d).Flat).Length <= 6) { met += b.twoWay ? 2 : 1; join(x, start, m.node, m.at, b.twoWay ? m.at : m.end); break; }
                 }
             }
             if (met < place.meets.Count) { string no = "a leg does not end at the highway that it should run into: " + string.Join(", ", place.meets.Select(m => m.highway).Distinct()); if (!Apart(plan, no)) return no; }
@@ -129,7 +129,7 @@ namespace Instachange
                     if (a < 0 || b < 0) { string no = o == street ? "the road that crosses the highway is not free for long enough on both sides of it" : "the highway is not free for long enough on both sides of the middle"; if (!Apart(plan, no)) return no; if (a < 0) a = 0; if (b < 0) b = end; }
                     for (int i = a; i < b; i++) remove.Add(o.edges[i]); continue;
                 }
-                if (!used.TryGetValue(o, out var at) || at.Count < 2 || o.Both && (at.Count != 4 || at.Distinct().Count() != 2))
+                if (!used.TryGetValue(o, out var at) || at.Count < 2 || o.Both && (at.Count != (plan.tracks.Any(t => t.both && own.TryGetValue(t.name, out var x) && x == o) ? 2 : 4) || at.Distinct().Count() != 2))
                 {
                     const string kNo = "the highway is not free for long enough on both sides of the middle, or its two directions do not run side by side"; if (!Apart(plan, kNo)) return kNo;
                     // What the new one lies on goes all the same, or the game would call all of it an overlap.
@@ -150,6 +150,8 @@ namespace Instachange
                 int k = shared.FindIndex(n => ReferenceEquals(n, nodes[i]) || n.node != null && nodes[i].node != null && n.node.Value.Equals(nodes[i].node.Value)); if (k < 0) { k = shared.Count; shared.Add(nodes[i]); } number[i] = k;
             }
             nodes = shared; var dark = number.GroupBy(k => k).Where(g => g.Count() > 1).Select(g => g.Key).ToList(); // no traffic meets there
+            // A ramp at an avenue is no crossing either, though the game would put lights on it.
+            for (int n = 0; n < cut.nodes.Count; n++) { var at = cut.bits.Where(b => b.from == n || b.to == n).ToList(); if (at.Any(b => b.street) && at.Any(b => b.kind == Kind.Ramp) && !dark.Contains(number[n])) dark.Add(number[n]); }
 
             // Both directions of a highway share an end.
             var ends = new JArray(plan.tips.GroupBy(e => e.Item1).Select(g =>
@@ -170,7 +172,7 @@ namespace Instachange
             {
                 ["type"] = recipe.name, ["about"] = recipe.about,
                 ["size_m"] = new JArray((int)Math.Round(size.x), (int)Math.Round(size.z)), ["across_m"] = (int)Math.Round(plan.across), ["highest_road_m"] = (int)Math.Round(plan.Top), ["tightest_ramp_m"] = (int)Math.Round(plan.Ramps.Min(t => t.radius)),
-                ["steeper"] = plan.limits.rampSlope > place.site.limits.rampSlope + 1e-9, ["weaves"] = plan.weaves ?? recipe.weaves, ["flipped"] = place.site.flipped, ["layers"] = order, ["ramp_levels"] = new JObject(Stack.Of(plan).Select(l => new JProperty(l.ramp, new JArray(l.now, l.least, l.most)))), ["swapped"] = new JArray(plan.swapped),
+                ["extremes"] = Extremes(plan), ["steeper"] = plan.limits.rampSlope > place.site.limits.rampSlope + 1e-9, ["weaves"] = plan.weaves ?? recipe.weaves, ["flipped"] = place.site.flipped, ["layers"] = order, ["ramp_levels"] = new JObject(Stack.Of(plan).Select(l => new JProperty(l.ramp, new JArray(l.now, l.least, l.most)))), ["swapped"] = new JArray(plan.swapped),
                 ["settings_used"] = new JObject(plan.used.Select(u => new JProperty(u.Key, u.Value))), ["can_pull"] = new JArray(plan.Ramps.Select(t => t.name).Where(plan.can.Contains)), ["ramp_pulls"] = new JObject(plan.pulled.OrderBy(x => x.Key, StringComparer.Ordinal).Select(x => new JProperty(x.Key, Pulled(place, x.Value)))), ["ramp_settings"] = new JObject(plan.ramps.Select(u => new JProperty(u.Key, Math.Round(u.Value, 3)))),
                 ["nodes"] = new JArray(nodes.Select(n => { var o = new JObject { ["at"] = At(n.at) }; if (n.node != null) o["joins"] = n.node.Value.ToString(); return o; })),
                 ["roads"] = new JArray(roads.Select(x =>
@@ -183,10 +185,10 @@ namespace Instachange
                     };
                 }).Concat(stubs.Select((x, i) => new JObject
                 {
-                    ["prefab"] = place.single.name, ["from"] = number[x.Item1], ["to"] = number[x.Item2], ["curve"] = new JArray(x.Item3.Select(At)), ["flags"] = new JObject { ["general"] = 0, ["left"] = 0, ["right"] = 0 }, ["name"] = FormattableString.Invariant($"stub {i + 1}\t1/1")
+                    ["prefab"] = x.Item4.name, ["from"] = number[x.Item1], ["to"] = number[x.Item2], ["curve"] = new JArray(x.Item3.Select(At)), ["flags"] = new JObject { ["general"] = 0, ["left"] = 0, ["right"] = 0 }, ["name"] = FormattableString.Invariant($"stub {i + 1}\t1/1")
                 }))),
                 ["remove"] = new JArray(remove.Select(e => e.ToString())), ["lights"] = new JArray(cut.lights.Select(n => number[n]).Distinct()), ["no_lights"] = new JArray(dark), ["ends"] = ends,
-                ["lanes"] = new JArray(plan.mouths.Where(m => m.host.kind == Kind.Main && !m.host.collector && m.side != Side.On && m.mate == null && !m.runs && m.extra > 0).Select(m =>
+                ["lanes"] = new JArray(plan.mouths.Where(m => m.host.kind == Kind.Main && !m.host.collector && m.side != Side.On && m.mate == null && !m.runs && !m.host.both && m.extra > 0).Select(m =>
                 {
                     // Where the extra lane of the highway for this ramp begins, or ends, and which way it gets longer.
                     double s = m.station + (m.leaves ? -1 : 1) * m.extra; V on = m.host.At(s, out double h), away = V.Along(h) * (m.leaves ? -1 : 1); if (place.left) { on = new V(-on.x, on.z); away = new V(-away.x, away.z); } var there = At(world(new P(on, m.host.Height(s)))); var further = At(world(new P(on + away * 10, m.host.Height(s))));
@@ -204,14 +206,15 @@ namespace Instachange
         /// Where a new highway closes into a two-way road: both directions get one node, each beside it on its own lanes, and a piece of that road goes on
         /// from there. Gives those pieces: numbers of their nodes and their curves.
         /// </summary>
-        private static List<Tuple<int, int, P[]>> Close(Place place, Plan plan, Pieces cut, List<Road> roads, List<Joined> nodes)
+        private static List<Tuple<int, int, P[], RoadType>> Close(Place place, Plan plan, Pieces cut, List<Road> roads, List<Joined> nodes)
         {
-            var r = new List<Tuple<int, int, P[]>>(); if (place.single == null) return r; double aside = place.single.Aside * (place.left ? -1 : 1);
+            var r = new List<Tuple<int, int, P[], RoadType>>();
             Func<string, bool, Road> last = (name, start) => roads.Where(x => x.bit.track == name).FirstOrDefault(x => { int n = start ? x.bit.from : x.bit.to; return nodes[n].node == null && cut.bits.Count(o => o.from == n || o.to == n) == 1; });
-            foreach (string name in new[] { "A+", "A-" })
+            foreach (string name in new[] { "A+", "A-", "B+", "B-" })
             {
+                var one = place.Both(name); if (one == null) continue; double aside = one.Aside * (place.left ? -1 : 1);
                 // Out of the interchange on one of them, into it on the other. A leg that joins a highway which is there has its node already.
-                Road off = last(name, false), on = last(name == "A+" ? "A-" : "A+", true); if (off == null || on == null || (off.d.Flat - on.a.Flat).Length > 40) continue;
+                Road off = last(name, false), on = last(name.Substring(0, 1) + (name[1] == '+' ? "-" : "+"), true); if (off == null || on == null || (off.d.Flat - on.a.Flat).Length > 40) continue;
                 V u = off.d.Flat - off.c.Flat, w = on.a.Flat - on.b.Flat; u = u * (1 / u.Length) + w * (1 / w.Length); u = u * (1 / u.Length); double rise = (off.d.y - off.c.y) / (off.d.Flat - off.c.Flat).Length, y = (off.d.y + on.a.y) / 2; var right = V.Right(Math.Atan2(u.z, u.x));
                 Func<V, double, P> at = (v, h) => new P(new V((float)v.x, (float)v.z), (float)h); var node = at((off.d.Flat + on.a.Flat) * 0.5, y);
                 P outward = at(node.Flat + right * aside, y), inward = at(node.Flat - right * aside, y);
@@ -219,7 +222,7 @@ namespace Instachange
                 nodes[off.bit.to].at = node; nodes[on.bit.from] = nodes[off.bit.to];
                 // It begins as steep as the two are there, and then goes to the ground, as far as it can without a steep piece in the middle.
                 double third = Plan.kStub / 3, begin = y + rise * third, steep = 0.05 * third * 2; var far = node.Flat + u * Plan.kStub; var local = place.Local(far); double land = place.site.land(place.left ? new V(-local.x, local.z) : local), end = Math.Max(begin - steep, Math.Min(begin + steep, land));
-                P c1 = at(node.Flat + u * third, begin), c2 = at(far - u * third, (begin + end) / 2), d = at(far, end); nodes.Add(new Joined { at = d }); r.Add(Tuple.Create(off.bit.to, nodes.Count - 1, new[] { node, c1, c2, d }));
+                P c1 = at(node.Flat + u * third, begin), c2 = at(far - u * third, (begin + end) / 2), d = at(far, end); nodes.Add(new Joined { at = d }); r.Add(Tuple.Create(off.bit.to, nodes.Count - 1, new[] { node, c1, c2, d }, one));
             }
             return r;
         }
@@ -228,6 +231,22 @@ namespace Instachange
         private bool Apart(Plan plan, string why) { if (plan.faults == null) return false; m_Joined = false; plan.Note(why, 3); return true; }
 
         private static P Moved(P handle, P from, P to) => new P(handle.Flat + to.Flat - from.Flat, handle.y + to.y - from.y);
+
+        /// <summary>
+        /// The steepest grade of each kind of road in percent, and the tightest bend of loops and other ramps in metres, by the names of the settings that limit them.
+        /// Grades hold for a stretch of about 24 m: a single step of the solver is rounded and says little.
+        /// </summary>
+        private static JObject Extremes(Plan plan)
+        {
+            var r = new JObject(); Action<string, double, bool> keep = (name, v, most) => { if (r[name] == null || (most ? v > (double)r[name] : v < (double)r[name])) r[name] = Math.Round(v, 1); };
+            foreach (var t in plan.tracks.Where(t => t.kind != Kind.Fixed))
+            {
+                if (t.kind == Kind.Ramp && t.radius > 0 && t.radius < 5000) keep(t.name.StartsWith("loop", StringComparison.Ordinal) || t.turned > 4 ? "least_loop_radius" : "least_ramp_radius", t.radius, false); if (t.level) continue;
+                int n = Math.Max(1, Math.Min(t.Count - 1, (int)Math.Round(24 / t.step))); double most = 0; for (int i = n; i < t.Count; i++) if (plan.Counts(t, i) && plan.Counts(t, i - n)) most = Math.Max(most, Math.Abs(t.y[i] - t.y[i - n]) / (n * t.step));
+                keep(t.kind == Kind.Main ? "highway_slope" : t.kind == Kind.Ramp ? "ramp_slope" : "road_slope", most * 100, true);
+            }
+            return r;
+        }
 
         /// <summary>How a ramp was pulled: where the settings say, how far aside it could go, its tightest bend, where it is held, and how it would run without.</summary>
         private static JObject Pulled(Place place, Pull.Done d)

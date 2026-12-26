@@ -82,6 +82,7 @@ namespace RampSolver
                 if (plan.Cut(m) || plan.through.Count > 0 && plan.Runs(m)) { ia.Clear(); ib.Clear(); return; }
                 foreach (var g in plan.joints)
                     if (g.Has(a, b) && ia.Any(i => (a.p[i] - g.at).Length < g.reach)) { m.same = true; break; }
+                m.same |= Whole.Level(plan, a, b, ia.Select(i => a.p[i]));
                 to.Add(m); ia.Clear(); ib.Clear();
             };
             for (int i = 0; i < a.Count; i++)

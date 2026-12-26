@@ -33,6 +33,10 @@ namespace RampSolver
         public double extra = -1;
         /// <summary>For an entry with an exit soon after it, and for that exit: the other one. One extra lane runs from the first to the second.</summary>
         public Mouth mate;
+        /// <summary>The road has both directions, and the ramp belongs to the traffic that runs against its line.</summary>
+        public bool against;
+        /// <summary>To which side of the joint the ramp lies, along the line of the road: 1 is on.</summary>
+        internal int Way => leaves != against ? 1 : -1;
     }
 
     [Flags] public enum Turning { None = 0, Left = 1, Right = 2, Straight = 4 }
@@ -232,7 +236,7 @@ namespace RampSolver
         /// Where a ramp of two lanes forks into two such ramps, and where a road gives off three lanes, one of them leads both ways, as the rules of lane balance have it.</summary>
         public int Lanes(Track t, double s, out double right, int most, int deep = 0)
         {
-            int n = t.lanes; right = 0;
+            int n = t.lanes; right = 0; if (t.both) return n;
             // Lanes end, or begin, on the outer side.
             foreach (var w in narrows) if (w.track == t.name) { int d = w.Passed(s) * Math.Sign(w.lanes - t.lanes); n += d; right += d * limits.lane / 2; }
             if (deep < 5)
@@ -259,7 +263,7 @@ namespace RampSolver
                 var on = mouths.Where(m => m.host.name == x.Key && m.side == Side.Right).ToList(); Mouth exit = on.Where(m => m.leaves).OrderBy(m => m.station).FirstOrDefault(), entry = on.Where(m => !m.leaves).OrderBy(m => -m.station).FirstOrDefault();
                 if ((x.Value & 1) != 0 && exit != null) exit.runs = true; if ((x.Value & 2) != 0 && entry != null) entry.runs = true;
             }
-            foreach (var g in mouths.Where(m => m.side != Side.On && (m.host.kind == Kind.Main || m.host.collector)).GroupBy(m => Tuple.Create(m.host, m.side)))
+            foreach (var g in mouths.Where(m => m.side != Side.On && !m.host.both && (m.host.kind == Kind.Main || m.host.collector)).GroupBy(m => Tuple.Create(m.host, m.side)))
             {
                 var l = g.OrderBy(m => m.station).ToList();
                 for (int i = 1; i < l.Count; i++)
@@ -278,10 +282,10 @@ namespace RampSolver
         internal double Lane(bool leaves) => leaves != turned ? limits.extra : limits.entry;
 
         /// <summary>How far behind a joint its two roads have to stay in one piece.</summary>
-        public double Beside(Mouth m) => limits.Beside(Lanes(m.ramp, m.leaves ? m.ramp.first + 1 : m.ramp.Last - 1, out _, 5), m.host.lanes);
+        public double Beside(Mouth m) => m.host.beside > 0 ? limits.Apart(limits.Width(Math.Max(1, m.ramp.lanes)) / 2 + m.host.width / 2 - m.host.rim) : limits.Beside(Lanes(m.ramp, m.leaves ? m.ramp.first + 1 : m.ramp.Last - 1, out _, 5), m.host.lanes);
 
         /// <summary>From the middle of a road to the middle of a ramp's lane beside it, once the extra lane has become the ramp.</summary>
-        public double Aside(Track host, int lanes = 1) => !host.Carries && limits.RampLanes < 2 ? limits.lane : (host.lanes + lanes) * limits.lane / 2;
+        public double Aside(Track host, int lanes = 1) => host.both ? Math.Max(0, host.rim - (lanes - 1) * limits.lane / 2) : !host.Carries && limits.RampLanes < 2 ? limits.lane : (host.lanes + lanes) * limits.lane / 2;
 
         /// <summary>
         /// How far to the right of the middle of a highway a ramp goes on from its end, or comes in at its beginning. Lanes end, or begin,
@@ -359,7 +363,7 @@ namespace RampSolver
                 for (double off = 0; off <= Math.Abs(slide); off += slant > 0 ? 24 : 12)
                     foreach (int way in off == 0 || !both ? new[] { Math.Sign(slide) } : new[] { 1, -1 })
                     {
-                        var l = new List<KeyValuePair<V, double>>(by); var r = new List<double>(radius); V p; double h, at = s + off * way;
+                        var l = new List<KeyValuePair<V, double>>(by); var r = new List<double>(radius); V p; double h, at = Whole.Across(this, host, s + off * way);
                         if (leaves) Start(host, at, side, out p, out h, lanes); else Stop(host, at, side, out p, out h, lanes);
                         int end = leaves ? 0 : l.Count - 1;
                         if (slant > 0)
@@ -403,7 +407,7 @@ namespace RampSolver
         public bool Needs(Track t, bool above, out double from, out double to)
         {
             double lo = 1e9, hi = -1e9; Action<double> need = s => { if (s < lo) lo = s; if (s > hi) hi = s; };
-            foreach (var m in mouths) if (m.host == t) { need(m.station); if (m.side != Side.On && !m.runs) need(m.station + (m.leaves ? -1 : 1) * Lane(m.leaves)); }
+            foreach (var m in mouths) if (m.host == t) { need(m.station); if (m.side != Side.On && !m.runs && !t.both) need(m.station + (m.leaves ? -1 : 1) * Lane(m.leaves)); }
             foreach (var j in joints) if (Array.IndexOf(j.names, t.name) >= 0) for (int i = 0; i < t.Count; i++) if ((t.p[i] - j.at).Length < Math.Min(20, j.reach)) need(t.Station(i));
             if (above) foreach (var m in meetings) if (m.a == t || m.b == t) { var l = m.a == t ? m.ia : m.ib; need(t.Station(l.Min())); need(t.Station(l.Max())); }
             if (bent.TryGetValue(t.name, out double far)) { need(-far); need(far); }
@@ -496,7 +500,7 @@ namespace RampSolver
             {
                 // Both directions of a new highway end side by side, so that it can go on from there.
                 var t = x.Key; double lo = x.Value[0], hi = x.Value[1]; bool stays = node != null && t.floor != null; int one = stays && into != null ? into(t) : 0; var closes = Closes(t);
-                if (!stays || one > 0 || Loose(t)) foreach (var o in span) if (Opposite(t, o.Key))
+                if (!stays || one > 0 || t.both || Loose(t)) foreach (var o in span) if (Opposite(t, o.Key))
                 {
                     V far = o.Key.At(o.Value[1], out _), near = o.Key.At(o.Value[0], out _); double back = t.Nearest(far), on = t.Nearest(near);
                     if ((t.At(back, out _) - far).Length < 120) lo = Math.Min(lo, back); if ((t.At(on, out _) - near).Length < 120) hi = Math.Max(hi, on); // not one that ends on the other side of the interchange
@@ -662,8 +666,10 @@ namespace RampSolver
         /// itself ends 3 m under the surface, clear of the road below. Read from the game's code and road types on 2026-12-25 (SubObjectSystem).
         /// Seen on rc7 and rc8: two lanes stand on two posts 2 m from the middle, and the game wants 3 m from the middle of a post to a road.
         /// </summary>
-        public double Post(Track t, int lanes) => Post(t.kind == Kind.Road || t.level, t.width, lanes);
-        public double Post(Bit b) => Post(b.kind == Kind.Road || b.ring, b.width, b.lanes);
+        public double Post(Track t, int lanes) => Post(t.kind == Kind.Road || t.level || t.street, t.width, lanes);
+        /// <summary>For one direction of a two-way road, from the middle of that road.</summary>
+        internal double Post(Track half) => Post(half.street, half.all, half.allLanes);
+        public double Post(Bit b) => Post(b.kind == Kind.Road || b.ring || b.street, b.width, b.lanes);
         /// <summary>
         /// A street is narrower on a bridge than on the ground, because its sidewalks shrink to 3.5 m: with two lanes it has one post in the middle, with
         /// four two at 6 m, with six or eight two at 10 m. Read from the game's prefabs and AlignSystem on 2026-12-25, not seen in the game.
@@ -681,7 +687,9 @@ namespace RampSolver
         /// back to there. When a node or a change from the ground to a bridge comes before, it refuses the joint as InvalidShape: 22 of 26 refused joints
         /// had such a change 30 to 55 m behind them, and only 5 % of the accepted ones (2026-12-25).
         /// </summary>
-        public double Beside(int ramp, int host) => Math.Min(90, (Width(ramp) + Width(host)) / 2 / Math.Sin(Math.Max(0.05, stubAngle)) + 12);
+        public double Beside(int ramp, int host) => Apart((Width(ramp) + Width(host)) / 2);
+        /// <summary>The same for two roads whose borders meet once their middles are so far apart.</summary>
+        internal double Apart(double middles) => Math.Min(90, middles / Math.Sin(Math.Max(0.05, stubAngle)) + 12);
         /// <summary>The lanes of all ramps but loops: in a bend as tight as theirs two lanes side by side are slow, and beside another loop there is no room to weave.</summary>
         public double rampLanes = 1;
         internal int RampLanes => (int)rampLanes;

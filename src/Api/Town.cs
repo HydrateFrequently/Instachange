@@ -178,10 +178,10 @@ namespace Instachange
             return r;
         }
 
-        /// <summary>The one-way highway for each direction of an interchange on a two-way highway with so many lanes in one direction: at least two. Null when there is none.</summary>
+        /// <summary>The one-way highway for each direction of an interchange that parts a two-way highway with so many lanes in one direction. Null when there is none.</summary>
         public static RoadType Pair(this ICity city, int lanes)
         {
-            int n = Math.Max(2, lanes); return city.One($"Highway Oneway - {n} lanes", k => k.highway && k.oneway && k.lanes == n) ?? city.Roads.Where(k => k.highway && k.oneway && k.lanes > 0).OrderBy(k => Math.Abs(k.lanes - n)).ThenBy(k => k.cost).FirstOrDefault();
+            int n = Math.Max(1, lanes); return city.One($"Highway Oneway - {n} lane{(n > 1 ? "s" : "")}", k => k.highway && k.oneway && k.lanes == n) ?? city.Roads.Where(k => k.highway && k.oneway && k.lanes > 0).OrderBy(k => Math.Abs(k.lanes - n)).ThenBy(k => k.cost).FirstOrDefault();
         }
 
         /// <summary>The one-way highway like this one with so many lanes, or null.</summary>

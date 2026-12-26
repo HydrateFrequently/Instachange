@@ -45,7 +45,7 @@ namespace RampSolver
                 var to = Stumps.At(p, m.host, m.station < 0 ? -1 : 1); p.Note(FormattableString.Invariant($"{m.host.name} is {Math.Ceiling(off):0} m too short for {m.ramp.name}{(to == null ? "" : ": the interchange needs more room before the highway " + to.stump.id)}"), 1 + off / 10);
                 Lengthen(m.host, m.station + Math.Sign(m.station - m.host.first) * (p.Lane(m.leaves) + 100));
             }
-            p.Mate(); if (!recipe.weaves) p.Note(Solver.Weaves(p), 3);
+            Whole.Meet(p); string both = Whole.Wrong(p); if (both != null) return both; p.Note(Whole.Near(p), 2); p.Mate(); if (!recipe.weaves) p.Note(Solver.Weaves(p), 3);
             string why = Climb(site, p, flips); if (why != null) return why;
             foreach (var t in p.tracks)
             {

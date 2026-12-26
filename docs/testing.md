@@ -89,6 +89,7 @@ The End key stops a test. What was found up to then is kept.
 | `options` | settings that give other roads: ramps with two lanes, roundabouts on one or both sides, a corner without a loop, a lane that ends at an exit, longer entry lanes, and two diamonds that share one extra lane |
 | `other kinds` | Ctrl and a click on the points of ramps |
 | `ramps` | pulls ramps and moves them as a whole, on some types, builds and compares; brought back, a ramp is as it was |
+| `undo` | takes back five changes to one that is placed, then builds seven on empty land, on roads that are there and in a ditch, takes each back, and compares roads, bridges, trees, land and money with before |
 | `ditches` | clicks the arrows until a road lies in a ditch, then on raised land, builds, and measures the land. The land stays as it is then, so this group has to be the last |
 | `does not fit` | sizes that can't fit: the nearest plan is shown, the game marks it, and a click builds nothing |
 | `shaping` | for some types: what lights up, every kind of point dragged both ways and whether the interchange comes along, one ramp alone, a road end pulled to the side, which swings the road (also with performance rendering), the points of its bend, the arrows, the sliders at their marks, size and bends, and one built when it is shaped |
