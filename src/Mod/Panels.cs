@@ -49,7 +49,7 @@ namespace Instachange
             };
             if (plan != null && t.Fresh) o["plan"] = new JObject { ["width"] = Math.Round(plan.width), ["depth"] = Math.Round(plan.depth), ["top"] = Math.Round(plan.top), ["tight"] = Math.Round(plan.tight), ["steeper"] = plan.steeper, ["weaves"] = plan.weaves, ["price"] = t.Shown ? t.Price : 0, ["zoned"] = t.Shown ? t.Zoned : 0 };
             // The slider shows what came out, and until then what was asked for.
-            var last = t.Last; var ends = Sheet.Across(c.type); double across = plan != null && t.Fresh ? plan.across : c.Across ?? last?.across ?? ends[0];
+            var last = t.Last; var ends = c.Ends; double across = plan != null && t.Fresh ? plan.across : c.Across ?? last?.across ?? ends[0];
             o["size"] = new JObject { ["value"] = Math.Round(across), ["least"] = ends[0], ["most"] = ends[1], ["fixed"] = c.Across != null };
             var rows = new JArray(); var main = Sheet.Few(c.type); if (why != null) main.UnionWith(why.Settings());
             foreach (var r in Sheet.Of(c.Shape))

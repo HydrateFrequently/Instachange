@@ -60,9 +60,15 @@ namespace Instachange
             set
             {
                 if (value == null || double.IsNaN(value.Value)) { m_Across.Remove(type?.name ?? ""); return; }
-                var ends = Sheet.Across(type); m_Across[type?.name ?? ""] = Math.Max(ends[0], Math.Min(ends[1], Math.Round(value.Value / 10) * 10));
+                var ends = Ends; m_Across[type?.name ?? ""] = Math.Max(ends[0], Math.Min(ends[1], Math.Round(value.Value / 10) * 10));
             }
         }
+
+        /// <summary>The least and the most of the slider for that. Other numbers of legs than four take less or more room.</summary>
+        public double[] Ends => type != null && type.spokes > 0 && (m_Star || spokes != kUsualSpokes) && s_Many.TryGetValue(type.name, out var r) ? r : Sheet.Across(type);
+        private static readonly Dictionary<string, double[]> s_Many = new Dictionary<string, double[]> { { "Pinavia", new double[] { 850, 1700 } }, { "Roundabout, three levels", new double[] { 480, 840 } }, { "Roundabout, two levels", new double[] { 480, 780 } } };
+        /// <summary>Whether the last question was about a junction of many roads that is there.</summary>
+        private bool m_Star;
 
         /// <summary>Whether everything that the player has not fixed may change with each setting. Otherwise the sizes of the plan that is shown are held.</summary>
         public bool auto;
@@ -196,7 +202,7 @@ namespace Instachange
         public JObject Ask(Aim aim, double seconds, int round = 0)
         {
             var q = new JObject { ["junction"] = Question.Word(aim.Joins(this)), ["seconds"] = seconds, ["nearest"] = round == 0 }; string name = type?.name ?? m_HeldType ?? m_OrderType; if (name != null) q["type"] = "=" + name;
-            aim.Tell(q, this);
+            m_Star = aim.star != null; aim.Tell(q, this);
             var s = new JObject { ["compact"] = Weight(compact), ["flow"] = Weight(flow), ["low"] = Weight(low), ["variant"] = variant + 1000 * round };
             if (Across != null) s[Settings.kSize] = Across.Value;
             foreach (var x in m_General) s[x.Key] = x.Value;

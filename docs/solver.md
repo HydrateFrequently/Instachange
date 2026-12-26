@@ -38,6 +38,7 @@ var roads = new Pieces(plan);      // roads.bits: one game road each; roads.node
 | `inside`, `mustStayInside` | an outline for the ramps, and whether it is a rule or a wish |
 | `limits` | slopes, clearance, pillars and so on. `Settings.Set` changes them by name |
 | `given` | sizes that are fixed or limited to a range. `Settings.Set` fills it |
+| `spokes` | in place of `a` and `b` or `road`: three legs or more, see [below](#more-than-four-legs) |
 | `tries`, `seed` | how long to look, and where to begin. The same question with the same seed gives the same answer |
 
 A `Highway` has a middle line (straight or bent), a number of lanes for each direction, and `gap`, the distance between the middles of its two directions. `Site.Leg` gives one leg another gap. `Stumps.Join` bends legs into the open ends of highways that exist. `stays` marks a highway that exists and keeps its heights, and `loose` one of those that ends loosely, so that what is new may go on past it and its two directions end side by side. A `Stump` with `rightLanes` and `leftLanes` is a highway with both directions on one road: there both carriageways end at one node. `one` and `oneAt` are for a new highway that is one two-way road outside the interchange: the lanes in each direction, and how far their middle lies from the middle of that road. Its two directions then close again at each end (`Plan.Closes`); on uneven land they get 60 m more to come to the same height.
@@ -65,6 +66,16 @@ Make a new `Site` for every question. The solver keeps the smoothed land in it (
 - `Solver.Choose` tries every type for a kind of junction, or the ones with a word in their name, and sorts them, best first. It leaves out types that weave or miss directions unless they are named. When nothing fits, it tries once more with steeper roads (ramps 9 %, highways 6 %, other roads 8 %) and sets `steeper`. It doesn't when `ramp_slope` or `highway_slope` was changed, so asking for 7 % can fail where the usual 6 % succeeds.
 - `Solver.Run` works on one type and doesn't try steeper roads.
 - **Where the search begins:** with the usual sizes, then with sizes that are known to be good for that type and angle (`Starts.cs`, found on flat land with straight highways), then anywhere, then around the best few. Without these starts a turbine came out between 600 and 1,770 m wide.
+
+## More than four legs
+
+`Recipe.spokes` says how many legs a type can have: 8 for the two roundabouts, 6 for the Pinavia, 0 for the others. `Site.spokes` holds the legs, each a `Spoke`: a highway or a normal road that ends at the middle (`half` 0), or one half of a highway that runs through (`half` 1 for `a`, 2 for `b`). `Site.Star` is true then, `joins` is `star`, and `Site.Angle` means nothing.
+
+- **Roundabout with two levels:** one highway runs through on another level, all other legs end at the ring. **With three levels:** two run through. A through highway may turn by up to 30 degrees.
+- **Pinavia:** every leg is a highway. With three or four legs nobody changes lanes; from five on two lanes stay on the ring, and some ways need one change.
+- Legs too close together need a wider ring, and the refusal says how wide. At the same width, more legs have shorter ramps.
+- The usual widths on flat land, evenly spread: roundabout with two levels 480 to 570 m, Pinavia 870 m with three legs and 1,450 to 1,630 m with six.
+- Without `spokes` nothing changes: a crossing of two roads goes the old way with the same results.
 
 ## The settings
 
@@ -163,6 +174,7 @@ The version that was last seen in the game (Subcontractor 2d8be0f) needed about 
 | `tests/run.sh 0/18` to `17/18` | one part of it, for spreading it out |
 | `tests/run.sh place`, `slopes`, `stumps` | only cases of that kind |
 | `tests/run.sh hills` | hills and everything after them in the list: slopes, railways, traffic on the left and more |
+| `tests/run.sh stars` | three to eight legs. Takes `type=Roundabout` or `type=Pinavia` as well |
 | `tests/run.sh roads` | normal roads of 16 to 40 m that cross a highway, about two minutes |
 | `tests/run.sh type=SPUI` | the cases that are the same for each type, for one type. Takes a part as well: `type=SPUI 0/4` |
 | `tests/run.sh <file>` | answers one saved question, with all types for that junction. See the bug below |
