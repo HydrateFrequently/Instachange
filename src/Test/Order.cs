@@ -34,6 +34,8 @@ namespace Instachange
         /// <summary>The groups that also have to work without the mods Traffic and Traffic Manager.</summary>
         private static readonly string[] s_Main = { "first", "types", "roads there", "clean-up" };
         [JsonIgnore] public bool without;
+        /// <summary>Trials of what is not in the mod yet. Only a release candidate's test runs them, and only when new.json names them. Before the ditches.</summary>
+        private static readonly string[] s_Trials = { "paint" };
 
         /// <summary>Only what is new since the build that was installed before, and one diamond to see that building works at all. Null for all.</summary>
         public News news;
@@ -45,7 +47,7 @@ namespace Instachange
         };
 
         /// <summary>For a release candidate.</summary>
-        public static Order Release(News news, string results) => new Order { name = "release candidate", button = true, quit = false, results = results, run = s_All.ToList(), news = news };
+        public static Order Release(News news, string results) => new Order { name = "release candidate", button = true, quit = false, results = results, run = s_Trials.Concat(s_All).OrderBy(g => g == "first" ? 0 : g == "ditches" ? 2 : 1).ToList(), news = news };
 
         public static Order Read(string json) => JsonConvert.DeserializeObject<Order>(json) ?? throw new InvalidDataException("empty");
         public bool Wants(string what) => only.Count == 0 || only.Any(w => what.IndexOf(w, StringComparison.OrdinalIgnoreCase) >= 0);
