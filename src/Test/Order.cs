@@ -34,6 +34,9 @@ namespace Instachange
         /// <summary>All groups for a new city, the most important first and the ditches last, because the land stays dug.</summary>
         private static readonly string[] s_All = { "first", "types", "roads there", "spokes", "does not fit", "clean-up", "saved", "shaping", "other kinds", "flip", "lanes", "hill", "angles", "ditches" };
 
+        /// <summary>Trials of what is not in the mod yet. Only a release candidate's test runs them, and only when new.json names them. Before the ditches.</summary>
+        private static readonly string[] s_Trials = { "paint" };
+
         /// <summary>Only what is new since the build that was installed before, and one diamond to see that building works at all. Null for all.</summary>
         public News news;
 
@@ -45,7 +48,7 @@ namespace Instachange
         };
 
         /// <summary>For a release candidate.</summary>
-        public static Order Release(News news, string results) => new Order { name = "release candidate", button = true, quit = false, results = results, run = s_All.ToList(), news = news };
+        public static Order Release(News news, string results) => new Order { name = "release candidate", button = true, quit = false, results = results, run = s_Trials.Concat(s_All).OrderBy(g => g == "first" ? 0 : g == "ditches" ? 2 : 1).ToList(), news = news };
 
         /// <summary>An order from the file that ends like one of the button: in the main menu, with a message.</summary>
         public bool says;

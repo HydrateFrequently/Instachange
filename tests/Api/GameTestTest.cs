@@ -85,7 +85,7 @@ internal static class GameTestTest
         Test("game test: the list of what is new in this build", () =>
         {
             var folder = new DirectoryInfo(AppContext.BaseDirectory); while (folder != null && !File.Exists(Path.Combine(folder.FullName, "src", "Test", "new.json"))) folder = folder.Parent; Check(folder != null, "src/Test/new.json is not there"); if (folder == null) return;
-            var n = News.Read(File.ReadAllText(Path.Combine(folder.FullName, "src", "Test", "new.json"))); Check(!string.IsNullOrEmpty(n.since), "it does not say since which build"); var groups = Order.Publish(null).run;
+            var n = News.Read(File.ReadAllText(Path.Combine(folder.FullName, "src", "Test", "new.json"))); Check(!string.IsNullOrEmpty(n.since), "it does not say since which build"); var groups = Order.Release(n, null).run; Check(groups[0] == "first" && groups.Last() == "ditches" && !Order.Publish(null).run.Contains("paint"), "trials are in the wrong test");
             foreach (var x in n.all) { foreach (string g in x.run) Check(groups.Contains(g), $"{x.what}: there is no group {g}"); foreach (string t in x.types) Check(Catalog.Tiles.Any(y => y.type == t || y.title == t), $"{x.what}: there is no type {t}"); }
         });
         Test("game test: order and results", () =>
