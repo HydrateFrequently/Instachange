@@ -26,7 +26,11 @@ namespace Instachange
         /// <summary>Compass direction of the first highway when it was asked for.</summary>
         public double rotation;
         public string type;
+        /// <summary>The whole plan as text. Two plans with the same one are the same.</summary>
+        public string key;
         public double width, depth, top, tight;
+        /// <summary>How far it reaches along the first highway or beside it, whichever is more: what the size slider sets.</summary>
+        public double across;
         public bool steeper, weaves;
         /// <summary>Which of the two roads lies on top, as in Layers, or 0 when they do not cross.</summary>
         public int layers;
@@ -40,7 +44,7 @@ namespace Instachange
 
         public static Drawn Of(JToken p, Aim aim, double rotation)
         {
-            var d = new Drawn { aim = aim, rotation = rotation, type = (string)p["type"], width = (double)p["size_m"][0], depth = (double)p["size_m"][1], top = (double)p["highest_road_m"], tight = (double)p["tightest_ramp_m"], steeper = (bool)p["steeper"], weaves = (bool)p["weaves"], layers = (int?)p["layers"] ?? 0 };
+            var d = new Drawn { aim = aim, rotation = rotation, key = p.ToString(Newtonsoft.Json.Formatting.None), type = (string)p["type"], width = (double)p["size_m"][0], depth = (double)p["size_m"][1], across = (double)p["across_m"], top = (double)p["highest_road_m"], tight = (double)p["tightest_ramp_m"], steeper = (bool)p["steeper"], weaves = (bool)p["weaves"], layers = (int?)p["layers"] ?? 0 };
             foreach (var u in (JObject)p["settings_used"]) d.used[u.Key] = (double)u.Value;
             if (p["ramp_settings"] is JObject own) foreach (var u in own) d.ramps[u.Key] = (double)u.Value;
             foreach (var n in p["nodes"]) { var j = new Joint { at = Place(n["at"]) }; if (n["joins"] != null && Id.Read((string)n["joins"], out var id)) j.joins = id; d.nodes.Add(j); }
@@ -70,7 +74,7 @@ namespace Instachange
         private static readonly Dictionary<string, string[]> s_On = new Dictionary<string, string[]>
         {
             { "outer_radius", new[] { "right" } }, { "sweep_radius", new[] { "left" } }, { "flyover_radius", new[] { "left" } }, { "left_radius", new[] { "left" } }, { "loop_radius", new[] { "loop", "left" } },
-            { "ring_radius", new[] { "ring" } }, { "ring_roundness", new[] { "ring" } }, { "reach", new[] { "off ", "on " } }, { "turn_radius", new[] { "off left", "on left" } }, { "slip_radius", new[] { "off right", "on right" } }
+            { "ring_radius", new[] { "ring" } }, { "end_radius", new[] { "dogbone" } }, { "ring_roundness", new[] { "ring" } }, { "reach", new[] { "off ", "on " } }, { "turn_radius", new[] { "off left", "on left" } }, { "slip_radius", new[] { "off right", "on right" } }
         };
 
         /// <summary>Where the sizes of the plan can be dragged: one place on each ramp, and one on each piece of a ring.</summary>
@@ -85,7 +89,7 @@ namespace Instachange
                     var on = tracks.Where(t => t.Key.StartsWith(start, StringComparison.Ordinal) && Fits(u.Key, start, t.Value)).OrderBy(t => t.Key, StringComparer.Ordinal).Select(t => t.Value).ToList(); if (on.Count == 0) continue;
                     foreach (var t in on)
                     {
-                        var h = On(u.Key, u.Value, t); if (!u.Key.StartsWith("ring", StringComparison.Ordinal) && t[0].track != "loop") { h.own = Solver.One(u.Key, t[0].track); if (used.TryGetValue(h.own, out double alone)) h.value = alone; if (ramps.TryGetValue(h.own, out alone)) h.value = alone; }
+                        var h = On(u.Key, u.Value, t); if (!u.Key.StartsWith("ring", StringComparison.Ordinal) && u.Key != "end_radius" && t[0].track != "loop") { h.own = Solver.One(u.Key, t[0].track); if (used.TryGetValue(h.own, out double alone)) h.value = alone; if (ramps.TryGetValue(h.own, out alone)) h.value = alone; }
                         // An outer ramp that goes around others is moved by where it runs: its bend follows from that.
                         if (u.Key == "outer_radius" && ramps.TryGetValue(Solver.One(Settings.kOuter, t[0].track), out double way)) { h.knob = Settings.kOuter; h.own = Solver.One(Settings.kOuter, t[0].track); h.value = way; }
                         r.Add(h);

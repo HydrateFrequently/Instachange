@@ -18,7 +18,7 @@ namespace Instachange
         internal static volatile IGame game;
         internal static Action<string> warn = m => { };
 
-        private const int kPlans = 5, kShow = 300; // ms between looks for a better plan
+        internal const int kPlans = 5; private const int kShow = 300; // ms between looks for a better plan
         /// <summary>One search uses half of the processors, so there is never a second one beside it.</summary>
         private static readonly SemaphoreSlim s_One = new SemaphoreSlim(1, 1);
 

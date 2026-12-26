@@ -39,8 +39,10 @@ namespace Instachange
         private int m_City;
 
         internal readonly Choice choice = new Choice();
-        private List<Drawn> m_Plans = new List<Drawn>();
-        private int m_Which;
+        private readonly Trials m_Trials = new Trials();
+        /// <summary>How often it has looked again since the question, because the game refused every plan.</summary>
+        private int m_Round;
+        private const int kRounds = 2;
         /// <summary>Where the pointer is, where a plan was asked for, and with which rotation.</summary>
         private Aim m_Aim, m_Asked;
         private bool m_Changed = true, m_Workshop, m_BuildNow, m_OnPanel, m_Cut;
@@ -69,7 +71,7 @@ namespace Instachange
         private Drawn m_ArrowsOf;
         private int m_ArrowsNow;
         private Drawn.Arrow? m_Over;
-        /// <summary>An arrow was clicked, and the sizes are held. When nothing fits so, they are let go once.</summary>
+        /// <summary>An arrow was clicked or a bend set, and the sizes are held. When nothing fits so, they are let go once.</summary>
         private bool m_Relax;
         /// <summary>Shift is held, or was when the handle was taken: only this one ramp.</summary>
         private bool m_Alone;
@@ -112,7 +114,7 @@ namespace Instachange
         private static float Now => UnityEngine.Time.realtimeSinceStartup;
 
         /// <summary>The plans are for something else from now on.</summary>
-        private void Forget() { m_Planner.Stop(); m_Planner.ForgetMarks(); m_Marked = null; choice.LetGo(); choice.ForgetOwn(); m_Plans = new List<Drawn>(); m_Old = new List<Drawn>(); m_Which = 0; m_Asked = null; Change(); }
+        private void Forget() { m_Planner.Stop(); m_Planner.ForgetMarks(); m_Marked = null; choice.LetGo(); choice.ForgetOwn(); m_Trials.Clear(); m_Old = null; m_Asked = null; Change(); }
         private void Change() { m_Changed = true; m_MovedAt = Now; }
 
         // ---- what the panels show and set ----
@@ -122,13 +124,13 @@ namespace Instachange
         /// <summary>The workshop shows every setting instead of the few that matter most.</summary>
         internal bool Advanced => m_Advanced;
         /// <summary>The plan whose values the panel shows: until a question has its answer, the one before.</summary>
-        internal Drawn Last => Plan ?? m_Old.FirstOrDefault();
+        internal Drawn Last => Plan ?? m_Old;
         /// <summary>How far a setting can go while the others stay, or null.</summary>
         internal double[] Marks(string name, out bool fresh) { fresh = false; return m_Workshop && !choice.auto ? m_Planner.Marks(name, out fresh) : null; }
         internal bool Searching => m_Planner.Busy || m_Aim != null && !Fresh;
         internal bool Active => m_ToolSystem.activeTool == this;
         internal Aim Target => m_Aim;
-        internal Drawn Plan => m_Which < m_Plans.Count ? m_Plans[m_Which] : null;
+        internal Drawn Plan => m_Trials.Now;
         /// <summary>The plan is for the place and the settings that count now.</summary>
         internal bool Fresh => m_Aim != null && !m_Changed && !m_Cut && m_Aim.Same(m_Asked);
         internal bool Shown => Fresh && m_Preview != null && m_Preview == Plan && m_Frames >= 3;
@@ -136,9 +138,9 @@ namespace Instachange
         internal bool JustBuilt => m_BuiltAt != null;
         internal int Price => m_Price;
         internal int Zoned => m_Zoned;
-        internal int Variant => choice.type == null && m_Plans.Count > 1 ? (choice.variant - 1) * 5 + m_Which + 1 : choice.variant;
+        internal int Variant => choice.type == null && m_Trials.Plans.Count > 1 ? (choice.variant - 1) * Solving.kPlans + m_Trials.Which + 1 : choice.variant;
         internal string Tile => m_Prefab?.tile.title;
-        internal Reason Refused { get { var r = Fresh ? m_Planner.Refused : null; return r == null || m_Relax ? null : choice.layers != 0 && choice.layers != Last?.layers ? r.Ordered() : r; } }
+        internal Reason Refused { get { var r = Fresh ? m_Planner.Refused : null; return r == null || m_Relax || Plan != null ? null : choice.layers != 0 && choice.layers != Last?.layers ? r.Ordered() : r; } }
         internal bool Dragging(out string knob, out double value) { knob = m_Dragged?.knob; value = 0; if (m_Dragged == null) return false; value = Dragged(m_Pointer); return true; }
         internal bool OverHandle => m_Under != null;
         internal bool OverArrow(out string text) { text = m_Over == null ? null : Reason.Arrow(m_Over.Value.to, m_Over.Value.first); return m_Over != null; }
@@ -155,7 +157,7 @@ namespace Instachange
         {
             bool on = v > 0.5; if (name != "advanced") m_Relax = false;
             // One setting changes and the others stay. In the quick settings nobody sees the others, so there they are free.
-            if (m_Workshop && (name == "angle" || name == "lanes" || name == "gap" || name == "rotation" || name.IndexOf(':') > 0)) Hold();
+            if (m_Workshop && (name == "angle" || name == "lanes" || name == "roadLanes" || name == "gap" || name == "bend" || name == "secondBend" || name == "rotation" || name.IndexOf(':') > 0)) Hold();
             switch (name)
             {
                 case "workshop": if (on == m_Workshop) return; m_Workshop = on; m_Dragged = null; m_Under = null; if (!on) { m_Pointer = null; choice.LetGo(); } return;
@@ -163,13 +165,17 @@ namespace Instachange
                 case "build": m_BuildNow = true; return;
                 case "variant":
                     // With all types there are several plans for one question: go through those first.
-                    if (choice.type == null && m_Which + (int)v >= 0 && m_Which + (int)v < m_Plans.Count) { m_Which += (int)v; return; }
-                    if (choice.variant + (int)v < 1) return; choice.variant += (int)v; m_Which = 0; choice.LetGo(); break;
+                    if (choice.type == null && m_Trials.Step((int)v)) return;
+                    if (choice.variant + (int)v < 1) return; choice.variant += (int)v; choice.LetGo(); break;
                 case "rotation": choice.rotation = Choice.Turn(v); break;
                 case "angle": choice.angle = Math.Max(choice.LeastAngle, Math.Min(choice.MostAngle, v)); break;
                 case "lanes": choice.lanes = Math.Max(Choice.kLeastLanes, Math.Min(Choice.kMostLanes, (int)v)); break;
+                case "roadLanes": choice.roadLanes = Math.Max(1, Math.Min(Choice.kRoads.Length, (int)v)); break;
                 case "gap": choice.gap = v <= 0 ? (double?)null : Math.Min(80, v); break;
+                // Highways that bend otherwise often need other sizes: then those that the player has not fixed follow.
+                case "bend": case "secondBend": choice.Bend(name == "secondBend", v); m_Relax = choice.Holds; break;
                 case "compact": choice.compact = on; choice.LetGo(); break; case "flow": choice.flow = on; choice.LetGo(); break; case "low": choice.low = on; choice.LetGo(); break;
+                case "size": choice.Across = v <= 0 ? (double?)null : v; choice.LetGo(); break;
                 case "auto": choice.auto = on; if (!on || !choice.Holds) return; choice.LetGo(); break;
                 case "others": if (!choice.Holds) return; choice.LetGo(); break;
                 case "snapRoads": choice.snapRoads = on; Repoint(); break; case "snapEnds": choice.snapEnds = on; Repoint(); break;
@@ -181,7 +187,7 @@ namespace Instachange
             }
             Change();
             if (name != "variant") m_MovedAt -= name == "rotation" ? 0 : kRest; // a click has rested already
-            if (name == "lanes" || name == "compact") Repoint();
+            if (name == "lanes" || name == "roadLanes" || name == "compact") Repoint();
         }
 
         /// <summary>Looks again at what is under the same place.</summary>
@@ -206,10 +212,9 @@ namespace Instachange
             Lights();
             bool panel = (m_ToolRaycastSystem.raycastFlags & RaycastFlags.UIDisable) != 0, over = !panel && (m_ToolRaycastSystem.raycastFlags & RaycastFlags.DebugDisable) == 0;
             // On its way to a panel the pointer passes over the map. What the panels show and set is for the place where it rested last.
-            if (panel && !m_OnPanel && !m_Workshop && m_TurnFrom == null && m_Asked != null) { m_Aim = m_Asked; m_MovedAt = m_LookedAt = Now - kRest; if (m_Plans.Count == 0) m_Changed = true; }
+            if (panel && !m_OnPanel && !m_Workshop && m_TurnFrom == null && m_Asked != null) { m_Aim = m_Asked; m_MovedAt = m_LookedAt = Now - kRest; if (Plan == null) m_Changed = true; }
             m_OnPanel = panel;
-            bool hit = GetRaycastResult(out Entity _, out RaycastHit ray, out bool stale) && over; var news = m_Planner.News();
-            if (news != null) { string was = Plan?.type; m_Plans = news; m_Which = Math.Max(0, m_Which == 0 ? 0 : news.FindIndex(d => d.type == was)); }
+            bool hit = GetRaycastResult(out Entity _, out RaycastHit ray, out bool stale) && over; var news = m_Planner.News(out bool done); if (news != null || done && !m_Trials.Done) m_Trials.Take(news, done);
             if (stale && m_Preview != null) { m_Preview = null; m_Changed = true; } // the city changed under it
 
             bool pressed = over && applyAction.WasPressedThisFrame(); if (m_Workshop) pressed = Drag(hit ? new V(ray.m_HitPosition.x, ray.m_HitPosition.z) : (V?)null, pressed); else { m_Under = null; m_Over = null; }
@@ -226,13 +231,13 @@ namespace Instachange
             }
             if (plan == m_Preview && plan != null)
             {
-                applyMode = ApplyMode.None; m_Frames++; if (m_Frames == 3 || m_Frames % 60 == 0) Count();
+                applyMode = ApplyMode.None; m_Frames++; if (m_Frames == 3 || m_Frames % 60 == 0) Count(); if (Shown && m_Frames >= 5) Judge(plan);
                 return deps;
             }
             if (plan == null)
             {
                 // Until this place has its own plan, the last one goes along with the pointer, as the game's own blueprint.
-                var ghost = m_Aim != null && m_Aim.Free && why == null ? Plan ?? m_Old.FirstOrDefault() : null; if (ghost == null || !ghost.aim.Free) return Clear(deps);
+                var ghost = m_Aim != null && m_Aim.Free && why == null ? Plan ?? m_Old : null; if (ghost == null || !ghost.aim.Free) return Clear(deps);
                 bool same = ghost == m_Ghost && (m_Aim.at - m_GhostAt).Length < 0.5 && choice.rotation == m_GhostTurn; if (same || m_Ghost != null && Now - m_GhostSince < kStep) { applyMode = ApplyMode.None; return deps; }
                 deps = Clear(deps); Definitions.Write(EntityManager, m_Barrier.CreateCommandBuffer(), new City(MainThreadSystem.Instance), ghost, m_Seed, ghost.To(m_Aim, choice.rotation));
                 m_Ghost = ghost; m_GhostAt = m_Aim.at; m_GhostTurn = choice.rotation; m_GhostSince = Now; return deps;
@@ -240,6 +245,16 @@ namespace Instachange
             deps = Clear(deps);
             if (!Alive(plan)) { m_Changed = true; return deps; }
             Definitions.Write(EntityManager, m_Barrier.CreateCommandBuffer(), new City(MainThreadSystem.Instance), plan, m_Seed, p => p); m_Preview = plan; m_Frames = 0; return deps;
+        }
+
+        /// <summary>The preview stands, and the game has said whether it takes it. When it took none of all plans, the search begins again elsewhere.</summary>
+        private void Judge(Drawn plan)
+        {
+            bool fits = GetAllowApply();
+            if (m_Trials.Judge(plan, fits) && !fits) Mod.log.Info($"The game refuses this plan{(Plan != plan ? ", so another one is shown" : "")}: {plan.type}, {string.Join(", ", plan.used.Select(u => FormattableString.Invariant($"{u.Key} {u.Value:0.#}")))}");
+            // With all sizes held there is only one plan.
+            if (!m_Trials.Stuck || m_Planner.Busy || choice.Holds || m_Round >= kRounds) return;
+            m_Round++; m_Trials.Again(); m_Planner.Start(choice.Ask(m_Asked, kSeconds, m_Round), m_Asked, plan.rotation);
         }
 
         private bool Alive(Drawn plan) { var city = new City(MainThreadSystem.Instance); return plan.remove.All(city.Alive) && plan.nodes.All(n => n.joins == null || city.Alive(n.joins.Value)); }
@@ -271,7 +286,7 @@ namespace Instachange
             if (m_Aim == null) { Cut(); return; }
             if (Fresh || m_TurnFrom != null || m_Dragged != null || Now - m_MovedAt < kRest || !m_Workshop && m_LookedAt < m_MovedAt && !m_Changed) { if (!Fresh) Cut(); return; }
             if (m_Asked != null && !m_Aim.Same(m_Asked) && (m_Aim.at - m_Asked.at).Length > 2) { choice.LetGo(); m_Planner.ForgetMarks(); } // another place needs other sizes
-            m_Asked = m_Aim; m_Changed = m_Cut = false; m_Which = 0; if (m_Plans.Count > 0) m_Old = m_Plans; m_Plans = new List<Drawn>(); m_Planner.Start(choice.Ask(m_Aim, kSeconds), m_Aim, choice.rotation);
+            m_Asked = m_Aim; m_Changed = m_Cut = false; m_Round = 0; m_Old = Plan ?? m_Old; m_Trials.Clear(); m_Planner.Start(choice.Ask(m_Aim, kSeconds), m_Aim, choice.rotation);
         }
 
         private Drawn m_Marked;
@@ -280,11 +295,11 @@ namespace Instachange
         /// <summary>Once a plan stands, looks how far each setting can go from there.</summary>
         private void Mark(Drawn plan)
         {
-            if (plan == null || plan == m_Marked || !m_Workshop || choice.auto || m_Planner.Busy) return; m_Marked = plan; var rows = new List<Row>();
+            if (plan == null || plan == m_Marked || !m_Workshop || choice.auto || m_Planner.Busy || !m_Trials.Settled) return; m_Marked = plan; var rows = new List<Row>();
             var recipe = Solver.Recipes.FirstOrDefault(r => r.name == plan.type); if (recipe == null) return;
             foreach (var r in Sheet.Of(recipe))
             {
-                if (r.toggle) continue; if (plan.used.TryGetValue(r.name, out double now) || choice.Fixed(r.name, out now)) r.usual = now; rows.Add(r);
+                if (r.toggle) continue; rows.Add(plan.used.TryGetValue(r.name, out double now) || choice.Fixed(r.name, out now) ? r.From(now) : r);
             }
             var main = Sheet.Few(recipe); m_Planner.Mark(choice.AskAs(m_Aim, plan.type, plan.used), rows.OrderBy(r => main.Contains(r.name) ? 0 : 1).ToList()); // those that are in sight first
         }
@@ -292,8 +307,8 @@ namespace Instachange
         /// <summary>Ends a search for a place that the pointer has left. Back there it has to begin again.</summary>
         private void Cut() { if (!m_Planner.Busy) return; m_Planner.Stop(); m_Cut = true; }
 
-        /// <summary>The plans of the question before, shown until there is a new one.</summary>
-        private List<Drawn> m_Old = new List<Drawn>();
+        /// <summary>The plan of the question before, shown until there is a new one.</summary>
+        private Drawn m_Old;
 
         // ---- turning ----
 

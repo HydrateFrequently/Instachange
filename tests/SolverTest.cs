@@ -30,7 +30,7 @@ internal static class SolverTest
     private static Answer Run(Site s, Recipe r) { var q = Solver.Run(s, r); var steep = q.Best == null ? s.Steeper() : null; return steep == null ? q : Solver.Run(steep, r); }
 
     /// <summary>The general settings that change the shape, from the least to the most that is of use.</summary>
-    private static readonly string[] s_Limits = { "joint_length 15 60", "joint_angle 6 25", "extra_lane 60 200", "ramp_slope 5 10", "highway_slope 3 6", "clearance 8 14", "longest_span 60 150", "pillar_gap 1 6", "least_loop_radius 40 65", "least_ramp_radius 50 100", "compact 0 5", "flow 0 5", "low 0 5" };
+    private static readonly string[] s_Limits = { "joint_length 15 60", "joint_angle 6 25", "extra_lane 60 200", "leg_length 30 200", "leg_to_ground 0 1", "ramp_slope 5 10", "highway_slope 3 6", "clearance 8 14", "longest_span 60 150", "pillar_gap 1 6", "least_loop_radius 40 65", "least_ramp_radius 50 100", "compact 0 5", "flow 0 5", "low 0 5" };
 
     private const string s_Real = "440 442 442 443 443 443 443 443 442 443 442/438 438 441 442 443 443 443 443 443 443 441/440 440 438 442 442 443 443 443 443 443 438/448 447 442 442 442 443 443 443 443 443 440/467 464 458 448 441 442 442 442 442 442 441/497 493 489 465 445 442 442 442 442 442 441/516 517 506 479 455 444 441 442 441 442 442/523 525 517 494 474 453 446 442 441 442 442/519 530 524 518 486 463 456 454 452 445 444/528 528 531 531 501 480 469 474 469 460 462/527 535 542 557 528 499 498 514 507 494 489";
 
@@ -68,6 +68,16 @@ internal static class SolverTest
             V c = new V(ring.p.Take(ring.Count - 1).Average(q => q.x), ring.p.Take(ring.Count - 1).Average(q => q.z)); double r = (ring.p[0] - c).Length;
             foreach (var t in p.Ramps) Check(t.p.Min(q => (q - c).Length) > r - 1.5, $"{what}: {t.name} goes {r - t.p.Min(q => (q - c).Length):0} m into the roundabout");
         }
+        // A dogbone is one closed line that turns one way round once, bends no tighter than asked, never touches itself, and has its ramps outside.
+        var bone = p.tracks.FirstOrDefault(t => t.name == "dogbone");
+        if (bone != null)
+        {
+            int n = bone.Count - 1; Check(bone.level && (bone.p[0] - bone.p[n]).Length < 0.01, $"{what}: the dogbone is not closed"); double tight = 1e9, all = 0;
+            for (int i = 0; i < n; i++) { V a = bone.p[(i + 1) % n] - bone.p[i], b = bone.p[(i + 2) % n] - bone.p[(i + 1) % n]; double turn = Math.Atan2(a.Cross(b), a.Dot(b)); all += turn; tight = Math.Min(tight, bone.step / Math.Max(1e-9, Math.Abs(turn))); }
+            Check(Math.Abs(all - 2 * Math.PI) < 0.01, $"{what}: the dogbone turns by {all * 57.3:0} degrees"); double asked = Math.Min(p.used["end_radius"], p.used["neck_radius"]); Check(tight > asked * 0.9, $"{what}: the dogbone has a bend of {tight:0.0} m, asked for {asked:0}");
+            for (int i = 0; i < n; i++) for (int k = i + 1; k < n; k++) if (Math.Min(k - i, n - k + i) * bone.step > 60) Check((bone.p[i] - bone.p[k]).Length > bone.width, $"{what}: the dogbone touches itself at {bone.p[i]}");
+            foreach (var t in p.Ramps) for (int i = 0; i < t.Count; i++) if (bone.p.Min(q => (q - t.p[i]).Length) > 1.5) Check(!Solver.Inside(bone.p, t.p[i]), $"{what}: {t.name} runs inside the dogbone at {t.p[i]}");
+        }
         // Each ramp begins and ends at a road: at its place on the host, or where another road ends or passes.
         foreach (var m in p.mouths)
         {
@@ -83,7 +93,32 @@ internal static class SolverTest
         foreach (var m in p.meetings.Where(m => !m.same && m.a.kind != Kind.Fixed && m.b.kind != Kind.Fixed))
         {
             Track low = m.Under, up = m.Over; double lo = (m.aOver ? m.ib : m.ia).Min(i => low.y[i] - p.Ground(low, i)), hi = (m.aOver ? m.ib : m.ia).Max(i => low.y[i] - p.Ground(low, i)), top = (m.aOver ? m.ia : m.ib).Min(i => up.y[i] - p.Ground(up, i));
-            Check(lo > -2.2 || hi < -11.9 || top > 4, $"{what}: {low.name} lies {-hi:0.0} to {-lo:0.0} m deep under {up.name}, which is {top:0.0} m above the ground at {m.at}");
+            Check(lo > -2.2 || hi < -11.9 || top > 8, $"{what}: {low.name} lies {-hi:0.0} to {-lo:0.0} m deep under {up.name}, which is {top:0.0} m above the ground at {m.at}");
+        }
+    }
+
+    /// <summary>
+    /// Whether the game takes the part of a road at t for a bridge (1), a tunnel (-1) or a road on the ground (0). It cuts a road 4 m above and below the
+    /// land, and asks for the heights at the start, the middle and the end of each part: 0 where it was cut. Read from the game's code, 1.7.
+    /// </summary>
+    private static int Lies(Bit b, Plan p, double t)
+    {
+        const int n = 60; Func<int, double> up = i => b.Height(i / (double)n) - p.Ground(b.At(i / (double)n)); Func<int, int> side = i => up(i) >= 4 ? 1 : up(i) <= -4 ? -1 : 0;
+        int from = (int)Math.Round(t * n), to = from, k = side(from); while (from > 0 && side(from - 1) == k) from--; while (to < n && side(to + 1) == k) to++;
+        var h = new[] { from == 0 ? up(0) : 0, up((from + to) / 2), to == n ? up(n) : 0 }.Select(x => Math.Abs(x) < 4 ? 0 : x).ToArray();
+        return h.Max() >= 8 ? 1 : h.Max() <= -8 && h.Min() <= -12 ? -1 : 0;
+    }
+
+    /// <summary>Two roads that count as roads on the ground may not cross: the game refuses that, whatever their heights.</summary>
+    private static void Grounded(string what, Pieces c, Plan p)
+    {
+        if (!p.Uneven || p.limits.layers >= 3) return; // tunnels on hills still fail this now and then: docs/game.md, "Known faults and gaps"
+        for (int i = 0; i < c.bits.Count; i++) for (int k = 0; k < i; k++)
+        {
+            Bit a = c.bits[i], b = c.bits[k]; if (a.from == b.from || a.from == b.to || a.to == b.from || a.to == b.to || (a.At(0.5) - b.At(0.5)).Length > (a.length + b.length) / 2 + 30) continue;
+            double best = 1e9, x = 0, y = 0; for (int m = 0; m <= 30; m++) { V q = a.At(m / 30.0); for (int o = 0; o <= 30; o++) { double d = (b.At(o / 30.0) - q).Length; if (d < best) { best = d; x = m / 30.0; y = o / 30.0; } } }
+            if (best > (a.width + b.width) / 2 - 0.5 || Math.Abs(a.Height(x) - b.Height(y)) < 5) continue;
+            Check(Lies(a, p, x) != 0 || Lies(b, p, y) != 0, $"{what}: {a.track}, {a.Height(x) - p.Ground(a.At(x)):0.0} m above the ground, and {b.track}, {b.Height(y) - p.Ground(b.At(y)):0.0} m, cross as roads on the ground at {a.At(x)}");
         }
     }
 
@@ -106,13 +141,16 @@ internal static class SolverTest
     private static void Cut(string what, Recipe r, Plan p)
     {
         if (r.drawn) return; // their crossings on one level are not cut into roads yet
-        var c = new Pieces(p);
+        var c = new Pieces(p); Grounded(what, c, p);
         foreach (var b in c.bits)
         {
             Check(b.length > 12, $"{what}: a piece of {b.track} is {b.length:0} m short"); Check(b.length < 200, $"{what}: a piece of {b.track} is {b.length:0} m long");
             Check(b.off < 1.5, $"{what}: a piece of {b.track} of {b.length:0} m is {b.off:0.0} m beside its line at {b.a.Flat}");
             foreach (var e in new[] { Tuple.Create(b.a, b.from), Tuple.Create(b.d, b.to) }) { var n = c.nodes[e.Item2]; double d = (n.Flat - e.Item1.Flat).Length; Check(d < 10.1 && Math.Abs(n.y - e.Item1.y) < 1, $"{what}: {b.track} ends {d:0.0} m from its node, {Math.Abs(n.y - e.Item1.y):0.0} m in height, at {n.Flat}"); }
         }
+        // An extra lane ends before the leg of a new highway does, unless the interchange reaches the end of what is drawn, 1,500 m out.
+        foreach (var t in p.tracks.Where(t => t.kind == Kind.Main && t.floor == null && !p.mouths.Any(m => m.host == t && Math.Abs(m.station) + p.limits.extra > 1450))) foreach (var m in p.mouths.Where(m => m.host == t && m.side != Side.On && m.mate == null))
+            Check(c.bits.Any(b => b.track == t.name && b.lanes == t.lanes && (m.leaves ? (b.a.Flat - t.p[0]).Length < 12 : (b.d.Flat - t.p[t.Count - 1]).Length < 12)), $"{what}: {t.name} ends with the extra lane of {m.ramp.name}");
         // Where a ramp leaves or joins, both roads meet at one height and with one slope.
         foreach (var j in Looks.Of(p, c))
         {
@@ -228,7 +266,7 @@ internal static class SolverTest
                 foreach (var g in c.settings) { string no = Settings.Set(s, g.Key, new[] { g.Value }); Check(no == null, what + ": " + no); }
                 foreach (var g in c.legs) Check(s.Leg((90 - g.heading) * turn, g.gap) != null, what + ": a leg is not found");
                 var r = Solver.Recipes.First(x => x.name == c.type); var q = Run(s, r); Check(q.Best != null, $"{what}: {q.Why}"); if (q.Best == null) return;
-                Sound(what, q.Best); var p = q.Best; p.Trim(60); Level(what, p); Cut(what, r, p);
+                Sound(what, q.Best); Under(what, q.Best); var p = q.Best; p.Trim(); Level(what, p); Cut(what, r, p);
                 foreach (var g in c.legs)
                 {
                     // The two ends of that leg lie as far apart as it asked, side by side.
@@ -260,7 +298,7 @@ internal static class SolverTest
                 }
                 if (kind == 2) s = Case.Read(Case.Write(s.Mirrored(), ""), out _).Mirrored();
                 s.ends = r.joins == "end"; var a = Run(s, r); Check(a.Best != null, $"{what}: {a.Why}"); if (a.Best == null) return;
-                Sound(what, a.Best); var p = a.Best; p.Trim(60); Level(what, p); Cut(what, r, p); var c = new Pieces(p);
+                Sound(what, a.Best); var p = a.Best; p.Trim(); Level(what, p); Cut(what, r, p); var c = new Pieces(p);
                 foreach (var e in ends) foreach (bool away in new[] { true, false })
                 {
                     V node = away ? e.right : e.left; double y = away ? e.rightY : e.leftY, near = p.tracks.Where(t => t.kind == Kind.Main).Min(t => ((away ? t.p[t.Count - 1] : t.p[0]) - node).Length);
@@ -282,7 +320,7 @@ internal static class SolverTest
         Func<V, double> place = v => { double x = Math.Max(0, Math.Min(9.999, v.x / 200 + 5)), z = Math.Max(0, Math.Min(9.999, v.z / 200 + 5)); int i = (int)x, k = (int)z; x -= i; z -= k; return (real[k][i] * (1 - x) + real[k][i + 1] * x) * (1 - z) + (real[k + 1][i] * (1 - x) + real[k + 1][i + 1] * x) * z; };
         foreach (var x in kinds.Where(x => !x.drawn))
         {
-            var r = x; work.Add(() => { string what = r.name + " at the place of the first run"; var s = Place(r, 90, 0, 120); s.land = place; var q = Run(s, r); Check(q.Best != null, $"{what}: {q.Why}"); if (q.Best == null) return; Sound(what, q.Best); q.Best.Trim(60); Level(what, q.Best); Cut(what, r, q.Best); });
+            var r = x; work.Add(() => { string what = r.name + " at the place of the first run"; var s = Place(r, 90, 0, 120); s.land = place; var q = Run(s, r); Check(q.Best != null, $"{what}: {q.Why}"); if (q.Best == null) return; Sound(what, q.Best); Under(what, q.Best); q.Best.Trim(); Level(what, q.Best); Cut(what, r, q.Best); });
         }
         // Hilly land: hills of so many metres from top to valley, the slopes far steeper than any road.
         foreach (var x in kinds.Where(x => !x.drawn)) foreach (double high in new[] { 30.0, 70, 130 }) foreach (int at in new[] { 1, 2, 3 })
@@ -291,7 +329,7 @@ internal static class SolverTest
             {
                 string what = $"{r.name}, hills of {h * 4:0} m, {kind}"; var s = Place(r, 90, 0, 60); s.land = v => h * (Math.Sin(v.x / 210 + kind * 1.7) * Math.Cos(v.z / 260 + kind) + Math.Sin((v.x + v.z) / 330 + kind * 2.3));
                 var q = Solver.Run(s, r); if (q.Best == null) { lock (s_Lock) hills.Add($"{what}: {q.Why}"); return; }
-                Sound(what, q.Best); var p = q.Best; p.Trim(60); Level(what, p); Cut(what, r, p);
+                Sound(what, q.Best); Under(what, q.Best); var p = q.Best; p.Trim(); Level(what, p); Cut(what, r, p);
                 double deep = p.tracks.Max(t => Enumerable.Range(0, t.Count).Max(i => p.Ground(t, i) - t.y[i])); Check(deep < 11.9, $"{what}: {deep:0.0} m below the ground");
             });
         }
@@ -299,7 +337,7 @@ internal static class SolverTest
         // On a slope of 8 %, as in the first long batch, where the two directions of a trumpet ended 265 m apart.
         foreach (string name in new[] { "Trumpet", "Trumpet, other way round", "Cloverstack", "Diamond", "Turbine", "Partial cloverleaf A", "Single point (SPUI)" }) foreach (double way in new[] { 0.0, 1, 2.5 })
         {
-            var r = Solver.Recipes.First(x => x.name == name); double g = way; work.Add(() => { string what = $"{name} on a slope towards {g:0.0}"; var s = Place(r, 90, 0, 60); s.land = v => 100 + 0.08 * v.Dot(V.Along(g)); var q = Run(s, r); if (q.Best == null) { lock (s_Lock) hills.Add($"{what}: {q.Why}"); return; } Sound(what, q.Best); q.Best.Trim(60); Level(what, q.Best); Cut(what, r, q.Best); });
+            var r = Solver.Recipes.First(x => x.name == name); double g = way; work.Add(() => { string what = $"{name} on a slope towards {g:0.0}"; var s = Place(r, 90, 0, 60); s.land = v => 100 + 0.08 * v.Dot(V.Along(g)); var q = Run(s, r); if (q.Best == null) { lock (s_Lock) hills.Add($"{what}: {q.Why}"); return; } Sound(what, q.Best); Under(what, q.Best); q.Best.Trim(); Level(what, q.Best); Cut(what, r, q.Best); });
         }
         // A steep hill far out, past the end of what is built, asks nothing of the interchange.
         foreach (string name in new[] { "Diamond", "Cloverstack", "Trumpet" })
@@ -328,7 +366,7 @@ internal static class SolverTest
         {
             var r = Solver.Recipes.First(x => x.name == "Trumpet"); var s = Place(r, 80, 1500, 24); var q = Solver.Run(s.Mirrored().Mirrored(), r); var one = Solver.Run(s, r); Check(Math.Abs(q.Best.score - one.Best.score) < 1e-6, "twice mirrored is the same");
             var left = Solver.Choose(s.Mirrored(), "end", null).First().Value.Best; Check(left != null, "a trumpet with traffic on the left");
-            double before = left.tracks.First(t => t.name == "A+").Length; left.Trim(60); double after = left.tracks.First(t => t.name == "A+").Length; Check(after < before - 500 && after > 300, $"roads are trimmed: {before:0} to {after:0} m");
+            double before = left.tracks.First(t => t.name == "A+").Length; left.Trim(); double after = left.tracks.First(t => t.name == "A+").Length; Check(after < before - 500 && after > 300, $"roads are trimmed: {before:0} to {after:0} m");
             { Track x = left.tracks.First(t => t.name == "A+"), z = left.tracks.First(t => t.name == "A-"); Check((x.p[0] - z.p[z.Count - 1]).Length < 40 && (z.p[0] - x.p[x.Count - 1]).Length < 40, "both directions end side by side"); }
             var c = new Pieces(left); foreach (string w in left.ways) { var x = w.Split(new[] { " to " }, StringSplitOptions.None); Check(c.Drives(x[0], x[1]), "trimmed, no way " + w); }
             double most = c.nodes.Max(k => Math.Abs(k.x)); c.Mirror(); Check(Math.Abs(c.nodes.Max(k => Math.Abs(k.x)) - most) < 1e-9, "mirrored roads keep their place");
@@ -341,6 +379,15 @@ internal static class SolverTest
             int shown = 0; var l = Solver.Choose(s, "end", "trumpet", p => Interlocked.Increment(ref shown)); Check(l.Count == 2 && l[0].Value.Best != null && shown > 0, "both trumpets are tried: " + l.Count);
             Check(Settings.List(null).Count() > 10 && Settings.List(l[0].Key).Count() >= 5, "settings are listed");
         });
+        // The legs are as long as asked for, and shorter where they may end on a bridge.
+        foreach (var x in Solver.Recipes.Where(x => !x.drawn && x.joins == "cross"))
+            work.Add(() =>
+            {
+                Func<double, double, Plan> legs = (leg, down) => { var s = Place(x, 90, 0, 40); Settings.Set(s, "leg_length", new[] { leg }); Settings.Set(s, "leg_to_ground", new[] { down }); var best = Run(s, x).Best; best?.Trim(); return best; };
+                Func<Plan, double> all = q => q.tracks.Where(t => t.kind == Kind.Main).Sum(t => t.Length); Plan one = legs(30, 1), far = legs(90, 1), high = legs(30, 0);
+                Check(one != null && far != null && high != null, x.name + ": legs of another length do not fit"); if (one == null || far == null || high == null) return;
+                Check(all(far) > all(one) + 100 && all(high) <= all(one) + 1, $"{x.name}: highways of {all(one):0} m, {all(far):0} m with longer legs, {all(high):0} m when they may end on a bridge");
+            });
         // What cannot be built says why.
         work.Add(() => { var r = Solver.Recipes.First(x => x.name == "Cloverleaf"); var s = Place(r, 90, 0, 12); s.inside = new[] { new V(-100, -100), new V(100, -100), new V(100, 100), new V(-100, 100) }; s.mustStayInside = true; var q = Solver.Run(s, r); Check(q.Best == null && q.Why.Contains("outside"), "too little land: " + q.Why); });
         if (only != null) work = work.Take(same).Concat(work.Skip(hilly).Take(alike - hilly)).ToList();
@@ -354,12 +401,25 @@ internal static class SolverTest
                 if (kind == 3) s.land = v => 7 * (Math.Sin(v.x / 310) * Math.Cos(v.z / 360 + 1) + Math.Sin((v.x + v.z) / 430 + 2)); string no = Settings.Set(s, "layers", new[] { (double)layers }); Check(no == null, $"{what}: {no}");
                 var q = Run(s, r); if (!r.layers.Contains(layers)) { Check(q.Best == null && q.Why.Contains("layers"), $"{what}: taken"); return; }
                 if (q.Best == null) { s.tries = 100; q = Run(s, r); } if (q.Best == null) { lock (s_Lock) buried.Add($"{what}: {q.Why}"); Check(!string.IsNullOrEmpty(q.Why), what + ": no reason"); return; }
-                var p = q.Best; Check(Layers.Of(p) == layers, $"{what}: it has {Layers.Of(p)}"); Sound(what, p); Under(what, p); p.Trim(60); Level(what, p); Cut(what, r, p); Under(what + ", cut", p);
+                var p = q.Best; Check(Layers.Of(p) == layers, $"{what}: it has {Layers.Of(p)}"); Sound(what, p); Under(what, p); p.Trim(); Level(what, p); Cut(what, r, p); Under(what + ", cut", p);
                 // Where a road ends, it lies on the land again.
                 foreach (var t in p.tracks.Where(t => t.kind == Kind.Main || t.kind == Kind.Road && !t.level)) foreach (int i in new[] { 0, t.Count - 1 }) if (t.p[i].Length > 300) Check(kind == 3 || Math.Abs(t.y[i]) < 1, $"{what}: {t.name} ends {t.y[i]:0.0} m high");
             });
         }
-        if (args.Contains("layers")) work = work.Skip(ordered).ToList();
+        int wide = work.Count;
+        // The road that crosses the highway in all widths that the game has, from two lanes to eight, also below the highway and next to one with five lanes.
+        foreach (var x in kinds.Where(x => !x.drawn && x.joins == "road")) foreach (double width in new[] { 16.0, 24, 32, 40 }) foreach (int at in new[] { 0, 1, 2, 3, 4, 5, 6, 7, 8 })
+        {
+            var r = x; double w = width; int kind = at; work.Add(() =>
+            {
+                double angle = kind == 1 ? r.least : kind == 2 ? r.most : kind == 7 ? r.least + 5 : kind == 8 ? r.most - 5 : 90; string what = $"{r.name}, road of {w:0} m, " + (kind == 3 ? "hills" : kind == 4 ? "bent" : kind == 5 ? "under the highway" : kind == 6 ? "five lanes" : $"{angle:0} degrees"); var s = Place(r, angle, kind == 4 ? 1500 : 0, 60); s.roadWidth = w;
+                if (kind == 3) s.land = v => 7 * (Math.Sin(v.x / 310) * Math.Cos(v.z / 360 + 1) + Math.Sin((v.x + v.z) / 430 + 2)); if (kind == 5 && r.layers.Contains(Layers.kFirstOver)) Settings.Set(s, "layers", new[] { (double)Layers.kFirstOver }); if (kind == 6) { s.a.lanes = 5; s.a.gap = 30; }
+                // Six lanes and more on a slant find no place for their posts between the lanes of the highway: only at the ends of the range, and it says so.
+                var q = Run(s, r); if (q.Best == null && w > 30 && (kind == 1 || kind == 2) && q.Why.Contains("pillar")) { lock (s_Lock) hills.Add($"{what}: {q.Why}"); return; }
+                Check(q.Best != null, $"{what}: {q.Why}"); if (q.Best == null) return; var p = q.Best; Sound(what, p); p.Trim(); Level(what, p); Cut(what, r, p);
+            });
+        }
+        if (args.Contains("roads")) work = work.Skip(wide).ToList(); else if (args.Contains("layers")) work = work.Skip(ordered).Take(wide - ordered).ToList();
         if (args.Contains("stumps")) work = work.Skip(hilly - 33).Take(33).ToList();
         if (args.Contains("slopes")) work = work.Skip(hilly).Skip(Solver.Recipes.Count(x => !x.drawn) * 10).Take(21).ToList();
         if (args.Contains("hills")) work = work.Skip(hilly).Take(ordered - hilly).ToList(); if (args.Contains("place")) work = work.Skip(hilly).Take(Solver.Recipes.Count(x => !x.drawn)).ToList();
