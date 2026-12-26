@@ -48,6 +48,8 @@ namespace Instachange
         private bool m_Changed = true, m_Placed, m_BuildNow, m_OnPanel, m_Cut;
         private float m_MovedAt, m_LookedAt;
         private V? m_Pointer, m_BuiltAt;
+        /// <summary>The pointer was not on the map in the last frame.</summary>
+        private bool m_Off;
 
         private Drawn m_Preview;
         /// <summary>The ditch of what is shown, or null. DitchSystem asks for it while the game makes the preview.</summary>
@@ -138,7 +140,7 @@ namespace Instachange
         {
             if (!(prefab is InterchangePrefab p) || p.tile == null || p.tile == Catalog.Clean) return false;
             if (p == m_Prefab) return true;
-            string joined = choice.Joins; m_Prefab = p; choice.Pick(p.tile.Recipe); if (m_Aim != null && m_Aim.own) { if (choice.Joins == joined) Repoint(); else m_Aim = Look(m_Aim.at, false); } Forget(); m_ToolSystem.EventPrefabChanged?.Invoke(p); return true;
+            string joined = choice.Joins; m_Prefab = p; m_BuiltAt = null; choice.Pick(p.tile.Recipe); if (m_Aim != null && m_Aim.own) { if (choice.Joins == joined) Repoint(); else m_Aim = Look(m_Aim.at, false); } Forget(); m_ToolSystem.EventPrefabChanged?.Invoke(p); return true;
         }
 
         protected override void OnCreate()
@@ -434,6 +436,8 @@ namespace Instachange
         /// <summary>Follows the pointer, and once placed it stays.</summary>
         private void Point(bool hit, RaycastHit ray, bool pressed)
         {
+            // Where something was taken back the land is empty again: as soon as the pointer comes back from the panel the next one shows there.
+            if (!hit) m_Off = true; else if (m_Off) { m_Off = false; if (m_Said == "UNDONE") m_BuiltAt = null; }
             if (!hit) { if (!m_Placed && m_TurnFrom == null && (hand != null || (m_ToolRaycastSystem.raycastFlags & RaycastFlags.UIDisable) == 0)) { m_Aim = null; m_Pointer = null; } return; }
             var p = new V(ray.m_HitPosition.x, ray.m_HitPosition.z); if (m_TurnFrom != null || m_Dragged != null) return;
             if (m_BuiltAt != null) { if ((p - m_BuiltAt.Value).Length < kAway) return; m_BuiltAt = null; }

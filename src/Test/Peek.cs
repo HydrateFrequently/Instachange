@@ -40,7 +40,7 @@ namespace Instachange
         internal void Renew()
         {
             Set("placed", 0); Set("advanced", 0); choice.FreeAll(); choice.rotation = 0; choice.lanes = 3; choice.avenueLanes = 2; choice.roadLanes = 2; choice.through = Through.Highway; choice.auto = false; choice.variant = 1; choice.spokes = Choice.kUsualSpokes;
-            choice.compact = choice.flow = choice.low = choice.tidy = choice.realistic = choice.snapRoads = choice.snapEnds = true; choice.angle = Math.Max(choice.LeastAngle, Math.Min(choice.MostAngle, 90)); m_Old = null; Forget();
+            choice.compact = choice.flow = choice.low = choice.tidy = choice.realistic = choice.snapRoads = choice.snapEnds = true; choice.angle = Math.Max(choice.LeastAngle, Math.Min(choice.MostAngle, 90)); m_Old = null; m_BuiltAt = null; Forget();
         }
 
         /// <summary>What the game marks in the preview: kind of error, and where.</summary>
