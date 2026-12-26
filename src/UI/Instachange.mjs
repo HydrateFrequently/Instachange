@@ -170,7 +170,7 @@ function Workshop() {
     const own = (name, least, most, step, unit, value) => ({ name, least, most, step, unit, value, fixed: true });
     // Bends come as 1 / km and are shown as a radius. The simple view has them only once they are set, like every other setting.
     const radius = v => Math.abs(v) < 0.1 ? t("STRAIGHT") : `${number(Math.round(100 / Math.abs(v)) * 10)} m`;
-    const bend = (name, has, title) => has && (s.advanced || s[name] !== 0) && h(SizeRow, { row: { ...own(name, -s.mostBend, s.mostBend, 0.05, "", s[name]), text: radius }, texts, name: title, about: t("BEND_HINT"), onSet: v => set(name, v) });
+    const bend = (name, has, title) => has && (s.advanced || s[name] !== 0 || s[name + "Split"]) && h(SizeRow, { row: { ...own(name, -s.mostBend, s.mostBend, 0.05, "", s[name]), text: v => s[name + "Split"] && v === s[name] ? t("BEND_SPLIT") : radius(v) }, texts, name: title, about: t("BEND_HINT"), onSet: v => set(name, v) });
     const view = (id, all) => h(Tooltip, { tooltip: t(id + "_HINT") }, h("div", null, h(Button, { variant: "flat", className: "instachange-view" + (all === s.advanced ? " instachange-chosen" : ""), onSelect: () => set("advanced", all ? 1 : 0) }, t(id))));
     const footer = h("div", { className: "instachange-foot" }, h(Status, { s, texts }), h("div", { className: "instachange-buttons" }, h(AutoNavigationScope, null,
         s.refused && s.holds && h(Button, { variant: "flat", className: "instachange-button", onSelect: () => set("others", 1) }, t("OTHERS")),
@@ -183,7 +183,7 @@ function Workshop() {
         h("div", { className: "instachange-top" },
             h(AutoNavigationScope, null, h("div", { className: "instachange-views" }, view("SIMPLE", false), view("ADVANCED", true))),
             h(Tooltip, { tooltip: t("AUTO_HINT") }, h("div", { className: "instachange-auto" }, h(Checkbox, { checked: s.auto, onChange: v => set("auto", v ? 1 : 0) }), h("div", { className: "instachange-auto-name" }, t("AUTO"))))),
-        (s.hasAngle || s.hasLanes || s.roadMost > 1 || s.hasBend && (s.advanced || s.bend !== 0) || s.hasGap && s.advanced) && h(Group, { title: t("PLACE") },
+        (s.hasAngle || s.hasLanes || s.roadMost > 1 || s.hasBend && (s.advanced || s.bend !== 0 || s.bendSplit) || s.hasGap && s.advanced) && h(Group, { title: t("PLACE") },
             s.hasLanes && h(SizeRow, { row: own("lanes", 2, s.mostLanes, 1, "", s.lanes), texts, name: s.joins === "road" ? t(s.onAvenue ? "AVENUE_LANES" : "HIGHWAY_LANES") : t("LANES"), about: t("LANES_HINT"), onSet: v => set("lanes", v) }),
             s.roadMost > 1 && h(SizeRow, { row: own("roadLanes", 1, s.roadMost, 1, "", Math.min(s.roadLanes, s.roadMost)), texts, name: t("ROAD_LANES"), about: t("ROAD_LANES_HINT"), onSet: v => set("roadLanes", v) }),
             s.hasAngle && h(SizeRow, { row: own("angle", s.leastAngle, s.mostAngle, 1, "°", s.angle), texts, name: t("ANGLE"), about: t("ANGLE_HINT"), onSet: v => set("angle", v) }),
