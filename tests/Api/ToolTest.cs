@@ -651,6 +651,38 @@ internal static class ToolTest
             var tight = Reason.Of("no_fit", "loop_radius 60 is less than least_loop_radius 70: raise the first or lower the second", 0); Check(texts.ContainsKey($"{Catalog.kSetting}[{tight.a}]") && texts.ContainsKey($"{Catalog.kSetting}[{tight.b}]"), "names of settings");
         });
 
+        Test("tool: texts are short", () =>
+        {
+            Check(!Catalog.Twice().Any(), "two texts with one id: " + string.Join(", ", Catalog.Twice()));
+            // docs/controls.md, "Words": labels, not sentences. The two questions before a clean-up may be longer.
+            foreach (var x in Catalog.Texts().Where(x => !x.Key.Contains("[CLEAN_WARN")).Append(new KeyValuePair<string, string>("option", Catalog.kLinesAbout)))
+            {
+                Check(x.Value.Length <= 90, $"{x.Key}: {x.Value.Length} letters"); Check(!Regex.IsMatch(x.Value, @"\b(solver|workshop|stubs?|although|the game takes)\b", RegexOptions.IgnoreCase), x.Key + ": " + x.Value);
+                if (x.Value.Contains("your limit")) Check(x.Key == $"{Catalog.kText}[OVER]", x.Key + " speaks of a limit that nobody may have set");
+            }
+        });
+
+        Test("tool: cautions", () =>
+        {
+            var texts = Catalog.Texts(); Func<string, string> of = said => Caution.Kind(said, out var by) + " " + string.Join(",", by);
+            foreach (var x in new[]
+            {
+                new[] { "too steep: left1 climbs 7.1% at (1, 2)", "STEEP ramp_slope" }, new[] { "too steep: A+ climbs 7.1% at (1, 2)", "STEEP highway_slope" }, new[] { "too steep: road climbs 9.1% at (1, 2)", "STEEP road_slope" },
+                new[] { "left1 is 44 m above the ground at (1, 2), and 40 m is the most", "HIGH max_height" }, new[] { "loop1 has no place for a pillar over 90 m at (1, 2)", "SPAN longest_span,pillar_gap" }, new[] { "loop1: a bend of 40 m, and 60 m is the least", "TIGHT least_loop_radius" },
+                new[] { "loop_radius 60 is less than least_loop_radius 70: raise the first or lower the second", "TIGHT least_loop_radius" }, new[] { "A+ is 80 m too short for right1", "SHORT " }, new[] { "left1 runs into A+ at (1, 2): there is no room to climb over", "NARROW " }
+            }) Check(of(x[0]) == x[1], $"{x[0]}: {of(x[0])}");
+            var steep = new Drawn { steeper = true }; Check(Caution.Of(steep, n => false).Single().text == "STEEP" && Caution.Clear(steep), "steeper than usual"); var own = Caution.Of(steep, n => n == "ramp_slope").Single(); Check(own.text == "OVER" && own.limit == "ramp_slope", "steeper than the player allows");
+            // Plans that come nearest: everything that is wrong with them has a text, and only what is locked is called a limit.
+            var city = new FakeCity(); var p = new Planner(); Solving.game = city; int seen = 0;
+            foreach (string type in new[] { "Turbine", "Stack", "Diamond", "Trumpet" })
+            {
+                var c = Pick(type); c.Fix("max_height", 10); c.Fix("ramp_slope", 2); var a = Aim.At(city, new V(), c); p.Start(c.Ask(a, 3), a, 0); for (int i = 0; i < 400 && p.Busy; i++) Thread.Sleep(50); var d = p.Near; if (d == null) continue; seen++;
+                var all = Caution.Of(d, n => c.Fixed(n, out _)); Console.WriteLine($"  {type}: {string.Join("; ", all.Select(x => texts[$"{Catalog.kText}[{x.text}]"].Replace("{A}", x.limit)))} <- {string.Join("; ", d.faults)}");
+                Check(all.Count > 0 && all.All(x => Catalog.HasText(x.text) && (x.limit == null || c.Fixed(x.limit, out _) && texts.ContainsKey($"{Catalog.kSetting}[{x.limit}]"))), type + ": cautions"); Check(Caution.Of(d, n => false).All(x => x.text != "OVER"), type + ": a limit that nobody set");
+            }
+            Check(seen > 0, "no plan that comes nearest");
+        });
+
         Test("tool: what the game refuses", () =>
         {
             Func<string, Drawn> of = k => new Drawn { key = k }; Func<string, List<Drawn>> list = k => k.Select(x => of(x.ToString())).ToList(); var t = new Trials(); Action<string, string> now = (k, what) => Check((t.Now?.key ?? "") == k, $"{what}: {t.Now?.key} in place of {k}");
