@@ -1116,7 +1116,7 @@ internal static class ToolTest
             var texts = Catalog.Texts(); Func<string, string> of = said => Caution.Kind(said, out var by) + " " + string.Join(",", by);
             foreach (var x in new[]
             {
-                new[] { "too steep: left1 climbs 7.1% at (1, 2)", "STEEP ramp_slope" }, new[] { "too steep: A+ climbs 7.1% at (1, 2)", "STEEP highway_slope" }, new[] { "too steep: road climbs 9.1% at (1, 2)", "STEEP road_slope" },
+                new[] { "too steep: left1 climbs 7.1% at (1, 2)", "STEEP ramp_slope" }, new[] { "too steep: A+ climbs 7.1% at (1, 2)", "STEEP highway_slope" }, new[] { "too steep: A+- climbs 7.1% at (1, 2)", "STEEP highway_slope" }, new[] { "too steep: road climbs 9.1% at (1, 2)", "STEEP road_slope" },
                 new[] { "left1 is 44 m above the ground at (1, 2), and 40 m is the most", "HIGH max_height" }, new[] { "loop1 has no place for a pillar over 90 m at (1, 2)", "SPAN longest_span,pillar_gap" }, new[] { "loop1: a bend of 40 m, and 60 m is the least", "TIGHT least_loop_radius" },
                 new[] { "loop_radius 60 is less than least_loop_radius 70: raise the first or lower the second", "TIGHT least_loop_radius" }, new[] { "A+ is 80 m too short for right1", "SHORT " }, new[] { "left1 runs into A+ at (1, 2): there is no room to climb over", "NARROW " }
             }) Check(of(x[0]) == x[1], $"{x[0]}: {of(x[0])}");
