@@ -1,0 +1,69 @@
+# How players control Instachange
+
+Every feature uses the same few gestures, colours and places for settings. A new feature picks from these lists and invents nothing of its own. "Owner" marks what the owner of this repository decided; "proposed" is Claude's and can still change.
+
+## Before you build anything that a player sees or touches
+
+Answer these in the pull request:
+
+1. Which gesture from the list does it use?
+2. Does it change all of a kind, or only one?
+3. Where does its setting live, and is it in Simple or Advanced?
+4. Which colour and which existing words does it use?
+5. How does the player put it back?
+
+If this document has no answer, ask the owner before building. When a rule changes, change it here in the same pull request.
+
+## On the map
+
+| Gesture | What it does | Changes | From |
+|---|---|---|---|
+| Drag a white point | sets a size | all ramps of that kind | owner |
+| Shift + drag | sets a size | only that one | owner |
+| Ctrl + drag | the same, ten times finer | as above | proposed |
+| Pull a road end sideways | the road follows to where it is pulled: it bends, or its leg turns | only that end | owner |
+| Click an arrow | one level up or down | only that road or ramp | owner |
+| Ctrl + click a ramp's point | next ramp type that fits | only that ramp | owner |
+| Right click, or hold and move | turns the interchange | all of it | proposed |
+| Rest on a slider | shows on the map what it changes | nothing | owner |
+
+- No further keys without the owner's yes.
+- Every point and arrow says at the pointer what it does.
+- A Ctrl + click counts only while the pointer has not moved. A drag that has begun never switches a ramp's type.
+
+## Colours
+
+| Colour | Meaning | From |
+|---|---|---|
+| sections in blue or red | the game accepts or refuses them; we draw no marks of our own for that | owner |
+| dashed lines, blue and orange | highway and arterial road, only until the preview appears | owner |
+| arrows | blue bridge, green ground, light brown ditch, brown tunnel (`Solid.Color`) | owner |
+| white | a point to drag | proposed |
+| yellow | what is being changed now | proposed |
+
+Shades come from the original game's UI, not from its mods.
+
+## Where a setting lives
+
+| Place | What belongs there |
+|---|---|
+| Tiles | one for each shape that players know by name. Shapes joined by a slider share one type and its settings, like double roundabout and dogbone |
+| Small panel | what starts a new design: place, number of roads, preferences, overall size, variant |
+| Workshop, Simple | at most three sizes and the highest road (`Sheet.Few`), plus everything the player has set |
+| Workshop, Advanced | every setting |
+| Map | the same values as in the workshop, set by hand |
+| Options page | only what concerns the computer, such as performance rendering |
+
+## What changes, and what is remembered
+
+- **Workshop and map:** one setting changes and the others stay, unless "Auto change all" is ticked (owner). If it doesn't fit, the nearest shape shows in red, with the button "Let the others change" (proposed).
+- **Small panel:** these settings work out a new design, so the sizes may change.
+- **All of a kind:** the value is kept for the next interchange.
+- **Only one ramp, road or end:** it belongs to this interchange, and the next one starts without it.
+- **Way back:** each change to a single part is listed in the workshop and can be put back there (proposed, not built).
+
+## Words
+
+- "Road end", not stub, leg or highway end.
+- "Instachange chooses", not "the solver chooses". Players don't know the solver.
+- One name for one thing, in panels, hints and tiles. Look through `Catalog` before adding a text.
