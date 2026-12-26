@@ -72,10 +72,14 @@ There is one panel, beside the tiles (owner, 26 December 2026). "Advanced" expan
 
 ## Words
 
+- **Simple words, and few of them** (owner, 26 December 2026). A label, not a sentence: "Caution, steep grades", not "Some roads are steeper than your limit". "Clearance OK", not "The game takes it, although it breaks one of your limits".
+- One line says one thing, and no two lines contradict each other. When the interchange can be built, there is no advice, only cautions.
+- What can't be built: what is wrong in two or three words ("Too steep"), then what to do ("Raise “Steepest ramp”, or try flatter land.").
+- A hint says only what the label doesn't. 90 letters at most, also for tiles. The test "tool: texts are short" checks this.
+- "Your limit" only for a limit that the player has locked: "Over your limit: Steepest ramp". Beyond the usual limits it is a caution (`src/Tool/Caution.cs`).
 - "Road end", not stub, leg or highway end.
 - "Instachange chooses", not "the solver chooses". Players don't know the solver.
 - One name for one thing, in panels, hints and tiles. Look through `Catalog` before adding a text.
-- Two hints in `Catalog` still say "workshop" (`ALL_SETTINGS_HINT`, `SIZE_HINT`) and are to change.
 
 ## Open questions for the owner
 
