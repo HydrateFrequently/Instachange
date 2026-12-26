@@ -54,7 +54,7 @@ Shades come from the original game's UI, not from its mods.
 |---|---|
 | Tiles | one for each shape that players know by name. Shapes joined by a slider share one type and its settings, like double roundabout and dogbone |
 | The panel, Simple | snapping, preferences, rotation, variant, number of roads, lanes, overall size, at most three main sizes of the type (`Sheet.Few`) and the highest road, plus everything the player has set |
-| The panel, Advanced | the same panel, made taller. Everything from Simple stays where it is, and all other settings join it in their groups: place, traffic rules, ramp ends, road ends, slopes and heights, limits |
+| The panel, Advanced | the same panel, made taller. Everything from Simple stays where it is, and all other settings join it in their groups: place, shape, traffic rules, ramp ends, road ends, slopes and heights, limits |
 | Map | the same values as in the panel, set by hand |
 | Options page | only what concerns the computer, such as performance rendering |
 
