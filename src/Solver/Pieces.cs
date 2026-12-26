@@ -244,12 +244,26 @@ namespace RampSolver
                     if (w.track == t.name && Math.Abs((w.end < 0 ? t.first : t.Last) - (w.end < 0 ? a : b)) < 1) { double beside = m_Plan.limits.Beside(w.lanes, w.lanes); if (w.end < 0) early = Math.Max(early, beside); else late = Math.Max(late, beside); }
                 var cuts = Simple(t, a, b, right, wide, early, late) ?? Search(t, a, b, right, free, wide, early, late);
                 if (cuts.Count == 2 && (t.kind == Kind.Ramp || t.kind == Kind.Road && !t.twoWay && !t.level) && early <= kShortest && late <= kShortest) { int first = bits.Count; double from = a; m_Halves.Add(() => Halve(first, t, from, b, right, wide, cuts[0])); }
+                if ((t.kind == Kind.Road || t.street) && !t.level && b == stops[stops.Count - 1].s && late <= kShortest) Longer(t, a, b, right, wide, a + early, cuts);
                 foreach (double cut in cuts)
                 {
                     int next = cut == b ? stops[i + 1].node : Node();
                     bits.Add(Make(t, a, cut, right, lanes, n, next)); n = next; a = cut;
                 }
             }
+        }
+
+        /// <summary>The least length of the last piece of a street.</summary>
+        internal const double kStreetEnd = 60;
+
+        /// <summary>
+        /// Makes a short last piece of a street longer, at the cost of the one before. Where the street went on as an old one, the game refused a last piece of
+        /// 24 m as InvalidShape, for all plans with a medium or a large road (2026-12-26), and took the type whose last piece was 71 m.
+        /// </summary>
+        private void Longer(Track t, double a, double b, double right, bool[] wide, double least, List<double> cuts)
+        {
+            int k = cuts.Count - 2; if (k < 0 || b - cuts[k] >= kStreetEnd) return; double from = k > 0 ? cuts[k - 1] : a; if (k > 0) least = from + kShortest;
+            for (double s = Grid(t, Math.Max(least, Math.Min(b - kStreetEnd, (from + b) / 2))); s < cuts[k] - 0.01; s += t.step) if (s >= least && Good(t, from, s, right, wide, false) && Good(t, s, b, right, wide, true)) { cuts[k] = s; return; }
         }
 
         /// <summary>The ramps of two pieces. They are cut anew once all pieces are there, because it takes the roads at both ends to know where.</summary>

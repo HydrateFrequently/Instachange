@@ -40,6 +40,14 @@ internal static class GameTestTest
         });
         Test("game test: a two-way highway and an avenue", () =>
         {
+            foreach (string road in new[] { "Medium Road", "Large Road" }) foreach (string type in new[] { "Diamond", "Single point (SPUI)", "Dogbone" })
+            {
+                // A road that goes on as an old one: the game folds a last piece as short as 24 m.
+                var city = new FakeCity(); city.Put(new Lay(city.ground, false).Way(Lay.kHighway, new V(0, 0), 0, -1440, 1440).roads); city.Put(new Lay(city.ground, false).Way(road, new V(0, 0), 90, -1440, 1440, 0).roads);
+                var c = new Choice(); c.Pick(Solver.Recipes.First(x => x.name == type)); var aim = Aim.At(city, new V(0, 0), c, false); var a = Ask(city, c.Ask(aim, 20).ToString()); Check((bool)a["ok"], $"{type} where a {road} crosses: no plan"); if (!(bool)a["ok"]) continue;
+                var d = Drawn.Of(a["plans"][0], aim, c.rotation); var ends = d.roads.Where(r => r.prefab == road && (d.nodes[r.from].joins != null || d.nodes[r.to].joins != null)).ToList(); Check(ends.Count > 0, $"{type}: the {road} does not go on");
+                foreach (var r in ends) Check((r.curve[0].Flat - r.curve[3].Flat).Length >= 55, $"{type}: the {road} ends with a piece of {(r.curve[0].Flat - r.curve[3].Flat).Length:0} m");
+            }
             foreach (string road in new[] { Lay.kTwoway, "Large Road" }) { var city = new FakeCity(); city.Put(new Lay(city.ground, false).Way(road, new V(0, 0), 0, -1400, 1400, 0).roads); var c = new Choice(); c.Pick(Solver.Recipes.First(x => x.name == "Single point (SPUI)")); var aim = Aim.At(city, new V(0, 0), c, false); Check(!aim.Free, road + " is not seen"); }
         });
         // The test in the game looks for the same after each drag.
