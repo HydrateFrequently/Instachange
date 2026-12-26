@@ -383,6 +383,66 @@ round of lights at -0, 0
   phases 3: 5 to 40 s, 80 s for each car a second
 ```
 
+### Road cloverleaf
+
+```
+at 203, 0 (junction)
+  from road east: road west (straight), on A+ (90 right); first; bans Left
+  from road west: road east (straight); first; bans Left
+  from off A+: road east (90 right); yield; bans Left, Straight
+at 90, 0 (junction) without lights
+  from road east: road west (straight); first; bans Left
+  from road west: road east (straight), loop on A+ (40 right); first; bans Left
+  from loop off A+: road west (40 right); yield; bans Left
+at -90, 0 (junction) without lights
+  from road east: road west (straight), loop on A- (40 right); first; bans Left
+  from road west: road east (straight); first; bans Left
+  from loop off A-: road east (40 right); yield; bans Left
+at -203, 0 (junction)
+  from road east: road west (straight); first; bans Left
+  from road west: road east (straight), on A- (90 right); first; bans Left
+  from off A-: road west (90 right); yield; bans Left, Straight
+```
+
+### Diverging diamond
+
+```
+at 252, -0 (junction) without lights
+  from road in: road 1 in (straight)
+  from road 2 out: road in (straight)
+at -252, 0 (junction) without lights
+  from road out: road 2 in (straight)
+  from road 1 out: road out (straight)
+at 99, 0 (junction) with lights
+  from road 1 in: road 1 (straight); bans Left
+  from road 2: road 2 out (straight); bans Right
+  green: road 1 in; walk: road 2, road 2 out
+  green: road 2; walk: road 1 in, road 1
+at 37, -9 without lights
+  from road east: road west (straight); first
+  from off A+: road west (55 left); yield
+at -99, -0 (junction) with lights
+  from road 1: road 1 out (straight); bans Right
+  from road 2 in: road 2 (straight); bans Left
+  green: road 1; walk: road 2 in, road 2
+  green: road 2 in; walk: road 1, road 1 out
+at -188, 11 without lights
+  from road east: road west (straight); first
+  from off right A-: road west (55 right); yield
+at -37, 9 without lights
+  from road west: road east (straight); first
+  from off A-: road east (55 left); yield
+at 188, -11 without lights
+  from road west: road east (straight); first
+  from off right A+: road east (55 right); yield
+round of lights at 99, 0
+  phases 1: 3 to 40 s, 40 s for each car a second
+  phases 2: 3 to 40 s, 40 s for each car a second
+round of lights at -99, -0
+  phases 1: 3 to 40 s, 40 s for each car a second
+  phases 2: 3 to 40 s, 40 s for each car a second
+```
+
 ### Roundabout, two levels
 
 ```

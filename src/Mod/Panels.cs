@@ -52,11 +52,10 @@ namespace Instachange
             var last = t.Last; var ends = c.Ends; double across = plan != null && t.Fresh ? plan.across : c.Across ?? last?.across ?? ends[0];
             o["size"] = new JObject { ["value"] = Math.Round(across), ["least"] = ends[0], ["most"] = ends[1], ["fixed"] = c.Across != null };
             var rows = new JArray(); var main = Sheet.Few(c.type, c.layers); var advised = why?.Settings();
-            if (!c.Fixed(RampSolver.Ends.kArms, out double arms) && !(last != null && last.used.TryGetValue(RampSolver.Ends.kArms, out arms))) arms = c.type?.knobs.FirstOrDefault(k => k.name == RampSolver.Ends.kArms)?.usual ?? 0;
-            if (!c.Fixed(RampSolver.Collector.kRoads, out double beside) && !(last != null && last.used.TryGetValue(RampSolver.Collector.kRoads, out beside))) beside = c.type?.knobs.FirstOrDefault(k => k.name == RampSolver.Collector.kRoads)?.usual ?? 0;
+            Func<string, double> now = n => c.Fixed(n, out double set) || last != null && last.used.TryGetValue(n, out set) ? set : c.type?.knobs.FirstOrDefault(k => k.name == n)?.usual ?? 0;
             foreach (var r in Sheet.Of(c.Shape))
             {
-                if (!Sheet.Counts(r.name, aim, arms, beside)) continue;
+                if (!Sheet.Counts(r.name, aim, c.type, now)) continue;
                 bool held = c.Fixed(r.name, out double v); if (!held && !c.Held(r.name, out v)) v = last != null && last.used.TryGetValue(r.name, out double used) ? used : r.usual; if (dragging && knob == r.name && !t.Alone) v = value;
                 var row = new JObject { ["name"] = r.name, ["section"] = r.section, ["unit"] = r.unit, ["least"] = r.least, ["most"] = r.most, ["step"] = r.step, ["toggle"] = r.toggle, ["value"] = Math.Round(v, 1), ["fixed"] = held || c.Owned(r.name).Count > 0, ["main"] = main.Contains(r.name), ["advised"] = advised?.Contains(r.name) == true };
                 var reach = t.Marks(r.name, out bool fresh); if (reach != null && !r.toggle) { row["from"] = Math.Round(reach[0], 1); row["to"] = Math.Round(reach[1], 1); row["fresh"] = fresh; }

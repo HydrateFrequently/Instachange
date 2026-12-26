@@ -146,7 +146,7 @@ namespace RampSolver
         public Site Tighter()
         {
             if (!tight || tighter) return null; var r = Copy(); r.tighter = true; r.graded = null; var l = r.limits; Func<string, double, double, double> small = (name, now, to) => set.Contains(name) ? now : Math.Min(now, to);
-            l.ramp = small("least_ramp_radius", l.ramp, Limits.kTightest); l.loop = small("least_loop_radius", l.loop, Limits.kTightest); l.extra = small("extra_lane", l.extra, 80); l.stub = small("joint_length", l.stub, 20);
+            l.ramp = small("least_ramp_radius", l.ramp, Limits.kTightest); l.loop = small("least_loop_radius", l.loop, Limits.kTightest); l.extra = small("extra_lane", l.extra, 80); l.entry = small("entry_lane", l.entry, 80); l.stub = small("joint_length", l.stub, 20);
             if (!slopesGiven) { l.rampSlope = Math.Max(l.rampSlope, 0.09); l.highwaySlope = Math.Max(l.highwaySlope, 0.06); l.roadSlope = Math.Max(l.roadSlope, 0.08); }
             return r;
         }
@@ -156,6 +156,8 @@ namespace RampSolver
         public bool flipped;
         /// <summary>This is the place in that mirror, for the recipes.</summary>
         internal bool turned;
+        /// <summary>The first highway is driven the other way here than in the finished plan. Where it gets narrower for good, it has to do so at its other end.</summary>
+        internal bool driven;
 
         /// <summary>Plans that break rules are taken too: see Nearest.</summary>
         public bool lenient;
@@ -191,12 +193,21 @@ namespace RampSolver
         /// <summary>The second highway comes from behind and ends at the first.</summary>
         public bool ends;
 
+        /// <summary>
+        /// Whether the right lane of a highway ends as an exit. Two lanes are left at least. Not where the highway ends here itself or closes into one road for both directions, and not
+        /// where a highway that is there would go on with a lane less, because it has no entry behind the exit.
+        /// </summary>
+        private bool Drops(Highway h, string type) => ((int)limits.laneDrop & (h.middle.name == "A" ? 1 : 2)) != 0 && h.lanes > 2 && h.one == 0 && !(ends && h.middle.name != "A") && !h.stumps.Any(s => s.One) && !(type == "Half diamond" && (h.stays || h.stumps.Count > 0));
+
         /// <summary>The two carriageways of a highway, each in the direction of its traffic.</summary>
         public Track[] Carriageways(Highway h, Plan plan, double rank)
         {
             if (h.whole != null) return h.whole.Lay(h, plan, rank);
-            var r = new[] { h.middle.Beside(h.middle.name + "+", h.gap / 2, false), h.middle.Beside(h.middle.name + "-", -h.gap / 2, true) };
-            foreach (var t in r) { t.kind = Kind.Main; t.lanes = h.lanes; t.width = limits.Width(h.lanes); if (h.stays && t.y != null) t.floor = t.y.ToArray(); else t.y = null; plan.Add(t, rank); }
+            // Without its right lane a carriageway lies half a lane nearer to the other one. Where it has that lane, before the exit and behind the entry, it is as it was asked for.
+            bool less = Drops(h, plan.type); int lanes = h.lanes - (less ? 1 : 0); double off = h.gap / 2 - (less ? limits.lane / 2 : 0); string name = h.middle.name;
+            if (less) { bool away = driven && h.middle.name == "A", back = limits.laneBack > 0 || h.stays || h.stumps.Count > 0; plan.outer[name + "+"] = back ? 3 : away ? 2 : 1; plan.outer[name + "-"] = back ? 3 : away ? 1 : 2; }
+            var r = new[] { h.middle.Beside(name + "+", off, false), h.middle.Beside(name + "-", -off, true) };
+            foreach (var t in r) { t.kind = Kind.Main; t.lanes = lanes; t.width = limits.Width(lanes); if (h.stays && t.y != null) t.floor = t.y.ToArray(); else t.y = null; plan.Add(t, rank); }
             return r;
         }
 
@@ -216,7 +227,7 @@ namespace RampSolver
         /// <summary>The same place as the recipes see it when the interchange is flipped: in a mirror, with the first highway driven the other way.</summary>
         internal Site Turned()
         {
-            var r = Mirrored(); r.flipped = false; r.turned = !turned; r.lenient = lenient; r.a = Turned(a); if (graded != null) { var g = graded; r.graded = v => g(new V(-v.x, v.z)); }
+            var r = Mirrored(); r.flipped = false; r.turned = !turned; r.driven = !driven; r.lenient = lenient; r.a = Turned(a); if (graded != null) { var g = graded; r.graded = v => g(new V(-v.x, v.z)); }
             foreach (var x in given) r.given[x.Key] = x.Value.Select(v => Pull.Turned(x.Key, v)).ToArray(); return r;
         }
         internal static Highway Turned(Highway h)
@@ -267,6 +278,12 @@ namespace RampSolver
         /// <summary>Directions it leaves out on purpose.</summary>
         public int missing;
         public bool weaves;
+        /// <summary>Whether a size is about roads that this type does not have now. now: the value of another setting.</summary>
+        public bool Idle(string knob, Func<string, double> now)
+        {
+            Func<string, bool> none = name => knobs.Any(k => k.name == name) && now(name) < 1;
+            return knob == Collector.Lanes.name || knob == Collector.Gap.name || knob == Collector.Lead.name ? none(Collector.kRoads) : knob == "ring_radius" && none(Roads.kRings);
+        }
         /// <summary>It lays the first highway in a way of its own, or repeats another type with other sizes: only tried when it is asked for by name.</summary>
         public bool named;
         /// <summary>The orders of its through roads that it can have: see Layers.</summary>

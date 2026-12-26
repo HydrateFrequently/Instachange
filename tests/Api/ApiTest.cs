@@ -184,7 +184,7 @@ internal static class ApiTest
         ToolTest.Run(); StarTest.Run(); RulesTest.Run(); ExistingTest.Run(); FlowTest.Run(); NearTest.Run(); GameTestTest.Run(); PaintTest.Run(); SignTest.Run(); StreetTest.Run(); EasingTest.Run(); PaintChoiceTest.Run(); RepaintTest.Run(); LinePictureTest.Run();
         Test("describe", () =>
         {
-            var all = JObject.Parse(Api.Describe(null)); Check(Api.Version == 1, "version"); Check(((JArray)all["types"]).Count == Solver.Recipes.Count(r => !r.drawn), "types"); Check(all["types"].All(t => (string)t["name"] != "Diverging diamond"), "a type that is only drawn");
+            var all = JObject.Parse(Api.Describe(null)); Check(Api.Version == 1, "version"); Check(((JArray)all["types"]).Count == Solver.Recipes.Count(r => !r.drawn), "types"); Check(all["types"].Any(t => (string)t["name"] == "Diverging diamond"), "no diverging diamond");
             var turn = all["types"].SelectMany(t => t["settings"]).First(s => (string)s["name"] == "turn_radius"); Check((double)turn["least"] < (double)turn["from"], "turn_radius: least and from");
             foreach (var s in all["settings"]) { Check((double)s["least"] <= (double)s["usual"] && (double)s["usual"] <= (double)s["most"], s["name"] + ": usual"); foreach (string w in new[] { "least", "usual", "most" }) { string no = Settings.Set(new Site(), (string)s["name"], new[] { (double)s[w] }); Check(no == null, s["name"] + " " + w + ": " + no); } }
             Check(((JArray)JObject.Parse(Api.Describe("trumpet"))["types"]).Count == 2, "by a word"); Check(((JArray)JObject.Parse(Api.Describe("nothing"))["types"]).Count == 0, "an unknown word");

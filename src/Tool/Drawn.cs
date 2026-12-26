@@ -125,7 +125,7 @@ namespace Instachange
             });
             foreach (var e in p["joined_ends"] ?? new JArray()) if (Id.Read((string)e["joins"], out var to)) d.snapped.Add(new Handle { knob = Settings.kStub, own = (string)e["setting"], value = (double)e["length_m"], perMetre = 1, at = Place(e["at"]), joins = to, twoWay = (string)e["two_way"], way = V.Along((90 - (double)e["heading_deg"]) * Math.PI / 180) });
             for (int i = 0; i < d.ends.Count; i++) { var h = d.ends[i]; h.still = d.snapped.Any(s => s.End[0] == h.End[0]); d.ends[i] = h; }
-            foreach (var l in p["lanes"] ?? new JArray()) { P at = Place(l["at"]); V away = Place(l["away"]).Flat - at.Flat; d.lanes.Add(new Handle { knob = kLane, track = (string)l["ramp"], value = (double)l["length_m"], perMetre = 1, at = at, pull = away * (1 / Math.Max(1e-6, away.Length)) }); }
+            foreach (var l in p["lanes"] ?? new JArray()) { P at = Place(l["at"]); V away = Place(l["away"]).Flat - at.Flat; d.lanes.Add(new Handle { knob = (bool)l["entry"] ? kEntry : kLane, track = (string)l["ramp"], value = (double)l["length_m"], perMetre = 1, at = at, pull = away * (1 / Math.Max(1e-6, away.Length)) }); }
             foreach (var r in p["remove"]) if (Id.Read((string)r, out var id)) d.remove.Add(id);
             d.lights.AddRange(p["lights"].Select(l => (int)l)); if (p["no_lights"] is JArray dark) d.dark.AddRange(dark.Select(l => (int)l)); return d;
         }
@@ -251,7 +251,7 @@ namespace Instachange
             r.AddRange(Junctions(tracks)); r.AddRange(lanes); r.AddRange(Bends()); r.AddRange(ends); r.AddRange(snapped); return r;
         }
 
-        internal const string kLane = "extra_lane", kJunction = "road_distance", kBend = "bend";
+        internal const string kLane = "extra_lane", kEntry = "entry_lane", kJunction = "road_distance", kBend = "bend";
 
         /// <summary>Where ramps meet the crossing road: pulled along that, all of them go. One point for each side of the highway.</summary>
         private IEnumerable<Handle> Junctions(Dictionary<string, List<Road>> tracks)

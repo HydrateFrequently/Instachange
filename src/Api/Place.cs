@@ -29,6 +29,8 @@ namespace Instachange
         /// <summary>Compass directions in degrees: of the first highway, and of the second road seen from the crossing.</summary>
         public double heading, secondHeading;
         public RoadType highway, second, ramp, road, ring;
+        /// <summary>What the two directions of the road become where it parts, as at a diverging diamond, or null where there is no road.</summary>
+        public RoadType way;
         /// <summary>The types above with another number of lanes, by that number, or null where there is none.</summary>
         private RoadType[] m_Highway, m_Second, m_Ramp;
         /// <summary>The two-way roads that the two highways are and stay, or null for a road in each direction. Types that can't be built on one part it around the interchange, and a new one closes again at both ends.</summary>
@@ -131,7 +133,7 @@ namespace Instachange
             p.m_Whole = fits(p.single, true); p.m_SecondWhole = q.joins == "cross" && fits(p.secondSingle, false);
 
             p.ring = round ?? (q.joins == "road" ? null : city.Wider(p.ramp, 2)) ?? city.One("Medium Road Oneway", k => k.oneway && !k.highway && k.lanes == 2); // a street where a road meets a highway, a highway between highways
-            p.Widths(city); p.Limits();
+            p.Ways(city); p.Widths(city); p.Limits();
             p.Lines(q, city, one, two, first, next, ends);
             foreach (var s in q.settings) { string wrong = Settings.Set(p.site, s.Key, s.Value); if (wrong != null) q.problems.Add(new Refusal("question", $"settings: {wrong}.")); }
             if (q.problems.Count > 0) return null;
@@ -140,6 +142,13 @@ namespace Instachange
             foreach (var x in p.m_Loose) x.Key.middle = Mainline.Longer(x.Key.middle, x.Value[0], x.Value[1], p.site.land, Math.Min(0.035, lim.highwaySlope), lim.dig);
             if (p.street != null) p.site.road = p.street.Road(p.site.land, Math.Min(0.05, lim.roadSlope), lim.dig);
             p.Rest(q, city); return p;
+        }
+
+        /// <summary>A one-way street with the lanes that the road has in one direction, or the next wider one, or else the widest.</summary>
+        private void Ways(ICity city)
+        {
+            if (road == null) return; int need = Math.Max(1, road.lanes / 2);
+            foreach (int n in Enumerable.Range(need, 7 - need).Concat(Enumerable.Range(1, need).Reverse())) if (way == null) way = city.One("Medium Road Oneway", k => k.oneway && !k.highway && k.lanes == n);
         }
 
         /// <summary>The road types with other numbers of lanes, for extra lanes.</summary>
@@ -190,7 +199,7 @@ namespace Instachange
             ramp = city.One("Highway Oneway - 1 lane", k => k.highway && k.oneway && k.lanes == 1) ?? throw new Refusal("locked", "This city has no one-lane highway ramp unlocked yet.");
             if (q.ringRoad != null) { ring = city.Need(q.ringRoad, "ring_road"); if (!ring.oneway) throw new Refusal("question", $"ring_road: \"{ring.name}\" is a two-way road, and a roundabout needs a one-way one."); }
             else ring = (star.legs.Any(l => l.road) ? null : city.Wider(ramp, 2)) ?? city.One("Medium Road Oneway", k => k.oneway && !k.highway && k.lanes == 2);
-            Widths(city); Limits();
+            Ways(city); Widths(city); Limits();
             foreach (var s in q.settings) { string wrong = Settings.Set(site, s.Key, s.Value); if (wrong != null) q.problems.Add(new Refusal("question", $"settings: {wrong}.")); } if (q.problems.Count > 0) return null;
             Land(city); foreach (var x in m_Loose) x.Key.middle = Longer(x.Key.middle, x.Value[0], x.Value[1]); star.Longer(site, Longer); Rest(q, city); return this;
         }
@@ -216,6 +225,7 @@ namespace Instachange
         {
             var l = site.limits; if (road != null) site.roadWidth = road.width;
             if (ring != null) l.ringWidth = Clamp(ring.width, 8, 24);
+            if (way != null) { l.wayWidth = way.width; l.wayLanes = way.lanes; l.wayAside = road.Aside; }
             l.border = Clamp(highway.width - highway.lanes * l.lane, 2, 8);
             if (ramp.bridge > 0 && highway.bridge > 0) l.bridge = Math.Min(l.bridge, Math.Min(ramp.bridge, highway.bridge));
             l.pillar = Math.Max(l.pillar, Math.Max(ramp.pillar, Math.Max(highway.pillar, single?.highway == true ? single.pillar : 0)) + 1);
@@ -273,6 +283,8 @@ namespace Instachange
                 return new Highway { middle = on, lanes = type.lanes, gap = Math.Max(gap, type.width), stays = true };
             }
             var middle = old[old.Count - 2].line.Beside(name, (left ? 1 : -1) * m.Gap / 2, false); middle.first = 0; middle.first = -middle.Nearest(new V());
+            // Only as far as both of them run freely: a ramp of the next interchange can end one of them earlier.
+            if (!m.Crossed) { var other = old[old.Count - 1].line; double lo = middle.Nearest(other.p[other.Count - 1]), hi = middle.Nearest(other.p[0]); if (lo > middle.first + 5 || hi < middle.Last - 5) middle = middle.Part(Math.Max(lo, middle.first), Math.Min(hi, middle.Last)) ?? middle; }
             var h = new Highway { middle = middle, lanes = type.lanes, gap = m.Gap + (type.lanes - m.mine.edge.type.lanes) * site.limits.lane, stays = true /* the inner lanes run straight on */ }; if (!m.Crossed) return h;
             // A crossing that was drawn to show where the interchange goes can be short: where both directions end loosely, the new highway goes on.
             Old a = old[old.Count - 2], b = old[old.Count - 1]; Func<Old, bool, bool> loose = (o, first) => Mainline.Loose(city, o.nodes[first ? 0 : o.nodes.Count - 1].Key); bool begins = loose(a, true) && loose(b, false), ends = loose(a, false) && loose(b, true); // the middle line runs along the first one

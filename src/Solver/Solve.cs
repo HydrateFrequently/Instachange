@@ -128,7 +128,7 @@ namespace RampSolver
             double wanted = site.Wanted; (site.a ?? site.spokes.First(s => s.highway != null).highway).middle.At(0, out double ahead);
             var inner = site.flipped ? site.Turned() : site; // where the recipes work
             var first = new Dictionary<string, string>();
-            var starts = Starts.For(recipe.name, angle, knobs, Math.Abs(site.seed - 1));
+            var starts = Starts.For(recipe.name, angle, knobs, Math.Abs(site.seed - 1), site.limits.RampLanes);
             // For a size the search also begins with all sizes small, larger and large. It goes on from what came nearest.
             if (wanted > 0) starts.AddRange(new[] { 0.0, 0.25, 0.5, 0.75, 1 }.Select(x => knobs.Select(k => k.whole || !k.Grows ? k.usual : k.from + (k.to - k.from) * x).ToArray()));
             // Among all the tight sizes those of real roads are only a corner, and a small plan often has just one or two bends that are tight.
@@ -213,7 +213,7 @@ namespace RampSolver
                 {
                     // The size that was asked for is a wish. What comes nearest to it is best, and where it does not fit there is still a plan.
                     l.plan.across = l.plan.Across(ahead); if (wanted > 0) l.plan.score += kSize * Math.Abs(Math.Log(l.plan.across / wanted));
-                    if (!recipe.drawn && l.plan.score < Volatile.Read(ref least)) { var bits = Bits(l.plan); l.bad = OnRoads(bits); l.corners = site.tighter || recipe.name.StartsWith("Single point", StringComparison.Ordinal) ? Corners.Tight(bits.bits) : 0; if (site.tighter && bits.bits.Any(x => x.off > kBeside)) l.corners += kBad / kTight; }
+                    if (!recipe.drawn && l.plan.score < Volatile.Read(ref least)) { var bits = Bits(l.plan); l.bad = OnRoads(bits); l.corners = site.tighter || recipe.name.StartsWith("Single point", StringComparison.Ordinal) || recipe.name == "Diverging diamond" ? Corners.Tight(bits.bits) : 0; if (site.tighter && bits.bits.Any(x => x.off > kBeside)) l.corners += kBad / kTight; }
                 }
                 catch (Exception e) { l.crash = e; }
                 return l;
@@ -236,13 +236,13 @@ namespace RampSolver
         /// <summary>The sizes to look through: those of the type, or what was asked for. Null when that cannot be, and why.</summary>
         private static Knob[] Knobs(Site site, Recipe recipe, out string why)
         {
-            why = null; var r = new List<Knob>(); double beside = recipe.knobs.Where(k => k.name == Collector.kRoads).Select(k => site.given.TryGetValue(k.name, out var g) ? g[g.Length - 1] : k.usual).DefaultIfEmpty(0).First();
+            why = null; var r = new List<Knob>(); Func<string, double> now = name => site.given.TryGetValue(name, out var g) ? g[g.Length - 1] : recipe.knobs.First(k => k.name == name).usual;
             foreach (var k in recipe.knobs)
             {
-                if (Collector.Idle(k.name, beside)) { double kept = site.given.TryGetValue(k.name, out var idle) ? idle[0] : k.usual; r.Add(new Knob(k.name, kept, kept, kept, k.about) { whole = k.whole }); continue; } // nothing to look for
+                if (recipe.Idle(k.name, now)) { double kept = site.given.TryGetValue(k.name, out var idle) ? idle[0] : k.usual; r.Add(new Knob(k.name, kept, kept, kept, k.about) { whole = k.whole }); continue; } // nothing to look for
                 // The rules for bends count for the sizes as well.
                 double floor = k.name == "loop_radius" ? site.limits.loop : k.name.EndsWith("_radius", StringComparison.Ordinal) && k.name != "ring_radius" && !k.street ? site.limits.ramp : 0; string rule = k.name == "loop_radius" ? "least_loop_radius" : "least_ramp_radius";
-                bool all = k.gives && (site.given.ContainsKey(Settings.kSize) || site.limits.layers > 0 || site.given.Keys.Any(n => n.StartsWith(Stack.kLevel + "@", StringComparison.Ordinal))), keeps = k.preset && !all; double usual = k.usual, from = keeps ? usual : site.tighter ? k.Tightest : all ? k.least : k.from, to = keeps ? usual : k.high > 0 && !all ? k.high : k.to;
+                bool all = k.gives && (site.given.ContainsKey(Settings.kSize) || site.limits.layers > 0 || site.limits.RampLanes > 1 || site.given.Keys.Any(n => n.StartsWith(Stack.kLevel + "@", StringComparison.Ordinal))), keeps = k.preset && !all; double usual = k.usual, from = keeps ? usual : site.tighter ? k.Tightest : all ? k.least : k.from, to = keeps ? usual : k.high > 0 && !all ? k.high : k.to;
                 if (k.name == "road_over" && site.limits.layers > 0) { usual = Layers.FirstOver(site.limits.layers) ? 0 : 1; if (site.given.TryGetValue(k.name, out var o) && (o[0] > usual || o[o.Length - 1] < usual)) { why = $"road_over {o[0]:0} does not go with layers {site.limits.layers:0}: leave one of them out"; return null; } r.Add(new Knob(k.name, usual, usual, usual, k.about) { whole = true }); continue; }
                 if (site.given.TryGetValue(k.name, out var g))
                 {
@@ -295,7 +295,7 @@ namespace RampSolver
             if (!(p.weaves ?? recipe.weaves)) { string w = Weaves(p); if (w != null) return w; }
             string why = Levels.Solve(p, flips); if (why != null) return why;
             why = Stumps.Reached(p) ?? Spans(p); if (why != null) return why;
-            foreach (var t in p.tracks) { double lacks = p.Lacks(t); if (lacks > 0) return FormattableString.Invariant($"the road that is there is {Math.Ceiling(lacks):0} m too short: it has to come down again before its next junction"); }
+            foreach (var t in p.tracks) { double lacks = Math.Max(p.Lacks(t), p.Short(t)); if (lacks > 0) return FormattableString.Invariant($"the road that is there is {Math.Ceiling(lacks):0} m too short: it has to come down again before its next junction"); }
             // Rounding the heights where roads part can make a slope steeper than it was solved.
             foreach (var t in p.tracks) if (t.kind != Kind.Fixed && !t.level) for (int i = 1; i < t.Count; i++) if (Math.Abs(t.y[i] - t.y[i - 1]) > (p.Slope(t) + 0.015) * t.step) return FormattableString.Invariant($"too steep: {t.name} climbs {Math.Abs(t.y[i] - t.y[i - 1]) / t.step * 100:0.0}% at {t.p[i]}");
             // Only where a road crosses: a turbine or stack can get hundreds of metres longer for it.

@@ -58,6 +58,12 @@ namespace Instachange
             Func<Track, double> room = t => t.both ? 0 : Narrow.Room(plan.limits, aside(t, t.first + t.Length / 2), t.lanes, into(t));
             var most = own.Where(x => x.Value.Both).GroupBy(x => x.Value).ToDictionary(g => g.Key, g => g.Max(x => room(plan.tracks.First(t => t.name == x.Key))));
             var taken = new Dictionary<Tuple<Old, bool>, int>();
+            // An extra lane that runs on to the next interchange, where that one is near.
+            foreach (var t in plan.tracks.Where(t => t.kind == Kind.Main).ToList()) if (own.TryGetValue(t.name, out var o) && !o.Both)
+            {
+                Func<int, double> to = i => { var v = place.Local(o.nodes[i].Value.Flat); return t.Nearest(place.left ? new V(-v.x, v.z) : v); };
+                if (o.entry && !o.looseFirst) plan.Tie(t, -1, to(0), o.nodes[0].Value.y, place.most); if (o.exit && !o.looseLast) plan.Tie(t, 1, to(o.nodes.Count - 1), o.nodes[o.nodes.Count - 1].Value.y, place.most);
+            }
             plan.Trim((t, s, way) =>
             {
                 if (!own.TryGetValue(t.name, out var o)) return s;
@@ -88,7 +94,7 @@ namespace Instachange
             };
             foreach (var b in cut.bits)
             {
-                var type = b.kind == Kind.Main && b.twoWay ? place.Both(b.track) : b.kind == Kind.Main ? place.Highway(b.track, b.lanes) : b.ring ? place.ring : b.kind == Kind.Ramp ? place.Ramp(b.lanes) ?? place.ramp : place.road != null && b.twoWay ? place.Road(b.track) : place.ring;
+                var type = b.kind == Kind.Main && b.twoWay ? place.Both(b.track) : b.kind == Kind.Main ? place.Highway(b.track, b.lanes) : b.ring ? place.ring : b.kind == Kind.Ramp ? place.Ramp(b.lanes) ?? place.ramp : place.road != null && b.twoWay ? place.Road(b.track) : place.way ?? place.ring;
                 if (type == null) return "this city has no one-way road unlocked for the roundabout";
                 var x = new Road { bit = b, type = type, a = world(b.a), b = world(b.b), c = world(b.c), d = world(b.d) }; roads.Add(x);
                 if (b.kind != Kind.Main && !(b.twoWay && (own.ContainsKey(b.track) || place.site.roadEnds.Count > 0))) continue;
@@ -189,11 +195,11 @@ namespace Instachange
                     ["prefab"] = x.Item4.name, ["from"] = number[x.Item1], ["to"] = number[x.Item2], ["curve"] = new JArray(x.Item3.Select(At)), ["flags"] = new JObject { ["general"] = 0, ["left"] = 0, ["right"] = 0 }, ["name"] = FormattableString.Invariant($"stub {i + 1}\t1/1")
                 }))),
                 ["remove"] = new JArray(remove.Select(e => e.ToString())), ["lights"] = new JArray(cut.lights.Select(n => number[n]).Distinct()), ["no_lights"] = new JArray(dark), ["ends"] = ends, ["joined_ends"] = snapped,
-                ["lanes"] = new JArray(plan.mouths.Where(m => m.host.kind == Kind.Main && !m.host.collector && m.side != Side.On && m.mate == null && m.extra > 0).Select(m =>
+                ["lanes"] = new JArray(plan.mouths.Where(m => m.host.kind == Kind.Main && !m.host.collector && m.side != Side.On && m.mate == null && !m.runs && !m.host.both && m.extra > 0).Select(m =>
                 {
                     // Where the extra lane of the highway for this ramp begins, or ends, and which way it gets longer.
                     double s = m.station + (m.leaves ? -1 : 1) * m.extra; V on = m.host.At(s, out double h), away = V.Along(h) * (m.leaves ? -1 : 1); if (place.left) { on = new V(-on.x, on.z); away = new V(-away.x, away.z); } var there = At(world(new P(on, m.host.Height(s)))); var further = At(world(new P(on + away * 10, m.host.Height(s))));
-                    return new JObject { ["ramp"] = m.ramp.name, ["at"] = there, ["away"] = further, ["length_m"] = Math.Round(plan.limits.extra, 1) };
+                    return new JObject { ["ramp"] = m.ramp.name, ["at"] = there, ["away"] = further, ["length_m"] = Math.Round(plan.Lane(m.leaves), 1), ["entry"] = !m.leaves };
                 }))
             };
             if (plan.faults != null) { json["breaks"] = new JArray(plan.faults.OrderByDescending(f => f.weight).Select(f => { var x = new JObject { ["code"] = Solving.Code(f.text), ["text"] = f.text }; double metres = Solver.Miss(f.text); if (metres > 0) x["missing_m"] = (int)metres; return x; })); json["joined"] = m_Joined; }

@@ -50,7 +50,7 @@ Make a new `Site` for every question. The solver keeps the smoothed land in it (
 
 ## The types
 
-`Solver.Recipes` lists all 26. The diverging diamond is only drawn, so 25 can become roads. `joins` says what meets.
+`Solver.Recipes` lists all of them. `joins` says what meets.
 
 | `joins` | Types | Angles |
 |---|---|---|
@@ -66,7 +66,8 @@ Make a new `Site` for every question. The solver keeps the smoothed land in it (
 | | Double roundabout, Dogbone | 50 to 130 |
 | | Roundabout with two levels | 65 to 115 |
 | | Single point (SPUI) | 70 to 110 |
-| | Diverging diamond: **only drawn**, can't become roads yet | 65 to 115 |
+| | Road cloverleaf (weaves) | 60 to 120 |
+| | Diverging diamond, from one-way streets | 65 to 115 |
 
 - `Solver.Choose` tries every type for a kind of junction, or the ones with a word in their name, and sorts them, best first. It leaves out types that weave or miss directions unless they are named, the two Ys, which lay the first highway in a way of their own, and the cloverleaf with C-D roads, which takes far more land than others (`Recipe.named`). When nothing fits, it tries once more with steeper roads (ramps 9 %, highways 6 %, other roads 8 %) and sets `steeper`. It doesn't when `ramp_slope` or `highway_slope` was changed, so asking for 7 % can fail where the usual 6 % succeeds.
 - `Solver.Run` works on one type and doesn't try steeper roads.
@@ -89,6 +90,19 @@ A collector-distributor (C-D) road runs beside each side of a highway. It leaves
 - A plan `weaves` unless both highways have such roads. A highway without them has the same weave as in the plain cloverleaf.
 - Ctrl + click doesn't change its ramps into other kinds. That is only for a cloverleaf without these roads.
 
+## Options from the design guide
+
+They follow chapter 7 of the [guide of Massachusetts](https://www.mass.gov/info-details/pddg-chapter-7-interchanges).
+
+| Setting | Types | |
+|---|---|---|
+| `roundabouts` | diamond, folded diamonds and partial cloverleafs | 0: none, 1: where the ramps of the first side meet the road, 2: the other side, 3: both. `ring_radius` is their size |
+| `open_corner` | road cloverleaf | 0: loops in all four corners, 1 to 4: this corner has none, and its left turn crosses the road |
+| `cross_angle` | diverging diamond | the angle at which the two directions of the road cross each other: 45, never below 40 by itself unless tight bends are allowed. The [manual of Texas](https://www.txdot.gov/manuals/des/rdw/chapter-14--alternative-intersections-and-intercha/14-10-diverging-diamond-interchange--ddi-/14-10-2-design-considerations.html) asks for 40 to 50 or more, and for bends of 46 to 91 m beside it; ours have 70 |
+| `ramp_lanes`, `lane_drop`, `lane_back` | nearly all | see [the settings](#the-settings) |
+
+**Two interchanges close together:** when the next interchange on an existing highway has its nearest ramp within 457 m (1,500 ft) of ours, one extra lane runs from its entry to our exit, or from our entry to its exit (`Plan.Tie`). Traffic then doesn't merge twice. No setting is needed. It takes a highway type with one lane more, and the highway has to be on its old height at that ramp. C-D roads don't run through two interchanges.
+
 ## More than four legs
 
 `Recipe.spokes` says how many legs a type can have: 8 for the two roundabouts, 6 for the Pinavia, 0 for the others. `Site.spokes` holds the legs, each a `Spoke`: a highway or a normal road that ends at the middle (`half` 0), or one half of a highway that runs through (`half` 1 for `a`, 2 for `b`). `Site.Star` is true then, `joins` is `star`, and `Site.Angle` means nothing.
@@ -109,7 +123,7 @@ General settings, in metres, degrees and percent:
 |---|---|---|---|---|
 | `joint_angle` | 15 | | `clearance` | 11 |
 | `joint_length` | 30 | | `clearance_existing` | 11 |
-| `extra_lane` | 140 | | `max_height` | 40 |
+| `extra_lane`, `entry_lane` | 140 each | | `max_height` | 40 |
 | `leg_length` | 30 | | `leg_to_ground` | 1 |
 | `leg_radius` | 700 | | `max_cutting` | 9 |
 | `ramp_slope` | 6 | | `longest_span` | 80 |
@@ -117,7 +131,14 @@ General settings, in metres, degrees and percent:
 | `road_slope` | 6 | | `weave_distance` | 600 |
 | `least_loop_radius` | 50 | | `compact`, `flow`, `low` | 1 each, 0 to 10 |
 | `least_ramp_radius` | 65 | | `tries`, `variant` | 160 in a new `Site`, 1 |
+| `ramp_lanes` | 1 | | `lane_drop`, `lane_back` | 0, 1 |
 | `tight` | 0, see "Tight bends" | | | |
+
+`ramp_lanes` 2 gives all ramps two lanes, but not the loops, whose bends are too tight for traffic side by side. Where such a ramp forks into two, it has three lanes before: the one in the middle leads both ways, which design manuals call lane balance. A highway gets two lanes more at such an exit or entry, also where three lead off. The ring of a Pinavia has its own lanes and ignores the setting.
+
+`lane_drop` 1 ends the right lane of the first highway as its first exit, 2 that of the second, 3 both. The highway is a lane narrower from there, and with `lane_back` 1 gets the lane back as its last entry. With 0 it stays narrower beyond the interchange, but only a new highway: one that is there always gets its lane back. It takes three lanes at least, and does nothing at a Y, where all highways end. `Mouth.runs` marks such an exit or entry: its extra lane has no end.
+
+`entry_lane` is the lane after an entry, `extra_lane` the one before an exit. Manuals of US states ask for longer entry lanes than exit lanes: at 60 mph about 170 m after a ramp and 310 m after a loop.
 
 `compact`, `flow` and `low` say what matters more: a small interchange, gentle bends or low bridges.
 
@@ -192,7 +213,7 @@ The rest of the interchange is laid out as if nothing was pulled. Then a right t
 
 By default no ramp bends tighter than on real roads: 65 m, loops 50 m. With `tight` 1 sizes may go below that. The player's tool sets it when "Allow tight bends" is on in the game's options (`Sheet.Tight`), which also gives the sliders and points lower ends (`Knob.Tightest`, `Sheet.Across`).
 
-- **Realistic first.** `Solver.Choose` searches as ever. Only when nothing fits, or the wished `size` isn't reached within 5 %, it searches again in `Site.Tighter`: bends from 25 m, extra lanes of 80 m, joints of 20 m, distances down to half their least, slopes as in `Steeper`. So a new interchange starts as large as without the switch, and without `tight` all plans are the same as before.
+- **Realistic first.** `Solver.Choose` searches as ever. Only when nothing fits, or the wished `size` isn't reached within 5 %, it searches again in `Site.Tighter`: bends from 25 m, extra and entry lanes of 80 m, joints of 20 m, distances down to half their least, slopes as in `Steeper`. So a new interchange starts as large as without the switch, and without `tight` all plans are the same as before.
 - What was set by name (`least_ramp_radius`, a slope, `extra_lane`) stays. All other checks hold: clearance, pillars, slopes, exits before entries.
 - **`tight` 2** goes there at once. A plan with `tighter` needs it to come out the same again, because its joints and lanes are shorter. The tool sends it while it holds the sizes of such a plan.
 - Plans whose joints take up a whole piece, or with a piece more than 1.4 m beside its line, score worse there.

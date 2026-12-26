@@ -59,6 +59,16 @@ internal static class RulesTest
             }
         });
 
+        // Settings that give a type other roads or other lanes.
+        foreach (var t in Solver.Recipes.Where(r => !r.drawn)) Test("rules: options, " + t.name, () =>
+        {
+            foreach (bool left in new[] { false, true })
+            {
+                var city = new FakeCity { left = left }; Action<string, double> with = (name, v) => { if (Sheet.Find(t, name) == null) return; var d = Plan(city, t, 90, c => c.Fix(name, v)); if (d != null) Sound(city, d, $"{t.name}{(left ? ", on the left" : "")}, {name} {v:0}"); };
+                with("ramp_lanes", 2); with("lane_drop", 1); if (t.knobs.Any(k => k.name == "roundabouts")) foreach (int v in new[] { 1, 2, 3 }) with("roundabouts", v); if (t.knobs.Any(k => k.name == "open_corner")) foreach (int v in new[] { 1, 2, 3, 4 }) with("open_corner", v);
+            }
+        });
+
         Test("rules: a junction cleaned up by hand", () =>
         {
             // Where the right turns of a single point meet the road. The road has two lanes each way; seen from the road in the south, the way out is on the right.

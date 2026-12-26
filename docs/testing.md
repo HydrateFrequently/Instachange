@@ -86,6 +86,7 @@ The End key stops a test. What was found up to then is kept.
 | `roads there` | the same on highways, straight and bent, where two highways cross on two levels or on one, where a road crosses on the same level, on a two-way highway, on an avenue, between open ends; single points on a bent highway on a slope, and with a six-lane road at 70 to 110 degrees |
 | `spokes` | roundabouts and the Pinavia with three, five and six roads, and where three or five highways meet on one level |
 | `flip` | places types of every sort, flips them with the button, builds and compares; flipped twice it is as it was |
+| `options` | settings that give other roads: ramps with two lanes, roundabouts on one or both sides, a corner without a loop, a lane that ends at an exit, longer entry lanes, and two diamonds that share one extra lane |
 | `other kinds` | Ctrl and a click on the points of ramps |
 | `ramps` | pulls ramps and moves them as a whole, on some types, builds and compares; brought back, a ramp is as it was |
 | `joined ends` | pulls the end of a new road to the open end of another one: a road, a highway, one with other lanes and a two-way one. It has to join, stay through a small pull, come loose with a firm one and join again, and then it is built |

@@ -29,6 +29,7 @@ namespace Instachange
                 case "does not fit": return new[] { C("Cloverleaf, wide loops and low", () => Nothing("Cloverleaf", c => { c("max_height", 6); c("loop_radius", 200); })), C("Turbine, much too small", () => Nothing("Turbine", c => c("sweep_size", 0))), C("Single point, much too wide", () => Nothing("Single point (SPUI)", c => c("slip_radius", 1e9))) };
                 case "spokes": return Spokes();
                 case "other kinds": return new[] { "Cloverleaf", "Turbine", "Cloverstack", "Diamond", "Partial cloverleaf A" }.Where(n => Catalog.Tiles.Any(t => t.type == n)).Select(n => C(n, () => Kinds(n)));
+                case "options": return Options();
                 case "flip": return new[] { "Trumpet", "Narrow Y", "Folded diamond", "Partial cloverleaf A", "Single point (SPUI)", "Cloverstack", "Three flyovers and a loop", "Pinavia" }.Where(n => Catalog.Tiles.Any(t => t.type == n)).Select(n => C(n, () => Flipped(n)));
                 case "tight": return Catalog.Tiles.Where(t => t.type != null).Select(t => C(t.title, () => Tightest(t.type)));
                 case "ditches": return new[] { C("Diamond, highway in a ditch", () => InDitch("Diamond", 5, -1)), C("Diamond, road in a ditch", () => InDitch("Diamond", 6, 1)), C("Diamond, road on raised land", () => InDitch("Diamond", 8, 0)) };
@@ -145,6 +146,36 @@ namespace Instachange
             yield return Pick(type); set?.Invoke(); yield return Aim(at); var told = Told(); var aim = m_Tool.Target;
             m_To.Is("the tool sees the roads that are there", aim != null && (!aim.Free || aim.star != null), aim == null ? "it points at nothing" : $"highway {(aim.highway != null ? "yes" : "no")}, second {(aim.second != null ? "yes" : "no")}, open ends {aim.legs.Count}");
             yield return Shot("preview", m_Tool.Plan); Answer("the game takes it", told); yield return Build(true); yield return Empty();
+        }
+
+        // ---- options ----
+
+        /// <summary>Settings that give a type other roads: ramps with two lanes, roundabouts, a corner without a loop, a lane that ends as an exit. And two interchanges that share a lane.</summary>
+        private IEnumerable<KeyValuePair<string, Script_>> Options()
+        {
+            var r = List(); Action<string, string, string, double, Action> add = (type, what, setting, to, more) => { if (Catalog.Tiles.Any(t => t.type == type)) r.Add(C($"{type}, {what}", () => With(type, () => { m_Tool.Set("fix:" + setting, to); more?.Invoke(); }))); };
+            foreach (string t in new[] { "Diamond", "Diverging diamond", "Stack", "Turbine", "Trumpet" }) add(t, "ramps with two lanes", "ramp_lanes", 2, null);
+            foreach (string t in new[] { "Diamond", "Partial cloverleaf A" }) foreach (int n in new[] { 1, 3 }) add(t, n == 1 ? "roundabout on one side" : "roundabouts on both sides", "roundabouts", n, null);
+            add("Road cloverleaf", "a corner without loop", "open_corner", 1, null);
+            foreach (string t in new[] { "Diamond", "Cloverstack" }) { add(t, "lane ends at exit", "lane_drop", 1, null); add(t, "lane ends at exit for good", "lane_drop", 1, () => m_Tool.Set("fix:lane_back", 0)); }
+            foreach (string t in new[] { "Diamond", "Cloverleaf" }) add(t, "a longer entry lane", "entry_lane", 310, null);
+            r.Add(C("Diamond, one lane through two of them", Near)); return r;
+        }
+
+        private IEnumerator With(string type, Action set)
+        {
+            yield return Find(false); yield return Empty(); yield return Pick(type); set(); yield return Aim(m_Field); var told = Told(); Answer("the game takes it", told); yield return Shot("preview", m_Tool.Plan); yield return Build(true); yield return Empty();
+        }
+
+        /// <summary>Two diamonds on one highway, close enough that the lane between them runs from the entry of one to the exit of the other.</summary>
+        private IEnumerator Near()
+        {
+            const double apart = 640; yield return Find(false); yield return Empty(); var l = New().Way(Lay.kHighway, m_Field, 0, -Out, Out); yield return Put(l.roads); if (!m_Layer.Built) { m_To.Add("the test's own roads stand", Results.kLook, "the game refused them, so this case says nothing about the mod"); yield return Empty(); yield break; }
+            foreach (int side in new[] { -1, 1 })
+            {
+                yield return Pick("Diamond"); yield return Aim(m_Field + new V(0, side * apart / 2)); var told = Told(); Answer(side < 0 ? "the game takes the first" : "the game takes the second", told); if (side > 0) yield return Shot("preview", m_Tool.Plan); yield return Build(true, side > 0);
+            }
+            yield return Empty();
         }
 
         // ---- shaping ----

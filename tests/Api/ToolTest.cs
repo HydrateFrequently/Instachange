@@ -127,6 +127,39 @@ internal static class ToolTest
         return r.ToArray();
     }
 
+    /// <summary>
+    /// A highway with a ramp of the next interchange on each side of ours: one comes in before our first exit, one leaves behind our last entry. Near enough, one extra lane joins the ramps
+    /// all the way; further off each has its own.
+    /// </summary>
+    private static void Neighbours(Recipe type, bool left)
+    {
+        var free = new FakeCity { left = left }; free.Highway(new V(0, -3000), new V(0, 3000)); var alone = Plan(free, Pick(type.name), Aim.At(free, new V(0, 0), Pick(type.name), false), "alone", type.name != "Half diamond"); if (alone == null) return;
+        // Where our own first exit and last entry are on the carriageway to the north.
+        Func<Drawn, string> name = d => d.roads.Where(r => r.track == "A+" || r.track == "A-").OrderBy(r => Math.Abs(r.curve[0].x - (left ? -12 : 12)) + Math.Abs(r.curve[0].z) / 100).First().track;
+        Func<Drawn, List<Drawn.Road>> main = d => d.roads.Where(r => r.track == name(d)).OrderBy(r => r.curve[0].z).ToList(); Func<Drawn, int, bool, bool> ramp = (d, n, on) => d.roads.Any(r => r.track != name(d) && (on ? r.to : r.from) == n);
+        Func<Drawn, double> exits = d => main(d).Where(r => ramp(d, r.to, false)).Select(r => r.curve[3].z).DefaultIfEmpty(1e9).Min(), entries = d => main(d).Where(r => ramp(d, r.from, true)).Select(r => r.curve[0].z).DefaultIfEmpty(-1e9).Max(); double exit = exits(alone), entry = entries(alone); if (exit > 1e8 || entry < -1e8) return;
+        // The other carriageway can have ramps further out.
+        var outer = alone.roads.Where(r => r.track == "A+" || r.track == "A-").SelectMany(r => new[] { r.from, r.to }).Distinct().Where(n => alone.roads.Any(r => (r.from == n || r.to == n) && r.track != "A+" && r.track != "A-")).Select(n => alone.nodes[n].at.z).ToList(); double high = outer.Max(Math.Abs), low = -high; // either way round
+        foreach (double apart in new[] { 200.0, 300, 380, 700 })
+        {
+            var city = new FakeCity { left = left }; double side = left ? -1 : 1, from = Math.Round(low - apart), to = Math.Round(high + apart); var places = new List<double> { -3000, from - 200, from - 100, from };
+            for (double z = from + 100; z < to - 50; z += 100) places.Add(z); places.AddRange(new[] { to, to + 100, to + 200, 3000 }); var nodes = places.Select(z => city.AddNode(new P(new V(12 * side, z), 500))).ToArray(); int a = 3, b = nodes.Length - 4;
+            city.Road("Highway Oneway - 3 lanes", nodes); city.Road("Highway Oneway - 3 lanes", Enumerable.Reverse(places).Select(z => new P(new V(-12 * side, z), 500)).ToArray());
+            city.Road("Highway Oneway - 1 lane", new[] { city.AddNode(new P(new V(40 * side, from - 150), 500)), nodes[a] }); city.Road("Highway Oneway - 1 lane", new[] { nodes[b], city.AddNode(new P(new V(40 * side, to + 150), 500)) });
+            string what = FormattableString.Invariant($"{type.name}, ramps {apart:0} m apart"); var c = Pick(type.name); var aim = Aim.At(city, new V(0, 0), c, false);
+            // A highway that goes up over the other one may need the room to come down again.
+            var said = apart > 200 ? null : Ask(city, c.Ask(aim, 20).ToString()); if (said != null && !(bool)said["ok"] && Said(said).Contains("too short")) continue;
+            var d = Plan(city, c, aim, what, type.name != "Half diamond"); if (d == null) continue;
+            var on = main(d); double exit2 = exits(d), entry2 = entries(d); if (Math.Abs(exit2 - exit) > 60 || Math.Abs(entry2 - entry) > 60) continue; // other sizes, so other distances
+            bool all = exit2 - from < kTied; Func<Drawn.Road, int> lanes = r => city.Type(r.prefab).lanes; var before = on.Where(r => r.curve[3].z <= exit2 + 1).ToList(); var behind = on.Where(r => r.curve[0].z >= entry2 - 1).ToList();
+            Check(before.Count > 0 && behind.Count > 0 && (before.All(r => lanes(r) >= 4) == all || Math.Abs(exit2 - from - kTied) < 60) && (behind.All(r => lanes(r) >= 4) == (to - entry2 < kTied) || Math.Abs(to - entry2 - kTied) < 60), $"{what}: lanes {string.Join(" ", before.Select(lanes))} before the exit, {string.Join(" ", behind.Select(lanes))} behind the entry");
+            if (exit2 - from < kTied - 60 && to - entry2 < kTied - 60) Check(Math.Abs(before[0].curve[0].z - from) < 1 && Math.Abs(behind.Last().curve[3].z - to) < 1, $"{what}: the lane runs from {before[0].curve[0].z:0} to {behind.Last().curve[3].z:0}, the ramps are at {from:0} and {to:0}");
+        }
+    }
+
+    /// <summary>Two ramps that are nearer to each other than this get one lane between them.</summary>
+    private const double kTied = 457;
+
     /// <summary>That the old highways go without a hole, and nothing is left at the junction where they crossed.</summary>
     private static void Gone(FakeCity city, Drawn d, List<Id>[] highways, string what)
     {
@@ -147,7 +180,7 @@ internal static class ToolTest
             foreach (var e in line.Where(d.remove.Contains)) foreach (var n in new[] { city.Segment(e).start, city.Segment(e).end }) if (city.Node(n).ends.Select(x => city.Segment(x).type.highway).Distinct().Count() > 1) Check(city.Node(n).ends.All(d.remove.Contains) && !d.nodes.Any(x => x.joins.Equals(n)), what + ": the old crossing stays");
         }
         var ends = road.SelectMany(e => new[] { city.Segment(e).start, city.Segment(e).end }).ToList(); var at = d.nodes.Where(n => n.joins != null && ends.Contains(n.joins.Value)).ToList(); Check(at.Count == joined, $"{what}: joins the road at {at.Count} nodes");
-        var mine = d.roads.Where(r => r.track.StartsWith("road")).ToList(); Check(mine.Count > 1 && mine.All(r => r.prefab == kind), what + ": another kind of road");
+        var mine = d.roads.Where(r => r.track.StartsWith("road")).ToList(); Check(mine.Count > 1 && mine.All(r => r.prefab == kind || city.Type(r.prefab).oneway && !city.Type(r.prefab).highway), what + ": another kind of road");
         foreach (var r in mine) for (int i = 0; i <= 10; i++) { var c = new Curved(r.curve[0], r.curve[1], r.curve[2], r.curve[3]); if (i == 0) continue; P p = c.At((i - 1) / 10.0), q = c.At(i / 10.0); double far = (q.Flat - p.Flat).Length; Check(far < 0.5 || Math.Abs(q.y - p.y) / far < 0.12, $"{what}: {r.track} climbs {Math.Abs(q.y - p.y) / far * 100:0} %"); }
     }
 
@@ -309,12 +342,12 @@ internal static class ToolTest
             foreach (string type in new[] { "Diamond", "Single point (SPUI)", "Double roundabout", "Cloverleaf", "Trumpet" }) foreach (bool left in new[] { false, true })
             {
                 var city = new FakeCity { left = left }; var c = Pick(type); c.left = left; c.rotation = 30; var a = Aim.At(city, new V(), c); var plan = Plan(city, c, a, type); if (plan == null) continue; string what = type + (left ? ", left" : "");
-                foreach (string knob in new[] { Drawn.kJunction, Drawn.kLane })
+                foreach (string knob in new[] { Drawn.kJunction, Drawn.kLane, Drawn.kEntry })
                 {
-                    var on = plan.Handles().Where(h => h.knob == knob).ToList(); if (knob == Drawn.kJunction && Solver.Find(type).joins != "road") { Check(on.Count == 0, what + ": junctions"); continue; } Check(on.Count >= (knob == Drawn.kLane ? 4 : 2), $"{what}: {on.Count} points for {knob}"); if (on.Count == 0) continue;
+                    var on = plan.Handles().Where(h => h.knob == knob).ToList(); if (knob == Drawn.kJunction && Solver.Find(type).joins != "road") { Check(on.Count == 0, what + ": junctions"); continue; } Check(on.Count >= 2, $"{what}: {on.Count} points for {knob}"); if (on.Count == 0) continue;
                     // Pulled by 10 m, everything of its kind goes along by about as much.
-                    var h1 = on[0]; Check(plan.roads.Min(r => new[] { r.curve[0], r.curve[3] }.Min(p => (p.Flat - h1.at.Flat).Length)) < (knob == Drawn.kLane ? 60 : 25), $"{what}, {knob}: no road begins there"); c.Drag(plan, h1, false, h1.value + 10); var d = Plan(city, c, a, what + ", " + knob); c.FreeAll(); c.rotation = 30; if (d == null) continue;
-                    var now = d.Handles().Where(h => h.knob == knob && h.track == h1.track).OrderBy(h => (h.at.Flat - h1.at.Flat).Length).First(); double went = (now.at.Flat - h1.at.Flat).Dot(h1.pull.Value); Check(Math.Abs(now.value - h1.value - 10) < 0.2 && went > 4 && went < 20, $"{what}, {knob}: from {h1.value} to {now.value}, and it went {went:0.0} m");
+                    var h1 = on[0]; Check(plan.roads.Min(r => new[] { r.curve[0], r.curve[3] }.Min(p => (p.Flat - h1.at.Flat).Length)) < (knob != Drawn.kJunction ? 60 : 25), $"{what}, {knob}: no road begins there"); c.Drag(plan, h1, false, h1.value + 10); var d = Plan(city, c, a, what + ", " + knob); c.FreeAll(); c.rotation = 30; if (d == null) continue;
+                    var now = d.Handles().Where(h => h.knob == knob && h.track == h1.track).OrderBy(h => (h.at.Flat - h1.at.Flat).Length).First(); double went = (now.at.Flat - h1.at.Flat).Dot(h1.pull.Value); if (knob != Drawn.kJunction) { string other = knob == Drawn.kLane ? Drawn.kEntry : Drawn.kLane; Func<Drawn, double> long_ = x => x.Handles().First(h => h.knob == other).value; Check(Math.Abs(long_(d) - long_(plan)) < 0.2, $"{what}, {knob}: {other} goes along"); } Check(Math.Abs(now.value - h1.value - 10) < 0.2 && went > 4 && went < 20, $"{what}, {knob}: from {h1.value} to {now.value}, and it went {went:0.0} m");
                 }
             }
         });
@@ -513,6 +546,7 @@ internal static class ToolTest
             foreach (string code in new[] { "question", "place", "locked", "no_city", "too_short", "too_steep", "outside", "in_the_way", "no_fit", "fault" }) Check(texts.ContainsKey($"{Catalog.kText}[{code}]"), "no text for the code " + code);
         });
 
+        foreach (var type in Solver.Recipes.Where(r => !r.drawn && (r.joins == "road" || r.joins == "cross"))) foreach (bool left in new[] { false, true }) Test("tool: the next interchange is near, " + type.name + (left ? ", traffic on the left" : ""), () => Neighbours(type, left));
         Test("tool: a ramp without a length", () =>
         {
             // The search tries places at random, and two ramps can come to lie so that the one between them is under a metre long: that fits nothing, but it is no fault.
@@ -617,7 +651,7 @@ internal static class ToolTest
                 double all = p.roads.Sum(r => Long(r.curve));
                 foreach (var row in Sheet.Of(recipe))
                 {
-                    if (!Sheet.Counts(row.name, a, p.used.TryGetValue(Ends.kArms, out double arms) ? arms : 0, p.used.TryGetValue(Collector.kRoads, out double beside) ? beside : 0)) continue; var from = p.used.TryGetValue(row.name, out double now) ? row.From(now) : row; var l = Solving.Beside(c.AskAs(a, p).ToString(), from, default).Result.Select(x => Drawn.Of(x, a, 0).roads).ToList(); asked++;
+                    if (!Sheet.Counts(row.name, a, recipe, n => p.used.TryGetValue(n, out double set) ? set : 0)) continue; var from = p.used.TryGetValue(row.name, out double now) ? row.From(now) : row; var l = Solving.Beside(c.AskAs(a, p).ToString(), from, default).Result.Select(x => Drawn.Of(x, a, 0).roads).ToList(); asked++;
                     Check(l.Count > 0, $"{recipe.name}: the plan does not come back for {row.name}"); if (l.Count == 0) continue; if (asked == 1) { double far = p.roads.Select(r => r.track).Where(t => t.Length > 2).Distinct().Max(t => l[0].Any(r => r.track == t) ? p.roads.Where(r => r.track == t).Max(r => { var o = new Curved(r.curve[0], r.curve[1], r.curve[2], r.curve[3]); return new[] { 0, 0.25, 0.5, 0.75, 1 }.Max(x => Near(o.At(x), l[0], t)); }) : 999); Check(far < 3, $"{recipe.name}: another plan came back, {far:0.0} m away"); }
                     var by = Touched.By(p.roads, l[0], l.Skip(1).ToList()); bool about = by.Count == 0 || Touched.Only(row.name); if (about) by = Touched.About(row.name, p.roads, a.ground); double part1 = by.Sum(Long) / all; Check(part1 <= 0.91 || about, $"{recipe.name}: {row.name} lights up {part1:P0}");
                     if (row.section == "shape" && !row.toggle && l.Count > 1 && row.name != "around" && row.name != "split" && row.name != "dogbone") /* hardly moves anything with wide ends */ Check(by.Count > 0, $"{recipe.name}: {row.name} lights up nothing"); line += $" {row.name}{(about ? "*" : "")} {part1 * 100:0}";
@@ -704,7 +738,7 @@ internal static class ToolTest
                     if (d == null) { Console.WriteLine($"       {recipe.name}: {h.own} has no room for another size"); continue; }
                     done++; var moved = names.Where(n => n.Length > 2).ToDictionary(n => n, n => Off(p, d, n)); double own = moved[ramp]; Check(own > 0.15, /* a small turn hardly shows its bend */ $"{recipe.name}: {h.own} does not change its ramp, {h.value} {to} {own:0.0}"); foreach (var n in names) if (n == ramp || n.StartsWith(Collector.kName, StringComparison.Ordinal) /* as long as its ramps need */ || !moved.TryGetValue(n, out double far) || far < 0.5) moved.Remove(n);
                     // Outer ramps make way for what grows inside them, and the parts of one exit belong together. Nothing else moves; where two ramps split, a few metres count as one place.
-                    foreach (var m in moved.Where(m => m.Value > 3 && !m.Key.StartsWith("right", StringComparison.Ordinal) && !(recipe.name.StartsWith("Single", StringComparison.Ordinal) && m.Key.Split(' ').Last() == ramp.Split(' ').Last()))) Check(false, $"{recipe.name}: {h.own} also moves {m.Key} by {m.Value:0.0} m");
+                    foreach (var m in moved.Where(m => m.Value > 3 && !m.Key.StartsWith("right", StringComparison.Ordinal) && !((recipe.name.StartsWith("Single", StringComparison.Ordinal) || recipe.name == "Diverging diamond") && m.Key.Split(' ').Last() == ramp.Split(' ').Last()))) Check(false, $"{recipe.name}: {h.own} also moves {m.Key} by {m.Value:0.0} m");
                     Check(moved.Count(m => m.Value > 3) <= (h.knob == Settings.kOuter ? 0 : ramp.StartsWith("left", StringComparison.Ordinal) ? recipe.name == "Cloverleaf" ? 1 : 3 : 2), $"{recipe.name}: {h.own} also moves {string.Join(", ", moved.Select(m => $"{m.Key} {m.Value:0.0} m"))}");
                 }
                 Console.WriteLine($"       {recipe.name}: {done} of {all}");
@@ -761,11 +795,11 @@ internal static class ToolTest
                 c.angle = 60; c.Hold(d.type, d.used); Check(c.Fix(Ends.kArms, v), $"{what}: not taken"); Check(Math.Abs(c.angle - 90) <= v / 2 - 6, $"{what}, {v}: the third highway stays at {c.angle}"); c.angle = 90; r = Ask(land, c.Ask(a, 5).ToString()); all++; if ((bool)r["ok"]) kept++; else { c.LetGo(); r = Ask(land, c.Ask(a, 5).ToString()); }
                 Check((bool)r["ok"], $"{what}, {v}: {string.Join(" ", (r["refused"] ?? new Newtonsoft.Json.Linq.JArray()).Select(x => (string)x["text"]))}"); if (!(bool)r["ok"]) return; d = Drawn.Of(r["plans"][0], a, 0); Check(Math.Abs(d.used[Ends.kArms] - v) < 0.1, $"{what}, {v}: made with {d.used[Ends.kArms]}");
                 Check(d.layers == 0 == v < Ends.kThrough && d.Arrows(d.layers).Count == 0 == v < Ends.kThrough, $"{what}, {v}: arrows for a highway that does not run through"); var on = d.Handles(); Check(on.Any(h => h.knob == "around_radius") == v < Ends.kNarrow && on.Where(h => h.own != null).GroupBy(h => h.at.Flat).All(g => g.Count() == 1), $"{what}, {v}: drag points");
-                Check(Sheet.Counts("outside", a, v) == v < Ends.kNarrow, $"{what}, {v}: the switch"); var levels = (Newtonsoft.Json.Linq.JObject)r["plans"][0]["ramp_levels"]; Check(levels.Count > 0 && levels.Properties().All(l => (int)l.Value[1] <= (int)l.Value[0] && (int)l.Value[0] <= (int)l.Value[2]), $"{what}, {v}: levels of ramps {levels}");
+                Check(Sheet.Counts("outside", a, c.type, n => v) == v < Ends.kNarrow, $"{what}, {v}: the switch"); var levels = (Newtonsoft.Json.Linq.JObject)r["plans"][0]["ramp_levels"]; Check(levels.Count > 0 && levels.Properties().All(l => (int)l.Value[1] <= (int)l.Value[0] && (int)l.Value[0] <= (int)l.Value[2]), $"{what}, {v}: levels of ramps {levels}");
             }
             Console.WriteLine($"       {what}: the other sizes held {kept} of {all} times");
             // On a highway that is there the angle is what it is.
-            var city = new FakeCity { left = left }; city.Highway(new V(-2500, 0), new V(2500, 0)); c = Pick(tile); c.left = left; a = Aim.At(city, new V(0, 10), c); Check(!a.TakesArms && !Sheet.Counts(Ends.kArms, a, 40) && !Sheet.Counts("outside", a, 40), $"{what}: the slider on a highway that is there");
+            var city = new FakeCity { left = left }; city.Highway(new V(-2500, 0), new V(2500, 0)); c = Pick(tile); c.left = left; a = Aim.At(city, new V(0, 10), c); Check(!a.TakesArms && !Sheet.Counts(Ends.kArms, a, c.type, n => 40) && !Sheet.Counts("outside", a, c.type, n => 40), $"{what}: the slider on a highway that is there");
             r = Ask(city, c.Ask(a, 5).ToString()); Check((bool)r["ok"], $"{what}, on a highway: {r["error"]}"); if ((bool)r["ok"]) Check(Math.Abs((double)r["plans"][0]["settings_used"][Ends.kArms] - 180) < 1, $"{what}, on a highway: arms {r["plans"][0]["settings_used"][Ends.kArms]}");
         });
 
@@ -844,7 +878,7 @@ internal static class ToolTest
                     did++; c.Settle(); string now = Mixed.Of(d.type, d.used); Check(now != null && now != kinds && d.type == c.type.name, $"{name}: {ramp} gives {d.type}"); Check(c.Ask(a, 5)["type"].ToString() == "=" + d.type, "another type in the next question");
                     // The others are of the same kind as before, and with the sizes held they hardly move. Outer ramps go around what is there.
                     if (kinds.Length == 4) for (int i = 0; i < 4; i++) Check((now[i] != kinds[i]) == (ramp == "left" + (i + 1)), $"{name}: {ramp} from {kinds} to {now}");
-                    foreach (var h in d.Handles().Where(h => h.track != null && h.knob != Drawn.kLane && h.track.StartsWith("left", StringComparison.Ordinal))) Check(h.knob == (now[h.track[4] - '1'] == 'L' ? "loop_radius" : now[h.track[4] - '1'] == 'F' ? "flyover_radius" : "sweep_size"), $"{name}: {h.track} of {now} has {h.knob}");
+                    foreach (var h in d.Handles().Where(h => h.track != null && h.knob != Drawn.kLane && h.knob != Drawn.kEntry && h.track.StartsWith("left", StringComparison.Ordinal))) Check(h.knob == (now[h.track[4] - '1'] == 'L' ? "loop_radius" : now[h.track[4] - '1'] == 'F' ? "flyover_radius" : "sweep_size"), $"{name}: {h.track} of {now} has {h.knob}");
                     string away = string.Join(", ", p.roads.Select(x => x.track).Distinct().Where(t => t != ramp && t.Length > 2 && !t.StartsWith("right", StringComparison.Ordinal) && d.roads.Any(x => x.track == t)).Select(t => new { t, by = Off(p, d, t) }).Where(x => x.by > 3).Select(x => $"{x.t} {x.by:0} m"));
                     Console.WriteLine($"       {name}, {ramp}: {kinds} to {now}, {asked} questions, {w.Elapsed.TotalSeconds:0.0} s{(loose ? ", other sizes free" : "")}{(away == "" ? "" : ", moves " + away)}");
                     if (kinds.Length == 4) Check(away == "" && !loose, $"{name}: {ramp} to {now} also moves {away}");

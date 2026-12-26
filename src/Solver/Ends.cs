@@ -50,7 +50,7 @@ namespace RampSolver
 
         private static Site Flip(Site s)
         {
-            var r = new Site { a = Flip(s.a), b = Flip(s.b), limits = s.limits, turned = s.turned };
+            var r = new Site { a = Flip(s.a), b = Flip(s.b), limits = s.limits, turned = s.turned, driven = !s.driven };
             if (s.land != null) { var land = s.land; r.land = q => land(new V(-q.x, q.z)); }
             if (s.graded != null) { var graded = s.graded; r.graded = q => graded(new V(-q.x, q.z)); }
             foreach (var t in s.through) r.through.Add(t.Flipped(t.name));
@@ -95,7 +95,7 @@ namespace RampSolver
         {
             var plan = Begin(site, "Trumpet", 0, out var near, out var far, out var way, out var back, out double t); string why; plan.turned ^= turned;
             double r = k("loop_radius"), al = k("swing") * Math.PI / 180;
-            var loop = plan.Fit("loop", way, far, Math.PI - t - 2 * Math.PI, new[] { Part.Straight(k("loop_reach")) }.Concat(Crossings.Loop(r, k("loop_stretch"), -Math.PI - t)).ToArray(), 40, -r - 20, 0.5, out why, Side.On);
+            var loop = plan.Fit("loop", way, far, Math.PI - t - 2 * Math.PI, new[] { Part.Straight(k("loop_reach")) }.Concat(Crossings.Loop(r, k("loop_stretch"), -Math.PI - t)).ToArray(), 40, -r - 20, 0.5, out why, Side.On, lanes: 1);
             if (loop == null) return why;
             if (plan.In(loop).station > -30) return "loop: no room for it beside the stem";
             double rr = r + k("around");
@@ -205,7 +205,7 @@ namespace RampSolver
             Track inOne = roads[0], outTwo = roads[1], inTwo = roads[2], outOne = roads[3]; var B = site.Carriageways(site.b, plan, 0); Track way = B[0], back2 = B[1];
             double rl = k(Solver.One("left_radius", "left in")), rm = k(Solver.One("left_radius", "left out")), rr = k(Solver.One("outer_radius", "right in")), rs = k(Solver.One("outer_radius", "right out")), swing = Rad(k("swing")), r1 = k("swing_radius"), lead = k("lead");
             // Two lanes for each way where the highway has three; more lanes than five does the game not have beside each other.
-            Func<Highway, int> lanes = x => x.lanes == 2 || x.lanes == 3 ? 2 : 1; int two = Math.Min(lanes(h), lanes(site.b)), one = narrow ? 1 : lanes(h);
+            Func<Highway, int> lanes = x => x.lanes == 2 || x.lanes == 3 ? 2 : 1; int two = Math.Max(site.limits.RampLanes, Math.Min(lanes(h), lanes(site.b))), one = Math.Max(site.limits.RampLanes, narrow ? 1 : lanes(h));
             double tl = Math.PI - t - half, tm = t - half; // how much the flyovers from and to the highway that ends turn to the left. The right turns turn as much on the other side.
             // Where they hardly turn they would cross each other at a flat angle, on a bridge too long for its pillars: they turn further, and back.
             Func<double, double, Part[]> left = (turn, r) => narrow && swing > 0.03 ? new[] { Part.Rest(r), Part.Straight(lead / 2), Part.Bend(-swing, r1) } : new[] { Part.Rest(r) };
@@ -263,7 +263,7 @@ namespace RampSolver
             foreach (var x in new[] { way, inOne, inTwo }) { string no = Room(plan, x, true); if (no != null) return no; plan.Cut(x, x.first, plan.mouths.First(q => q.host == x && q.leaves && q.side == Side.On).station); }
             foreach (var x in new[] { back2, outOne, outTwo }) { string no = Room(plan, x, false); if (no != null) return no; plan.Cut(x, plan.mouths.First(q => q.host == x && !q.leaves && q.side == Side.On).station, x.Last); }
             // The arms are laid only so far out, and the extra lanes need their room there too.
-            foreach (var q in plan.mouths) if (q.side != Side.On && (q.leaves ? q.station - q.host.first : q.host.Last - q.station) < plan.limits.extra + 40) return $"{q.ramp.name}: reaches too far out, take a smaller size";
+            foreach (var q in plan.mouths) if (q.side != Side.On && (q.leaves ? q.station - q.host.first : q.host.Last - q.station) < plan.Lane(q.leaves) + 40) return $"{q.ramp.name}: reaches too far out, take a smaller size";
             foreach (string w in new[] { "B+ to A+ on", "B+ to A- on", "A+ to B-", "A- to B-", "A+ to A+ on", "A- to A- on" }) plan.ways.Add(w);
             return plan;
         }
