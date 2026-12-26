@@ -139,7 +139,7 @@ The tool for players:
 
 ### What to look at first in the game
 
-- Does the tab stand after Intersections, with 23 tiles, and does it unlock with the highways?
+- Does the tab stand after Intersections, with 23 interchange tiles and the one that cleans up, and does it unlock with the highways?
 - Does a city that was saved with the mod load without it? The tab and the tiles are prefabs.
 - Is the preview smooth while it follows the pointer? It is written again up to 20 times a second (`kStep` in `InterchangeTool`), with 100 roads or more.
 - Do the price, the warnings and the traffic lights of a single point interchange come out right?
@@ -151,6 +151,7 @@ The tool for players:
 - When the game refuses a better plan, does the last one that it took come back (`Trials`)? A refused one shows for about five frames, at most once while the search goes on and twice at its end. When the game takes none, the tool looks again up to two times with other numbers. Every refusal stands in the log with its sizes: use those lines to teach the solver what the game refuses.
 - Where an avenue parts for an interchange (single point between two avenues, and an avenue over a two-lane highway): do the lanes run on straight, does the node stay without traffic lights, and does a crosswalk stand there? Does the new piece of avenue at each end look right, and can a road be drawn on from it?
 - Do the traffic rules come out as in [movements.md](movements.md)? With the Traffic mod, look at the right turns of a single point in its Lane Connector Tool, then at a diamond's junctions, and whether the lanes stay after saving and loading. With Traffic Manager, look at the phases of a diamond and the speed signs. Do both junctions of a diamond show one group with three phases, does the second follow the first, and do cars that turn onto a ramp wait in their own lane without stopping those behind? Then once without both mods.
+- The tile that cleans up, on a copy of a city: does the warning come first, is the save in the list under its new name, also when an autosave is running, and does a junction that was set by hand stay? Do the lines show the right ramps? How long does the game stand still when the whole city is read?
 - Does "Through road" in the small panel offer highway, two-lane highway and avenue, and does pointing at an avenue that is there choose it by itself?
 - Does the panel open in the simple view, and does every setting that a refusal speaks of show up there? `Sheet.Few` picks the simple settings of a type.
 - Does Shift + drag take a handle? The game may keep a click with Shift for itself, so `InterchangeTool.Drag` reads the mouse button directly then. Only that ramp may change: a loop or flyover that grows can still push the outer ramp around it, and where two ramps split they move together. In a turbine the outer ramps have hardly any room of their own.

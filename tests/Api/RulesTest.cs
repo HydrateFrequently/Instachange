@@ -8,7 +8,7 @@ using static ApiTest;
 /// <summary>Tests the traffic rules that go with a plan (src/Tool/Rules.cs): for every type, on both sides of traffic.</summary>
 internal static class RulesTest
 {
-    public static Drawn Plan(FakeCity city, Recipe type, double angle = 90, Action<Choice> with = null)
+    internal static Drawn Plan(FakeCity city, Recipe type, double angle = 90, Action<Choice> with = null)
     {
         var c = new Choice { left = city.left }; c.Pick(type); c.angle = Math.Max(c.LeastAngle, Math.Min(c.MostAngle, angle)); with?.Invoke(c); var aim = Aim.At(city, new V(0, 0), c); var r = Ask(city, c.Ask(aim, 12).ToString());
         Check((bool)r["ok"], $"{type.name}: no plan. {Said(r)}"); return (bool)r["ok"] ? Drawn.Of(r["plans"][0], aim, c.rotation) : null;

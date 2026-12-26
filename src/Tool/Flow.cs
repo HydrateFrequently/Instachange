@@ -65,7 +65,7 @@ namespace Instachange
             for (int guard = 0; guard < m_Plan.roads.Count; guard++)
             {
                 var a = m.arms[i]; if (a.road < 0 || !a.Two) return null; var r = m_Plan.roads[a.road]; length += new Curved(r.curve[0], r.curve[1], r.curve[2], r.curve[3]).Length; if (length > kFar) return null;
-                int there = a.starts ? r.to : r.from; m = m_Rules.meetings.First(x => x.node == there); int into = m.arms.FindIndex(x => x.road == a.road && x.starts != a.starts); if (m == from) return null;
+                int there = a.starts ? r.to : r.from; m = m_Rules.all.First(x => x.node == there); if (m.arms.Count > 2 && !m_Rules.meetings.Contains(m)) return null; int into = m.arms.FindIndex(x => x.road == a.road && x.starts != a.starts); if (m == from) return null;
                 if (m.phases != null) return new Between { from = from, to = m, out_ = out_, into = into, length = length };
                 var on = Enumerable.Range(0, m.arms.Count).Where(j => j != into && m.arms[j].Two).ToList(); if (on.Count != 1) return null; i = on[0];
             }

@@ -51,6 +51,8 @@ internal static class ToolTest
         {
             var texts = Catalog.Texts(); Check(Catalog.Tiles.Select(t => t.Prefab).Distinct().Count() == Catalog.Tiles.Count, "two tiles with one name");
             foreach (var r in Solver.Recipes.Where(r => !r.drawn)) Check(Catalog.Tiles.Any(t => t.type == r.name), "no tile for " + r.name);
+            var clean = Catalog.Clean; Check(Catalog.Tiles.All(t => t.Prefab != clean.Prefab) && File.Exists(Path.Combine(Source(), "UI/icons", clean.icon + ".svg")) && texts.ContainsKey($"Assets.NAME[{clean.Prefab}]"), "the tile that cleans up");
+            foreach (Match m in Regex.Matches(File.ReadAllText(Path.Combine(Source(), "Mod/CleanSystem.cs")) + File.ReadAllText(Path.Combine(Source(), "Mod/CleanTool.cs")), "\"(CLEAN[A-Z_]*|CANCEL)\"")) Check(Catalog.HasText(m.Groups[1].Value), "no text " + m.Groups[1].Value);
             foreach (var t in Catalog.Tiles)
             {
                 Check(t.type == null || !t.Recipe.drawn, t.title + " is only drawn"); Check(File.Exists(Path.Combine(Source(), "UI/icons", t.icon + ".svg")), "no icon " + t.icon);

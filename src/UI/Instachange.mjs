@@ -39,6 +39,12 @@ function useTool() {
     return useMemo(() => { const s = JSON.parse(text || "{}"); return s.rows ? s : null; }, [text]);
 }
 
+/** What the tool says that cleans up, or null while another one is active. */
+function useClean() {
+    const text = useValue(state$);
+    return useMemo(() => JSON.parse(text || "{}").clean || null, [text]);
+}
+
 function useTexts() {
     const { translate } = useLocalization();
     return useMemo(() => {
@@ -109,6 +115,16 @@ function Quick() {
             : h(Line, { title: t("ROTATION") }, h(Stepper, { value: `${s.rotation}°`, less: LEFT, more: RIGHT, tip: t("ROTATION_HINT"), onLess: turns(-15), onMore: turns(15) }))),
         h(Line, { title: t("VARIANT") }, h(Stepper, { value: s.variant, less: LEFT, more: RIGHT, tip: t("VARIANT_HINT"), lessTip: t("PREVIOUS"), moreTip: t("NEXT"), lessOff: s.variant <= 1, onLess: () => set("variant", -1), onMore: () => set("variant", 1) })),
         h(Line, { title: t("ALL_SETTINGS") }, h(ToolButton, { src: icon("settings"), selected: s.workshop, tooltip: t("ALL_SETTINGS_HINT"), onSelect: () => set("workshop", s.workshop ? 0 : 1) })));
+}
+
+/** The settings of the tile that cleans up traffic rules. */
+function Clean() {
+    const s = useClean(), texts = useTexts(); if (!s) return null;
+    const { t } = texts, busy = s.stage !== null, says = busy ? [t(s.stage) + (s.percent > 0 ? ` ${s.percent}%` : "")] : s.result === "CLEAN_DONE" ? [t("CLEAN_DONE", { N: s.cleaned }), s.kept > 0 && t("CLEAN_KEPT", { N: s.kept }), s.missed > 0 && t("CLEAN_MISSED", { N: s.missed })] : [s.result && t(s.result)];
+    return h(Fragment, null,
+        h(Line, { title: t("TRAFFIC") }, toggle(texts, s, "tidy", icon("tidy"), "TIDY_HINT"), toggle(texts, s, "realistic", icon("realistic"), "REALISTIC_HINT")),
+        h(Line, { title: t("CLEAN_CITY") }, h(ToolButton, { src: icon("whole-city"), disabled: busy, tooltip: t("CLEAN_CITY_HINT"), onSelect: () => set("city", 1) })),
+        says.filter(Boolean).length > 0 && h("div", { className: "instachange-result" }, says.filter(Boolean).map((x, i) => h("div", { key: i }, x))));
 }
 
 // ---- workshop ----
@@ -184,7 +200,7 @@ function Workshop() {
 export const hasCSS = true;
 
 export default registry => {
-    registry.extend(OPTIONS + "tool-options-panel.tsx", "useToolOptionsVisible", original => () => { const others = original(), mine = useTool(); return others || mine !== null; });
-    registry.extend(OPTIONS + "mouse-tool-options/mouse-tool-options.tsx", "MouseToolOptions", Original => props => h(Fragment, null, h(Original, props), h(Quick)));
+    registry.extend(OPTIONS + "tool-options-panel.tsx", "useToolOptionsVisible", original => () => { const others = original(), mine = useTool(), clean = useClean(); return others || mine !== null || clean !== null; });
+    registry.extend(OPTIONS + "mouse-tool-options/mouse-tool-options.tsx", "MouseToolOptions", Original => props => h(Fragment, null, h(Original, props), h(Quick), h(Clean)));
     registry.append("Game", Workshop);
 };
