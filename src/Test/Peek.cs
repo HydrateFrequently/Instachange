@@ -27,6 +27,8 @@ namespace Instachange
         internal bool Rests => m_Aim != null && Fresh && !m_Relax && !choice.Switching && !m_Planner.Busy && (m_Trials.Settled || m_Trials.Plans.Count == 0) && (Plan == null ? Refused != null : Shown && m_Frames >= 8);
         internal IReadOnlyList<Drawn.Handle> Handles => m_Handles;
         internal bool Opened => m_Workshop;
+        /// <summary>The last drag was let go where nothing could be drawn. good: the size it went back to.</summary>
+        internal bool WentBack(out double good) { good = m_GoodSize; return m_None; }
         internal Drawn.Handle? Under => m_Under;
         internal Drawn.Handle? Taken => m_Dragged;
         internal IReadOnlyList<Drawn.Arrow> Arrows => m_Arrows;
