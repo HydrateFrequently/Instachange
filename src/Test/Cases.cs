@@ -435,6 +435,7 @@ namespace Instachange
                 C("while shaping", ChangesBack), C("Diamond on empty land", () => TakenBack("Diamond", none, null)), C("Diamond on a highway", () => TakenBack("Diamond", one, null)), C("Trumpet on a highway", () => TakenBack("Trumpet", one, null)), C("Diamond on a two-way highway", () => TakenBack("Diamond", () => new[] { New().Way(Lay.kTwoway, m_Field, 0, -Out, Out, 0) }, null)),
                 C("Diamond on a two-way highway that gets more lanes", () => TakenBack("Diamond", () => new[] { New().Way(Lay.kTwoway, m_Field, 0, -Out, Out, 0) }, null, 3)), C("Single point on an avenue", () => TakenBack("Single point (SPUI)", () => new[] { New().Way("Large Road", m_Field, 0, -Out, Out, 0) }, null)),
                 C("Turbine where two highways cross on two levels", () => TakenBack("Turbine", () => new[] { New().Way(h, m_Field, 0, -Out, Out), New().Way(h, m_Field, 90, -Out, Out, 24, 0, Lay.kOver) }, null)), C("Diamond where a medium road crosses", () => TakenBack("Diamond", () => new[] { New().Way(h, m_Field, 0, -Out, Out), New().Way("Medium Road", m_Field, 90, -Out, Out, 0) }, null)),
+                C("medians from Median Controller", MediansBack),
                 C("Diamond in a ditch", () => TakenBack("Diamond", none, () => m_Tool.choice.Order(5, "Diamond")))
             };
         }
@@ -447,6 +448,18 @@ namespace Instachange
             foreach (var x in new[] { new KeyValuePair<string, double>("fix:loop_radius", 90), new KeyValuePair<string, double>("flip", 1), new KeyValuePair<string, double>("fix:max_height", 30), new KeyValuePair<string, double>("rotation", 30), new KeyValuePair<string, double>("placed", 0) }) { was.Push(m_Tool.Plan); names.Add(x.Key); m_Tool.Set(x.Key, x.Value); yield return Frames(3); if (x.Key != "placed") yield return Rest(); }
             for (int i = names.Count - 1; i >= 0; i--) { var before = was.Pop(); m_Tool.Set("undo", 1); yield return Frames(3); yield return Rest(); m_To.Is("back from " + names[i], m_Tool.Placed && m_Tool.Plan != null && before != null && m_Tool.Plan.key == before.key, m_Tool.Plan == null ? "there is no plan" : null); }
             m_To.Is("nothing left to take back", m_Tool.Undoes != "step", m_Tool.Undoes); yield return Shot("as at first", m_Tool.Plan, 75); m_Tool.Set("placed", 0); yield return Empty();
+        }
+
+        /// <summary>A road whose medians have another surface from the Median Controller mod keeps it, where it runs on through an interchange, and when that is taken back.</summary>
+        private IEnumerator MediansBack()
+        {
+            const string kRoad = "XL Road Divided"; if (!OtherMod.Medians.On) { m_To.Add("Median Controller is there", Results.kLook, "it is not, so this was not tried"); yield break; }
+            yield return Find(false); yield return Empty(); yield return Put(New().Way(kRoad, m_Field, 0, -Out, Out, 0).roads); if (!m_Layer.Built) { m_To.Add("the test's own roads stand", Results.kLook, "the game refused them, so this case says nothing about the mod"); yield return Empty(); yield break; }
+            yield return Frames(30); Func<List<Id>> all = () => Roads().Where(s => !s.owned && s.type.name == kRoad).Select(s => s.id).ToList(); Func<string> count = () => { var have = MedianKeeper.Painted(World); return $"{all().Count(have.Contains)} of {all().Count} roads"; }; Func<bool> whole = () => { var have = MedianKeeper.Painted(World); return all().Count > 0 && all().All(have.Contains); };
+            foreach (var id in all()) MedianKeeper.Paint(World, id); yield return Frames(10); if (!whole()) { m_To.Add("the medians have another surface", Results.kLook, count()); yield return Empty(); yield break; }
+            yield return Pick("Diamond"); yield return Aim(m_Field); Answer("the game takes it", Told()); if (!m_Tool.Buildable) { yield return Empty(); yield break; }
+            yield return Shot("before", m_Tool.Plan); m_Built = null; yield return Build(true); if (m_Built == null) { yield return Empty(); yield break; } yield return Frames(30); m_To.Is("the medians keep it", whole(), count()); yield return Shot("built", m_Built, 75);
+            m_Tool.Set("undo", 1); yield return Until(() => m_Tool.Done(out _)?.StartsWith("UNDO", StringComparison.Ordinal) == true, 5); string said = m_Tool.Done(out _); m_To.Is("it is taken back", said == "UNDONE", said); yield return Frames(30); m_To.Is("and the medians still have it", whole(), count()); yield return Shot("taken back", m_Built); yield return Empty();
         }
 
         /// <summary>Builds one and takes it back: every road is there again as it was, nothing else is left, and the land and the money are as before.</summary>

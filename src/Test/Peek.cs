@@ -66,6 +66,20 @@ namespace Instachange
         internal int Money { get { var e = World.GetOrCreateSystemManaged<Game.Simulation.CitySystem>().City; return EntityManager.HasComponent<Game.City.PlayerMoney>(e) ? EntityManager.GetComponentData<Game.City.PlayerMoney>(e).money : 0; } }
     }
 
+    internal sealed partial class MedianKeeper
+    {
+        /// <summary>Gives the median of a road another surface, as a click with Median Controller does. False when it has none, or that surface already.</summary>
+        internal static bool Paint(World world, Id road)
+        {
+            const System.Reflection.BindingFlags kAny = System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance; var type = Mod_.Type("system"); var system = world.GetExistingSystemManaged(type);
+            var all = (System.Collections.IList)type.GetMethod("GetSegmentAnchors", kAny).Invoke(system, new object[] { Definitions.To(road) }); if (all.Count == 0) return false;
+            var edit = type.GetMethod("TryEditSegmentSurface", kAny); var choice = edit.GetParameters()[1].ParameterType; return (bool)edit.Invoke(system, new[] { all[0], Enum.ToObject(choice, 0) });
+        }
+
+        /// <summary>The roads that have a surface of that mod.</summary>
+        internal static HashSet<Id> Painted(World world) => new HashSet<Id>(Mod_.Rows(world.EntityManager, "surfaces", world.GetOrCreateSystemManaged<Game.Simulation.CitySystem>().City).Select(r => Road(r, "Edge")));
+    }
+
     public partial class RulesSystem
     {
         internal bool Busy => m_Jobs.Count > 0;

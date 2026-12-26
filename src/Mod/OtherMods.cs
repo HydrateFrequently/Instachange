@@ -7,12 +7,12 @@ using Unity.Entities;
 namespace Instachange
 {
     /// <summary>
-    /// What Instachange sets in the Traffic and Traffic Manager mods, when the player has them. They have no interface for other mods, so their own types
+    /// What Instachange sets in the Traffic, Traffic Manager and Median Controller mods, when the player has them. They have no interface for other mods, so their own types
     /// are found by name. All of it is checked before the first use: after an update that changes one of these, that mod is left alone.
     /// </summary>
     internal sealed class OtherMod
     {
-        private const BindingFlags kField = BindingFlags.Public | BindingFlags.Instance, kStatic = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static;
+        private const BindingFlags kField = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance, kStatic = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static;
 
         /// <summary>Lane connections and the right of way.</summary>
         public static readonly OtherMod Traffic = new OtherMod("Traffic", "Traffic", new Dictionary<string, string[]>
@@ -42,6 +42,17 @@ namespace Instachange
             ["template"] = new[] { "TrafficManager.Models.CustomPhaseTemplate", "static Default" }.Concat(s_Phase).ToArray()
         });
 
+        /// <summary>The looks of medians: see MedianKeeper. Its lists lie on the city.</summary>
+        public static readonly OtherMod Medians = new OtherMod("RoadGrass", "Median Controller", new Dictionary<string, string[]>
+        {
+            ["system"] = new[] { "RoadGrass.RoadGrassJoinCompositionSystem", "m_SegmentSurfacesLoaded", "m_StylesLoaded", "m_Dirty", "run ResetManualRuntime" },
+            ["surfaces"] = new[] { "RoadGrass.RoadGrassSavedSegmentSurface", "Edge", "Median.Ordinal", "Median.NormalizedCenter" },
+            ["caps"] = new[] { "RoadGrass.RoadGrassSavedEndpointStyle", "Edge", "Node", "Anchor.End", "Anchor.Ordinal", "ExtendIntoIntersection" },
+            ["pairs"] = new[] { "RoadGrass.RoadGrassSavedMedianPair", "PairId", "EdgeA", "AnchorA.End", "AnchorA.Ordinal", "EdgeB", "AnchorB.End", "AnchorB.Ordinal" },
+            ["drawn"] = new[] { "RoadGrass.RoadGrassSavedManualMedian", "Id", "Node", "Edge", "Anchor.End", "Anchor.Ordinal" },
+            ["corners"] = new[] { "RoadGrass.RoadGrassSavedManualMedianVertex", "Id", "Offset", "Kind", "RefA", "RefB" }
+        });
+
         private readonly string m_Assembly, m_Title;
         private readonly Dictionary<string, string[]> m_Want;
         private Dictionary<string, Type> m_Types;
@@ -58,7 +69,7 @@ namespace Instachange
         private void Look()
         {
             if (m_Looked) return; m_Looked = true; var a = AppDomain.CurrentDomain.GetAssemblies().LastOrDefault(x => x.GetName().Name == m_Assembly); if (a == null) return;
-            try { m_Types = m_Want.ToDictionary(w => w.Key, w => Checked(a, w.Value)); Mod.log.Info($"{m_Title} {a.GetName().Version} found: its rules are set too"); }
+            try { m_Types = m_Want.ToDictionary(w => w.Key, w => Checked(a, w.Value)); Mod.log.Info($"{m_Title} {a.GetName().Version} found: it is used too"); }
             catch (Exception e) { Fail(e); }
         }
 
@@ -68,6 +79,7 @@ namespace Instachange
             foreach (string path in want.Skip(1))
             {
                 if (path.StartsWith("static ", StringComparison.Ordinal)) { if (t.GetField(path.Substring(7), kStatic) == null) throw new MissingMemberException($"no {path} in {want[0]}"); continue; }
+                if (path.StartsWith("run ", StringComparison.Ordinal)) { if (t.GetMethod(path.Substring(4), kField, null, System.Type.EmptyTypes, null) == null) throw new MissingMemberException($"no {path} in {want[0]}"); continue; }
                 var at = t; foreach (string f in path.Split('.')) at = (at.GetField(f, kField) ?? throw new MissingMemberException($"no field {path} in {want[0]}")).FieldType;
             }
             return t;
@@ -82,12 +94,18 @@ namespace Instachange
             object o = Activator.CreateInstance(m_Types[what]); for (int i = 0; i < fields.Length; i += 2) Set(o, (string)fields[i], fields[i + 1]); return o;
         }
 
+        public Type Type(string what) => m_Types[what];
+
+        /// <summary>Calls a method without parameters.</summary>
+        public void Run(string what, string method, object on) => m_Types[what].GetMethod(method, kField, null, System.Type.EmptyTypes, null).Invoke(on, null);
+
         public object Static(string what, string name) => m_Types[what].GetField(name, kStatic).GetValue(null);
 
         /// <summary>One time of a traffic light, as long and as heavy as that mod makes a new one.</summary>
         public object NewPhase() { object from = Static("template", "Default"), to = New("phases"); foreach (string f in s_Phase) Set(to, f, from.GetType().GetField(f, kField).GetValue(from)); return to; }
 
-        public static object Get(object o, string field) => o.GetType().GetField(field, kField).GetValue(o);
+        /// <summary>A field, or a field of a field.</summary>
+        public static object Get(object o, string path) { foreach (string f in path.Split('.')) o = o.GetType().GetField(f, kField).GetValue(o); return o; }
 
         /// <summary>Sets a field, or a field of a field. Numbers become what the field holds.</summary>
         public static void Set(object o, string path, object value)

@@ -111,7 +111,7 @@ namespace Instachange
             Application.runInBackground = true; m_To = Open(); Setup("Mod", typeof(Mod).Assembly.GetName().Version.ToString(3) + ", built " + typeof(Mod).Assembly.ManifestModule.ModuleVersionId.ToString("N").Substring(0, 8)); Setup("Game", Game.Version.current.shortVersion);
             m_To.Write("It is still running."); if (m_Order.mine) yield return Mine(); else yield return Load(null); m_City = MainThreadSystem.Number;
             yield return Wait(3); World.GetOrCreateSystemManaged<SimulationSystem>().selectedSpeed = 0; yield return Frames(5);
-            Setup("Traffic", OtherMod.Traffic.On ? "on" : "not there"); Setup("Traffic Manager", OtherMod.Manager.On ? "on" : "not there"); Setup("Screen", $"{Screen.width} x {Screen.height}");
+            Setup("Traffic", OtherMod.Traffic.On ? "on" : "not there"); Setup("Traffic Manager", OtherMod.Manager.On ? "on" : "not there"); Setup("Median Controller", OtherMod.Medians.On ? "on" : "not there"); Setup("Screen", $"{Screen.width} x {Screen.height}");
             m_Start = new HashSet<Id>(Roads().Select(s => s.id));
             if (m_Order.news != null) Setup("New since " + m_Order.news.since, m_Order.news.Words); var groups = m_Order.run.Select(name => new { name, cases = Cases(m_Order, name) }).ToList(); m_Progress = new Progress(groups.Where(g => g.cases != null).SelectMany(g => g.cases.Select(c => g.name)));
             foreach (var part in groups)

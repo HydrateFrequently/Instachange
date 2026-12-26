@@ -69,6 +69,18 @@ The player's tool has an undo of its own, one button for both cases. **Written o
 
 What doesn't come back: demolished buildings, rules that the player had set on the old roads with Traffic or Traffic Manager, and stops and lines on them. There is no redo.
 
+## Medians
+
+The [Median Controller](https://github.com/Brainiume/MedianControllerRepo) mod (MIT licence, assembly `RoadGrass`) gives medians other surfaces and end caps, connects them through junctions, and lets the player draw some. **Written on 26 December 2026 from its source at ceaa691, not seen in the game yet.**
+
+- Reading roads works with it. For a road with another surface it puts a copy in place of the road's composition (`Composition.m_Edge`), with the same width and lanes. Its other entities have no `Edge`.
+- It knows a road by its entity, and forgets everything about it when the road is deleted, moved or gets another prefab. Connections and medians with two points also go at both nodes of that road, even between roads that stay. An interchange replaces whole roads, so without help all of this was lost far outside of it, and an undo did not bring it back.
+- So `src/Mod/MedianKeeper.cs` notes its rows right before building, and puts them back six frames after building and after an undo, on the roads of the same type that lie there then (`src/Tool/Medians.cs`). What has no such road any more stays gone.
+- That mod has no interface for others. All its settings are lists on the city entity, which it also saves. The rows go there, and three of its fields and one method make it read them again, as after loading. These are looked up by name and checked first. After an update that changes one of them, that mod is left alone and the log says so.
+- The corners of a drawn median can hang on lane lines. After a move to another road they stay at their place instead.
+- Not kept: the older overrides for the road's edge that only its beta versions could set.
+- Subcontractor has its own undo and doesn't do this yet.
+
 ## What the game refuses
 
 The last test run in the game was on 25 December 2026 with Subcontractor 2d8be0f. **What came after that has not been seen in the game;** see the end of this file.

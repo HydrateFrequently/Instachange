@@ -51,6 +51,8 @@ namespace Instachange
             /// <summary>The new roads, and where they ran when they were made.</summary>
             public List<Entity> made; public List<Curved> built;
             public List<Zoned> zones;
+            /// <summary>What was set there with the Median Controller mod, or null.</summary>
+            public MedianKeeper medians;
             public readonly List<Digging.Place> land = new List<Digging.Place>();
         }
 
@@ -85,7 +87,7 @@ namespace Instachange
             var n = new Entry { plan = plan, city = MainThreadSystem.Number, zoned = zoned, roads = roads, paid = Cost(), from = new V(points.Min(p => p.x) - 80, points.Min(p => p.z) - 80), to = new V(points.Max(p => p.x) + 80, points.Max(p => p.z) + 80) };
             var gone = new HashSet<Id>(plan.remove); var nodes = plan.nodes.Where(x => x.joins != null && city.Alive(x.joins.Value)).Select(x => city.Node(x.joins.Value)).ToList(); n.ends = nodes.Select(x => x.at).ToList();
             var there = nodes.SelectMany(x => x.ends.Where(e => !gone.Contains(e)).Concat(new[] { x.id })).Distinct().Select(Definitions.To).ToList(); n.stayed = there.Select(e => new KeyValuePair<Entity, CompositionFlags>(e, Flags(e))).ToList(); n.signed = new HashSet<Entity>(there.Where(Signed));
-            n.zones = Zones(n); n.made = new List<Entity>();
+            n.medians = MedianKeeper.Note(World, plan.remove, nodes.Select(x => x.id), city); n.zones = Zones(n); n.made = new List<Entity>();
             using (var all = m_Temps.ToEntityArray(Allocator.Temp)) foreach (var e in all)
             {
                 if (!EntityManager.HasComponent<Edge>(e) || EntityManager.HasComponent<Owner>(e) || EntityManager.HasComponent<Deleted>(e)) continue; var t = EntityManager.GetComponentData<Temp>(e);
@@ -123,7 +125,7 @@ namespace Instachange
         private void Settle(Entry n)
         {
             n.built = n.plan.roads.Select(r => new Curved(r.curve[0], r.curve[1], r.curve[2], r.curve[3])).Concat(n.made.Where(Alive).Where(EntityManager.HasComponent<Curve>).Select(Curve)).ToList(); n.made = null;
-            var now = Table(Zones(n)); n.zones.RemoveAll(z => Same(now, z.at, z.way) != null); n.ready = true;
+            var now = Table(Zones(n)); n.zones.RemoveAll(z => Same(now, z.at, z.way) != null); n.ready = true; n.medians?.Put(new City(MainThreadSystem.Instance));
         }
 
         // ---- the way back ----
@@ -171,7 +173,7 @@ namespace Instachange
                     if (o.plants.Length == 0 || EntityManager.HasBuffer<SubReplacement>(e)) continue; var b = EntityManager.AddBuffer<SubReplacement>(e); foreach (var p in o.plants) b.Add(p); Renew(e);
                 }
             }
-            int zones = Rezone(n); Mod.log.Info($"Undo: {n.roads.Count - lost} of {n.roads.Count} roads are there again, {zones} of {n.zones.Count} zoned cells{(n.zoned > 0 ? $", {n.zoned} zoned buildings stay gone" : "")}");
+            n.medians?.Put(city); int zones = Rezone(n); Mod.log.Info($"Undo: {n.roads.Count - lost} of {n.roads.Count} roads are there again, {zones} of {n.zones.Count} zoned cells{(n.zoned > 0 ? $", {n.zoned} zoned buildings stay gone" : "")}");
         }
 
         private void Renew(Entity e)

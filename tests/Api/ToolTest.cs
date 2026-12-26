@@ -1133,7 +1133,19 @@ internal static class ToolTest
                 } var d = Plan(city, c, a, what); if (d == null) continue; Check(h.Any(id => id.Equals(a.highway)), what + ": it is not on the road");
                 var own = d.roads.Where(r => r.track == "A+-").ToList(); if (kind != "Medium Road" || lanes > 0) Console.WriteLine($"  {what}: {own.Count} pieces of {string.Join(", ", own.Select(r => r.prefab).Distinct())}, {d.remove.Count} replaced"); if (lanes == 0) Check(own.Count > 2 && own.All(r => r.prefab == kind), what + ": the road does not stay");
                 var was = all().Select(s => Tuple.Create(s.type.name, of(s))).ToList(); var old = d.remove.Select(city.Segment).Where(s => s != null).Select(s => Tuple.Create(s.type.name, of(s))).ToList(); Check(old.Count == d.remove.Count && old.Count > 0, what + ": roads that are replaced");
+                var marks = new Medians(d.remove, d.nodes.Where(n => n.joins != null).Select(n => n.joins.Value), city); var stayed = all().Select(s => s.id).Except(d.remove).ToList();
                 var ends = d.nodes.Where(n => n.joins != null).Select(n => n.at).ToList(); foreach (var id in d.remove) city.Remove(id); var made = city.Put(d); var built = d.roads.Select(r => new Curved(r.curve[0], r.curve[1], r.curve[2], r.curve[3])).ToList();
+                if (lanes == 0 && !joined)
+                {
+                    // What Median Controller had on the roads that went lies on those that run there now, and where they meet roads that stay, the ends are found.
+                    int pieces = 0; foreach (var o in old) foreach (var p in marks.Along(o.Item2.id, city)) { var n = city.Segment(p.Key); pieces++; Check(n.type.name == kind && o.Item2.curve.Distance(n.curve.At(0.5).Flat, out double t) < 1 && o.Item2.curve.Along(t).Dot(n.curve.Along(0.5)) > 0 != p.Value, what + ": a median lands elsewhere"); }
+                    Check(pieces > 0, what + ": no piece keeps its median"); int found = 0;
+                    foreach (var o in old) foreach (bool end in new[] { false, true })
+                    {
+                        P at = end ? o.Item2.end : o.Item2.start; if (!ends.Any(e => (e.Flat - at.Flat).Length < 0.1)) continue; var to = marks.Now(o.Item2.id, end, city); Check(to != null && made.Contains(to.Value.road) && (to.Value.at.Flat - at.Flat).Length < 1, what + ": the end of a median is lost"); found++;
+                    }
+                    Check(found == 2, $"{what}: {found} ends"); foreach (var id in stayed.Where(marks.Knows)) foreach (bool end in new[] { false, true }) Check(marks.Now(id, end, city) is Medians.End e && e.road.Equals(id) && e.end == end, what + ": a road that stays is another one");
+                }
                 if (joined)
                 {
                     // At the node where it began the game makes one road of two of the same kind, as soon as the tool is put away.
@@ -1148,6 +1160,7 @@ internal static class ToolTest
                 var back = old.Concat(kept.Select(k => Tuple.Create(k.Item1.type.name, of(k.Item1).Piece(k.Item2, k.Item3)))).ToList(); foreach (var s in gone) city.Remove(s.id); foreach (var b in back) city.Lay(b.Item1, new[] { b.Item2.curve.a, b.Item2.curve.b, b.Item2.curve.c, b.Item2.curve.d });
                 Func<Curved, Curved, bool> same = (x, y) => new[] { 0, 0.5, 1 }.All(t => (x.At(t).Flat - y.At(t).Flat).Length < 1 && Math.Abs(x.At(t).y - y.At(t).y) < 0.5); var now = all(); var missing = was.Where(w => !now.Any(s => s.type.name == w.Item1 && same(s.curve, w.Item2.curve))).ToList();
                 Check(missing.Count == 0, $"{what}: {missing.Count} of {was.Count} roads are missing"); Check(now.Count == was.Count, $"{what}: {now.Count} roads, and there were {was.Count}");
+                foreach (var o in old) { var p = marks.Along(o.Item2.id, city); Check(p.Count == 1 && !p[0].Value, $"{what}: taken back, a median has {p.Count} roads"); foreach (bool end in new[] { false, true }) Check(marks.Now(o.Item2.id, end, city) is Medians.End e && e.road.Equals(p[0].Key) && e.end == end, what + ": taken back, the end of a median is lost"); }
             }
         });
 
