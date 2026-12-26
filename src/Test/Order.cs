@@ -29,7 +29,7 @@ namespace Instachange
         [JsonIgnore] public bool button;
 
         /// <summary>All groups for a new city, the most important first and the ditches last, because the land stays dug.</summary>
-        private static readonly string[] s_All = { "first", "types", "roads there", "spokes", "does not fit", "clean-up", "saved", "shaping", "other kinds", "options", "flip", "lanes", "hill", "angles", "ditches" };
+        private static readonly string[] s_All = { "first", "types", "roads there", "spokes", "does not fit", "clean-up", "saved", "shaping", "other kinds", "options", "flip", "ramps", "lanes", "hill", "angles", "ditches" };
 
         /// <summary>The groups that also have to work without the mods Traffic and Traffic Manager.</summary>
         private static readonly string[] s_Main = { "first", "types", "roads there", "clean-up" };

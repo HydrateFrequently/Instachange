@@ -19,11 +19,12 @@ namespace RampSolver
         {
             R("joint_length", 10, 80, 1, l => l.stub, (l, v) => l.stub = v, "straight piece of a ramp right where it leaves or joins a highway"),
             R("joint_angle", 2, 30, kDeg, l => l.stubAngle, (l, v) => l.stubAngle = v, "degrees between that piece and the highway"),
-            R("extra_lane", 40, 400, 1, l => l.extra, (l, v) => l.extra = v, "length of the highway's extra lane before an exit and after an entry"),
+            R("extra_lane", 40, 400, 1, l => l.extra, (l, v) => l.extra = v, "length of the highway's extra lane before an exit"),
+            R("entry_lane", 40, 400, 1, l => l.entry, (l, v) => l.entry = v, "length of the highway's extra lane after an entry"),
             R("ramp_lanes", 1, 2, 1, l => l.rampLanes, (l, v) => l.rampLanes = v, "lanes of the ramps, for heavy traffic; loops keep one"),
             R("lane_drop", 0, 3, 1, l => l.laneDrop, (l, v) => l.laneDrop = v, "highways whose right lane ends as an exit, so that they are a lane narrower from there; 0: none, 1: the first, 2: the second, 3: both"),
             R("lane_back", 0, 1, 1, l => l.laneBack, (l, v) => l.laneBack = v, "1: that lane begins again at the entry, 0: the highway stays narrower, for a new one"),
-            R("leg_length", 30, 200, 1, l => l.leg, (l, v) => l.leg = v, "how far the highways and the road go on after the last lane, bridge or ramp"),
+            R("leg_length", 30, 700, 1, l => l.leg, (l, v) => l.leg = v, "how far the highways and the road go on after the last lane, bridge or ramp"),
             R("leg_to_ground", 0, 1, 1, l => l.legToGround, (l, v) => l.legToGround = v, "1: new highways come down to the ground before they end, 0: they may end on a bridge, which makes them shorter"),
             R("leg_radius", 150, 3000, 1, l => l.legBend, (l, v) => l.legBend = v, "bend with which the two directions go over to another gap at the end of a leg"),
             R("ramp_slope", 2, 12, 0.01, l => l.rampSlope, (l, v) => l.rampSlope = v, "steepest ramp, percent"),
@@ -54,6 +55,10 @@ namespace RampSolver
             {
                 var one = s_Rules.First(x => x.name == name); if (v.Length != 1 || whole.Length == at + 1 || v[0] < one.least || v[0] > one.most) return FormattableString.Invariant($"{whole}: one number, {one.least:0} to {one.most:0} metres, for one end of a road");
                 site.given[whole] = v; return null;
+            }
+            if (Pulls(name))
+            {
+                bool aside = name != Pull.kAt; double from = aside ? -Pull.kMost : Pull.kFirst, to = aside ? Pull.kMost : Pull.kLast; if (at < 0 || v.Length != 1 || whole.Length == at + 1 || v[0] < from || v[0] > to) return FormattableString.Invariant($"{name}@ and the name of a ramp: one number, {from:0.##} to {to:0.##}"); site.given[whole] = v; return null;
             }
             if (at >= 0 && name == Stack.kLevel)
             {
@@ -91,6 +96,9 @@ namespace RampSolver
             site.given[whole] = v; return null;
         }
 
+        /// <summary>Settings that are only for one ramp, see Pull.</summary>
+        private static bool Pulls(string name) => name == Pull.kAt || name == Pull.kAside || name == Pull.kMoveAside || name == Pull.kMoveAhead;
+
         /// <summary>
         /// Where outer ramps run, at least: how far out from the middle, and how far along the highways they begin and end. Without them an outer ramp
         /// goes as close around the others as it can, so it moves when one of those changes. For one ramp alone, or without its name for all.
@@ -104,7 +112,7 @@ namespace RampSolver
         /// <summary>Whether a type has a setting with this name, also for one ramp alone.</summary>
         public static bool Has(Recipe type, string name)
         {
-            int at = name.IndexOf('@'); if (at > 0) name = name.Substring(0, at); if (at > 0 && name == Stack.kLevel) return true;
+            int at = name.IndexOf('@'); if (at > 0) name = name.Substring(0, at); if (at > 0 && (name == Stack.kLevel || Pulls(name))) return true;
             return type.knobs.Any(k => k.name == name && (at < 0 || !k.whole)) || s_Places.Contains(name) && type.knobs.Any(k => k.name == "outer_radius");
         }
 

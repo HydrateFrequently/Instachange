@@ -121,7 +121,7 @@ General settings, in metres, degrees and percent:
 |---|---|---|---|---|
 | `joint_angle` | 15 | | `clearance` | 11 |
 | `joint_length` | 30 | | `clearance_existing` | 11 |
-| `extra_lane` | 140 | | `max_height` | 40 |
+| `extra_lane`, `entry_lane` | 140 each | | `max_height` | 40 |
 | `leg_length` | 30 | | `leg_to_ground` | 1 |
 | `leg_radius` | 700 | | `max_cutting` | 9 |
 | `ramp_slope` | 6 | | `longest_span` | 80 |
@@ -135,9 +135,11 @@ General settings, in metres, degrees and percent:
 
 `lane_drop` 1 ends the right lane of the first highway as its first exit, 2 that of the second, 3 both. The highway is a lane narrower from there, and with `lane_back` 1 gets the lane back as its last entry. With 0 it stays narrower beyond the interchange, but only a new highway: one that is there always gets its lane back. It takes three lanes at least, and does nothing at a Y, where all highways end. `Mouth.runs` marks such an exit or entry: its extra lane has no end.
 
+`entry_lane` is the lane after an entry, `extra_lane` the one before an exit. Manuals of US states ask for longer entry lanes than exit lanes: at 60 mph about 170 m after a ramp and 310 m after a loop.
+
 `compact`, `flow` and `low` say what matters more: a small interchange, gentle bends or low bridges.
 
-`leg_length` (30 to 200) is what each highway and road goes on after the last thing that needs it. Mostly the way down from a bridge is much longer: at 4 % a highway that is 20 m up needs 500 m. With `leg_to_ground` 0 new highways may end on the bridge. Its two directions can then end at different heights. Highways that exist, legs that run into one, cuttings and tunnels, and the normal road still go all the way.
+`leg_length` (30 to 700) is what each highway and road goes on after the last thing that needs it. Mostly the way down from a bridge is much longer: at 4 % a highway that is 20 m up needs 500 m. With `leg_to_ground` 0 new highways may end on the bridge. Its two directions can then end at different heights. Highways that exist, legs that run into one, cuttings and tunnels, and the normal road still go all the way.
 
 `leg_length@A_ahead` and the like set one end alone (`Plan.Stub` has the names, `Plan.tips` the open ends of a trimmed plan). Both directions of a highway end together.
 
@@ -188,6 +190,21 @@ The Turbine's `sweep_roundness` goes from 0 (each left turn a long oval loop) to
 The right turns of a Turbine split off beside the left turns and rejoin after one bend (`Crossings.Beside`). Between straight highways a plan without room for that is refused, because other sizes have it. Where a highway bends, or one ramp has a level of its own, they may go around the outside instead, which gets much wider. In the wide corners of a slant (more than 110 degrees) they may also run between the crossing and the left turns, as before.
 
 The Pinavia's `ring_roundness` goes from 0 (a square ring with rounded corners) to 100 percent (a circle), and `ring_size` is the distance to its sides in every shape. `Loop.cs` works the line out. The search takes rings from 260 m, because there every shape fits near a right angle on level land, so the roundness can be changed with the other sizes kept. From 200 m may be asked for: that small, only squarer ones fit. A type's setting marked `hard` takes nothing beyond its range.
+
+## Pulling and moving one ramp
+
+`Pull.cs` changes the line of one ramp after the plan is laid out. The settings belong to a ramp, as in `pull_aside@left2`:
+
+| Setting | What it does |
+|---|---|
+| `pull_at@…`, `pull_aside@…` | the place at that part of its way (0.05 to 0.95, along the traffic) goes that many metres to the right, and the whole ramp bends along |
+| `move_aside@…`, `move_ahead@…` | the whole ramp goes that many metres to the right and ahead, seen from its middle, and keeps its shape as far as its ends let it |
+
+With traffic on the left, aside counts to the left. Metres are real ones, not from the mirrored plan the solver works with; `Pull.Turned` converts between the two.
+
+The ramp is a line of 60 to 240 pieces with a bend at each. A pull looks for the line with the least change of bend along the way that goes through the place, leaves both roads as before and is nowhere tighter than the type allows. The ends slide along their roads only when it would get too tight. A move is the other way round: the ends slide freely, and seven places along the ramp hold it to its shape. An end that has no more room stays, and the ramp stretches there. An entry and the exit after it never come closer to each other, because traffic changes lanes between them: about 140 m between two loops of a cloverleaf. A move ends when the middle of the ramp stays behind by more than 5 m and 15 % of the way. When something can't be done in full, it goes as far as it can, and the answer says how far that was.
+
+The rest of the interchange is laid out as if nothing was pulled. Then a right turn gives way where a loop needs its room (`Pull.Beside`), so pulling doesn't make the others jump. Known: a Stack with a flyover pulled by about 50 m has no such room and lays one right turn anew, about 100 m away.
 
 ## The answer
 

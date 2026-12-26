@@ -95,7 +95,7 @@ namespace RampSolver
             bool one = (roads & 1) != 0, two = (roads & 2) != 0; an = side(an, one); ax = side(ax, one); be = side(be, two); bw = side(bw, two); if (lefts == "LLLL") plan.weaves = roads != 3;
             var right = new[] { (an, be, -t), (be, ax, -u), (ax, bw, -t), (bw, an, -u) };
             var left = new[] { (an, bw, u), (bw, ax, t), (ax, be, u), (be, an, t) };
-            var made = new Track[4];
+            var made = new Track[4]; plan.later = true;
             for (int i = 0; i < 4; i++)
             {
                 var (from, to, turn) = left[i]; string n = "left" + (i + 1);
@@ -130,6 +130,8 @@ namespace RampSolver
                 }
                 if (made[i] == null) return why;
             }
+            // Pulled only now that all are there, because the end of one may not come closer to the next one.
+            foreach (var m in made) Pull.Apply(plan, m);
             for (int i = 0; i < 4; i++)
             {
                 var (from, to, turn) = right[i]; string n = "right" + (i + 1);
@@ -140,19 +142,24 @@ namespace RampSolver
                 var around = made.Where(m => m != fa && m != fb).ToList(); if (fa != null) around.Add(fa); if (fb != null) around.Add(fb);
                 Func<string, double> least = what => site.given.TryGetValue(Solver.One(what, n), out var own) || site.given.TryGetValue(what, out own) ? own[0] : 0;
                 // Both ends shared saves the most room. Where the shapes do not allow it, one end, or none, gets its own place on the highway.
-                Track r = null; string first = null; if (lefts.IndexOf('S') >= 0 && Math.PI - Math.Abs(turn) < kWide) r = Beside(plan, n, from, to, turn, k(Solver.One("outer_radius", n)), fa, fb, k("split"), around, least(Settings.kOuter), least(Settings.kOuterRun), lefts == "SSSS", out first); if (first != null) return first;
-                foreach (int way in new[] { 3, 2, 1, 0 })
+                string first = null; Func<List<Track>, Track> pick = others =>
                 {
-                    if (r != null) break;
-                    Track sa = (way & 2) != 0 ? fa : null, sb = (way & 1) != 0 ? fb : null;
-                    if (way != 0 && sa == null && sb == null || way == 3 && (fa == null || fb == null)) continue;
-                    double split = sa == null && sb == null ? 0 : k("split"), radius = k(Solver.One("outer_radius", n)), wanted = least(Settings.kOuter);
-                    // First where it was asked to run, or the nearest place to it that works. Without that, as close around the others as it can.
-                    if (wanted > 0) foreach (double off in s_Near) if ((r = Outer(plan, n, from, to, turn, radius, sa, sb, split, around, wanted + off, least(Settings.kOuterRun), out _)) != null) break;
-                    if (r == null) { r = Outer(plan, n, from, to, turn, radius, sa, sb, split, around, 0, 0, out string no); first = first ?? no; }
-                    if (r != null) break;
-                }
-                if (r == null) return first;
+                    Track x = null; if (lefts.IndexOf('S') >= 0 && Math.PI - Math.Abs(turn) < kWide) x = Beside(plan, n, from, to, turn, k(Solver.One("outer_radius", n)), fa, fb, k("split"), others, least(Settings.kOuter), least(Settings.kOuterRun), lefts == "SSSS" && !others.Any(o => o.without != null), out first); if (first != null) return null;
+                    foreach (int way in new[] { 3, 2, 1, 0 })
+                    {
+                        if (x != null) break;
+                        Track sa = (way & 2) != 0 ? fa : null, sb = (way & 1) != 0 ? fb : null;
+                        if (way != 0 && sa == null && sb == null || way == 3 && (fa == null || fb == null)) continue;
+                        double split = sa == null && sb == null ? 0 : k("split"), radius = k(Solver.One("outer_radius", n)), wanted = least(Settings.kOuter);
+                        // First where it was asked to run, or the nearest place to it that works. Without that, as close around the others as it can.
+                        if (wanted > 0) foreach (double off in s_Near) if ((x = Outer(plan, n, from, to, turn, radius, sa, sb, split, others, wanted + off, least(Settings.kOuterRun), out _)) != null) break;
+                        if (x == null) { x = Outer(plan, n, from, to, turn, radius, sa, sb, split, others, 0, 0, out string no); first = first ?? no; }
+                        if (x != null) break;
+                    }
+                    return x;
+                };
+                Track r = Pull.Beside(plan, made, () => pick(around), x => Free(x, around, plan.Out(x).host, plan.In(x).host) && Apart(plan, x)) ?? pick(around); if (r == null) return first ?? $"{n}: no room beside the other ramps";
+                Pull.Apply(plan, r);
             }
             foreach (var x in beside) { string no = Collector.Finish(plan, x.road, x.host, k); if (no != null) return no; }
             Func<Track, string> of = x => x.collector ? x.name.Substring(Collector.kName.Length) : x.name;
@@ -252,7 +259,7 @@ namespace RampSolver
             why = null; var l = plan.limits;
             from.At(0, out double h0); double m = h0 + turn / 2; V axis = V.Right(m);
             // How far out it crosses the middle of its corner.
-            Func<Track, double> Out = t => { V along = V.Along(m), mid = t.p[0]; foreach (var q in t.p) if (Math.Abs(q.Dot(along)) < Math.Abs(mid.Dot(along))) mid = q; return mid.Dot(axis); };
+            Func<Track, double> Out = t => { V along = V.Along(m), mid = t.p[0]; foreach (var q in t.without?.p ?? t.p) if (Math.Abs(q.Dot(along)) < Math.Abs(mid.Dot(along))) mid = q; return mid.Dot(axis); };
             Func<Track, double, double, bool> done = (t, far, at) =>
             {
                 if (at == 0) at = Out(t); if (Math.Abs(at - wanted) > 1 && wanted > 0) return false;

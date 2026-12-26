@@ -93,6 +93,8 @@ namespace Instachange
             Hold(plan, true, true); if (to == null) return;
             // The bend and the straights of a right turn that got wider by itself (see Ends.Split) belong together.
             if (one && h.own != null && m_Held != null && plan.ramps.TryGetValue(h.own.Replace("outer_radius@", "lead@"), out double straight)) m_Held[h.own.Replace("outer_radius@", "lead@")] = straight;
+            // What is dragged goes along, also when it had a size of its own before.
+            if (!one && h.own != null) { m_Own.Remove(h.own); m_Held?.Remove(h.own); }
             if (one || h.knob != Settings.kOuter) { Fix(one ? h.own : h.knob, to.Value, kFine); return; }
             foreach (var x in plan.ramps) if (x.Key.StartsWith(Settings.kOuter + "@", StringComparison.Ordinal)) Fix(x.Key, x.Value + to.Value - h.value, kFine);
         }
@@ -115,7 +117,7 @@ namespace Instachange
 
         /// <summary>
         /// Flips it: loops, ramps, their levels and the road ends change sides, with every size of the plan. New roads go along, those that are there stay. Every name stays with its ramp,
-        /// so nothing that the player has set has to change. A second time gives exactly what was there before, also where the mirror image needed other sizes. plan: what is shown, or null.
+        /// so of what the player has set only where along its traffic a ramp was pulled or moved has to change. A second time gives exactly what was there before, also where the mirror image needed other sizes. plan: what is shown, or null.
         /// shaping: it is being shaped, so the sizes are held at other places too. Otherwise the next place gets its own again.
         /// </summary>
         public void TurnOver(Aim aim, Drawn plan, bool shaping)
@@ -128,6 +130,7 @@ namespace Instachange
                 if (m_Held == null && plan != null) Hold(plan, true, true); var held = m_Held == null ? null : new Dictionary<string, double>(m_Held); string of = m_HeldType; var swapped = m_Swapped;
                 m_Before = () => { m_Held = held == null ? null : new Dictionary<string, double>(held); m_HeldType = of; m_Swapped = swapped; };
             }
+            foreach (string name in m_Own.Keys.ToList()) m_Own[name] = Math.Round(Pull.Turned(name, m_Own[name]), 4); // a ramp that was pulled goes along with its traffic
             flip = !flip; bool many = aim != null && Many(aim);
             if (many) TurnSpokesOver();
             else
@@ -217,6 +220,31 @@ namespace Instachange
         public int? Lifted(string ramp) => m_Own.TryGetValue(ramp, out double v) ? (int)v : (int?)null;
         /// <summary>Whether a plan has every ramp on the level that it was put on.</summary>
         public bool Lifts(Drawn plan) => Owned(Stack.kLevel).All(k => plan != null && plan.levels.TryGetValue(k, out var l) && l[0] == (int)m_Own[k]);
+        /// <summary>Holds a ramp so many metres aside of where it would run (see Pull), and everything else as the plan has it. It belongs to the interchange that is being shaped.</summary>
+        public void PullRamp(Drawn plan, string ramp, double at, double aside)
+        {
+            Hold(plan, true, true); string name = "@" + ramp.Replace(' ', '_'); if (Math.Abs(aside) < 1) { m_Own.Remove(Pull.kAt + name); m_Own.Remove(Pull.kAside + name); return; }
+            m_Own[Pull.kAt + name] = Math.Round(Math.Max(Pull.kFirst, Math.Min(Pull.kLast, at)), 4); m_Own[Pull.kAside + name] = Math.Round(Math.Max(-Pull.kMost, Math.Min(Pull.kMost, aside)), 1);
+        }
+        /// <summary>Moves a ramp as a whole, so many metres to the right and ahead of where it would run, both seen from its middle. Where it is pulled it stays pulled.</summary>
+        public void MoveRamp(Drawn plan, string ramp, double aside, double ahead)
+        {
+            Hold(plan, true, true); if (Math.Abs(aside) < 1 && Math.Abs(ahead) < 1) { m_Own.Remove(Solver.One(Pull.kMoveAside, ramp)); m_Own.Remove(Solver.One(Pull.kMoveAhead, ramp)); return; }
+            m_Own[Solver.One(Pull.kMoveAside, ramp)] = Math.Round(Math.Max(-Pull.kMost, Math.Min(Pull.kMost, aside)), 1); m_Own[Solver.One(Pull.kMoveAhead, ramp)] = Math.Round(Math.Max(-Pull.kMost, Math.Min(Pull.kMost, ahead)), 1);
+        }
+        /// <summary>
+        /// The player has taken a ramp and gone that way with it. plan: how it was then. from: where on the ramp it was taken. whole: all of it moves. A ramp that is held already goes along by as much, wherever it was taken.
+        /// Brought back close to where it would run by itself, it does that again.
+        /// </summary>
+        public void TakeRamp(Drawn plan, string ramp, V from, V by, bool whole)
+        {
+            if (whole) { plan.Along(ramp, by, left, out double right, out double ahead); if (plan.pulls.ContainsKey(ramp) && new V(right, ahead).Length < kBack) right = ahead = 0; MoveRamp(plan, ramp, right, ahead); return; }
+            double? near; double at; if (plan.pulls.TryGetValue(ramp, out var p) && Math.Abs(p.came) > 0.5) { near = p.at; from = p.place; } else { plan.Through(ramp, from, left, null, out at, out _); near = at; }
+            plan.Through(ramp, from + by, left, near, out at, out double aside); PullRamp(plan, ramp, at, p != null && Math.Abs(aside) < kBack ? 0 : aside);
+        }
+        private const double kBack = 4;
+        /// <summary>The ramp runs again as if it had never been pulled or moved.</summary>
+        public void LetRampGo(string ramp) { foreach (string what in new[] { Pull.kAt, Pull.kAside, Pull.kMoveAside, Pull.kMoveAhead }) m_Own.Remove(Solver.One(what, ramp)); }
         /// <summary>The setting of one type that says the same.</summary>
         private const string kOver = "road_over";
         /// <summary>The ramps that have this size for themselves. They keep it when the size of all is set.</summary>
@@ -250,6 +278,12 @@ namespace Instachange
             else if (LeastSpokes == 4) { add(false, new double[] { 0, 180, 90, 270 }); add(true, n == 4 ? new double[0] : n == 5 ? new double[] { 45 } : new double[] { 45, 225 }); }
             else add(false, Enumerable.Range(0, n).Select(i => 360.0 * i / n).ToArray());
             r.Sort((x, y) => x.Key.CompareTo(y.Key)); if (m_Turns != null && m_Turns.Length == r.Count) r = r.Select((x, i) => new KeyValuePair<double, bool>(x.Key + m_Turns[i], x.Value)).ToList(); return r;
+        }
+
+        /// <summary>One of the two roads swings by so many degrees, clockwise, from how it lay, as far as the type allows. The other one stays.</summary>
+        public void Swing(bool second, double rotationWas, double angleWas, double by)
+        {
+            angle = Math.Round(Math.Max(LeastAngle, Math.Min(MostAngle, second ? angleWas + by : angleWas - by)), 1); rotation = second ? rotationWas : Turn(rotationWas + angleWas - angle);
         }
 
         /// <summary>The number of the spoke that lies nearest to a direction, in degrees from the first highway.</summary>
@@ -378,7 +412,7 @@ namespace Instachange
     /// <summary>The settings of a type, in the order and sections of the panel. The numbers come from the solver, so a new type needs nothing here.</summary>
     internal static class Sheet
     {
-        private static readonly string[] s_Joints = { "ramp_lanes", "lane_drop", "lane_back", "joint_angle", "extra_lane", "joint_length" }, s_Legs = { "leg_length", "leg_to_ground", "leg_radius" }, s_Slopes = { "ramp_slope", "highway_slope", "road_slope", "max_height", "clearance", "clearance_existing", "max_cutting", Ditch.kSides },
+        private static readonly string[] s_Joints = { "ramp_lanes", "lane_drop", "lane_back", "joint_angle", "extra_lane", "entry_lane", "joint_length" }, s_Legs = { "leg_length", "leg_to_ground", "leg_radius" }, s_Slopes = { "ramp_slope", "highway_slope", "road_slope", "max_height", "clearance", "clearance_existing", "max_cutting", Ditch.kSides },
             s_Limits = { "least_ramp_radius", "least_loop_radius", "longest_span", "pillar_gap", "weave_distance" };
         private static readonly Dictionary<string, Row> s_General = Generals();
 
