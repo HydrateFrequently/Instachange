@@ -22,7 +22,7 @@ namespace RampSolver
         private const double kHighest = 90, kLonger = 1200;
 
         /// <summary>The same place for a search that takes plans with faults too. Whether one has any, Plan.faults says.</summary>
-        public static Site Of(Site site) { var r = site.Copy(); r.lenient = true; r.tries = Math.Min(site.tries, kTries); return r; }
+        public static Site Of(Site site, Func<bool> dropped = null) { var r = site.Copy(); r.lenient = true; r.dropped = dropped; r.tries = Math.Min(site.tries, kTries); return r; }
 
         /// <summary>For a plan whose bends have no room at this place: with the tightest ones that there are.</summary>
         internal static Site Tight(Site site) { var r = site.Copy(); r.limits.ramp = Math.Min(site.limits.ramp, 25); r.limits.loop = Math.Min(site.limits.loop, 25); return r; }
@@ -76,20 +76,20 @@ namespace RampSolver
                 p.limits.rampSlope = site.limits.rampSlope * k; p.limits.highwaySlope = site.limits.highwaySlope * k; p.limits.roadSlope = site.limits.roadSlope * k; p.faults.RemoveRange(before, p.faults.Count - before);
                 return Levels.Solve(p, k == 1 && p.through.Count == 0 ? flips : 0);
             };
-            string why = Least(at);
+            string why = Least(at, site.dropped);
             if (why != null)
             {
                 // As steep as may be, to find the places where that does not help either, and then no steeper than it takes.
                 double most = s_Steeper[s_Steeper.Length - 1];
-                while ((why = at(most)) != null) { if (p.stuck == null || p.through.Count >= kThrough) return why; p.through.Add(p.stuck); }
-                why = Least(at);
+                while ((why = at(most)) != null) { if (site.dropped != null && site.dropped() || p.stuck == null || p.through.Count >= kThrough) return why; p.through.Add(p.stuck); }
+                why = Least(at, site.dropped);
             }
             if (why == null) foreach (var m in p.through) p.Note($"{m.Over.name} runs into {m.Under.name} at {m.at}: there is no room to climb over", 5);
             return why;
         }
 
         /// <summary>The first of the slopes that works, or the reason why the last one does not.</summary>
-        private static string Least(Func<double, string> at) { string why = null; foreach (double k in s_Steeper) if ((why = at(k)) == null) break; return why; }
+        private static string Least(Func<double, string> at, Func<bool> dropped) { string why = null; foreach (double k in s_Steeper) if ((why = at(k)) == null || dropped != null && dropped()) break; return why; }
 
         /// <summary>Lets a road run straight on until a distance, as Track.At sees it anyway.</summary>
         internal static void Lengthen(Track t, double to)

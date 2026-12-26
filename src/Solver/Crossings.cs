@@ -323,11 +323,16 @@ namespace RampSolver
         /// <summary>It touches none of these, except the ones it splits from or merges into, near its ends.</summary>
         private static bool Free(Track t, IEnumerable<Track> others, Track a, Track b)
         {
+            double x0 = 1e18, z0 = 1e18, x1 = -1e18, z1 = -1e18; var p = t.p; foreach (var q in p) { if (q.x < x0) x0 = q.x; if (q.x > x1) x1 = q.x; if (q.z < z0) z0 = q.z; if (q.z > z1) z1 = q.z; }
             foreach (var o in others)
             {
                 double near = (t.width + o.width) / 2 + 3; int skip = o == a || o == b ? (int)(90 / t.step) : 0;
-                for (int i = o == a ? skip : 0; i < t.Count - (o == b ? skip : 0); i += 2)
-                    for (int j = 0; j < o.Count; j += 2) { var d = t.p[i] - o.p[j]; if (d.x < near && d.x > -near && d.z < near && d.z > -near && d.Length < near) return false; }
+                int from = o == a ? skip : 0, to = p.Length - (o == b ? skip : 0);
+                for (int j = 0; j < o.Count; j += 2)
+                {
+                    double ox = o.p[j].x, oz = o.p[j].z; if (ox < x0 - near || ox > x1 + near || oz < z0 - near || oz > z1 + near) continue;
+                    for (int i = from; i < to; i += 2) { double x = p[i].x - ox; if (x >= near || x <= -near) continue; double z = p[i].z - oz; if (z < near && z > -near && Math.Sqrt(x * x + z * z) < near) return false; }
+                }
             }
             return true;
         }

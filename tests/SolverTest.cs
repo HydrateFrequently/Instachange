@@ -751,6 +751,16 @@ internal static class SolverTest
         if (args.All(a => a.StartsWith("type=") || a.Contains("/"))) work.AddRange(stars);
         int n = 0; string part = args.FirstOrDefault(a => a.Contains("/")); if (part != null) { var f = part.Split('/'); int of = int.Parse(f[1]), which = int.Parse(f[0]); work = work.Where((x, i) => i % of == which).ToList(); }
         Parallel.ForEach(work, new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount }, w => { try { w(); } catch (Exception e) { Check(false, e.ToString()); } Interlocked.Increment(ref n); });
+        // On several processors a search finds just what it finds on one. Not beside the others, because the number of processors holds for all.
+        if (part == null || part.StartsWith("0/")) foreach (var r in kinds.Where(x => !x.drawn)) foreach (string set in new[] { "", "ramp_lanes 2", "lane_drop 3", "entry_lane 310" })
+        {
+            Func<int, string> found = most =>
+            {
+                int usual = Processors.most; Processors.most = most; try { var s = Place(r, 90, 0, set == "" ? 60 : 24); if (set != "") { var w = set.Split(' '); Settings.Set(s, w[0], new[] { double.Parse(w[1]) }); } var q = Solver.Run(s, r); return q.tried + "; " + string.Join("; ", q.refused.Select(x => x.Key + " " + x.Value)) + string.Concat(q.plans.Select(p => $"; {p.score:R} " + string.Join(" ", p.used.Select(u => u.Value.ToString("R"))) + string.Join(" ", p.swapped) + p.tracks.Sum(t => t.y?.Sum() ?? 0).ToString("R"))); }
+                finally { Processors.most = usual; }
+            };
+            string one = found(1), more = found(4); Check(one == more, $"{r.name}, {set}: {one} on one processor, and {more} on four"); n++;
+        }
         foreach (string x in slow) Console.WriteLine("slow: " + x);
         foreach (string x in hills) Console.WriteLine("hills, nothing fits: " + x);
         foreach (string x in buried) Console.WriteLine("layers, nothing fits: " + x); Check(buried.Count < 35, buried.Count + " orders give nothing");
