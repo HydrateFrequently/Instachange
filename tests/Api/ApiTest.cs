@@ -259,6 +259,19 @@ internal static class ApiTest
                 }
             });
 
+            Test("single point, pieces long enough for their joints" + side, () =>
+            {
+                // The game cuts a road back at a joint until it is clear of the others. A ramp whose two joints take nearly all of it gets folded, which it refuses.
+                foreach (string road in new[] { "Medium Road", "Large Road", "XL Road Divided" }) foreach (bool there in new[] { false, true }) foreach (int angle in new[] { 70, 75, 80, 85, 90, 95, 100, 105, 110 })
+                {
+                    var city = new FakeCity { left = left }; string id = there ? city.Highway(new V(-1200, 0), new V(1200, 0))[0][12].ToString() : null;
+                    var r = Ask(city, $"{{'junction':'road_crosses',{(there ? $"'highway':'{id}'" : "'at':[0,0],'heading_deg':90")},'second_heading_deg':{(90 + angle) % 360},'type':'Single point (SPUI)','crossing_road':'{road}'}}"); string what = $"{road}, there {there}, {angle}"; Check((bool)r["ok"], what + ": " + Said(r)); if (!(bool)r["ok"]) continue;
+                    var bits = r["plans"][0]["roads"].Select(x => { var c = Curve(x); return (name: (string)x["name"], bit: new Bit { from = (int)x["from"], to = (int)x["to"], width = city.Type((string)x["prefab"]).width, length = c.Length, a = c.a, b = c.b, c = c.c, d = c.d }); }).ToList();
+                    var at = new Dictionary<int, List<Bit>>(); foreach (var b in bits) foreach (int n in new[] { b.bit.from, b.bit.to }) { if (!at.ContainsKey(n)) at[n] = new List<Bit>(); at[n].Add(b.bit); }
+                    foreach (var b in bits.Where(b => b.name.StartsWith("o"))) { double taken = Corners.Taken(b.bit, at); Check(taken < 0.93, $"{what}: the joints take {taken * 100:0} % of the {b.bit.length:0} m of {b.name}"); }
+                }
+            });
+
             Test("existing highways" + side, () =>
             {
                 var city = new FakeCity { left = left }; var h = city.Highway(new V(2000, -1200), new V(2000, 1300), 30); string id = h[0][12].ToString();

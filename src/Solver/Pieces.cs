@@ -80,6 +80,7 @@ namespace RampSolver
             }
             Tunnels();
             foreach (var t in roads) Cut(t);
+            foreach (var even in m_Halves) even();
             Places(); Rules();
         }
 
@@ -215,12 +216,34 @@ namespace RampSolver
                 foreach (var w in m_Plan.narrows)
                     if (w.track == t.name && Math.Abs((w.end < 0 ? t.first : t.Last) - (w.end < 0 ? a : b)) < 1) { double beside = m_Plan.limits.Beside(w.lanes, w.lanes); if (w.end < 0) early = Math.Max(early, beside); else late = Math.Max(late, beside); }
                 var cuts = Simple(t, a, b, right, wide, early, late) ?? Search(t, a, b, right, free, wide, early, late);
+                if (cuts.Count == 2 && t.kind == Kind.Ramp && early <= kShortest && late <= kShortest) { int first = bits.Count; double from = a; m_Halves.Add(() => Halve(first, t, from, b, right, wide, cuts[0])); }
                 foreach (double cut in cuts)
                 {
                     int next = cut == b ? stops[i + 1].node : Node();
                     bits.Add(Make(t, a, cut, right, lanes, n, next)); n = next; a = cut;
                 }
             }
+        }
+
+        /// <summary>The ramps of two pieces. They are cut anew once all pieces are there, because it takes the roads at both ends to know where.</summary>
+        private readonly List<Action> m_Halves = new List<Action>();
+
+        /// <summary>
+        /// Cuts a ramp of two pieces where the joints at its ends take the same part of each, or as near to that as it can be cut. A short rest gets folded,
+        /// because the joint at its end takes 15 to 30 m of it. See Corners.
+        /// </summary>
+        private void Halve(int first, Track t, double a, double b, double right, bool[] wide, double was)
+        {
+            Bit p = bits[first], q = bits[first + 1], all = Make(t, a, b, right, p.lanes, p.from, q.to);
+            Func<int, List<Bit>> at = n => bits.Where(x => x != p && x != q && (Root(x.from) == Root(n) || Root(x.to) == Root(n))).ToList();
+            double one = Corners.Back(all, false, at(p.from), n => Root(n)), two = Corners.Back(all, true, at(q.to), n => Root(n)); if (one + two < 1) one = two = 1;
+            double best = Grid(t, a + (b - a) * one / (one + two)), off = Math.Abs(was - best);
+            for (double d = 0; d < off - 0.01; d += t.step)
+                foreach (double s in new[] { best - d, best + d })
+                    if (s > a + 1 && s < b - 1 && Good(t, a, s, right, wide, false) && Good(t, s, b, right, wide, true))
+                    {
+                        bits[first] = Make(t, a, s, right, p.lanes, p.from, p.to); bits[first + 1] = Make(t, s, b, right, q.lanes, q.from, q.to); return;
+                    }
         }
 
         /// <summary>Always the longest piece that is good, or null where that leads nowhere. The last cut is the end.</summary>
