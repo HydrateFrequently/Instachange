@@ -52,8 +52,10 @@ namespace Instachange
             var last = t.Last; var ends = Sheet.Across(c.type); double across = plan != null && t.Fresh ? plan.across : c.Across ?? last?.across ?? ends[0];
             o["size"] = new JObject { ["value"] = Math.Round(across), ["least"] = ends[0], ["most"] = ends[1], ["fixed"] = c.Across != null };
             var rows = new JArray(); var main = Sheet.Few(c.type); if (why != null) main.UnionWith(why.Settings());
+            if (!c.Fixed(Ends.kArms, out double arms) && !(last != null && last.used.TryGetValue(Ends.kArms, out arms))) arms = c.type?.knobs.FirstOrDefault(k => k.name == Ends.kArms)?.usual ?? 0;
             foreach (var r in Sheet.Of(c.type))
             {
+                if (!Sheet.Counts(r.name, aim, arms)) continue;
                 bool held = c.Fixed(r.name, out double v); if (!held && !c.Held(r.name, out v)) v = last != null && last.used.TryGetValue(r.name, out double used) ? used : r.usual; if (dragging && knob == r.name && !t.Alone) v = value;
                 if (!t.Workshop && r.name != "max_height" && r.name != "joint_angle") continue; // the quick rows need only these two
                 var row = new JObject { ["name"] = r.name, ["section"] = r.section, ["unit"] = r.unit, ["least"] = r.least, ["most"] = r.most, ["step"] = r.step, ["toggle"] = r.toggle, ["value"] = Math.Round(v, 1), ["fixed"] = held || c.Owned(r.name).Count > 0, ["main"] = main.Contains(r.name) };

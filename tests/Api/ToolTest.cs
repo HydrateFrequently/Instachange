@@ -410,6 +410,25 @@ internal static class ToolTest
             }
         });
 
+        foreach (string tile in new[] { "Semi-directional T", "Evenly split Y", "Narrow Y" }) foreach (bool left in new[] { false, true }) Test("tool: arms of a Y, " + tile + (left ? ", left" : ""), () =>
+        {
+            string what = tile + (left ? ", left" : ""); var land = new FakeCity { left = left }; var c = Pick(tile); c.left = left; var a = Aim.At(land, new V(), c); var usual = c.type.knobs.First(k => k.name == Ends.kArms).usual;
+            var r = Ask(land, c.Ask(a, 5).ToString()); Check((bool)r["ok"], $"{what}: {r["error"]}"); if (!(bool)r["ok"]) return; var d = Drawn.Of(r["plans"][0], a, 0); Check(d.used[Ends.kArms] == usual && Sheet.Few(c.type).Contains(Ends.kArms), $"{what}: begins at {d.used[Ends.kArms]}");
+            // Through every shape and back, as with the slider: with the other sizes held, and where those have no room, with others.
+            int kept = 0, all = 0;
+            foreach (double v in new[] { 180.0, 160, 140, 120, 100, 80, 60, 40, 25, 50, 90, 130, 180 })
+            {
+                c.angle = 60; c.Hold(d.type, d.used); Check(c.Fix(Ends.kArms, v), $"{what}: not taken"); Check(Math.Abs(c.angle - 90) <= v / 2 - 6, $"{what}, {v}: the third highway stays at {c.angle}"); c.angle = 90; r = Ask(land, c.Ask(a, 5).ToString()); all++; if ((bool)r["ok"]) kept++; else { c.LetGo(); r = Ask(land, c.Ask(a, 5).ToString()); }
+                Check((bool)r["ok"], $"{what}, {v}: {string.Join(" ", (r["refused"] ?? new Newtonsoft.Json.Linq.JArray()).Select(x => (string)x["text"]))}"); if (!(bool)r["ok"]) return; d = Drawn.Of(r["plans"][0], a, 0); Check(Math.Abs(d.used[Ends.kArms] - v) < 0.1, $"{what}, {v}: made with {d.used[Ends.kArms]}");
+                Check(d.layers == 0 == v < Ends.kThrough && d.Arrows(d.layers).Count == 0 == v < Ends.kThrough, $"{what}, {v}: arrows for a highway that does not run through"); var on = d.Handles(); Check(on.Any(h => h.knob == "around_radius") == v < Ends.kNarrow && on.Where(h => h.own != null).GroupBy(h => h.at.Flat).All(g => g.Count() == 1), $"{what}, {v}: drag points");
+                Check(Sheet.Counts("outside", a, v) == v < Ends.kNarrow, $"{what}, {v}: the switch"); var levels = (Newtonsoft.Json.Linq.JObject)r["plans"][0]["ramp_levels"]; Check(levels.Count > 0 && levels.Properties().All(l => (int)l.Value[1] <= (int)l.Value[0] && (int)l.Value[0] <= (int)l.Value[2]), $"{what}, {v}: levels of ramps {levels}");
+            }
+            Console.WriteLine($"       {what}: the other sizes held {kept} of {all} times");
+            // On a highway that is there the angle is what it is.
+            var city = new FakeCity { left = left }; city.Highway(new V(-2500, 0), new V(2500, 0)); c = Pick(tile); c.left = left; a = Aim.At(city, new V(0, 10), c); Check(!a.TakesArms && !Sheet.Counts(Ends.kArms, a, 40) && !Sheet.Counts("outside", a, 40), $"{what}: the slider on a highway that is there");
+            r = Ask(city, c.Ask(a, 5).ToString()); Check((bool)r["ok"], $"{what}, on a highway: {r["error"]}"); if ((bool)r["ok"]) Check(Math.Abs((double)r["plans"][0]["settings_used"][Ends.kArms] - 180) < 1, $"{what}, on a highway: arms {r["plans"][0]["settings_used"][Ends.kArms]}");
+        });
+
         Test("tool: solid arrows", () =>
         {
             foreach (bool up in new[] { true, false })

@@ -220,8 +220,9 @@ namespace Instachange
                 case "snapRoads": choice.snapRoads = on; Repoint(); break; case "snapEnds": choice.snapEnds = on; Repoint(); break;
                 case "reset": choice.FreeAll(); break;
                 default:
+                    // Another angle between the arms of a Y needs other bends as soon as the held ones have no room, so there they follow too.
                     // The ends of a dogbone move out as far as they have to. Where that is not enough, the other held sizes follow once.
-                    if (name.StartsWith("fix:", StringComparison.Ordinal)) { if (!choice.Fix(name.Substring(4), v)) return; if (name == "fix:dogbone") m_Relax = choice.Holds; }
+                    if (name.StartsWith("fix:", StringComparison.Ordinal)) { if (!choice.Fix(name.Substring(4), v)) return; if (name == "fix:dogbone" || name == "fix:" + Ends.kArms || name == "fix:outside") m_Relax = choice.Holds; }
                     else if (name.StartsWith("free:", StringComparison.Ordinal)) choice.Free(name.Substring(5)); else return;
                     break;
             }
@@ -369,7 +370,7 @@ namespace Instachange
             var recipe = Solver.Recipes.FirstOrDefault(r => r.name == plan.type); if (recipe == null) return;
             foreach (var r in Sheet.Of(recipe))
             {
-                if (r.toggle) continue; rows.Add(plan.used.TryGetValue(r.name, out double now) || choice.Fixed(r.name, out now) ? r.From(now) : r);
+                if (r.toggle || !Sheet.Counts(r.name, m_Aim, plan.used.TryGetValue(Ends.kArms, out double arms) ? arms : 0)) continue; rows.Add(plan.used.TryGetValue(r.name, out double now) || choice.Fixed(r.name, out now) ? r.From(now) : r);
             }
             var main = Sheet.Few(recipe); m_Planner.Mark(choice.AskAs(m_Aim, plan.type, plan.used), rows.OrderBy(r => main.Contains(r.name) ? 0 : 1).ToList()); // those that are in sight first
         }

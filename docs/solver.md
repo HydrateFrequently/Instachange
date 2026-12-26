@@ -46,7 +46,7 @@ Make a new `Site` for every question. The solver keeps the smoothed land in it (
 
 ## The types
 
-`Solver.Recipes` lists all 23. The diverging diamond is only drawn, so 22 can become roads. `joins` says what meets.
+`Solver.Recipes` lists all 25. The diverging diamond is only drawn, so 24 can become roads. `joins` says what meets.
 
 | `joins` | Types | Angles |
 |---|---|---|
@@ -55,6 +55,8 @@ Make a new `Site` for every question. The solver keeps the smoothed land in it (
 | | Pinavia | 70 to 110 |
 | `end`: a highway ends at another | Trumpet, and the other way round | 50 to 130 |
 | | Semi-directional T | 60 to 120 |
+| | Evenly split Y | 70 to 110 |
+| | Narrow Y | 80 to 100 |
 | | Full Y | 70 to 105 |
 | `road`: a normal road | Diamond, Half diamond, five kinds of partial cloverleaf and folded diamond | 60 to 120 |
 | | Double roundabout, Dogbone | 50 to 130 |
@@ -62,7 +64,7 @@ Make a new `Site` for every question. The solver keeps the smoothed land in it (
 | | Single point (SPUI) | 70 to 110 |
 | | Diverging diamond: **only drawn**, can't become roads yet | 65 to 115 |
 
-- `Solver.Choose` tries every type for a kind of junction, or the ones with a word in their name, and sorts them, best first. It leaves out types that weave or miss directions unless they are named. When nothing fits, it tries once more with steeper roads (ramps 9 %, highways 6 %, other roads 8 %) and sets `steeper`. It doesn't when `ramp_slope` or `highway_slope` was changed, so asking for 7 % can fail where the usual 6 % succeeds.
+- `Solver.Choose` tries every type for a kind of junction, or the ones with a word in their name, and sorts them, best first. It leaves out types that weave or miss directions unless they are named, and the two Ys, which lay the first highway in a way of their own (`Recipe.named`). When nothing fits, it tries once more with steeper roads (ramps 9 %, highways 6 %, other roads 8 %) and sets `steeper`. It doesn't when `ramp_slope` or `highway_slope` was changed, so asking for 7 % can fail where the usual 6 % succeeds.
 - `Solver.Run` works on one type and doesn't try steeper roads.
 - **Where the search begins:** with the usual sizes, then with sizes that are known to be good for that type and angle (`Starts.cs`, found on flat land with straight highways), then anywhere, then around the best few. Without these starts a turbine came out between 600 and 1,770 m wide.
 
@@ -103,11 +105,21 @@ General settings, in metres, degrees and percent:
 
 `Recipe.layers` lists what a type takes: the Pinavia none, the two-level roundabout and the dogbone not 4, all others every one. `Layers.Of(plan)` tells what a plan has. A tunnel is at least 12 m deep where the other road passes, because the game digs an open cutting above that and can't lead a road on the ground over one. The same holds over any open cutting, also where sloping land makes one: the upper road has to count as a bridge for the game there, so it lies at least 9 m above the land. `max_cutting` doesn't count for a tunnel, and nothing goes deeper than 28 m. For 4 the Full Y needs steeper roads and more land than usual, and a semi-directional T other sizes. At the ends of its angles a trumpet has no tunnels, and a Full Y or T not number 4. On land that slopes by about 3 % the lower road follows the ground; on steeper land its joints can still lift it by some metres. An existing highway may be lifted or lowered too, between the nodes where it is replaced.
 
+`level@left_out` puts one ramp on a level (`Stack.cs`): over so many of the roads that it crosses, the lowest first, and under the others. Both directions of a highway count as one road. The names are those of the ramp, as in `outer_radius@right_in`. Its ends stay at the height of the roads that they join, and between them it goes up to halfway along its length and evenly down again. Where it crosses a road away from its middle it still has the full clearance there. A ramp that is too short for its level would lift the highway at its end, so it is refused, with the name of the ramp. A level that contradicts `layers` is refused too. `Stack.Of(plan)` tells for each ramp that crosses something the level it has, and from which to which it can get at the slopes allowed: that is an estimate, made as if all else lay on the ground.
+
 Where a highway ends at another one, its lanes end and begin on one side only, so that nobody weaves into a lane from both sides. The right lane of the highway goes on as the ramp, and the ramp from the other highway becomes its left lane. With traffic on the left it is the other way round. So the line of such a ramp begins or ends beside the middle of the highway: 4 m with three lanes, 8 m with five (`Plan.Over`). The node lies halfway between the two.
 
 The SPUI has sizes of its own: `turn_radius` (left turns in the middle, usually 36, at least 25), `slip_radius` (right turns), `road_distance` (where the right turns meet the road) and `road_over` (1: the road passes over the highway, 0: under it). `least_ramp_radius` doesn't count for its turns at the lights.
 
 The double roundabout and the dogbone are one interchange with two presets. They have the same settings, and `dogbone` shapes one into the other: 0 is two roundabouts with a two-way road between them, and from 1 on they are one closed one-way road, at one height all along, whose round ends narrow with a bend of 30 m; at 100 that bend is 80 m. So there is one jump, from 0 to 1, where the inner side of each ring goes. The search keeps the preset (0 or 100) unless `dogbone` is given (`Knob.preset`). `ring_radius` is the bend of the roundabouts or round ends (usually 32 or 40, at least 24), and `neck_width` how far the middles of the two directions of a dogbone are apart over the highway (24, at least 18). `road_distance` goes to the middle of each end, and with wide bends it has to be longer: a refusal says how long. Opened, neither takes `layers` 4.
+
+The semi-directional T, the evenly split Y and the narrow Y are one interchange with three presets. `arms` is the angle between the two arms of the first highway: 180 is the T, 120 an even split, and 25 the narrowest. The arms bend away from the highway that ends, so each lies as far to the side as the other. All ramps leave and join on the right, in every shape.
+
+- **From 135 on** the first highway runs through, in a bend of at least 510 m, and the interchange is a T.
+- **From 90 to 135** all three highways are alike (`Split`). Each ends in the middle: one ramp goes straight on from its end, and the other one leaves it before that on the right.
+- **Below 90** traffic between the arms would have to turn sharply. It leaves on the right instead, goes a long way around on the outside, past the highway that ends, and comes in from the right again. `around_radius` is the bend of that way. With `outside` 1 the ramps of both directions do so, with 0 one of them turns between the arms.
+
+At 135 and at 90 the ramps change over from one shape to the other. Between those places each ramp follows the angle, and all the sizes can often be kept. The highway that ends has to lie at least 6 degrees beside each arm. Where a right turn has no room before the other ramp begins, it gets a wider bend or runs beside its highway for a while; `ramp_settings` tells the bend that came out. A Y below 135 has no through roads, so it takes no `layers`. Highways that are there, or run into some that are, lie as they lie: then `arms` is what was measured there, and the T is built. `arms` and `outside` keep their preset in the search unless they are given.
 
 The Pinavia's `ring_roundness` goes from 0 (a square ring with rounded corners) to 100 percent (a circle), and `ring_size` is the distance to its sides in every shape. `Loop.cs` works the line out. The search takes rings from 260 m, because there every shape fits near a right angle on level land, so the roundness can be changed with the other sizes kept. From 200 m may be asked for: that small, only squarer ones fit. A type's setting marked `hard` takes nothing beyond its range.
 

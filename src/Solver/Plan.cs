@@ -64,6 +64,10 @@ namespace RampSolver
         /// <summary>Settings that are not as they were asked for, because the roads that are there lie otherwise.</summary>
         public readonly Dictionary<string, double> lies = new Dictionary<string, double>();
 
+        /// <summary>The levels of single ramps that were asked for, and how high those then lie at least. See Stack.</summary>
+        internal readonly Dictionary<string, int> stack = new Dictionary<string, int>();
+        internal readonly Dictionary<Track, double[]> arches = new Dictionary<Track, double[]>();
+
         /// <summary>How far single ends of the roads go on, by names of Stub, where that is not Limits.leg.</summary>
         public readonly Dictionary<string, double> stubs = new Dictionary<string, double>();
         /// <summary>The ends of the highways and the road that belong to nothing else, known once the plan is trimmed: the name of its stub, the track, and 1 for its end or -1 for its beginning.</summary>
@@ -517,7 +521,7 @@ namespace RampSolver
             foreach (var t in tracks) { var f = to[t] = t.Flipped(Other(t.name)); r.tracks.Add(f); if (ranks.TryGetValue(t.name, out var k)) { var was = t; r.ranks[f.name] = (x, i) => k(was, was.Count - 1 - i); } }
             foreach (var j in joints) r.joints.Add(new Joint { at = new V(-j.at.x, j.at.z), reach = j.reach, beside = j.beside, names = j.names.Select(Other).ToArray() });
             foreach (var m in mouths) r.mouths.Add(new Mouth { ramp = to[m.ramp], host = to[m.host], station = -m.station, leaves = !m.leaves, side = m.side, lanes = m.lanes });
-            foreach (var x in bent) r.bent[Other(x.Key)] = x.Value; foreach (var x in stubs) r.stubs[x.Key] = x.Value; r.faults = faults?.ToList();
+            foreach (var x in bent) r.bent[Other(x.Key)] = x.Value; foreach (var x in stubs) r.stubs[x.Key] = x.Value; foreach (var x in stack) r.stack[x.Key] = x.Value; r.faults = faults?.ToList();
             foreach (var x in m_Kept) r.m_Kept[Other(x.Key)] = new[] { -x.Value[1], -x.Value[0] };
             foreach (string w in ways) { int i = w.IndexOf(" to ", StringComparison.Ordinal); r.ways.Add(Other(w.Substring(i + 4)) + " to " + Other(w.Substring(0, i))); }
             return r;

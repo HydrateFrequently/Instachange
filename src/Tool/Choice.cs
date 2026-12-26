@@ -103,11 +103,13 @@ namespace Instachange
         /// <summary>The solver counts the angle of a highway that ends from the way in, and sees a city that drives on the left in a mirror (see Place.Angle).</summary>
         private bool Turned => (Joins == "end") != left;
         /// <summary>The angles at which the type works, clockwise from the first highway to the second.</summary>
-        public double LeastAngle => type == null ? 60 : Turned ? 180 - type.most : type.least;
-        public double MostAngle => type == null ? 120 : Turned ? 180 - type.least : type.most;
+        public double LeastAngle => type == null ? 60 : Math.Max(90 - Between, Turned ? 180 - type.most : type.least);
+        public double MostAngle => type == null ? 120 : Math.Min(90 + Between, Turned ? 180 - type.least : type.most);
+        /// <summary>How far the third highway of a Y may lie from the middle between the other two: not so far that it comes close to one of them.</summary>
+        private double Between { get { var k = type.knobs.FirstOrDefault(x => x.name == Ends.kArms); if (k == null) return 90; if (!Fixed(k.name, out double arms) && !Held(k.name, out arms)) arms = k.usual; return arms / 2 - 10; } }
 
         /// <summary>The sharpest bends offered. With 2, a radius of 500 m, a road already turns by more than a right angle inside the interchange. Flyovers and the ring of a Pinavia need wider ones.</summary>
-        private static readonly Dictionary<string, double> s_Bends = new Dictionary<string, double> { { "Pinavia", 1 }, { "Stack", 1.4 }, { "Cloverstack", 1.4 }, { "Three flyovers and a loop", 1.4 } };
+        private static readonly Dictionary<string, double> s_Bends = new Dictionary<string, double> { { "Pinavia", 1 }, { "Evenly split Y", 0.6 }, { "Narrow Y", 0.6 }, { "Stack", 1.4 }, { "Cloverstack", 1.4 }, { "Three flyovers and a loop", 1.4 } };
         public double MostBend => type != null && s_Bends.TryGetValue(type.name, out double most) ? most : 2;
         /// <summary>Sets one of the two bends. Nearly straight counts as straight, so that the slider finds its middle.</summary>
         public void Bend(bool second, double to) { Bend(second, false, to); Bend(second, true, to); }
@@ -139,7 +141,7 @@ namespace Instachange
         {
             int one = name.IndexOf('@'); var row = Sheet.Find(type, one < 0 ? name : name.Substring(0, one)); if (row == null || double.IsNaN(value) || double.IsInfinity(value)) return false;
             if (step <= 0) step = row.step; value = Math.Round(Math.Round(Math.Max(row.least, Math.Min(row.most, value)) / step) * step, 3); if (one >= 0 || name == Settings.kOuter) { m_Own[name] = value; return true; }
-            if (name == kOver) Order(0, null); Of(name)[name] = value; return true;
+            if (name == kOver) Order(0, null); Of(name)[name] = value; if (name == Ends.kArms) angle = Math.Max(LeastAngle, Math.Min(MostAngle, angle)); return true;
         }
         /// <summary>
         /// A dogbone needs its ends further apart than two roundabouts, the more the gentler it bends. Where a held distance is refused for that, it becomes the least
@@ -201,7 +203,7 @@ namespace Instachange
         private static readonly Dictionary<string, Row> s_General = Generals();
 
         /// <summary>The sizes that change most of what one sees, the most telling first.</summary>
-        private static readonly string[] s_Main = { "loop_radius", "sweep_radius", "flyover_radius", "left_radius", "ring_size", "ring_roundness", "dogbone", "ring_radius", "turn_radius", "road_distance", "reach", "entry_radius", "loop_stretch", "flyover_lead", "sweep_lead", "slip_radius", "spread", "outer_radius" };
+        private static readonly string[] s_Main = { Ends.kArms, "loop_radius", "sweep_radius", "flyover_radius", "left_radius", "ring_size", "ring_roundness", "dogbone", "ring_radius", "turn_radius", "road_distance", "reach", "entry_radius", "loop_stretch", "flyover_lead", "sweep_lead", "slip_radius", "spread", "outer_radius" };
 
         /// <summary>
         /// The few settings of the simple view: up to three sizes and the highest road. Where two highways cross, the outer ramps go around the others,
@@ -212,6 +214,14 @@ namespace Instachange
             var r = new HashSet<string> { "max_height" };
             if (type != null) r.UnionWith(s_Main.Where(n => type.knobs.Any(k => k.name == n) && (n != "outer_radius" || type.joins != "cross")).Take(3));
             return r;
+        }
+
+        /// <summary>The settings that only a narrow Y has a use for.</summary>
+        private const string kOutside = "outside", kAround = "around_radius";
+        /// <summary>Whether a setting changes anything here. arms: the angle between the arms, as it was set or came out.</summary>
+        public static bool Counts(string name, Aim aim, double arms)
+        {
+            bool free = aim == null || aim.TakesArms; return name == Ends.kArms ? free : name != kOutside && name != kAround || free && arms < Ends.kNarrow;
         }
 
         /// <summary>From where to where the slider for the whole interchange goes: what each type can be at a right angle, or somewhat less at the large end where it could go on for kilometres.</summary>

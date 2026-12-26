@@ -52,6 +52,10 @@ namespace RampSolver
                 var one = s_Rules.First(x => x.name == name); if (v.Length != 1 || whole.Length == at + 1 || v[0] < one.least || v[0] > one.most) return FormattableString.Invariant($"{whole}: one number, {one.least:0} to {one.most:0} metres, for one end of a road");
                 site.given[whole] = v; return null;
             }
+            if (at >= 0 && name == Stack.kLevel)
+            {
+                if (v.Length != 1 || whole.Length == at + 1 || v[0] < 0 || v[0] > Stack.kMost || v[0] != Math.Floor(v[0])) return $"{whole}: one whole number, over how many of the roads that it crosses this ramp passes, from 0 for none"; site.given[whole] = v; return null;
+            }
             if (at >= 0 && (v.Length != 1 || whole.Length == at + 1 || !Solver.Recipes.Any(x => Has(x, whole)))) return $"{whole}: one number, for a size of a type and the name of one ramp";
             if (name == kSize)
             {
@@ -95,7 +99,7 @@ namespace RampSolver
         /// <summary>Whether a type has a setting with this name, also for one ramp alone.</summary>
         public static bool Has(Recipe type, string name)
         {
-            int at = name.IndexOf('@'); if (at > 0) name = name.Substring(0, at);
+            int at = name.IndexOf('@'); if (at > 0) name = name.Substring(0, at); if (at > 0 && name == Stack.kLevel) return true;
             return type.knobs.Any(k => k.name == name && (at < 0 || !k.whole)) || s_Places.Contains(name) && type.knobs.Any(k => k.name == "outer_radius");
         }
 

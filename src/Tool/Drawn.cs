@@ -112,7 +112,7 @@ namespace Instachange
         /// <summary>Which ramps show a size, by the beginning of their names.</summary>
         private static readonly Dictionary<string, string[]> s_On = new Dictionary<string, string[]>
         {
-            { "outer_radius", new[] { "right" } }, { "sweep_radius", new[] { "left" } }, { "flyover_radius", new[] { "left" } }, { "left_radius", new[] { "left" } }, { "loop_radius", new[] { "loop", "left" } },
+            { "outer_radius", new[] { "right" } }, { "sweep_radius", new[] { "left" } }, { "flyover_radius", new[] { "left" } }, { "left_radius", new[] { "left" } }, { "around_radius", new[] { "left across", "right across" } }, { "loop_radius", new[] { "loop", "left" } },
             { "ring_radius", new[] { "ring", "dogbone" } }, { "ring_roundness", new[] { "ring" } }, { "reach", new[] { "off ", "on " } }, { "turn_radius", new[] { "off left", "on left" } }, { "slip_radius", new[] { "off right", "on right" } }
         };
 
@@ -125,7 +125,7 @@ namespace Instachange
                 if (!s_On.TryGetValue(u.Key, out var starts)) continue;
                 foreach (string start in starts)
                 {
-                    var on = tracks.Where(t => t.Key.StartsWith(start, StringComparison.Ordinal) && Fits(u.Key, start, t.Value)).OrderBy(t => t.Key, StringComparer.Ordinal).Select(t => t.Value).ToList(); if (on.Count == 0) continue;
+                    var on = tracks.Where(t => t.Key.StartsWith(start, StringComparison.Ordinal) && Fits(u.Key, start, t.Value) && Turns(u.Key, t.Key)).OrderBy(t => t.Key, StringComparer.Ordinal).Select(t => t.Value).ToList(); if (on.Count == 0) continue;
                     foreach (var t in on)
                     {
                         var h = On(u.Key, u.Value, t); if (!u.Key.StartsWith("ring", StringComparison.Ordinal) && t[0].track != "loop") { h.own = Solver.One(u.Key, t[0].track); if (used.TryGetValue(h.own, out double alone)) h.value = alone; if (ramps.TryGetValue(h.own, out alone)) h.value = alone; }
@@ -174,6 +174,13 @@ namespace Instachange
         {
             if (knob.StartsWith("swing", StringComparison.Ordinal)) return track.StartsWith("left", StringComparison.Ordinal) && turned <= kLoop;
             return s_On.TryGetValue(knob, out var starts) && starts.Any(s => track.StartsWith(s, StringComparison.Ordinal) && (s != "left" || knob != "loop_radius" && knob != "flyover_radius" || turned > kLoop == (knob == "loop_radius")));
+        }
+
+        /// <summary>Between the arms of a narrow Y the ramps that go around on the outside have a bend of their own. In a wider one they bend as the other turns.</summary>
+        private bool Turns(string knob, string track)
+        {
+            if (!track.EndsWith(" across", StringComparison.Ordinal)) return true; bool around = used.TryGetValue(Ends.kArms, out double arms) && arms < Ends.kNarrow && (track.StartsWith("left", StringComparison.Ordinal) || used.TryGetValue("outside", out double both) && both > 0.5);
+            return around == (knob == "around_radius");
         }
 
         /// <summary>By how much a loop turns at least, and no other ramp.</summary>

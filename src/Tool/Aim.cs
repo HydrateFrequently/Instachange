@@ -184,6 +184,8 @@ namespace Instachange
         public bool TakesAngle => second == null && crossing == null && secondHeading == null;
         /// <summary>Whether the first road and the second one can bend: only new ones that do not run into an open end.</summary>
         public bool TakesBend => Free;
+        /// <summary>Whether the first highway can be laid as the arms of a Y: only a new one that joins nothing.</summary>
+        public bool TakesArms => Free;
         public bool TakesSecondBend => TakesAngle;
         public bool TakesLanes(Choice c) => prefab != null && (highway != null || c.Joins != "road" || c.through != Through.Single) && (highway == null || m_Both || c.Joins != "road");
 

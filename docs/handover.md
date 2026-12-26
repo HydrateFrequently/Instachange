@@ -143,7 +143,9 @@ The tool for players:
 
 ### What to look at first in the game
 
-- Does the tab stand after Intersections, with 23 interchange tiles and the one that cleans up, and does it unlock with the highways?
+- Does the tab stand after Intersections, with 25 interchange tiles and the one that cleans up, and does it unlock with the highways?
+- The Y: does the game take an evenly split and a narrow one, from 25 to 180 degrees with the slider, also with traffic on the left? Do the places where all of a highway goes over into two ramps look right?
+- One ramp on another level (`level@...`): does it rise evenly to its middle, and do its ends stay on the road?
 - Does a city that was saved with the mod load without it? The tab and the tiles are prefabs.
 - Is the preview smooth while it follows the pointer? It is written again up to 20 times a second (`kStep` in `InterchangeTool`), with 100 roads or more.
 - Do the price, the warnings and the traffic lights of a single point interchange come out right?

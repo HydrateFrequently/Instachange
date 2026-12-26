@@ -97,7 +97,12 @@ namespace RampSolver
                 double ra = plan.Rank(m.a, m.ia[m.ia.Length / 2]), rb = plan.Rank(m.b, m.ib[m.ib.Length / 2]);
                 m.aOver = ra > rb;
             }
-            Layers.Dig(plan);
+            Layers.Dig(plan); var set = new HashSet<Meeting>(); Dictionary<Mouth, double> ends = null; plan.arches.Clear();
+            if (plan.stack.Count > 0)
+            {
+                // Without the levels first, to see how high the ends of those ramps lie by themselves.
+                if (Heights(plan) == null) ends = Stack.Ends(plan); set = Stack.Set(plan, out string no); if (no != null) return no; Layers.Dig(plan);
+            }
             string why = Heights(plan); double cost = why == null ? Cost(plan) : 1e12;
             if (flips > 0)
                 for (int sweep = 0; sweep < flips; sweep++)
@@ -105,7 +110,7 @@ namespace RampSolver
                     bool better = false;
                     foreach (var m in zones)
                     {
-                        if (m.same || plan.locked.Contains(m.a.name + "/" + m.b.name) || plan.locked.Contains(m.b.name + "/" + m.a.name) || Layers.Keeps(plan, m)) continue;
+                        if (m.same || set.Contains(m) || plan.locked.Contains(m.a.name + "/" + m.b.name) || plan.locked.Contains(m.b.name + "/" + m.a.name) || Layers.Keeps(plan, m)) continue;
                         m.aOver = !m.aOver;
                         string w = Heights(plan); double c = w == null ? Cost(plan) : 1e12;
                         if (c < cost - 1) { cost = c; why = null; better = true; } else m.aOver = !m.aOver;
@@ -114,6 +119,12 @@ namespace RampSolver
                 }
             string last = Heights(plan);
             if (last != null) return why ?? last;
+            if (set.Count > 0)
+            {
+                string lifted = ends == null ? null : Stack.Lifted(plan, ends); if (lifted != null) { if (plan.faults == null) return lifted; plan.Note(lifted, 2); }
+                foreach (var x in Stack.Arches(plan)) plan.arches[x.Key] = x.Value;
+                if (plan.arches.Count > 0 && (Heights(plan) != null || ends != null && lifted == null && Stack.Lifted(plan, ends) != null)) { plan.arches.Clear(); Heights(plan); }
+            }
             Smooth(plan);
             string low = Layers.Reached(plan); if (plan.faults == null) return low; plan.Note(low, 3); return null;
         }
@@ -127,7 +138,7 @@ namespace RampSolver
             {
                 if (t.kind == Kind.Fixed) continue;
                 if (t.y == null || t.y.Length != t.Count) t.y = new double[t.Count];
-                for (int i = 0; i < t.Count; i++) t.y[i] = plan.Low(t, i);
+                plan.arches.TryGetValue(t, out var arch); for (int i = 0; i < t.Count; i++) t.y[i] = arch == null ? plan.Low(t, i) : Math.Max(arch[i], plan.Low(t, i));
             }
             string pushed = null, high = null; double most = 0; V where = new V(); Meeting above = plan.stuck = null;
             for (int turn = 0; turn < 500; turn++)

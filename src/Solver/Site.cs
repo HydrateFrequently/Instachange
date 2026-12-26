@@ -129,6 +129,7 @@ namespace RampSolver
             var p = new Plan(limits) { type = type, land = land, graded = graded };
             foreach (var t in through) { var c = t.Part(t.first, t.Last); c.kind = Kind.Fixed; p.tracks.Add(c); }
             foreach (var g in given) if (g.Key.StartsWith(Settings.kStub + "@", StringComparison.Ordinal)) p.stubs[g.Key.Substring(Settings.kStub.Length + 1)] = g.Value[0];
+            foreach (var g in given) if (g.Key.StartsWith(Stack.kLevel + "@", StringComparison.Ordinal)) p.stack[g.Key.Substring(Stack.kLevel.Length + 1)] = (int)g.Value[0];
             return p;
         }
     }
@@ -145,6 +146,8 @@ namespace RampSolver
         /// <summary>Directions it leaves out on purpose.</summary>
         public int missing;
         public bool weaves;
+        /// <summary>It lays the first highway in a way of its own, or repeats another type with other sizes: only tried when it is asked for by name.</summary>
+        public bool named;
         /// <summary>The orders of its through roads that it can have: see Layers.</summary>
         public int[] layers = { 1, 2, 3, 4 };
         /// <summary>Its crossings on one level cannot be cut into roads yet, so it is only drawn.</summary>

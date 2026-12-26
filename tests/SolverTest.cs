@@ -138,7 +138,7 @@ internal static class SolverTest
             Track x1 = p.tracks.FirstOrDefault(t => t.name == h + "+ on") ?? x0, z1 = p.tracks.FirstOrDefault(t => t.name == h + "- on") ?? z0;
             foreach (bool first in h == "B" && p.ways.All(w => !w.StartsWith("B+ to") && !w.EndsWith("to B+")) ? new bool[0] : new[] { true, false })
             {
-                Track x = first ? x0 : x1, z = first ? z1 : z0; V a = first ? x.p[0] : x.p[x.Count - 1], b = first ? z.p[z.Count - 1] : z.p[0]; if (Math.Min(a.Length, b.Length) < 250) continue; // it ends in the interchange
+                Track x = first ? x0 : x1, z = first ? z1 : z0; V a = first ? x.p[0] : x.p[x.Count - 1], b = first ? z.p[z.Count - 1] : z.p[0]; if (Math.Min(a.Length, b.Length) < 250 || p.mouths.Any(m => m.host == x && m.side == Side.On && m.leaves != first && Math.Abs(m.station - (first ? x.first : x.Last)) < 30)) continue; // it ends in the interchange
                 double off = Math.Abs((a - b).Dot(V.Along(x.heading[first ? 0 : x.Count - 1]))); Check(off < 12, $"{what}: one direction of {h} ends {off:0} m further on than the other");
             }
         }
@@ -224,13 +224,14 @@ internal static class SolverTest
         var work = new List<Action>(); var slow = new List<string>(); var none = new List<string>(); var hills = new List<string>(); var buried = new List<string>();
         foreach (var r in kinds)
         {
-            foreach (double angle in new[] { r.least, (r.least + 90) / 2, 90, (r.most + 90) / 2, r.most }) foreach (double radius in r.name == "Pinavia" ? new[] { 0.0, 2500 } : new[] { 0.0, 900, -1500 })
+            foreach (double angle in new[] { r.least, (r.least + 90) / 2, 90, (r.most + 90) / 2, r.most }) foreach (double radius in r.name == "Pinavia" ? new[] { 0.0, 2500 } : r.named ? new[] { 0.0, 1700, -1700 } : new[] { 0.0, 900, -1500 })
             {
                 var x = r; double g = angle, c = radius; work.Add(() =>
                 {
                     string what = $"{x.name}, {g:0.#} degrees, " + (c == 0 ? "straight" : $"bend of {c:0} m"); var w = Stopwatch.StartNew(); Plan first = null;
                     var q = Solver.Run(Place(x, g, c, 24), x, p => first = first ?? p);
                     if (q.Best == null) q = Run(Place(x, g, c, 80), x);
+                    if (x.named && c > 0 && q.Best == null) { Check(!string.IsNullOrEmpty(q.Why), what + ": no reason"); return; } // arms that bend towards each other can come too close
                     Check(q.Best != null, $"{what}: {q.Why}"); if (q.Best != null) { Sound(what, q.Best); Cut(what, x, q.Best); }
                     if (w.ElapsedMilliseconds > 8000) lock (s_Lock) slow.Add($"{what}: {w.ElapsedMilliseconds / 1000.0:0.0} s");
                 });
@@ -267,7 +268,7 @@ internal static class SolverTest
             });
         }
         // Two roundabouts opened into a dogbone and back, from either preset and over its angles: the same setting gives the same kind of roads in both.
-        foreach (var r in kinds.Where(k => k.knobs.Any(x => x.preset))) foreach (double angle in new[] { r.least, 70.0, 90, 110, r.most }) foreach (double open in new[] { 0.0, 1, 25, 50, 75, 100 }) foreach (int bent in new[] { 0, 1500 })
+        foreach (var r in kinds.Where(k => k.knobs.Any(x => x.name == "dogbone"))) foreach (double angle in new[] { r.least, 70.0, 90, 110, r.most }) foreach (double open in new[] { 0.0, 1, 25, 50, 75, 100 }) foreach (int bent in new[] { 0, 1500 })
         {
             var x = r; double g = angle, v = open; int radius = bent; work.Add(() =>
             {
@@ -275,6 +276,35 @@ internal static class SolverTest
                 var q = Run(s, x); Check(q.Best != null, $"{what}: {q.Why}"); if (q.Best == null) return; Sound(what, q.Best);
                 Check(q.Best.tracks.Any(t => t.name == "dogbone") == v > 0 && q.Best.tracks.Count(t => t.name.StartsWith("ring ")) == (v > 0 ? 0 : 2), $"{what}: other roads than asked for"); Cut(what, x, q.Best);
                 var t0 = Place(x, g, radius, 40); Settings.Set(t0, "dogbone", new[] { v }); Settings.Set(t0, "layers", new[] { 4.0 }); if (v > 0) { var no = Solver.Run(t0, x); Check(no.Best == null && no.Why.Contains("layers"), $"{what}: taken with layers 4"); }
+            });
+        }
+        // From a T to a narrow Y, from each of the three presets and with the third highway turned: always whole, and every ramp leaves and joins on the right.
+        foreach (var r in kinds.Where(k => k.knobs.Any(x => x.name == Ends.kArms))) foreach (double turn in new[] { r.least, 0.5 * (r.least + 90), 90, r.most }) foreach (double between in new[] { 180.0, 135, 134, 120, 100, 90, 89, 70, 50, 35, 25 }) foreach (int both in between < Ends.kNarrow ? new[] { 0, 1 } : new[] { 0 })
+        {
+            var x = r; double g = turn, v = between; int out2 = both; work.Add(() =>
+            {
+                string what = $"{x.name}, {g:0} degrees, arms {v:0}" + (out2 > 0 ? ", both outside" : ""); var s = Place(x, g, 0, 24); Settings.Set(s, Ends.kArms, new[] { v }); Settings.Set(s, "outside", new[] { (double)out2 });
+                // Where the third highway comes in close beside one of the arms there is no room, and it says so.
+                double side = Math.Min(g, 180 - g) - (180 - v) / 2; var q = Run(s, x); if (q.Best == null) { Check(side < 60 && !string.IsNullOrEmpty(q.Why), $"{what}: {q.Why}"); return; }
+                Sound(what, q.Best); Cut(what, x, q.Best); Check(Math.Abs(q.Best.used[Ends.kArms] - v) < 0.1, $"{what}: made with {q.Best.used[Ends.kArms]}"); Check(Layers.Of(q.Best) == 0 == v < Ends.kThrough, $"{what}: layers {Layers.Of(q.Best)}");
+                foreach (var m in q.Best.mouths) Check(m.side != Side.Left, $"{what}: {m.ramp.name} is on the left of {m.host.name}");
+                Check(q.Best.Ramps.Count() == (v < Ends.kThrough ? 6 : 4) && q.Best.ways.Count >= (v < Ends.kThrough ? 6 : 4), $"{what}: {q.Best.Ramps.Count()} ramps, {q.Best.ways.Count} ways");
+                if (v < Ends.kNarrow) foreach (string name in out2 > 0 ? new[] { "left across", "right across" } : new[] { "left across" }) { var t = q.Best.tracks.First(z => z.name == name); Check(t.p.Max(p => p.Length) > 60, $"{what}: {name} does not go around"); }
+            });
+        }
+        // One ramp on every level that the plan says it can have: there it goes, its ends stay down, and it is highest about halfway.
+        foreach (string name in new[] { "Semi-directional T", "Evenly split Y", "Narrow Y", "Trumpet", "Turbine", "Cloverstack" }.Where(z => kinds.Any(k => k.name == z)))
+        {
+            string kind = name; work.Add(() =>
+            {
+                var x = Solver.Recipes.First(k => k.name == kind); var first = Run(Place(x, 90, 0, 24), x).Best; Check(first != null, kind + ": nothing to set levels on"); if (first == null) return; int took = 0, levels = 0;
+                foreach (var l in Stack.Of(first)) for (int to = l.least; to <= l.most; to++)
+                {
+                    string what = $"{kind}, {l.ramp} on level {to}"; var s = Place(x, 90, 0, 24); Check(Settings.Set(s, $"{Stack.kLevel}@{l.ramp}", new[] { (double)to }) == null, what + ": not taken"); var q = Run(s, x); levels++; if (q.Best == null) { Check(!string.IsNullOrEmpty(q.Why), what + ": no reason"); continue; }
+                    took++; Sound(what, q.Best); Cut(what, x, q.Best); var now = Stack.Of(q.Best).Where(z => z.ramp == l.ramp).ToList(); Check(now.Count == 1 && now[0].now == to, $"{what}: is on {(now.Count == 1 ? now[0].now : -1)}");
+                }
+                Check(took >= levels * 0.7, $"{kind}: only {took} of {levels} levels fit"); Console.WriteLine($"levels: {kind}: {took} of {levels}");
+                var no = Place(x, 90, 0, 24); Settings.Set(no, Stack.kLevel + "@nothing", new[] { 1.0 }); var w = Solver.Run(no, x); Check(w.Best == null && w.refused.Keys.Any(z => z.Contains("no ramp with this name")), kind + ": took a ramp that is not there");
             });
         }
         // Too short by a little and by much: the reason tells the nearest miss, once for all its tries.

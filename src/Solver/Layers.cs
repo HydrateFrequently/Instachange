@@ -94,6 +94,7 @@ namespace RampSolver
         /// <summary>Which of the four a finished plan has, or 0 when its through roads don't cross.</summary>
         public static int Of(Plan p)
         {
+            if (p.tracks.Any(t => t.kind == Kind.Main && t.name.EndsWith(" on", StringComparison.Ordinal))) return 0; // no highway runs through
             foreach (var m in p.meetings)
             {
                 if (m.same || !First(m.a) && !First(m.b)) continue; var o = First(m.a) ? m.b : m.a; if (First(o) || o.kind == Kind.Fixed || o.kind == Kind.Ramp && !Ends(p)) continue;

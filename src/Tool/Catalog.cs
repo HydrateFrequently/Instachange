@@ -39,7 +39,9 @@ namespace Instachange
             // One highway ends at another.
             T("Trumpet", "trumpet", "Trumpet", "One highway ends at another. A single bridge and a single loop."),
             T("Trumpet, other way round", "trumpet-other", "Trumpet, mirrored", "The loop takes the traffic that leaves the main highway."),
-            T("Semi-directional T", "semi-directional", "Semi-directional T", "One highway ends at another. Two flyovers in place of the loop, all exits on the right."),
+            T("Semi-directional T", "semi-directional", "Semi-directional T", "One highway ends at another. Two flyovers in place of the loop, all exits on the right. A slider bends it into a Y."),
+            T("Evenly split Y", "even-y", "Evenly split Y", "Three equal highways meet, a third of a turn apart. Every ramp leaves and joins on the right. A slider shapes it, from a T to a narrow Y."),
+            T("Narrow Y", "narrow-y", "Narrow Y", "A highway splits in two, and still every direction is there: from one arm to the other, traffic goes a long way around on the outside. A slider opens it up to a T."),
             T("Full Y", "full-y", "Full Y", "One highway ends at another. The flyovers use the middle of the main highway, for the straightest way."),
             // A road that crosses a highway.
             T("Diamond", "diamond", "Diamond", "Four ramps to two junctions on a road. Small and cheap."),
@@ -90,6 +92,9 @@ namespace Instachange
             "split", "Exit to split", "From the exit to where a ramp with two lanes splits.",
             "shared_exits", "Shared exits", "On: right and left turns leave through one exit with two lanes. Off: each has its own.",
             "corners", "Loop corners", "Which corners the loops are in.",
+            "arms", "Angle of the Y", "Between the two arms. At 180° a T with a highway that runs through, at 120° an even split, and below 90° a narrow Y.",
+            "around_radius", "Way around", "Bend of the ramps that lead from one arm of a narrow Y to the other on the outside.",
+            "outside", "Both ways outside", "On: between the arms both directions go around on the outside. Off: one of them turns between the arms, which takes less land.",
             "swing", "Swing out", "How far the flyovers first turn away from the highway.",
             "swing_radius", "Swing bend", "Bend of that first turn.",
             "lead", "Straight at the bends", "Straight piece before and after the bends.",
