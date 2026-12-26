@@ -102,7 +102,7 @@ namespace RampSolver
                 Built b = default; string why;
                 try
                 {
-                    b = recipe.build(site, Get); string tight = b.why; if (site.lenient && b.plan == null) b = recipe.build(Nearest.Tight(site), Get); if (b.plan != null) { b.plan.type = recipe.name; foreach (var h in new[] { site.a, site.b }) if (h != null) b.plan.legs.Add(h); }
+                    b = recipe.build(site, Get); string tight = b.why; if (site.lenient && b.plan == null) b = recipe.build(Nearest.Tight(site), Get); if (b.plan != null) { b.plan.type = recipe.name; foreach (var h in new[] { site.a, site.b }) if (h != null && !b.plan.legs.Any(x => x.middle.name == h.middle.name)) b.plan.legs.Add(h); }
                     if (site.lenient && b.plan != null)
                     {
                         if (b.plan.faults == null) b.plan.faults = new List<Fault>(); b.plan.Note(tight, 4); b.plan.Note(slanted, 1 + slant / 5);
@@ -122,6 +122,7 @@ namespace RampSolver
                 // A post on a road is refused by the game: any plan without one is better, and the search goes on for it.
                 if (!recipe.drawn && b.plan.score < least) { int bad = b.plan.onRoads = OnRoads(b.plan); if (bad > 0) b.plan.score += kBad + bad; }
                 for (int i = 0; i < knobs.Length; i++) b.plan.used[knobs[i].name] = Math.Round(at[i], 1);
+                foreach (var x in b.plan.lies) b.plan.used[x.Key] = x.Value;
                 foreach (var g in site.given) if (knobs.Any(k => g.Key.StartsWith(k.name + "@", StringComparison.Ordinal))) b.plan.used[g.Key] = Math.Round(g.Value[0], 1);
                 int place = good.FindIndex(x => x.Key > b.plan.score); good.Insert(place < 0 ? good.Count : place, new KeyValuePair<double, double[]>(b.plan.score, at));
                 if (b.plan.score < least) { least = b.plan.score; seen?.Invoke(b.plan); r.plans.Insert(0, b.plan); if (r.plans.Count > 5) r.plans.RemoveAt(5); }
