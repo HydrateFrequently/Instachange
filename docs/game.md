@@ -116,7 +116,7 @@ Read from the code of 1.7 on 26 December 2026, **not seen in the game**.
 - The game's own sides beside a road go over 8 m (`NetUtils.GetTerrainSmoothingWidth`), one value for all roads. For a ditch 11 m deep that is about 54 degrees.
 - Gentler ones have to be dug into the land itself. `Digging` lowers the game's own height map (one place every 3.5 m) after the click, and lets `TerrainSystem.ApplyBrush` with an empty brush tell the rest of the game. As after the terrain tool, that land stays as it is when the roads are removed. Where a road or a building stands on the slope, the game keeps the land under it at its height.
 - Bare rock: the shader that paints the land gets `_SplatRockLimit` = (500, 1500, 0.75, 0) and `_SplatGrassLimit` = (20, 300, 500, 0.5) from `TerrainMaterialSystem`. If the third number is a slope, rock begins at about 37 to 41 degrees. The shader itself is not readable, so **where it really begins has to be seen in the game**.
-- The preview changes no land, so a road in a ditch is hidden below it until it is built. The tool paints it on the land, with the edges of the ditch.
+- In the preview: see "The land in the preview" below.
 
 ### Raised land
 
@@ -125,7 +125,18 @@ The same upside down, for `layers` 7 and 8, built on 26 December 2026, **not see
 - A road that is told to lie 0 m above the land gets the land brought up to it. So `DitchSystem` sets the height of all roads of the plan to 0, and to 8 m where they pass over another road, also over one that was there before. A road in a tunnel, 12 m deep or more, doesn't count.
 - `Digging` raises the height map after the click, for banks as gentle as "Land sides" says. Beside a lower road the land stays down (`Ditch.Bank`), and the bank there is as steep as the game's own, 1.4 m per metre. The land stays raised when the roads are removed.
 - Where the banks would lie in water the plan is refused.
-- In the preview the land is still flat, so the roads hang in the air until they are built. The tool paints the feet of the banks.
+- In the preview: see the next section.
+
+### The land in the preview
+
+Read from the code of 1.7 on 26 December 2026, **not seen in the game**.
+
+- `TerrainSystem` keeps the heights in one map (`heightmap`, saved with the city) and draws from it four pictures, coarse to fine around the camera, with the land flattened for roads and buildings (`m_HeightmapCascade`, `RenderCascades`, called by `TerrainRenderSystem`). The heights that the game counts with are read back from the second one.
+- The land itself is drawn from what `TerrainSurface.CascadeTexture`, `_HeightMapArray` in its material and the global `colossal_TerrainTextureArray` say. `LandViewSystem` (`src/Mod/LandView.cs`) runs right after `TerrainRenderSystem`, copies the pictures that are new, draws the ditch or the raised land into the copy and sets those three to it. When the preview goes they are set back.
+- So the city never changes for a preview: nothing has to be put back before saving, and plans, water and undo go by the real heights.
+- `Relief` (`src/Tool`) works the shape out on other threads, in about 0.02 to 0.2 seconds for the largest types on the build server. While something is dragged the land can be that much behind the roads. Until the first shape is there the tool paints the edges as before, also when this fails.
+- What it doesn't show: rock on steep sides (the paint of the land goes by the real heights), and trees beside the road stay at their height until it is built.
+- The copy takes about 128 MB of graphics memory, only while the tool is active.
 
 ### Where two one-way roads become a two-way highway
 

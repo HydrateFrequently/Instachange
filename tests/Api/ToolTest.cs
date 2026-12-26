@@ -302,6 +302,40 @@ internal static class ToolTest
             }
         });
 
+        // An arrow puts a road into a ditch or a tunnel or on raised land. The sizes give way before a road gets steeper than usual, and those of the player stay.
+        foreach (var x in new[] { ("Three flyovers and a loop", 5, "loop_radius"), ("Three flyovers and a loop", 6, ""), ("Stack", 4, ""), ("Single point (SPUI)", 4, ""), ("Single point (SPUI)", 6, "slip_radius"), ("Cloverleaf", 5, "") }) Test($"tool: another order without steep roads, {x.Item1}, {x.Item2}", () =>
+        {
+            string type = x.Item1, what = $"{type}, order {x.Item2}"; var city = new FakeCity(); var c = Pick(type); var a = Aim.At(city, new V(), c); var was = Plan(city, c, a, what + ", before"); if (was == null) return;
+            double set = 0; if (x.Item3 != "") { set = Math.Round(was.used[x.Item3]); c.Fix(x.Item3, set); } c.Hold(was); c.Order(x.Item2, type); Drawn d; int asked = 0;
+            do { var r = Ask(city, c.Ask(a, 8).ToString()); d = (bool)r["ok"] ? Drawn.Of(r["plans"][0], a, c.rotation) : null; } while (c.Again(d, "") && ++asked < 9);
+            Check(d != null && !d.steeper && d.layers == x.Item2, what + (d == null ? ": nothing fits" : ": the roads are steep")); if (d != null && set > 0) Check(Math.Abs(d.used[x.Item3] - set) < 1.1, $"{what}: {x.Item3} became {d.used[x.Item3]:0} instead of {set:0}");
+            // The next change begins from there.
+            Check(c.Holds && !c.Again(d, null) && (d == null || Math.Abs((double)c.Ask(a, 8)["settings"][d.used.Keys.First(k => !k.Contains("@") && k != "layers" && k != x.Item3)] - d.used.First(u => !u.Key.Contains("@") && u.Key != "layers" && u.Key != x.Item3).Value) < 1e-6), what + ": the sizes are not held after that");
+        });
+
+        // The preview shows the land as it will be, a little under the roads.
+        foreach (int order in new[] { 5, 7 }) Test("tool: land in the preview, " + order, () =>
+        {
+            var city = new FakeCity(); var c = Pick("Cloverleaf"); c.Order(order, "Cloverleaf"); var a = Aim.At(city, new V(), c); var d = Plan(city, c, a, "Cloverleaf"); if (d == null) return; var ditch = Ditch.Of(d, city.Ground, n => 14); if (ditch == null) { Check(false, "no ditch"); return; }
+            ditch.Area(25, out var from, out var to); const double step = 3.5, high = 1000, low = -100; var first = new V(-7000, -7000); Func<V, int[]> at = v => new[] { (int)Math.Floor((v.x - first.x) / step), (int)Math.Floor((v.z - first.z) / step) }; var p = at(from); var q = at(to); int wide = q[0] - p[0] + 1, deep = q[1] - p[1] + 1; Func<int, int, V> place = (i, j) => new V(first.x + (p[0] + i) * step, first.z + (p[1] + j) * step);
+            var now = new ushort[wide * deep]; for (int j = 0; j < deep; j++) for (int i = 0; i < wide; i++) now[i + j * wide] = (ushort)Math.Round((city.Ground(place(i, j)) - low) / (high - low) * 65535);
+            var was = (ushort[])now.Clone(); var r = new Relief(ditch, 25, p[0], p[1], wide, deep, now, first, new V(step, step), high, low); var seen = new int[wide * deep]; foreach (var part in r.parts) for (int j = part[1]; j < part[1] + part[3]; j++) for (int i = part[0]; i < part[0] + part[2]; i++) seen[i + j * wide]++;
+            int changed = 0; bool right = true, covered = true; for (int j = 0; j < deep; j++) for (int i = 0; i < wide; i++)
+            {
+                int k = i + j * wide; double land = was[k] / 65535.0 * (high - low) + low, shown = r.heights[k] / 65535.0 * (high - low) + low, then = ditch.Shaped(place(i, j), land, 25); if (then != land) { then -= Relief.kUnder; if (ditch.raised) then = Math.Max(land, then); }
+                if (Math.Abs(shown - then) > 0.02) right = false; if (r.heights[k] == was[k]) continue; changed++; for (int y = Math.Max(0, j - 1); y <= Math.Min(deep - 1, j + 1); y++) for (int x = Math.Max(0, i - 1); x <= Math.Min(wide - 1, i + 1); x++) if (seen[x + y * wide] == 0) covered = false;
+            }
+            Check(changed > 500 && right, $"{changed} places changed, or not as they will be"); Check(covered && seen.All(n => n <= 1), "the parts leave something out, or overlap"); Check(r.parts.Count < 400 && seen.Sum() < changed * 3, $"{r.parts.Count} parts with {seen.Sum()} places for {changed} that changed");
+        });
+
+        // With slopes that the player has set, or where nothing helps, it ends as it began.
+        Test("tool: held sizes when nothing helps", () =>
+        {
+            var c = Pick("Stack"); var city = new FakeCity(); var a = Aim.At(city, new V(), c); var d = Plan(city, c, a, "Stack"); if (d == null) return; c.Hold(d); string before = c.Ask(a, 8).ToString(); d.steeper = true;
+            int asked = 0; while (c.Again(d, null) && asked < 9) asked++; Check(asked == 4 && c.Ask(a, 8).ToString() == before, $"asked {asked} times, or other sizes than before");
+            c.Hold(d); c.Fix("ramp_slope", 5); Check(!c.Again(d, null), "it asks again although the player has set the slope");
+        });
+
         Test("tool: flip, tunnels, ditches and raised land", () =>
         {
             foreach (string type in new[] { "Diamond", "Cloverleaf" }) for (int order = 1; order <= 8; order++)

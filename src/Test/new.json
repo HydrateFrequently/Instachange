@@ -5,6 +5,7 @@
     { "what": "Flip", "run": ["flip"] },
     { "what": "Loop shape of the Turbine", "run": ["shaping"], "only": ["turbine"] },
     { "what": "Raised land", "run": ["ditches"], "only": ["raised land"] },
+    { "what": "The land in the preview, and room instead of steep roads", "run": ["ditches"] },
     { "what": "Pull and move ramps", "run": ["ramps"] },
     { "what": "One panel, a click places and the button builds", "run": ["first"] },
     { "what": "Length of road ends", "run": ["shaping"], "only": ["diamond"] },
