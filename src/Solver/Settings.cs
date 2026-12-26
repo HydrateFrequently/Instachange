@@ -74,6 +74,7 @@ namespace RampSolver
             switch (name)
             {
                 case "compact": return Weight(name, v, x => site.size = x); case "flow": return Weight(name, v, x => site.flow = x); case "low": return Weight(name, v, x => site.height = x);
+                case kTight: if (v.Length != 1 || v[0] != 0 && v[0] != 1 && v[0] != 2) return kTight + ": 0, 1 or 2"; site.tight = v[0] > 0; site.atOnce = v[0] > 1; return null;
                 case "tries": if (v[0] < 1 || v[0] > 2000) return "tries: 1 to 2000"; site.tries = (int)v[0]; return null;
                 case "variant": site.seed = (int)Math.Max(-1e6, Math.Min(1e6, v[0])); return null;
             }
@@ -86,7 +87,7 @@ namespace RampSolver
                 if (name == "ramp_lanes" && v[0] != Math.Floor(v[0])) return "ramp_lanes: 1 or 2";
                 if ((name == "lane_drop" || name == "lane_back") && v[0] != Math.Floor(v[0])) return $"{name}: a whole number";
                 if (name == "leg_to_ground" && v[0] != Math.Floor(v[0])) return "leg_to_ground: 0 or 1";
-                r.set(site.limits, v[0] * r.scale); if (name.EndsWith("_slope", StringComparison.Ordinal)) site.slopesGiven = true; return null;
+                r.set(site.limits, v[0] * r.scale); site.set.Add(name); if (name.EndsWith("_slope", StringComparison.Ordinal)) site.slopesGiven = true; return null;
             }
             var knobs = Solver.Recipes.SelectMany(x => x.knobs).Concat(Crossings.Extra).Where(k => k.name == name).ToList();
             if (knobs.Count == 0) return $"there is no setting \"{name}\"";
@@ -109,6 +110,9 @@ namespace RampSolver
         /// <summary>How large the whole interchange should be, in metres: see Plan.Across.</summary>
         public const string kSize = "size";
 
+        /// <summary>1: sizes may go below those of real roads, see Site.Tighter. 2: they do, so that a plan with such roads keeps them while one of its sizes changes.</summary>
+        public const string kTight = "tight";
+
         /// <summary>Whether a type has a setting with this name, also for one ramp alone.</summary>
         public static bool Has(Recipe type, string name)
         {
@@ -130,6 +134,7 @@ namespace RampSolver
             r.Add(new General { name = "flow", about = "what matters more, gentle bends", least = 0, usual = 1, most = 10 });
             r.Add(new General { name = "low", about = "what matters more, low bridges", least = 0, usual = 1, most = 10 });
             r.Add(new General { name = kSize, about = "metres that the ramps should reach across along the first highway or beside it, whichever is more; the nearest that fits, 0 for what suits best", least = 0, usual = 0, most = 5000 });
+            r.Add(new General { name = kTight, about = "1: bends, joints and extra lanes may be smaller than on real roads, and slopes steeper, where the usual ones don't fit or are larger than was asked for; 2: at once, to get a plan with \"tighter\" again", least = 0, usual = 0, most = 2 });
             r.Add(new General { name = "tries", about = "how long to look", least = 1, usual = 120, most = 2000 });
             r.Add(new General { name = "variant", about = "another number gives another solution", least = -1e6, usual = 1, most = 1e6 });
             return r;

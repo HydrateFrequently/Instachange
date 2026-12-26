@@ -194,7 +194,8 @@ namespace Instachange
             "DO_question", "Reset the settings.",
         };
 
-        /// <summary>The line on the mod's page in the game's options.</summary>
+        /// <summary>The switch in the game's options that lets sizes go below those of real roads.</summary>
+        public const string kTight = "Allow tight bends", kTightAbout = "Lets you shrink interchanges below realistic sizes.";
         public const string kLines = "Performance rendering", kLinesAbout = "Draws thick lines instead of the full preview while you drag. Faster in large cities.";
 
         /// <summary>The key, on the same page.</summary>

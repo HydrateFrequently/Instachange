@@ -31,6 +31,7 @@ namespace Instachange
                 case "other kinds": return new[] { "Cloverleaf", "Turbine", "Cloverstack", "Diamond", "Partial cloverleaf A" }.Where(n => Catalog.Tiles.Any(t => t.type == n)).Select(n => C(n, () => Kinds(n)));
                 case "options": return Options();
                 case "flip": return new[] { "Trumpet", "Narrow Y", "Folded diamond", "Partial cloverleaf A", "Single point (SPUI)", "Cloverstack", "Three flyovers and a loop", "Pinavia" }.Where(n => Catalog.Tiles.Any(t => t.type == n)).Select(n => C(n, () => Flipped(n)));
+                case "tight": return Catalog.Tiles.Where(t => t.type != null).Select(t => C(t.title, () => Tightest(t.type)));
                 case "ditches": return new[] { C("Diamond, highway in a ditch", () => InDitch("Diamond", 5, -1)), C("Diamond, road in a ditch", () => InDitch("Diamond", 6, 1)), C("Diamond, road on raised land", () => InDitch("Diamond", 8, 0)) };
                 case "joined ends": return new[] { C("Diamond, its road", () => Joining("Diamond", true, "Medium Road", 0)), C("Diamond, its highway", () => Joining("Diamond", false, Lay.kHighway, 24)), C("Trumpet, a highway with two lanes", () => Joining("Trumpet", false, "Highway Oneway - 2 lanes", 24)), C("Cloverleaf, a two-way highway", () => Joining("Cloverleaf", false, Lay.kTwoway, 0)) };
                 case "undo": return Undos();
@@ -307,6 +308,22 @@ namespace Instachange
                 m_To.Add(what + ", the answer", fits ? Results.kPass : Results.kLook, fits ? null : Why(told), told); if (!lines) yield return Shot(what + " let go", m_Tool.Plan, 75);
             }
         }
+
+        /// <summary>With tight bends allowed, a type as small as its slider goes: whether the game takes it, builds it and traffic gets everywhere.</summary>
+        private IEnumerator Tightest(string type)
+        {
+            yield return Find(false); yield return Empty(); Tight(true); yield return Pick(type); yield return Aim(m_Field); m_Tool.Set("placed", 1); yield return Frames(3); yield return Rest(); double least = m_Tool.choice.Ends[0], usual = m_Tool.Plan?.across ?? 0; m_Tool.Set("size", least); yield return Frames(3); yield return Rest();
+            var told = Told(); Answer("the game takes it", told); if (m_Tool.Plan != null) m_To.Add("size", m_Tool.Plan.across < least * 1.2 ? Results.kPass : Results.kLook, $"{usual:0} m > {m_Tool.Plan.across:0} m, tightest bend {m_Tool.Plan.tight:0} m"); if (!m_Tool.Buildable) yield return Shot("refused", m_Tool.Plan);
+            yield return Build(false); yield return Empty(); Tight(false);
+        }
+
+        /// <summary>The switch for tight bends on the mod's page. Off, it goes back to what the player has set.</summary>
+        private void Tight(bool on)
+        {
+            if (!on && m_WasTight == null) return; var page = typeof(OptionsPage).GetField("s_Page", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)?.GetValue(null) as OptionsPage; if (page == null) return;
+            if (on) { m_WasTight = m_WasTight ?? page.TightBends; page.TightBends = true; } else { page.TightBends = m_WasTight.Value; m_WasTight = null; }
+        }
+        private bool? m_WasTight;
 
         /// <summary>The switch for thick lines on the mod's page in the options. Off, it goes back to what the player has set.</summary>
         private void Lines(bool on)

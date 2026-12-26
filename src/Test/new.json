@@ -21,6 +21,7 @@
     { "what": "Road ends join other road ends", "run": ["joined ends"] },
     { "what": "Undo", "run": ["undo"] },
     { "what": "Two-way highways and avenues stay one road", "run": ["roads there"], "only": ["two-way", "avenue"] },
+    { "what": "Tight bends", "run": ["tight"] },
     { "what": "Trials for painted roads", "run": ["paint"] }
   ]
 }

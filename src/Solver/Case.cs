@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Text;
 
 namespace RampSolver
@@ -14,6 +15,8 @@ namespace RampSolver
     public static class Case
     {
         private const string kHead = "interchange case 1";
+        /// <summary>The limits of a place, without the constants.</summary>
+        private const BindingFlags kLimits = BindingFlags.Public | BindingFlags.Instance;
 
         /// <summary>type: the recipe that was asked for, or empty for all. The heights of the land are taken every cell metres around the crossing.</summary>
         public static string Write(Site site, string type, double cell = 25, double reach = 1000)
@@ -22,7 +25,8 @@ namespace RampSolver
             Action<string> Line = s => b.Append(s).Append('\n');
             Line("type " + type);
             Line($"search {site.tries} {site.seed} {N(site.flow)} {N(site.size)} {N(site.height)}");
-            foreach (var f in typeof(Limits).GetFields().OrderBy(f => f.Name)) Line($"limit {f.Name} {N((double)f.GetValue(site.limits))}");
+            foreach (var f in typeof(Limits).GetFields(kLimits).OrderBy(f => f.Name)) Line($"limit {f.Name} {N((double)f.GetValue(site.limits))}");
+            if (site.tight) Line($"tight {(site.atOnce ? 2 : 1)} {string.Join(" ", site.set.OrderBy(x => x, StringComparer.Ordinal))}".TrimEnd());
             if (site.flipped) Line("flipped"); if (site.swapped != null) Line("swapped " + string.Join("|", site.swapped));
             foreach (var g in site.given) Line($"given {g.Key} {string.Join(" ", g.Value.Select(N))}");
             foreach (var h in new[] { site.a, site.b }) if (h != null) { Line($"highway {h.lanes} {N(h.gap)} {(h.loose ? 2 : h.stays ? 1 : 0)} {N(h.ahead)} {N(h.behind)}{(h.one > 0 ? $" {h.one} {N(h.oneAt)}" : "")}"); Put(h.middle, Line); if (h.whole != null) { var w = h.whole; Line($"whole {N(w.width)} {w.ahead} {w.back} {N(w.aheadAt)} {N(w.backAt)} {N(w.lane)} {(w.street ? 1 : 0)} {w.lanes} {N(w.gap)}"); } foreach (var s in h.stumps) Line("stump " + string.Join(" ", new[] { s.at.x, s.at.z, s.heading, s.grade, s.right.x, s.right.z, s.rightY, s.left.x, s.left.z, s.leftY }.Select(N)) + " " + s.id + (s.One ? $" one {s.rightLanes} {s.leftLanes}" : "")); }
@@ -50,7 +54,8 @@ namespace RampSolver
                 {
                     case "type": type = rest; break;
                     case "search": site.tries = int.Parse(w[0]); site.seed = int.Parse(w[1]); site.flow = D(w[2]); site.size = D(w[3]); site.height = D(w[4]); break;
-                    case "limit": typeof(Limits).GetField(w[0])?.SetValue(site.limits, D(w[1])); break;
+                    case "limit": typeof(Limits).GetField(w[0], kLimits)?.SetValue(site.limits, D(w[1])); break;
+                    case "tight": site.tight = true; site.atOnce = w[0] == "2"; site.set = new HashSet<string>(w.Skip(1)); break;
                     case "flipped": site.flipped = true; break;
                     case "swapped": site.swapped = rest.Split(new[] { '|' }, StringSplitOptions.RemoveEmptyEntries); break;
                     case "given": site.given[w[0]] = w.Skip(1).Select(D).ToArray(); break;

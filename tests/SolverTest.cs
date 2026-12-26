@@ -280,7 +280,7 @@ internal static class SolverTest
         }
         // type=Turbine: only the cases that are the same for each type, for one of them.
         string only = args.Where(a => a.StartsWith("type=")).Select(a => a.Substring(5)).FirstOrDefault(); var kinds = Solver.Recipes.Where(r => only == null || r.name.IndexOf(only, StringComparison.OrdinalIgnoreCase) >= 0).ToList();
-        var work = new List<Action>(); var slow = new List<string>(); var none = new List<string>(); var hills = new List<string>(); var buried = new List<string>(); var apart = new List<string>();
+        var work = new List<Action>(); var slow = new List<string>(); var none = new List<string>(); var hills = new List<string>(); var buried = new List<string>(); var apart = new List<string>(); var small = new List<string>();
         foreach (var r in kinds)
         {
             foreach (double angle in new[] { r.least, (r.least + 90) / 2, 90, (r.most + 90) / 2, r.most }) foreach (double radius in r.name == "Pinavia" ? new[] { 0.0, 2500 } : r.named ? new[] { 0.0, 1700, -1700 } : new[] { 0.0, 900, -1500 })
@@ -295,6 +295,17 @@ internal static class SolverTest
                     if (w.ElapsedMilliseconds > 8000) lock (s_Lock) slow.Add($"{what}: {w.ElapsedMilliseconds / 1000.0:0.0} s");
                 });
             }
+        }
+        // Tight bends: with a size below what real roads can be, a type gets smaller than without, and the plan is as sound as any. Without a size it is the same plan as ever.
+        foreach (var r in only == null || only == "tight" ? Solver.Recipes.Where(r => !r.drawn) : kinds.Where(r => !r.drawn)) foreach (double angle in new[] { r.least, 90, r.most }) foreach (double fraction in new[] { 0, 0.75, 0.01 })
+        {
+            var x = r; double g = angle, share = fraction; work.Add(() =>
+            {
+                string what = $"{x.name}, {g:0.#} degrees, tight, {(share == 0 ? "no size" : share < 0.1 ? "as small as can be" : "a quarter smaller")}"; Func<double, bool, Answer> ask = (size, tight) => { var s = Place(x, g, 0, 60); if (size > 0) Settings.Set(s, "size", new[] { Math.Max(100, size) }); Settings.Set(s, "tight", new[] { tight ? 1.0 : 0 }); return Solver.Choose(s, x.joins, "=" + x.name).First().Value; };
+                var usual = ask(share < 0.1 && share > 0 ? 100 : 0, false).Best; if (usual == null) return; if (share == 0) { var twin = ask(0, true).Best; Check(twin != null && twin.used.All(u => u.Value == usual.used[u.Key]), what + ": another plan"); return; }
+                var q = ask(usual.across * share, true); Check(q.Best != null, $"{what}: {q.Why}"); if (q.Best == null) return; Sound(what, q.Best); Cut(what, x, q.Best); double bend = q.Best.Ramps.Min(t => t.radius); Check(bend > 24, $"{what}: a bend of {bend:0.0} m");
+                Check(q.Best.across < usual.across * (g != 90 ? 1.001 : share < 0.1 ? 1 : 0.96), $"{what}: {q.Best.across:0} m and {usual.across:0} without"); lock (s_Lock) small.Add($"{what}: {usual.across:0} m to {q.Best.across:0} m, bend {bend:0} m");
+            });
         }
         // Highways that are one two-way road and stay it: nothing of them becomes a one-way road. Where a type can't be built on one, each direction gets a road with the lanes that it has.
         foreach (var r in only == null || only == "whole" ? Solver.Recipes.Where(r => !r.drawn) : kinds.Where(r => !r.drawn)) foreach (var both in s_Whole) foreach (double angle in new[] { r.least, (r.least + 90) / 2, 90, r.most }) foreach (double radius in new[] { 0.0, 1500 })
@@ -766,6 +777,7 @@ internal static class SolverTest
         foreach (string x in buried) Console.WriteLine("layers, nothing fits: " + x); Check(buried.Count < 35, buried.Count + " orders give nothing");
         if (mixes.Count > 0 && unfit.Count > 0) Console.WriteLine($"mixed, no plan for {unfit.Count}, at a right angle: " + string.Join(", ", unfit.Where(x => x.Contains(" 90 degrees, radius 0:")).Select(x => x.Split(' ')[2].TrimEnd(',')).OrderBy(x => x)));
         foreach (string x in apart.OrderBy(x => x)) Console.WriteLine("not on one road: " + x);
+        small.Sort(); foreach (string x in small) Console.WriteLine("tight: " + x);
         foreach (string x in none) Console.WriteLine("nothing fits: " + x); Check(none.Count < 15, none.Count + " settings give nothing");
         s_Slopes.Sort(); if (s_Slopes.Count > 0) Console.WriteLine($"joints: {s_Slopes.Count}, slopes apart by {s_Slopes[s_Slopes.Count / 2]:0.00}% in the middle, {s_Slopes[s_Slopes.Count * 99 / 100]:0.00}% at 99 of 100, {s_Slopes.Last():0.00}% at most; steps up to {s_Steps:0.00} m");
         // Settings that cannot be get an answer with the value to change, and what may be asked for counts.

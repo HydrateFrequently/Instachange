@@ -98,7 +98,7 @@ They follow chapter 7 of the [guide of Massachusetts](https://www.mass.gov/info-
 |---|---|---|
 | `roundabouts` | diamond, folded diamonds and partial cloverleafs | 0: none, 1: where the ramps of the first side meet the road, 2: the other side, 3: both. `ring_radius` is their size |
 | `open_corner` | road cloverleaf | 0: loops in all four corners, 1 to 4: this corner has none, and its left turn crosses the road |
-| `cross_angle` | diverging diamond | the angle at which the two directions of the road cross each other: 45, never below 40 by itself. The [manual of Texas](https://www.txdot.gov/manuals/des/rdw/chapter-14--alternative-intersections-and-intercha/14-10-diverging-diamond-interchange--ddi-/14-10-2-design-considerations.html) asks for 40 to 50 or more, and for bends of 46 to 91 m beside it; ours have 70 |
+| `cross_angle` | diverging diamond | the angle at which the two directions of the road cross each other: 45, never below 40 by itself unless tight bends are allowed. The [manual of Texas](https://www.txdot.gov/manuals/des/rdw/chapter-14--alternative-intersections-and-intercha/14-10-diverging-diamond-interchange--ddi-/14-10-2-design-considerations.html) asks for 40 to 50 or more, and for bends of 46 to 91 m beside it; ours have 70 |
 | `ramp_lanes`, `lane_drop`, `lane_back` | nearly all | see [the settings](#the-settings) |
 
 **Two interchanges close together:** when the next interchange on an existing highway has its nearest ramp within 457 m (1,500 ft) of ours, one extra lane runs from its entry to our exit, or from our entry to its exit (`Plan.Tie`). Traffic then doesn't merge twice. No setting is needed. It takes a highway type with one lane more, and the highway has to be on its old height at that ramp. C-D roads don't run through two interchanges.
@@ -132,6 +132,7 @@ General settings, in metres, degrees and percent:
 | `least_loop_radius` | 50 | | `compact`, `flow`, `low` | 1 each, 0 to 10 |
 | `least_ramp_radius` | 65 | | `tries`, `variant` | 160 in a new `Site`, 1 |
 | `ramp_lanes` | 1 | | `lane_drop`, `lane_back` | 0, 1 |
+| `tight` | 0, see "Tight bends" | | | |
 
 `ramp_lanes` 2 gives all ramps two lanes, but not the loops, whose bends are too tight for traffic side by side. Where such a ramp forks into two, it has three lanes before: the one in the middle leads both ways, which design manuals call lane balance. A highway gets two lanes more at such an exit or entry, also where three lead off. The ring of a Pinavia has its own lanes and ignores the setting.
 
@@ -207,6 +208,18 @@ With traffic on the left, aside counts to the left. Metres are real ones, not fr
 The ramp is a line of 60 to 240 pieces with a bend at each. A pull looks for the line with the least change of bend along the way that goes through the place, leaves both roads as before and is nowhere tighter than the type allows. The ends slide along their roads only when it would get too tight. A move is the other way round: the ends slide freely, and seven places along the ramp hold it to its shape. An end that has no more room stays, and the ramp stretches there. An entry and the exit after it never come closer to each other, because traffic changes lanes between them: about 140 m between two loops of a cloverleaf. A move ends when the middle of the ramp stays behind by more than 5 m and 15 % of the way. When something can't be done in full, it goes as far as it can, and the answer says how far that was.
 
 The rest of the interchange is laid out as if nothing was pulled. Then a right turn gives way where a loop needs its room (`Pull.Beside`), so pulling doesn't make the others jump. Known: a Stack with a flyover pulled by about 50 m has no such room and lays one right turn anew, about 100 m away.
+
+## Tight bends
+
+By default no ramp bends tighter than on real roads: 65 m, loops 50 m. With `tight` 1 sizes may go below that. The player's tool sets it when "Allow tight bends" is on in the game's options (`Sheet.Tight`), which also gives the sliders and points lower ends (`Knob.Tightest`, `Sheet.Across`).
+
+- **Realistic first.** `Solver.Choose` searches as ever. Only when nothing fits, or the wished `size` isn't reached within 5 %, it searches again in `Site.Tighter`: bends from 25 m, extra and entry lanes of 80 m, joints of 20 m, distances down to half their least, slopes as in `Steeper`. So a new interchange starts as large as without the switch, and without `tight` all plans are the same as before.
+- What was set by name (`least_ramp_radius`, a slope, `extra_lane`) stays. All other checks hold: clearance, pillars, slopes, exits before entries.
+- **`tight` 2** goes there at once. A plan with `tighter` needs it to come out the same again, because its joints and lanes are shorter. The tool sends it while it holds the sizes of such a plan.
+- Plans whose joints take up a whole piece, or with a piece more than 1.4 m beside its line, score worse there.
+- Ramps can be pulled down to 25 m as well.
+
+The game's own check for tight curves only counts for rail tracks (`Game.Net.ValidationHelpers.ValidateLane`). How the game takes the smallest ones **has not been seen yet**.
 
 ## The answer
 

@@ -660,6 +660,23 @@ internal static class ToolTest
             }
         });
 
+        foreach (int part in new[] { 0, 1, 2, 3 }) Test("tool: tight bends, " + (part + 1), () =>
+        {
+            foreach (var t in Catalog.Tiles.Where((x, i) => i % 4 == part)) try
+            {
+                var land = new FakeCity(); var c = Pick(t.type); var a = Aim.At(land, new V(), c); double real = c.Ends[0]; var rows = Sheet.Of(c.type).ToDictionary(r => r.name, r => r.least); Check(c.Ask(a, 5)["settings"]["tight"] == null, t.title + ": tight without the switch");
+                Sheet.Tight = true; Check(c.Ends[0] < real, t.title + ": the size slider goes no lower"); Check(t.type == null || Sheet.Of(c.type).All(r => r.least <= rows[r.name]) && Sheet.Of(c.type).Any(r => r.least < rows[r.name]), t.title + ": no slider goes lower");
+                c.Across = c.Ends[0]; var p = Plan(land, c, a, t.title + ", as small as the slider goes", false); Check(p != null, t.title + ": nothing at the small end"); if (p == null) continue; Console.WriteLine($"       {t.title}: {p.across} m at {c.Ends[0]}, was {real}"); Check(p.across < real && p.across < c.Ends[0] * 1.2, $"{t.title}: {p.across} m at {c.Ends[0]}"); Check(Caution.Limit(p, n => null) == null, $"{t.title}: can't be built, {Caution.Limit(p, n => null)}");
+                // The same sizes give the same plan again, and one of them can be dragged.
+                var again = Ask(land, c.AskAs(a, p).ToString()); Check((bool)again["ok"], t.title + ": it does not come back"); if ((bool)again["ok"]) Check(Math.Abs(Drawn.Of(again["plans"][0], a, 0).across - p.across) < 3, $"{t.title}: comes back with {again["plans"][0]["across_m"]} m, not {p.across}");
+                if (p.tighter && t.type != null) { double asked = c.Across.Value; c.Hold(p); c.Across = null; var held = Ask(land, c.Ask(a, 5).ToString()); Check((bool)held["ok"] && Math.Abs(Drawn.Of(held["plans"][0], a, 0).across - p.across) < 3 && (bool)held["plans"][0]["tighter"], $"{t.title}: another plan with its sizes held"); c.LetGo(); c.Across = asked; }
+                if (t.type != null) { var row = Sheet.Of(c.type).Where(r => p.used.ContainsKey(r.name) && !r.toggle).First(); var l = Solving.Beside(c.AskAs(a, p).ToString(), row.From(p.used[row.name]), default).Result; Check(l.Count > 0, $"{t.title}: {row.name} shows nothing"); }
+                var low = t.type == null ? null : Sheet.Of(c.type).FirstOrDefault(r => r.least < rows[r.name]); if (low != null) c.Fix(low.name, low.least);
+                Sheet.Tight = false; c.Raise(); Check(c.Across == real, $"{t.title}: {c.Across} m after the switch went off"); if (low != null) { c.Fixed(low.name, out double v); Check(v == rows[low.name], $"{t.title}: {low.name} stays at {v}"); }
+            }
+            finally { Sheet.Tight = false; }
+        });
+
         Test("tool: pieces of curves", () =>
         {
             var c = new[] { new P(new V(0, 0), 0), new P(new V(30, 0), 1), new P(new V(60, 30), 4), new P(new V(60, 60), 9) }; var whole = new Curved(c[0], c[1], c[2], c[3]); var cut = Touched.Cut(c, 0.25, 0.75); var piece = new Curved(cut[0], cut[1], cut[2], cut[3]);
@@ -1138,7 +1155,7 @@ internal static class ToolTest
         {
             Check(!Catalog.Twice().Any(), "two texts with one id: " + string.Join(", ", Catalog.Twice()));
             // docs/controls.md, "Words": labels, not sentences. The two questions before a clean-up may be longer.
-            foreach (var x in Catalog.Texts().Where(x => !x.Key.Contains("[CLEAN_WARN")).Append(new KeyValuePair<string, string>("option", Catalog.kLinesAbout)))
+            foreach (var x in Catalog.Texts().Where(x => !x.Key.Contains("[CLEAN_WARN")).Append(new KeyValuePair<string, string>("option", Catalog.kLinesAbout)).Append(new KeyValuePair<string, string>("option", Catalog.kTightAbout)))
             {
                 Check(x.Value.Length <= 90, $"{x.Key}: {x.Value.Length} letters"); Check(!Regex.IsMatch(x.Value, @"\b(solver|workshop|stubs?|although|the game takes)\b", RegexOptions.IgnoreCase), x.Key + ": " + x.Value);
                 if (x.Value.Contains("your limit")) Check(x.Key == $"{Catalog.kText}[OVER]", x.Key + " speaks of a limit that nobody may have set");
