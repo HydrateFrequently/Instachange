@@ -70,6 +70,10 @@ namespace RampSolver
             var r = (Site)MemberwiseClone(); r.limits = limits.Copy(); r.limits.rampSlope = 0.09; r.limits.highwaySlope = 0.06; r.limits.roadSlope = Math.Max(limits.roadSlope, 0.08); r.graded = null; return r;
         }
 
+        /// <summary>Plans that break rules are taken too: see Nearest.</summary>
+        public bool lenient;
+        internal Site Copy() { var r = (Site)MemberwiseClone(); r.limits = limits.Copy(); return r; }
+
         /// <summary>The same place with one more setting, or with another value for it. Null when it cannot have that value.</summary>
         public Site With(string name, double value)
         {
@@ -120,6 +124,7 @@ namespace RampSolver
         {
             var p = new Plan(limits) { type = type, land = land, graded = graded };
             foreach (var t in through) { var c = t.Part(t.first, t.Last); c.kind = Kind.Fixed; p.tracks.Add(c); }
+            foreach (var g in given) if (g.Key.StartsWith(Settings.kStub + "@", StringComparison.Ordinal)) p.stubs[g.Key.Substring(Settings.kStub.Length + 1)] = g.Value[0];
             return p;
         }
     }

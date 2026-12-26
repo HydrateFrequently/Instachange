@@ -63,7 +63,7 @@ namespace RampSolver
                 if (ia.Count == 0) return;
                 var m = new Meeting { a = a, b = b, ia = ia.ToArray(), ib = ib.ToArray(), at = a.p[ia[ia.Count / 2]] };
                 m.alongA = ia.Count * a.step; m.alongB = (ib.Max() - ib.Min() + 1) * b.step;
-                if (plan.Cut(m)) { ia.Clear(); ib.Clear(); return; }
+                if (plan.Cut(m) || plan.through.Count > 0 && plan.Runs(m)) { ia.Clear(); ib.Clear(); return; }
                 foreach (var g in plan.joints)
                     if (g.Has(a, b) && ia.Any(i => (a.p[i] - g.at).Length < g.reach)) { m.same = true; break; }
                 to.Add(m); ia.Clear(); ib.Clear();
@@ -115,7 +115,7 @@ namespace RampSolver
             string last = Heights(plan);
             if (last != null) return why ?? last;
             Smooth(plan);
-            return Layers.Reached(plan);
+            string low = Layers.Reached(plan); if (plan.faults == null) return low; plan.Note(low, 3); return null;
         }
 
         /// <summary>Metres of height, added up along every road.</summary>
@@ -129,7 +129,7 @@ namespace RampSolver
                 if (t.y == null || t.y.Length != t.Count) t.y = new double[t.Count];
                 for (int i = 0; i < t.Count; i++) t.y[i] = plan.Low(t, i);
             }
-            string pushed = null, high = null; double most = 0; V where = new V();
+            string pushed = null, high = null; double most = 0; V where = new V(); Meeting above = plan.stuck = null;
             for (int turn = 0; turn < 500; turn++)
             {
                 double moved = 0;
@@ -148,10 +148,10 @@ namespace RampSolver
                         int wide = (int)Math.Ceiling(kSmooth / low.step), more = (int)Math.Ceiling(kSmooth / up.step);
                         double top = -1e9; for (int i = Math.Max(0, il.Min() - wide), e = Math.Min(low.Count - 1, il.Max() + wide); i <= e; i++) top = Math.Max(top, low.y[i]);
                         double? bridge = Layers.Bridge(plan, low, Math.Max(0, il.Min() - wide), Math.Min(low.Count - 1, il.Max() + wide)); top += plan.Clear(low, up);
-                        if (up.kind == Kind.Fixed) { if (iu.Min(i => up.y[i]) < top - 0.05) return FormattableString.Invariant($"{low.name} does not fit under {up.name} at {m.at}: {top - iu.Min(i => up.y[i]):0.0} m too high"); }
+                        if (up.kind == Kind.Fixed) { if (iu.Min(i => up.y[i]) < top - 0.05) { plan.stuck = m; return FormattableString.Invariant($"{low.name} does not fit under {up.name} at {m.at}: {top - iu.Min(i => up.y[i]):0.0} m too high"); } }
                         else for (int i = Math.Max(0, iu.Min() - more), e = Math.Min(up.Count - 1, iu.Max() + more); i <= e; i++) moved = Math.Max(moved, Lift(up, i, bridge == null ? top : Math.Max(top, plan.Ground(up, i) + bridge.Value)));
                     }
-                    if (moved > before) { pushed = m.same ? $"{m.a.name} and {m.b.name} have to be level" : $"{m.Over.name} has to pass over {m.Under.name}"; where = m.at; }
+                    if (moved > before) { pushed = m.same ? $"{m.a.name} and {m.b.name} have to be level" : $"{m.Over.name} has to pass over {m.Under.name}"; where = m.at; if (!m.same) above = m; }
                 }
                 foreach (var m in plan.meetings) if (Joint(m)) { double up = OneKind(plan, m); if (up > 0) { moved = Math.Max(moved, up); pushed = $"{m.a.name} and {m.b.name} have to join on the ground or on a bridge"; where = m.at; } }
                 foreach (var t in plan.tracks)
@@ -161,7 +161,7 @@ namespace RampSolver
                     for (int i = 1; i < t.Count; i++) if (t.y[i] < t.y[i - 1] - g) t.y[i] = t.y[i - 1] - g;
                     for (int i = t.Count - 2; i >= 0; i--) if (t.y[i] < t.y[i + 1] - g) t.y[i] = t.y[i + 1] - g;
                 }
-                foreach (var t in plan.tracks) if (t.kind == Kind.Fixed && t.floor != null) { t.floor = null; return $"{t.name} would have to be raised: {pushed} at {where}"; }
+                foreach (var t in plan.tracks) if (t.kind == Kind.Fixed && t.floor != null) { t.floor = null; plan.stuck = plan.meetings.FirstOrDefault(m => !m.same && (m.a == t || m.b == t)); return $"{t.name} would have to be raised: {pushed} at {where}"; }
                 if (moved < 0.01)
                 {
                     // The highest place is told, and rounded up: it says what the limit would have to be.
@@ -172,7 +172,7 @@ namespace RampSolver
                 foreach (var t in plan.tracks) if (t.kind != Kind.Fixed) for (int i = 0; i < t.Count; i++) { double d = t.y[i] - plan.Floor(t, i); if (d > most && plan.Counts(t, i)) { most = d; high = $"{t.name} is already {d:0} m above the ground at {t.p[i]}"; } }
                 if (most > plan.highest + 15) break; most = 0;
             }
-            return $"too steep to fit: {pushed} at {where}, and there is no room to climb{(high == null ? "" : ": " + high)}";
+            plan.stuck = above; return $"too steep to fit: {pushed} at {where}, and there is no room to climb{(high == null ? "" : ": " + high)}";
         }
 
         /// <summary>A new ramp beside the highway or ramp that it leaves or joins.</summary>

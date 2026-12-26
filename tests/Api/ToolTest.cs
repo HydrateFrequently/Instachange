@@ -343,6 +343,50 @@ internal static class ToolTest
             }
         });
 
+        foreach (var recipe in Solver.Recipes.Where(r => !r.drawn)) Test("tool: road ends, " + recipe.name, () =>
+        {
+            // On free land in both kinds of traffic, and across a highway that is there: its own ends are no stubs.
+            foreach (int way in new[] { 0, 1, 2 })
+            {
+                var city = new FakeCity { left = way == 1 }; if (way == 2) city.Highway(new V(0, -1500), new V(0, 1500)); string what = recipe.name + new[] { "", ", left", ", on a highway" }[way];
+                var c = Pick(recipe.name); c.left = city.left; var a = Aim.At(city, new V(0, 10), c); var p = Plan(city, c, a, what, recipe.name != "Half diamond"); if (p == null) { Check(false, what + ": no plan"); continue; }
+                var ends = p.Handles().Where(h => h.knob == Settings.kStub).ToList(); int most = recipe.joins == "road" ? 6 : recipe.joins == "end" ? 6 : 8;
+                Check(ends.Count > 0 && ends.Count <= most && (way == 2 || ends.Count >= most / 2) && (way != 2 || ends.All(h => !h.own.Contains("@A"))), $"{what}: {ends.Count} ends"); Check(ends.Select(h => h.own).Distinct().Count() == ends.Count, what + ": two ends with one name");
+                foreach (var h in ends) Check(h.own != null && p.nodes.Any(n => n.joins == null && (n.at.Flat - h.at.Flat).Length < 30), $"{what}: {h.own} is at no open end");
+                Func<Action, Drawn> again = change => { c.Hold(p.type, p.used); change(); var r = Ask(city, c.Ask(a, 5).ToString()); c.LetGo(); return (bool)r["ok"] ? Drawn.Of(r["plans"][0], a, 0) : null; };
+                // With every size held the solver may still find a better order of the bridges, so what counts begins there.
+                p = again(() => { }); if (p == null) { Check(false, what + ": does not fit again with its own sizes"); continue; } ends = p.ends.ToList();
+                Action<Drawn, string, double, string> compare = (d, moved, by, how) =>
+                {
+                    Check(d != null, $"{what}: {how} does not fit"); if (d == null) return; Check(d.ends.Count == ends.Count, $"{what}, {how}: {d.ends.Count} ends and not {ends.Count}");
+                    foreach (var h in ends)
+                    {
+                        var now = d.ends.FirstOrDefault(x => x.own == h.own); if (now.own == null) { Check(false, $"{what}, {how}: {h.own} is gone"); continue; } double far = (now.at.Flat - h.at.Flat).Length, want = moved == null || moved == h.own ? by : 0;
+                        Check(Math.Abs(far - want) < 0.6 && Math.Abs(now.value - h.value - want) < 0.6, $"{what}, {how}: {h.own} moved by {far:0.0} m, from {h.value} to {now.value}, and not by {want}");
+                        if (want > 0) Check((now.at.Flat - a.at).Length > (h.at.Flat - a.at).Length, $"{what}, {how}: {h.own} goes inwards");
+                    }
+                    foreach (var t in p.roads.Select(r => r.track).Distinct().Where(t => !ends.Any(h => h.own.Contains("@" + t.Replace(' ', '_') + "_")))) Check(Off(p, d, t) < 0.5, $"{what}, {how}: {t} moves by {Off(p, d, t):0.0} m");
+                };
+                var one = ends[ends.Count / 2]; compare(again(() => c.Fix(one.own, one.value + 40)), one.own, 40, one.own + " longer"); Check(c.Fixed(one.own, out double set) && Math.Abs(set - one.value - 40) <= 0.5, what + ": not kept"); c.ForgetOwn();
+                if (ends.All(h => Math.Abs(h.value - ends[0].value) < 0.1)) compare(again(() => c.Fix(Settings.kStub, ends[0].value + 30)), null, 30, "all longer");
+            }
+        });
+
+        Test("tool: the plan that comes nearest", () =>
+        {
+            var city = new FakeCity(); Solving.game = city; var p = new Planner(); Action<Choice, Aim> ask = (c, a) => { p.Start(c.Ask(a, 3), a, c.rotation); for (int i = 0; i < 400 && p.Busy; i++) Thread.Sleep(20); };
+            foreach (string type in new[] { "Single point (SPUI)", "Turbine", "Trumpet", "Stack" })
+            {
+                var c = Pick(type); c.Fix("max_height", 10); var a = Aim.At(city, new V(), c); ask(c, a); var near = p.Near; Check(near != null && p.Refused != null, type + ": nothing to see"); if (near == null) continue;
+                Check(near.Broken && near.joined && near.aim == a && near.type == type, type + ": the nearest plan"); Check(p.Refused.advice != null, $"{type}: no advice for {p.Refused.said}"); Check(near.Handles().Count > near.ends.Count && near.ends.Count > 0, type + ": nothing to drag");
+                // A size changes, the others stay, and it is still seen. With what was wrong put right it fits.
+                var h = near.Handles().First(x => x.knob != Settings.kStub); c.Hold(near.type, near.used); c.Fix(h.knob, h.value + 5); ask(c, a); var next = p.Near; Check(next != null && !ReferenceEquals(next, near), type + ": gone after a change");
+                if (next != null) foreach (var u in near.used) if (u.Key.IndexOf('@') < 0 && u.Key != h.knob && next.used.TryGetValue(u.Key, out double now)) Check(Math.Abs(now - u.Value) < 0.06, $"{type}: {u.Key} went from {u.Value} to {now}");
+                c.LetGo(); c.FreeAll(); ask(c, a); Check(p.Near == null && p.Refused == null, type + ": does not fit without the limit");
+            }
+            p.Stop(); Check(p.Near == null, "stays after the end");
+        });
+
         Test("tool: what to do about it", () =>
         {
             var city = new FakeCity(); var texts = Catalog.Texts(); var p = new Planner(); Solving.game = city;

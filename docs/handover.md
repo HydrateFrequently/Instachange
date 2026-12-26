@@ -15,7 +15,7 @@ The solver was made inside [Subcontractor](https://github.com/HydrateFrequently/
 |---|---|
 | `src/Solver/` | the solver. It came from Subcontractor's commit `be8f2c9` (full number in `src/Solver/COPIED_FROM`); since then it only gained `Settings.Generals` and `Solver.Types`, and each plan carries the name of its type |
 | `src/Api/` | the interface for other mods, without game types: `Question` reads the JSON, `Place` reads the city, `Finished` turns a plan into roads, `Solving` puts it together |
-| `src/Tool/` | the player's tool without game types: `Catalog` has the tiles and all texts, `Choice` the settings, `Aim` what the pointer means, `Planner` searches through `Api` and finds the marks, `Trials` decides which of the plans is shown after the game's word on each, `Drawn` is a plan with its handles, `Reason` says what to do when nothing fits |
+| `src/Tool/` | the player's tool without game types: `Catalog` has the tiles and all texts, `Choice` the settings, `Aim` what the pointer means, `Planner` searches through `Api` and finds the marks, `Trials` decides which of the plans is shown after the game's word on each, `Drawn` is a plan with its handles, `Reason` says what to do when nothing fits. Then `Planner.Near` is the plan that comes nearest: it is shown like any other, so the game marks in red what it does not take |
 | `src/Mod/` | the only code that knows the game: `Mod` is loaded by it, `MainThread` runs the reading on its main thread, `City` reads, `Menu` adds the tab (it must do so just before the game sets up new prefabs, or the tab never shows), `InterchangeTool` is the tool, `Definitions` writes the preview, `Panels` talks to the UI |
 | `src/UI/` | the quick settings and the workshop panel, one `.mjs` without a build step, its `.css` and the icons |
 | `tests/` | the solver's test outside the game, most cases of the test in the game, and `Api/` for the interface |
@@ -155,6 +155,9 @@ The tool for players:
 - Does "Through road" in the small panel offer highway, two-lane highway and avenue, and does pointing at an avenue that is there choose it by itself?
 - Does the panel open in the simple view, and does every setting that a refusal speaks of show up there? `Sheet.Few` picks the simple settings of a type.
 - Does Shift + drag take a handle? The game may keep a click with Shift for itself, so `InterchangeTool.Drag` reads the mouse button directly then. Only that ramp may change: a loop or flyover that grows can still push the outer ramp around it, and where two ramps split they move together. In a turbine the outer ramps have hardly any room of their own.
+- When nothing fits, does the game draw the plan that comes nearest, with the failing sections red? A click on the map takes it into the workshop, and only the Build button there builds it, when the game takes it. The solver is stricter than the game in some things (slopes, heights, bends, weaving), so a plan can be all blue and still break a limit; the panel says so then.
+- Do the points at the road ends change the length of every end, and with Shift only of one? They exist only at open ends, not where a highway that is there goes on.
+- After a handle is let go the plan before stays in sight until the new one is there, now also on highways that exist. Does that flicker?
 
 ## Building and loading a mod
 

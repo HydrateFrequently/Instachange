@@ -130,19 +130,25 @@ namespace Instachange
         internal bool Searching => m_Planner.Busy || m_Aim != null && !Fresh;
         internal bool Active => m_ToolSystem.activeTool == this;
         internal Aim Target => m_Aim;
-        internal Drawn Plan => m_Trials.Now;
+        /// <summary>The plan to show. Where nothing fits it is the one that comes nearest: the game marks in red what it does not take, and it can be shaped like any other.</summary>
+        internal Drawn Plan => m_Trials.Now ?? (m_Relax ? null : m_Planner.Near);
+        /// <summary>The plan that the handles and arrows are at: when there is none for the last change, the one before, so that there is a way back.</summary>
+        private Drawn Shaped => !Fresh ? null : Plan ?? (Refused != null && Last != null && Last.aim.Same(m_Aim) ? Last : null);
         /// <summary>The plan is for the place and the settings that count now.</summary>
         internal bool Fresh => m_Aim != null && !m_Changed && !m_Cut && m_Aim.Same(m_Asked);
         internal bool Shown => Fresh && m_Preview != null && m_Preview == Plan && m_Frames >= 3;
-        internal bool Buildable => Shown && GetAllowApply();
+        /// <summary>One that breaks rules can be built where the game takes it, as long as every road ends where it should.</summary>
+        internal bool Buildable => Shown && GetAllowApply() && (!Plan.Broken || Plan.joined);
         internal bool JustBuilt => m_BuiltAt != null;
         internal int Price => m_Price;
         internal int Zoned => m_Zoned;
         internal int Variant => choice.type == null && m_Trials.Plans.Count > 1 ? (choice.variant - 1) * Solving.kPlans + m_Trials.Which + 1 : choice.variant;
         internal string Tile => m_Prefab?.tile.title;
-        internal Reason Refused { get { var r = Fresh ? m_Planner.Refused : null; return r == null || m_Relax || Plan != null ? null : choice.layers != 0 && choice.layers != Last?.layers ? r.Ordered() : r; } }
+        internal Reason Refused { get { var r = Fresh ? m_Planner.Refused : null; return r == null || m_Relax || m_Trials.Now != null ? null : choice.layers != 0 && choice.layers != Last?.layers ? r.Ordered() : r; } }
         internal bool Dragging(out string knob, out double value) { knob = m_Dragged?.knob; value = 0; if (m_Dragged == null) return false; value = Dragged(m_Pointer); return true; }
         internal bool OverHandle => m_Under != null;
+        /// <summary>The handle under the pointer, or the one that is dragged, is at the end of a road.</summary>
+        internal bool AtStub => (m_Dragged ?? m_Under)?.knob == Settings.kStub;
         internal bool OverArrow(out string text) { text = m_Over == null ? null : Reason.Arrow(m_Over.Value.to, m_Over.Value.first); return m_Over != null; }
         /// <summary>The handle under the pointer, or the one that is dragged, stands for its ramp alone.</summary>
         internal bool Alone => One(m_Dragged ?? m_Under);
@@ -151,7 +157,7 @@ namespace Instachange
         private bool One(Drawn.Handle? h) => h?.own != null && (m_Alone || choice.Fixed(h.Value.own, out _));
 
         /// <summary>From now on the sizes of the plan that is shown stay. Always true.</summary>
-        private bool Hold(bool one = false) { if (Fresh && Plan != null) choice.Hold(Plan.type, Plan.used, one ? Plan.ramps : null); return true; }
+        private bool Hold(bool one = false) { var plan = Shaped; if (plan != null) choice.Hold(plan.type, plan.used, one ? plan.ramps : null); return true; }
 
         internal void Set(string name, double v)
         {
@@ -225,28 +231,32 @@ namespace Instachange
             if (m_Relax && Fresh && !m_Planner.Busy) { m_Relax = false; if (m_Planner.Refused != null) { choice.LetGo(); Change(); m_MovedAt -= kRest; } }
             var why = Refused; if (why != null && why.said != m_Told) { m_Told = why.said; Mod.log.Info($"Nothing fits: {why.said ?? why.title}{(choice.Holds ? " (with the other sizes held)" : "")}"); }
             var plan = Fresh && !m_Turned ? Plan : null; Mark(plan); Paint(plan);
+            // One that breaks rules is there to be shaped, so a click on the map takes it into the workshop. Only the button there builds it.
+            if (plan != null && plan.Broken && pressed && !m_Workshop) { pressed = false; Set("workshop", 1); }
             bool build = (m_BuildNow || pressed && !m_Workshop) && Shown && plan == m_Preview; m_BuildNow = false;
-            if (build && GetAllowApply())
+            if (build && Buildable)
             {
-                applyMode = ApplyMode.Apply; m_BuiltAt = m_Aim.at; World.GetOrCreateSystemManaged<RulesSystem>().Add(plan, m_Rules, choice.realistic, choice.tidy); m_Seed++; Mod.log.Info($"Built: {plan.type}, {plan.roads.Count} roads, {plan.remove.Count} replaced");
+                applyMode = ApplyMode.Apply; m_BuiltAt = m_Aim.at; if (m_Rules != null) World.GetOrCreateSystemManaged<RulesSystem>().Add(plan, m_Rules, choice.realistic, choice.tidy); m_Seed++; Mod.log.Info($"Built: {plan.type}, {plan.roads.Count} roads, {plan.remove.Count} replaced");
                 m_Workshop = false; m_Preview = m_Ghost = null; m_Aim = null; Forget(); return DestroyDefinitions(m_Definitions, m_Barrier, deps);
             }
             if (plan == m_Preview && plan != null)
             {
-                applyMode = ApplyMode.None; m_Frames++; if (m_Frames == 3 || m_Frames % 60 == 0) Count(); if (Shown && m_Frames >= 5) Judge(plan);
+                applyMode = ApplyMode.None; m_Frames++; if (m_Frames == 3 || m_Frames % 60 == 0) Count(); if (Shown && m_Frames >= 5 && !plan.Broken) Judge(plan);
                 return deps;
             }
             if (plan == null)
             {
-                // Until this place has its own plan, the last one goes along with the pointer, as the game's own blueprint.
-                var ghost = m_Aim != null && m_Aim.Free && why == null ? Plan ?? m_Old : null; if (ghost == null || !ghost.aim.Free) return Clear(deps);
+                // Until this place has its own plan, the last one goes along with the pointer, as the game's own blueprint. At the same place it stays, so that
+                // one sees what one shapes; one that breaks rules does only that.
+                var ghost = m_Aim != null && why == null ? Plan ?? m_Old : null; if (ghost == null || !(m_Aim.Free && ghost.aim.Free && !ghost.Broken) && !(ghost.aim.Same(m_Aim) && ghost.rotation == choice.rotation && Alive(ghost))) return Clear(deps);
                 bool same = ghost == m_Ghost && (m_Aim.at - m_GhostAt).Length < 0.5 && choice.rotation == m_GhostTurn; if (same || m_Ghost != null && Now - m_GhostSince < kStep) { applyMode = ApplyMode.None; return deps; }
                 deps = Clear(deps); Definitions.Write(EntityManager, m_Barrier.CreateCommandBuffer(), new City(MainThreadSystem.Instance), ghost, m_Seed, ghost.To(m_Aim, choice.rotation));
                 m_Ghost = ghost; m_GhostAt = m_Aim.at; m_GhostTurn = choice.rotation; m_GhostSince = Now; return deps;
             }
             deps = Clear(deps);
             if (!Alive(plan)) { m_Changed = true; return deps; }
-            var city = new City(MainThreadSystem.Instance); m_Rules = Rules.Of(plan, name => city.Named(name, out _), city.Left);
+            var city = new City(MainThreadSystem.Instance); m_Rules = null;
+            try { m_Rules = Rules.Of(plan, name => city.Named(name, out _), city.Left); } catch (Exception e) when (plan.Broken) { Mod.log.Warn("tool, rules of a plan that does not fit: " + e); }
             Definitions.Write(EntityManager, m_Barrier.CreateCommandBuffer(), city, plan, m_Seed, p => p, choice.tidy ? m_Rules : null); m_Preview = plan; m_Frames = 0; return deps;
         }
 
@@ -298,7 +308,7 @@ namespace Instachange
         /// <summary>Once a plan stands, looks how far each setting can go from there.</summary>
         private void Mark(Drawn plan)
         {
-            if (plan == null || plan == m_Marked || !m_Workshop || choice.auto || m_Planner.Busy || !m_Trials.Settled) return; m_Marked = plan; var rows = new List<Row>();
+            if (plan == null || plan.Broken || plan == m_Marked || !m_Workshop || choice.auto || m_Planner.Busy || !m_Trials.Settled) return; m_Marked = plan; var rows = new List<Row>();
             var recipe = Solver.Recipes.FirstOrDefault(r => r.name == plan.type); if (recipe == null) return;
             foreach (var r in Sheet.Of(recipe))
             {
@@ -342,7 +352,7 @@ namespace Instachange
                 return false;
             }
             if (Click(pressed)) return false;
-            var plan = Fresh ? Plan : null; if (plan != m_HandlesOf) { m_HandlesOf = plan; m_Handles = plan?.Handles() ?? new List<Drawn.Handle>(); }
+            var plan = Shaped; if (plan != m_HandlesOf) { m_HandlesOf = plan; m_Handles = plan?.Handles() ?? new List<Drawn.Handle>(); }
             m_Under = null; var eye = Camera.main; if (eye == null || plan == null || m_Over != null) return pressed;
             var mouse = InputManager.instance.mousePosition; float best = kGrab * Screen.height / 1080f;
             foreach (var h in m_Handles)
@@ -357,8 +367,7 @@ namespace Instachange
         /// <summary>The arrows that take a road up or down. True when the click was for one of them.</summary>
         private bool Click(bool pressed)
         {
-            // When the last order did not fit, they stay at the plan before, so that there is a way back.
-            var plan = !Fresh ? null : Plan ?? (Refused != null && Last != null && Last.aim.Same(m_Aim) ? Last : null); int now = choice.layers != 0 ? choice.layers : plan?.layers ?? 0;
+            var plan = Shaped; int now = choice.layers != 0 ? choice.layers : plan?.layers ?? 0;
             if (plan != m_ArrowsOf || now != m_ArrowsNow)
             {
                 m_ArrowsOf = plan; m_ArrowsNow = now; m_Arrows = plan?.Arrows(now) ?? new List<Drawn.Arrow>(); var city = new City(MainThreadSystem.Instance);
@@ -398,9 +407,9 @@ namespace Instachange
             var aim = m_Aim; if (aim == null) return; var b = m_Overlay.GetBuffer(out var before); before.Complete(); var ground = new float3((float)aim.at.x, (float)aim.ground, (float)aim.at.z);
             if (shown == null)
             {
-                // When nothing fits, the last one that did is only drawn in red lines, so that nobody takes it for an answer to what was set since.
+                // When nothing can be shown, the last one that was is only drawn in red lines, so that nobody takes it for an answer to what was set since.
                 var last = Last; bool past = Refused != null;
-                if (last != null && (last.aim.Free ? past && aim.Free : last.aim.Same(aim))) { var to = last.To(aim, choice.rotation); foreach (var r in last.roads) b.DrawCurve(past ? s_Past : r.track.StartsWith("road", StringComparison.Ordinal) ? s_FaintRoad : s_Faint, Definitions.To(r.curve, to), 5f); }
+                if (last != null && last != m_Ghost && (last.aim.Free ? past && aim.Free : last.aim.Same(aim))) { var to = last.To(aim, choice.rotation); foreach (var r in last.roads) b.DrawCurve(past ? s_Past : r.track.StartsWith("road", StringComparison.Ordinal) ? s_FaintRoad : s_Faint, Definitions.To(r.curve, to), 5f); }
                 if (m_Ghost != null) return;
                 b.DrawCircle(s_Line, ground, 24f);
                 // Highways are blue, and the normal road that crosses one is orange.

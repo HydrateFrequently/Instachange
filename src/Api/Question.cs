@@ -29,7 +29,7 @@ namespace Instachange
         public readonly List<KeyValuePair<string, double[]>> settings = new List<KeyValuePair<string, double[]>>();
         public double? gap;
         public readonly List<Leg> legs = new List<Leg>();
-        public bool keepRoads = true, diagnostics;
+        public bool keepRoads = true, diagnostics, nearest;
         public double lookAround = 600, seconds = 40;
         public readonly List<Planned> planned = new List<Planned>();
         public V[] inside;
@@ -37,7 +37,7 @@ namespace Instachange
         public readonly List<Refusal> problems = new List<Refusal>();
 
         private static readonly string[] s_Names = { "junction", "highway", "t", "second_highway", "at", "heading_deg", "second_heading_deg", "bend_radius", "second_bend_radius", "type", "settings", "prefab", "second_prefab",
-            "crossing_road", "existing_road", "ring_road", "carriageway_gap", "legs", "keep_roads", "look_around", "planned", "inside", "seconds", "diagnostics" };
+            "crossing_road", "existing_road", "ring_road", "carriageway_gap", "legs", "keep_roads", "look_around", "planned", "inside", "seconds", "diagnostics", "nearest" };
         private const double kFar = 30000; // the map is 57 km wide
 
         /// <summary>The names whose values cannot be used, so that nothing else complains about them.</summary>
@@ -81,7 +81,7 @@ namespace Instachange
             q.bend = q.Bend(o, "bend_radius"); q.secondBend = q.Bend(o, "second_bend_radius");
             q.prefab = q.Text(o, "prefab"); q.secondPrefab = q.Text(o, "second_prefab"); q.crossingRoad = q.Text(o, "crossing_road"); q.ringRoad = q.Text(o, "ring_road");
             q.gap = q.Number(o, "carriageway_gap", 8, 80);
-            q.keepRoads = q.Switch(o, "keep_roads", true); q.diagnostics = q.Switch(o, "diagnostics", false);
+            q.keepRoads = q.Switch(o, "keep_roads", true); q.diagnostics = q.Switch(o, "diagnostics", false); q.nearest = q.Switch(o, "nearest", false);
             q.lookAround = q.Number(o, "look_around", 100, 1200) ?? 600; q.seconds = q.Number(o, "seconds", 0.1, 3600) ?? 40;
 
             q.type = q.Text(o, "type"); List<Recipe> types = null;
@@ -168,7 +168,7 @@ namespace Instachange
                 var v = (p.Value is JArray l ? l.Select(Value) : new[] { Value(p.Value) }).ToList();
                 string wrong = RampSolver.Settings.Set(scratch, Cut(p.Name), v.Any(x => x == null) ? null : v.Select(x => x.Value).ToArray());
                 if (wrong != null) { Bad($"settings: {wrong}."); continue; }
-                if (types != null && !general.Contains(p.Name) && !types.Any(r => RampSolver.Settings.Has(r, p.Name)))
+                if (types != null && !general.Contains(p.Name) && !p.Name.StartsWith(RampSolver.Settings.kStub + "@", StringComparison.Ordinal) && !types.Any(r => RampSolver.Settings.Has(r, p.Name)))
                 {
                     var with = Solver.Recipes.Where(r => !r.drawn && r.joins == joins && r.knobs.Any(k => k.name == p.Name)).Select(r => r.name).ToList();
                     Bad($"settings: {p.Name} belongs to {(with.Count > 0 ? string.Join("; ", with) : "types for another junction")}, and not to {(type == null ? "the types that are tried without \"type\"" : string.Join("; ", types.Select(r => r.name)))}."); continue;

@@ -42,7 +42,7 @@ namespace Instachange
             {
                 ["workshop"] = t.Workshop, ["title"] = t.Tile, ["type"] = c.type?.name, ["found"] = c.type == null && plan != null ? Catalog.Tiles.FirstOrDefault(x => x.type == plan.type)?.title ?? plan.type : null,
                 ["place"] = aim == null ? (t.JustBuilt ? "built" : "none") : aim.Free ? "free" : aim.second != null || aim.crossing != null ? "crossing" : aim.highway != null ? "highway" : "ends",
-                ["searching"] = t.Searching, ["refused"] = why?.title, ["missing"] = why?.missing ?? 0, ["advice"] = why?.advice, ["a"] = why?.a, ["b"] = why?.b, ["past"] = why != null && t.Last != null, ["ready"] = t.Buildable, ["variant"] = t.Variant,
+                ["searching"] = t.Searching, ["refused"] = why?.title, ["missing"] = why?.missing ?? 0, ["advice"] = why?.advice, ["a"] = why?.a, ["b"] = why?.b, ["past"] = why != null && plan == null && t.Last != null, ["near"] = why != null && plan != null, ["ready"] = t.Buildable, ["variant"] = t.Variant,
                 ["rotation"] = Math.Round(c.rotation), ["angle"] = Math.Round(c.angle), ["leastAngle"] = c.LeastAngle, ["mostAngle"] = c.MostAngle, ["lanes"] = c.OnAvenue(aim) ? c.avenueLanes : c.lanes, ["mostLanes"] = c.OnAvenue(aim) ? Choice.kRoads.Length : Choice.kMostLanes, ["through"] = (int)c.through, ["onAvenue"] = c.OnAvenue(aim), ["roadLanes"] = c.roadLanes, ["roadMost"] = c.Joins != "road" || aim?.crossing != null ? 0 : aim?.roadMost ?? Choice.kRoads.Length, ["gap"] = c.gap ?? 0, ["joins"] = aim?.Joins(c) ?? c.Joins,
                 ["compact"] = c.compact, ["flow"] = c.flow, ["low"] = c.low, ["tidy"] = c.tidy, ["realistic"] = c.realistic, ["snapRoads"] = c.snapRoads, ["snapEnds"] = c.snapEnds, ["anyFixed"] = c.AnyFixed || c.Holds, ["auto"] = c.auto, ["advanced"] = t.Advanced, ["holds"] = c.Holds, ["hasAngle"] = aim == null || aim.TakesAngle, ["hasLanes"] = aim == null || aim.TakesLanes(c), ["hasGap"] = aim == null || aim.Free,
                 ["bend"] = c.bend, ["secondBend"] = c.secondBend, ["mostBend"] = c.MostBend, ["hasBend"] = aim == null || aim.TakesBend, ["hasSecondBend"] = aim == null || aim.TakesSecondBend
@@ -86,17 +86,19 @@ namespace Instachange
             if (t.Dragging(out string knob, out double value))
             {
                 string unit = Sheet.Find(t.choice.type, knob)?.unit, size = Math.Round(value) + (unit == "°" ? "°" : unit == "%" ? " %" : " m");
-                m_Size.value = new LocalizedString($"{Catalog.kText}[{(t.Alone ? "SIZED_ONE" : "SIZED")}]", null, new Dictionary<string, ILocElement> { ["NAME"] = LocalizedString.Id($"{Catalog.kSetting}[{knob}]"), ["N"] = LocalizedString.Value(size) }); AddMouseTooltip(m_Size); return;
+                m_Size.value = new LocalizedString($"{Catalog.kText}[{(!t.Alone ? "SIZED" : t.AtStub ? "SIZED_STUB" : "SIZED_ONE")}]", null, new Dictionary<string, ILocElement> { ["NAME"] = LocalizedString.Id($"{Catalog.kSetting}[{knob}]"), ["N"] = LocalizedString.Value(size) }); AddMouseTooltip(m_Size); return;
             }
             if (t.OverArrow(out string way)) { m_Main.color = TooltipColor.Info; m_Main.icon = "Media/Mouse/LMB.svg"; m_Main.value = Say(way); AddMouseTooltip(m_Main); return; }
-            if (t.OverHandle && t.CanAlone) { m_Main.color = TooltipColor.Info; m_Main.icon = null; m_Main.value = Say(t.Alone ? "DRAG_ONE" : "DRAG_ALL"); AddMouseTooltip(m_Main); return; }
-            var why = t.Refused; string code = why?.title; int missing = why?.missing ?? 0; m_Main.color = code != null ? TooltipColor.Error : TooltipColor.Info; m_Main.icon = null;
+            if (t.OverHandle && t.CanAlone) { m_Main.color = TooltipColor.Info; m_Main.icon = null; m_Main.value = Say(t.AtStub ? t.Alone ? "DRAG_STUB" : "DRAG_STUBS" : t.Alone ? "DRAG_ONE" : "DRAG_ALL"); AddMouseTooltip(m_Main); return; }
+            var why = t.Refused; bool near = why != null && t.Plan != null; if (near && t.Workshop) return; // the game and the panel say what is wrong
+            string code = why?.title; int missing = why?.missing ?? 0; m_Main.color = code != null ? TooltipColor.Error : TooltipColor.Info; m_Main.icon = null;
             if (t.Target == null) m_Main.value = Say(t.JustBuilt ? "BUILT" : t.Workshop ? "PIN" : "POINT");
             else if (code != null) m_Main.value = Say(code);
             else if (t.Buildable) { if (t.Workshop) return; m_Main.value = Say("READY"); m_Main.icon = "Media/Mouse/LMB.svg"; }
             else if (t.Shown && !t.Searching) return; // the game says what is wrong
             else m_Main.value = Say("SEARCHING");
-            AddMouseTooltip(m_Main); if (code != null && missing > 0) { m_Note.value = Say("MISSING", missing); AddMouseTooltip(m_Note); }
+            AddMouseTooltip(m_Main); if (near) { m_Note.value = Say("NEAR_CLICK"); AddMouseTooltip(m_Note); }
+            else if (code != null && missing > 0) { m_Note.value = Say("MISSING", missing); AddMouseTooltip(m_Note); }
             else if (t.Shown && t.Zoned > 0) { m_Note.value = Say("ZONED", t.Zoned); AddMouseTooltip(m_Note); }
         }
     }

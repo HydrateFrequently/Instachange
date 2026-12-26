@@ -155,10 +155,11 @@ function Stat({ name, children, warn }) { return h("div", { className: "instacha
 
 function Status({ s, texts }) {
     const { t } = texts, p = s.plan, word = x => isNaN(x) ? texts.setting(x) : x; // a number, or a setting's name
-    const [kind, text] = s.refused && s.holds ? ["bad", t("HOLDS")] : s.refused ? ["bad", t(s.refused) + (s.missing > 0 ? ` (${t("MISSING", { N: s.missing })})` : "")] : s.place === "built" ? ["good", t("BUILT")] : s.place === "none" ? ["", t("PIN")] : s.searching ? ["", t(p ? "BETTER" : "SEARCHING")] : s.ready ? ["good", t("READY")] : ["", ""];
+    const [kind, text] = s.near && s.ready ? ["good", t("NEAR_READY")] : s.refused && s.holds ? ["bad", t("HOLDS")] : s.refused ? ["bad", t(s.refused) + (s.missing > 0 ? ` (${t("MISSING", { N: s.missing })})` : "")] : s.place === "built" ? ["good", t("BUILT")] : s.place === "none" ? ["", t("PIN")] : s.searching ? ["", t(p ? "BETTER" : "SEARCHING")] : s.ready ? ["good", t("READY")] : ["", ""];
     return h("div", { className: "instachange-status" },
         h("div", { className: "instachange-says " + kind }, text),
         s.advice && h("div", { className: "instachange-why" }, t(s.advice, { A: word(s.a), B: word(s.b) })),
+        s.near && !s.ready && h("div", { className: "instachange-why" }, t("NEAR")),
         s.past && h("div", { className: "instachange-why" }, t("PAST")),
         p && p.weaves && h("div", { className: "instachange-warn" }, t("WEAVES")), p && p.steeper && h("div", { className: "instachange-warn" }, t("STEEPER")), p && p.zoned > 0 && h("div", { className: "instachange-warn" }, t("ZONED", { N: p.zoned })));
 }

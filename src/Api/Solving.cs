@@ -66,15 +66,18 @@ namespace Instachange
             Func<bool> enough = () => { if (!stop.IsCancellationRequested && watch.Elapsed.TotalSeconds <= q.seconds) return false; Volatile.Write(ref cut, true); return true; }; // only asked while there is more to try
             var done = new Dictionary<Plan, Finished>(); Plan newest = null, shown = null;
             Func<Recipe, Plan, Finished> finish = (r, p) => { if (!done.TryGetValue(p, out var f)) done[p] = f = Finished.Of(place, r, p, q.diagnostics); return f; };
-            var solving = Task.Run(() => Solver.Choose(place.site, place.joins, place.type, p => Volatile.Write(ref newest, p), enough));
-            while (better != null && await Task.WhenAny(solving, Task.Delay(kShow)).ConfigureAwait(false) != solving)
+            Func<Task<List<KeyValuePair<Recipe, Answer>>>, Func<JObject, JObject>, Task> watching = async (solving, as1) =>
             {
-                var p = Volatile.Read(ref newest); if (p == null || p == shown || stop.IsCancellationRequested) continue;
-                shown = p;
-                try { var f = finish(Solver.Recipes.First(r => r.name == p.type), p); if (f.why == null) better(Text(Plans(new[] { f.json }, false))); }
-                catch (Exception e) { Warn("solver, a better plan: " + e); } // the search goes on, whatever happens to a plan on the way
-            }
-            var found = await solving.ConfigureAwait(false);
+                while (better != null && await Task.WhenAny(solving, Task.Delay(kShow)).ConfigureAwait(false) != solving)
+                {
+                    var p = Volatile.Read(ref newest); if (p == null || p == shown || stop.IsCancellationRequested) continue;
+                    shown = p;
+                    try { var f = finish(Solver.Recipes.First(r => r.name == p.type), p); if (f.why == null) better(Text(as1(f.json))); }
+                    catch (Exception e) { Warn("solver, a better plan: " + e); } // the search goes on, whatever happens to a plan on the way
+                }
+            };
+            var usual = Task.Run(() => Solver.Choose(place.site, place.joins, place.type, p => Volatile.Write(ref newest, p), enough)); await watching(usual, x => Plans(new[] { x }, false)).ConfigureAwait(false);
+            var found = await usual.ConfigureAwait(false);
             foreach (var f in found) if (f.Value.fault != null) Warn($"solver, {f.Key.name}, tries left out: {f.Value.fault}");
             var faults = new HashSet<string>(found.Where(f => f.Value.fault != null).Select(f => f.Key.name)); var refused = new Dictionary<string, JObject>();
             foreach (var f in found.Where(f => f.Value.Best == null && f.Value.Why != null)) refused[f.Key.name] = Refused(f.Key.name, f.Value.Why.StartsWith(f.Key.name + " takes angles from ", StringComparison.Ordinal) ? place.Angle(f.Key) ?? f.Value.Why : f.Value.Why);
@@ -97,6 +100,16 @@ namespace Instachange
             foreach (var f in fits) refused.Remove(f.Key);
             var answer = Plans(fits.Select(f => f.Value.json), Volatile.Read(ref cut)); answer["refused"] = new JArray(refused.Values); answer["faults"] = new JArray(faults);
             if (text != null) answer["case"] = text;
+            if (!q.nearest || fits.Count > 0 || stop.IsCancellationRequested) return answer;
+
+            // Nothing fits, but the player wants to see what comes nearest, and to change it until it does.
+            newest = shown = null; watch.Restart(); double most = Math.Max(1, q.seconds / 2); Func<JObject, JObject> near = x => { var o = Plans(new JObject[0], false); o["nearest"] = x; return o; };
+            var closest = Task.Run(() => Solver.Closest(place.site, place.joins, place.type, p => Volatile.Write(ref newest, p), () => stop.IsCancellationRequested || watch.Elapsed.TotalSeconds > most)); await watching(closest, near).ConfigureAwait(false);
+            foreach (var x in (await closest.ConfigureAwait(false)).SelectMany(f => f.Value.plans.Select(p => new { recipe = f.Key, plan = p })).OrderBy(x => x.plan.score).Take(3 * kPlans).ToList())
+            {
+                Finished f; try { f = finish(x.recipe, x.plan); } catch (Exception e) { Warn($"solver, {x.recipe.name} as roads, with faults: {e}"); continue; }
+                if (f.why == null) { answer["nearest"] = f.json; break; }
+            }
             return answer;
         }
 
@@ -150,7 +163,7 @@ namespace Instachange
             if (why.Contains("a fault of the mod")) return "fault";
             if (why.Contains("outside the given area")) return "outside";
             if (Solver.Miss(why) > 0 || why.Contains("too short") || why.Contains("not free for long enough") || why.Contains("to be longer") || why.StartsWith("its leg is ", StringComparison.Ordinal)) return "too_short";
-            if (why.Contains("too steep") || why.Contains("m above the ground") || Regex.IsMatch(why, @"m too (high|low)$") && why.Contains("would reach")) return "too_steep";
+            if (why.Contains("too steep") || why.Contains("no room to climb") || why.Contains("m above the ground") || Regex.IsMatch(why, @"m too (high|low)$") && why.Contains("would reach")) return "too_steep";
             if (Regex.IsMatch(why, @"\b(existing|planned) \d")) return "in_the_way";
             return why.Contains("no one-way road unlocked") ? "locked" : "no_fit";
         }

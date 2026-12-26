@@ -74,6 +74,7 @@ JSON. `junction`, a place and the directions of new roads are needed. The names 
 | `inside` | list of `[x, z]`: the ramps stay inside this outline. **New name:** today it is `inside_selection`, and the tool reads the outline itself | |
 | `seconds` | time limit. **New** | 40 |
 | `diagnostics` | true: the answer also has `joints`, `posts` and `case`. **New** | false |
+| `nearest` | true: when nothing fits, the answer also has the plan that [comes nearest](#the-plan-that-comes-nearest). Looks for up to half of `seconds` more | false |
 
 `dry_run`, `replace_highway` and `list_settings` stay behind in Subcontractor. They are not part of the question.
 
@@ -132,6 +133,7 @@ The numbers are made up. What each part means:
 - **The whole size:** `"size": 900` looks for an interchange whose `across_m` is as near to 900 as the type can be, 100 to 5000, or 0 for what suits best. It is a wish: when the place or the type does not allow it, the nearest comes back, not a refusal. Sizes that are given stay as given. Version 0.1.0 does not know it yet.
 - **One ramp alone:** a size with `@` and the name of a ramp, blanks as `_`, holds for that ramp only: `"loop_radius@left2": 80`, `"reach@off_A+": 300`. Such names stand in `settings_used` too when they were given. `outer_distance` and `outer_run`, with or without a ramp, say where the outer ramps of a crossing run: metres from the middle, and metres along the highways to where they begin and end. They are wishes: where there is no room, the ramp runs as near to it as it can.
 - **`name`** of a road: which road of the plan it is, a tab, and its number among the pieces of that road. Only for logs.
+- **One road end alone:** `leg_length` takes an `@` as well, with the name of an end: `"leg_length@A_ahead": 80`. The names are `A_ahead`, `A_behind`, `B_ahead`, `B_behind` for highways, one for both directions, and `road_ahead`, `road_behind` and the like for a normal road. Each plan lists its open ends in `ends`: `setting` is that name in full, `at` the place, `length_m` the length now. Ends that join a road that is there are not among them.
 - **`flags`** are `m_General`, `m_Left` and `m_Right` of the game's structure.
 - **`missing_m`:** left out when no metres are missing.
 - **With `diagnostics`,** `joints` and `posts` stand in each plan and `case` once in the answer. [Their form](#joints-and-posts) is below.
@@ -139,6 +141,15 @@ The numbers are made up. What each part means:
 - **Don't round coordinates.** Roads only join when their nodes are at the same place.
 - When the question can't be answered at all: `"ok": false`, no plans, and `problems`, a list of `{code, text}`. When no type fits: `"ok": false`, with `refused`.
 - Suggested codes: `question` (wrong or missing input), `place` (what is there doesn't suit), `locked` (a road type isn't unlocked), `no_city` (no city is loaded), `too_short`, `too_steep`, `outside`, `in_the_way`, `no_fit`, `fault`. The solver gives only a sentence, and `Solving.Code` reads the code from it. So a new sentence in the solver needs a look there.
+
+### The plan that comes nearest
+
+With `"nearest": true` and no plan that fits, `ok` stays false, `plans` stays empty and `refused` says why as always. Beside them stands `nearest`: one plan in the same form, which breaks as few rules as can be. It is there to be looked at and changed, not to be built without a look.
+
+- **`breaks`:** what is wrong with it, the worst first, as a list of `{code, text, missing_m}` like in `refused`.
+- **`joined`:** false when one of its roads ends in the open where it should meet a road that is there. The player's tool never builds such a plan.
+- Better ones on the way come through `better`, also as `nearest` with empty `plans`.
+- The usual search is not touched: this one begins only after it has found nothing.
 
 ### Two-way highways
 

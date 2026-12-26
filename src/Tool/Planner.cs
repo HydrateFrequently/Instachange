@@ -20,17 +20,18 @@ namespace Instachange
         private List<Drawn> m_New;
         private bool m_Done;
         private Reason m_Reason;
+        private Drawn m_Near;
 
         public bool Busy { get { lock (m_Lock) return m_Now != null && !m_Done; } }
 
         public void Start(JObject question, Aim aim, double rotation)
         {
             var s = new Search { aim = aim, rotation = rotation };
-            lock (m_Lock) { m_Marking?.Cancel(); m_Marking = null; m_Now?.stop.Cancel(); m_Now = s; m_New = null; m_Done = false; m_Reason = null; }
+            lock (m_Lock) { m_Marking?.Cancel(); m_Marking = null; m_Now?.stop.Cancel(); m_Now = s; m_New = null; m_Near = null; m_Done = false; m_Reason = null; }
             Run(s, question.ToString(Formatting.None));
         }
 
-        public void Stop() { lock (m_Lock) { m_Marking?.Cancel(); m_Marking = null; m_Now?.stop.Cancel(); m_Now = null; m_New = null; m_Done = false; m_Reason = null; } }
+        public void Stop() { lock (m_Lock) { m_Marking?.Cancel(); m_Marking = null; m_Now?.stop.Cancel(); m_Now = null; m_New = null; m_Near = null; m_Done = false; m_Reason = null; } }
 
         private async void Run(Search s, string question)
         {
@@ -42,14 +43,14 @@ namespace Instachange
         private void Take(Search s, string text, bool done)
         {
             if (s.stop.IsCancellationRequested) return;
-            var o = JObject.Parse(text); var plans = o["plans"].Select(p => Drawn.Of(p, s.aim, s.rotation)).ToList(); Reason reason = null;
+            var o = JObject.Parse(text); var plans = o["plans"].Select(p => Drawn.Of(p, s.aim, s.rotation)).ToList(); Reason reason = null; var near = o["nearest"] == null ? null : Drawn.Of(o["nearest"], s.aim, s.rotation);
             if (done && plans.Count == 0)
             {
-                // The reason that is nearest to a solution: what lacks only some metres comes first.
-                var r = (o["problems"] ?? new JArray()).Concat(o["refused"] ?? new JArray()).OrderBy(x => (int?)x["missing_m"] ?? int.MaxValue).FirstOrDefault();
+                // What is wrong with the plan that is shown. Without one, the reason that is nearest to a solution: what lacks only some metres comes first.
+                var r = near != null ? near.worst : (o["problems"] ?? new JArray()).Concat(o["refused"] ?? new JArray()).OrderBy(x => (int?)x["missing_m"] ?? int.MaxValue).FirstOrDefault();
                 reason = Reason.Of((string)r?["code"] ?? "no_fit", r == null ? null : (r["type"] == null ? "" : r["type"] + ": ") + r["text"], (int?)r?["missing_m"] ?? 0);
             }
-            lock (m_Lock) { if (m_Now != s) return; if (plans.Count > 0) m_New = plans; m_Done = done; m_Reason = reason; }
+            lock (m_Lock) { if (m_Now != s) return; if (plans.Count > 0) m_New = plans; if (near != null && m_Near?.key != near.key) m_Near = near; m_Done = done; m_Reason = reason; }
         }
 
         /// <summary>Plans that came since the last call, best first, or null. done: the search is over.</summary>
@@ -79,6 +80,9 @@ namespace Instachange
         /// <summary>The least and the most of a setting, or null. fresh: they are for the plan that Mark was last asked about.</summary>
         public double[] Marks(string name, out bool fresh) { lock (m_Lock) { fresh = m_Marking != null && m_Known.Contains(name); return m_Marks.TryGetValue(name, out var v) ? v : null; } }
         public void ForgetMarks() { lock (m_Lock) { m_Marking?.Cancel(); m_Marking = null; m_Marks.Clear(); m_Known.Clear(); } }
+
+        /// <summary>Where nothing fits, the plan that comes nearest, or null. It is the same object until there is a better one.</summary>
+        public Drawn Near { get { lock (m_Lock) return m_Near; } }
 
         /// <summary>Why there is no plan, or null.</summary>
         public Reason Refused { get { lock (m_Lock) return m_Done ? m_Reason : null; } }

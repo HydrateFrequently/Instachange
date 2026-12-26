@@ -69,7 +69,11 @@ namespace RampSolver
                 start = far + 40;
             }
             // The roads out go on from there: a leg that ends before has no room for the way in and out.
-            for (int i = 0; i < 4; i++) { double most = outs[i].Last - 20; if (start > most) return FormattableString.Invariant($"Pinavia: a road is {start - most:0} m too short for the ring and its bends"); }
+            for (int i = 0; i < 4; i++)
+            {
+                double most = outs[i].Last - 20; if (start <= most) continue; string no = FormattableString.Invariant($"Pinavia: a road is {start - most:0} m too short for the ring and its bends"); if (!site.lenient) return no;
+                Nearest.Lengthen(outs[i], start + 100); Nearest.Lengthen(ins[i], -start - 100); plan.Note(no, 2 + (start - most) / 100);
+            }
             Func<int, double> dir = i => { double x = f[i % 4], y = f[(i + 1) % 4]; double w = ((y - x) % (2 * kPi) + 2 * kPi) % (2 * kPi); return x + w / 2; };
             Func<int, double, Line> side = (i, off) => new Line(c + V.Along(dir(i)) * (D + off), dir(i) + kPi / 2);
             double land = l.clear / l.rampSlope + 60; const double beside = 8;
