@@ -1,0 +1,355 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using Colossal.IO.AssetDatabase;
+using Game.Assets;
+using Newtonsoft.Json.Linq;
+using RampSolver;
+using UnityEngine;
+using Script_ = System.Func<System.Collections.IEnumerator>;
+
+namespace Instachange
+{
+    // What the test does in the game. Each case begins with an empty field and ends with one. Types, settings, handles and arrows come from the tool itself, so what is new there is tested too.
+    public partial class TestSystem
+    {
+        private static List<KeyValuePair<string, Script_>> List() => new List<KeyValuePair<string, Script_>>();
+        private static KeyValuePair<string, Script_> C(string name, Script_ script) => new KeyValuePair<string, Script_>(name, script);
+
+        private IEnumerable<KeyValuePair<string, Script_>> Group(string name)
+        {
+            switch (name)
+            {
+                case "first": return new[] { C("place, build and look", First), C("panels", Panels), C("follows the pointer", Follow) };
+                case "types": return Catalog.Tiles.Select(t => C(t.title, () => Type(t)));
+                case "roads there": return There();
+                case "shaping": return new[] { "Single point (SPUI)", "Turbine", "Dogbone", "Trumpet", "Cloverleaf" }.Where(n => Catalog.Tiles.Any(t => t.type == n)).SelectMany(Shaping);
+                case "does not fit": return new[] { C("Cloverleaf, wide loops and low", () => Nothing("Cloverleaf", c => { c("max_height", 6); c("loop_radius", 200); })), C("Turbine, much too small", () => Nothing("Turbine", c => c("sweep_radius", 0))), C("Single point, much too wide", () => Nothing("Single point (SPUI)", c => c("slip_radius", 1e9))) };
+                case "lanes": return Lanes();
+                case "angles": return Angles();
+                case "hill": return Catalog.Tiles.Where(t => t.type != null).Select(t => C(t.title, () => Hill(t)));
+                case "clean-up": return new[] { C("one interchange", () => Clean(false)), C("whole city", () => Clean(true)) };
+                case "saved": return new[] { C("save and load", Saved) };
+                case "my city": return new[] { C("whole city", MyCity) };
+                default: return null;
+            }
+        }
+
+        // ---- parts of cases ----
+
+        private void Answer(string what, JObject told) => m_To.Is(what, m_Tool.Buildable && m_Tool.Plan?.Broken == false, m_Tool.Buildable && m_Tool.Plan?.Broken == false ? $"{told["type"]}, {told["across_m"]} m, {told["took_s"]} s" : Why(told), told);
+
+        /// <summary>Builds what is shown, compares what stands there then, and takes a picture. click: with a click on the map in place of the button.</summary>
+        private IEnumerator Build(bool click, bool picture = true)
+        {
+            var plan = m_Tool.Plan; var rules = m_Tool.Ruled; if (plan == null || !m_Tool.Buildable) yield break;
+            if (click) m_Hand.Click(); else m_Tool.Set("build", 1); yield return Until(() => m_Tool.JustBuilt, 5); if (!m_To.Is("is built", m_Tool.JustBuilt, click ? "with a click" : "with the button")) yield break;
+            m_Hand.at = null; yield return Frames(10); yield return Until(() => !m_Rules.Busy, 25); yield return Frames(20); Compare(plan, rules, ""); if (picture) yield return Shot("built", plan.aim.at, Math.Max(250, plan.across * 0.9)); m_Built = plan; m_BuiltRules = rules;
+        }
+        private Drawn m_Built; private Rules m_BuiltRules;
+
+        private void Compare(Drawn plan, Rules rules, string when)
+        {
+            var s = m_Rules.Look(plan, rules); m_To.Is("every node stands where it was planned" + when, s.found == s.nodes, $"{s.found} of {s.nodes}"); m_To.Is("every way through can be driven" + when, s.ways > 0 && s.driven == s.ways, $"{s.driven} of {s.ways}{(s.cut.Count > 0 ? ", not " + string.Join("; ", s.cut.Take(6)) : "")}");
+            if (s.lights + s.dark > 0) m_To.Is("traffic lights are where they should be" + when, s.lit == s.lights && s.darkLit == 0, $"{s.lit} of {s.lights}, and {s.darkLit} too many"); if (rules == null) return;
+            m_To.Is("every junction has the planned roads" + when, s.unmatched.Count == 0, s.unmatched.Count == 0 ? $"{s.matched}" : string.Join("; ", s.unmatched.Take(6))); m_To.Is("no wanted turn is missing" + when, s.missing.Count == 0, s.missing.Count == 0 ? null : string.Join("; ", s.missing.Take(8)));
+            m_To.Add("no other turn is open" + when, s.extra.Count == 0 ? Results.kPass : Results.kLook, s.extra.Count == 0 ? null : $"{s.extra.Count}: " + string.Join("; ", s.extra.Take(8)));
+            if (OtherMod.Traffic.On || OtherMod.Manager.On) m_To.Add("the traffic mods got their rules" + when, Results.kPass, $"lanes at {s.connected} junctions, right of way at {s.priorities}, phases at {s.groups}");
+        }
+
+        // ---- first ----
+
+        private IEnumerator First()
+        {
+            yield return Find(false); yield return Pick("Diamond"); yield return Aim(m_Field); var told = Told(); Answer("the game takes a diamond", told); yield return Shot("preview", m_Field, 600); yield return Build(true); yield return Empty();
+            m_To.Is("the field is empty again", !Roads().Any(r => !m_Start.Contains(r.id) && !r.owned));
+        }
+
+        /// <summary>The panels in the game's own browser, and whether what they send arrives.</summary>
+        private IEnumerator Panels()
+        {
+            yield return Find(false); yield return Pick("Diamond"); yield return Aim(m_Field); yield return Shot("small panel", m_Field, 700); m_Tool.Set("workshop", 1); yield return Frames(5); yield return Rest(); yield return Shot("simple", m_Field, 700);
+            m_Tool.Set("advanced", 1); yield return Shot("advanced", m_Field, 700);
+            double was = m_Tool.choice.angle, to = 80; if (!Script($"engine.trigger('instachange.set', 'angle', {to});")) { m_To.Add("a panel's setting arrives", Results.kLook, "a script could not be run in the panels"); yield break; }
+            yield return Until(() => Math.Abs(m_Tool.choice.angle - to) < 0.01, 3); m_To.Is("a panel's setting arrives", Math.Abs(m_Tool.choice.angle - to) < 0.01, $"angle {was} to {m_Tool.choice.angle}"); yield return Rest(); m_Tool.Renew();
+        }
+
+        /// <summary>How smooth it is while the preview goes along, for a small type and a large one.</summary>
+        private IEnumerator Follow()
+        {
+            yield return Find(false);
+            foreach (string type in new[] { "Diamond", "Stack" })
+            {
+                yield return Pick(type); yield return Aim(m_Field); yield return Frames(30); m_WorstFrame = m_FrameSum = 0; m_FrameCount = 0; yield return Wait(3); string rests = Speed(); m_WorstFrame = m_FrameSum = 0; m_FrameCount = 0; float from = Now;
+                while (Now - from < 5) { double a = (Now - from) * 1.2; m_Hand.at = Ground(m_Field + new V(250 * Math.Cos(a) - 250, 250 * Math.Sin(a))); yield return null; }
+                double mean = m_FrameSum / Math.Max(1, m_FrameCount), worst = m_WorstFrame; m_To.Add(type + ": frames while it follows", mean < 0.06 && worst < 0.4 ? Results.kPass : Results.kLook, $"{Speed()}, at rest {rests}");
+            }
+        }
+
+        private string Speed() => FormattableString.Invariant($"{m_FrameCount / Math.Max(0.01, m_FrameSum):0} a second, the longest {m_WorstFrame * 1000:0} ms");
+
+        // ---- types ----
+
+        private IEnumerator Type(Catalog.Tile tile)
+        {
+            yield return Find(false); yield return Pick(tile.type); yield return Aim(m_Field); var told = Told(); Answer("the game takes it", told); if (!m_Tool.Buildable) yield return Shot("refused", m_Field, Math.Max(300, (m_Tool.Plan?.across ?? 600) * 0.9)); yield return Build(true); yield return Empty();
+        }
+
+        // ---- roads that are there ----
+
+        private double Out => Math.Min(1500, m_Half) - 60;
+
+        private IEnumerable<KeyValuePair<string, Script_>> There()
+        {
+            string[] roads = { "Diamond", "Single point (SPUI)", "Dogbone", "Double roundabout", "Partial cloverleaf A", "Trumpet", "Turbine" }, cross = { null, "Turbine", "Cloverstack", "Pinavia" }; var r = List(); const string h = Lay.kHighway, spui = "Single point (SPUI)"; Func<string, string> title = t => t ?? "Best fit";
+            Action<string, string, Func<Lay[]>, Action> add = (t, where, lay, set) => { if (t == null || Catalog.Tiles.Any(x => x.type == t)) r.Add(C(title(t) + where, () => On(t, lay, set))); };
+            foreach (string t in roads) add(t, " on a highway", () => new[] { New().Way(h, m_Field, 0, -Out, Out) }, null);
+            // Bent highways, where the game refused single points.
+            foreach (double radius in new[] { 1500.0, 900 }) foreach (string t in new[] { spui, "Diamond" }) add(t, $" on a bend of {radius} m", () => new[] { New().Way(h, m_Field, 0, -Out, Out, 24, radius) }, null);
+            foreach (int n in new[] { 1, 3 }) add(spui, $" on a bend of 900 m, road with {n} lanes each way", () => new[] { New().Way(h, m_Field, 0, -Out, Out, 24, 900) }, () => m_Tool.Set("roadLanes", n));
+            foreach (string t in cross) add(t, " where two highways cross on two levels", () => new[] { New().Way(h, m_Field, 0, -Out, Out), New().Way(h, m_Field, 90, -Out, Out, 24, 0, Lay.kOver) }, null);
+            foreach (string t in cross) add(t, " where two highways cross on one level", () => new[] { New().Way(h, m_Field, 0, -Out, Out), New().Way(h, m_Field, 90, -Out, Out) }, null);
+            foreach (string road in new[] { "Medium Road", "Large Road" }) foreach (string t in new[] { null, "Diamond", spui }) add(t, $" where a {road.ToLowerInvariant()} crosses", () => new[] { New().Way(h, m_Field, 0, -Out, Out), New().Way(road, m_Field, 90, -Out, Out, 0) }, null);
+            foreach (string t in new[] { "Diamond", "Trumpet" }) add(t, " on a two-way highway", () => new[] { New().Way(Lay.kTwoway, m_Field, 0, -Out, Out, 0) }, null);
+            add(spui, " on an avenue", () => new[] { New().Way("Large Road", m_Field, 0, -Out, Out, 0) }, null);
+            // Highways that end around the place: the new ones run into them.
+            add("Cloverstack", " between four open ends", () => new[] { New().Way(h, m_Field, 0, kEnds, Out).Way(h, m_Field, 180, kEnds, Out).Way(h, m_Field, 90, kEnds, Out).Way(h, m_Field, 270, kEnds, Out) }, null); return r;
+        }
+
+        /// <summary>From the middle to the open ends. The tool looks for them up to 700 m away.</summary>
+        private const double kEnds = 640;
+        private Lay New() => new Lay(p => Here.Ground(p), m_Tool.choice.left);
+
+        /// <summary>Lays roads, one lot after the other so that they meet as when a player draws them, points at the middle of the field, builds and compares.</summary>
+        private IEnumerator On(string type, Func<Lay[]> roads, Action set)
+        {
+            yield return Find(false); yield return Empty(); foreach (var l in roads()) { yield return Put(l.roads); if (m_Layer.Built) continue; m_To.Add("the test's own roads stand", Results.kLook, "the game refused them, so this case says nothing about the mod"); yield return Empty(); yield break; }
+            yield return Pick(type); set?.Invoke(); yield return Aim(m_Field); var told = Told(); var aim = m_Tool.Target;
+            m_To.Is("the tool sees the roads that are there", aim != null && !aim.Free, aim == null ? "it points at nothing" : $"highway {(aim.highway != null ? "yes" : "no")}, second {(aim.second != null ? "yes" : "no")}, open ends {aim.legs.Count}");
+            yield return Shot("preview", m_Field, Math.Max(300, (m_Tool.Plan?.across ?? 600) * 0.9)); Answer("the game takes it", told); yield return Build(true); yield return Empty();
+        }
+
+        // ---- shaping ----
+
+        /// <summary>In the workshop: every handle dragged, every arrow clicked, sliders set to where their marks end, sizes and bends, and what lights up for each setting. Apart, so that none takes too long.</summary>
+        private IEnumerable<KeyValuePair<string, Script_>> Shaping(string type) => new[]
+        {
+            C(type + ", what lights up", () => Shape(type, v => Lights(type, v))), C(type + ", points", () => Shape(type, Handles)), C(type + ", points of one ramp", () => Shape(type, v => Alone())), C(type + ", ends pulled to the side", () => Shape(type, Sideways)), C(type + ", arrows", () => Shape(type, Arrows)),
+            C(type + ", sliders", () => Shape(type, v => Sliders(type))), C(type + ", size and bends", () => Shape(type, Bends)), C(type + ", built when shaped", () => Shape(type, v => Shaped()))
+        };
+
+        private IEnumerator Shape(string type, Func<double, IEnumerator> part)
+        {
+            yield return Find(false); yield return Empty(); yield return Pick(type); yield return Aim(m_Field); m_Tool.Set("workshop", 1); m_Tool.Set("advanced", 1); yield return Frames(3); yield return Rest();
+            if (m_Tool.Plan == null) { Answer("there is a plan to shape", Told()); yield break; } double view = Math.Max(300, m_Tool.Plan.across * 1.1); Turn(m_Field, view, 75); yield return Wait(1); yield return part(view);
+        }
+
+        /// <summary>One with other lanes and a point dragged, built with the button.</summary>
+        private IEnumerator Shaped()
+        {
+            m_Tool.Set("roadLanes", 3); yield return Frames(2); yield return Rest(); var h = m_Tool.Handles.Where(x => x.knob != Settings.kStub).ToList(); if (h.Count > 0) yield return Drag(h[0], 8, "dragging " + h[0].knob, false, 0);
+            if (m_Tool.Buildable) yield return Build(false); else m_To.Add("the shaped one can be built", Results.kLook, Why(Told())); yield return Empty();
+        }
+
+        /// <summary>Lets go of all that was set, at the same place.</summary>
+        private IEnumerator Again() { m_Hand.over = null; m_Hand.held = m_Hand.alone = false; m_Tool.Set("reset", 1); yield return Frames(2); yield return Rest(); }
+
+        /// <summary>What a change did: that it came out as set, and that all other sizes stayed.</summary>
+        private void Kept(string what, string name, double to, Dictionary<string, double> before)
+        {
+            var plan = m_Tool.Plan; bool fixed_ = m_Tool.choice.Fixed(name, out double got); m_To.Is(what + " is set", fixed_ && Math.Abs(got - to) <= Math.Max(1.1, Math.Abs(to) * 0.01), fixed_ ? FormattableString.Invariant($"{to:0.#}, and it is {got:0.#}") : "nothing was set"); if (plan == null) { m_To.Is(what + " shows a plan", false, Why(Told())); return; }
+            var changed = Results.Changed(before, plan.used, name); m_To.Is(what + " leaves the other sizes alone", changed.Count == 0, changed.Count == 0 ? null : string.Join(", ", changed.Take(6)));
+            // Where it no longer fits the nearest plan is shown, and the game marks what it does not take.
+            bool taken = m_Tool.Buildable && !plan.Broken; m_To.Add(what + ", the answer", taken ? Results.kPass : Results.kLook, taken ? "fits" : $"{(plan.Broken ? "breaks " + string.Join(", ", plan.breaks.Take(3)) : "refused")}, {m_Tool.Red()} roads red");
+        }
+
+        private const int kHandles = 7;
+
+        private IEnumerator Handles(double view)
+        {
+            yield return Frames(3); var all = m_Tool.Handles.GroupBy(h => h.knob).SelectMany(g => g.Take(2)).Take(kHandles).ToList(); int pictures = 0; m_To.Is("there are points to drag", all.Count > 0, $"{m_Tool.Handles.Count}, for {string.Join(", ", m_Tool.Handles.Select(h => h.knob).Distinct())}");
+            for (int i = 0; i < all.Count; i++) foreach (double by in new[] { 12.0, -12 })
+            {
+                yield return Again(); yield return Drag(all[i], by, $"dragging {all[i].knob} {i + 1} by {by} m", false, pictures++ < 2 ? view : 0);
+            }
+        }
+
+        /// <summary>One ramp alone, with Shift.</summary>
+        private IEnumerator Alone()
+        {
+            yield return Again(); var all = m_Tool.Handles.Where(h => h.own != null && h.knob != Settings.kStub).ToList(); if (all.Count == 0) yield break; yield return Drag(all[0], 15, $"dragging {all[0].own} alone", true, 0); m_Hand.alone = false;
+        }
+
+        private IEnumerator Drag(Drawn.Handle was, double by, string what, bool alone, double view)
+        {
+            // After a new search the same size may stand somewhere else.
+            var found = m_Tool.Handles.Where(x => x.knob == was.knob && x.own == was.own).OrderBy(x => (x.at.Flat - was.at.Flat).Length).ToList(); if (found.Count == 0) { m_To.Add(what, Results.kLook, "it is not there any more"); yield break; }
+            var h = found[0]; var before = new Dictionary<string, double>(m_Tool.Plan.used); var middle = m_Tool.Plan.aim.at; var way = h.at.Flat - middle; way = way * (1 / Math.Max(1, way.Length)); m_Hand.alone = alone; m_Hand.at = m_Hand.over = h.at; yield return Frames(3);
+            if (m_Tool.Under == null || m_Tool.Under.Value.knob != h.knob) { m_To.Add(what, Results.kLook, m_Tool.Under == null ? "the pointer does not find it" : $"{m_Tool.Under.Value.knob} lies at the same place on the screen"); yield break; }
+            m_Hand.held = true; m_Hand.Click(); yield return Until(() => m_Tool.Taken != null, 2); if (!m_To.Is(what + ": it is taken", m_Tool.Taken != null)) { m_Hand.held = false; yield break; }
+            yield return Pull(h, way * by, what);
+            if (view > 0) yield return Shot(what + " held", m_Field, view, 75); m_Tool.Dragging(out string knob, out double to); m_Hand.held = false; yield return Frames(3); yield return Rest();
+            string name = alone || h.knob == Settings.kStub ? h.own ?? h.knob : knob; Kept(what, name, to, before); if (view > 0) yield return Shot(what + " let go", m_Field, view, 75);
+        }
+
+        /// <summary>Moves the held pointer over about two seconds, and looks whether the interchange comes along meanwhile.</summary>
+        private IEnumerator Pull(Drawn.Handle h, V by, string what)
+        {
+            var seen = new HashSet<Drawn>(); var was = m_Tool.Plan; for (int i = 1; i <= 40; i++) { m_Hand.at = m_Hand.over = new P(h.at.Flat + by * (i / 40.0), h.at.y); yield return Wait(0.04f); if (m_Tool.Plan != null && m_Tool.Plan != was) seen.Add(m_Tool.Plan); }
+            yield return Wait(0.3f); if (m_Tool.Plan != null && m_Tool.Plan != was) seen.Add(m_Tool.Plan); m_To.Add(what + ": the interchange comes along", seen.Count > 1 ? Results.kPass : Results.kLook, $"{seen.Count} plans while it was held");
+        }
+
+        /// <summary>The end of a road pulled to the side bends that side alone. Once with the game's preview and once with lines.</summary>
+        private IEnumerator Sideways(double view)
+        {
+            foreach (bool lines in new[] { false, true })
+            {
+                yield return Again(); var all = m_Tool.Handles.Where(x => x.bend != null).ToList(); if (all.Count == 0) { m_To.Add("ends to pull to the side", Results.kLook, "there are none"); yield break; } Lines(lines); var h = all[0]; string what = lines ? "an end pulled to the side, drawn as lines" : "an end pulled to the side";
+                m_Hand.at = m_Hand.over = h.at; yield return Frames(3); if (m_Tool.Under?.bend != h.bend) { m_To.Add(what, Results.kLook, "the pointer does not find it"); Lines(false); continue; }
+                m_Hand.held = true; m_Hand.Click(); yield return Until(() => m_Tool.Taken != null, 2); if (!m_To.Is(what + ": it is taken", m_Tool.Taken != null)) { m_Hand.held = false; Lines(false); yield break; }
+                yield return Pull(h, new V(h.way.z, -h.way.x) * 40, what); yield return Shot(what + " held", m_Field, view, 75); m_Hand.held = false; yield return Frames(3); yield return Rest(); Lines(false);
+                double here = m_Tool.choice.BendOf(h.Second, h.Behind), there = m_Tool.choice.BendOf(h.Second, !h.Behind); m_To.Is(what + ": only that side bends", here != 0 && there == 0, FormattableString.Invariant($"{here:0.00} and {there:0.00} in 1 / km")); bool fits = m_Tool.Buildable && !m_Tool.Plan.Broken; var told = Told();
+                m_To.Add(what + ", the answer", fits ? Results.kPass : Results.kLook, fits ? null : Why(told), told); if (!lines) yield return Shot(what + " let go", m_Field, view, 75);
+            }
+        }
+
+        /// <summary>The switch for thick lines on the mod's page in the options. Off, it goes back to what the player has set.</summary>
+        private void Lines(bool on)
+        {
+            if (!on && m_Lines == null) return; var page = typeof(OptionsPage).GetField("s_Page", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)?.GetValue(null) as OptionsPage; if (page == null) return;
+            if (on) { m_Lines = m_Lines ?? page.PerformanceRendering; page.PerformanceRendering = true; } else { page.PerformanceRendering = m_Lines.Value; m_Lines = null; }
+        }
+        private bool? m_Lines;
+
+        private IEnumerator Arrows(double view)
+        {
+            yield return Again(); int n = m_Tool.Arrows.Count, pictures = 0;
+            for (int i = 0; i < n; i++)
+            {
+                yield return Again(); if (i >= m_Tool.Arrows.Count || Camera.main == null) yield break; var a = m_Tool.Arrows[i]; string what = $"arrow {(a.first ? "first" : "second")} road {(a.up ? "up" : "down")}"; m_Hand.at = a.at; m_Hand.over = m_Tool.Spot(a, Camera.main); yield return Frames(3);
+                if (!m_Tool.OverArrow(out string text)) { m_To.Add(what, Results.kLook, "the pointer does not find it"); continue; } m_Hand.Click(); yield return Frames(3); yield return Rest(); var told = Told(); bool good = m_Tool.Plan != null && m_Tool.Plan.layers == a.to;
+                m_To.Is(what, good, good ? $"{text}, {(m_Tool.Buildable && !m_Tool.Plan.Broken ? "the game takes it" : "not taken: " + Why(told))}" : Why(told), told); if (good && pictures++ < 2) yield return Shot(what, m_Field, view, 35);
+            }
+        }
+
+        /// <summary>Which stretches light up while the pointer is on a setting.</summary>
+        private IEnumerator Lights(string type, double view)
+        {
+            var recipe = Solver.Recipes.First(r => r.name == type); var none = new List<string>(); int n = 0, pictures = 0;
+            foreach (var row in Sheet.Of(recipe).Where(r => !r.toggle)) { n++; m_Tool.Set("point:" + row.name, 1); yield return Until(() => m_Tool.Lit(row.name) != null, 4); var lit = m_Tool.Lit(row.name); if (lit == null || lit.Count == 0) none.Add(row.name); else if (pictures++ < 2) yield return Shot("lit by " + row.name, m_Field, view, 75, 0.4f); m_Tool.Set("point:" + row.name, 0); }
+            m_To.Is("settings light up what they change", none.Count < n, $"{n - none.Count} of {n}{(none.Count > 0 ? ", nothing for " + string.Join(", ", none) : "")}");
+        }
+
+        /// <summary>The marks say how far a slider goes while the others stay: at both of them there has to be a plan that fits.</summary>
+        private IEnumerator Sliders(string type)
+        {
+            var recipe = Solver.Recipes.First(r => r.name == type); var main = Sheet.Few(recipe);
+            foreach (var row in Sheet.Of(recipe).Where(r => main.Contains(r.name) && !r.toggle)) foreach (int end in new[] { 0, 1 })
+            {
+                yield return Again(); bool fresh = false; double[] marks = null; yield return Until(() => { marks = m_Tool.Marks(row.name, out fresh); return fresh; }, 40); if (!fresh || marks == null || m_Tool.Plan == null) { m_To.Add($"marks of {row.name}", Results.kLook, "they did not come in 40 s"); break; }
+                double to = marks[end]; string what = $"slider {row.name} at its {(end == 0 ? "lower" : "upper")} mark"; var before = new Dictionary<string, double>(m_Tool.Plan.used); m_Tool.Set("fix:" + row.name, to); yield return Frames(2); yield return Rest(); Kept(what, row.name, to, before);
+                bool fits = m_Tool.Plan != null && !m_Tool.Plan.Broken; m_To.Add(what + " fits", fits ? Results.kPass : Results.kLook, fits ? null : Why(Told()));
+            }
+        }
+
+        private IEnumerator Bends(double view)
+        {
+            // The size is a wish: the numbers say how near it comes.
+            foreach (double by in new[] { 0.8, 1.3 })
+            {
+                yield return Again(); if (m_Tool.Plan == null) continue; double want = Math.Round(m_Tool.Plan.across * by / 10) * 10; m_Tool.Set("size", want); yield return Frames(2); yield return Rest(); var told = Told(); bool near = m_Tool.Buildable && Math.Abs(m_Tool.Plan.across - want) < want * 0.12;
+                m_To.Add($"size {by:0.0} times", near ? Results.kPass : Results.kLook, m_Tool.Buildable ? $"wanted {want:0} m, got {m_Tool.Plan.across:0} m" : Why(told), told);
+            }
+            foreach (string name in new[] { "bend", "secondBend" })
+            {
+                yield return Again(); if (m_Tool.Target == null || !(name == "bend" ? m_Tool.Target.TakesBend : m_Tool.Target.TakesSecondBend)) continue; m_Tool.Set(name, 0.8); yield return Frames(2); yield return Rest(); var told = Told();
+                m_To.Add($"{name} of 1,250 m", m_Tool.Buildable && !m_Tool.Plan.Broken ? Results.kPass : Results.kLook, m_Tool.Buildable && !m_Tool.Plan.Broken ? null : Why(told), told); yield return Shot(name, m_Field, view, 75);
+            }
+        }
+
+        // ---- does not fit ----
+
+        /// <summary>Sizes that can't fit, each held to the ends of its slider. The nearest plan has to be shown, with the roads red that the game refuses, and a click on the map may not build it.</summary>
+        private IEnumerator Nothing(string type, Action<Action<string, double>> sizes)
+        {
+            yield return Find(false); yield return Empty(); yield return Pick(type); yield return Aim(m_Field); m_Tool.Set("workshop", 1); yield return Frames(3); yield return Rest();
+            sizes((name, to) => { var row = Sheet.Find(m_Tool.choice.type, name) ?? throw new InvalidOperationException("no setting " + name); m_Tool.Set("fix:" + name, Math.Max(row.least, Math.Min(row.most, to))); });
+            yield return Frames(3); yield return Rest(); var told = Told(); var plan = m_Tool.Plan;
+            if (plan != null && !plan.Broken) { m_To.Add("it does not fit", Results.kLook, "it fits all the same", told); yield return Empty(); yield break; }
+            m_To.Is("the nearest plan is shown", plan != null, plan == null ? Why(told) : "it breaks " + string.Join(", ", plan.breaks), told); m_To.Is("the tool says why", m_Tool.Refused != null, m_Tool.Refused?.title); if (plan == null) yield break;
+            m_To.Add("the game marks what it refuses", m_Tool.Red() > 0 ? Results.kPass : Results.kLook, $"{m_Tool.Red()} roads red, {m_Tool.Marked().Count} icons"); yield return Shot("nearest", m_Field, Math.Max(300, plan.across), 60);
+            m_Tool.Set("workshop", 0); yield return Frames(3); yield return Rest();
+            if (m_Tool.Plan?.Broken == true) { m_Hand.Click(); yield return Frames(10); m_To.Is("a click opens the workshop and builds nothing", m_Tool.Workshop && !m_Tool.JustBuilt); }
+            m_Tool.Set("workshop", 1); yield return Frames(3); yield return Rest(); var handle = m_Tool.Handles.FirstOrDefault(); if (m_Tool.Handles.Count > 0) { yield return Drag(handle, 10, "dragging it all the same", false, 0); } yield return Empty();
+        }
+
+        // ---- lanes, angles, hills: only the preview ----
+
+        private IEnumerable<KeyValuePair<string, Script_>> Lanes()
+        {
+            var r = List(); foreach (string t in new[] { "Single point (SPUI)", "Diamond" }) for (int n = 2; n <= Choice.kMostLanes; n++) for (int k = 1; k <= Choice.kRoads.Length; k++) { int a = n, b = k; r.Add(C($"{t}, highway {a}, road {b}", () => Only(t, () => { m_Tool.Set("lanes", a); m_Tool.Set("roadLanes", b); }))); }
+            foreach (string t in new[] { "Turbine", "Trumpet", "Semi-directional T", "Full Y" }) for (int n = 2; n <= Choice.kMostLanes; n++) { int a = n; r.Add(C($"{t}, highways {a}", () => Only(t, () => m_Tool.Set("lanes", a)))); }
+            foreach (Through way in new[] { Through.Single, Through.Avenue }) foreach (string t in new[] { "Single point (SPUI)", "Diamond" }) r.Add(C($"{t}, through road {way}", () => Only(t, () => m_Tool.Set("through", (int)way)))); return r;
+        }
+
+        private IEnumerable<KeyValuePair<string, Script_>> Angles()
+        {
+            var r = List(); foreach (var tile in Catalog.Tiles.Where(t => t.type != null)) { var recipe = tile.Recipe; foreach (double a in new[] { recipe.least, (recipe.least + 90) / 2, (recipe.most + 90) / 2, recipe.most }.Distinct()) r.Add(C($"{tile.title} at {a:0} degrees", () => Only(tile.type, () => m_Tool.Set("angle", a)))); } return r;
+        }
+
+        private IEnumerator Only(string type, Action set)
+        {
+            yield return Find(false); yield return Pick(type); set(); yield return Aim(m_Field); var told = Told(); bool good = m_Tool.Buildable && !m_Tool.Plan.Broken; Answer("the game takes it", told); if (!good) yield return Shot("refused", m_Field, Math.Max(300, (m_Tool.Plan?.across ?? 600) * 0.9));
+        }
+
+        private IEnumerator Hill(Catalog.Tile tile)
+        {
+            yield return Find(true); yield return Pick(tile.type); yield return Aim(m_Hill); var told = Told(); bool good = m_Tool.Buildable && !m_Tool.Plan.Broken; m_To.Add("the game takes it", good ? Results.kPass : Results.kLook, good ? $"{told["across_m"]} m" : Why(told), told); yield return Shot("preview", m_Hill, Math.Max(300, (m_Tool.Plan?.across ?? 600) * 0.9), 35);
+        }
+
+        // ---- clean-up ----
+
+        /// <summary>Builds diamonds without rules, cleans up, and compares with the rules that new ones get. The clean-up makes a save, whose name is in the results.</summary>
+        private IEnumerator Clean(bool all)
+        {
+            yield return Find(false); yield return Empty(); yield return Pick("Diamond"); m_Tool.Set("tidy", 0); m_Tool.Set("realistic", 0); yield return Aim(m_Field); var plan = m_Tool.Plan; if (plan == null || !m_Tool.Buildable) { Answer("the diamond stands", Told()); yield break; }
+            var city = Here; var rules = Rules.Of(plan, n => city.Named(n, out _), city.Left); yield return Build(true, false); var before = m_Rules.Look(plan, rules); m_To.Is("without rules more turns are open", before.extra.Count > 0, $"{before.extra.Count}");
+            yield return Pick(Catalog.Clean); Existing one = null; if (!all) { var ramp = Roads().Where(s => !m_Start.Contains(s.id) && s.type.name == "Highway Oneway - 1 lane").OrderBy(s => (s.curve.At(0.5).Flat - m_Field).Length).FirstOrDefault(); one = ramp == null ? null : Existing.At(new Streets(Here), ramp.id); if (!m_To.Is("it finds the interchange", one != null, one == null ? null : $"{one.junctions.Count} junctions")) yield break; }
+            yield return Sweep(one); if (m_Clean.Result != "CLEAN_DONE") yield break; yield return Frames(20); Compare(plan, rules, " after the clean-up"); yield return Shot("cleaned up", m_Field, 500); m_Hand = new Hand(); yield return Empty();
+        }
+
+        /// <summary>The clean-up from its question to its end.</summary>
+        private IEnumerator Sweep(Existing one)
+        {
+            m_WorstFrame = m_FrameSum = 0; m_FrameCount = 0; float from = Now; m_Clean.Begin(one, true, true); yield return Until(() => m_Clean.Now == CleanSystem.Stage.Asking || m_Clean.Now == CleanSystem.Stage.Idle, 240);
+            m_To.Is("it asks first", m_Clean.Now == CleanSystem.Stage.Asking, FormattableString.Invariant($"{m_Clean.Found} interchanges found in {Now - from:0.0} s, the longest frame {m_WorstFrame * 1000:0} ms")); if (m_Clean.Now != CleanSystem.Stage.Asking) yield break;
+            yield return ShotHere("question"); Script("(function(){var d=document.querySelectorAll('[class*=\"confirmation-dialog\"] button');if(d.length)d[0].click();})();"); yield return Until(() => m_Clean.Now != CleanSystem.Stage.Asking, 3); bool pressed = m_Clean.Now != CleanSystem.Stage.Asking; if (pressed && m_Clean.Now == CleanSystem.Stage.Idle) { m_To.Add("a no changes nothing", Results.kPass, "the script's first button was the one to cancel"); m_Clean.Begin(one, true, true); yield return Until(() => m_Clean.Now == CleanSystem.Stage.Asking, 240); pressed = false; }
+            m_To.Add("the question takes a yes", pressed ? Results.kPass : Results.kLook, pressed ? null : "a script could not press its button, so the test answered for it"); if (!pressed) { m_Clean.Yes(); yield return Until(() => m_Clean.Now != CleanSystem.Stage.Asking, 3); }
+            m_To.Is("it saves before it changes anything", m_Clean.Now == CleanSystem.Stage.Saving); yield return Until(() => m_Clean.Now != CleanSystem.Stage.Saving, 300); if (!m_Order.mine) m_To.Is("the save is in the list", Save(m_Clean.Name) != null, m_Clean.Name); else m_To.Is("the save is in the list", Save(m_Clean.Name) != null);
+            m_WorstFrame = 0; yield return Until(() => m_Clean.Now == CleanSystem.Stage.Idle, 300); m_To.Is("it comes to its end", m_Clean.Result == "CLEAN_DONE" || m_Clean.Result == "CLEAN_RIGHT", FormattableString.Invariant($"{m_Clean.Result}: {m_Clean.Cleaned} junctions cleaned up, {m_Clean.Kept} left as they were, {m_Clean.Missed} not read, the longest frame {m_WorstFrame * 1000:0} ms"));
+        }
+
+        private IEnumerator ShotHere(string what) { var cam = World.GetOrCreateSystemManaged<Game.Rendering.CameraUpdateSystem>().gamePlayController; yield return Shot(what, new V(cam.pivot.x, cam.pivot.z), cam.zoom, cam.angle.y); }
+
+        private static SaveGameMetadata Save(string name) => AssetDatabase.user.GetAssets<SaveGameMetadata>().FirstOrDefault(m => m.isValidSaveGame && m.target != null && m.target.displayName == name);
+
+        private IEnumerator MyCity() { yield return Pick(Catalog.Clean); yield return Sweep(null); }
+
+        // ---- saving ----
+
+        /// <summary>Builds two interchanges, saves the test city under a name of its own, loads it and compares again.</summary>
+        private IEnumerator Saved()
+        {
+            yield return Find(false); yield return Empty(); var stands = new List<KeyValuePair<Drawn, Rules>>(); double beside = m_Half / 2;
+            foreach (var x in new[] { new KeyValuePair<string, V>("Single point (SPUI)", new V(-beside, 0)), new KeyValuePair<string, V>("Diamond", new V(beside, 0)) })
+            {
+                yield return Pick(x.Key); m_Tool.Set("snapRoads", 0); m_Tool.Set("snapEnds", 0); yield return Aim(m_Field + x.Value); m_Built = null; if (m_Tool.Plan == null || !m_Tool.Buildable) { m_To.Add("the " + x.Key + " stands", Results.kLook, Why(Told())); continue; } yield return Build(true, false); if (m_Built != null) stands.Add(new KeyValuePair<Drawn, Rules>(m_Built, m_BuiltRules));
+            }
+            string name = $"{kCity} {DateTime.Now:yyyy-MM-dd HH-mm-ss}"; var saving = m_Clean.Keep(name); yield return Until(() => saving.IsCompleted, 240); if (!m_To.Is("the city is saved", saving.IsCompleted && saving.Result, name)) yield break; yield return Frames(30); var save = Save(name); if (!m_To.Is("the save is in the list", save != null)) yield break;
+            yield return Load(save); yield return Wait(3); World.GetOrCreateSystemManaged<Game.Simulation.SimulationSystem>().selectedSpeed = 0; yield return Frames(30); foreach (var x in stands) Compare(x.Key, x.Value, $" after loading ({x.Key.type})");
+            // The numbers of all roads are others now.
+            var near = m_Field; double r = m_Half; m_Start = new HashSet<Id>(Roads().Where(s => { var p = s.curve.At(0.5).Flat - near; return Math.Max(Math.Abs(p.x), Math.Abs(p.z)) > r; }).Select(s => s.id)); yield return Empty();
+        }
+    }
+}

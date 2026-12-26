@@ -25,6 +25,8 @@ namespace Instachange
         /// <summary>Compass directions in degrees.</summary>
         public double? heading, secondHeading;
         public double bend, secondBend;
+        /// <summary>The same for the part behind the crossing alone, or null where it bends like the rest.</summary>
+        public double? bendBehind, secondBendBehind;
         public string type, prefab, secondPrefab, crossingRoad, ringRoad;
         public readonly List<KeyValuePair<string, double[]>> settings = new List<KeyValuePair<string, double[]>>();
         public double? gap;
@@ -36,7 +38,7 @@ namespace Instachange
 
         public readonly List<Refusal> problems = new List<Refusal>();
 
-        private static readonly string[] s_Names = { "junction", "highway", "t", "second_highway", "at", "heading_deg", "second_heading_deg", "bend_radius", "second_bend_radius", "type", "settings", "prefab", "second_prefab",
+        private static readonly string[] s_Names = { "junction", "highway", "t", "second_highway", "at", "heading_deg", "second_heading_deg", "bend_radius", "second_bend_radius", "bend_behind_radius", "second_bend_behind_radius", "type", "settings", "prefab", "second_prefab",
             "crossing_road", "existing_road", "ring_road", "carriageway_gap", "legs", "keep_roads", "look_around", "planned", "inside", "seconds", "diagnostics", "nearest" };
         private const double kFar = 30000; // the map is 57 km wide
 
@@ -79,6 +81,7 @@ namespace Instachange
             if (!first && !legs && None(o["heading_deg"])) q.NoHeading();
             if (!second && !there && !legs && None(o["second_heading_deg"])) q.NoSecondHeading();
             q.bend = q.Bend(o, "bend_radius"); q.secondBend = q.Bend(o, "second_bend_radius");
+            if (!None(o["bend_behind_radius"])) q.bendBehind = q.Bend(o, "bend_behind_radius"); if (!None(o["second_bend_behind_radius"])) q.secondBendBehind = q.Bend(o, "second_bend_behind_radius");
             q.prefab = q.Text(o, "prefab"); q.secondPrefab = q.Text(o, "second_prefab"); q.crossingRoad = q.Text(o, "crossing_road"); q.ringRoad = q.Text(o, "ring_road");
             q.gap = q.Number(o, "carriageway_gap", 8, 80);
             q.keepRoads = q.Switch(o, "keep_roads", true); q.diagnostics = q.Switch(o, "diagnostics", false); q.nearest = q.Switch(o, "nearest", false);

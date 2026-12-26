@@ -26,7 +26,12 @@ namespace Instachange
             updateSystem.UpdateAt<CleanSystem>(SystemUpdatePhase.UIUpdate);
             updateSystem.UpdateAt<PanelSystem>(SystemUpdatePhase.UIUpdate);
             updateSystem.UpdateAt<InterchangeTooltips>(SystemUpdatePhase.UITooltip);
+#if GAMETEST
+            updateSystem.UpdateAt<LayTool>(SystemUpdatePhase.ToolUpdate);
+            updateSystem.UpdateAt<TestSystem>(SystemUpdatePhase.UIUpdate);
+#endif
             try { Menu.AddTexts(); } catch (Exception e) { log.Error(e, "texts"); }
+            OptionsPage.Add(this);
             log.Info($"Instachange {typeof(Mod).Assembly.GetName().Version.ToString(3)} loaded, interface {Api.Version}");
             try
             {
@@ -42,6 +47,6 @@ namespace Instachange
             catch (Exception e) { log.Warn("Which copy runs: " + e.Message); }
         }
 
-        public void OnDispose() { Solving.game = null; }
+        public void OnDispose() { Solving.game = null; OptionsPage.Remove(); }
     }
 }

@@ -591,6 +591,47 @@ internal static class ToolTest
             }
         });
 
+        foreach (var type in Solver.Recipes.Where(r => !r.drawn)) Test("tool: road ends pulled sideways, " + type.name, () =>
+        {
+            foreach (int way in new[] { 0, 1, 2 })
+            {
+                // Each open end goes where it is pulled, and the other side of its road stays straight. On a highway that is there only the new road has such ends.
+                var city = new FakeCity { left = way == 1 }; if (way == 2) city.Highway(new V(-1500, 0), new V(1500, 0)); string what = type.name + new[] { "", ", left", ", on a highway" }[way];
+                var c = Pick(type.name); c.left = city.left; if (way < 2) c.rotation = 30; var a = Aim.At(city, new V(0, 10), c); var p = Plan(city, c, a, what, type.name != "Half diamond"); if (p == null) { Check(false, what + ": no plan"); continue; }
+                Check(p.ends.Count > 0 && p.ends.All(h => h.bend != null || (h.at.Flat - a.at).Length < 60) && p.ends.Where(h => h.bend != null).GroupBy(h => h.bend).All(g => g.Count() == 1), $"{what}: {string.Join(", ", p.ends.Select(h => h.bend))}");
+                foreach (var h in p.ends) Check((h.at.Flat - a.at).Dot(h.way) > 0.97 * (h.at.Flat - a.at).Length, $"{what}: {h.own} is not in its direction");
+                Func<Drawn, string, double> off = (d, own) => { var e = d.ends.First(x => x.own == own); var v = e.at.Flat - a.at; return v.Dot(new V(e.way.z, -e.way.x)) * 2 / v.Dot(v) * 1000; };
+                foreach (int side in new[] { 1, -1 })
+                {
+                    var can = p.ends.Where(x => x.bend != null).ToList(); var h = can[side > 0 ? 0 : can.Count - 1]; double far = (h.at.Flat - a.at).Length, want = side * 0.5 * c.MostBend, bend = 0; bool bends = false; V right = new V(h.way.z, -h.way.x);
+                    // Along the curve that the end should come to lie on.
+                    double turn = far * want / 1000; V to = a.at + h.way * (Math.Sin(turn) / want * 1000) + right * ((1 - Math.Cos(turn)) / want * 1000); double longer = p.Pull(h, to, ref bend, ref bends);
+                    Check(bends && Math.Abs(longer) < 0.6 && Math.Abs(bend - (h.Behind ? -want : want)) < 0.06, $"{what}: {h.own} pulled sideways gives {bend:0.00} and {longer:0.0} m, and not {want}"); c.Bend(h.Second, h.Behind, bend);
+                }
+                var r = Ask(city, c.Ask(a, 20).ToString()); Check((bool)r["ok"] || r["nearest"] != null, what + ": nothing to see. " + Said(r)); if (!(bool)r["ok"]) Console.WriteLine("       " + what + ": does not fit, " + Said(r)); else Whole(city, r, what + ", bent", type.name != "Half diamond");
+                var n = Drawn.Of((bool)r["ok"] ? r["plans"][0] : r["nearest"], a, c.rotation); foreach (var h in n.ends.Where(x => x.bend != null)) { double got = off(n, h.own) - off(p, h.own), want = c.BendOf(h.Second, h.Behind) * (h.Behind ? -1 : 1); Check(Math.Abs(got - want) < 0.16 * c.MostBend, $"{what}: {h.own} bends by {got:0.00} and not by {want:0.00}"); }
+                { bool bends = false; double bend = 0; var h = p.ends.First(x => x.bend != null); Check(Math.Abs(p.Pull(h, h.at.Flat + h.way * 25 + new V(h.way.z, -h.way.x) * Math.Min(5, (h.at.Flat - a.at).Length / 40), ref bend, ref bends) - 25) < 1 && !bends && bend == 0, what + ": pulled outwards"); }
+            }
+        });
+        foreach (var type in Solver.Recipes.Where(r => !r.drawn)) Test("tool: dragging, " + type.name, () =>
+        {
+            // As the tool does it: one question after the other with all sizes held, in steps of 0.1 m. Each has an answer to draw, also where it does not fit, and quickly.
+            var city = new FakeCity(); var c = Pick(type.name); var a = Aim.At(city, new V(), c); var p = Plan(city, c, a, type.name, type.name != "Half diamond"); if (p == null) return; var times = new List<double>(); var most = new List<double>(); int none = 0;
+            foreach (var h in p.Handles().GroupBy(x => x.knob).Select(g => g.First()))
+            {
+                c.auto = h.knob != Settings.kStub; c.ForgetOwn(); double was = -1;
+                foreach (double by in new[] { 0.0, 0.1, 0.4, 5, 25, 60 })
+                {
+                    c.Hold(p.type, p.used, null, true); Check(c.Holds, "not held while dragging"); if (!c.Fix(h.knob, h.value + by, Choice.kFine) || !c.Fixed(h.knob, out double want)) { Check(false, $"{type.name}: {h.knob} can't be set"); break; }
+                    var watch = System.Diagnostics.Stopwatch.StartNew(); var r = Ask(city, c.Ask(a, 2).ToString()); double ms = watch.Elapsed.TotalMilliseconds; if ((bool)r["ok"]) times.Add(ms); else most.Add(ms);
+                    var n = (bool)r["ok"] ? r["plans"][0] : r["nearest"]; if (n == null) { none++; Check(by >= 5, $"{type.name}: {h.knob} {want}: nothing to see. {Said(r)}"); continue; } /* so far out the ramps lie on each other */ var d = Drawn.Of(n, a, 0); Check(d.type == p.type, type.name + ": another type");
+                    if (d.used.TryGetValue(h.knob, out double got)) { Check(Math.Abs(got - want) < 0.06, $"{type.name}: {h.knob} is {got} and not {want}"); if (by < 1) Check(got > was - 1e-9 && (was < 0 || want >= Sheet.Find(type, h.knob).most || got > was), $"{type.name}: {h.knob} jumps from {was} to {got}"); was = got; }
+                    foreach (var u in p.used) if (u.Key != h.knob && d.used.TryGetValue(u.Key, out double now)) Check(Math.Abs(now - u.Value) < 0.06, $"{type.name}: {u.Key} went along with {h.knob}");
+                }
+                c.LetGo(); c.FreeAll();
+            }
+            Func<List<double>, string> say = l => l.Count == 0 ? "-" : $"{l.OrderBy(x => x).ElementAt(l.Count / 2):0} ms, at most {l.Max():0}"; Console.WriteLine($"       TIME {type.name}: {say(times)}; where it does not fit {say(most)}; nothing to draw for {none}"); Check(times.Concat(most).DefaultIfEmpty(0).Max() < 6000, type.name + ": too slow to follow");
+        });
         Test("tool: which highways can bend", () =>
         {
             var x = Pick("Turbine"); x.Bend(false, 0.05); Check(x.bend == 0 && !x.AnyFixed, "nearly straight"); x.Bend(true, -9); Check(x.secondBend == -2 && x.AnyFixed, "not held within its range"); x.Pick(Solver.Recipes.First(r => r.name == "Pinavia")); Check(x.secondBend == -1, "a type that needs a wider bend");
@@ -598,6 +639,9 @@ internal static class ToolTest
             x.Bend(false, 0.5); var city = new FakeCity(); city.Highway(new V(-1500, 0), new V(1500, 0)); var q = x.Ask(Aim.At(city, new V(0, 10), x), 1); Check(q["bend_radius"] == null && (double)q["second_bend_radius"] == 1000, "a new highway over one that is there");
             city.Highway(new V(0, -1500), new V(0, 1500), height: v => 511); q = x.Ask(Aim.At(city, new V(10, 10), x), 1); Check(q["bend_radius"] == null && q["second_bend_radius"] == null, "a crossing that is there");
             var open = new FakeCity(); open.Highway(new V(-1500, 0), new V(-400, 0)); open.Highway(new V(400, 0), new V(1500, 0)); q = x.Ask(Aim.At(open, new V(), x), 1); Check(q["bend_radius"] == null && q["second_bend_radius"] != null, "open ends"); x.FreeAll(); Check(x.bend == 0 && x.secondBend == 0, "reset");
+            // One side alone, and an S. The slider takes both sides again.
+            var land = Aim.At(new FakeCity(), new V(), x); x.Bend(true, true, 0.5); q = x.Ask(land, 1); Check(x.Split(true) && x.AnyFixed && q["second_bend_radius"] == null && (double)q["second_bend_behind_radius"] == -2000 && q["bend_radius"] == null, "one side alone"); x.Bend(true, false, -0.5); q = x.Ask(land, 1); Check((double)q["second_bend_radius"] == 2000 && (double)q["second_bend_behind_radius"] == -2000, "an S");
+            x.Bend(true, true, 0); q = x.Ask(land, 1); Check((double)q["second_bend_behind_radius"] == 0, "straight behind"); x.Bend(true, 0.4); q = x.Ask(land, 1); Check(!x.Split(true) && q["second_bend_behind_radius"] == null && (double)q["second_bend_radius"] == -2500, "the slider");
         });
 
         Test("tool: searching in the background", () =>
