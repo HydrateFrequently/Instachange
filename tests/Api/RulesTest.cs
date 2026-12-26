@@ -32,7 +32,7 @@ internal static class RulesTest
                 if (k > 1 && a.goes && m.arms.Any(b => b != a && b.comes)) Check(Enumerable.Range(0, k).Any(j => m.may[j, i]), $"{at}: nobody gets to {a.track}"); Check(!m.may[i, i], at + ": turns round");
                 for (int j = 0; j < k; j++) if (m.may[i, j] && m.Junction && a.road >= 0 && m.arms[j].road >= 0)
                 {
-                    var b = m.arms[j]; double turn = Rules.Angle(a, b) * away; var kind = Rules.Kind(Rules.Angle(a, b)); var ban = a.starts ? r.banFrom[a.road] : r.banTo[a.road]; Check((kind & ban) == 0, $"{at}: forbids {a.track} to {b.track}");
+                    var b = m.arms[j]; double turn = Rules.Angle(a, b) * away; var kind = Rules.Kind(Rules.Angle(a, b)); var ban = (a.starts ? r.banFrom[a.road] : r.banTo[a.road]) | (Rules.Turn)((a.starts == city.left ? d.roads[a.road].right : d.roads[a.road].left) & 7); /* those of the plan too, both are built */ Check((kind & ban) == 0, $"{at}: forbids {a.track} to {b.track}");
                     // As the game sees it, from where one ends to where the other begins: at a single point a ramp lies 10 m beside the road, and that is a turn although both go the same way.
                     var h = a.way * -1; Func<Rules.Arm, V> end = x => { var c = d.roads[x.road].curve; return (x.starts ? c[0] : c[3]).Flat; }; double aside = h.Cross(end(b) - end(a)); if (Math.Abs(turn) < 21 && Math.Abs(aside) > 8) Check((ban & (aside > 0 ? Rules.Turn.Left : Rules.Turn.Right)) == 0, $"{at}: forbids {a.track} to {b.track}, {Math.Abs(aside):0} m to the side");
                     // A ramp for right turns is for right turns, and one for left turns for the others.

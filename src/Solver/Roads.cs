@@ -313,9 +313,9 @@ namespace RampSolver
                 plan.malus += 5 * (Math.Max(0, 1 - c.radius / slipOff) + Math.Max(0, 1 - d.radius / slipOn));
                 On(plan, a, plan.Add(plan.Wide(c, lanes), rank), true); On(plan, b, plan.Add(plan.Wide(d, lanes), rank), false);
                 plan.Join(fork, 30, off, offLeft, offRight); plan.Join(join, 30, on, onLeft, onRight); plan.Join(meet, 40, "road", offRight, onRight); all.Add(offLeft); all.Add(onLeft);
-                // Where the right turns meet the road nobody turns left, and in the middle nobody turns right: that would be against the traffic of a ramp.
+                // Where the right turns meet the road nobody turns left, and in the middle nobody turns right from the road: that would be against the traffic of a ramp.
+                // The ramps in the middle keep their right turns: they end 10 m to the left of the lanes they lead to, which can be a right turn for the game.
                 plan.bans.Add(new Ban { track = offRight, at = meet, turns = Turning.Left }); plan.bans.Add(new Ban { track = "road", at = meet, turns = Turning.Left, heading = back });
-                plan.bans.Add(new Ban { track = offLeft, at = centre, turns = Turning.Right });
             }
             plan.bans.Add(new Ban { track = "road", at = centre, turns = Turning.Right }); plan.lights.Add(centre);
             plan.joints.Add(new Joint { at = centre, reach = 30, beside = true, names = all.ToArray() });

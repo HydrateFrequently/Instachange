@@ -228,7 +228,7 @@ internal static class SolverTest
         {
             Check(c.lights.Count == 1, $"{what}: {c.lights.Count} junctions with lights"); int mid = c.lights.FirstOrDefault(); var all = c.bits.Where(b => b.from == mid || b.to == mid).ToList(); Check(all.Count == 6 && all.Count(b => b.kind == Kind.Road) == 2, $"{what}: {all.Count} roads end in the middle");
             foreach (var b in all.Where(b => b.kind == Kind.Ramp)) { double d = ((b.from == mid ? b.a : b.d).Flat - c.nodes[mid].Flat).Length; Check(d > 9.5, $"{what}: {b.track} ends {d:0.0} m from the middle"); }
-            Check(all.Count(b => ((b.to == mid ? b.banTo : b.banFrom) & Turning.Right) != 0) == 4 && c.bits.Count(b => (b.banTo & Turning.Left) != 0 && b.kind == Kind.Ramp) == 2, $"{what}: turn bans are missing");
+            Check(all.All(b => ((b.to == mid ? b.banTo : b.banFrom) & Turning.Right) != 0 == (b.kind == Kind.Road)) && c.bits.Count(b => (b.banTo & Turning.Left) != 0 && b.kind == Kind.Ramp) == 2, $"{what}: turn bans are missing");
             Check(c.bits.Count(b => b.kind == Kind.Road && ((b.banTo | b.banFrom) & Turning.Left) != 0) == 2, $"{what}: turn bans on the road");
         }
         // The posts as the game puts them, also where it cuts a long piece itself: those that stand on a road below, counted for the last line.
