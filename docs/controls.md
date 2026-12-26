@@ -35,8 +35,6 @@ If this document has no answer, ask the owner before building. When a rule chang
 | Rest on a slider | shows on the map what it changes | nothing | owner |
 
 - **A double click counts as one click** (owner, 26 December 2026), for arrows, points, buttons and the key alike. A press within half a second of the last one, at the same place, does nothing (the time is proposed). Two levels are two calm clicks. A new click asks `InterchangeTool.Counts` first, and a new button in the panel uses `click`, not `set`.
-- **Nobody has to hold a button** (owner, 26 December 2026). A click picks up a point or a ramp, it follows the pointer, and the next click puts it down. Dragging does the same. While it is carried, the right button, Undo and H put it back. It moves only once the pointer is 6 pixels away (`Grip`).
-- **Everything a slider does, single clicks can do too** (owner): a − and a + beside it, one step each. Held for half a second they run on, and stop as soon as the button is let go or the pointer leaves (the coordinator's choice, the owner can change it).
 - No further keys without the owner's yes. H is the only one of our own.
 - **Shift means "this ramp by itself, all of it".** What a drag changes depends on what is held, and the text at the pointer says it before the drag:
 
@@ -63,7 +61,7 @@ If this document has no answer, ask the owner before building. When a rule chang
 | arrows | blue bridge, green ground, light brown ditch, brown tunnel (`Solid.Color`) | owner |
 | white | a point to drag | proposed |
 | yellow, on the map | what is being changed now | proposed |
-| white, yellow, red numbers in the panel | as usual, beyond that but allowed, beyond the maximum. Yellow and red have a "!" too: no colour says something alone | owner |
+| white, yellow, red numbers in the panel | as usual, beyond that but allowed, beyond the maximum | owner |
 
 Shades come from the original game's UI, not from its mods.
 
@@ -114,4 +112,5 @@ One button, left of "Reset all". No key and no redo. While you shape, it takes b
 ## Open questions for the owner
 
 - **Chaining interchanges:** the owner wants to freeze one as complete and go on with the next. Proposed: frozen ones stay plans on the map that a click opens again, and one button builds them all.
+- **A mode for players who can't hold a button, aim exactly or tell colours apart:** the owner wants it later, once the UI works well (26 December 2026). Written, in no build yet: a click picks up a point and the next one puts it down, − and + beside each slider, a "!" beside yellow and red numbers.
 - **A road end that meets a highway from the side** needs an interchange there. The owner put this off.
