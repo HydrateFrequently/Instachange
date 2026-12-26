@@ -127,6 +127,29 @@ namespace Instachange
             finally { s_One.Release(); }
         }
 
+        /// <summary>
+        /// The same plan with one setting a little lower and a little higher, where that fits: first the plan itself, then up to two others. question: with all
+        /// sizes given. It takes some looks only, so it does not wait for a search and ends none.
+        /// </summary>
+        internal static async Task<List<JObject>> Beside(string question, Row row, CancellationToken stop)
+        {
+            var r = new List<JObject>(); var q = Question.Read(question); if (q.problems.Count > 0) return r;
+            var place = await Read(city => Place.Read(q, city)).ConfigureAwait(false); var recipe = place == null ? null : Solver.Types(place.joins, place.type).FirstOrDefault(); if (recipe == null) return r;
+            return await Task.Run(() =>
+            {
+                var site = place.site; Func<Site, JObject> make = s => { var p = s == null || stop.IsCancellationRequested ? null : Solver.Run(s, recipe).Best; if (p == null) return null; var f = Finished.Of(place, recipe, p, false); return f.why == null ? f.json : null; };
+                var now = make(site); if (now == null && (site = site.Steeper()) != null) now = make(site); if (now == null) return r; r.Add(now);
+                double far = row.toggle ? 1 : Math.Max(row.step, (row.most - row.least) * 0.08);
+                foreach (int way in new[] { -1, 1 })
+                    foreach (double by in new[] { far, far / 4, row.step }.Where(x => x >= row.step).Distinct())
+                    {
+                        double v = Math.Round(row.usual + way * by, 3); if (v < row.least || v > row.most) continue;
+                        var other = make(site.With(row.name, v)); if (other != null) { r.Add(other); break; }
+                    }
+                return r;
+            }).ConfigureAwait(false);
+        }
+
         private static JObject Plans(IEnumerable<JObject> plans, bool stopped)
         {
             var l = new JArray(plans); return new JObject { ["ok"] = l.Count > 0, ["stopped"] = stopped, ["plans"] = l, ["refused"] = new JArray(), ["faults"] = new JArray() };

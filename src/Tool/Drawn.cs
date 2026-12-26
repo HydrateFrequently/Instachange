@@ -129,10 +129,19 @@ namespace Instachange
         {
             if (knob == "reach") return !track[0].track.StartsWith(start + "left", StringComparison.Ordinal) && !track[0].track.StartsWith(start + "right", StringComparison.Ordinal);
             if (start != "left" || knob != "loop_radius" && knob != "flyover_radius") return true;
-            return Math.Abs(Turned(track)) > 3.7 == (knob == "loop_radius");
+            return Math.Abs(Turned(track)) > kLoop == (knob == "loop_radius");
         }
 
-        private static double Turned(List<Road> track)
+        /// <summary>Whether a ramp has a size. turned: by how much it turns.</summary>
+        internal static bool Shows(string knob, string track, double turned)
+        {
+            if (knob.StartsWith("swing", StringComparison.Ordinal)) return track.StartsWith("left", StringComparison.Ordinal) && turned <= kLoop;
+            return s_On.TryGetValue(knob, out var starts) && starts.Any(s => track.StartsWith(s, StringComparison.Ordinal) && (s != "left" || knob != "loop_radius" && knob != "flyover_radius" || turned > kLoop == (knob == "loop_radius")));
+        }
+
+        /// <summary>By how much a loop turns at least, and no other ramp.</summary>
+        internal const double kLoop = 3.7;
+        internal static double Turned(List<Road> track)
         {
             double r = 0;
             foreach (var x in track)

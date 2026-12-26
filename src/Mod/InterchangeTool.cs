@@ -155,12 +155,13 @@ namespace Instachange
 
         internal void Set(string name, double v)
         {
-            bool on = v > 0.5; if (name != "advanced") m_Relax = false;
+            bool on = v > 0.5; if (name.StartsWith(kPoint, StringComparison.Ordinal)) { string row = name.Substring(kPoint.Length); if (on) m_Pointed = row; else if (m_Pointed == row) m_Pointed = null; return; }
+            if (name != "advanced") m_Relax = false;
             // One setting changes and the others stay. In the quick settings nobody sees the others, so there they are free.
             if (m_Workshop && (name == "angle" || name == "lanes" || name == "through" || name == "roadLanes" || name == "gap" || name == "bend" || name == "secondBend" || name == "rotation" || name.IndexOf(':') > 0)) Hold();
             switch (name)
             {
-                case "workshop": if (on == m_Workshop) return; m_Workshop = on; m_Dragged = null; m_Under = null; if (!on) { m_Pointer = null; choice.LetGo(); } return;
+                case "workshop": if (on == m_Workshop) return; m_Workshop = on; m_Pointed = null; m_Dragged = null; m_Under = null; if (!on) { m_Pointer = null; choice.LetGo(); } return;
                 case "advanced": m_Advanced = on; return;
                 case "build": m_BuildNow = true; return;
                 // The same plan is shown again, now with or without the signs for turns that nobody should make.
@@ -224,7 +225,7 @@ namespace Instachange
 
             if (m_Relax && Fresh && !m_Planner.Busy) { m_Relax = false; if (m_Planner.Refused != null) { choice.LetGo(); Change(); m_MovedAt -= kRest; } }
             var why = Refused; if (why != null && why.said != m_Told) { m_Told = why.said; Mod.log.Info($"Nothing fits: {why.said ?? why.title}{(choice.Holds ? " (with the other sizes held)" : "")}"); }
-            var plan = Fresh && !m_Turned ? Plan : null; Mark(plan); Paint(plan);
+            var plan = Fresh && !m_Turned ? Plan : null; Mark(plan); Touch(plan); Paint(plan);
             bool build = (m_BuildNow || pressed && !m_Workshop) && Shown && plan == m_Preview; m_BuildNow = false;
             if (build && GetAllowApply())
             {
@@ -290,6 +291,26 @@ namespace Instachange
             if (Fresh || m_TurnFrom != null || m_Dragged != null || Now - m_MovedAt < kRest || !m_Workshop && m_LookedAt < m_MovedAt && !m_Changed) { if (!Fresh) Cut(); return; }
             if (m_Asked != null && !m_Aim.Same(m_Asked) && (m_Aim.at - m_Asked.at).Length > 2) { choice.LetGo(); m_Planner.ForgetMarks(); } // another place needs other sizes
             m_Asked = m_Aim; m_Changed = m_Cut = false; m_Round = 0; m_Old = Plan ?? m_Old; m_Trials.Clear(); m_Planner.Start(choice.Ask(m_Aim, kSeconds), m_Aim, choice.rotation);
+        }
+
+        /// <summary>The setting in the workshop that the pointer is on or that is being changed, and the plan and the setting for which its stretches were looked up.</summary>
+        private string m_Pointed, m_TouchedBy;
+        private Drawn m_TouchedOf;
+        private const string kPoint = "point:";
+
+        /// <summary>Looks which stretches of the plan the setting under the pointer changes.</summary>
+        private void Touch(Drawn plan)
+        {
+            if (m_Pointed == null || !m_Workshop || plan == null || plan == m_TouchedOf && m_Pointed == m_TouchedBy || m_Planner.Busy || !m_Trials.Settled) return; m_TouchedOf = plan; m_TouchedBy = m_Pointed;
+            var row = Sheet.Find(Solver.Recipes.FirstOrDefault(r => r.name == plan.type), m_Pointed); if (row == null) return;
+            if (plan.used.TryGetValue(row.name, out double now) || choice.Fixed(row.name, out now)) row = row.From(now); m_Planner.Touch(choice.AskAs(m_Aim, plan.type, plan.used), plan, row);
+        }
+
+        /// <summary>Draws them. Green is used for nothing else here.</summary>
+        private void DrawTouched(OverlayRenderSystem.Buffer b)
+        {
+            if (m_Pointed == null || !m_Workshop || Last == null) return; var road = Touched.Place(m_Pointed);
+            foreach (var c in road != null ? Touched.Whole(Last.roads, road) : m_Planner.Touched(m_Pointed) ?? new List<P[]>()) b.DrawCurve(s_Touched, Definitions.To(c, p => new P(p.Flat, p.y + 1)), 4f);
         }
 
         private Drawn m_Marked;
@@ -391,7 +412,7 @@ namespace Instachange
 
         // ---- lines on the ground ----
 
-        private static readonly Color s_Line = new Color(0.55f, 0.85f, 1f, 0.75f), s_Faint = new Color(0.55f, 0.85f, 1f, 0.3f), s_Past = new Color(1f, 0.4f, 0.35f, 0.5f), s_Handle = new Color(1f, 1f, 1f, 0.95f), s_Hot = new Color(1f, 0.75f, 0.25f, 1f);
+        private static readonly Color s_Line = new Color(0.55f, 0.85f, 1f, 0.75f), s_Faint = new Color(0.55f, 0.85f, 1f, 0.3f), s_Past = new Color(1f, 0.4f, 0.35f, 0.5f), s_Handle = new Color(1f, 1f, 1f, 0.95f), s_Touched = new Color(0.3f, 1f, 0.35f, 0.95f), s_Hot = new Color(1f, 0.75f, 0.25f, 1f);
 
         private void Paint(Drawn shown)
         {
@@ -409,7 +430,7 @@ namespace Instachange
                     b.DrawDashedLine(s_Line, new Colossal.Mathematics.Line3.Segment(way == choice.rotation || choice.Joins != "end" ? ground - d : ground, ground + d), 4f, 12f, 8f);
                 }
             }
-            var eye = Camera.main;
+            DrawTouched(b); var eye = Camera.main;
             if (m_Workshop && Fresh && m_Dragged == null && eye != null) foreach (var a in m_Arrows)
             {
                 bool hot = m_Over != null && m_Over.Value.first == a.first && m_Over.Value.up == a.up; var at = Spot(a, eye, out var way); var side = new float3(way.z, 0f, -way.x); var color = hot ? s_Hot : s_Handle;

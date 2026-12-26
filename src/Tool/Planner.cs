@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using RampSolver;
 
 namespace Instachange
 {
@@ -78,7 +79,34 @@ namespace Instachange
 
         /// <summary>The least and the most of a setting, or null. fresh: they are for the plan that Mark was last asked about.</summary>
         public double[] Marks(string name, out bool fresh) { lock (m_Lock) { fresh = m_Marking != null && m_Known.Contains(name); return m_Marks.TryGetValue(name, out var v) ? v : null; } }
-        public void ForgetMarks() { lock (m_Lock) { m_Marking?.Cancel(); m_Marking = null; m_Marks.Clear(); m_Known.Clear(); } }
+        public void ForgetMarks() { lock (m_Lock) { m_Marking?.Cancel(); m_Marking = null; m_Marks.Clear(); m_Known.Clear(); m_Touching?.Cancel(); m_Touched = null; m_TouchedBy = null; } }
+
+        // ---- what a setting changes ----
+
+        private CancellationTokenSource m_Touching;
+        private string m_TouchedBy;
+        private List<P[]> m_Touched;
+
+        /// <summary>Looks which stretches of a plan a setting changes. row: with the value of the plan as the usual one. question: with every size as the plan has it.</summary>
+        public void Touch(JObject question, Drawn plan, Row row)
+        {
+            var stop = new CancellationTokenSource(); lock (m_Lock) { m_Touching?.Cancel(); m_Touching = stop; }
+            Touching(question.ToString(Formatting.None), plan, row, stop.Token);
+        }
+
+        private async void Touching(string question, Drawn plan, Row row, CancellationToken stop)
+        {
+            try
+            {
+                var l = (await Solving.Beside(question, row, stop).ConfigureAwait(false)).Select(p => Drawn.Of(p, plan.aim, plan.rotation).roads).ToList(); var r = l.Count == 0 || Instachange.Touched.Only(row.name) ? new List<P[]>() : Instachange.Touched.By(plan.roads, l[0], l.Skip(1).ToList()); if (r.Count == 0) r = Instachange.Touched.About(row.name, plan.roads, plan.aim.ground);
+                lock (m_Lock) if (!stop.IsCancellationRequested) { m_Touched = r; m_TouchedBy = row.name; }
+            }
+            catch (Refusal) { } // the city went away
+            catch (Exception e) { Solving.warn("tool, what a setting changes: " + e); }
+        }
+
+        /// <summary>The stretches that a setting changes, or null while that is not known. After a change of the plan the ones before stay until the new ones are there.</summary>
+        public List<P[]> Touched(string name) { lock (m_Lock) return m_TouchedBy == name ? m_Touched : null; }
 
         /// <summary>Why there is no plan, or null.</summary>
         public Reason Refused { get { lock (m_Lock) return m_Done ? m_Reason : null; } }

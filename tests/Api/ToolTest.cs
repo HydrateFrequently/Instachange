@@ -31,6 +31,11 @@ internal static class ToolTest
 
     private static V Way(Drawn.Road r, double t) => new Curved(r.curve[0], r.curve[1], r.curve[2], r.curve[3]).Along(t);
 
+    /// <summary>From a point to the nearest place of a track.</summary>
+    private static double Near(P p, IEnumerable<Drawn.Road> roads, string track) => roads.Where(r => r.track == track).Min(r => { var c = new Curved(r.curve[0], r.curve[1], r.curve[2], r.curve[3]); int n = Math.Max(2, (int)c.Length); return Enumerable.Range(0, n + 1).Min(i => (c.At(i / (double)n).Flat - p.Flat).Length); });
+
+    private static double Long(P[] c) => new Curved(c[0], c[1], c[2], c[3]).Length;
+
     public static void Run()
     {
         foreach (bool left in new[] { false, true }) Test("tool: two-way highways" + (left ? ", traffic on the left" : ""), () =>
@@ -146,6 +151,29 @@ internal static class ToolTest
                 }
                 for (int i = 1; i < came.Count; i++) Check(came[i] > came[i - 1], t.title + ": not larger with a larger size"); Console.WriteLine($"       {t.title}:{line}");
             }
+        });
+
+        foreach (int part in new[] { 0, 1, 2, 3 }) Test("tool: what a setting changes, " + (part + 1), () =>
+        {
+            foreach (var recipe in Solver.Recipes.Where(r => !r.drawn).Where((x, i) => i % 4 == part))
+            {
+                var land = new FakeCity(); var c = Pick(recipe.name); var a = Aim.At(land, new V(), c); var p = Plan(land, c, a, recipe.name, false); if (p == null) continue; string line = ""; var watch = System.Diagnostics.Stopwatch.StartNew(); int asked = 0;
+                double all = p.roads.Sum(r => Long(r.curve));
+                foreach (var row in Sheet.Of(recipe))
+                {
+                    var from = p.used.TryGetValue(row.name, out double now) ? row.From(now) : row; var l = Solving.Beside(c.AskAs(a, p.type, p.used).ToString(), from, default).Result.Select(x => Drawn.Of(x, a, 0).roads).ToList(); asked++;
+                    Check(l.Count > 0, $"{recipe.name}: the plan does not come back for {row.name}"); if (l.Count == 0) continue; if (asked == 1) { double far = p.roads.Select(r => r.track).Where(t => t.Length > 2).Distinct().Max(t => l[0].Any(r => r.track == t) ? p.roads.Where(r => r.track == t).Max(r => { var o = new Curved(r.curve[0], r.curve[1], r.curve[2], r.curve[3]); return new[] { 0, 0.25, 0.5, 0.75, 1 }.Max(x => Near(o.At(x), l[0], t)); }) : 999); Check(far < 3, $"{recipe.name}: another plan came back, {far:0.0} m away"); }
+                    var by = Touched.By(p.roads, l[0], l.Skip(1).ToList()); bool about = by.Count == 0 || Touched.Only(row.name); if (about) by = Touched.About(row.name, p.roads, a.ground); double part1 = by.Sum(Long) / all; Check(part1 <= 0.91 || about, $"{recipe.name}: {row.name} lights up {part1:P0}");
+                    if (row.section == "shape" && !row.toggle && l.Count > 1 && row.name != "around" && row.name != "split") Check(by.Count > 0, $"{recipe.name}: {row.name} lights up nothing"); line += $" {row.name}{(about ? "*" : "")} {part1 * 100:0}";
+                }
+                Console.WriteLine($"       {recipe.name}, {watch.ElapsedMilliseconds / asked} ms each:{line}");
+            }
+        });
+
+        Test("tool: pieces of curves", () =>
+        {
+            var c = new[] { new P(new V(0, 0), 0), new P(new V(30, 0), 1), new P(new V(60, 30), 4), new P(new V(60, 60), 9) }; var whole = new Curved(c[0], c[1], c[2], c[3]); var cut = Touched.Cut(c, 0.25, 0.75); var piece = new Curved(cut[0], cut[1], cut[2], cut[3]);
+            for (int i = 0; i <= 4; i++) { P x = piece.At(i / 4.0), y = whole.At(0.25 + i / 8.0); Check((x.Flat - y.Flat).Length < 1e-6 && Math.Abs(x.y - y.y) < 1e-6, "a piece leaves its curve"); }
         });
 
         Test("tool: the size and other settings", () =>

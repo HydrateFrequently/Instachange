@@ -124,7 +124,10 @@ function Marks({ row }) {
 function SizeRow({ row, texts, name, about, onSet, auto }) {
     const [value, send, moving] = useSlide(row.value, row.step, onSet || (x => set("fix:" + row.name, x)));
     const fixed = row.fixed || moving, title = name || texts.setting(row.name);
-    return h("div", { className: "instachange-row" + (row.toggle ? " instachange-check" : "") },
+    // The tool shows on the map what this setting changes, while the pointer is on it or it is being moved. Not for a pointer that only passes.
+    const [over, point] = useState(false), shows = over || moving;
+    useEffect(() => { if (!shows) return; let sent = false; const id = setTimeout(() => { sent = true; set("point:" + row.name, 1); }, 80); return () => { clearTimeout(id); if (sent) set("point:" + row.name, 0); }; }, [shows, row.name]);
+    return h("div", { className: "instachange-row" + (row.toggle ? " instachange-check" : ""), onMouseEnter: () => point(true), onMouseLeave: () => point(false) },
         h(Tooltip, { tooltip: [about || texts.about(row.name), row.fresh && texts.t("REACH", { A: shown({ ...row, value: row.from }), B: shown({ ...row, value: row.to }) })].filter(Boolean).join(" ") }, h("div", { className: "instachange-name" }, title)),
         row.toggle
             ? h("div", { className: "instachange-slider" }, h(Checkbox, { checked: value > 0.5, onChange: v => (onSet || (x => set("fix:" + row.name, x)))(v ? 1 : 0) }))
