@@ -217,15 +217,24 @@ namespace RampSolver
         /// <summary>From the middle of a road to the middle of a ramp's lane beside it, once the extra lane has become the ramp.</summary>
         public double Aside(Track host) => host.kind == Kind.Ramp ? limits.lane : (host.lanes + 1) * limits.lane / 2;
 
+        /// <summary>
+        /// How far to the right of the middle of a highway a ramp of one lane goes on from its end, or comes in at its beginning. Lanes end, or begin,
+        /// on one side only: with both sides at once traffic would weave into one lane from the left and from the right. Where the highway ends, its
+        /// right lane becomes the ramp; where it begins, the ramp becomes its left lane, and the others begin beside it. See turned.
+        /// </summary>
+        private double Over(Track host, bool leaves) => (leaves != turned ? 1 : -1) * (host.lanes - 1) * limits.lane / 2;
+        /// <summary>The plan is flipped when it is done: what leaves a road now joins it then.</summary>
+        internal bool turned;
+
         private void Start(Track host, double s, Side side, out V at, out double heading)
         {
-            at = host.Beside(s, side == Side.On ? 0 : side == Side.Left ? -Aside(host) : Aside(host), out double h);
+            at = host.Beside(s, side == Side.On ? Over(host, true) : side == Side.Left ? -Aside(host) : Aside(host), out double h);
             heading = h + (side == Side.On ? 0 : side == Side.Left ? limits.stubAngle : -limits.stubAngle);
         }
 
         private void Stop(Track host, double s, Side side, out V at, out double heading)
         {
-            at = host.Beside(s, side == Side.On ? 0 : side == Side.Left ? -Aside(host) : Aside(host), out double h);
+            at = host.Beside(s, side == Side.On ? Over(host, false) : side == Side.Left ? -Aside(host) : Aside(host), out double h);
             heading = h + (side == Side.On ? 0 : side == Side.Left ? -limits.stubAngle : limits.stubAngle);
         }
 
