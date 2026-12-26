@@ -1,0 +1,52 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Instachange
+{
+    /// <summary>How far a test is and how long it still takes, for the line on the screen. Knows nothing of the game.</summary>
+    internal sealed class Progress
+    {
+        /// <summary>Seconds that a case of each group usually takes. From the first run in the game, those of the last five groups guessed.</summary>
+        private static readonly Dictionary<string, double> s_Usual = new Dictionary<string, double>
+        {
+            { "first", 20 }, { "types", 8 }, { "roads there", 8 }, { "spokes", 5 }, { "does not fit", 12 }, { "clean-up", 12 }, { "saved", 30 }, { "shaping", 85 }, { "other kinds", 60 }, { "lanes", 6 }, { "hill", 10 }, { "angles", 7 }, { "ditches", 25 }
+        };
+        /// <summary>The names of the groups as a player reads them.</summary>
+        private static readonly Dictionary<string, string> s_Names = new Dictionary<string, string>
+        {
+            { "first", "First look" }, { "types", "All types" }, { "roads there", "On roads that are there" }, { "spokes", "Many legs" }, { "does not fit", "Shapes that don't fit" }, { "clean-up", "Clean-up" }, { "saved", "Save and load" }, { "shaping", "Shaping" },
+            { "other kinds", "Other ramp types" }, { "lanes", "Lanes" }, { "hill", "On a hill" }, { "angles", "Angles" }, { "ditches", "Ditches" }, { "my city", "Your city" }
+        };
+        /// <summary>So many seconds have to pass before this computer's own speed counts as much as the usual times.</summary>
+        private const double kTrust = 120;
+
+        private readonly List<string> m_Cases; // the group of each case, in order
+        private readonly List<string> m_Groups;
+        private double m_Spent, m_Usual;
+        private string m_Name;
+
+        public Progress(IEnumerable<string> groupOfEachCase) { m_Cases = groupOfEachCase.ToList(); m_Groups = m_Cases.Distinct().ToList(); }
+
+        public int All => m_Cases.Count;
+        public int Done { get; private set; }
+        private static double Usual(string group) => s_Usual.TryGetValue(group, out double s) ? s : 20;
+
+        public void Begin(string name) => m_Name = name;
+        public void End(double seconds) { if (Done >= All) return; m_Spent += seconds; m_Usual += Usual(m_Cases[Done++]); }
+
+        /// <summary>Seconds that are left, when the case that runs now has taken so many.</summary>
+        public double Left(double now)
+        {
+            if (Done >= All) return 0; double pace = (m_Spent + kTrust) / (m_Usual + kTrust), left = m_Cases.Skip(Done + 1).Sum(Usual) * pace; return left + Math.Max(0, Usual(m_Cases[Done]) * pace - now);
+        }
+
+        /// <summary>From 0 to 1, by time and not by cases, because some take ten times as long as others.</summary>
+        public double Part(double now) { double left = Left(now), spent = m_Spent + now; return spent + left <= 0 ? 0 : spent / (spent + left); }
+
+        public string Title { get { if (Done >= All) return "Automatic test"; string g = m_Cases[Done]; return $"Automatic test, part {m_Groups.IndexOf(g) + 1} of {m_Groups.Count}: {(s_Names.TryGetValue(g, out string n) ? n : g)}"; } }
+        public string Time(double now) { int m = (int)Math.Ceiling(Left(now) / 60); return m <= 1 ? "About a minute left" : m < 60 ? $"About {m} minutes left" : $"About {m / 60} h {m % 60} min left"; }
+        public string Now => m_Name ?? "Loading the city";
+        public string Count => $"{Done} of {All} done";
+    }
+}
