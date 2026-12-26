@@ -245,12 +245,14 @@ namespace RampSolver
         /// (NetCompositionHelpers.GetElevationFlags). A lower one counts as a road on the ground, and that overlaps every road below that is no tunnel, however deep.
         /// </summary>
         private const double kBridge = 9;
+        /// <summary>So much more on land that is not even: there the finished pieces and their borders differ a little from the line that the heights were worked out for.</summary>
+        private const double kRough = 0.3;
 
         /// <summary>How high above the land the upper road has to be, because the lower one lies in an open cutting there: the game can't lead a road on the ground over that. Null when it need not.</summary>
         internal static double? Bridge(Plan p, Track low, int from, int to)
         {
             if (low.kind == Kind.Fixed || Open(p)) return null; double lo = 1e9, hi = -1e9; for (int i = from; i <= to; i++) { double v = low.y[i] - p.Ground(low, i); lo = Math.Min(lo, v); hi = Math.Max(hi, v); }
-            return lo < -2 && hi > -kTunnel ? kBridge : (double?)null;
+            return lo < -2 && hi > -kTunnel ? kBridge + (p.Uneven ? kRough : 0) : (double?)null;
         }
 
         /// <summary>A pillar above a tunnel stands on the ground: the road below is not in its way. With half a metre to spare, because the finished pieces differ a little.</summary>
