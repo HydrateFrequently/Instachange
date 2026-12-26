@@ -221,6 +221,15 @@ internal static class ToolTest
             }
         });
 
+        Test("tool: flip, tunnels, ditches and raised land", () =>
+        {
+            foreach (string type in new[] { "Diamond", "Cloverleaf" }) for (int order = 1; order <= 8; order++)
+            {
+                var city = new FakeCity(); var c = Pick(type); string what = $"{type}, order {order}"; c.Order(order, type); var a = Aim.At(city, new V(), c); var d = Plan(city, c, a, what); if (d == null) continue;
+                c.TurnOver(a, d, false); var e = Plan(city, c, a, what + ", flipped"); if (e != null) Check(e.flipped && e.layers == d.layers && Math.Abs(e.width - d.width) < 3 && Math.Abs(e.depth - d.depth) < 3, $"{what}: order {e.layers}, {d.width} x {d.depth} became {e.width} x {e.depth}");
+            }
+        });
+
         // The mirror image on roads that are there: those stay where they are, and every one of them goes on.
         foreach (var type in Solver.Recipes.Where(r => !r.drawn)) Test("tool: flip on roads that are there, " + type.name, () =>
         {
