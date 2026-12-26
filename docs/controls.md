@@ -76,7 +76,7 @@ There is one panel, beside the tiles (owner, 26 December 2026). "Advanced" expan
 - One line says one thing, and no two lines contradict each other. When the interchange can be built, there is no advice, only cautions.
 - What can't be built: what is wrong in two or three words ("Too steep"), then what to do ("Raise “Steepest ramp”, or try flatter land.").
 - A hint says only what the label doesn't. 90 letters at most, also for tiles. The test "tool: texts are short" checks this.
-- "Your limit" only for a limit that the player has locked: "Over your limit: Steepest ramp". Beyond the usual limits it is a caution (`src/Tool/Caution.cs`).
+- "Your limit" only for a limit that the player has locked: "Over your limit: Steepest ramp". Beyond the usual limits it is a caution (`src/Tool/Caution.cs`). A plan beyond a locked limit is shown but can't be built (the coordinator's choice, the owner can change it).
 - "Road end", not stub, leg or highway end.
 - "Instachange chooses", not "the solver chooses". Players don't know the solver.
 - One name for one thing, in panels, hints and tiles. Look through `Catalog` before adding a text.
