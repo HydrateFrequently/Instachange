@@ -54,7 +54,11 @@ namespace RampSolver
             new Knob(kDogbone, 0, shape, 100, "percent: 0 is two roundabouts, above that they open into one one-way road around both, and at 100 its bends are gentlest") { hard = true, preset = true },
             new Knob("neck_width", 20, 24, 34, "between the middles of the two directions of a dogbone where they pass the highway") { least = 18 }
         };
-        private static Built Bone(Site site, Func<string, double> k) => k(kDogbone) > 0 ? Dogbone(site, k) : Diamond(site, k, k("ring_radius"));
+        /// <summary>Built with its sizes as a plan tells them, see Plan.used: rounded only afterwards, one at the very least it can be would not fit when it is asked for again.</summary>
+        private static Built Bone(Site site, Func<string, double> exact)
+        {
+            Func<string, double> k = name => Math.Round(exact(name), 1); return k(kDogbone) > 0 ? Dogbone(site, k) : Diamond(site, k, k("ring_radius"));
+        }
 
         private static Recipe New(string name, string about, double least, double most, Knob[] knobs, Func<Site, Func<string, double>, Built> build) => new Recipe { name = name, about = about, joins = "road", least = least, most = most, knobs = knobs, build = build };
 
