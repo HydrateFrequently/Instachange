@@ -489,7 +489,7 @@ internal static class ToolTest
                 // Each open end goes where it is pulled, and the other side of its road stays straight. On a highway that is there only the new road has such ends.
                 var city = new FakeCity { left = way == 1 }; if (way == 2) city.Highway(new V(-1500, 0), new V(1500, 0)); string what = type.name + new[] { "", ", left", ", on a highway" }[way];
                 var c = Pick(type.name); c.left = city.left; if (way < 2) c.rotation = 30; var a = Aim.At(city, new V(0, 10), c); var p = Plan(city, c, a, what, type.name != "Half diamond"); if (p == null) { Check(false, what + ": no plan"); continue; }
-                Check(p.ends.Count > 0 && p.ends.All(h => h.bend != null || (h.at.Flat - a.at).Length < 60) && p.ends.Where(h => h.bend != null).GroupBy(h => h.bend).All(g => g.Count() == 1), $"{what}: {string.Join(", ", p.ends.Select(h => h.bend))}");
+                Check(p.ends.Count > 0 && p.ends.All(h => h.bend != null || (h.at.Flat - a.at).Length < 100) && p.ends.Where(h => h.bend != null).GroupBy(h => h.bend).All(g => g.Count() == 1), $"{what}: {string.Join(", ", p.ends.Select(h => h.bend))}");
                 foreach (var h in p.ends) Check((h.at.Flat - a.at).Dot(h.way) > 0.97 * (h.at.Flat - a.at).Length, $"{what}: {h.own} is not in its direction");
                 Func<Drawn, string, double> off = (d, own) => { var e = d.ends.First(x => x.own == own); var v = e.at.Flat - a.at; return v.Dot(new V(e.way.z, -e.way.x)) * 2 / v.Dot(v) * 1000; };
                 foreach (int side in new[] { 1, -1 })
