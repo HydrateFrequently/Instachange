@@ -9,7 +9,8 @@
 .instachange-says.bad { color: #ff7466; }
 .legacy-interface .instachange-says.good { color: var(--positiveColor); }
 .legacy-interface .instachange-says.bad { color: var(--negativeColor); }
-.instachange-result { padding: 6rem 14rem 8rem 14rem; font-size: var(--fontSizeS); }
+/* Three lines are kept free, so that the panel keeps its size. */
+.instachange-result { height: 72rem; padding: 6rem 14rem 8rem 14rem; font-size: var(--fontSizeS); }
 .instachange-why { color: var(--textColorDim); font-size: var(--fontSizeXS); margin-top: 3rem; }
 .instachange-warn { color: var(--highlightYellow); margin-top: 3rem; }
 .legacy-interface .instachange-warn { color: var(--warningColor); }
@@ -31,19 +32,22 @@
 .instachange-mark { position: absolute; top: -9rem; width: 3rem; height: 18rem; margin-left: -1.5rem; border-radius: 1.5rem; background-color: var(--highlightYellow); }
 .legacy-interface .instachange-mark { background-color: var(--warningColor); }
 .instachange-back { display: flex; flex-direction: row; align-items: center; }
-.instachange-panel { display: flex; flex-direction: column; }
-/* The game gives this column about 950rem. With everything that can stand below, this much is left for the rest. */
-.instachange-more { max-height: 300rem; }
+/* One size each, whatever is in it. The screen is 1080rem high; the game's buttons above and its toolbar below leave 910rem. */
+.instachange-panel { display: flex; flex-direction: column; height: 612rem; }
+.instachange-panel.instachange-tall { height: 890rem; }
+.instachange-more { height: 278rem; }
+.instachange-top, .instachange-status, .instachange-lines, .instachange-foot, .instachange-more { flex: 0 0 auto; }
+.instachange-sizes { flex: 1 1 0; min-height: 0; }
+.instachange-off { opacity: 0.3; pointer-events: none; }
 .instachange-more .instachange-group:first-child { border-top-width: 0; }
 .instachange-back .instachange-button { margin-left: 6rem; }
-.instachange-top { display: flex; flex-direction: row; align-items: center; justify-content: space-between; padding: 4rem 14rem 8rem 14rem; }
-.instachange-top.instachange-below { padding-top: 10rem; border-top: 2rem solid var(--accentColorNormal); }
-/* Two lines are kept free, so that the panel does not jump with each change. */
-.instachange-status { min-height: 38rem; padding: 0 14rem 6rem 14rem; font-size: var(--fontSizeS); color: var(--textColor); }
+.instachange-top { display: flex; flex-direction: row; align-items: center; justify-content: space-between; padding: 6rem 14rem 8rem 14rem; border-top: 2rem solid transparent; }
+.instachange-top.instachange-below { border-top-color: var(--accentColorNormal); }
+/* Always the same height: more text than fits scrolls. */
+.instachange-status { height: 66rem; padding: 0 14rem 6rem 14rem; font-size: var(--fontSizeS); color: var(--textColor); }
 .instachange-lines { padding: 0 2rem 6rem 2rem; }
 .instachange-foot { display: flex; flex-direction: column; padding: 8rem 14rem 6rem 14rem; border-top: 1rem solid rgba(255, 255, 255, 0.1); }
-.instachange-facts { display: flex; flex-direction: row; justify-content: space-between; min-height: 18rem; margin-bottom: 8rem; font-size: var(--fontSizeXS); color: var(--textColorDim); }
-.instachange-extra { max-height: 260rem; margin: 0 14rem 6rem 14rem; }
+.instachange-facts { display: flex; flex-direction: row; justify-content: space-between; min-height: 18rem; margin-bottom: 8rem; white-space: nowrap; font-size: var(--fontSizeXS); color: var(--textColorDim); }
 .instachange-values { display: flex; flex-direction: row; }
 .instachange-fact { display: flex; flex-direction: row; margin-right: 12rem; color: var(--textColor); }
 .instachange-fact-name { color: var(--textColorDim); margin-right: 4rem; }

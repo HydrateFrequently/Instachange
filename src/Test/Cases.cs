@@ -341,7 +341,9 @@ namespace Instachange
             {
                 yield return Again(); if (i >= m_Tool.Arrows.Count || Camera.main == null) yield break; var a = m_Tool.Arrows[i]; string what = $"arrow {(a.ramp != null ? a.ramp.Substring(a.ramp.IndexOf('@') + 1) : a.first ? "first road" : "second road")} {(a.up ? "up" : "down")}"; m_Hand.at = m_Hand.over = a.at; yield return Frames(3); m_Hand.over = m_Tool.Spot(a, Camera.main); yield return Frames(3);
                 if (!m_Tool.OverArrow(out string text)) { m_To.Add(what, Results.kLook, "the pointer does not find it"); continue; } m_Hand.Click(); yield return Frames(3); yield return Rest(); var told = Told(); bool good = m_Tool.Plan != null && (a.ramp == null ? m_Tool.Plan.layers == a.to : m_Tool.Plan.levels.TryGetValue(a.ramp, out var l) && l[0] == a.to);
-                m_To.Is(what, good, good ? $"{text}, {(m_Tool.Buildable && !m_Tool.Plan.Broken ? "the game takes it" : "not taken: " + Why(told))}" : Why(told), told); if (good && pictures++ < 2) yield return Shot(what, m_Tool.Plan, 35);
+                m_To.Is(what, good, good ? $"{text}, {(m_Tool.Buildable && !m_Tool.Plan.Broken ? "the game takes it" : "not taken: " + Why(told))}" : Why(told), told); // The pointer has not moved: what is left of the pair stands where it stood.
+                var left = m_Tool.Arrows.Where(x => x.ramp == a.ramp && x.first == a.first).ToList(); bool still = left.All(x => x.at.Flat.Equals(a.at.Flat) && x.at.y == a.at.y); m_To.Is(what + " stays under the pointer", still, still ? null : string.Join(", ", left.Select(x => $"{(x.up ? "up" : "down")} went {(x.at.Flat - a.at.Flat).Length:0.0} m, {x.at.y - a.at.y:0.0} m up")));
+                if (good && pictures++ < 2) yield return Shot(what, m_Tool.Plan, 35);
             }
         }
 

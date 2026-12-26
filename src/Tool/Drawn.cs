@@ -45,6 +45,10 @@ namespace Instachange
         public struct Arrow
         {
             public bool first, up; public int to; public P at; public string ramp;
+            /// <summary>It can go no further that way: grey, so that the place of the other one stays plain.</summary>
+            public bool off;
+            /// <summary>Metres to the next place with arrows (see Solid.Scale).</summary>
+            public double room;
             /// <summary>Where the road lies after that, as in Layers.Level. A ramp that passes over nothing any more stays down.</summary>
             public int Level => ramp == null ? Layers.Level(to, first) : to > 0 ? Layers.kOnBridge : Layers.kOnGround;
             public bool Same(Arrow o) => first == o.first && up == o.up && ramp == o.ramp;

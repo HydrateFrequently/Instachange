@@ -124,6 +124,10 @@ namespace Instachange
         private List<Drawn.Arrow> m_Arrows = new List<Drawn.Arrow>();
         private Drawn m_ArrowsOf;
         private int m_ArrowsNow;
+        /// <summary>The newest plan that had arrows. They stay on the map while the next one is searched for, so that the same one can be clicked again.</summary>
+        private Drawn m_ArrowsFrom;
+        private string m_ArrowsHeld;
+        private readonly Steady m_Steady = new Steady();
         private Drawn.Arrow? m_Over;
         /// <summary>An arrow was clicked or a bend set, and the sizes are held. When nothing fits so, or only with steep roads, they give way (see Choice.Again).</summary>
         private bool m_Relax;
@@ -171,7 +175,7 @@ namespace Instachange
         private static float Now => UnityEngine.Time.realtimeSinceStartup;
 
         /// <summary>The plans are for something else from now on.</summary>
-        private void Forget() { m_Planner.Stop(); m_Planner.ForgetMarks(); m_Marked = null; choice.LetGo(); choice.ForgetOwn(); choice.ForgetLanes(); m_Trials.Clear(); m_Steps.Clear(); m_Taking = null; Laid = null; m_Old = null; m_Asked = null; Change(); }
+        private void Forget() { m_Steady.Forget(); m_ArrowsFrom = null; m_Planner.Stop(); m_Planner.ForgetMarks(); m_Marked = null; choice.LetGo(); choice.ForgetOwn(); choice.ForgetLanes(); m_Trials.Clear(); m_Steps.Clear(); m_Taking = null; Laid = null; m_Old = null; m_Asked = null; Change(); }
         private void Change() { m_Changed = true; m_MovedAt = Now; }
 
         // ---- what the panels show and set ----
@@ -252,7 +256,7 @@ namespace Instachange
             if (m_Placed && (name == "angle" || name == "lanes" || name == "through" || name == "roadLanes" || name == "gap" || name == "bend" || name == "secondBend" || name == "rotation" || name.IndexOf(':') > 0)) Hold(); if (name != "advanced") choice.By(name.Substring(name.IndexOf(':') + 1));
             switch (name)
             {
-                case "placed": if (on == m_Placed || on && !CanPlace) return; if (on && !Fresh) { m_Aim = Look(m_Aim.at, false); m_LookedAt = Now; m_MovedAt = Now - kRest; } m_Placed = on; m_Pointed = null; if (m_Dragged != null) Change(); m_Dragged = null; m_Under = null; if (!on) { m_Pointer = null; choice.LetGo(); } return;
+                case "placed": if (on == m_Placed || on && !CanPlace) return; if (on && !Fresh) { m_Aim = Look(m_Aim.at, false); m_LookedAt = Now; m_MovedAt = Now - kRest; } m_Placed = on; m_Pointed = null; m_Steady.Forget(); m_ArrowsFrom = null; if (m_Dragged != null) Change(); m_Dragged = null; m_Under = null; if (!on) { m_Pointer = null; choice.LetGo(); } return;
                 case "advanced": m_Advanced = on; return;
                 case "build": m_BuildNow = true; return;
                 // The same plan is shown again, now with or without the signs for turns that nobody should make.
@@ -550,7 +554,7 @@ namespace Instachange
             }
             var plan = Shaped; if (plan != m_HandlesOf) { m_HandlesOf = plan; m_Handles = plan?.Handles() ?? new List<Drawn.Handle>(); }
             Stand(plan); var on = Light(plan, p); if (Click(pressed)) return false;
-            m_Under = null; var eye = Camera.main; if (eye == null || plan == null || m_Over != null) return pressed;
+            m_Under = null; var eye = Camera.main; if (eye == null || plan == null || m_Near != null) return pressed;
             var mouse = Pointer(eye); float best = kGrab * Screen.height / 1080f;
             foreach (var h in m_Handles) if (Pointed.Shows(h, m_Lit))
             {
@@ -666,31 +670,36 @@ namespace Instachange
 
         // ---- what the pointer is at ----
 
-        /// <summary>The ramp, loop, ring or road that the pointer is at, as in Pointed: only its points and arrows show.</summary>
+        /// <summary>The ramp, loop, ring or road that the pointer is at, as in Pointed: only its points show.</summary>
         private string m_Lit;
+        /// <summary>The arrow nearest to the pointer, a grey one too, how far that is, and how far from its edge, in pixels of a screen 1080 high.</summary>
+        private Drawn.Arrow? m_Near; private double m_NearFar = 1e9, m_NearEdge = 1e9;
+        /// <summary>When the pointer was last on the ground. The game can lose it for a moment while it draws a new plan.</summary>
+        private float m_HitAt = -100;
+        private const float kBlink = 0.3f;
         private Drawn m_SpotsOf;
         private List<Pointed.Spot> m_Spots = new List<Pointed.Spot>();
-        /// <summary>So many pixels from a road, on a screen 1080 high, the pointer is at it, and so far it may go from there before that ends: the way to its arrow.</summary>
-        private const float kAt = 14f, kStays = 70f;
-        /// <summary>From close up it is at a road as long as it is this many metres from its middle. The arrow of a highway stands between its two directions.</summary>
-        private const float kHalf = 6f, kHighway = 18f;
-
         /// <summary>Finds what the pointer is at. The result is the place on a road right under it, or null.</summary>
         private Pointed.Spot? Light(Drawn plan, V? p)
         {
-            if (plan != m_SpotsOf) { m_SpotsOf = plan; m_Spots = plan == null ? new List<Pointed.Spot>() : Pointed.Spots(plan); }
-            var eye = Camera.main; if (eye == null || plan == null || p == null) { m_Lit = null; return null; }
-            var mouse = Pointer(eye); float scale = Screen.height / 1080f, best = 1e9f, own = 1e9f; Pointed.Spot at = default;
-            foreach (var x in m_Spots)
+            // While a plan is searched for, the last one shows where the roads are.
+            plan = plan ?? m_ArrowsOf; if (plan != m_SpotsOf) { m_SpotsOf = plan; m_Spots = plan == null ? new List<Pointed.Spot>() : Pointed.Spots(plan); }
+            var eye = Camera.main; m_Near = null; m_NearFar = m_NearEdge = 1e9; float scale = Screen.height / 1080f; float2 mouse = default(float2);
+            if (eye != null && plan != null)
             {
-                var s = eye.WorldToScreenPoint(Definitions.To(x.at)); if (s.z <= 0) continue; float d = math.distance(new float2(s.x, s.y), mouse); if (x.thing == m_Lit) own = math.min(own, d);
-                // Of two roads one above the other: the upper one.
-                d -= (x.thing.Length == 1 ? kHighway : kHalf) * Screen.height / (2f * s.z * math.tan(math.radians(eye.fieldOfView) / 2f)); if (d < best - 0.01f || d < 0f && best < 0f && x.at.y > at.at.y + 3) { best = d; at = x; }
+                mouse = Pointer(eye); foreach (var a in m_Arrows) { double d = Arrows3D.Far(a, eye, mouse, out double half) / scale; if (d < m_NearFar) { m_NearFar = d; m_NearEdge = Math.Max(0, d - half / scale); m_Near = a; } }
+                m_Steady.Hold(m_Near, m_NearFar);
             }
-            // A point or an arrow that shows already comes before a road that runs behind it.
-            bool shown = m_Lit != null && (m_Arrows.Any(a => Pointed.Shows(a, m_Lit) && Arrows3D.Far(a, eye, mouse) < kGrab * scale) || m_Handles.Any(h => h.knob != Settings.kStub && Pointed.Shows(h, m_Lit) && Far(eye, h.at, mouse) < kGrab * scale));
-            if (shown) return null; if (best < kAt * scale) { m_Lit = at.thing; return at; }
-            if (own > kStays * scale) m_Lit = null; return null;
+            if (p != null) m_HitAt = Now; else if (m_Lit != null && Now - m_HitAt < kBlink) return null;
+            if (eye == null || plan == null || p == null) { m_Lit = null; return null; }
+            float wide = 540f / math.tan(math.radians(eye.fieldOfView) / 2f); var pointer = new V(mouse.x / scale, mouse.y / scale);
+            Func<P, KeyValuePair<V, double>> see = at => { var s = eye.WorldToScreenPoint(Definitions.To(at)); return new KeyValuePair<V, double>(new V(s.x / scale, s.y / scale), s.z > 0 ? wide / s.z : 0); };
+            // On an arrow, a grey one too, or on a point, it is not at the road behind it.
+            var aims = new List<V>(); double point = 1e9; foreach (var h in m_Handles) if (Pointed.Shows(h, m_Lit)) { var s = see(h.at); if (s.Value <= 0) continue; point = Math.Min(point, (s.Key - pointer).Length); if (h.knob != Settings.kStub) aims.Add(s.Key); }
+            // Beside an arrow a point that is nearer comes first.
+            if (m_NearFar >= Steady.kNear || point < m_NearEdge) m_Near = null;
+            var on = Pointed.Under(m_Spots, see, pointer, m_Lit, out double own); m_Lit = m_Steady.Light(m_Lit, on?.thing, own, m_Near != null, pointer, aims, Now);
+            return on != null && on.Value.thing == m_Lit && point >= Steady.kNear && m_Near == null ? on : null;
         }
         private static float Far(Camera eye, P at, float2 mouse) { var s = eye.WorldToScreenPoint(Definitions.To(at)); return s.z <= 0 ? 1e9f : math.distance(new float2(s.x, s.y), mouse); }
 
@@ -700,24 +709,18 @@ namespace Instachange
         /// <summary>The arrows that take a road up or down. True when the click was for one of them.</summary>
         private bool Click(bool pressed)
         {
-            var plan = Shaped; m_Over = null; var eye = Camera.main; if (eye == null || m_Arrows.Count == 0) return false;
-            var mouse = Pointer(eye); float best = kGrab * Screen.height / 1080f;
-            foreach (var a in m_Arrows) if (Pointed.Shows(a, m_Lit))
-            {
-                double d = Arrows3D.Far(a, eye, new float2(mouse.x, mouse.y)); if (d < best) { best = (float)d; m_Over = a; }
-            }
-            if (!pressed || m_Over == null) return false;
+            var plan = m_ArrowsOf; m_Over = null; if (m_Near == null) return false; if (m_Near.Value.off) return pressed; // it can go no further, and this click was still for the arrow
+            m_Over = m_Near; if (!pressed) return false;
             Begin("arrow"); m_Relax = false; choice.Settle(); Hold(); choice.By("arrow"); if (m_Over.Value.ramp != null) choice.Lift(m_Over.Value.ramp, m_Over.Value.to, plan.type); else choice.Order(m_Over.Value.to, plan.type); m_ArrowsOf = null; m_Relax = choice.Holds; m_Over = null; End(); Change(); m_MovedAt -= kRest; return true;
         }
 
+        /// <summary>Puts the arrows on the map: those of the newest plan, while the next one is searched for too. Where they stand: Steady.</summary>
         private void Stand(Drawn plan)
         {
-            int now = choice.layers != 0 ? choice.layers : plan?.layers ?? 0;
-            if (plan != m_ArrowsOf || now != m_ArrowsNow)
-            {
-                m_ArrowsOf = plan; m_ArrowsNow = now; m_Arrows = plan?.Arrows(now) ?? new List<Drawn.Arrow>(); if (plan != null) m_Arrows.AddRange(plan.RampArrows(choice.Lifted, m_Arrows)); var city = new City(MainThreadSystem.Instance);
-                m_Arrows = m_Arrows.Select(a => { a.at = new P(a.at.Flat, Math.Max(a.at.y, city.Ground(a.at.Flat))); return a; }).ToList(); // above a tunnel on the ground
-            }
+            if (plan != null) m_ArrowsFrom = plan; else if (m_ArrowsFrom != null && m_Aim != null && m_ArrowsFrom.aim.Near(m_Aim) && (choice.type == null || choice.type.name == m_ArrowsFrom.type)) plan = m_ArrowsFrom;
+            int now = choice.layers != 0 ? choice.layers : plan?.layers ?? 0; if (plan == m_ArrowsOf && now == m_ArrowsNow && m_ArrowsHeld == m_Steady.Held) return;
+            m_ArrowsOf = plan; m_ArrowsNow = now; m_ArrowsHeld = m_Steady.Held; m_Arrows = plan?.Arrows(now) ?? new List<Drawn.Arrow>(); if (plan == null) return; m_Arrows.AddRange(plan.RampArrows(choice.Lifted, m_Arrows)); var city = new City(MainThreadSystem.Instance);
+            m_Arrows = m_Steady.Place(m_Arrows.Select(a => { a.at = new P(a.at.Flat, Math.Max(a.at.y, city.Ground(a.at.Flat))); return a; }).ToList(), plan, now); // above a tunnel on the ground
         }
 
         /// <summary>The size while a handle is dragged: away from the middle makes it larger, in steps of 0.1 m.</summary>
@@ -771,7 +774,7 @@ namespace Instachange
             }
             DrawTouched(b);
             var eye = Camera.main;
-            if (m_Placed && Fresh && m_Dragged == null && eye != null) foreach (var a in m_Arrows.Where(a => Pointed.Shows(a, m_Lit)).OrderByDescending(a => math.distance(Definitions.To(a.at), eye.transform.position))) Arrows3D.Draw(b, a, eye, m_Over != null && m_Over.Value.Same(a));
+            if (m_Placed && m_Dragged == null && eye != null) foreach (var a in m_Arrows.OrderByDescending(a => math.distance(Definitions.To(a.at), eye.transform.position))) Arrows3D.Draw(b, a, eye, m_Over != null && m_Over.Value.Same(a));
             if (!m_Placed || m_HandlesOf == null || !Fresh) return;
             var held = m_Dragged ?? m_Under; Drawn.Handle? mine = null;
             // On the newest plan the point that is dragged is the one of the same ramp, or else the nearest for the same size.
@@ -792,11 +795,11 @@ namespace Instachange
         private static void Point(OverlayRenderSystem.Buffer b, P at, Color c) => b.DrawCircle(new Color(0.1f, 0.15f, 0.2f, 0.9f), c, 1.5f, 0, new float2(0f, 1f), Definitions.To(at) + new float3(0, 1f, 0), 14f);
 
         private static readonly Color s_Lit = new Color(1f, 1f, 1f, 0.35f), s_Was = new Color(1f, 1f, 1f, 0.6f);
-        /// <summary>What the pointer is at gets a light line. While a ramp is dragged there are dashes where it was.</summary>
+        /// <summary>What the pointer is at gets a light line, and on an arrow the road that it is for. While a ramp is dragged there are dashes where it was.</summary>
         private void Shine(OverlayRenderSystem.Buffer b)
         {
             if (m_Dragged != null) { if (m_DragTrack != null) foreach (var r in m_DragPlan.roads.Where(r => r.track == m_DragTrack)) b.DrawDashedCurve(s_Was, Definitions.To(r.curve, p => new P(p.Flat, p.y + 1)), 1.5f, 8f, 6f); return; }
-            if (m_Lit != null) foreach (var r in m_HandlesOf.roads.Where(r => Pointed.Thing(r.track) == m_Lit)) b.DrawCurve(s_Lit, Definitions.To(r.curve, p => new P(p.Flat, p.y + 1)), 3f);
+            if (m_Lit != null || m_Over != null) foreach (var r in m_HandlesOf.roads.Where(r => m_Over != null ? Pointed.Of(m_Over.Value, Pointed.Thing(r.track)) : Pointed.Thing(r.track) == m_Lit)) b.DrawCurve(s_Lit, Definitions.To(r.curve, p => new P(p.Flat, p.y + 1)), 3f);
         }
 
         /// <summary>A plan as ribbons as wide as its roads and at their heights, each with a darker one below it, so that they look like slabs.</summary>

@@ -10,7 +10,7 @@
 // The panel beside the asset menu. "Advanced" makes it taller, and there is no second one. Everything shown comes as one text from PanelSystem (src/Mod/Panels.cs), everything
 // set goes back through one trigger. It uses the game's own parts, so it looks and scales as the rest of the game. No build step: the game loads this file.
 
-const { createElement: h, Fragment, useState, useEffect, useMemo, useRef } = window.React;
+const { createElement: h, Fragment, useState, useEffect, useLayoutEffect, useMemo, useRef } = window.React;
 const { bindValue, trigger, useValue } = window["cs2/api"];
 const { useLocalization } = window["cs2/l10n"];
 const { Scrollable, Tooltip, Button } = window["cs2/ui"];
@@ -56,6 +56,26 @@ function useTexts() {
 const number = v => String(v).replace(/\B(?=(\d{3})+(?!\d))/g, "\u2009");
 const shown = r => r.name === "corners" ? String(r.value + 1) : r.unit === "°" ? `${r.value}°` : r.unit ? `${r.value} ${r.unit}` : String(r.value);
 
+// ---- the place of the panel ----
+
+const above = (e, name) => { while (e && !String(e.className).includes(name)) e = e.parentElement; return e; };
+
+/** The game puts this panel beside the asset menu. It goes to the left edge of the screen from there, or beside the game's own info views when they are open at that edge. */
+function useEdge() {
+    const ref = useRef(null);
+    useLayoutEffect(() => {
+        const panel = above(ref.current, "tool-options-panel_"), column = above(panel, "tool-side-column_"); if (!panel || !column) return;
+        const place = () => {
+            const at = column.getBoundingClientRect(), edge = column.parentElement.getBoundingClientRect().left; let left = edge;
+            for (const e of document.querySelectorAll('[class*="infoview-menu_"], [class*="active-infoview-panel_"]')) { const b = e.getBoundingClientRect(); if (b.width > 0 && b.height > 0 && b.left < edge + at.width) left = Math.max(left, b.right + (at.width / 380) * 6); }
+            const by = `${Math.round(Math.min(left, at.left) - at.left)}px`; if (panel.style.left !== by) panel.style.left = by;
+        };
+        place(); const id = setInterval(place, 250); window.addEventListener("resize", place);
+        return () => { clearInterval(id); window.removeEventListener("resize", place); panel.style.left = ""; }; // other tools use the same panel
+    }, []);
+    return ref;
+}
+
 // ---- parts ----
 
 /** A line as in the game's own tool options. The scope lets a gamepad go from button to button. */
@@ -81,13 +101,15 @@ function useSlide(value, step, onSet) {
 const toggle = (texts, s, name, src, tip) => h(ToolButton, { key: name, src, selected: s[name], multiSelect: true, tooltip: texts.t(tip || name), onSelect: () => set(name, s[name] ? 0 : 1) });
 
 /** The settings of the tile that cleans up traffic rules. */
-function Clean() {
-    const s = useClean(), texts = useTexts(); if (!s) return null;
+function Clean() { const s = useClean(); return s && h(CleanPanel, { s }); }
+
+function CleanPanel({ s }) {
+    const texts = useTexts(), edge = useEdge();
     const { t } = texts, busy = s.stage !== null, says = busy ? [t(s.stage) + (s.percent > 0 ? ` ${s.percent}%` : "")] : s.result === "CLEAN_DONE" ? [t("CLEAN_DONE", { N: s.cleaned }), s.kept > 0 && t("CLEAN_KEPT", { N: s.kept }), s.missed > 0 && t("CLEAN_MISSED", { N: s.missed })] : [s.result && t(s.result)];
-    return h(Fragment, null,
+    return h("div", { ref: edge },
         h(Line, { title: t("TRAFFIC") }, toggle(texts, s, "tidy", icon("tidy"), "TIDY_HINT"), toggle(texts, s, "realistic", icon("realistic"), "REALISTIC_HINT")),
         h(Line, { title: t("CLEAN_CITY") }, h(ToolButton, { src: icon("whole-city"), disabled: busy, tooltip: t("CLEAN_CITY_HINT"), onSelect: () => set("city", 1) })),
-        says.filter(Boolean).length > 0 && h("div", { className: "instachange-result" }, says.filter(Boolean).map((x, i) => h("div", { key: i }, x))));
+        h("div", { className: "instachange-result" }, says.filter(Boolean).map((x, i) => h("div", { key: i }, x))));
 }
 
 // ---- settings ----
@@ -99,14 +121,14 @@ function Marks({ row }) {
     return h("div", { className: "instachange-marks" + (row.fresh ? "" : " instachange-old") }, h("div", { className: "instachange-mark", style: at(row.from) }), h("div", { className: "instachange-mark", style: at(row.to) }));
 }
 
-/** One size: its slider, its value, and a lock that says who chose it. */
-function SizeRow({ row, texts, name, about, onSet, onFree, auto }) {
+/** One size: its slider, its value, and a lock that says who chose it. off: the place under the pointer decides it. The row stays, so that nothing below it jumps. */
+function SizeRow({ row, texts, name, about, onSet, onFree, auto, off }) {
     const [value, send, moving] = useSlide(row.value, row.step, onSet || (x => set("fix:" + row.name, x)));
     const fixed = row.fixed || moving, title = name || texts.setting(row.name);
     // The tool shows on the map what this setting changes, while the pointer is on it or it is being moved. Not for a pointer that only passes.
     const [over, point] = useState(false), shows = over || moving;
     useEffect(() => { if (!shows || row.silent) return; let sent = false; const id = setTimeout(() => { sent = true; set("point:" + row.name, 1); }, 80); return () => { clearTimeout(id); if (sent) set("point:" + row.name, 0); }; }, [shows, row.name]);
-    return h("div", { className: "instachange-row" + (row.toggle ? " instachange-check" : ""), onMouseEnter: () => point(true), onMouseLeave: () => point(false) },
+    return h("div", { className: "instachange-row" + (row.toggle ? " instachange-check" : "") + (off ? " instachange-off" : ""), onMouseEnter: () => point(true), onMouseLeave: () => point(false) },
         h(Tooltip, { tooltip: [about || texts.about(row.name), row.fresh && texts.t("REACH", { A: shown({ ...row, value: row.from }), B: shown({ ...row, value: row.to }) })].filter(Boolean).join(" ") }, h("div", { className: "instachange-name" }, title)),
         row.toggle
             ? h("div", { className: "instachange-slider" }, h(Checkbox, { checked: value > 0.5, onChange: v => (onSet || (x => set("fix:" + row.name, x)))(v ? 1 : 0) }))
@@ -122,7 +144,7 @@ function Status({ s, texts }) {
     const { t } = texts, p = s.plan, word = x => isNaN(x) ? texts.setting(x) : x; // a number, or a setting's name
     const [kind, text] = s.over ? ["bad", s.overLocked ? t("OVER", { A: texts.setting(s.over) }) : t({ GRADE: "too_steep", BEND: "too_tight", HEIGHT: "too_high" }[p?.values.find(v => v.setting === s.over)?.text] || "too_steep")] : s.near && s.ready ? ["good", t(p && !p.clear ? "POSSIBLE" : "NEAR_READY")] : s.refused && s.holds ? ["bad", t("HOLDS")] : s.refused ? ["bad", t(s.refused) + (s.missing > 0 ? ` (${t("MISSING", { N: s.missing })})` : "")] : s.place === "built" ? [s.done === "UNDO_NOT" ? "bad" : "good", t(s.done || "BUILT")] : s.place === "none" ? ["", t("POINT")] : s.searching ? ["", t(p ? "BETTER" : "SEARCHING")] : s.ready ? ["good", t(s.placed ? "READY" : "PIN")] : ["", ""];
     const what = [s.found, s.mixed && t("MIXED")].filter(Boolean).join(", ");
-    return h("div", { className: "instachange-status" },
+    return h(Scrollable, { className: "instachange-status", vertical: true, trackVisibility: "scrollable" },
         what && h("div", null, what),
         h("div", { className: "instachange-says " + kind }, text),
         s.overLocked ? h("div", { className: "instachange-why" }, t("DO_OVER")) : s.advice && !s.ready && h("div", { className: "instachange-why" }, t(s.advice, { A: word(s.a), B: word(s.b) })),
@@ -141,22 +163,27 @@ function Fact({ v, texts }) {
         h("div", { className: "instachange-fact" }, h("div", { className: "instachange-fact-name" }, t(v.text)), h("div", { className: COLOURS[v.state] }, with_(v.value))));
 }
 
-/** The one panel. What Simple shows never moves: Advanced puts the other settings above it, and what comes and goes stands above the settings too. */
-function Settings() {
-    const s = useTool(), texts = useTexts(); if (!s) return null;
-    const { t } = texts, p = s.plan, sides = s.place === "highway" || s.place === "ends", crossing = s.place === "crossing", fixed = crossing || s.place === "joined", turns = v => () => set("rotation", s.rotation + v);
+function Settings() { const s = useTool(); return s && h(Panel, { s }); }
+
+/**
+ * The one panel. It has one size for Simple and one for Advanced, whatever comes and goes in it: the lines of text have a fixed place, and the settings scroll in theirs.
+ * What Simple shows never moves: Advanced puts the other settings above it.
+ */
+function Panel({ s }) {
+    const texts = useTexts(), edge = useEdge(), { t } = texts, p = s.plan, sides = s.place === "highway" || s.place === "ends", crossing = s.place === "crossing", fixed = crossing || s.place === "joined", turns = v => () => set("rotation", s.rotation + v);
     const own = (name, least, most, step, unit, value) => ({ name, least, most, step, unit, value, fixed: true });
-    const line = (row, name, about) => h(SizeRow, { key: row.name, row, texts, name, about, onSet: v => set(row.name, v) });
+    const line = (row, name, about, off) => h(SizeRow, { key: row.name, row, texts, name, about, off, onSet: v => set(row.name, v) });
     const sized = row => h(SizeRow, { key: s.type + row.name, row, texts, auto: s.auto });
+    const many = s.many; // legs instead of two roads, with angles of their own
     // Bends come as 1 / km and are shown as a radius.
     const radius = v => Math.abs(v) < 0.1 ? t("STRAIGHT") : `${number(Math.round(100 / Math.abs(v)) * 10)} m`;
-    const bend = (name, has, title) => has && (s.advanced || s[name] !== 0 || s[name + "Split"]) && line({ ...own(name, -s.mostBend, s.mostBend, 0.05, "", s[name]), text: v => s[name + "Split"] && v === s[name] ? t("BEND_SPLIT") : radius(v) }, title, t("BEND_HINT"));
+    const bend = (name, has, title) => (s.advanced ? !many : has && (s[name] !== 0 || s[name + "Split"])) && line({ ...own(name, -s.mostBend, s.mostBend, 0.05, "", s[name]), text: v => s[name + "Split"] && v === s[name] ? t("BEND_SPLIT") : radius(v) }, title, t("BEND_HINT"), !has);
     const bends = [bend("bend", s.hasBend, s.joins === "road" ? t("BEND_HIGHWAY") : s.joins === "end" ? t("BEND_THROUGH") : t("BEND_FIRST")), bend("secondBend", s.hasSecondBend, s.joins === "road" ? t("BEND_ROAD") : s.joins === "end" ? t("BEND_ENDING") : t("BEND_SECOND"))].filter(Boolean);
     const other = s.advanced ? "SIMPLE" : "ADVANCED"; // the button names what it leads to
     const flip = h(ToolButton, { key: "flip", src: icon("flip"), tooltip: t("FLIP_HINT"), onSelect: () => set("flip", 1) });
-    const rest = s.rows.filter(r => !r.main), place = [s.hasAngle && line(own("angle", s.leastAngle, s.mostAngle, 1, "°", s.angle), t("ANGLE"), t("ANGLE_HINT")), ...bends, s.hasGap && line(own("gap", 20, 80, 1, "m", s.gap || 24), t("GAP"), t("GAP_HINT"))].filter(Boolean);
+    const rest = s.rows.filter(r => !r.main), place = [!many && line(own("angle", s.leastAngle, s.mostAngle, 1, "°", s.angle), t("ANGLE"), t("ANGLE_HINT"), !s.hasAngle), ...bends, line(own("gap", 20, 80, 1, "m", s.gap || 24), t("GAP"), t("GAP_HINT"), !s.hasGap)].filter(Boolean);
     const extra = s.advanced ? [] : [...bends, ...rest.filter(r => r.fixed || r.advised).map(sized)];
-    return h("div", { className: "instachange-panel" },
+    return h("div", { className: "instachange-panel" + (s.advanced ? " instachange-tall" : ""), ref: edge },
         s.advanced && h(Scrollable, { className: "instachange-more", vertical: true, trackVisibility: "scrollable" },
             place.length > 0 && h(Group, { title: t("PLACE") }, place),
             ["shape", "joints", "legs", "slopes", "limits"].map(k => { const rows = rest.filter(r => r.section === k); return rows.length > 0 && h(Group, { key: k, title: t(k) }, rows.map(sized)); }),
@@ -167,24 +194,24 @@ function Settings() {
                 h(Button, { variant: "flat", className: "instachange-button", disabled: !s.anyFixed, onSelect: () => set("reset", 1) }, t("RESET"))),
             h(Tooltip, { tooltip: t(other + "_HINT") }, h("div", null, h(Button, { variant: "flat", className: "instachange-button", onSelect: () => set("advanced", s.advanced ? 0 : 1) }, t(other))))),
         h(Status, { s, texts }),
-        // Simple also keeps what the player has set and what the advice speaks of, so nothing works out of sight. Up here it moves nothing below.
-        extra.length > 0 && h(Scrollable, { className: "instachange-extra", vertical: true, trackVisibility: "scrollable" }, extra),
         h("div", { className: "instachange-lines" },
             h(Line, { title: t("SNAP") }, toggle(texts, s, "snapRoads", "Media/Tools/Snap Options/ExistingGeometry.svg", "SNAP_ROADS"), toggle(texts, s, "snapEnds", icon("ends"), "SNAP_ENDS")),
-            s.joins === "road" && s.place !== "highway" && !crossing && h(Line, { title: t("THROUGH") }, [[icon("through-highway"), t("THROUGH_HIGHWAY")], [icon("through-single"), t("THROUGH_SINGLE")], [icon("through-avenue"), t("THROUGH_AVENUE")]].map(([src, tooltip], i) =>
-                h(ToolButton, { key: i, src, selected: s.through === i, tooltip, onSelect: () => set("through", i) }))),
+            s.joins === "road" && h(Line, { title: t("THROUGH") }, [[icon("through-highway"), t("THROUGH_HIGHWAY")], [icon("through-single"), t("THROUGH_SINGLE")], [icon("through-avenue"), t("THROUGH_AVENUE")]].map(([src, tooltip], i) =>
+                h(ToolButton, { key: i, src, selected: s.through === i, disabled: s.place === "highway" || crossing, tooltip, onSelect: () => set("through", i) }))),
             h(Line, { title: t("PREFER") }, toggle(texts, s, "compact", icon("compact")), toggle(texts, s, "flow", icon("flow")), toggle(texts, s, "low", icon("low"))),
             h(Line, { title: t(fixed ? "FLIP" : sides ? "SIDE" : "ROTATION") }, flip,
                 !fixed && (sides ? h(ToolButton, { src: TURN, tooltip: t("SIDE_HINT"), onSelect: turns(180) }) : h(Stepper, { value: `${s.rotation}°`, less: LEFT, more: RIGHT, tip: t("ROTATION_HINT"), onLess: turns(-15), onMore: turns(15) }))),
             // Another go at a picked type finds nearly the same again, so this is only for "Best fit".
             !s.type && h(Line, { title: t("VARIANT") }, h(Stepper, { value: s.variant, less: LEFT, more: RIGHT, tip: t("VARIANT_HINT"), lessTip: t("PREVIOUS"), moreTip: t("NEXT"), lessOff: s.variant <= 1, onLess: () => set("variant", -1), onMore: () => set("variant", 1) }))),
-        h("div", { className: "instachange-group" },
+        h(Scrollable, { className: "instachange-group instachange-sizes", vertical: true, trackVisibility: "reserve" },
             line({ ...own("auto", 0, 1, 1, "", s.auto ? 1 : 0), toggle: true, silent: true }, t("AUTO"), t("AUTO_HINT")),
             s.hasSpokes && line(own("spokes", s.leastSpokes, s.mostSpokes, 1, "", s.spokes), t("SPOKES"), t("SPOKES_HINT")),
-            s.hasLanes && line(own("lanes", s.leastLanes, s.mostLanes, 1, "", s.lanes), s.joins === "road" ? t(s.onAvenue ? "AVENUE_LANES" : "HIGHWAY_LANES") : t("LANES"), t("LANES_HINT")),
-            s.roadMost > 1 && line(own("roadLanes", 1, s.roadMost, 1, "", Math.min(s.roadLanes, s.roadMost)), t("ROAD_LANES"), t("ROAD_LANES_HINT")),
+            line(own("lanes", s.leastLanes, s.mostLanes, 1, "", s.lanes), s.joins === "road" ? t(s.onAvenue ? "AVENUE_LANES" : "HIGHWAY_LANES") : t("LANES"), t("LANES_HINT"), !s.hasLanes),
+            s.joins === "road" && line(own("roadLanes", 1, Math.max(2, s.roadMost), 1, "", s.roadMost > 1 ? Math.min(s.roadLanes, s.roadMost) : s.roadLanes), t("ROAD_LANES"), t("ROAD_LANES_HINT"), s.roadMost <= 1),
             h(SizeRow, { key: s.type + "size", row: { ...s.size, name: "size", step: 10, unit: "m", silent: true }, texts, auto: true, name: t("SIZE"), about: t("SIZE_HINT"), onSet: v => set("size", v), onFree: () => set("size", 0) }),
-            s.rows.filter(r => r.main).map(sized)),
+            s.rows.filter(r => r.main).map(sized),
+            // Simple also keeps what the player has set and what the advice speaks of, so nothing works out of sight. At the end it moves nothing.
+            extra),
         h("div", { className: "instachange-foot" },
             h("div", { className: "instachange-facts" }, p && h("div", { className: "instachange-values" }, p.values.map(v => h(Fact, { key: v.text, v, texts }))), p && p.price > 0 && h("div", { className: "instachange-price" }, h("img", { src: MONEY }), number(p.price))),
             h("div", { className: "instachange-buttons" }, h(AutoNavigationScope, null,

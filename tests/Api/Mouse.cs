@@ -1,0 +1,67 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Instachange;
+using RampSolver;
+
+/// <summary>The pointer on a screen of 1920 by 1080 over a plan, sixty times a second, as InterchangeTool sees it: Stand, Light and Click with an eye of its own instead of the game's.</summary>
+internal sealed class Mouse
+{
+    private readonly double m_Away, m_Down, m_Turn; private readonly Choice m_Choice; private Drawn m_Plan; private float m_Now; private string m_Placed; private List<Drawn.Handle> m_Points;
+    public readonly Steady steady = new Steady(); public string lit; public List<Pointed.Spot> spots; public List<Drawn.Arrow> arrows;
+    private const double kWide = 540 / 0.5773502691896257; // the game looks through 60 degrees from top to bottom
+
+    public Mouse(Drawn plan, Choice choice, double away, double down, double turn) { m_Choice = choice; m_Away = away; m_Down = down * Math.PI / 180; m_Turn = turn * Math.PI / 180; Show(plan); }
+
+    public void Show(Drawn plan) { m_Plan = plan; spots = Pointed.Spots(plan); m_Points = plan.Handles(); m_Placed = null; Stand(); }
+    public void Fresh() { steady.Forget(); lit = null; over = null; m_Placed = null; Stand(); m_Now += 1; }
+
+    public void Stand()
+    {
+        int now = m_Choice.layers != 0 ? m_Choice.layers : m_Plan.layers; string key = now + " " + steady.Held; if (key == m_Placed) return; m_Placed = key;
+        arrows = m_Plan.Arrows(now); arrows.AddRange(m_Plan.RampArrows(m_Choice.Lifted, arrows)); arrows = steady.Place(arrows, m_Plan, now);
+    }
+
+    // The eye looks at the middle of the interchange from m_Away metres.
+    private double[] Right => new[] { Math.Cos(m_Turn), 0, -Math.Sin(m_Turn) };
+    private double[] Up => new[] { Math.Sin(m_Turn) * Math.Sin(m_Down), Math.Cos(m_Down), Math.Cos(m_Turn) * Math.Sin(m_Down) };
+    private double[] Ahead => new[] { Math.Sin(m_Turn) * Math.Cos(m_Down), -Math.Sin(m_Down), Math.Cos(m_Turn) * Math.Cos(m_Down) };
+    private static double Dot(double[] a, double[] b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    public KeyValuePair<V, double> See(P p)
+    {
+        var at = new[] { p.x, p.y - m_Plan.aim.ground, p.z }; double z = Dot(at, Ahead) + m_Away; if (z <= 0) return new KeyValuePair<V, double>(new V(1e6, 1e6), 0);
+        return new KeyValuePair<V, double>(new V(960 + Dot(at, Right) * kWide / z, 540 + Dot(at, Up) * kWide / z), kWide / z);
+    }
+    public bool Inside(V p) => p.x > 0 && p.x < 1920 && p.z > 0 && p.z < 1080;
+
+    /// <summary>A place on an arrow as Arrows3D stands it up: from its sign, 0, to its tip, 1.</summary>
+    private V On(Drawn.Arrow a, double part, double aside = 0)
+    {
+        var u = Up; double l = Math.Sqrt(u[0] * u[0] + (u[1] + 0.25) * (u[1] + 0.25) + u[2] * u[2]), size = Solid.Scale(Eye(a.at), a.ramp != null, a.room), low = Solid.Lowest(a.Level), up = (low + (Solid.kTop - low) * part) * size, side = ((a.up ? -Solid.kApart : Solid.kApart) + aside) * size;
+        return See(new P(new V(a.at.x + Right[0] * side + u[0] / l * up, a.at.z + Right[2] * side + u[2] / l * up), a.at.y + 1.5 + (u[1] + 0.25) / l * up)).Key;
+    }
+    /// <summary>Metres from the eye.</summary>
+    private double Eye(P p) { var to = Ahead; double x = p.x + to[0] * m_Away, y = p.y - m_Plan.aim.ground + to[1] * m_Away, z = p.z + to[2] * m_Away; return Math.Sqrt(x * x + y * y + z * z); }
+    public V Middle(Drawn.Arrow a) => On(a, 0.5);
+    private double Far(Drawn.Arrow a, V p) => Enumerable.Range(0, 7).Min(i => (On(a, i / 6.0) - p).Length);
+
+    public string Road(V p, string was) => Pointed.Under(spots, See, p, was, out _)?.thing;
+
+    /// <summary>The arrow that a click takes now, a grey one too, or null.</summary>
+    public Drawn.Arrow? over;
+    /// <summary>The point that a click takes now, or null.</summary>
+    public Drawn.Handle? under;
+
+    /// <summary>The next moment, with the pointer here.</summary>
+    public void To(V p)
+    {
+        m_Now += 1 / 60f; Stand(); over = null; double best = 1e9, edge = 1e9; foreach (var a in arrows) { double d = Far(a, p); if (d < best) { best = d; edge = Math.Max(0, d - (On(a, 0, Solid.kWide / 2) - On(a, 0)).Length); over = a; } }
+        steady.Hold(over, best); var aims = new List<V>(); double point = 1e9; under = null; foreach (var h in m_Points) if (Pointed.Shows(h, lit)) { var s = See(h.at); if (s.Value <= 0) continue; double d = (s.Key - p).Length; if (d < point) { point = d; under = h; } if (h.knob != Settings.kStub) aims.Add(s.Key); }
+        if (best >= Steady.kNear || point < edge) over = null; if (over != null || point >= Steady.kNear) under = null;
+        var on = Pointed.Under(spots, See, p, lit, out double own); lit = steady.Light(lit, on?.thing, own, over != null, p, aims, m_Now);
+    }
+
+    /// <summary>What an arrow covers on the screen: from left to right, and from its foot to its top.</summary>
+    public double[] Box(Drawn.Arrow a) { var all = new[] { On(a, 0, -Solid.kWide / 2), On(a, 0, Solid.kWide / 2), On(a, 1, -Solid.kWide / 2), On(a, 1, Solid.kWide / 2) }; return new[] { all.Min(x => x.x), all.Max(x => x.x), all.Min(x => x.z), all.Max(x => x.z) }; }
+    public List<Drawn.Handle> Points => m_Points;
+}

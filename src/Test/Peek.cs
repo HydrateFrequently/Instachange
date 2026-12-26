@@ -32,7 +32,7 @@ namespace Instachange
         internal bool WentBack(out double good) { good = m_GoodSize; return m_None; }
         internal Drawn.Handle? Under => m_Under;
         internal Drawn.Handle? Taken => m_Dragged;
-        internal IReadOnlyList<Drawn.Arrow> Arrows => m_Arrows;
+        internal IReadOnlyList<Drawn.Arrow> Arrows => m_Arrows.Where(a => !a.off).ToList();
         internal P Spot(Drawn.Arrow a, UnityEngine.Camera eye) { var s = Arrows3D.Middle(a, eye); return new P(new V(s.x, s.z), s.y); }
         internal Rules Ruled => m_Rules;
         internal List<P[]> Lit(string name) => Touched.Place(name) is Func<string, bool> road ? Last == null ? null : Touched.Whole(Last.roads, road) : m_Planner.Touched(name);

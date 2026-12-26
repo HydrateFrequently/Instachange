@@ -14,28 +14,22 @@ namespace Instachange
     /// </summary>
     internal static class Arrows3D
     {
-        /// <summary>Metres from the middle of the place to each of the two, as the player sees it: up on the left, down on the right.</summary>
-        private const float kApart = 9.5f;
-        /// <summary>From here on, in metres from the eye, they grow with the distance, up to so many times.</summary>
-        private const float kFar = 450f, kMost = 2.5f, kLift = 1.5f;
-
-        /// <summary>Those of a single ramp are so much smaller than those of a road: there can be many.</summary>
-        private const float kRamp = 0.7f;
+        private const float kLift = 1.5f;
 
         private static void Stand(Drawn.Arrow a, Camera eye, out float3 foot, out float3 axis, out float size)
         {
             float3 up = eye.transform.up, at = Definitions.To(a.at), from = eye.transform.position;
-            size = math.clamp(math.distance(at, from) / kFar, 1f, kMost) * (a.ramp == null ? 1f : kRamp); axis = math.normalize(up + new float3(0f, 0.25f, 0f));
-            foot = at + Side(eye) * ((a.up ? -kApart : kApart) * size) + new float3(0f, kLift, 0f);
+            size = (float)Solid.Scale(math.distance(at, from), a.ramp != null, a.room); axis = math.normalize(up + new float3(0f, 0.25f, 0f));
+            foot = at + Side(eye) * ((float)(a.up ? -Solid.kApart : Solid.kApart) * size) + new float3(0f, kLift, 0f);
         }
 
         /// <summary>The middle of an arrow with its sign as it stands for this eye.</summary>
         public static float3 Middle(Drawn.Arrow a, Camera eye) { Stand(a, eye, out var foot, out var axis, out float size); return foot + axis * (float)((Solid.Lowest(a.Level) + Solid.kTop) * size / 2); }
 
-        /// <summary>How far the pointer is from an arrow, in pixels of the screen.</summary>
-        public static double Far(Drawn.Arrow a, Camera eye, float2 pointer)
+        /// <summary>How far the pointer is from the middle line of an arrow, in pixels of the screen. half: so far its sides are from that line.</summary>
+        public static double Far(Drawn.Arrow a, Camera eye, float2 pointer, out double half)
         {
-            Stand(a, eye, out var foot, out var axis, out float size); double best = 1e9, low = Solid.Lowest(a.Level);
+            Stand(a, eye, out var foot, out var axis, out float size); var m = eye.WorldToScreenPoint(foot); half = m.z > 0f ? math.distance(new float2(m.x, m.y), ((float3)eye.WorldToScreenPoint(foot + Side(eye) * (float)(Solid.kWide / 2 * size))).xy) : 0; double best = 1e9, low = Solid.Lowest(a.Level);
             for (int i = 0; i <= 6; i++) { var s = eye.WorldToScreenPoint(foot + axis * (float)((low + (Solid.kTop - low) * i / 6) * size)); if (s.z > 0f) best = Math.Min(best, math.distance(new float2(s.x, s.y), pointer)); }
             return best;
         }
@@ -44,7 +38,7 @@ namespace Instachange
         {
             Stand(a, eye, out var foot, out var axis, out float size); float3 ahead = math.normalizesafe(new float3(axis.x, 0f, axis.z), new float3(0f, 0f, 1f));
             int level = a.Level; size *= (float)Solid.Size(Since(a)); if (hot) size *= 1.15f; if (size <= 0.01f) return; float3 side = Side(eye);
-            b.DrawCircle(new Color(0.05f, 0.08f, 0.1f, 0.45f), foot - new float3(0f, 0.5f, 0f), 9f * size); Pile(b, Whole(level, a.up), foot, axis, side, -ahead, size, level, hot);
+            b.DrawCircle(new Color(0.05f, 0.08f, 0.1f, 0.45f), foot - new float3(0f, 0.5f, 0f), 9f * size); Pile(b, Whole(level, a.up), foot, axis, side, -ahead, size, a.off ? s_Off : Solid.Color(level), hot);
         }
 
         private struct Shown { public float from, last; }
@@ -62,9 +56,9 @@ namespace Instachange
         private static readonly Dictionary<int, List<Solid.Layer>> s_Whole = new Dictionary<int, List<Solid.Layer>>();
         private static List<Solid.Layer> Whole(int level, bool up) { int key = up ? level : -level; if (!s_Whole.TryGetValue(key, out var l)) s_Whole[key] = l = Solid.Whole(level, up); return l; }
 
-        private static void Pile(OverlayRenderSystem.Buffer b, List<Solid.Layer> layers, float3 foot, float3 axis, float3 side, float3 near, float size, int level, bool hot)
+        private static void Pile(OverlayRenderSystem.Buffer b, List<Solid.Layer> layers, float3 foot, float3 axis, float3 side, float3 near, float size, float[] c, bool hot)
         {
-            var c = Solid.Color(level); float more = hot ? 0.35f : 0f, lift = 0f;
+            float more = hot ? 0.35f : 0f, lift = 0f;
             foreach (var l in layers)
             {
                 // Each a hair above the one before, so that none of them flicker where they lie at the same height.
@@ -73,6 +67,8 @@ namespace Instachange
                 b.DrawLine(color, color, 0f, 0, new Line3.Segment(at - side * ((float)l.half * size), at + side * ((float)l.half * size)), wide, default);
             }
         }
+
+        private static readonly float[] s_Off = { 0.42f, 0.45f, 0.48f };
 
         private static float Tone(float v, float more, float shade) => Mathf.Clamp01(Mathf.Lerp(v, 1f, more) * shade);
 

@@ -351,15 +351,15 @@ internal static class ToolTest
                 }
             }
         });
-        Test("tool: points and arrows only where the pointer is", () =>
+        Test("tool: points only where the pointer is", () =>
         {
             foreach (string type in new[] { "Single point (SPUI)", "Cloverleaf", "Turbine", "Roundabout, two levels" })
             {
                 var city = new FakeCity(); var c = new Choice(); c.Pick(Solver.Recipes.First(r => r.name == type)); var aim = Aim.At(city, new V(0, 0), c, false); var d = Drawn.Of(Ask(city, c.Ask(aim, 20).ToString())["plans"][0], aim, c.rotation); var things = Pointed.Spots(d).Select(x => x.thing).Distinct().ToList(); var arrows = d.Arrows(d.layers); arrows.AddRange(d.RampArrows(_ => null, arrows));
-                Check(d.Handles().Where(h => Pointed.Shows(h, null)).All(h => h.knob == Settings.kStub), type + ": other points than road ends at rest"); Check(!arrows.Any(a => Pointed.Shows(a, null)), type + ": arrows at rest");
+                Check(d.Handles().Where(h => Pointed.Shows(h, null)).All(h => h.knob == Settings.kStub), type + ": other points than road ends at rest");
                 // Everything can be reached, and never much at once.
-                foreach (var h in d.Handles()) Check(things.Any(t => Pointed.Shows(h, t)), $"{type}: the point for {h.knob} on {h.track} never shows"); foreach (var a in arrows) Check(things.Any(t => Pointed.Shows(a, t)), $"{type}: the arrow for {a.ramp ?? (a.first ? "the first road" : "the second road")} never shows");
-                foreach (string t in things) Check(d.Handles().Count(h => h.knob != Settings.kStub && Pointed.Shows(h, t)) <= (t == "road" ? 4 : 3) && arrows.Count(a => Pointed.Shows(a, t)) <= 2, $"{type}, {t}: {d.Handles().Count(h => h.knob != Settings.kStub && Pointed.Shows(h, t))} points and {arrows.Count(a => Pointed.Shows(a, t))} arrows");
+                foreach (var h in d.Handles()) Check(things.Any(t => Pointed.Shows(h, t)), $"{type}: the point for {h.knob} on {h.track} never shows"); foreach (var a in arrows) Check(things.Count(t => Pointed.Of(a, t)) == 1, $"{type}: the arrow for {a.ramp ?? (a.first ? "the first road" : "the second road")} is for no road or for several");
+                foreach (string t in things) Check(d.Handles().Count(h => h.knob != Settings.kStub && Pointed.Shows(h, t)) <= (t == "road" ? 4 : 3), $"{type}, {t}: {d.Handles().Count(h => h.knob != Settings.kStub && Pointed.Shows(h, t))} points");
             }
         });
         foreach (bool left in new[] { false, true }) foreach (string kind in new[] { "Small Road", "Medium Road", "Large Road", "XL Road Divided" }) Test($"tool: a road that crosses already, {kind}{(left ? ", traffic on the left" : "")}", () =>
@@ -429,6 +429,67 @@ internal static class ToolTest
                 var knob = d.Handles().First(h => h.knob != "outer_distance"); var row = Sheet.Find(Solver.Recipes.First(r => r.name == d.type), knob.knob); var one = Pick(d.type); one.left = left; double to = Math.Round(knob.value) + (knob.value > (row.least + row.most) / 2 ? -5 : 5); Check(one.Fix(knob.knob, to), what + ": the size cannot be set"); var n2 = Plan(city, one, a, $"{what}, {knob.knob} {to:0}"); if (n2 != null) Check(Math.Abs(n2.used[knob.knob] - to) < 1.1, $"{what}: {knob.knob} is {n2.used[knob.knob]:0}");
             }
         });
+
+        // The owner's recording of 26 December 2026: the arrows hid or jumped away while the pointer was on its way to them, and with each click. Now all of them always show, each at its place.
+        foreach (string type in new[] { "Cloverleaf", "Cloverstack", "Single point (SPUI)", "Stack", "Turbine", "Dogbone", "Trumpet" })
+        {
+            Test("tool: the way to arrows and points, " + type, () =>
+            {
+                var city = new FakeCity(); var c = Pick(type); var a = Aim.At(city, new V(), c); var d = Plan(city, c, a, type); if (d == null) return; var random = new Random(7); int ways = 0, across = 0, other = 0, clicks = 0, covered = 0;
+                foreach (double away in new[] { 250.0, 700 }) foreach (double down in new[] { 30.0, 70 }) foreach (double turn in new[] { 0.0, 35, 215 })
+                {
+                    string view = $"{type}, {away} m away, {down} degrees down, {turn} round"; var m = new Mouse(d, c, away, down, turn); m.Fresh(); var stood = m.arrows.ToList(); Func<bool> still = () => m.arrows.Count == stood.Count && m.arrows.Zip(stood, (x, y) => x.Same(y) && x.at.Flat.Equals(y.at.Flat) && x.at.y == y.at.y && x.room == y.room).All(x => x);
+                    // Wherever the pointer comes from, each arrow is where it was, and a click takes it.
+                    foreach (var arrow in stood)
+                    {
+                        V to = m.Middle(arrow); if (!m.Inside(to)) continue; if (stood.Any(x => !x.Same(arrow) && m.Box(x) is double[] q && to.x > q[0] && to.x < q[1] && to.z > q[2] && to.z < q[3])) { covered++; continue; } // another one is before it, seen from the side
+                        for (int k = 0; k < 4; k++) { V from = new V(random.NextDouble() * 1920, random.NextDouble() * 1080); int n = random.Next(1, 60); for (int i = 0; i <= n; i++) { m.To(from + (to - from) * (i / (double)n)); if (!still()) { Check(false, view + ": an arrow moved"); break; } } clicks++; Check(m.over != null && m.over.Value.Same(arrow), $"{view}: at the arrow {arrow.ramp ?? (arrow.first ? "first" : "second")} {(arrow.up ? "up" : "down")} a click takes {(m.over == null ? "nothing" : "another one")}, a point is {m.Points.Where(h => Pointed.Shows(h, m.lit)).Select(h => (m.See(h.at).Key - to).Length).DefaultIfEmpty(1e9).Min():0} pixels away, at {to.x:0} {to.z:0}"); }
+                    }
+                    foreach (string road in m.spots.Select(x => x.thing).Distinct().ToList())
+                    {
+                        m.Fresh(); var starts = m.spots.Where(x => x.thing == road && m.Inside(m.See(x.at).Key) && m.See(x.at).Value > 0).ToList(); if (starts.Count == 0) continue; var mine = m.Points.Where(h => h.knob != Settings.kStub && Pointed.Shows(h, road)).ToList(); Func<V> start = () => m.See(starts[random.Next(starts.Count)].at).Key; Action<V> rest = p => { m.Fresh(); for (int i = 0; i < 20; i++) m.To(p); };
+                        foreach (var point in mine) for (int k = 0; k < 2; k++) foreach (double speed in new[] { 60.0, 500, 4000 })
+                        {
+                            V from = start(), to = m.See(point.at).Key; if (!m.Inside(to) || m.Road(from, null) != road) continue; rest(from); if (m.lit != road) continue; // a road above it, or an arrow
+                            // A hand is not a ruler: the way swings to one side, and shakes a little.
+                            double length = (to - from).Length, bow = (random.NextDouble() - 0.5) * 0.3 * length; int n = Math.Max(1, (int)(length / speed * 60)); V side = new V(-(to - from).z, (to - from).x) * (1 / Math.Max(1, length)); string lost = null; bool crossed = false;
+                            for (int i = 1; i <= n && lost == null; i++) { double t = i / (double)n; var p = from + (to - from) * t + side * (Math.Sin(t * Math.PI) * bow + (i < n ? (random.NextDouble() - 0.5) * 2 : 0)); string on = m.Road(p, road); crossed |= on != null && on != road; m.To(p); if (m.lit != road) lost = $"at {t * 100:0} % of the way it is at {m.lit ?? "nothing"}"; }
+                            ways++; if (crossed) across++; Check(lost == null, FormattableString.Invariant($"{view}, {road}, to the point for {point.knob}, {speed} pixels a second from {from.x:0} {from.z:0} to {to.x:0} {to.z:0}: {lost}"));
+                        }
+                        // Going somewhere else, another road takes over soon, and over empty land the points hide soon.
+                        foreach (var x in m.spots.Where(x => x.thing != road).GroupBy(x => x.thing).Select(g => g.ElementAt(random.Next(g.Count()))))
+                        {
+                            V from = start(), to = m.See(x.at).Key; if (!m.Inside(to) || m.Road(from, null) != road || m.Road(to, null) != x.thing || (to - from).Length < 90 || mine.Any(h => (m.See(h.at).Key - to).Length < 30)) continue; rest(from); if (m.lit != road) continue;
+                            for (int i = 1; i <= 12; i++) m.To(from + (to - from) * (i / 12.0)); int wait = 0; while (m.lit != x.thing && wait < 60 && m.over == null) { m.To(to); wait++; } if (m.over != null || m.under != null) continue; other++; Check(wait < 30, $"{view}, {road} to {x.thing}: it takes over after {wait / 60.0:0.00} s, from {from.x:0} {from.z:0} to {to.x:0} {to.z:0}, now {m.lit}, right there {m.Road(to, m.lit)}");
+                        }
+                        rest(start()); for (int i = 0; i < 60; i++) m.To(new V(-9e5, 9e5)); Check(m.lit == null, $"{view}, {road}: its points stay on the map");
+                    }
+                }
+                Console.WriteLine($"  {type}: {clicks} ways to an arrow, {covered} arrows behind others; {ways} ways to a point, {across} of them across other roads; {other} to other roads"); Check(clicks > 100 && ways > 200 && across > 20 && other > 50, type + ": too little was tried");
+            });
+            Test("tool: arrows stand still, " + type, () =>
+            {
+                var city = new FakeCity(); int moved = 0, all = 0; foreach (string road in new[] { "first", "second", "ramp" }) foreach (bool up in new[] { true, false })
+                {
+                    var c = Pick(type); var a = Aim.At(city, new V(), c); string what = $"{type}, {road} {(up ? "up" : "down")}"; var d = Plan(city, c, a, what); if (d == null) return;
+                    var m = new Mouse(d, c, 500, 45, 20); var foot = m.arrows.Where(x => road == "ramp" ? x.ramp != null : Steady.Key(x) == road).ToList(); if (foot.Count == 0) continue; string key = Steady.Key(foot[0]); foot = foot.Where(x => Steady.Key(x) == key).ToList(); Check(foot.Count == 2, $"{what}: {foot.Count} arrows"); V goal = m.Middle(foot.First(x => x.up == up)); m.To(goal);
+                    Func<bool> still = () => { var now = m.arrows.Where(x => Steady.Key(x) == key).ToList(); return m.steady.Held == key && now.All(x => x.at.Flat.Equals(foot[0].at.Flat) && x.at.y == foot[0].at.y && x.room == foot[0].room) && (now.Count == 2 || now.Count == 0 && foot[0].ramp != null); };
+                    for (int i = 0; i < 6; i++)
+                    {
+                        Check(still(), $"{what}, click {i}: it moved"); var hit = m.over; if (hit == null || hit.Value.off) break; Check(hit.Value.up == up && Steady.Key(hit.Value) == key, $"{what}, click {i}: another arrow is under the pointer"); var others = m.arrows.GroupBy(Steady.Key).ToDictionary(g => g.Key, g => g.First().at.Flat);
+                        // While the next plan is searched for, the last one shows the arrows for the order that was asked for.
+                        c.Hold(d); if (hit.Value.ramp != null) c.Lift(hit.Value.ramp, hit.Value.to, d.type); else c.Order(hit.Value.to, d.type); for (int k = 0; k < 90; k++) m.To(goal); Check(still(), $"{what}, click {i}: it moved while the plan was searched for");
+                        Drawn next; int asked = 0; do { var r = Ask(city, c.Ask(a, 8).ToString()); next = (bool)r["ok"] ? Drawn.Of(r["plans"][0], a, c.rotation) : null; } while (c.Again(next, "") && ++asked < 9); if (next != null) m.Show(d = next);
+                        for (int k = 0; k < 30; k++) m.To(goal + new V(k % 3 * 5, 0)); m.To(goal); Check(still(), $"{what}, click {i}: it moved with the new plan");
+                        foreach (var x in m.arrows.GroupBy(Steady.Key)) if (others.TryGetValue(x.Key, out var was)) { all++; if (!was.Equals(x.First().at.Flat)) moved++; }
+                    }
+                    // When the pointer has left, all of them still stand beside their roads.
+                    for (int i = 0; i < 60; i++) m.To(new V(-9e5, 9e5)); Check(m.steady.Held == null, what + ": it is still held"); m.Stand();
+                    foreach (var x in m.arrows) { var by = m.spots.Where(s => Pointed.Of(x, s.thing)).OrderBy(s => (s.at.Flat - x.at.Flat).Length).First(); Check((by.at.Flat - x.at.Flat).Length < 26 && x.at.y >= by.at.y - 0.5 && x.at.y < by.at.y + 12, $"{what}: afterwards {Steady.Key(x)} is {(by.at.Flat - x.at.Flat).Length:0} m beside its road, {x.at.y - by.at.y:0.0} m up"); }
+                }
+                Console.WriteLine($"  {type}: after a click {moved} of {all} arrows went to another place"); Check(moved <= all * 0.2, $"{type}: {moved} of {all} arrows moved after a click");
+            });
+        }
 
         // An arrow puts a road into a ditch or a tunnel or on raised land. The sizes give way before a road gets steeper than usual, and those of the player stay.
         foreach (var x in new[] { ("Three flyovers and a loop", 5, "loop_radius"), ("Three flyovers and a loop", 6, ""), ("Stack", 4, ""), ("Single point (SPUI)", 4, ""), ("Single point (SPUI)", 6, "slip_radius"), ("Cloverleaf", 5, "") }) Test($"tool: another order without steep roads, {x.Item1}, {x.Item2}", () =>

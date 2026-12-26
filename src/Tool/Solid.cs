@@ -49,13 +49,29 @@ namespace Instachange
 
         /// <summary>
         /// How large an arrow is so many seconds after it came up. As the icons over buildings do in the game it jumps up to 1.44 times its size and settles, within
-        /// 0.6 seconds, and from then on it swells and shrinks a little.
+        /// 0.6 seconds. Then it stands still.
         /// </summary>
         public static double Size(double seconds)
         {
-            const double kAppear = 0.6, kPeak = 0.62, kOver = 1.44, kPulse = 0.04, kPeriod = 1.6; double t = seconds / kAppear; Func<double, double> soft = x => x * x * (3 - 2 * x);
+            const double kAppear = 0.6, kPeak = 0.62, kOver = 1.44; double t = seconds / kAppear; Func<double, double> soft = x => x * x * (3 - 2 * x);
             if (t <= 0) return 0; if (t < kPeak) return kOver * soft(t / kPeak); if (t < 1) return kOver + (1 - kOver) * soft((t - kPeak) / (1 - kPeak));
-            return 1 + kPulse * Math.Sin(2 * Math.PI * (seconds - kAppear) / kPeriod);
+            return 1;
+        }
+
+        /// <summary>Metres from the middle of a place to each of its two arrows, as the player sees it: up on the left, down on the right. So wide are both together.</summary>
+        public const double kApart = 9.5, kPair = 2 * kApart + kWide;
+        /// <summary>Half of the measures above is how large they are from close up: the owner's wish, now that all of them always show. Those of a single ramp are smaller still, because there can be many.</summary>
+        private const double kClose = 0.5, kRamp = 0.7;
+        /// <summary>From so many metres on they grow with the distance, a little faster than they would shrink on the screen, up to so many times.</summary>
+        private const double kFar = 450, kFaster = 1.2, kMost = 6;
+        /// <summary>They never grow into their neighbours: a pair takes so much of the way to the next one. The rest is for looking from the side.</summary>
+        private const double kShare = 0.75;
+
+        /// <summary>How many times the measures above an arrow is. away: from the eye. room: to the next place with arrows. Both in metres.</summary>
+        public static double Scale(double away, bool ramp, double room)
+        {
+            double least = kClose * (ramp ? kRamp : 1), grown = least * Math.Min(kMost, Math.Pow(Math.Max(1, away / kFar), kFaster));
+            return Math.Min(grown, Math.Max(least, room * kShare / kPair));
         }
 
         public const double kSignWide = 13, kSignHigh = 7, kSignThick = 2.1, kSignDeep = 2.9;
