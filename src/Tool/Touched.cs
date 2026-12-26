@@ -75,6 +75,7 @@ namespace Instachange
                 case "roadLanes": return road;
                 case "bend": return first;
                 case "secondBend": case "angle": return t => second(t) || road(t);
+                case "spokes": return t => t.Length == 2 && (t[1] == '+' || t[1] == '-') || road(t) || t.StartsWith("in ", StringComparison.Ordinal) || t.StartsWith("out ", StringComparison.Ordinal); // its legs
                 default: return null;
             }
         }
