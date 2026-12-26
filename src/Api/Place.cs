@@ -31,6 +31,8 @@ namespace Instachange
         public RoadType highway, second, ramp, road, ring;
         /// <summary>The types above with another number of lanes, by that number, or null where there is none.</summary>
         private RoadType[] m_Highway, m_Second, m_Ramp;
+        /// <summary>The two-way road that a new highway closes into at both ends, or null.</summary>
+        public RoadType single;
         /// <summary>The most lanes that the highway can get.</summary>
         public int most;
         public TurnFlags turns;
@@ -50,11 +52,16 @@ namespace Instachange
         {
             var p = new Place { joins = q.joins, type = q.type, left = city.Left, city = city.Number, turns = city.Turns };
             // First what stands on its own, so that everything that is wrong with it comes in one answer.
-            Mainline one = q.highway == null ? null : q.Try(() => new Mainline(city, q.highway.Value, q.t, "highway"));
+            Mainline one = q.highway == null ? null : q.Try(() => new Mainline(city, q.highway.Value, q.t, "highway", q.joins == "road"));
             Mainline two = q.second == null ? null : q.Try(() => new Mainline(city, q.second.Value, 0.5, "second_highway"));
             // A highway with both directions on one road does not say what its two carriageways in the interchange are like.
             bool open = one != null && one.Both, open2 = two != null && two.Both;
-            RoadType mine = q.prefab == null || q.highway != null && !open ? null : q.Try(() => OneWay(city.Need(q.prefab, "prefab"), "prefab")), other = q.secondPrefab == null || q.second != null && !open2 || q.joins == "road" ? null : q.Try(() => OneWay(city.Need(q.secondPrefab, "second_prefab"), "second_prefab"));
+            RoadType mine = q.prefab == null || q.highway != null && !open ? null : q.Try(() =>
+            {
+                // Without a highway that is there, a two-way road is what the new one closes into behind the interchange.
+                var r = city.Need(q.prefab, "prefab"); if (q.highway != null || q.joins != "road" || r.oneway || !r.Avenue && !(r.highway && r.lanes >= 2) || r.lanes % 2 != 0) return OneWay(r, "prefab");
+                p.single = r; return city.Pair(r.lanes / 2) ?? throw new Refusal("locked", "This city has no one-way highway unlocked yet.");
+            }), other = q.secondPrefab == null || q.second != null && !open2 || q.joins == "road" ? null : q.Try(() => OneWay(city.Need(q.secondPrefab, "second_prefab"), "second_prefab"));
             p.ramp = q.Try(() => city.One("Highway Oneway - 1 lane", k => k.highway && k.oneway && k.lanes == 1) ?? throw new Refusal("locked", "This city has no one-lane highway ramp unlocked yet."));
             if (q.joins == "road") p.road = q.Try(() =>
             {
@@ -102,6 +109,7 @@ namespace Instachange
             p.Lines(q, city, one, two, first, next, ends);
             foreach (var s in q.settings) { string wrong = Settings.Set(p.site, s.Key, s.Value); if (wrong != null) q.problems.Add(new Refusal("question", $"settings: {wrong}.")); }
             if (q.problems.Count > 0) return null;
+            if (p.single != null) { p.site.a.one = p.single.lanes / 2; p.site.a.oneAt = p.single.Aside; p.site.limits.legToGround = 1; /* side by side, so at one height */ }
             p.Land(city);
             p.Through(q, city);
             if (q.inside != null) { p.site.inside = q.inside.Select(p.Local).ToArray(); p.site.mustStayInside = true; }
@@ -207,7 +215,7 @@ namespace Instachange
         /// <summary>A highway that a leg is to run into: whichever of its segments was given, the end that is nearest to the crossing counts.</summary>
         private End Open(ICity city, Id id)
         {
-            var m = new Mainline(city, id, 0.5, "legs"); var e = new End { id = id, type = m.mine.edge.type }; var s = e.stump = new Stump { id = id.ToString() };
+            var m = new Mainline(city, id, 0.5, "legs", joins == "road"); var e = new End { id = id, type = m.mine.edge.type }; var s = e.stump = new Stump { id = id.ToString() };
             if (m.Both) return Single(city, m, e);
             var outward = new V(); double climb = 0; bool open = true, hasRight = false, hasLeft = false; Id rightmost = default, leftmost = default;
             foreach (var o in m.Ways.Select(w => m.Line(w, kReach)))

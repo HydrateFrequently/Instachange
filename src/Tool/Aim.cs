@@ -12,7 +12,7 @@ namespace Instachange
     internal sealed class Aim
     {
         /// <summary>How near the pointer has to be to a highway, how near a second one to that place, and where open ends are looked for.</summary>
-        private const double kNear = 45, kCrossing = 90, kFrom = 150, kTo = 700;
+        private const double kNear = 45, kAvenue = 20, kCrossing = 90, kFrom = 150, kTo = 700;
 
         public V at;
         /// <summary>Height of the ground there.</summary>
@@ -41,15 +41,18 @@ namespace Instachange
             if (choice.snapRoads)
             {
                 var one = Highways(city, p, kNear).Select(x => Line(city, x.Key, x.Value)).FirstOrDefault(m => m != null);
+                // An avenue can run through where a road crosses it. The pointer has to be on it, because there are many in a city.
+                bool avenue = one == null && choice.Joins == "road"; if (avenue) one = Highways(city, p, kAvenue, Avenue).Select(x => Line(city, x.Key, x.Value, true)).FirstOrDefault(m => m != null);
                 if (one != null)
                 {
                     a.highway = one.mine.edge.id; a.m_Both = one.Both; a.t = one.mine.t; a.at = one.centre; a.ground = city.Ground(a.at); a.m_Way = Compass(one.dir);
                     if (choice.Joins == "cross") { var two = Highways(city, one.centre, kCrossing).Select(x => Line(city, x.Key, x.Value)).FirstOrDefault(m => m != null && Math.Abs(m.dir.Dot(one.dir)) < 0.6); a.second = two?.mine.edge.id; a.m_SecondBoth = two != null && two.Both; }
-                    if (a.second == null || a.m_Both || a.m_SecondBoth) a.prefab = Prefab(city, choice.lanes);
+                    if (!avenue && (a.second == null || a.m_Both || a.m_SecondBoth)) a.prefab = Prefab(city, choice.lanes);
                     return a;
                 }
             }
-            if (choice.snapEnds && !quick) a.Ends(city, choice.Joins);
+            if (choice.snapEnds && !quick) a.Ends(city, choice);
+            if (choice.Joins == "road" && choice.through != Through.Highway) { a.prefab = Single(city, choice); if (a.prefab != null) return a; }
             if (a.legs.Count == 0) a.prefab = Prefab(city, choice.lanes);
             return a;
         }
@@ -57,20 +60,29 @@ namespace Instachange
         /// <summary>A highway, and no ramp: with one lane in one direction it is one.</summary>
         private static bool Fast(Segment s) => !s.owned && s.type.highway && (s.type.oneway ? s.type.lanes >= 2 : s.Both);
 
-        /// <summary>Highways within some metres, the nearest first, with the place on them.</summary>
-        private static List<KeyValuePair<Segment, double>> Highways(ICity city, V p, double near)
+        private static bool Avenue(Segment s) => !s.owned && !s.type.highway && s.Both;
+
+        /// <summary>The two-way road that a new highway closes into, or null when the city has none of that kind yet.</summary>
+        private static string Single(ICity city, Choice c)
+        {
+            if (c.through == Through.Single) return city.Roads.Where(r => r.highway && !r.oneway && r.lanes == 2).OrderBy(r => r.name == "Highway Twoway - 2 lanes" ? 0 : 1).ThenBy(r => r.cost).FirstOrDefault()?.name;
+            return Enumerable.Range(Choice.kLeastLanes, Choice.kRoads.Length - 1).Where(n => city.Roads.Any(r => r.name == Choice.kRoads[n - 1])).OrderBy(n => Math.Abs(n - c.avenueLanes)).Select(n => Choice.kRoads[n - 1]).FirstOrDefault();
+        }
+
+        /// <summary>Highways, or what is asked for, within some metres, the nearest first, with the place on them.</summary>
+        private static List<KeyValuePair<Segment, double>> Highways(ICity city, V p, double near, Func<Segment, bool> kind = null)
         {
             var far = new V(near, near); var r = new List<Tuple<double, Segment, double>>();
             foreach (var s in city.Near(p - far, p + far))
             {
-                if (!Fast(s)) continue;
+                if (!(kind ?? Fast)(s)) continue;
                 double d = s.curve.Distance(p, out double t); if (d <= near) r.Add(Tuple.Create(d, s, t));
             }
             return r.OrderBy(x => x.Item1).Select(x => new KeyValuePair<Segment, double>(x.Item2, x.Item3)).ToList();
         }
 
         /// <summary>The highway with both its directions, or null when it has only one.</summary>
-        private static Mainline Line(ICity city, Segment s, double t) { try { return new Mainline(city, s.id, t, "highway"); } catch (Refusal) { return null; } }
+        private static Mainline Line(ICity city, Segment s, double t, bool avenue = false) { try { return new Mainline(city, s.id, t, "highway", avenue); } catch (Refusal) { return null; } }
 
         /// <summary>The road type for new highways with so many lanes, or the one with the nearest number.</summary>
         private static string Prefab(ICity city, int lanes)
@@ -88,12 +100,13 @@ namespace Instachange
 
         // ---- open ends ----
 
-        private void Ends(ICity city, string joins)
+        private void Ends(ICity city, Choice choice)
         {
+            string joins = choice.Joins; bool avenue = choice.OnAvenue(this);
             var found = new List<Tuple<double, V, Id>>(); var far = new V(kTo, kTo);
             foreach (var s in city.Near(at - far, at + far))
             {
-                if (!Fast(s)) continue;
+                if (avenue ? !Avenue(s) : !Fast(s)) continue;
                 foreach (bool start in new[] { true, false })
                 {
                     var n = city.Node(start ? s.start : s.end); if (n.border || n.ends.Count != 1) continue;
@@ -104,7 +117,7 @@ namespace Instachange
             }
             // The nearest in each direction: the other carriageway ends beside it.
             var ways = new List<KeyValuePair<V, Id>>();
-            foreach (var f in found.OrderBy(f => f.Item1)) if (ways.All(w => w.Key.Dot(f.Item2) < 0.7) && city.Segment(f.Item3) is Segment s && Line(city, s, 0.5) != null) ways.Add(new KeyValuePair<V, Id>(f.Item2, f.Item3));
+            foreach (var f in found.OrderBy(f => f.Item1)) if (ways.All(w => w.Key.Dot(f.Item2) < 0.7) && city.Segment(f.Item3) is Segment s && Line(city, s, 0.5, avenue) != null) ways.Add(new KeyValuePair<V, Id>(f.Item2, f.Item3));
             if (ways.Count == 0) return;
             // Two that face each other are the highway that runs through.
             int first = Enumerable.Range(0, ways.Count).Where(i => ways.Any(o => o.Key.Dot(ways[i].Key) < -0.9)).DefaultIfEmpty(0).First(); var way = ways[first].Key;
@@ -125,7 +138,7 @@ namespace Instachange
         /// <summary>Whether the first road and the second one can bend: only new ones that do not run into an open end.</summary>
         public bool TakesBend => Free;
         public bool TakesSecondBend => TakesAngle;
-        public bool TakesLanes(Choice c) => prefab != null && (highway == null || m_Both || c.Joins != "road");
+        public bool TakesLanes(Choice c) => prefab != null && (highway != null || c.Joins != "road" || c.through != Through.Single) && (highway == null || m_Both || c.Joins != "road");
 
         /// <summary>Puts the place into a question.</summary>
         public void Tell(JObject q, Choice c)

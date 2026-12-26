@@ -34,14 +34,15 @@ namespace Instachange
         /// <summary>Between the middles of the two carriageways, 0 when they are one road.</summary>
         public double Gap => Both ? 0 : (mine.at.Flat - twin.at.Flat).Length;
 
-        /// <summary>what: how the question calls it. Fails when it is no highway with two one-way carriageways.</summary>
-        public Mainline(ICity city, Id id, double t, string what)
+        /// <summary>what: how the question calls it. avenue: whether it may be a normal road too. Fails when it is nothing that an interchange can be built on.</summary>
+        public Mainline(ICity city, Id id, double t, string what, bool avenue = false)
         {
             m_City = city;
             if (!city.Alive(id)) throw new Refusal("place", $"{what}: {id} is not there any more. Look at the area again.");
             var e = city.Segment(id); if (e == null) throw new Refusal("place", $"{what}: {id} is not a road segment.");
             if (e.owned) throw new Refusal("place", $"{what}: {id} is part of a building.");
-            if (!e.type.highway) throw new Refusal("place", $"{what}: {id} is a {e.type.name}, not a highway. Give a highway segment.");
+            if (!e.type.highway && avenue && !e.Both) throw new Refusal("place", $"{what}: {id} is a {e.type.name}. Give a highway, or a two-way road with at least two lanes in each direction and no tramway.");
+            if (!e.type.highway && !avenue) throw new Refusal("place", $"{what}: {id} is a {e.type.name}, not a highway. Give a highway segment.");
             if (e.type.lanes < 1 || !e.type.oneway && !e.Both) throw new Refusal("place", $"{what}: {id} is a {e.type.name}, without lanes in both directions.");
             mine = new Way { edge = e, t = t, at = e.curve.At(t) }; dir = e.curve.Along(t);
             if (Both) { centre = mine.at.Flat; return; }
@@ -79,7 +80,7 @@ namespace Instachange
                 if (Both)
                 {
                     // Such a highway goes on as long as it has the same lanes, whichever way its roads were drawn.
-                    if (next == null || next.owned || !next.Both || r.Any(x => x.Key.id.Equals(next.id))) break; bool on = next.start.Equals(node.id);
+                    if (next == null || next.owned || !next.Both || next.type.highway != e.type.highway || r.Any(x => x.Key.id.Equals(next.id))) break; bool on = next.start.Equals(node.id);
                     if ((on == up ? next.ahead : next.back) != e.ahead || (on == up ? next.back : next.ahead) != e.back) break;
                     up = on; e = next; continue;
                 }

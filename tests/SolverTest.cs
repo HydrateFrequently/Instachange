@@ -68,6 +68,16 @@ internal static class SolverTest
             V c = new V(ring.p.Take(ring.Count - 1).Average(q => q.x), ring.p.Take(ring.Count - 1).Average(q => q.z)); double r = (ring.p[0] - c).Length;
             foreach (var t in p.Ramps) Check(t.p.Min(q => (q - c).Length) > r - 1.5, $"{what}: {t.name} goes {r - t.p.Min(q => (q - c).Length):0} m into the roundabout");
         }
+        // A dogbone is one closed line that turns one way round once, bends no tighter than asked, never touches itself, and has its ramps outside.
+        var bone = p.tracks.FirstOrDefault(t => t.name == "dogbone");
+        if (bone != null)
+        {
+            int n = bone.Count - 1; Check(bone.level && (bone.p[0] - bone.p[n]).Length < 0.01, $"{what}: the dogbone is not closed"); double tight = 1e9, all = 0;
+            for (int i = 0; i < n; i++) { V a = bone.p[(i + 1) % n] - bone.p[i], b = bone.p[(i + 2) % n] - bone.p[(i + 1) % n]; double turn = Math.Atan2(a.Cross(b), a.Dot(b)); all += turn; tight = Math.Min(tight, bone.step / Math.Max(1e-9, Math.Abs(turn))); }
+            Check(Math.Abs(all - 2 * Math.PI) < 0.01, $"{what}: the dogbone turns by {all * 57.3:0} degrees"); double asked = Math.Min(p.used["end_radius"], p.used["neck_radius"]); Check(tight > asked * 0.9, $"{what}: the dogbone has a bend of {tight:0.0} m, asked for {asked:0}");
+            for (int i = 0; i < n; i++) for (int k = i + 1; k < n; k++) if (Math.Min(k - i, n - k + i) * bone.step > 60) Check((bone.p[i] - bone.p[k]).Length > bone.width, $"{what}: the dogbone touches itself at {bone.p[i]}");
+            foreach (var t in p.Ramps) for (int i = 0; i < t.Count; i++) if (bone.p.Min(q => (q - t.p[i]).Length) > 1.5) Check(!Solver.Inside(bone.p, t.p[i]), $"{what}: {t.name} runs inside the dogbone at {t.p[i]}");
+        }
         // Each ramp begins and ends at a road: at its place on the host, or where another road ends or passes.
         foreach (var m in p.mouths)
         {

@@ -40,13 +40,13 @@ var roads = new Pieces(plan);      // roads.bits: one game road each; roads.node
 | `given` | sizes that are fixed or limited to a range. `Settings.Set` fills it |
 | `tries`, `seed` | how long to look, and where to begin. The same question with the same seed gives the same answer |
 
-A `Highway` has a middle line (straight or bent), a number of lanes for each direction, and `gap`, the distance between the middles of its two directions. `Site.Leg` gives one leg another gap. `Stumps.Join` bends legs into the open ends of highways that exist. `stays` marks a highway that exists and keeps its heights. A `Stump` with `rightLanes` and `leftLanes` is a highway with both directions on one road: there both carriageways end at one node.
+A `Highway` has a middle line (straight or bent), a number of lanes for each direction, and `gap`, the distance between the middles of its two directions. `Site.Leg` gives one leg another gap. `Stumps.Join` bends legs into the open ends of highways that exist. `stays` marks a highway that exists and keeps its heights. A `Stump` with `rightLanes` and `leftLanes` is a highway with both directions on one road: there both carriageways end at one node. `one` and `oneAt` are for a new highway that is one two-way road outside the interchange: the lanes in each direction, and how far their middle lies from the middle of that road. Its two directions then close again at each end (`Plan.Closes`); on uneven land they get 60 m more to come to the same height.
 
 Make a new `Site` for every question. The solver keeps the smoothed land in it (`graded`), which would be wrong after a change of the land or the slopes.
 
 ## The types
 
-`Solver.Recipes` lists all 22. The diverging diamond is only drawn, so 21 can become roads. `joins` says what meets.
+`Solver.Recipes` lists all 23. The diverging diamond is only drawn, so 22 can become roads. `joins` says what meets.
 
 | `joins` | Types | Angles |
 |---|---|---|
@@ -57,7 +57,7 @@ Make a new `Site` for every question. The solver keeps the smoothed land in it (
 | | Semi-directional T | 60 to 120 |
 | | Full Y | 70 to 105 |
 | `road`: a normal road | Diamond, Half diamond, five kinds of partial cloverleaf and folded diamond | 60 to 120 |
-| | Double roundabout | 50 to 130 |
+| | Double roundabout, Dogbone | 50 to 130 |
 | | Roundabout with two levels | 65 to 115 |
 | | Single point (SPUI) | 70 to 110 |
 | | Diverging diamond: **only drawn**, can't become roads yet | 65 to 115 |
@@ -99,9 +99,11 @@ General settings, in metres, degrees and percent:
 | 3 | in a tunnel | on the ground |
 | 4 | on the ground | in a tunnel |
 
-`Recipe.layers` lists what a type takes: the Pinavia none, the two-level roundabout not 4, all others every one. `Layers.Of(plan)` tells what a plan has. A tunnel is at least 12 m deep where the other road passes, because the game digs an open cutting above that and can't lead a road on the ground over one. The same holds over any open cutting, also where sloping land makes one: the upper road has to count as a bridge for the game there, so it lies at least 9 m above the land. `max_cutting` doesn't count for a tunnel, and nothing goes deeper than 28 m. For 4 the Full Y needs steeper roads and more land than usual, and a semi-directional T other sizes. At the ends of its angles a trumpet has no tunnels, and a Full Y or T not number 4. On land that slopes by about 3 % the lower road follows the ground; on steeper land its joints can still lift it by some metres. An existing highway may be lifted or lowered too, between the nodes where it is replaced.
+`Recipe.layers` lists what a type takes: the Pinavia none, the two-level roundabout and the dogbone not 4, all others every one. `Layers.Of(plan)` tells what a plan has. A tunnel is at least 12 m deep where the other road passes, because the game digs an open cutting above that and can't lead a road on the ground over one. The same holds over any open cutting, also where sloping land makes one: the upper road has to count as a bridge for the game there, so it lies at least 9 m above the land. `max_cutting` doesn't count for a tunnel, and nothing goes deeper than 28 m. For 4 the Full Y needs steeper roads and more land than usual, and a semi-directional T other sizes. At the ends of its angles a trumpet has no tunnels, and a Full Y or T not number 4. On land that slopes by about 3 % the lower road follows the ground; on steeper land its joints can still lift it by some metres. An existing highway may be lifted or lowered too, between the nodes where it is replaced.
 
 The SPUI has sizes of its own: `turn_radius` (left turns in the middle, usually 36, at least 25), `slip_radius` (right turns), `road_distance` (where the right turns meet the road) and `road_over` (1: the road passes over the highway, 0: under it). `least_ramp_radius` doesn't count for its turns at the lights.
+
+The dogbone is a double roundabout made of one closed one-way road, at one height all along. `end_radius` (usually 40, at least 25) is the bend of its round ends, `neck_radius` the bend the other way with which they narrow, and `neck_width` how far the middles of its two directions are apart over the highway (24, at least 18). `road_distance` goes to the middle of each end, and with wide bends it has to be longer: a refusal says how long.
 
 The Pinavia's `ring_roundness` goes from 0 (a square ring with rounded corners) to 100 percent (a circle), and `ring_size` is the distance to its sides in every shape. `Loop.cs` works the line out. The search takes rings from 260 m, because there every shape fits near a right angle on level land, so the roundness can be changed with the other sizes kept. From 200 m may be asked for: that small, only squarer ones fit. A type's setting marked `hard` takes nothing beyond its range.
 
@@ -135,7 +137,7 @@ Measured with mono on 4 cloud processors, flat land, right angle. **Not measured
 
 | | First plan | 120 tries | One try with fixed sizes |
 |---|---|---|---|
-| Diamond, partial cloverleafs, double roundabout, two-level roundabout | 0.02 to 0.05 s | 0.8 to 1.9 s | 20 to 60 ms |
+| Diamond, partial cloverleafs, double roundabout, dogbone, two-level roundabout | 0.02 to 0.05 s | 0.8 to 1.9 s | 20 to 60 ms |
 | Single point (SPUI) | 0.1 s | 2 s | 80 ms |
 | Trumpet | 0.1 s | 2 s | 110 ms |
 | Cloverleaf | 0.3 s | 2.4 s | 310 ms |

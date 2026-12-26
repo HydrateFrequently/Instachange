@@ -57,14 +57,14 @@ JSON. `junction`, a place and the directions of new roads are needed. The names 
 | Name | Meaning | Default |
 |---|---|---|
 | `junction` | `highway_crosses`, `highway_ends` or `road_crosses` | needed |
-| `highway`, `t` | an existing highway: segment id, and the position 0 to 1 on it where the middle should be | `t` 0.5 |
+| `highway`, `t` | an existing highway: segment id, and the position 0 to 1 on it where the middle should be. For `road_crosses` also an [avenue](#avenues-and-new-two-way-roads) | `t` 0.5 |
 | `second_highway` | id of an existing highway that crosses it; only for `highway_crosses` | |
 | `at`, `heading_deg` | instead of `highway`: `[x, z]`, and the compass direction of a new one (0 north, 90 east) | needed without `highway`; a leg can give the direction |
 | `second_heading_deg` | direction of the second road seen from the crossing. For `highway_ends`: the side it comes from | needed without `second_highway`, unless a leg gives it |
 | `bend_radius`, `second_bend_radius` | metres, for new highways. Above 0 bends left, below 0 right, at least 150. Seen from the crossing outwards for a highway that ends there. Ignored for an existing highway | straight |
 | `type` | a word in the type's name. With `=` in front, the whole name and only that type: `"=Trumpet"` leaves out `Trumpet, other way round` | the best of all |
 | `settings` | name to number, or to `[from, to]`. `leg_length` (metres) and `leg_to_ground` (0 or 1) say how far new highways stand out, see docs/solver.md | |
-| `prefab`, `second_prefab` | one-way highway types for new highways. An existing highway keeps its own, unless both its directions are one road: then this is the type of the two carriageways that it gets | for such a highway one with its lanes in each direction, at least 2; otherwise that of the legs, otherwise `Highway Oneway - 3 lanes`; the second then takes the type of the first |
+| `prefab`, `second_prefab` | one-way highway types for new highways. An existing highway keeps its own, unless both its directions are one road: then this is the type of the two carriageways that it gets. For `road_crosses` a new one may also be [a two-way road](#avenues-and-new-two-way-roads) | for such a highway one with its lanes in each direction, at least 2; otherwise that of the legs, otherwise `Highway Oneway - 3 lanes`; the second then takes the type of the first |
 | `crossing_road` | two-way road type, for `road_crosses`. The game's own, by lanes in each direction: `Small Road` 1, `Medium Road` 2, `Large Road` 3, `XL Road Divided` 4 | `Medium Road` |
 | `ring_road` | one-way road type of roundabouts | a street at a road, a highway between highways |
 | `carriageway_gap` | metres between the middles of the two directions, 8 to 80 | that of `highway`; otherwise the average of the legs' gaps, at most 40; otherwise 24. Never less than the road is wide |
@@ -119,6 +119,7 @@ The numbers are made up. What each part means:
 | `flags` | the game's `CompositionFlags` for this road, as three numbers. They hold the turn bans, already swapped where traffic keeps left |
 | `remove` | existing segments that this plan replaces, in the same step |
 | `lights` | numbers in `nodes` that get traffic lights |
+| `no_lights` | numbers in `nodes` that should get none, although the game would put them there. Mostly empty |
 | `refused` | per type, why it doesn't fit. `text` names the nearest miss |
 | `faults` | names of the types on which the solver itself broke. That is a bug, not a bad place. The details are in `Logs/Instachange.log` |
 
@@ -148,6 +149,16 @@ The numbers are made up. What each part means:
 - On the way there the lanes end one by one on the outer side, 60 m each, and the inner ones run straight on. The two come in at up to 7.5 degrees each.
 - `carriageway_gap` counts for it, 24 m when it isn't given.
 - Both directions of the highway need at least one lane. Where the number of its lanes changes, the stretch that can be replaced ends.
+
+### Avenues and new two-way roads
+
+Only for `road_crosses`: the through road need not be a highway. **New since 0.1.0.**
+
+- **An avenue that is there:** `highway`, and the `highway` of a leg, may be a normal two-way road with at least two lanes in each direction and no tramway. It works like a two-way highway: inside the interchange it has two one-way carriageways of a highway type, outside it stays as it is.
+- **A new one:** `prefab` may be a two-way road, an avenue as above or a two-way highway with an even number of lanes. Its two carriageways then close again at each open end and go on as a 48 m piece of that road, always on the ground. These pieces are ordinary `roads` of the plan, named `stub`. The carriageways are the one-way highways with half its lanes, at least 2.
+- **`no_lights`** in a plan: numbers in `nodes` where both directions meet one road. Where that is an avenue, the game would put traffic lights there by itself, though nothing crosses. The mod's own tool stops them with `RemoveTrafficLights` in the node's `Upgraded`. A caller that doesn't know the list still gets a road that works, with needless lights.
+- The through road needs a free stretch of about 1.2 km with the usual settings. A crossing of two avenues that is there can't be replaced.
+- Anything else is refused with the code `place` or `question`: streets with one lane each way, and avenues with a tramway.
 
 ### Details that the code decides
 

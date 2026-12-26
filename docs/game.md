@@ -114,6 +114,15 @@ Read from the game's own interchanges (version 1.7, `resources.assets`) on 25 De
 - The solver does the same with up to 7.5 degrees on each side, together the angle of a ramp's joint, and first pieces of 60 m (`Narrow` in `Stumps.cs`).
 - `City` reads the lanes from the road as it is built (`NetCompositionLane`), so that roads with more lanes one way and cities with traffic on the left should come out right too.
 
+### Where an avenue parts into two one-way roads
+
+Read from the files and the code of version 1.7 on 25 December 2026, **not seen in the game**.
+
+- The lanes of one direction, in metres from the middle of the road: Small Road 1.5; Medium Road 1.5 and 4.5; Large Road 1.5, 4.5 and 7.5; XL Road Divided 2.5, 5.5, 8.5 and 11.5.
+- The game puts traffic lights on such a node by itself: Medium, Large and XL Road prefer them, and two ways arrive (`CompositionSelectSystem.GetNodeFlags`). `General.RemoveTrafficLights` in the node's `Upgraded` stops that. Small Road and highways don't prefer lights.
+- A crosswalk across the avenue's end is likely, because three roads meet and the avenue has sidewalks. `Side.RemoveCrosswalk` on that piece should take it away; the mod doesn't do it yet.
+- `City` counts a bus lane, or a lane shared with trams, as a car lane.
+
 ### Traffic lights and turn bans
 
 New since the SPUI, and **not seen in the game yet**.
@@ -121,6 +130,7 @@ New since the SPUI, and **not seen in the game yet**.
 - The solver names the junctions (`Pieces.lights`) and the turns (`Bit.banTo`, `Bit.banFrom`). Setting them is the mod's part.
 - **Lights** are a road service of the game that is placed on a node after the roads stand. Subcontractor does that in the same undo step (`Lights()` in `SolveInterchange.cs`, `RoadServices.cs`). A city has them only once they are unlocked.
 - **Turn bans** are flags of the road's composition and go in with the road itself (`Bans()` in `SolveInterchange.cs`). Which side of the road they belong to depends on the end of the road, and is swapped where traffic keeps left. That swap is read from the code, not tried.
+- For the player's tool more turns are forbidden, and the Traffic and Traffic Manager mods are used when they are there: [movements.md](movements.md). Plans for other mods don't have these rules yet.
 - They only work at real intersections. At merges and roundabouts the game ignores them.
 - The game gives both directions of the road one shared green only when they line up within about 2.5 degrees. The solver keeps the road straight there.
 

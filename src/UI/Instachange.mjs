@@ -97,7 +97,10 @@ function Quick() {
     const { t } = texts, row = n => s.rows.find(r => r.name === n), sides = s.place === "highway" || s.place === "ends", turns = v => () => set("rotation", s.rotation + v);
     return h(Fragment, null,
         h(Line, { title: t("SNAP") }, toggle(texts, s, "snapRoads", "Media/Tools/Snap Options/ExistingGeometry.svg", "SNAP_ROADS"), toggle(texts, s, "snapEnds", icon("ends"), "SNAP_ENDS")),
+        s.joins === "road" && s.place !== "highway" && h(Line, { title: t("THROUGH") }, [[icon("through-highway"), t("THROUGH_HIGHWAY")], [icon("through-single"), t("THROUGH_SINGLE")], [icon("through-avenue"), t("THROUGH_AVENUE")]].map(([src, tooltip], i) =>
+            h(ToolButton, { key: i, src, selected: s.through === i, tooltip, onSelect: () => set("through", i) }))),
         h(Line, { title: t("PREFER") }, toggle(texts, s, "compact", icon("compact")), toggle(texts, s, "flow", icon("flow")), toggle(texts, s, "low", icon("low"))),
+        h(Line, { title: t("TRAFFIC") }, toggle(texts, s, "tidy", icon("tidy"), "TIDY_HINT"), toggle(texts, s, "realistic", icon("realistic"), "REALISTIC_HINT")),
         h(QuickSlider, { key: s.type || "", title: t("SIZE"), about: t("SIZE_HINT"), size: s.size, step: 10, unit: "m", onSet: v => set("size", v), onFree: () => set("size", 0), freeTip: t("SIZE_FIXED") }),
         h(RowStepper, { row: row("max_height"), by: 5, texts }),
         h(RowStepper, { row: row("joint_angle"), by: 1, texts }),
@@ -121,10 +124,10 @@ function Marks({ row }) {
 function SizeRow({ row, texts, name, about, onSet, auto }) {
     const [value, send, moving] = useSlide(row.value, row.step, onSet || (x => set("fix:" + row.name, x)));
     const fixed = row.fixed || moving, title = name || texts.setting(row.name);
-    return h("div", { className: "instachange-row" },
+    return h("div", { className: "instachange-row" + (row.toggle ? " instachange-check" : "") },
         h(Tooltip, { tooltip: [about || texts.about(row.name), row.fresh && texts.t("REACH", { A: shown({ ...row, value: row.from }), B: shown({ ...row, value: row.to }) })].filter(Boolean).join(" ") }, h("div", { className: "instachange-name" }, title)),
         row.toggle
-            ? h("div", { className: "instachange-slider" }, h(Checkbox, { checked: value > 0.5, onChange: v => set("fix:" + row.name, v ? 1 : 0) }))
+            ? h("div", { className: "instachange-slider" }, h(Checkbox, { checked: value > 0.5, onChange: v => (onSet || (x => set("fix:" + row.name, x)))(v ? 1 : 0) }))
             : h("div", { className: "instachange-slider" }, h(Marks, { row }), h(Slider, { className: "instachange-bar", value, start: row.least, end: row.most, onChange: send })),
         h("div", { className: "instachange-number" + (fixed ? "" : " instachange-dim") }, row.toggle ? "" : row.text ? row.text(value) : shown({ ...row, value: Math.round(value * 10) / 10 })),
         onSet ? h("div", { className: "instachange-lock" })
@@ -164,12 +167,14 @@ function Workshop() {
             h(AutoNavigationScope, null, h("div", { className: "instachange-views" }, view("SIMPLE", false), view("ADVANCED", true))),
             h(Tooltip, { tooltip: t("AUTO_HINT") }, h("div", { className: "instachange-auto" }, h(Checkbox, { checked: s.auto, onChange: v => set("auto", v ? 1 : 0) }), h("div", { className: "instachange-auto-name" }, t("AUTO"))))),
         (s.hasAngle || s.hasLanes || s.roadMost > 1 || s.hasBend && (s.advanced || s.bend !== 0) || s.hasGap && s.advanced) && h(Group, { title: t("PLACE") },
-            s.hasLanes && h(SizeRow, { row: own("lanes", 2, 5, 1, "", s.lanes), texts, name: s.joins === "road" ? t("HIGHWAY_LANES") : t("LANES"), about: t("LANES_HINT"), onSet: v => set("lanes", v) }),
+            s.hasLanes && h(SizeRow, { row: own("lanes", 2, s.mostLanes, 1, "", s.lanes), texts, name: s.joins === "road" ? t(s.onAvenue ? "AVENUE_LANES" : "HIGHWAY_LANES") : t("LANES"), about: t("LANES_HINT"), onSet: v => set("lanes", v) }),
             s.roadMost > 1 && h(SizeRow, { row: own("roadLanes", 1, s.roadMost, 1, "", Math.min(s.roadLanes, s.roadMost)), texts, name: t("ROAD_LANES"), about: t("ROAD_LANES_HINT"), onSet: v => set("roadLanes", v) }),
             s.hasAngle && h(SizeRow, { row: own("angle", s.leastAngle, s.mostAngle, 1, "°", s.angle), texts, name: t("ANGLE"), about: t("ANGLE_HINT"), onSet: v => set("angle", v) }),
             bend("bend", s.hasBend, s.joins === "road" ? t("BEND_HIGHWAY") : s.joins === "end" ? t("BEND_THROUGH") : t("BEND_FIRST")),
             bend("secondBend", s.hasSecondBend, s.joins === "road" ? t("BEND_ROAD") : s.joins === "end" ? t("BEND_ENDING") : t("BEND_SECOND")),
             s.hasGap && s.advanced && h(SizeRow, { row: own("gap", 20, 80, 1, "m", s.gap || 24), texts, name: t("GAP"), about: t("GAP_HINT"), onSet: v => set("gap", v) })),
+        // The simple view leaves these to the small panel, which has them too.
+        s.advanced && h(Group, { title: t("TRAFFIC") }, ["tidy", "realistic"].map(n => h(SizeRow, { key: n, row: { ...own(n, 0, 1, 1, "", s[n] ? 1 : 0), toggle: true }, texts, name: t(n.toUpperCase()), about: t(n.toUpperCase() + "_HINT"), onSet: v => set(n, v) }))),
         // The simple view also keeps what the player has set and what the advice speaks of, so nothing works out of sight.
         (s.advanced ? ["shape", "joints", "legs", "slopes", "limits"] : ["shape"]).map(k => { const rows = s.rows.filter(r => s.advanced ? r.section === k : r.main || r.fixed); return rows.length > 0 && h(Group, { key: k, title: t(k) }, rows.map(row => h(SizeRow, { key: s.type + row.name, row, texts, auto: s.auto }))); }));
 }
