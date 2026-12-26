@@ -456,6 +456,15 @@ internal static class SolverTest
                 var q = Run(s, r); Check(q.Best != null, $"{what}: {q.Why}"); if (q.Best == null) return; var p = q.Best; Sound(what, p); Under(what, p); p.Trim(); Cut(what, r, p); int ends = s.spokes.Count, m = p.ways.Count; Check(m == ends * (ends - 1) - (r.name == "Pinavia" ? 0 : r.joins == "cross" ? 4 : 2), $"{what}: {m} directions for {ends} legs");
             });
         }
+        // Which road lies on top, with more legs than four.
+        foreach (var x in kinds.Where(x => x.spokes > 0 && x.layers.Length > 0)) foreach (string legs in x.joins == "road" ? new[] { "r90", "r60 r120 r270", "h60 r120 h240 r300" } : new[] { "r45", "h45 r225" }) foreach (int order in x.layers) foreach (int at in new[] { 0, 1 })
+        {
+            var r = x; string star = legs; int layers = order, kind = at; stars.Add(() =>
+            {
+                string what = $"{r.name}, spokes {star}, layers {layers}, {kind}"; var s = Star(r, star, 60); s.limits.layers = layers; if (kind == 1) s.land = v => 5 * (Math.Sin(v.x / 310) * Math.Cos(v.z / 360 + 1) + Math.Sin((v.x + v.z) / 430 + 2));
+                var q = Run(s, r); if (q.Best == null) { lock (s_Lock) buried.Add($"{what}: {q.Why}"); return; } var p = q.Best; Check(Layers.Of(p) == layers, $"{what}: it has {Layers.Of(p)}"); Sound(what, p); Under(what, p); p.Trim(); Cut(what, r, p);
+            });
+        }
         if (args.Contains("stars")) work = stars; else if (args.Contains("roads")) work = work.Skip(wide).ToList(); else if (args.Contains("layers")) work = work.Skip(ordered).Take(wide - ordered).ToList();
         if (args.Contains("stumps")) work = work.Skip(hilly - 33).Take(33).ToList();
         if (args.Contains("slopes")) work = work.Skip(hilly).Skip(Solver.Recipes.Count(x => !x.drawn) * 10).Take(21).ToList();
