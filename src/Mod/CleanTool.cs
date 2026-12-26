@@ -85,7 +85,7 @@ namespace Instachange
         {
             if (m_Cleaner.Now != CleanSystem.Stage.Idle) { if (m_Cleaner.Now != CleanSystem.Stage.Asking) { m_Found = null; m_Road = Entity.Null; } Paint(); return; }
             var road = !OnPanel && GetRaycastResult(out Entity hit, out RaycastHit _) ? Road(hit) : Entity.Null; if (road != m_Road) { m_Road = road; m_Found = Look(); }
-            if (m_Found != null && applyAction.WasPressedThisFrame()) { m_Found = Look(); if (m_Found != null) m_Cleaner.Begin(m_Found, m_Builder.choice.tidy, m_Builder.choice.realistic); } // looked at once more, because the city may have changed since
+            if (m_Found != null && applyAction.WasPressedThisFrame() && m_Builder.Counts("map")) { m_Found = Look(); if (m_Found != null) m_Cleaner.Begin(m_Found, m_Builder.choice.tidy, m_Builder.choice.realistic); } // looked at once more, because the city may have changed since
             Paint();
         }
 

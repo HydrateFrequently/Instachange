@@ -30,6 +30,8 @@ const icon = name => `coui://ui-mods/instachange/${name}.svg`;
 
 const state$ = bindValue("instachange", "state", "{}");
 const set = (name, value) => trigger("instachange", "set", name, Number(value));
+/** For everything that one click changes: the second click of a double one doesn't count. Sliders and hovering use set. */
+const click = (name, value) => trigger("instachange", "click", name, Number(value));
 
 function parts(path, ...names) { return Object.fromEntries(names.map(n => [n, getModule(path, n)])); }
 
@@ -98,7 +100,7 @@ function useSlide(value, step, onSet) {
     return [held === null ? value : held, slide, held !== null];
 }
 
-const toggle = (texts, s, name, src, tip) => h(ToolButton, { key: name, src, selected: s[name], multiSelect: true, tooltip: texts.t(tip || name), onSelect: () => set(name, s[name] ? 0 : 1) });
+const toggle = (texts, s, name, src, tip) => h(ToolButton, { key: name, src, selected: s[name], multiSelect: true, tooltip: texts.t(tip || name), onSelect: () => click(name, s[name] ? 0 : 1) });
 
 /** The settings of the tile that cleans up traffic rules. */
 function Clean() { const s = useClean(); return s && h(CleanPanel, { s }); }
@@ -108,7 +110,7 @@ function CleanPanel({ s }) {
     const { t } = texts, busy = s.stage !== null, says = busy ? [t(s.stage) + (s.percent > 0 ? ` ${s.percent}%` : "")] : s.result === "CLEAN_DONE" ? [t("CLEAN_DONE", { N: s.cleaned }), s.kept > 0 && t("CLEAN_KEPT", { N: s.kept }), s.missed > 0 && t("CLEAN_MISSED", { N: s.missed })] : [s.result && t(s.result)];
     return h("div", { ref: edge },
         h(Line, { title: t("TRAFFIC") }, toggle(texts, s, "tidy", icon("tidy"), "TIDY_HINT"), toggle(texts, s, "realistic", icon("realistic"), "REALISTIC_HINT")),
-        h(Line, { title: t("CLEAN_CITY") }, h(ToolButton, { src: icon("whole-city"), disabled: busy, tooltip: t("CLEAN_CITY_HINT"), onSelect: () => set("city", 1) })),
+        h(Line, { title: t("CLEAN_CITY") }, h(ToolButton, { src: icon("whole-city"), disabled: busy, tooltip: t("CLEAN_CITY_HINT"), onSelect: () => click("city", 1) })),
         h("div", { className: "instachange-result" }, says.filter(Boolean).map((x, i) => h("div", { key: i }, x))));
 }
 
@@ -131,11 +133,11 @@ function SizeRow({ row, texts, name, about, onSet, onFree, auto, off }) {
     return h("div", { className: "instachange-row" + (row.toggle ? " instachange-check" : "") + (off ? " instachange-off" : ""), onMouseEnter: () => point(true), onMouseLeave: () => point(false) },
         h(Tooltip, { tooltip: [about || texts.about(row.name), row.fresh && texts.t("REACH", { A: shown({ ...row, value: row.from }), B: shown({ ...row, value: row.to }) })].filter(Boolean).join(" ") }, h("div", { className: "instachange-name" }, title)),
         row.toggle
-            ? h("div", { className: "instachange-slider" }, h(Checkbox, { checked: value > 0.5, onChange: v => (onSet || (x => set("fix:" + row.name, x)))(v ? 1 : 0) }))
+            ? h("div", { className: "instachange-slider" }, h(Checkbox, { checked: value > 0.5, onChange: v => onSet ? onSet(v ? 1 : 0, click) : click("fix:" + row.name, v ? 1 : 0) }))
             : h("div", { className: "instachange-slider" }, h(Marks, { row }), h(Slider, { className: "instachange-bar", value, start: row.least, end: row.most, onChange: send })),
         h("div", { className: "instachange-number" + (fixed ? "" : " instachange-dim") }, row.toggle ? "" : row.text ? row.text(value) : shown({ ...row, value: Math.round(value * 10) / 10 })),
         onSet && !onFree ? h("div", { className: "instachange-lock" })
-            : h(Tooltip, { tooltip: texts.t(row.fixed ? "FIXED" : auto ? "FREE" : "HELD") }, h("div", { className: "instachange-lock" }, h(Button, { variant: "icon", tinted: true, src: row.fixed ? LOCK : OPEN, className: "instachange-lock-button" + (row.fixed ? " instachange-on" : ""), onSelect: () => onFree ? (row.fixed ? onFree() : onSet(row.value)) : set((row.fixed ? "free:" : "fix:") + row.name, row.value) }))));
+            : h(Tooltip, { tooltip: texts.t(row.fixed ? "FIXED" : auto ? "FREE" : "HELD") }, h("div", { className: "instachange-lock" }, h(Button, { variant: "icon", tinted: true, src: row.fixed ? LOCK : OPEN, className: "instachange-lock-button" + (row.fixed ? " instachange-on" : ""), onSelect: () => onFree ? (row.fixed ? onFree() : onSet(row.value, click)) : click((row.fixed ? "free:" : "fix:") + row.name, row.value) }))));
 }
 
 function Group({ title, children }) { return h("div", { className: "instachange-group" }, h("div", { className: "instachange-title" }, title), children); }
@@ -170,9 +172,9 @@ function Settings() { const s = useTool(); return s && h(Panel, { s }); }
  * What Simple shows never moves: Advanced puts the other settings above it.
  */
 function Panel({ s }) {
-    const texts = useTexts(), edge = useEdge(), { t } = texts, p = s.plan, sides = s.place === "highway" || s.place === "ends", crossing = s.place === "crossing", fixed = crossing || s.place === "joined", turns = v => () => set("rotation", s.rotation + v);
+    const texts = useTexts(), edge = useEdge(), { t } = texts, p = s.plan, sides = s.place === "highway" || s.place === "ends", crossing = s.place === "crossing", fixed = crossing || s.place === "joined", turns = v => () => click("rotation", s.rotation + v);
     const own = (name, least, most, step, unit, value) => ({ name, least, most, step, unit, value, fixed: true });
-    const line = (row, name, about, off) => h(SizeRow, { key: row.name, row, texts, name, about, off, onSet: v => set(row.name, v) });
+    const line = (row, name, about, off) => h(SizeRow, { key: row.name, row, texts, name, about, off, onSet: (v, by = set) => by(row.name, v) });
     const sized = row => h(SizeRow, { key: s.type + row.name, row, texts, auto: s.auto });
     const many = s.many; // legs instead of two roads, with angles of their own
     // Bends come as 1 / km and are shown as a radius.
@@ -180,7 +182,7 @@ function Panel({ s }) {
     const bend = (name, has, title) => (s.advanced ? !many : has && (s[name] !== 0 || s[name + "Split"])) && line({ ...own(name, -s.mostBend, s.mostBend, 0.05, "", s[name]), text: v => s[name + "Split"] && v === s[name] ? t("BEND_SPLIT") : radius(v) }, title, t("BEND_HINT"), !has);
     const bends = [bend("bend", s.hasBend, s.joins === "road" ? t("BEND_HIGHWAY") : s.joins === "end" ? t("BEND_THROUGH") : t("BEND_FIRST")), bend("secondBend", s.hasSecondBend, s.joins === "road" ? t("BEND_ROAD") : s.joins === "end" ? t("BEND_ENDING") : t("BEND_SECOND"))].filter(Boolean);
     const other = s.advanced ? "SIMPLE" : "ADVANCED"; // the button names what it leads to
-    const flip = h(ToolButton, { key: "flip", src: icon("flip"), tooltip: t("FLIP_HINT"), onSelect: () => set("flip", 1) });
+    const flip = h(ToolButton, { key: "flip", src: icon("flip"), tooltip: t("FLIP_HINT"), onSelect: () => click("flip", 1) });
     const rest = s.rows.filter(r => !r.main), place = [!many && line(own("angle", s.leastAngle, s.mostAngle, 1, "°", s.angle), t("ANGLE"), t("ANGLE_HINT"), !s.hasAngle), ...bends, line(own("gap", 20, 80, 1, "m", s.gap || 24), t("GAP"), t("GAP_HINT"), !s.hasGap)].filter(Boolean);
     const extra = s.advanced ? [] : [...bends, ...rest.filter(r => r.fixed || r.advised).map(sized)];
     return h("div", { className: "instachange-panel" + (s.advanced ? " instachange-tall" : ""), ref: edge },
@@ -190,34 +192,34 @@ function Panel({ s }) {
             h(Group, { title: t("TRAFFIC") }, ["tidy", "realistic"].map(n => line({ ...own(n, 0, 1, 1, "", s[n] ? 1 : 0), toggle: true }, t(n.toUpperCase()), t(n.toUpperCase() + "_HINT"))))),
         h("div", { className: "instachange-top" + (s.advanced ? " instachange-below" : "") },
             h("div", { className: "instachange-back" },
-                h(ToolButton, { src: icon("undo"), disabled: !s.undo, tooltip: t(s.undo === "built" ? "UNDO_BUILT" : s.undo ? "UNDO" : "UNDO_NONE"), onSelect: () => set("undo", 1) }),
-                h(Button, { variant: "flat", className: "instachange-button", disabled: !s.anyFixed, onSelect: () => set("reset", 1) }, t("RESET"))),
-            h(Tooltip, { tooltip: t(other + "_HINT") }, h("div", null, h(Button, { variant: "flat", className: "instachange-button", onSelect: () => set("advanced", s.advanced ? 0 : 1) }, t(other))))),
+                h(ToolButton, { src: icon("undo"), disabled: !s.undo, tooltip: t(s.undo === "built" ? "UNDO_BUILT" : s.undo ? "UNDO" : "UNDO_NONE"), onSelect: () => click("undo", 1) }),
+                h(Button, { variant: "flat", className: "instachange-button", disabled: !s.anyFixed, onSelect: () => click("reset", 1) }, t("RESET"))),
+            h(Tooltip, { tooltip: t(other + "_HINT") }, h("div", null, h(Button, { variant: "flat", className: "instachange-button", onSelect: () => click("advanced", s.advanced ? 0 : 1) }, t(other))))),
         h(Status, { s, texts }),
         h("div", { className: "instachange-lines" },
             h(Line, { title: t("SNAP") }, toggle(texts, s, "snapRoads", "Media/Tools/Snap Options/ExistingGeometry.svg", "SNAP_ROADS"), toggle(texts, s, "snapEnds", icon("ends"), "SNAP_ENDS")),
             s.joins === "road" && h(Line, { title: t("THROUGH") }, [[icon("through-highway"), t("THROUGH_HIGHWAY")], [icon("through-single"), t("THROUGH_SINGLE")], [icon("through-avenue"), t("THROUGH_AVENUE")]].map(([src, tooltip], i) =>
-                h(ToolButton, { key: i, src, selected: s.through === i, disabled: s.place === "highway" || crossing, tooltip, onSelect: () => set("through", i) }))),
+                h(ToolButton, { key: i, src, selected: s.through === i, disabled: s.place === "highway" || crossing, tooltip, onSelect: () => click("through", i) }))),
             h(Line, { title: t("PREFER") }, toggle(texts, s, "compact", icon("compact")), toggle(texts, s, "flow", icon("flow")), toggle(texts, s, "low", icon("low"))),
             h(Line, { title: t(fixed ? "FLIP" : sides ? "SIDE" : "ROTATION") }, flip,
                 !fixed && (sides ? h(ToolButton, { src: TURN, tooltip: t("SIDE_HINT"), onSelect: turns(180) }) : h(Stepper, { value: `${s.rotation}°`, less: LEFT, more: RIGHT, tip: t("ROTATION_HINT"), onLess: turns(-15), onMore: turns(15) }))),
             // Another go at a picked type finds nearly the same again, so this is only for "Best fit".
-            !s.type && h(Line, { title: t("VARIANT") }, h(Stepper, { value: s.variant, less: LEFT, more: RIGHT, tip: t("VARIANT_HINT"), lessTip: t("PREVIOUS"), moreTip: t("NEXT"), lessOff: s.variant <= 1, onLess: () => set("variant", -1), onMore: () => set("variant", 1) }))),
+            !s.type && h(Line, { title: t("VARIANT") }, h(Stepper, { value: s.variant, less: LEFT, more: RIGHT, tip: t("VARIANT_HINT"), lessTip: t("PREVIOUS"), moreTip: t("NEXT"), lessOff: s.variant <= 1, onLess: () => click("variant", -1), onMore: () => click("variant", 1) }))),
         h(Scrollable, { className: "instachange-group instachange-sizes", vertical: true, trackVisibility: "reserve" },
             line({ ...own("auto", 0, 1, 1, "", s.auto ? 1 : 0), toggle: true, silent: true }, t("AUTO"), t("AUTO_HINT")),
             s.hasSpokes && line(own("spokes", s.leastSpokes, s.mostSpokes, 1, "", s.spokes), t("SPOKES"), t("SPOKES_HINT")),
             line(own("lanes", s.leastLanes, s.mostLanes, 1, "", s.lanes), s.joins === "road" ? t(s.onAvenue ? "AVENUE_LANES" : "HIGHWAY_LANES") : t("LANES"), t("LANES_HINT"), !s.hasLanes),
             s.joins === "road" && line(own("roadLanes", 1, Math.max(2, s.roadMost), 1, "", s.roadMost > 1 ? Math.min(s.roadLanes, s.roadMost) : s.roadLanes), t("ROAD_LANES"), t("ROAD_LANES_HINT"), s.roadMost <= 1),
-            h(SizeRow, { key: s.type + "size", row: { ...s.size, name: "size", step: 10, unit: "m", silent: true }, texts, auto: true, name: t("SIZE"), about: t("SIZE_HINT"), onSet: v => set("size", v), onFree: () => set("size", 0) }),
+            h(SizeRow, { key: s.type + "size", row: { ...s.size, name: "size", step: 10, unit: "m", silent: true }, texts, auto: true, name: t("SIZE"), about: t("SIZE_HINT"), onSet: (v, by = set) => by("size", v), onFree: () => click("size", 0) }),
             s.rows.filter(r => r.main).map(sized),
             // Simple also keeps what the player has set and what the advice speaks of, so nothing works out of sight. At the end it moves nothing.
             extra),
         h("div", { className: "instachange-foot" },
             h("div", { className: "instachange-facts" }, p && h("div", { className: "instachange-values" }, p.values.map(v => h(Fact, { key: v.text, v, texts }))), p && p.price > 0 && h("div", { className: "instachange-price" }, h("img", { src: MONEY }), number(p.price))),
             h("div", { className: "instachange-buttons" }, h(AutoNavigationScope, null,
-                s.refused && s.holds && h(Button, { variant: "flat", className: "instachange-button", onSelect: () => set("others", 1) }, t("OTHERS")),
-                h(Tooltip, { tooltip: [t(s.placed ? "UNFREEZE_HINT" : "FREEZE_HINT") + ".", s.key && t("KEY", { A: s.key })].filter(Boolean).join(" ") }, h("div", null, h(Button, { variant: "flat", className: "instachange-button", disabled: !s.placed && !s.placeable, onSelect: () => set("placed", s.placed ? 0 : 1) }, t(s.placed ? "UNFREEZE" : "FREEZE")))),
-                h(Button, { variant: "primary", className: "instachange-button", disabled: !s.placed || !s.ready, onSelect: () => set("build", 1) }, t("BUILD"))))));
+                s.refused && s.holds && h(Button, { variant: "flat", className: "instachange-button", onSelect: () => click("others", 1) }, t("OTHERS")),
+                h(Tooltip, { tooltip: [t(s.placed ? "UNFREEZE_HINT" : "FREEZE_HINT") + ".", s.key && t("KEY", { A: s.key })].filter(Boolean).join(" ") }, h("div", null, h(Button, { variant: "flat", className: "instachange-button", disabled: !s.placed && !s.placeable, onSelect: () => click("placed", s.placed ? 0 : 1) }, t(s.placed ? "UNFREEZE" : "FREEZE")))),
+                h(Button, { variant: "primary", className: "instachange-button", disabled: !s.placed || !s.ready, onSelect: () => click("build", 1) }, t("BUILD"))))));
 }
 
 // ---- into the game ----
