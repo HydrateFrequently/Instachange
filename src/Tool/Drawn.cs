@@ -209,6 +209,8 @@ namespace Instachange
                     if (u.Key == "loop_radius") break; // "left" is for the types whose loops have no name of their own
                 }
             }
+            // Where a ramp is held.
+            foreach (var u in pulls) if (Math.Abs(u.Value.came) > 0.5 && tracks.TryGetValue(u.Key, out var held)) r.Add(new Handle { knob = RampSolver.Pull.kAside, own = Solver.One(RampSolver.Pull.kAside, u.Key), track = u.Key, value = u.Value.aside, perMetre = 1, at = new P(u.Value.place, held.SelectMany(x => { var c = new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]); return Enumerable.Range(0, 9).Select(i => c.At(i / 8.0)); }).OrderBy(q => (q.Flat - u.Value.place).Length).First().y) });
             r.AddRange(ends); return r;
         }
 

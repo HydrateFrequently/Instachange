@@ -142,6 +142,35 @@ internal static class ToolTest
 
     public static void Run()
     {
+        foreach (bool left in new[] { false, true }) foreach (string type in new[] { "Cloverleaf", "Diamond", "Trumpet" }) Test($"tool: a ramp is taken and pulled, {type}{(left ? ", traffic on the left" : "")}", () =>
+        {
+            var city = new FakeCity { left = left }; var c = new Choice { left = left }; c.Pick(Solver.Recipes.First(r => r.name == type)); var aim = Aim.At(city, new V(0, 0), c, false);
+            Func<Drawn> ask = () => { var a = Ask(city, c.Ask(aim, 20).ToString()); return (bool)a["ok"] ? Drawn.Of(a["plans"][0], aim, c.rotation) : null; }; var plan = ask(); if (plan == null) { Check(false, "no plan"); return; } Check(plan.can.Count > 0 && plan.pulls.Count == 0, "no ramp can be pulled");
+            Func<Drawn, string, V, double> off = (d, ramp, at) => Pointed.Spots(d).Where(x => x.thing == ramp).Min(x => (x.at.Flat - at).Length);
+            foreach (string ramp in plan.can.OrderBy(x => x, StringComparer.Ordinal).Take(3))
+            {
+                c.FreeAll(); var line = Pointed.Spots(plan).Where(x => x.thing == ramp).ToList(); int i = (int)(line.Count * 0.4); V at = line[i].at.Flat, way = line[i + 1].at.Flat - line[i - 1].at.Flat, by = new V(way.z, -way.x) * (20 / way.Length); if ((at + by).Length < at.Length) by = by * -1;
+                // Pulled aside it runs through where the pointer is. Taken somewhere else it goes on from there, and brought back it runs as before.
+                c.TakeRamp(plan, ramp, at, by, false); var pulled = ask(); if (pulled == null) { Check(false, ramp + ": no plan when pulled"); continue; } Check(pulled.pulls.TryGetValue(ramp, out var p), ramp + ": not pulled"); if (p == null) continue;
+                if (Math.Abs(p.came) > 19.5) Check(off(pulled, ramp, at + by) < 5, $"{ramp}: runs {off(pulled, ramp, at + by):0.0} m from the pointer"); Check((p.place - at).Dot(by) > 0, ramp + ": goes the wrong way"); Check(pulled.Handles().Any(h => h.own == "pull_aside@" + ramp.Replace(' ', '_')), ramp + ": no point where it is held");
+                c.TakeRamp(pulled, ramp, line[line.Count / 2].at.Flat, by * -0.5, false); var half = ask(); Check(half != null && half.pulls.TryGetValue(ramp, out var q) && Math.Abs(q.came) < Math.Abs(p.came), ramp + ": does not go back halfway");
+                c.TakeRamp(pulled, ramp, at, at - p.place, false); var back = ask(); Check(back != null && !back.pulls.ContainsKey(ramp), ramp + ": still pulled"); if (back != null) Check(line.Max(x => off(back, ramp, x.at.Flat)) < 6, $"{ramp}: {line.Max(x => off(back, ramp, x.at.Flat)):0.0} m from where it was");
+                // As a whole.
+                c.FreeAll(); c.TakeRamp(plan, ramp, at, by, true); var moved = ask(); if (moved == null) { Check(false, ramp + ": no plan when moved"); continue; } Check(moved.pulls.TryGetValue(ramp, out var m) && m.move.Length > 19, ramp + ": not moved"); V mid = line[line.Count / 2].at.Flat; Check(off(moved, ramp, mid + by) < 13, $"{ramp}: its middle is {off(moved, ramp, mid + by):0.0} m from where it should be");
+                if (m != null) { c.TakeRamp(moved, ramp, at + by, by * -1, true); var home = ask(); Check(home != null && !home.pulls.ContainsKey(ramp), ramp + ": still moved"); }
+            }
+        });
+        Test("tool: points and arrows only where the pointer is", () =>
+        {
+            foreach (string type in new[] { "Single point (SPUI)", "Cloverleaf", "Turbine", "Roundabout, two levels" })
+            {
+                var city = new FakeCity(); var c = new Choice(); c.Pick(Solver.Recipes.First(r => r.name == type)); var aim = Aim.At(city, new V(0, 0), c, false); var d = Drawn.Of(Ask(city, c.Ask(aim, 20).ToString())["plans"][0], aim, c.rotation); var things = Pointed.Spots(d).Select(x => x.thing).Distinct().ToList(); var arrows = d.Arrows(d.layers); arrows.AddRange(d.RampArrows(_ => null, arrows));
+                Check(d.Handles().Where(h => Pointed.Shows(h, null)).All(h => h.knob == Settings.kStub), type + ": other points than road ends at rest"); Check(!arrows.Any(a => Pointed.Shows(a, null)), type + ": arrows at rest");
+                // Everything can be reached, and never much at once.
+                foreach (var h in d.Handles()) Check(things.Any(t => Pointed.Shows(h, t)), $"{type}: the point for {h.knob} on {h.track} never shows"); foreach (var a in arrows) Check(things.Any(t => Pointed.Shows(a, t)), $"{type}: the arrow for {a.ramp ?? (a.first ? "the first road" : "the second road")} never shows");
+                foreach (string t in things) Check(d.Handles().Count(h => h.knob != Settings.kStub && Pointed.Shows(h, t)) <= 3 && arrows.Count(a => Pointed.Shows(a, t)) <= 2, $"{type}, {t}: {d.Handles().Count(h => h.knob != Settings.kStub && Pointed.Shows(h, t))} points and {arrows.Count(a => Pointed.Shows(a, t))} arrows");
+            }
+        });
         foreach (bool left in new[] { false, true }) foreach (string kind in new[] { "Small Road", "Medium Road", "Large Road", "XL Road Divided" }) Test($"tool: a road that crosses already, {kind}{(left ? ", traffic on the left" : "")}", () =>
         {
             foreach (double at in new[] { 120.0, 60, 20 })

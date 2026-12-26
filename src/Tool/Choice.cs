@@ -176,6 +176,17 @@ namespace Instachange
             Hold(plan, true, true); if (Math.Abs(aside) < 1 && Math.Abs(ahead) < 1) { m_Own.Remove(Solver.One(Pull.kMoveAside, ramp)); m_Own.Remove(Solver.One(Pull.kMoveAhead, ramp)); return; }
             m_Own[Solver.One(Pull.kMoveAside, ramp)] = Math.Round(Math.Max(-Pull.kMost, Math.Min(Pull.kMost, aside)), 1); m_Own[Solver.One(Pull.kMoveAhead, ramp)] = Math.Round(Math.Max(-Pull.kMost, Math.Min(Pull.kMost, ahead)), 1);
         }
+        /// <summary>
+        /// The player has taken a ramp and gone that way with it. plan: how it was then. from: where on the ramp it was taken. whole: all of it moves. A ramp that is held already goes along by as much, wherever it was taken.
+        /// Brought back close to where it would run by itself, it does that again.
+        /// </summary>
+        public void TakeRamp(Drawn plan, string ramp, V from, V by, bool whole)
+        {
+            if (whole) { plan.Along(ramp, by, left, out double right, out double ahead); if (plan.pulls.ContainsKey(ramp) && new V(right, ahead).Length < kBack) right = ahead = 0; MoveRamp(plan, ramp, right, ahead); return; }
+            double? near; double at; if (plan.pulls.TryGetValue(ramp, out var p) && Math.Abs(p.came) > 0.5) { near = p.at; from = p.place; } else { plan.Through(ramp, from, left, null, out at, out _); near = at; }
+            plan.Through(ramp, from + by, left, near, out at, out double aside); PullRamp(plan, ramp, at, p != null && Math.Abs(aside) < kBack ? 0 : aside);
+        }
+        private const double kBack = 4;
         /// <summary>The ramp runs again as if it had never been pulled or moved.</summary>
         public void LetRampGo(string ramp) { foreach (string what in new[] { Pull.kAt, Pull.kAside, Pull.kMoveAside, Pull.kMoveAhead }) m_Own.Remove(Solver.One(what, ramp)); }
         /// <summary>The setting of one type that says the same.</summary>

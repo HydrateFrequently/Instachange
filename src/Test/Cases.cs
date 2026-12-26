@@ -25,6 +25,7 @@ namespace Instachange
                 case "types": return Catalog.Tiles.Select(t => C(t.title, () => Type(t)));
                 case "roads there": return There(news);
                 case "shaping": return new[] { "Single point (SPUI)", "Turbine", "Dogbone", "Trumpet", "Cloverleaf" }.Concat(news?.Types ?? new string[0]).Distinct().Where(n => Catalog.Tiles.Any(t => t.type == n)).SelectMany(Shaping);
+                case "ramps": return new[] { "Cloverleaf", "Turbine", "Diamond", "Single point (SPUI)", "Trumpet" }.Where(n => Catalog.Tiles.Any(t => t.type == n)).Select(n => C(n, () => Shape(n, Ramps)));
                 case "does not fit": return new[] { C("Cloverleaf, wide loops and low", () => Nothing("Cloverleaf", c => { c("max_height", 6); c("loop_radius", 200); })), C("Turbine, much too small", () => Nothing("Turbine", c => c("sweep_size", 0))), C("Single point, much too wide", () => Nothing("Single point (SPUI)", c => c("slip_radius", 1e9))) };
                 case "spokes": return Spokes();
                 case "other kinds": return new[] { "Cloverleaf", "Turbine", "Cloverstack", "Diamond", "Partial cloverleaf A" }.Where(n => Catalog.Tiles.Any(t => t.type == n)).Select(n => C(n, () => Kinds(n)));
@@ -185,6 +186,20 @@ namespace Instachange
             }
         }
 
+        /// <summary>Ramps that are taken themselves: one is pulled aside, one is moved as a whole with Shift, and brought back it runs as before.</summary>
+        private IEnumerator Ramps(double view)
+        {
+            foreach (bool whole in new[] { false, true }) foreach (string ramp in m_Tool.Plan.can.OrderBy(x => x, StringComparer.Ordinal).Take(2).ToList())
+            {
+                yield return Again(); var plan = m_Tool.Plan; if (plan == null) yield break; string what = whole ? $"{ramp} moved with Shift" : $"{ramp} pulled"; var line = Pointed.Spots(plan).Where(x => x.thing == ramp).ToList(); if (line.Count < 4) continue; int i = (int)(line.Count * 0.35); P at = line[i].at; V way = line[i + 1].at.Flat - line[i - 1].at.Flat; way = way * (1 / Math.Max(1e-3, way.Length));
+                m_Hand.alone = whole; m_Hand.at = m_Hand.over = at; yield return Frames(3); if (!m_Tool.OverRamp) { m_To.Add(what, Results.kLook, "the pointer does not find it"); continue; }
+                m_Hand.held = true; m_Hand.Click(); yield return Until(() => m_Tool.Taken != null, 2); if (!m_To.Is(what + ": it is taken", m_Tool.Taken != null)) { m_Hand.held = false; continue; }
+                V by = new V(way.z, -way.x) * 25; if ((at.Flat + by - plan.aim.at).Length < (at.Flat - plan.aim.at).Length) by = by * -1; yield return Pull(new Drawn.Handle { at = at }, by, what); yield return Shot(what + " held", m_Tool.Plan, 75);
+                m_Hand.held = false; yield return Frames(3); yield return Rest(); var told = Told(); bool done = m_Tool.Plan != null && m_Tool.Plan.pulls.TryGetValue(ramp, out var p) && (whole ? p.move.Length : Math.Abs(p.came)) > 5; m_To.Is(what + " is set", done, done ? null : Why(told), told); m_To.Add(what + ": the game takes it", m_Tool.Buildable && !m_Tool.Plan.Broken ? Results.kPass : Results.kLook, m_Tool.Buildable ? null : Why(told)); yield return Shot(what + " let go", m_Tool.Plan, 75);
+            }
+            m_Hand.alone = false;
+        }
+
         /// <summary>One ramp alone, with Shift.</summary>
         private IEnumerator Alone()
         {
@@ -241,7 +256,7 @@ namespace Instachange
             yield return Again(); int n = m_Tool.Arrows.Count, pictures = 0;
             for (int i = 0; i < n; i++)
             {
-                yield return Again(); if (i >= m_Tool.Arrows.Count || Camera.main == null) yield break; var a = m_Tool.Arrows[i]; string what = $"arrow {(a.ramp != null ? a.ramp.Substring(a.ramp.IndexOf('@') + 1) : a.first ? "first road" : "second road")} {(a.up ? "up" : "down")}"; m_Hand.at = a.at; m_Hand.over = m_Tool.Spot(a, Camera.main); yield return Frames(3);
+                yield return Again(); if (i >= m_Tool.Arrows.Count || Camera.main == null) yield break; var a = m_Tool.Arrows[i]; string what = $"arrow {(a.ramp != null ? a.ramp.Substring(a.ramp.IndexOf('@') + 1) : a.first ? "first road" : "second road")} {(a.up ? "up" : "down")}"; m_Hand.at = m_Hand.over = a.at; yield return Frames(3); m_Hand.over = m_Tool.Spot(a, Camera.main); yield return Frames(3);
                 if (!m_Tool.OverArrow(out string text)) { m_To.Add(what, Results.kLook, "the pointer does not find it"); continue; } m_Hand.Click(); yield return Frames(3); yield return Rest(); var told = Told(); bool good = m_Tool.Plan != null && (a.ramp == null ? m_Tool.Plan.layers == a.to : m_Tool.Plan.levels.TryGetValue(a.ramp, out var l) && l[0] == a.to);
                 m_To.Is(what, good, good ? $"{text}, {(m_Tool.Buildable && !m_Tool.Plan.Broken ? "the game takes it" : "not taken: " + Why(told))}" : Why(told), told); if (good && pictures++ < 2) yield return Shot(what, m_Tool.Plan, 35);
             }
@@ -326,7 +341,7 @@ namespace Instachange
             double view = Math.Max(300, m_Tool.Plan.across); m_Angle = 35; Frame(m_Tool.Plan, 35); yield return Wait(1); var been = new HashSet<int> { m_Tool.Plan.layers }; var way = new List<int>(been);
             for (int i = 0; i < 8 && m_Tool.Plan != null && m_Tool.Plan.layers != layers; i++)
             {
-                var next = m_Tool.Arrows.Where(a => !been.Contains(a.to)).OrderBy(a => a.to == layers ? 0 : 1).ToList(); if (next.Count == 0 || Camera.main == null) break; var arrow = next[0]; been.Add(arrow.to); way.Add(arrow.to); m_Hand.at = arrow.at; m_Hand.over = m_Tool.Spot(arrow, Camera.main); yield return Frames(3);
+                var next = m_Tool.Arrows.Where(a => !been.Contains(a.to)).OrderBy(a => a.to == layers ? 0 : 1).ToList(); if (next.Count == 0 || Camera.main == null) break; var arrow = next[0]; been.Add(arrow.to); way.Add(arrow.to); m_Hand.at = m_Hand.over = arrow.at; yield return Frames(3); m_Hand.over = m_Tool.Spot(arrow, Camera.main); yield return Frames(3);
                 if (!m_Tool.OverArrow(out _)) { m_To.Add($"arrow to {arrow.to}", Results.kLook, "the pointer does not find it"); continue; } m_Hand.Click(); yield return Frames(3); yield return Rest();
             }
             m_Hand.over = null; var told = Told(); if (!m_To.Is("the arrows lead there", m_Tool.Plan?.layers == layers, "by way of " + string.Join(", ", way), told)) { yield return Empty(); yield break; }

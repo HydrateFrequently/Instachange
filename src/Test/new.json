@@ -3,6 +3,8 @@
   "new": [
     { "what": "Cloverleaf with C-D roads", "types": ["Cloverleaf with C-D roads"] },
     { "what": "Loop shape of the Turbine", "run": ["shaping"], "only": ["turbine"] },
-    { "what": "Raised land", "run": ["ditches"], "only": ["raised land"] }
+    { "what": "Raised land", "run": ["ditches"], "only": ["raised land"] },
+    { "what": "Pull and move ramps", "run": ["ramps"] },
+    { "what": "Points and arrows only where you point", "run": ["shaping"], "only": ["cloverleaf"] }
   ]
 }
