@@ -27,6 +27,7 @@
   </ItemGroup>
   <ItemGroup Condition="'$(GameTest)'=='true'">
     <Compile Include="src/Test/**/*.cs" />
+    <None Include="src/Test/new.json" Link="selftest-new.json" CopyToOutputDirectory="PreserveNewest" />
     <Reference Include="Cinemachine;cohtml.Net;Colossal.AssetPipeline;Colossal.PSI.Common;Colossal.UI;UnityEngine.ImageConversionModule;UnityEngine.ScreenCaptureModule"><Private>false</Private></Reference>
   </ItemGroup>
   <ItemGroup>

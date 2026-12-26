@@ -14,7 +14,7 @@
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="*.cs;../../src/Tool/**/*.cs;../../src/Api/**/*.cs;../../src/Solver/**/*.cs;../../src/Test/Lay.cs;../../src/Test/Order.cs;../../src/Test/Lens.cs;../../src/Test/Progress.cs" />
+    <Compile Include="*.cs;../../src/Tool/**/*.cs;../../src/Api/**/*.cs;../../src/Solver/**/*.cs;../../src/Test/Lay.cs;../../src/Test/Order.cs;../../src/Test/Lens.cs;../../src/Test/Progress.cs;../../src/Test/News.cs" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
   </ItemGroup>
   <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />

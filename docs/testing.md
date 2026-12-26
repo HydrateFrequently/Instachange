@@ -1,4 +1,31 @@
-# Testing in the game
+# Testing
+
+Four steps, decided by the owner on 26 December 2026:
+
+1. **Outside the game.** Every change is tested with `tests/` before it goes into a build.
+2. **The owner plays.** No test starts by itself then.
+3. **Release candidate test**, in the game: only what is new or changed since the build that was installed before.
+4. **Before publishing test**, in the game: everything, and the main parts again without the traffic mods. Before every upload.
+
+The rest of this page is about steps 3 and 4.
+
+## What is new in a build
+
+Whoever adds or changes something that shows in the game adds a line to `src/Test/new.json`. It lies beside the DLL as `selftest-new.json`, and the release candidate test runs only the cases that it names, after one plain diamond. After an install, `since` becomes that build and `new` is emptied.
+
+```json
+{
+  "since": "aed92e7",
+  "new": [
+    { "what": "Cloverleaf with C-D roads", "types": ["Cloverleaf with C-D roads"] },
+    { "what": "Arrows with a sign below", "run": ["shaping"], "only": ["arrows"] }
+  ]
+}
+```
+
+`what` is shown to the player. `types` takes a new or changed type through empty land, roads that are there, a hill, other angles, and its points and arrows. `run` names groups (see below) and `only` words in the names of their cases. `tests/api.sh "game test"` says when a group or a type does not exist.
+
+## The test in the game
 
 The tests in `tests/` run outside the game with a made-up city. Whether the game takes a plan, and whether the player's tool does what it should there, only the game can say. For that the mod can test itself: a script opens a new city, moves a pointer of its own through the player's tool, compares what comes of it with the plan, and takes pictures. Nobody has to touch the mouse.
 
@@ -17,9 +44,9 @@ dotnet build -c Release -p:GameTest=true -p:ManagedPath="<the game's Managed fol
 
 Without `GameTest` nothing of `src/Test/` is compiled, and **a build that others get never has it**. What stays in every build is `InterchangeTool.hand`, which is null there. With `GameTest` the mod still behaves as usual until there is an order.
 
-## The button
+## The two buttons
 
-A build with `GameTest` has one more switch on the mod's page in the game's options, **Developer tools**, off by default. It shows the button **Run the automatic test**. The button asks first. When a city is open it is saved under a new name ("... before test ..."), and when that fails nothing starts. Then all groups run on a new city, and at the end the game goes back to the main menu and says what came of it. A file `selftest-folder.txt` beside `Instachange.dll` can name the folder for the results.
+A build with `GameTest` has one more switch on the mod's page in the game's options, **Developer tools**, off by default. It shows two buttons, each with the time it takes in its name: **Release candidate test**, which is off while nothing is listed as new, and **Before publishing test**. Both ask first. When a city is open it is saved under a new name ("... before test ..."), and when that fails nothing starts. The test runs on a new city, and at the end the game goes back to the main menu and says what came of it. After the test before publishing the next start of the game runs the second part by itself, without the mods from Paradox Mods. A file `selftest-folder.txt` beside `Instachange.dll` can name the folder for the results. The times come from the first run on the owner's computer, about 72 minutes for everything.
 
 An order, below, does the same without a hand, can run only a part, and can start the game again without the traffic mods.
 
@@ -47,6 +74,7 @@ A file `selftest.json` beside `Instachange.dll`. The mod reads it in the main me
 | `results` | the folder for the results. Without it, or when it can't be written: `ModsData/Instachange/tests` in the game's user folder |
 | `mine` | waits until the player loads a city, in place of a new one on the map Plains. Only for the group `my city` |
 | `quit` | closes the game at the end |
+| `says` | goes back to the main menu at the end and shows a message, as after a button |
 | `next` | the order for the next start. It is written when this one ran to its end |
 | `options` | options for that next start, through the game's `runOnce.txt`. `--disablePdxSdk` starts without the mods from Paradox Mods, so without Traffic and Traffic Manager. Read from the game's code, not tried |
 

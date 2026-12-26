@@ -17,14 +17,14 @@ namespace Instachange
         private static List<KeyValuePair<string, Script_>> List() => new List<KeyValuePair<string, Script_>>();
         private static KeyValuePair<string, Script_> C(string name, Script_ script) => new KeyValuePair<string, Script_>(name, script);
 
-        private IEnumerable<KeyValuePair<string, Script_>> Group(string name)
+        private IEnumerable<KeyValuePair<string, Script_>> Group(string name, News news)
         {
             switch (name)
             {
-                case "first": return new[] { C("place, build and look", First), C("panels", Panels), C("follows the pointer", Follow) };
+                case "first": return new[] { C(Order.kSmoke, First), C("panels", Panels), C("follows the pointer", Follow) };
                 case "types": return Catalog.Tiles.Select(t => C(t.title, () => Type(t)));
-                case "roads there": return There();
-                case "shaping": return new[] { "Single point (SPUI)", "Turbine", "Dogbone", "Trumpet", "Cloverleaf" }.Where(n => Catalog.Tiles.Any(t => t.type == n)).SelectMany(Shaping);
+                case "roads there": return There(news);
+                case "shaping": return new[] { "Single point (SPUI)", "Turbine", "Dogbone", "Trumpet", "Cloverleaf" }.Concat(news?.Types ?? new string[0]).Distinct().Where(n => Catalog.Tiles.Any(t => t.type == n)).SelectMany(Shaping);
                 case "does not fit": return new[] { C("Cloverleaf, wide loops and low", () => Nothing("Cloverleaf", c => { c("max_height", 6); c("loop_radius", 200); })), C("Turbine, much too small", () => Nothing("Turbine", c => c("sweep_radius", 0))), C("Single point, much too wide", () => Nothing("Single point (SPUI)", c => c("slip_radius", 1e9))) };
                 case "spokes": return Spokes();
                 case "other kinds": return new[] { "Cloverleaf", "Turbine", "Cloverstack", "Diamond", "Partial cloverleaf A" }.Where(n => Catalog.Tiles.Any(t => t.type == n)).Select(n => C(n, () => Kinds(n)));
@@ -105,11 +105,13 @@ namespace Instachange
 
         private static readonly int[] kSix = { 70, 80, 90, 100, 110 };
 
-        private IEnumerable<KeyValuePair<string, Script_>> There()
+        private IEnumerable<KeyValuePair<string, Script_>> There(News news)
         {
             string[] roads = { "Diamond", "Single point (SPUI)", "Dogbone", "Double roundabout", "Partial cloverleaf A", "Trumpet", "Turbine" }, cross = { null, "Turbine", "Cloverstack", "Pinavia" }; var r = List(); const string h = Lay.kHighway, spui = "Single point (SPUI)"; Func<string, string> title = t => t ?? "Best fit";
             Action<string, string, Func<Lay[]>, Action> add = (t, where, lay, set) => { if (t == null || Catalog.Tiles.Any(x => x.type == t)) r.Add(C(title(t) + where, () => On(t, lay, set))); };
             foreach (string t in roads) add(t, " on a highway", () => new[] { New().Way(h, m_Field, 0, -Out, Out) }, null);
+            // New types that are not among those above, each on roads that it is for.
+            foreach (var x in Catalog.Tiles.Where(x => x.type != null && news != null && news.Types.Any(n => n == x.type || n == x.title) && !roads.Contains(x.type) && !cross.Contains(x.type))) if (x.Recipe.joins == "cross") add(x.type, " where two highways cross on two levels", () => new[] { New().Way(h, m_Field, 0, -Out, Out), New().Way(h, m_Field, 90, -Out, Out, 24, 0, Lay.kOver) }, null); else add(x.type, " on a highway", () => new[] { New().Way(h, m_Field, 0, -Out, Out) }, null);
             // Bent highways, where the game refused single points.
             foreach (double radius in new[] { 1500.0, 900 }) foreach (string t in new[] { spui, "Diamond" }) add(t, $" on a bend of {radius} m", () => new[] { New().Way(h, m_Field, 0, -Out, Out, 24, radius) }, null);
             foreach (int n in new[] { 1, 3 }) add(spui, $" on a bend of 900 m, road with {n} lanes each way", () => new[] { New().Way(h, m_Field, 0, -Out, Out, 24, 900) }, () => m_Tool.Set("roadLanes", n));
@@ -259,7 +261,7 @@ namespace Instachange
             var recipe = Solver.Recipes.First(r => r.name == type); var main = Sheet.Few(recipe);
             foreach (var row in Sheet.Of(recipe).Where(r => main.Contains(r.name) && !r.toggle)) foreach (int end in new[] { 0, 1 })
             {
-                yield return Again(); bool fresh = false; double[] marks = null; yield return Until(() => { marks = m_Tool.Marks(row.name, out fresh); return fresh; }, 40); if (!fresh || marks == null || m_Tool.Plan == null) { m_To.Add($"marks of {row.name}", Results.kLook, "they did not come in 40 s"); break; }
+                yield return Again(); if (m_Tool.Plan == null || m_Tool.Plan.Broken) { m_To.Add("marks", Results.kLook, "none, because the interchange does not fit here"); yield break; } bool fresh = false; double[] marks = null; yield return Until(() => { marks = m_Tool.Marks(row.name, out fresh); return fresh; }, 40); if (!fresh || marks == null || m_Tool.Plan == null) { m_To.Add($"marks of {row.name}", Results.kLook, "they did not come in 40 s"); break; }
                 double to = marks[end]; string what = $"slider {row.name} at its {(end == 0 ? "lower" : "upper")} mark"; var before = new Dictionary<string, double>(m_Tool.Plan.used); m_Tool.Set("fix:" + row.name, to); yield return Frames(2); yield return Rest(); Kept(what, row.name, to, before);
                 bool fits = m_Tool.Plan != null && !m_Tool.Plan.Broken; m_To.Add(what + " fits", fits ? Results.kPass : Results.kLook, fits ? null : Why(Told()));
             }
