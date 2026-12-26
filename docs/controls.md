@@ -46,7 +46,7 @@ If this document has no answer, ask the owner before building. When a rule chang
 - **While dragging:** only the point that is held (yellow), one number, and dashed lines for how it was.
 - A ramp brought back close to where it was is as before.
 - Swinging, the bend points, the clean map and the one panel are written and tested outside the game, but not in a build yet.
-- A road end that has snapped to an open end of another road keeps its point. Small pulls do nothing; pulled far enough in any direction, shorter included, it comes loose and swings like a free one (owner; not built yet: today it has no point). Pulled close to an open end, a free one snaps to it (proposed). It takes a longer pull to come loose than to snap, so that it doesn't flicker between the two.
+- A free road end pulled to within 40 m of an open end of the same kind of road joins it, end to end only for now (owner). Joined, it keeps its point and stays through small pulls; 80 m in any direction, shorter included, frees it, and then it swings again (owner; the distances are proposed). It takes a longer pull to come loose than to join, so that it doesn't flicker. The road becomes an S where it needs one, and the interchange as a whole doesn't turn while an end is joined. The text at the pointer says "Connected", or why it can't connect. Written and tested outside the game (PR 38).
 - Where an existing highway simply runs on through the interchange, its ends have no point (proposed).
 - Every point and arrow says at the pointer what it does.
 - A Ctrl + click counts only while the pointer has not moved. A drag that has begun never switches a ramp's type.
@@ -110,4 +110,5 @@ One button, left of "Reset all". No key and no redo. While you shape, it takes b
 
 ## Open questions for the owner
 
-- **Pulling a snapped road loose:** swing and bend now have a point each (see above). Still to build: a snapped road gets a point too, bends into an S where one curve isn't enough, and comes loose with a firm pull. The owner wants to look at this after the first play test.
+- **Chaining interchanges:** the owner wants to freeze one as complete and go on with the next. Proposed: frozen ones stay plans on the map that a click opens again, and one button builds them all.
+- **A road end that meets a highway from the side** needs an interchange there. The owner put this off.
