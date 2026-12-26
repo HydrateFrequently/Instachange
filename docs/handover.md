@@ -109,7 +109,8 @@ Suggested by Claude, not decided by the owner:
 - Turning the interchange by hand with the mouse.
 - Pointing at a highway or a crossing, and the tool reads the angle, lanes and gap from what is there.
 - Pointing at a normal road up to 150 m from where it crosses a highway, or at the highway up to 90 m from there: the interchange takes the place of that crossing (`Aim.Crossed`, `src/Api/Street.cs`). Best fit then looks through the types for a road. Asked for by the owner on 26 December 2026. Not seen in the game yet.
-- Pointing at two highways that cross on the same level: the interchange takes the place of their junction too (`Mainline.Through`). The cross can be drawn short, with loose ends, just to show where the roads go: the new highways then go on past it, about 1.2 km at most. More than four legs aren't read from it. Asked for by the owner on 26 December 2026. Not seen in the game yet.
+- Pointing at two highways that cross on the same level: the interchange takes the place of their junction too (`Mainline.Through`). The cross can be drawn short, with loose ends, just to show where the roads go: the new highways then go on past it, about 1.2 km at most. Asked for by the owner on 26 December 2026. Not seen in the game yet.
+- Pointing at a junction of three to eight roads on one level, at least one of them a highway: the tool reads the direction, the type and the lanes of each leg and shows a roundabout or a Pinavia in its place (`src/Api/Star.cs`, `Aim.Many`). A "Spokes" setting does the same on empty land, three to six legs, and pulling a leg's end sideways turns that leg. Asked for by the owner on 26 December 2026. Not seen in the game yet. Claude's choices: the legs added to a roundabout on empty land are normal roads, those of a Pinavia highways; with exactly four spokes all stays as before, so there a pulled end bends the road.
 - The next best type or variant at one key, because the search is random and tastes differ.
 - Sliders made from `recipe.knobs`. A value the player sets is fixed; the rest stays free.
 - The solver's reason in plain words when nothing fits, at the place it names.
@@ -146,6 +147,7 @@ The tool for players:
 - Does the tab stand after Intersections, with 23 interchange tiles and the one that cleans up, and does it unlock with the highways?
 - Does a city that was saved with the mod load without it? The tab and the tiles are prefabs.
 - Is the preview smooth while it follows the pointer? It is written again up to 20 times a second (`kStep` in `InterchangeTool`), with 100 roads or more.
+- Does a drawn star of three, five and six legs give way to a roundabout, with every leg joined to the road further out? Does each leg turn when its end is pulled sideways, and does the ring stay free of lights?
 - Do the price, the warnings and the traffic lights of a single point interchange come out right?
 - Do the panels look the same in the game's own browser? The check used Chromium with the game's files, but without its fonts.
 - Do the handles follow the pointer? A drag counts metres away from the middle, which is only near the true size.

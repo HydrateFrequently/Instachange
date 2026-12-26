@@ -19,6 +19,7 @@ namespace RampSolver
             var y = new double[kSize, kSize]; var w = new double[kSize, kSize]; bool level = true;
             for (int i = 0; i < kSize; i++) for (int k = 0; k < kSize; k++) { y[i, k] = site.land(new V((i - kHalf) * kCell, (k - kHalf) * kCell)); w[i, k] = Far(i, k) > 900 ? 0.1 : 1; if (Math.Abs(y[i, k] - y[0, 0]) > 0.01) level = false; }
             var there = new[] { site.a, site.b }.Where(h => h != null && h.stays && h.middle.y != null).Select(h => h.middle).ToList(); if (site.road?.floor != null) there.Add(site.road);
+            foreach (var s in site.spokes) { if (s.road?.floor != null) there.Add(s.road); if (s.half == 0 && s.highway != null && s.highway.stays && s.highway.middle.y != null) there.Add(s.highway.middle); }
             foreach (var t in there)
                 for (int n = 0; n < t.Count; n++)
                 {

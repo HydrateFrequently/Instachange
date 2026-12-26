@@ -53,6 +53,9 @@ namespace Instachange
             else if ((m = Regex.Match(s, @"a bend of ([\d.]+) m, and ([\d.]+) m is the least")).Success) { r.a = m.Groups[1].Value; r.b = m.Groups[2].Value; r.advice = "DO_BEND"; }
             else if (s.Contains("traffic weaves") || s.Contains("too close together on the highway")) r.advice = "DO_WEAVE";
             else if (s.Contains("fits when the second road lies") || s.Contains("takes angles from")) r.advice = "DO_ANGLE";
+            else if (s.Contains("run straight through")) r.advice = "DO_STRAIGHT";
+            else if (s.Contains("too close together for the ramps") || s.Contains("the roundabout too close") || s.Contains("degrees apart")) r.advice = "DO_SPOKES";
+            else if (s.Contains("a normal road can not end at it")) r.advice = "DO_HIGHWAYS";
             else if (Catalog.HasText("DO_" + code)) r.advice = "DO_" + code;
             return r;
         }
