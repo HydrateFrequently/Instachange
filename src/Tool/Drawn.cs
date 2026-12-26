@@ -200,14 +200,16 @@ namespace Instachange
             {
                 int now = asked(x.Key) ?? x.Value[0]; bool up = now < x.Value[2], down = now > x.Value[1]; if (!up && !down) continue;
                 var line = new List<P>(); foreach (var road in roads.Where(q => Solver.One(Stack.kLevel, q.track) == x.Key)) { var c = new Curved(road.curve[0], road.curve[1], road.curve[2], road.curve[3]); int n = 1 + (int)(Long(road) / 5); for (int i = 0; i < n; i++) line.Add(c.At((i + 0.5) / n)); }
-                if (line.Count == 0) continue; int half = line.Count / 2; double best = -1e9; P spot = line[half];
-                for (int i = line.Count / 5; i <= line.Count * 4 / 5 && i < line.Count; i++) { double room = 2 * Math.Min(kRoom, taken.Select(t => (t - line[i].Flat).Length).DefaultIfEmpty(kRoom).Min()) - 0.1 * 5 * Math.Abs(i - half); room -= Math.Max(0, kBeside - near.Where(o => Solver.One(Stack.kLevel, o.track) != x.Key).Select(o => (o.at - line[i].Flat).Length).DefaultIfEmpty(kBeside).Min()); if (room > best) { best = room; spot = line[i]; } }
+                if (line.Count == 0) continue; int half = line.Count / 2, end = line.Count / (line.Count < 20 ? 8 : 5); double best = -1e9; P spot = line[half];
+                for (int i = end; i < line.Count - end; i++) { double next = taken.Select(t => (t - line[i].Flat).Length).DefaultIfEmpty(kRoom).Min(), room = 2 * Math.Min(kRoom, next) - 5 * Math.Max(0, kLeast - next) - 0.1 * 5 * Math.Abs(i - half); room -= Math.Max(0, kBeside - near.Where(o => Solver.One(Stack.kLevel, o.track) != x.Key).Select(o => (o.at - line[i].Flat).Length).DefaultIfEmpty(kBeside).Min()); if (room > best) { best = room; spot = line[i]; } }
                 taken.Add(spot.Flat); if (up) r.Add(new Arrow { ramp = x.Key, up = true, to = now + 1, at = spot }); if (down) r.Add(new Arrow { ramp = x.Key, to = now - 1, at = spot });
             }
             return r;
         }
         /// <summary>With so many metres to the next thing that can be clicked, an arrow has room enough.</summary>
         private const double kRoom = 32, kBeside = 40;
+        /// <summary>Nearer than this a click could mean either of the two.</summary>
+        private const double kLeast = 23;
 
         /// <summary>Loops, flyovers and sweeps can have the same names. Where the type does not tell them apart: a loop turns by far more than half a circle.</summary>
         private bool Fits(string knob, string start, List<Road> track)
