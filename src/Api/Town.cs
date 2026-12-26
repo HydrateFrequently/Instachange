@@ -39,6 +39,11 @@ namespace Instachange
         /// <summary>From border to border; how far it reaches over and under its line; its longest bridge piece, 0 for unknown; half the width of its pillars.</summary>
         public double width = 8, above = 5, below = -1, bridge, pillar = 2.5;
         public double cost;
+        /// <summary>A normal two-way road with at least two lanes in each direction.</summary>
+        public bool Avenue => road && !highway && !oneway && lanes >= 4;
+        /// <summary>For a two-way road: how far from its middle the middle of the lanes of one direction lies. Lanes are 4 m wide on a highway and 3 m on others,
+        /// and the game's road with four each way has them 1 m farther out. Read from the game's files on 2026-12-25.</summary>
+        public double Aside => highway ? lanes / 2 * 2 : lanes / 2 * 1.5 + (lanes >= 8 ? 1 : 0);
         /// <summary>Which of the game's flags for one side of a road it can have.</summary>
         public uint sides;
     }
@@ -86,6 +91,22 @@ namespace Instachange
         public bool owned, track;
         /// <summary>As it is built, or 0 when that is not known.</summary>
         public double width;
+        /// <summary>For a two-way road: the lanes from start to end and those back, and how far to the right of its line the middle of each group lies,
+        /// seen from start to end. City gives them as they are built.</summary>
+        public int ahead, back;
+        public double aheadAt, backAt;
+        /// <summary>A highway or an avenue with both directions on one road. A road with one lane each way is a street and no such thing, nor is one with a tramway.</summary>
+        public bool Both => (type.highway || type.Avenue && !track) && !type.oneway && ahead > 0 && back > 0;
+
+        /// <summary>Works them out from the places of all lanes across the road, each with whether its traffic runs back. Without any, half of them run each way.</summary>
+        public void Lanes(IList<KeyValuePair<double, bool>> lanes, bool left)
+        {
+            if (!type.road || type.oneway) return;
+            var on = lanes.Where(l => !l.Value).ToList(); var other = lanes.Where(l => l.Value).ToList();
+            if (on.Count > 0 && other.Count > 0) { ahead = on.Count; back = other.Count; aheadAt = on.Average(l => l.Key); backAt = other.Average(l => l.Key); }
+            else { ahead = back = type.lanes / 2; aheadAt = type.Aside; backAt = -aheadAt; }
+            aheadAt = Math.Abs(aheadAt) * (left ? -1 : 1); backAt = Math.Abs(backAt) * (left ? 1 : -1); // each direction keeps to its side
+        }
     }
 
     internal sealed class Node
@@ -153,6 +174,12 @@ namespace Instachange
             if (r == null) throw new Refusal("question", $"{what}: there is no road type \"{Question.Cut(name)}\".");
             if (locked) throw new Refusal("locked", $"{what}: \"{r.name}\" is not unlocked yet in this city.");
             return r;
+        }
+
+        /// <summary>The one-way highway for each direction of an interchange on a two-way highway with so many lanes in one direction: at least two. Null when there is none.</summary>
+        public static RoadType Pair(this ICity city, int lanes)
+        {
+            int n = Math.Max(2, lanes); return city.One($"Highway Oneway - {n} lanes", k => k.highway && k.oneway && k.lanes == n) ?? city.Roads.Where(k => k.highway && k.oneway && k.lanes > 0).OrderBy(k => Math.Abs(k.lanes - n)).ThenBy(k => k.cost).FirstOrDefault();
         }
 
         /// <summary>The one-way highway like this one with so many lanes, or null.</summary>

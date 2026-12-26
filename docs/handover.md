@@ -15,7 +15,7 @@ The solver was made inside [Subcontractor](https://github.com/HydrateFrequently/
 |---|---|
 | `src/Solver/` | the solver. It came from Subcontractor's commit `be8f2c9` (full number in `src/Solver/COPIED_FROM`); since then it only gained `Settings.Generals` and `Solver.Types`, and each plan carries the name of its type |
 | `src/Api/` | the interface for other mods, without game types: `Question` reads the JSON, `Place` reads the city, `Finished` turns a plan into roads, `Solving` puts it together |
-| `src/Tool/` | the player's tool without game types: `Catalog` has the tiles and all texts, `Choice` the settings, `Aim` what the pointer means, `Planner` searches through `Api` and finds the marks, `Drawn` is a plan with its handles, `Reason` says what to do when nothing fits |
+| `src/Tool/` | the player's tool without game types: `Catalog` has the tiles and all texts, `Choice` the settings, `Aim` what the pointer means, `Planner` searches through `Api` and finds the marks, `Trials` decides which of the plans is shown after the game's word on each, `Drawn` is a plan with its handles, `Reason` says what to do when nothing fits |
 | `src/Mod/` | the only code that knows the game: `Mod` is loaded by it, `MainThread` runs the reading on its main thread, `City` reads, `Menu` adds the tab (it must do so just before the game sets up new prefabs, or the tab never shows), `InterchangeTool` is the tool, `Definitions` writes the preview, `Panels` talks to the UI |
 | `src/UI/` | the quick settings and the workshop panel, one `.mjs` without a build step, its `.css` and the icons |
 | `tests/` | the solver's test outside the game, most cases of the test in the game, and `Api/` for the interface |
@@ -52,13 +52,15 @@ Newer than the last test in the game, so all of it **not seen in the game**:
 
 ## Open in the solver
 
-- **Missing types:** the diverging diamond is only drawn. Windmill, hybrid, braided, diverging windmill, double trumpet and dogbone don't exist. See the next section.
+- **Missing types:** the diverging diamond is only drawn. Windmill, hybrid, braided, diverging windmill and double trumpet don't exist. See the next section.
 - Two parallel ramps can't share one two-way road, a trick the owner likes.
 - All loops of an interchange share one radius, and so do all flyovers. That is why the Full Y, the Pinavia and the T only work near a right angle.
 - It looks at random and finds a good answer, not the best. The result still depends on `seed`.
 - It doesn't go on from a near miss. Where legs join highways nearby, many types miss by 1 to 20 m.
 - `compact` doesn't lead to the smallest one: steeper roads are only tried when nothing else fits, or when `ramp_slope` and `highway_slope` are set higher.
 - Tunnels only for one of the two through roads, when `layers` asks for it. It doesn't see buildings or power lines.
+- **Avenues as through roads** (service interchanges only): the two directions part to 24 m and close again, which takes about 1.2 km of road without side streets. A crossing of two avenues that is there can't be replaced, streets with one lane each way and avenues with a tramway are refused, and the carriageways in between are highways without sidewalks.
+- Where a pair of one-way roads becomes a two-way highway, that place itself can't be replaced: an interchange on either side has to end before it.
 - An existing highway must be free of other junctions on the stretch that is replaced. One that ends here can only be joined at its open end.
 - An interchange that exists can't be replaced by another in one step.
 
@@ -67,7 +69,7 @@ What is open in the game is at the end of [game.md](game.md).
 ## Decisions for the owner
 
 1. **Which missing types should be built?** There is a [plan](https://claude.ai/artifact/UYA648dw7zFPSB4iY8gm6Q) (private to the owner). The SPUI came first; the owner put all others off until later. They will be built here or not at all. The plan's order:
-   1. the small ones: windmill, dogbone, two more partial cloverleafs;
+   1. the small ones: windmill, two more partial cloverleafs (the dogbone is built);
    2. diverging diamond;
    3. two ramps on one two-way road, then the double trumpet;
    4. wider angles for the Full Y, Pinavia, T and roundabouts;
@@ -96,13 +98,16 @@ Wished by the owner:
 
 - A preview with the game's own blueprint roads, not drawn lines.
 
-- In the workshop, one setting changes and all others stay. Two marks on each slider show how far it can go while they do, and "Auto change all", off at first, lets the others follow. The owner asked for this after the first test on 25 December 2026. The lanes, the angle and the gap have no marks: each look at another one reads the city again.
+- In the workshop, one setting changes and all others stay. Two marks on each slider show how far it can go while they do, and "Auto change all", off at first, lets the others follow. The owner asked for this after the first test on 25 December 2026. The lanes of the highway and of the road that crosses it, the angle, the gap and the bends have no marks: each look at another one reads the city again.
+- Two sliders in the Advanced view bend the two new highways, asked for by the owner on 25 December 2026. They set `bend_radius` and `second_bend_radius` (docs/interface.md), counted as 1 / radius so that straight is in the middle. The sharpest bend is 500 m, about 700 m for types with flyovers and 1,000 m for the Pinavia (`Choice.MostBend`). When a bend does not fit with the other sizes held, those that the player has not fixed follow once, as with the arrows: a turbine hardly bends otherwise.
 - An own Instachange tab in the road menu, whose All Settings opens the workshop panel. The owner chose this from three drawings on 25 December 2026.
 
 Suggested by Claude, not decided by the owner:
 
 - Turning the interchange by hand with the mouse.
 - Pointing at a highway or a crossing, and the tool reads the angle, lanes and gap from what is there.
+- Pointing at a normal road up to 150 m from where it crosses a highway, or at the highway up to 90 m from there: the interchange takes the place of that crossing (`Aim.Crossed`, `src/Api/Street.cs`). Best fit then looks through the types for a road. Asked for by the owner on 26 December 2026. Not seen in the game yet.
+- Pointing at two highways that cross on the same level: the interchange takes the place of their junction too (`Mainline.Through`). The cross can be drawn short, with loose ends, just to show where the roads go: the new highways then go on past it, about 1.2 km at most. More than four legs aren't read from it. Asked for by the owner on 26 December 2026. Not seen in the game yet.
 - The next best type or variant at one key, because the search is random and tastes differ.
 - Sliders made from `recipe.knobs`. A value the player sets is fixed; the rest stays free.
 - The solver's reason in plain words when nothing fits, at the place it names.
@@ -136,7 +141,7 @@ The tool for players:
 
 ### What to look at first in the game
 
-- Does the tab stand after Intersections, with 22 tiles, and does it unlock with the highways?
+- Does the tab stand after Intersections, with 23 tiles, and does it unlock with the highways?
 - Does a city that was saved with the mod load without it? The tab and the tiles are prefabs.
 - Is the preview smooth while it follows the pointer? It is written again up to 20 times a second (`kStep` in `InterchangeTool`), with 100 roads or more.
 - Do the price, the warnings and the traffic lights of a single point interchange come out right?
@@ -144,6 +149,11 @@ The tool for players:
 - Do the handles follow the pointer? A drag counts metres away from the middle, which is only near the true size.
 - Do the arrows stand clear on both roads, beside the crossing, and does the upper one always look like the way up? A click takes a road from tunnel to ground to bridge or back, and the other one makes way. First the sizes are held; when nothing fits so, they are let go once.
 - Does a highway in a tunnel come out as one, with the other road on the ground above it?
+- Do the interchanges at a road stand with each of its four sizes (`roadLanes`: 1 to 4 lanes in each direction)? The posts under a two-lane, six-lane and eight-lane road are read from the game's files and were never seen. From six lanes on, a partial cloverleaf A at 120 degrees and a B at 60 find no place for a pillar, and a single point on a slant goes below the highway or needs a wider gap.
+- When the game refuses a better plan, does the last one that it took come back (`Trials`)? A refused one shows for about five frames, at most once while the search goes on and twice at its end. When the game takes none, the tool looks again up to two times with other numbers. Every refusal stands in the log with its sizes: use those lines to teach the solver what the game refuses.
+- Where an avenue parts for an interchange (single point between two avenues, and an avenue over a two-lane highway): do the lanes run on straight, does the node stay without traffic lights, and does a crosswalk stand there? Does the new piece of avenue at each end look right, and can a road be drawn on from it?
+- Do the traffic rules come out as in [movements.md](movements.md)? With the Traffic mod, look at the right turns of a single point in its Lane Connector Tool, then at a diamond's junctions, and whether the lanes stay after saving and loading. With Traffic Manager, look at the phases of a diamond and the speed signs. Then once without both mods.
+- Does "Through road" in the small panel offer highway, two-lane highway and avenue, and does pointing at an avenue that is there choose it by itself?
 - Does the panel open in the simple view, and does every setting that a refusal speaks of show up there? `Sheet.Few` picks the simple settings of a type.
 - Does Shift + drag take a handle? The game may keep a click with Shift for itself, so `InterchangeTool.Drag` reads the mouse button directly then. Only that ramp may change: a loop or flyover that grows can still push the outer ramp around it, and where two ramps split they move together. In a turbine the outer ramps have hardly any room of their own.
 

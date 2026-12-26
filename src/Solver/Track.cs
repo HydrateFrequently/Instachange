@@ -43,6 +43,8 @@ namespace RampSolver
         public double[] heading, y;
         /// <summary>The lowest that each place may be, or null for the ground of the plan.</summary>
         public double[] floor;
+        /// <summary>For a normal road that is there: the distances where the part ends that an interchange may take the place of, or far away where it ends loosely.</summary>
+        public double begin = -1e9, end = 1e9;
         /// <summary>The tightest bend, and how much its bends change per metre, squared and added up: less looks and drives better.</summary>
         public double radius = 1e9, rough;
         /// <summary>All its bends added up, to the left and to the right.</summary>
@@ -150,7 +152,7 @@ namespace RampSolver
         /// <summary>Mirrored (x becomes -x) and driven the other way.</summary>
         public Track Flipped(string called)
         {
-            int n = p.Length; var t = (Track)MemberwiseClone(); t.name = called; t.first = -Last;
+            int n = p.Length; var t = (Track)MemberwiseClone(); t.name = called; t.first = -Last; t.begin = -end; t.end = -begin;
             t.p = new V[n]; t.heading = new double[n]; t.y = y == null ? null : new double[n]; t.floor = floor == null ? null : new double[n];
             for (int i = 0; i < n; i++)
             {
@@ -186,10 +188,10 @@ namespace RampSolver
             return t;
         }
 
-        /// <summary>A ring that begins at another of its places.</summary>
+        /// <summary>A ring that begins at another of its places, with distance 0 there.</summary>
         public Track Turned(int at)
         {
-            int n = p.Length - 1; var t = (Track)MemberwiseClone(); t.p = new V[n + 1]; t.heading = new double[n + 1]; t.y = y == null ? null : new double[n + 1];
+            int n = p.Length - 1; var t = (Track)MemberwiseClone(); t.first = 0; t.p = new V[n + 1]; t.heading = new double[n + 1]; t.y = y == null ? null : new double[n + 1];
             for (int i = 0; i <= n; i++) { int k = (at + i) % n; t.p[i] = p[k]; if (y != null) t.y[i] = y[k]; t.heading[i] = heading[k] + (at + i >= n ? heading[n] - heading[0] : 0); }
             return t;
         }
