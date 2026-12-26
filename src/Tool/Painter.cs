@@ -30,14 +30,6 @@ namespace Instachange
         };
     }
 
-    /// <summary>One piece of a lane as places along its middle, in the direction of its traffic.</summary>
-    internal sealed class LanePiece { public P[] at; public double width; }
-
-    internal enum Rule { Edge, Lane, Beside, Middle, Stripe }
-
-    /// <summary>One piece of paint: a line through these places.</summary>
-    internal sealed class Stroke { public P[] at; public double wide; public bool yellow; public Rule rule; }
-
     /// <summary>
     /// Works out the paint of roads from nothing but their lanes. For each side of each lane it looks at what lies beside it: nothing, so the road ends there and the line is solid; another lane,
     /// so the line is dashed; a lane that joins or leaves, so the dashes are short and wide; a narrow gap to a lane that parts or meets, so it is filled with stripes; or the inside of another
