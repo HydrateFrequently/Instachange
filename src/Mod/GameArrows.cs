@@ -39,12 +39,23 @@ namespace Instachange
         protected override void OnGamePreload(Purpose purpose, GameMode mode) { base.OnGamePreload(purpose, mode); m_Roads.Clear(); m_Added.Clear(); m_Shown.Clear(); m_Hidden.Clear(); }
 
         /// <summary>Before the game sorts its objects by place: it draws none that it has not sorted, and sorts by the mark.</summary>
-        internal void Early()
+        internal void Early() { try { ShowAgain(); } catch (Exception e) { Broke("showing the game's arrows", e); } }
+
+        private void ShowAgain()
         {
             if (m_Shown.Count == 0) return; foreach (var e in m_Shown.Where(EntityManager.Exists).SelectMany(On).Where(m_Hidden.Remove).ToList()) { if (EntityManager.HasComponent<Overridden>(e)) EntityManager.RemoveComponent<Overridden>(e); Again(e); } m_Shown.Clear();
         }
 
-        protected override void OnUpdate()
+        protected override void OnUpdate() { try { HideNew(); } catch (Exception e) { Broke("hiding the game's arrows", e); } }
+
+        /// <summary>An error here ends road paint as any other does (see RoadPaintSystem.Fail). When showing the arrows again fails too, this gives up for good: an error in every frame would cost more than arrows that stay hidden until the road changes.</summary>
+        private void Broke(string where, Exception e)
+        {
+            var paint = World.GetOrCreateSystemManaged<RoadPaintSystem>(); if (!paint.Failed) { paint.Fail(where, e); return; }
+            Mod.log.Warn($"Road paint: {where}: {e.Message}"); m_Roads.Clear(); m_Added.Clear(); m_Shown.Clear();
+        }
+
+        private void HideNew()
         {
             if (m_Roads.Count == 0) return; if (m_Added.Count > 0) m_Roads.RemoveWhere(e => !EntityManager.Exists(e)); var now = new List<Entity>(); foreach (var road in m_Added) if (EntityManager.Exists(road)) now.AddRange(On(road).Where(e => !EntityManager.HasComponent<Overridden>(e))); m_Added.Clear();
             using (var drawn = m_Drawn.ToEntityArray(Allocator.Temp)) foreach (var e in drawn) if (m_Roads.Contains(EntityManager.GetComponentData<Owner>(e).m_Owner) && IsArrow(e)) now.Add(e);

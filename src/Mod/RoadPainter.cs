@@ -48,6 +48,9 @@ namespace Instachange
 
         /// <summary>What is being worked out, and whether that is for nothing because all was forgotten since.</summary>
         private Task<List<Painted>> m_Work; private bool m_Void;
+        /// <summary>The roads of the portion that is being worked out, and how many portions in a row could not be.</summary>
+        private List<int> m_Portion; private int m_Faults;
+        private const int kFaults = 3;
         private readonly Queue<Painted> m_Ready = new Queue<Painted>();
 
         protected override void OnCreate()
@@ -73,7 +76,7 @@ namespace Instachange
         private void Stop() { m_Running = false; m_Void = m_Work != null; Forget(); m_Layer.ClearAll(); }
         private void Forget()
         {
-            m_Map.Clear(); m_Queue.Clear(); m_Entities.Clear(); m_Looks.Clear(); m_Noticed.Clear(); m_IsNoticed.Clear(); m_Open.Clear(); m_IsOpen.Clear(); m_Places.Clear(); m_Ready.Clear(); m_First = false;
+            m_Map.Clear(); m_Queue.Clear(); m_Entities.Clear(); m_Looks.Clear(); m_Noticed.Clear(); m_IsNoticed.Clear(); m_Open.Clear(); m_IsOpen.Clear(); m_Places.Clear(); m_Ready.Clear(); m_First = false; m_Faults = 0;
         }
 
         protected override void OnUpdate() { try { Step(); } catch (Exception e) { Enabled = false; if (m_Layer is RoadPaintSystem layer) layer.Fail("working out the paint", e); else throw; } }
@@ -145,13 +148,19 @@ namespace Instachange
         {
             var wanted = m_Queue.Take(m_Map, kPortion); var known = m_Map.Near(wanted.Keys.Select(i => m_Map[i]).Where(r => r != null).Select(r => r.box).ToList()); if (known.Count == 0) return;
             var region = m_Region(); bool left = World.GetOrCreateSystemManaged<CityConfigurationSystem>().leftHandTraffic, arrows = m_Arrows, ease = m_Ease;
-            m_Work = Task.Run(() => Repaint.Of(known, wanted, left, ease, lanes => PaintWork.Of(lanes, region, left, arrows)));
+            m_Portion = wanted.Keys.ToList(); m_Work = Task.Run(() => Repaint.Of(known, wanted, left, ease, lanes => PaintWork.Of(lanes, region, left, arrows)));
         }
 
         private void Finish()
         {
-            if (!m_Work.IsCompleted) return; var done = m_Work; m_Work = null; bool old = m_Void; m_Void = false; if (done.IsFaulted) { Mod.log.Error(done.Exception, "paint"); return; }
-            if (!old) foreach (var p in done.Result) m_Ready.Enqueue(p);
+            if (!m_Work.IsCompleted) return; var done = m_Work; m_Work = null; bool old = m_Void; m_Void = false; var asked = m_Portion; m_Portion = null;
+            if (done.IsFaulted)
+            {
+                // Paint from before would no longer fit the lanes as they are now, so these roads get the game's lines back. When it happens again and again, something is wrong with all of it.
+                if (old) return; if (++m_Faults >= kFaults) throw new InvalidOperationException("the paint could not be worked out", done.Exception);
+                Mod.log.Warn($"Road paint: {asked.Count} roads keep the game's lines: {done.Exception.GetBaseException()}"); foreach (int road in asked) if (m_Looks.Remove(road) && m_Entities.TryGetValue(road, out var e)) m_Layer.Clear(e); return;
+            }
+            m_Faults = 0; if (!old) foreach (var p in done.Result) m_Ready.Enqueue(p);
         }
 
         /// <summary>Hands over what is still wanted and looks different from before.</summary>
