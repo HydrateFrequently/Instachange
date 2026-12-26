@@ -21,7 +21,7 @@ namespace Instachange
             public string track;
             /// <summary>For the end of a road: the entry of the question that bends this side of it, and the direction in which the road leaves the crossing. Null where it can't bend.</summary>
             public string bend; public V way;
-            /// <summary>For the end of a new leg of a place where many meet: pulled to the side, it turns the leg.</summary>
+            /// <summary>For the end of a leg of a place where many meet: pulled to the side, it turns the leg. Never for a leg that lies on a road that is there: that road says where it goes.</summary>
             public bool turns;
             public bool Second => bend.StartsWith("second", StringComparison.Ordinal);
             public bool Behind => bend.IndexOf("behind", StringComparison.Ordinal) > 0;
@@ -79,7 +79,7 @@ namespace Instachange
             foreach (var e in p["ends"] ?? new JArray()) d.ends.Add(new Handle
             {
                 knob = Settings.kStub, own = (string)e["setting"], value = (double)e["length_m"], perMetre = 1, at = Place(e["at"]),
-                bend = (Place(e["at"]).Flat - (aim?.at ?? new V())).Length < kNear ? null : Bends(aim, (string)e["bend"]), turns = e["bend"] == null && aim?.star == null, way = V.Along((90 - (double)e["heading_deg"]) * Math.PI / 180)
+                bend = (Place(e["at"]).Flat - (aim?.at ?? new V())).Length < kNear ? null : Bends(aim, (string)e["bend"]), turns = e["bend"] == null && aim?.star == null && (aim?.highway == null || !((string)e["setting"]).Contains("@A_")), way = V.Along((90 - (double)e["heading_deg"]) * Math.PI / 180)
             });
             foreach (var r in p["remove"]) if (Id.Read((string)r, out var id)) d.remove.Add(id);
             d.lights.AddRange(p["lights"].Select(l => (int)l)); if (p["no_lights"] is JArray dark) d.dark.AddRange(dark.Select(l => (int)l)); return d;

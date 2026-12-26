@@ -277,8 +277,7 @@ namespace Instachange
         public JObject Ask(Aim aim, double seconds, int round = 0)
         {
             var q = new JObject { ["junction"] = Question.Word(aim.Joins(this)), ["seconds"] = seconds, ["nearest"] = round == 0 }; string name = type?.name ?? m_HeldType ?? m_OrderType; if (name != null) q["type"] = "=" + name;
-            m_Star = aim.star != null; aim.Tell(q, this);
-            if (m_Swapped != null) q["swapped"] = new JArray(m_Swapped);
+            m_Star = aim.star != null; aim.Tell(q, this); if (m_Swapped != null) q["swapped"] = new JArray(m_Swapped);
             var s = new JObject { ["compact"] = Weight(compact), ["flow"] = Weight(flow), ["low"] = Weight(low), ["variant"] = variant + 1000 * round };
             if (Across != null) s[Settings.kSize] = Across.Value;
             foreach (var x in m_General) if (x.Key != Ditch.kSides) s[x.Key] = x.Value;

@@ -67,6 +67,24 @@ internal static class StarTest
             Whole(city, r, what); Joined(city, r, what, n, at); foreach (var p in r["plans"].GroupBy(p => (string)p["type"])) RulesTest.Sound(city, Drawn.Of(p.First(), new Aim { at = at, star = n }, 0), what + ", " + p.Key); if (Environment.GetEnvironmentVariable("SAY") != null) Console.WriteLine("  " + string.Join("; ", r["plans"].Select(p => $"{p["type"]} {p["size_m"].ToString(0)}")) + " | " + Said(r));
         });
 
+        // Legs that lie on roads that are there don't turn: not those of a drawn star, and not the highway that spokes were added to, also where it ends loosely.
+        Test("spokes: roads that are there do not turn", () =>
+        {
+            var recipe = Solver.Recipes.First(r => r.name == "Roundabout, two levels"); int seen = 0;
+            foreach (int to in new[] { 300, 1500 }) foreach (int n in new[] { 3, 5, 6 })
+            {
+                var city = new FakeCity(); city.Highway(new V(0, -to), new V(0, to)); var c = new Choice(); c.Pick(recipe); c.spokes = n; string what = $"{n} spokes on a highway of {2 * to} m"; var a = Aim.At(city, new V(10, 10), c); Check(c.Many(a), what + ": not asked for"); c.between = c.Between(a);
+                var r = Ask(city, c.Ask(a, 12).ToString()); if (to == 1500) Check((bool)r["ok"], what + ": " + Said(r)); if (!(bool)r["ok"]) continue; seen++; var d = Drawn.Of(r["plans"][0], a, 0);
+                foreach (var h in d.ends) Check(h.turns == h.own.Contains("road"), $"{what}: {h.own} turns: {h.turns}"); Check(d.ends.Count(h => h.turns) == n - 2, what + ": the new ones do not turn");
+            }
+            Check(seen >= 3, "nothing to look at");
+            foreach (string legs in new[] { "h0 h180 m90", "h0 h180 l60 l120 m270" })
+            {
+                var city = new FakeCity(); var at = new V(300, -200); Draw(city, at, Of(legs)); var c = new Choice(); c.Pick(recipe); var a = Aim.At(city, at, c); Check(a.star != null, legs + ": not seen as a star"); var r = Ask(city, c.Ask(a, 12).ToString()); if (!(bool)r["ok"]) { Check(false, legs + ": " + Said(r)); continue; }
+                Check(!Drawn.Of(r["plans"][0], a, 0).ends.Any(h => h.turns), legs + ": a leg on a road that is there turns");
+            }
+        });
+
         // On free land and beside a highway that is there: as many legs as were chosen, each turned by pulling its end.
         foreach (var recipe in Solver.Recipes.Where(r => r.spokes > 0 && !r.drawn)) foreach (int n in new[] { 3, 4, 5, 6 }) Test($"spokes: {recipe.name}, {n}", () =>
         {
