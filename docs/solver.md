@@ -24,6 +24,7 @@ var roads = new Pieces(plan);      // roads.bits: one game road each; roads.node
 - Metres. `x` is east, `z` is north, `y` is up. The crossing is at 0,0; heights are those of the city.
 - A heading is in radians, counted from east towards north. From a compass direction in degrees: `(90 - degrees) * Math.PI / 180`.
 - The solver only knows traffic on the right. For traffic on the left, solve `site.Mirrored()` and call `Mirror()` on the `Pieces`.
+- `site.flipped` gives the mirror image of any interchange. The recipe works in the mirrored place with the first highway driven the other way (`Site.Turned`), and `Plan.Flipped` turns the plan back, so traffic keeps to its side. Heights, lanes and the score are worked out on the real place. The player's "Flip" button and `flip` in the interface use it, so no type needs a tile for its other side.
 
 ## The question: `Site`
 

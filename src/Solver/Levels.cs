@@ -150,7 +150,7 @@ namespace RampSolver
                 m.aOver = ra > rb;
             }
             Layers.Dig(plan); var usual = zones.Select(m => m.aOver).ToArray();
-            if (plan.order != null) foreach (var m in zones) if (!Sure(plan, m)) { m.aOver = !m.aOver; if (!plan.order.Contains(Name(zones, m))) m.aOver = !m.aOver; }
+            if (plan.order != null) foreach (var m in zones) if (!Sure(plan, m)) { m.aOver = !m.aOver; if (!plan.order.Contains(Name(plan, zones, m))) m.aOver = !m.aOver; }
             var set = new HashSet<Meeting>(); Dictionary<Mouth, double> ends = null; plan.arches.Clear();
             if (plan.stack.Count > 0)
             {
@@ -158,7 +158,7 @@ namespace RampSolver
                 if (Heights(plan) == null) ends = Stack.Ends(plan); set = Stack.Set(plan, out string no); if (no != null) return no; Layers.Dig(plan);
                 for (int i = 0; i < zones.Count; i++) if (set.Contains(zones[i])) usual[i] = zones[i].aOver; // asked for, so not swapped by the search
             }
-            foreach (var m in zones) m.up = plan.order != null && Joint(m) && plan.order.Contains(Name(zones, m) + kUp);
+            foreach (var m in zones) m.up = plan.order != null && Joint(m) && plan.order.Contains(Name(plan, zones, m) + kUp);
             string why = Heights(plan); double cost = why == null ? Cost(plan) : 1e12;
             if (flips == kOne && why != null)
             {
@@ -183,10 +183,10 @@ namespace RampSolver
                     }
                     if (!better) break;
                 }
-            plan.swapped.Clear(); plan.swapped.AddRange(zones.Where((m, i) => m.aOver != usual[i]).Select(m => Name(zones, m)));
+            plan.swapped.Clear(); plan.swapped.AddRange(zones.Where((m, i) => m.aOver != usual[i]).Select(m => Name(plan, zones, m)));
             string last = Heights(plan);
             if (last != null) return why ?? last;
-            plan.swapped.AddRange(zones.Where(m => Joint(m) && OnBridge(plan, m)).Select(m => Name(zones, m) + kUp));
+            plan.swapped.AddRange(zones.Where(m => Joint(m) && OnBridge(plan, m)).Select(m => Name(plan, zones, m) + kUp));
             if (set.Count > 0)
             {
                 string lifted = ends == null ? null : Stack.Lifted(plan, ends); if (lifted != null) { if (plan.faults == null) return lifted; plan.Note(lifted, 2); }
@@ -205,7 +205,7 @@ namespace RampSolver
         private static bool OnBridge(Plan plan, Meeting m) => m.ia.Min(i => m.a.y[i] - plan.Ground(m.a, i)) > 2;
 
         /// <summary>A crossing with its upper road first, as Plan.swapped has it.</summary>
-        private static string Name(List<Meeting> all, Meeting m) { int n = all.Where(x => !x.same && x.a == m.a && x.b == m.b).ToList().IndexOf(m); return m.Over.name + "/" + m.Under.name + (n > 0 ? "#" + (n + 1) : ""); }
+        private static string Name(Plan plan, List<Meeting> all, Meeting m) { var same = all.Where(x => !x.same && x.a == m.a && x.b == m.b).ToList(); int n = same.IndexOf(m); if (plan.mirror && n >= 0) n = same.Count - 1 - n; return m.Over.name + "/" + m.Under.name + (n > 0 ? "#" + (n + 1) : ""); }
 
         /// <summary>Metres of height, added up along every road.</summary>
         private static double Cost(Plan plan) { double c = 0; foreach (var t in plan.tracks) for (int i = 0; i < t.Count; i++) c += Math.Abs(t.y[i] - plan.Ground(t, i)) * t.step; return c; }

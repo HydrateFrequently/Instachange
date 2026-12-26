@@ -49,6 +49,8 @@ namespace Instachange
         /// <summary>How far it reaches along the first highway or beside it, whichever is more: what the size slider sets.</summary>
         public double across;
         public bool steeper, weaves;
+        /// <summary>It is a mirror image: its ramps have the names from before that, so "off A+" leads onto the highway.</summary>
+        public bool flipped;
         /// <summary>Which of the two roads lies on top, as in Layers, or 0 when they do not cross.</summary>
         public int layers;
         public readonly Dictionary<string, double> used = new Dictionary<string, double>();
@@ -82,7 +84,7 @@ namespace Instachange
 
         public static Drawn Of(JToken p, Aim aim, double rotation)
         {
-            var d = new Drawn { aim = aim, rotation = rotation, key = p.ToString(Newtonsoft.Json.Formatting.None), type = (string)p["type"], width = (double)p["size_m"][0], depth = (double)p["size_m"][1], across = (double)p["across_m"], top = (double)p["highest_road_m"], tight = (double)p["tightest_ramp_m"], steeper = (bool)p["steeper"], weaves = (bool)p["weaves"], layers = (int?)p["layers"] ?? 0 };
+            var d = new Drawn { aim = aim, rotation = rotation, key = p.ToString(Newtonsoft.Json.Formatting.None), type = (string)p["type"], width = (double)p["size_m"][0], depth = (double)p["size_m"][1], across = (double)p["across_m"], top = (double)p["highest_road_m"], tight = (double)p["tightest_ramp_m"], steeper = (bool)p["steeper"], weaves = (bool)p["weaves"], flipped = (bool?)p["flipped"] ?? false, layers = (int?)p["layers"] ?? 0 };
             foreach (var u in (JObject)p["settings_used"]) d.used[u.Key] = (double)u.Value;
             d.swapped = p["swapped"]?.Select(x => (string)x).ToArray();
             if (p["ramp_settings"] is JObject own) foreach (var u in own) d.ramps[u.Key] = (double)u.Value;
@@ -299,13 +301,13 @@ namespace Instachange
         private Handle On(string knob, double value, List<Road> track)
         {
             // At the end on the highway for the reach, otherwise in the middle of the ramp.
-            if (knob == "reach") { bool off = track[0].track.StartsWith("off", StringComparison.Ordinal); return new Handle { knob = knob, value = value, perMetre = PerMetre(knob), at = off ? track[0].curve[0] : track[track.Count - 1].curve[3] }; }
-            if (knob == Collector.Lead.name) return new Handle { knob = knob, value = value, perMetre = PerMetre(knob), at = track[0].curve[0] }; // where it leaves the highway
+            if (knob == "reach") { bool off = track[0].track.StartsWith("off", StringComparison.Ordinal) != flipped; return new Handle { knob = knob, value = value, perMetre = PerMetre(knob), at = off ? track[0].curve[0] : track[track.Count - 1].curve[3] }; }
+            if (knob == Collector.Lead.name) return new Handle { knob = knob, value = value, perMetre = PerMetre(knob), at = flipped ? track[track.Count - 1].curve[3] : track[0].curve[0] }; // where it leaves the highway
             double all = track.Sum(x => Long(x)), half = all / 2; V? pull = null;
             if (knob == Collector.Gap.name)
             {
                 // In the middle it lies at the crossing, so before that, and pulled to the side: away from the highway, which is on its left where traffic keeps right.
-                half = all * 0.32; double to = half; foreach (var x in track) { double l = Long(x); if (to > l) { to -= l; continue; } var c = new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]); V way = c.Along(to / l), out_ = new V(way.z, -way.x); pull = out_.Dot(c.At(to / l).Flat - aim.at) < 0 ? out_ * -1 : out_; break; }
+                half = all * (flipped ? 0.68 : 0.32); double to = half; foreach (var x in track) { double l = Long(x); if (to > l) { to -= l; continue; } var c = new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]); V way = c.Along(to / l), out_ = new V(way.z, -way.x); pull = out_.Dot(c.At(to / l).Flat - aim.at) < 0 ? out_ * -1 : out_; break; }
             }
             foreach (var x in track) { double l = Long(x); if (half <= l) { var at = new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]).At(l > 0 ? half / l : 0); return new Handle { pull = pull, knob = knob, value = value, perMetre = PerMetre(knob, value, at), at = at }; } half -= l; }
             return new Handle { knob = knob, value = value, perMetre = PerMetre(knob), at = track[track.Count - 1].curve[3] };

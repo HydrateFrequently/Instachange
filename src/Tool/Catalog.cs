@@ -39,7 +39,6 @@ namespace Instachange
             T("Cloverleaf with C-D roads", "cloverleaf-cd", "Cloverleaf with C-D roads", "Traffic weaves on its own road, beside the highway."),
             // One highway ends at another.
             T("Trumpet", "trumpet", "Trumpet", "For a highway that ends. One loop, one bridge."),
-            T("Trumpet, other way round", "trumpet-other", "Trumpet, mirrored", "The loop takes traffic off the main highway."),
             T("Semi-directional T", "semi-directional", "Semi-directional T", "For a highway that ends. Two flyovers, no loop."),
             T("Evenly split Y", "even-y", "Evenly split Y", "Three equal highways meet."),
             T("Narrow Y", "narrow-y", "Narrow Y", "A highway splits in two. Every direction is connected."),
@@ -53,10 +52,17 @@ namespace Instachange
             T("Partial cloverleaf A", "partial-a", "Partial cloverleaf A", "Loops lead onto the highway."),
             T("Partial cloverleaf B", "partial-b", "Partial cloverleaf B", "Loops lead off the highway."),
             T("Partial cloverleaf A, two ramps a side", "partial-a-two", "Partial cloverleaf, four ramps", "Like type A, with four ramps."),
-            T("Folded diamond", "folded", "Folded diamond", "All ramps on one side of the road."),
-            T("Folded diamond, other side", "folded-other", "Folded diamond, other side", "All ramps on the other side of the road."),
+            T("Folded diamond", "folded", "Folded diamond", "All ramps on one side. Flip changes the side."),
             T("Half diamond", "half-diamond", "Half diamond", "Two ramps, for half of the directions."),
         };
+
+        /// <summary>The tile of a type, or null. A mirror image that is a type of its own, for AI agents, has that of the other one: the player flips it.</summary>
+        public static Tile Of(string type) => type == null ? null : Tiles.FirstOrDefault(t => t.type == type) ?? Tiles.FirstOrDefault(t => t.type != null && type.StartsWith(t.type + ",", StringComparison.Ordinal));
+        /// <summary>What an interchange is called. Loops that lead onto the highway lead off it in the mirror, so a partial cloverleaf A is a B then.</summary>
+        public static string Title(string title, bool flipped)
+        {
+            const string kA = "Partial cloverleaf A", kB = "Partial cloverleaf B"; return !flipped ? title : title == kA ? kB : title == kB ? kA : title;
+        }
 
         /// <summary>The names of a setting and what it does, for the panel.</summary>
         private static readonly string[] s_Settings =
@@ -124,7 +130,7 @@ namespace Instachange
         {
             "ALL_SETTINGS", "All Settings", "ALL_SETTINGS_HINT", "Show every setting",
             "VARIANT", "Variant", "VARIANT_HINT", "Other solutions for this spot", "PREVIOUS", "Previous", "NEXT", "Next",
-            "ROTATION", "Rotation", "ROTATION_HINT", "Right click: 45°. Hold and move: turn freely.", "SIDE", "Side", "SIDE_HINT", "Switch to the other side of the highway",
+            "ROTATION", "Rotation", "ROTATION_HINT", "Right click: 45°. Hold and move: turn freely.", "FLIP", "Flip", "FLIP_HINT", "Mirror image: loops, ramps and levels change sides", "SIDE", "Side", "SIDE_HINT", "Switch to the other side of the highway",
             "PREFER", "Prefer", "compact", "Little land", "flow", "Gentle bends", "low", "Low bridges",
             "SNAP", "Snapping", "SNAP_ROADS", "Snap to highways", "SNAP_ENDS", "Snap to highway ends",
             "TRAFFIC", "Traffic rules", "TIDY", "Only intended turns", "TIDY_HINT", "No U-turns or wrong turns at the ramps.",

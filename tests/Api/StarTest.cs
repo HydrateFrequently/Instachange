@@ -67,6 +67,12 @@ internal static class StarTest
             Whole(city, r, what); Joined(city, r, what, n, at); foreach (var p in r["plans"].GroupBy(p => (string)p["type"])) RulesTest.Sound(city, Drawn.Of(p.First(), new Aim { at = at, star = n }, 0), what + ", " + p.Key); if (Environment.GetEnvironmentVariable("SAY") != null) Console.WriteLine("  " + string.Join("; ", r["plans"].Select(p => $"{p["type"]} {p["size_m"].ToString(0)}")) + " | " + Said(r));
         });
 
+        foreach (string legs in new[] { "h0 h180 m90", "h0 h180 h60 h120 h270", "h0 h180 s60 m120 h270" }) foreach (bool left in new[] { false, true }) Test($"star, flipped: {legs}" + (left ? ", on the left" : ""), () =>
+        {
+            var city = new FakeCity { left = left }; var at = new V(300, -200); Draw(city, at, Of(legs)); var r = Ask(city, $"{{'junction':'roads_meet','star':[{at.x + 15},{at.z - 10}],'seconds':12,'flip':true}}"); string what = "star, flipped, " + legs; int n = legs.Split(' ').Length;
+            Whole(city, r, what); Joined(city, r, what, n, at); foreach (var p in r["plans"].GroupBy(p => (string)p["type"])) RulesTest.Sound(city, Drawn.Of(p.First(), new Aim { at = at, star = n }, 0), what + ", " + p.Key);
+        });
+
         // Legs that lie on roads that are there don't turn: not those of a drawn star, and not the highway that spokes were added to, also where it ends loosely.
         Test("spokes: roads that are there do not turn", () =>
         {

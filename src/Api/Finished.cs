@@ -38,6 +38,11 @@ namespace Instachange
                 var o = place.old.Where(x => { x.line.At(x.line.Nearest(at), out double g); return (x.Both ? Math.Abs(Math.Cos(g - h)) : Math.Cos(g - h)) > 0.5; }).OrderBy(x => (x.line.At(x.line.Nearest(at), out _) - at).Length).FirstOrDefault();
                 if (place.joins == "star") place.named.TryGetValue(t.name, out o); if (o != null) own[t.name] = o;
             }
+            if (place.joins == "star" && place.site.flipped) foreach (var h in own.Keys.Where(n => n.Length == 2 && n[0] != 'A' && (n[1] == '+' || n[1] == '-')).GroupBy(n => n[0]).ToList())
+            {
+                // On a leg that was flipped the traffic of the two directions has changed places.
+                string on = h.Key + "+", off = h.Key + "-"; own.TryGetValue(on, out var x); own.TryGetValue(off, out var y); own.Remove(on); own.Remove(off); if (y != null) own[on] = y; if (x != null) own[off] = x;
+            }
             if (place.joins == "star") foreach (var t in plan.tracks) if (t.kind == Kind.Road && place.named.TryGetValue(t.name, out var o)) own[t.name] = o;
             // The same for the road that crosses it, whose parts before and behind roundabouts are tracks of their own.
             var street = place.street?.old; if (street != null) foreach (var t in plan.tracks.Where(t => t.kind == Kind.Road && t.floor != null)) own[t.name] = street;
@@ -159,7 +164,7 @@ namespace Instachange
             {
                 ["type"] = recipe.name, ["about"] = recipe.about,
                 ["size_m"] = new JArray((int)Math.Round(size.x), (int)Math.Round(size.z)), ["across_m"] = (int)Math.Round(plan.across), ["highest_road_m"] = (int)Math.Round(plan.Top), ["tightest_ramp_m"] = (int)Math.Round(plan.Ramps.Min(t => t.radius)),
-                ["steeper"] = plan.limits.rampSlope > place.site.limits.rampSlope + 1e-9, ["weaves"] = plan.weaves ?? recipe.weaves, ["layers"] = order, ["ramp_levels"] = new JObject(Stack.Of(plan).Select(l => new JProperty(l.ramp, new JArray(l.now, l.least, l.most)))), ["swapped"] = new JArray(plan.swapped),
+                ["steeper"] = plan.limits.rampSlope > place.site.limits.rampSlope + 1e-9, ["weaves"] = plan.weaves ?? recipe.weaves, ["flipped"] = place.site.flipped, ["layers"] = order, ["ramp_levels"] = new JObject(Stack.Of(plan).Select(l => new JProperty(l.ramp, new JArray(l.now, l.least, l.most)))), ["swapped"] = new JArray(plan.swapped),
                 ["settings_used"] = new JObject(plan.used.Select(u => new JProperty(u.Key, u.Value))), ["can_pull"] = new JArray(plan.Ramps.Select(t => t.name).Where(plan.can.Contains)), ["ramp_pulls"] = new JObject(plan.pulled.OrderBy(x => x.Key, StringComparer.Ordinal).Select(x => new JProperty(x.Key, Pulled(place, x.Value)))), ["ramp_settings"] = new JObject(plan.ramps.Select(u => new JProperty(u.Key, Math.Round(u.Value, 3)))),
                 ["nodes"] = new JArray(nodes.Select(n => { var o = new JObject { ["at"] = At(n.at) }; if (n.node != null) o["joins"] = n.node.Value.ToString(); return o; })),
                 ["roads"] = new JArray(roads.Select(x =>

@@ -118,6 +118,12 @@ namespace RampSolver
             var r = (Site)MemberwiseClone(); r.limits = limits.Copy(); r.limits.rampSlope = 0.09; r.limits.highwaySlope = 0.06; r.limits.roadSlope = Math.Max(limits.roadSlope, 0.08); r.graded = null; return r;
         }
 
+        /// <summary>The interchange as its mirror image on the same roads: its ramps, their levels and its road ends change sides, and all traffic goes the other way, so that it keeps to its side
+        /// of the road. Across the first highway, so what lies before the crossing comes to lie behind it. Every name stays with its ramp, so "off A+" leads onto the highway then.</summary>
+        public bool flipped;
+        /// <summary>This is the place in that mirror, for the recipes.</summary>
+        internal bool turned;
+
         /// <summary>Plans that break rules are taken too: see Nearest.</summary>
         public bool lenient;
         internal Site Copy() { var r = (Site)MemberwiseClone(); r.limits = limits.Copy(); return r; }
@@ -158,11 +164,21 @@ namespace RampSolver
             var r = new Site { a = Mirrored(a), b = Mirrored(b), road = road?.Mirrored(), roadWidth = roadWidth, limits = limits, mustStayInside = mustStayInside, ends = ends, tries = tries, seed = seed, flow = flow, size = size, height = height, slopesGiven = slopesGiven };
             if (land != null) { var l = land; r.land = v => l(new V(-v.x, v.z)); }
             foreach (var t in through) r.through.Add(t.Mirrored());
-            r.swapped = swapped;
+            r.swapped = swapped; r.flipped = flipped;
             foreach (var g in given) r.given[g.Key] = g.Value;
             foreach (var s in spokes) r.spokes.Add(s.Mirrored());
             r.inside = inside?.Select(v => new V(-v.x, v.z)).ToArray();
             return r;
+        }
+        /// <summary>The same place as the recipes see it when the interchange is flipped: in a mirror, with the first highway driven the other way.</summary>
+        internal Site Turned()
+        {
+            var r = Mirrored(); r.flipped = false; r.turned = !turned; r.lenient = lenient; r.a = Turned(a); if (graded != null) { var g = graded; r.graded = v => g(new V(-v.x, v.z)); }
+            foreach (var x in given) r.given[x.Key] = x.Value.Select(v => Pull.Turned(x.Key, v)).ToArray(); return r;
+        }
+        internal static Highway Turned(Highway h)
+        {
+            if (h == null) return null; var r = Mirrored(h); r.middle = h.middle.Flipped(h.middle.name); r.ahead = h.behind; r.behind = h.ahead; return r;
         }
         internal static Highway Mirrored(Highway h)
         {
@@ -172,7 +188,7 @@ namespace RampSolver
 
         public Plan Begin(string type)
         {
-            var p = new Plan(limits) { type = type, land = land, graded = graded };
+            var p = new Plan(limits) { type = type, land = land, graded = graded, turned = turned };
             foreach (var t in through) { var c = t.Part(t.first, t.Last); c.kind = Kind.Fixed; p.tracks.Add(c); }
             foreach (var g in given) if (g.Key.StartsWith(Settings.kStub + "@", StringComparison.Ordinal)) p.stubs[g.Key.Substring(Settings.kStub.Length + 1)] = g.Value[0];
             foreach (var g in given) if (g.Key.StartsWith(Stack.kLevel + "@", StringComparison.Ordinal)) p.stack[g.Key.Substring(Stack.kLevel.Length + 1)] = (int)g.Value[0];

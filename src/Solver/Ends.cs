@@ -50,11 +50,11 @@ namespace RampSolver
 
         private static Site Flip(Site s)
         {
-            var r = new Site { a = Flip(s.a), b = Flip(s.b), limits = s.limits };
+            var r = new Site { a = Flip(s.a), b = Flip(s.b), limits = s.limits, turned = s.turned };
             if (s.land != null) { var land = s.land; r.land = q => land(new V(-q.x, q.z)); }
             if (s.graded != null) { var graded = s.graded; r.graded = q => graded(new V(-q.x, q.z)); }
             foreach (var t in s.through) r.through.Add(t.Flipped(t.name));
-            foreach (var g in s.given) r.given[g.Key] = g.Key.StartsWith(Pull.kAt, StringComparison.Ordinal) ? new[] { 1 - g.Value[0] } : g.Key.StartsWith(Pull.kMoveAhead, StringComparison.Ordinal) ? new[] { -g.Value[0] } : g.Value; // traffic comes from the other end
+            foreach (var g in s.given) r.given[g.Key] = g.Value.Select(v => Pull.Turned(g.Key, v)).ToArray();
             return r;
         }
         /// <summary>The stem comes from the same side as before: only then is the way in the way out.</summary>
@@ -93,7 +93,7 @@ namespace RampSolver
 
         private static Built Trumpet(Site site, Func<string, double> k, bool turned)
         {
-            var plan = Begin(site, "Trumpet", 0, out var near, out var far, out var way, out var back, out double t); string why; plan.turned = turned;
+            var plan = Begin(site, "Trumpet", 0, out var near, out var far, out var way, out var back, out double t); string why; plan.turned ^= turned;
             double r = k("loop_radius"), al = k("swing") * Math.PI / 180;
             var loop = plan.Fit("loop", way, far, Math.PI - t - 2 * Math.PI, new[] { Part.Straight(k("loop_reach")) }.Concat(Crossings.Loop(r, k("loop_stretch"), -Math.PI - t)).ToArray(), 40, -r - 20, 0.5, out why, Side.On);
             if (loop == null) return why;
