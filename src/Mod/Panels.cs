@@ -41,7 +41,7 @@ namespace Instachange
             var o = new JObject
             {
                 ["placed"] = t.Placed, ["placeable"] = t.CanPlace, ["key"] = OptionsPage.FreezeKey, ["undo"] = t.Undoes, ["done"] = t.Done(out int lost), ["lost"] = lost, ["type"] = c.type?.name, ["mixed"] = c.IsMixed, ["found"] = c.type == null && plan != null ? Catalog.Title(Catalog.Of(plan.type)?.title ?? plan.type, plan.flipped) : null,
-                ["place"] = aim == null ? (t.JustBuilt ? "built" : "none") : aim.Free ? "free" : aim.star != null || aim.second != null || aim.crossing != null ? "crossing" : aim.highway != null ? "highway" : "ends",
+                ["place"] = aim == null ? (t.JustBuilt ? "built" : "none") : aim.Free ? "free" : aim.links.Count > 0 ? aim.highway != null ? "crossing" : "joined" : aim.star != null || aim.second != null || aim.crossing != null ? "crossing" : aim.highway != null ? "highway" : "ends",
                 ["searching"] = t.Searching, ["refused"] = why?.title, ["missing"] = why?.missing ?? 0, ["advice"] = why?.advice, ["a"] = why?.a, ["b"] = why?.b, ["past"] = why != null && plan == null && t.Last != null, ["near"] = why != null && plan != null, ["ready"] = t.Buildable, ["over"] = t.Over, ["overLocked"] = t.Over != null && c.Locked(t.Over) != null, ["variant"] = t.Variant,
                 ["rotation"] = Math.Round(c.rotation), ["angle"] = Math.Round(c.angle), ["leastAngle"] = c.LeastAngle, ["mostAngle"] = c.MostAngle, ["lanes"] = c.LanesAt(aim), ["leastLanes"] = c.LeastLanesAt(aim), ["mostLanes"] = c.MostLanesAt(aim), ["through"] = (int)c.through, ["onAvenue"] = c.OnAvenue(aim) || aim != null && aim.IsAvenue, ["roadLanes"] = c.roadLanes, ["roadMost"] = c.Joins != "road" || aim?.crossing != null ? 0 : aim?.roadMost ?? Choice.kRoads.Length, ["gap"] = c.gap ?? 0, ["joins"] = aim?.Joins(c) ?? c.Joins,
                 ["compact"] = c.compact, ["flow"] = c.flow, ["low"] = c.low, ["tidy"] = c.tidy, ["realistic"] = c.realistic, ["snapRoads"] = c.snapRoads, ["snapEnds"] = c.snapEnds, ["anyFixed"] = c.AnyFixed || c.Holds, ["auto"] = c.auto, ["advanced"] = t.Advanced, ["holds"] = c.Holds, ["spokes"] = c.spokes, ["leastSpokes"] = c.LeastSpokes, ["mostSpokes"] = Choice.kMostSpokes, ["hasSpokes"] = c.TakesSpokes(aim), ["hasAngle"] = (aim == null || aim.TakesAngle) && !c.Many(aim), ["hasLanes"] = aim == null || aim.TakesLanes(c), ["hasGap"] = aim == null || aim.Free,
@@ -86,8 +86,9 @@ namespace Instachange
             var t = m_Tool; if (!t.Active) return;
             if (t.Dragging(out string knob, out double value))
             {
+                if (t.Joined is string end) { m_Kind.value = Say(end); AddMouseTooltip(m_Kind); if (t.Held) return; }
                 if (t.OverRamp) { if (value > 0) { m_Size.value = Say("PULLED", (int)value); AddMouseTooltip(m_Size); } return; }
-                if (t.Swung == null && t.AtLimit is string end) { m_Size.value = Say(end); AddMouseTooltip(m_Size); return; }
+                if (t.Swung == null && t.AtLimit is string most) { m_Size.value = Say(most); AddMouseTooltip(m_Size); return; }
                 if (t.Swung is double turned) { m_Size.value = Say("SWUNG", (int)Math.Round(turned)); AddMouseTooltip(m_Size); return; }
                 if (t.Bending is double curve) { m_Bend.value = Math.Abs(curve) < 0.1 ? Say("BEND_NONE") : Say("BEND_SIDE", (int)Math.Round(100 / Math.Abs(curve)) * 10); AddMouseTooltip(m_Bend); return; }
                 string unit = Sheet.Find(t.choice.type, knob)?.unit, size = value.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + (unit == "°" ? "°" : unit == "%" ? " %" : " m");
@@ -97,6 +98,7 @@ namespace Instachange
             if (t.OverArrow(out string way)) { m_Main.color = TooltipColor.Info; m_Main.icon = "Media/Mouse/LMB.svg"; m_Main.value = Say(way); AddMouseTooltip(m_Main); return; }
             if (t.KindSaid is string only) { m_Kind.value = Say(only); AddMouseTooltip(m_Kind); return; }
             if (t.OverRamp) { m_Main.color = TooltipColor.Info; m_Main.icon = null; m_Main.value = Say("DRAG_RAMP"); AddMouseTooltip(m_Main); if (t.Becomes is string next) { m_Kind.value = Say(next); AddMouseTooltip(m_Kind); } return; }
+            if (t.Joined is string to) { m_Main.color = TooltipColor.Info; m_Main.icon = null; m_Main.value = Say(to); AddMouseTooltip(m_Main); return; }
             if (t.OverHandle && t.CanAlone) { m_Main.color = TooltipColor.Info; m_Main.icon = null; m_Main.value = Say(t.AtStub ? t.Alone ? "DRAG_STUB" : "DRAG_STUBS" : t.Alone ? "DRAG_ONE" : "DRAG_ALL"); AddMouseTooltip(m_Main); if (t.CanTurn) { m_Bend.value = Say("DRAG_SPOKE"); AddMouseTooltip(m_Bend); } if (t.Becomes is string kind) { m_Kind.value = Say(kind); AddMouseTooltip(m_Kind); } return; }
             if (t.CanBend) { m_Main.color = TooltipColor.Info; m_Main.icon = null; m_Main.value = Say("DRAG_CURVE"); AddMouseTooltip(m_Main); return; }
             if (t.OverHandle) { m_Main.color = TooltipColor.Info; m_Main.icon = null; m_Main.value = new LocalizedString($"{Catalog.kText}[DRAG_THIS]", null, new Dictionary<string, ILocElement> { ["NAME"] = LocalizedString.Id($"{Catalog.kSetting}[{t.Knob}]") }); AddMouseTooltip(m_Main); return; }

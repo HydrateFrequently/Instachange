@@ -32,6 +32,7 @@ namespace Instachange
                 case "options": return Options();
                 case "flip": return new[] { "Trumpet", "Narrow Y", "Folded diamond", "Partial cloverleaf A", "Single point (SPUI)", "Cloverstack", "Three flyovers and a loop", "Pinavia" }.Where(n => Catalog.Tiles.Any(t => t.type == n)).Select(n => C(n, () => Flipped(n)));
                 case "ditches": return new[] { C("Diamond, highway in a ditch", () => InDitch("Diamond", 5, -1)), C("Diamond, road in a ditch", () => InDitch("Diamond", 6, 1)), C("Diamond, road on raised land", () => InDitch("Diamond", 8, 0)) };
+                case "joined ends": return new[] { C("Diamond, its road", () => Joining("Diamond", true, "Medium Road", 0)), C("Diamond, its highway", () => Joining("Diamond", false, Lay.kHighway, 24)), C("Trumpet, a highway with two lanes", () => Joining("Trumpet", false, "Highway Oneway - 2 lanes", 24)), C("Cloverleaf, a two-way highway", () => Joining("Cloverleaf", false, Lay.kTwoway, 0)) };
                 case "undo": return Undos();
                 case "lanes": return Lanes();
                 case "angles": return Angles();
@@ -233,6 +234,22 @@ namespace Instachange
                 m_Hand.held = false; yield return Frames(3); yield return Rest(); var told = Told(); bool done = m_Tool.Plan != null && m_Tool.Plan.pulls.TryGetValue(ramp, out var p) && (whole ? p.move.Length : Math.Abs(p.came)) > 5; m_To.Is(what + " is set", done, done ? null : Why(told), told); m_To.Add(what + ": the game takes it", m_Tool.Buildable && !m_Tool.Plan.Broken ? Results.kPass : Results.kLook, m_Tool.Buildable ? null : Why(told)); yield return Shot(what + " let go", m_Tool.Plan, 75);
             }
             m_Hand.alone = false;
+        }
+
+        /// <summary>The end of a road is pulled to the open end of another one and joins it, stays through a small pull, comes loose with a firm one and joins again. Then all of it is built.</summary>
+        private IEnumerator Joining(string type, bool second, string prefab, double gap)
+        {
+            const double kOut = 760; // further out than the tool looks for open ends by itself
+            yield return Find(false); yield return Empty(); yield return Pick(type); yield return Aim(m_Field); var h = m_Tool.Handles.FirstOrDefault(x => x.knob == Settings.kStub && x.Second == second && !x.turns); if (h.knob == null) { Answer("there is an end to pull", Told()); yield break; }
+            V way = h.at.Flat - m_Tool.Plan.aim.at; way = way * (1 / way.Length); V end = m_Field + way * kOut; yield return Put(New().Way(prefab, end, Instachange.Aim.Compass(way), 0, 240, gap).roads); if (!m_Layer.Built) { m_To.Add("the test's own roads stand", Results.kLook, "the game refused them, so this case says nothing about the mod"); yield return Empty(); yield break; }
+            yield return Pick(type); yield return Aim(m_Field); m_Tool.Set("placed", 1); yield return Frames(3); yield return Rest(); m_Framed = null; Turn(m_Field + way * 400, 1200, 75); yield return Wait(1);
+            foreach (var x in new[] { new { what = "pulled to the open end", to = end, joined = true }, new { what = "a small pull", to = end - way * 30, joined = true }, new { what = "a firm pull", to = end - way * 140, joined = false }, new { what = "joined again", to = end, joined = true } })
+            {
+                h = m_Tool.Handles.FirstOrDefault(y => y.knob == Settings.kStub && y.Second == second && (y.at.Flat - m_Field).Dot(way) > 0); if (h.knob == null) { m_To.Is(x.what + ": the end has a point", false); break; } m_Hand.at = m_Hand.over = h.at; yield return Frames(3); m_Hand.held = true; m_Hand.Click(); yield return Until(() => m_Tool.Taken != null, 2);
+                if (!m_To.Is(x.what + ": it is taken", m_Tool.Taken != null)) { m_Hand.held = false; break; } yield return Pull(h, x.to - h.at.Flat, x.what); string said = m_Tool.Joined; if (x.joined) yield return Shot(x.what + " held", m_Tool.Plan, 75); m_Hand.held = false; yield return Frames(3); yield return Rest();
+                int n = m_Tool.Plan?.snapped.Count ?? 0; m_To.Is(x.what + (x.joined ? ": it is joined" : ": it is loose"), n == (x.joined ? 1 : 0), $"{n} joined ends, the pointer says {said ?? "nothing"}"); if (m_Tool.Plan == null) break;
+            }
+            Answer("the game takes it", Told()); yield return Shot("joined", m_Tool.Plan, 75); yield return Build(false); yield return Empty();
         }
 
         /// <summary>One ramp alone, with Shift.</summary>
