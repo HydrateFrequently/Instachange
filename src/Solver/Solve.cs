@@ -35,6 +35,12 @@ namespace RampSolver
         /// </summary>
         public static List<KeyValuePair<Recipe, Answer>> Choose(Site site, string joins, string word, Action<Plan> seen = null, Func<bool> stop = null)
         {
+            var whole = Slopes(site, joins, word, seen, stop); var parted = whole.Count == 0 || whole.Any(f => f.Value.Best != null) || stop != null && stop() ? null : site.Parted(); if (parted == null) return whole;
+            var other = Slopes(parted, joins, word, seen, stop); return other.All(f => f.Value.Best == null) ? whole : other;
+        }
+
+        private static List<KeyValuePair<Recipe, Answer>> Slopes(Site site, string joins, string word, Action<Plan> seen, Func<bool> stop)
+        {
             var usual = Once(site, joins, word, seen, stop); var steep = usual.Count == 0 || usual.Any(f => f.Value.Best != null) || stop != null && stop() ? null : site.Steeper(); if (steep == null) return usual;
             var other = Once(steep, joins, word, seen, stop); if (other.All(f => f.Value.Best == null)) return usual;
             foreach (var f in other) f.Value.steeper = true; return other;
@@ -54,7 +60,10 @@ namespace RampSolver
         }
 
         /// <summary>What breaks the rules least, for a place where Choose found nothing, in the same form. Now and then this finds a plan without faults.</summary>
-        public static List<KeyValuePair<Recipe, Answer>> Closest(Site site, string joins, string word, Action<Plan> seen = null, Func<bool> stop = null) => Once(Nearest.Of(site), joins, word, seen, stop);
+        public static List<KeyValuePair<Recipe, Answer>> Closest(Site site, string joins, string word, Action<Plan> seen = null, Func<bool> stop = null)
+        {
+            var whole = Once(Nearest.Of(site), joins, word, seen, stop); var parted = whole.Any(f => f.Value.Best != null) ? null : site.Parted(); return parted == null ? whole : Once(Nearest.Of(parted), joins, word, seen, stop);
+        }
 
         private static List<KeyValuePair<Recipe, Answer>> Once(Site site, string joins, string word, Action<Plan> seen, Func<bool> stop)
         {
@@ -210,7 +219,7 @@ namespace RampSolver
                 if (m.side == Side.On || m.station >= m.host.first - 1 && m.station <= m.host.Last + 1) continue; var to = Stumps.At(p, m.host, m.station < 0 ? -1 : 1);
                 return to == null ? $"{m.ramp.name} would need {m.host.name} to be longer" : FormattableString.Invariant($"{m.host.name} is {Math.Max(m.host.first - m.station, m.station - m.host.Last):0} m too short for {m.ramp.name}: the interchange needs more room before the highway {to.stump.id}");
             }
-            p.Mate();
+            Whole.Meet(p); string both = Whole.Wrong(p) ?? Whole.Near(p); if (both != null) return both; p.Mate();
             if (!(p.weaves ?? recipe.weaves)) { string w = Weaves(p); if (w != null) return w; }
             string why = Levels.Solve(p, flips); if (why != null) return why;
             why = Stumps.Reached(p) ?? Spans(p); if (why != null) return why;
@@ -291,7 +300,7 @@ namespace RampSolver
             var r = new List<V>();
             foreach (int side in new[] { -1, 1 })
             {
-                double s = up.Station(i), right; int lanes = p.Lanes(up, s + side * 2, out right, 5); double off = p.limits.Post(up, lanes);
+                double s = up.Station(i), right; int lanes = p.Lanes(up, s + side * 2, out right, 5); double off = p.limits.Post(up, lanes); if (up.beside > 0) { right = -up.beside; off = p.limits.Post(up); }
                 foreach (double x in off == 0 ? new[] { right } : new[] { right - off, right + off }) { var q = up.p[i] + V.Right(up.heading[i]) * x; if (r.All(z => (z - q).Length > 0.1)) r.Add(q); }
             }
             return r.ToArray();

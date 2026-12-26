@@ -164,7 +164,7 @@ namespace Instachange
         private static float Now => UnityEngine.Time.realtimeSinceStartup;
 
         /// <summary>The plans are for something else from now on.</summary>
-        private void Forget() { m_Planner.Stop(); m_Planner.ForgetMarks(); m_Marked = null; choice.LetGo(); choice.ForgetOwn(); m_Trials.Clear(); m_Old = null; m_Asked = null; Change(); }
+        private void Forget() { m_Planner.Stop(); m_Planner.ForgetMarks(); m_Marked = null; choice.LetGo(); choice.ForgetOwn(); choice.ForgetLanes(); m_Trials.Clear(); m_Old = null; m_Asked = null; Change(); }
         private void Change() { m_Changed = true; m_MovedAt = Now; }
 
         // ---- what the panels show and set ----
@@ -242,7 +242,7 @@ namespace Instachange
                 case "rotation": choice.rotation = Choice.Turn(v); break;
                 case "angle": choice.angle = Math.Max(choice.LeastAngle, Math.Min(choice.MostAngle, v)); break;
                 case "spokes": choice.spokes = (int)v; choice.LetGo(); choice.ForgetOwn(); m_Planner.ForgetMarks(); break;
-                case "lanes": choice.SetLanes((int)v, choice.OnAvenue(m_Aim)); break;
+                case "lanes": choice.SetLanes((int)v, m_Aim); break;
                 case "through": choice.through = (Through)Math.Max(0, Math.Min(2, (int)v)); break;
                 case "roadLanes": choice.roadLanes = Math.Max(1, Math.Min(Choice.kRoads.Length, (int)v)); break;
                 case "gap": choice.gap = v <= 0 ? (double?)null : Math.Min(80, v); break;

@@ -27,6 +27,21 @@ namespace Instachange
         /// <summary>Whether the lanes are those of a new avenue at this place.</summary>
         public bool OnAvenue(Aim aim) => Joins == "road" && through == Through.Avenue && aim?.highway == null;
         public void SetLanes(int to, bool avenue) { if (avenue) avenueLanes = Math.Max(kLeastLanes, Math.Min(kRoads.Length, to)); else lanes = Math.Max(kLeastLanes, Math.Min(kMostLanes, to)); }
+        /// <summary>The lanes that the player has set for a road that is there, and what that road was like (Aim.there). It keeps its own until the slider is moved, and any other road does all the same.</summary>
+        private string m_Was; private int m_Moved;
+        /// <summary>The lanes in each direction that the player wants instead of those that are there, or null to leave the road as it is.</summary>
+        public int? Moved(Aim aim) => aim?.there != null && aim.there == m_Was && m_Moved != aim.thereLanes ? m_Moved : (int?)null;
+        /// <summary>The lanes in each direction as the slider shows them: those of the road that is there, or of a new one.</summary>
+        public int LanesAt(Aim aim) => aim?.there != null ? Moved(aim) ?? aim.thereLanes : OnAvenue(aim) ? avenueLanes : lanes;
+        /// <summary>A two-way highway can have one lane in each direction.</summary>
+        public int LeastLanesAt(Aim aim) => aim != null && aim.TwoWay ? 1 : kLeastLanes;
+        public int MostLanesAt(Aim aim) => aim != null && aim.IsAvenue || OnAvenue(aim) ? kRoads.Length : kMostLanes;
+        /// <summary>The next road that is there keeps its lanes again.</summary>
+        public void ForgetLanes() => m_Was = null;
+        public void SetLanes(int to, Aim aim)
+        {
+            to = Math.Max(LeastLanesAt(aim), Math.Min(MostLanesAt(aim), to)); if (aim?.there == null) SetLanes(to, OnAvenue(aim)); else { m_Was = aim.there; m_Moved = to; }
+        }
         /// <summary>Lanes in each direction of a normal road that crosses a highway.</summary>
         public int roadLanes = 2;
         /// <summary>Between the two directions of new highways, or null for the usual.</summary>
@@ -299,7 +314,7 @@ namespace Instachange
 
         public void Pick(Recipe recipe)
         {
-            LetGo(); ForgetOwn(); m_Turns = null; flip = false; type = recipe; if (type != null) foreach (var k in type.knobs.Where(k => k.preset)) Free(k.name); // a tile always begins as what its picture shows
+            LetGo(); ForgetOwn(); ForgetLanes(); m_Turns = null; flip = false; type = recipe; if (type != null) foreach (var k in type.knobs.Where(k => k.preset)) Free(k.name); // a tile always begins as what its picture shows
             variant = 1; angle = Math.Max(LeastAngle, Math.Min(MostAngle, angle)); foreach (bool second in new[] { false, true }) foreach (bool behind in new[] { false, true }) Bend(second, behind, BendOf(second, behind));
         }
 
@@ -336,7 +351,7 @@ namespace Instachange
             foreach (string own in Owned(name)) { m_Own.Remove(own); m_Held?.Remove(own); }
         }
         /// <summary>Lets go of everything that is fixed for this type.</summary>
-        public void FreeAll() { LetGo(); ForgetOwn(); flip = false; m_General.Clear(); if (type != null) m_Sizes.Remove(type.name); gap = null; m_Turns = null; Array.Clear(m_Bends, 0, 4); Across = null; }
+        public void FreeAll() { LetGo(); ForgetOwn(); ForgetLanes(); flip = false; m_General.Clear(); if (type != null) m_Sizes.Remove(type.name); gap = null; m_Turns = null; Array.Clear(m_Bends, 0, 4); Across = null; }
         public bool AnyFixed => IsMixed || flip || m_General.Count > 0 || m_Own.Count > 0 || layers != 0 || m_Turns != null || gap != null || m_Bends.Any(b => b != 0) || Across != null || type != null && m_Sizes.TryGetValue(type.name, out var l) && l.Count > 0;
 
         /// <summary>The question for a place. seconds: how long to look. round: above 0 it looks elsewhere, because the game refused all that came before.</summary>

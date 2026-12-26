@@ -190,7 +190,7 @@ function Workshop() {
             h(Tooltip, { tooltip: t("AUTO_HINT") }, h("div", { className: "instachange-auto" }, h(Checkbox, { checked: s.auto, onChange: v => set("auto", v ? 1 : 0) }), h("div", { className: "instachange-auto-name" }, t("AUTO"))))),
         (s.hasSpokes || s.hasAngle || s.hasLanes || s.roadMost > 1 || s.hasBend && (s.advanced || s.bend !== 0 || s.bendSplit) || s.hasGap && s.advanced) && h(Group, { title: t("PLACE") },
             s.hasSpokes && h(SizeRow, { row: own("spokes", s.leastSpokes, s.mostSpokes, 1, "", s.spokes), texts, name: t("SPOKES"), about: t("SPOKES_HINT"), onSet: v => set("spokes", v) }),
-            s.hasLanes && h(SizeRow, { row: own("lanes", 2, s.mostLanes, 1, "", s.lanes), texts, name: s.joins === "road" ? t(s.onAvenue ? "AVENUE_LANES" : "HIGHWAY_LANES") : t("LANES"), about: t("LANES_HINT"), onSet: v => set("lanes", v) }),
+            s.hasLanes && h(SizeRow, { row: own("lanes", s.leastLanes, s.mostLanes, 1, "", s.lanes), texts, name: s.joins === "road" ? t(s.onAvenue ? "AVENUE_LANES" : "HIGHWAY_LANES") : t("LANES"), about: t("LANES_HINT"), onSet: v => set("lanes", v) }),
             s.roadMost > 1 && h(SizeRow, { row: own("roadLanes", 1, s.roadMost, 1, "", Math.min(s.roadLanes, s.roadMost)), texts, name: t("ROAD_LANES"), about: t("ROAD_LANES_HINT"), onSet: v => set("roadLanes", v) }),
             s.hasAngle && h(SizeRow, { row: own("angle", s.leastAngle, s.mostAngle, 1, "°", s.angle), texts, name: t("ANGLE"), about: t("ANGLE_HINT"), onSet: v => set("angle", v) }),
             bend("bend", s.hasBend, s.joins === "road" ? t("BEND_HIGHWAY") : s.joins === "end" ? t("BEND_THROUGH") : t("BEND_FIRST")),
