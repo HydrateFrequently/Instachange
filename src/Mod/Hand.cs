@@ -9,8 +9,8 @@ namespace Instachange
         public P? at;
         /// <summary>What it is over on the screen, when that is above the ground.</summary>
         public P? over;
-        /// <summary>The button is down, and the key is held that takes one ramp alone.</summary>
-        public bool held, alone;
+        /// <summary>The button is down, the key is held that takes one ramp alone (Shift), or the one that gives a ramp another kind (Ctrl).</summary>
+        public bool held, alone, other;
         private bool m_Press;
 
         public P? On => over ?? at;
