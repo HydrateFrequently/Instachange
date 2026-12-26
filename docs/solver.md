@@ -32,7 +32,7 @@ var roads = new Pieces(plan);      // roads.bits: one game road each; roads.node
 | `a` | the highway that runs through |
 | `b` | the second highway. For a highway that ends here, its heading points **towards** the crossing |
 | `ends` | true when `b` ends here |
-| `road`, `roadWidth` | in place of `b`, a normal road: a `Track` of `Kind.Road` with the name `road` |
+| `road`, `roadWidth` | in place of `b`, a normal road: a `Track` of `Kind.Road` with the name `road`. With `floor` set it is there already and keeps its heights, and `begin` and `end` say between which distances it can be replaced |
 | `land` | height of the ground at a place; leave it out for flat land at 0 |
 | `through` | railways and roads that pass through and stay: tracks of `Kind.Fixed` with their heights |
 | `inside`, `mustStayInside` | an outline for the ramps, and whether it is a rule or a wish |
