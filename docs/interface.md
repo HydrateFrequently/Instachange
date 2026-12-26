@@ -263,7 +263,7 @@ Lists `types` with `name`, `junction`, `about`, `least` and `most` angle, `weave
 
 The Pinavia has `ring_roundness` (0 a square ring, 100 a circle, percent) in place of `ring_radius`, which only the roundabouts have now. A question with `ring_radius` for a Pinavia is refused by name.
 
-The Turbine has `sweep_size` (from the crossing to where its left turns cross the highways, metres) and `sweep_roundness` (0 long oval loops, 100 nearly one circle, percent; 50 unless it is given) in place of `sweep_radius` and `sweep_lead`, which no type has now: a question with those is refused by name. The same holds for the ramps around the middle in mixed types.
+The Turbine has `sweep_size` (from the crossing to where its left turns cross the highways, metres) and `sweep_roundness` (0 long oval loops, 100 nearly one circle, percent; between 10 and 50 unless it is given) in place of `sweep_radius` and `sweep_lead`, which no type has now: a question with those is refused by name. The same holds for the ramps around the middle in mixed types.
 
 Leave out types that are only drawn. A `Knob` has two lower limits: `least` may be asked for, `from` is where the search begins. They differ for `turn_radius`, `shared_exits` and the `ring_size` of the Pinavia. The batch uses `from`, so give both: `least` and `from`.
 

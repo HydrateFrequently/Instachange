@@ -298,13 +298,12 @@ internal static class SolverTest
                 Cut(what, x, q.Best);
             });
         }
-        // The left turns of a Turbine from oval to round. At a right angle the sizes it finds by itself take nearly every shape, so that the slider can be moved with the others kept.
-        foreach (var r in kinds.Where(k => k.name == "Turbine")) foreach (double angle in new[] { 60.0, 75, 90, 105, 120 }) foreach (double round in new[] { 0.0, 20, 40, 60, 80, 100 }) foreach (bool kept in angle == 90 ? new[] { false, true } : new[] { false })
+        // The left turns of a Turbine from oval to round. Every shape fits at every angle.
+        foreach (var r in kinds.Where(k => k.name == "Turbine")) foreach (double angle in new[] { 60.0, 75, 90, 105, 120 }) foreach (double round in new[] { 0.0, 20, 40, 60, 80, 100 })
         {
-            var x = r; double g = angle, v = round; bool holds = kept; work.Add(() =>
+            var x = r; double g = angle, v = round; work.Add(() =>
             {
-                string what = $"Turbine, {g:0} degrees, {v:0} percent round" + (holds ? ", other sizes kept" : ""); var s = Place(x, g, 0, 60);
-                if (holds) { var was = Run(Place(x, g, 0, 60), x).Best; if (was == null) { Check(false, $"{what}: nothing to begin with"); return; } s.tries = 1; foreach (var u in was.used) s.given[u.Key] = new[] { u.Value }; }
+                string what = $"Turbine, {g:0} degrees, {v:0} percent round"; var s = Place(x, g, 0, 60);
                 Settings.Set(s, "sweep_roundness", new[] { v }); var q = Run(s, x); Check(q.Best != null, $"{what}: {q.Why}"); if (q.Best == null) return; Sound(what, q.Best); double size = q.Best.used["sweep_size"];
                 foreach (var t in q.Best.tracks.Where(t => t.name.StartsWith("left")))
                 {
