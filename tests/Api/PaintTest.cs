@@ -134,10 +134,6 @@ internal static class PaintTest
             var g = Region.All[0]; var across = new LanePiece { width = kWide, at = new[] { new P(new V(-50, 100), 0), new P(new V(60, 104), 0) } }; var all = Painter.Paint(new[] { Lane(0, 200, z => 0), Lane(0, 200, z => kWide), across }, g, false);
             Check(Of(all, Rule.Beside).Count == 0 && Of(all, Rule.Lane).Count > 10, "lanes that are crossed are painted as lanes that leave"); Check(Of(all, Rule.Lane).All(s => s.at.All(p => Math.Abs(p.z - 102) > 1.4)), "a line runs over the road that crosses");
         });
-        Test("paint: solid before a stop line", () =>
-        {
-            var g = Region.All[0]; var lanes = new[] { Lane(0, 200, z => 0), Lane(0, 200, z => kWide) }; var all = Of(Painter.Paint(lanes, g, false, l => 30), Rule.Lane); Check(all.Count(s => Long(s) > 29 && s.at.Last().z > 199) == 1 && all.Where(s => Long(s) < 29).All(s => s.at.Last().z < 170.1), "no solid line at the end");
-        });
         Test("paint: a street crossing", () =>
         {
             // Four arms of two lanes, with ways straight on and to the right in the middle. Then the same road without the crossing: its lines run through.

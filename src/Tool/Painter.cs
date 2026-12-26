@@ -19,14 +19,26 @@ namespace Instachange
         public double edge; public bool yellow;
         /// <summary>Stripes between lanes that part or meet: how wide one is, metres from one to the next along the road, and the angle of its arms to the road.</summary>
         public double stripe, every, arms;
+        /// <summary>For how many metres the line beside a lane that joins or leaves is special.</summary>
+        public double besideFar = 300;
+        /// <summary>The line between both directions: its dashes where each has one lane, 0 for solid, those shortly before a junction, and whether it is two lines there, and with more lanes.</summary>
+        public double middleDash, middleGap, middleNearDash, middleNearGap, middleWide = 0.15; public bool middleTwo, middleTwoWide = true;
+        /// <summary>The same for roads that are no highways.</summary>
+        public Region street;
+        public Region For(LanePiece lane) => lane.highway || street == null ? this : street;
 
         public static readonly Region[] All =
         {
-            new Region { name = "USA", dash = 3.05, gap = 9.14, wide = 0.15, besideDash = 0.91, besideGap = 2.74, besideWide = 0.3, edge = 0.15, yellow = true, stripe = 0.3, every = 3, arms = 45 },
-            new Region { name = "England", dash = 2, gap = 7, wide = 0.15, besideDash = 1, besideGap = 1, besideWide = 0.2, edge = 0.2, stripe = 0.6, every = 3, arms = 45 },
-            new Region { name = "Germany", dash = 6, gap = 12, wide = 0.15, besideDash = 6, besideGap = 6, besideWide = 0.3, edge = 0.3, stripe = 0.5, every = 4, arms = 26.6 },
-            new Region { name = "Japan", dash = 8, gap = 12, wide = 0.15, besideDash = 3, besideGap = 3, besideWide = 0.45, edge = 0.2, stripe = 0.45, every = 2.07, arms = 45 },
-            new Region { name = "China", dash = 6, gap = 9, wide = 0.15, besideDash = 3, besideGap = 3, besideWide = 0.45, edge = 0.2, yellow = true, stripe = 0.45, every = 2.05, arms = 45 }
+            new Region { name = "USA", dash = 3.05, gap = 9.14, wide = 0.15, besideDash = 0.91, besideGap = 2.74, besideWide = 0.3, edge = 0.15, yellow = true, stripe = 0.3, every = 3, arms = 45,
+                street = new Region { name = "USA", dash = 3.05, gap = 9.14, wide = 0.15, besideDash = 0.91, besideGap = 2.74, besideWide = 0.2, edge = 0.15, yellow = true, stripe = 0.3, every = 3, arms = 45, besideFar = 30, middleTwo = true } },
+            new Region { name = "England", dash = 2, gap = 7, wide = 0.15, besideDash = 1, besideGap = 1, besideWide = 0.2, edge = 0.2, stripe = 0.6, every = 3, arms = 45,
+                street = new Region { name = "England", dash = 1, gap = 5, wide = 0.1, besideDash = 1, besideGap = 1, besideWide = 0.15, edge = 0.1, stripe = 0.3, every = 3, arms = 45, besideFar = 30, middleDash = 2, middleGap = 4, middleNearDash = 4, middleNearGap = 2, middleWide = 0.1, middleTwoWide = false } },
+            new Region { name = "Germany", dash = 6, gap = 12, wide = 0.15, besideDash = 6, besideGap = 6, besideWide = 0.3, edge = 0.3, stripe = 0.5, every = 4, arms = 26.6,
+                street = new Region { name = "Germany", dash = 3, gap = 6, wide = 0.12, besideDash = 3, besideGap = 3, besideWide = 0.25, edge = 0.12, stripe = 0.5, every = 4, arms = 26.6, besideFar = 30, middleDash = 3, middleGap = 6, middleWide = 0.12 } },
+            new Region { name = "Japan", dash = 8, gap = 12, wide = 0.15, besideDash = 3, besideGap = 3, besideWide = 0.45, edge = 0.2, stripe = 0.45, every = 2.07, arms = 45,
+                street = new Region { name = "Japan", dash = 5, gap = 5, wide = 0.15, besideDash = 2, besideGap = 2, besideWide = 0.3, edge = 0.15, stripe = 0.45, every = 2.07, arms = 45, besideFar = 30, middleDash = 5, middleGap = 5, middleWide = 0.15 } },
+            new Region { name = "China", dash = 6, gap = 9, wide = 0.15, besideDash = 3, besideGap = 3, besideWide = 0.45, edge = 0.2, yellow = true, stripe = 0.45, every = 2.05, arms = 45,
+                street = new Region { name = "China", dash = 2, gap = 4, wide = 0.15, besideDash = 2, besideGap = 2, besideWide = 0.3, edge = 0.15, yellow = true, stripe = 0.45, every = 2.05, arms = 45, besideFar = 30, middleDash = 4, middleGap = 6, middleWide = 0.15 } }
         };
     }
 
@@ -71,7 +83,7 @@ namespace Instachange
         {
             public LanePiece lane; public int index; public double half, length, bends; public P[] at; public V[] along; public Near[][] near;
             /// <summary>All that go on from here or lead here, and the one of them that does so straight on, if that is mutual.</summary>
-            public List<Way> to = new List<Way>(), from = new List<Way>(); public Way next, before;
+            public List<Way> to = new List<Way>(), from = new List<Way>(); public Way next, before; public bool opens;
             public Run[][] sides = new Run[2][];
             /// <summary>Metres along the line at the outer side to the next place where a lane joins or leaves, from the beginning and from the end of this piece on.</summary>
             public double first = 1e9, last = 1e9;
@@ -81,13 +93,12 @@ namespace Instachange
 
         /// <summary>
         /// left: traffic drives on the left. Then the yellow edge is the right one, because it is the one beside the traffic that comes the other way.
-        /// solid: for how many metres before the end of a lane the line between it and the next one is not dashed, as before a stop line.
         /// </summary>
-        public static List<Stroke> Paint(IEnumerable<LanePiece> lanes, Region region, bool left, Func<LanePiece, double> solid = null)
+        public static List<Stroke> Paint(IEnumerable<LanePiece> lanes, Region region, bool left)
         {
-            var ways = Ways(lanes as IList<LanePiece> ?? lanes.ToList()); int outer = left ? 0 : 1; Surround(ways);
+            var all = lanes as IList<LanePiece> ?? lanes.ToList(); var ways = Ways(all); var nears = StreetPaint.Nears(all, region, left); int outer = left ? 0 : 1; Surround(ways);
             foreach (var w in ways) for (int side = 0; side < 2; side++) w.sides[side] = Runs(w, side);
-            Parts(ways, outer); foreach (var w in ways) w.count = Counted(w); var r = new List<Stroke>(); foreach (var w in ways) for (int side = 0; side < 2; side++) Lines(w, side, region, left, solid, r); return r;
+            Parts(ways, outer); foreach (var w in ways) w.count = Counted(w); var r = new List<Stroke>(); foreach (var w in ways) for (int side = 0; side < 2; side++) Lines(w, side, region, left, nears, r); return r;
         }
 
         // ---- lanes as ways ----
@@ -102,6 +113,7 @@ namespace Instachange
             Instachange.Lanes.Link(all); var crossing = Crossings(all); var ways = new Way[all.Count];
             for (int i = 0; i < all.Count; i++) { var l = all[i]; if (l.at.Length > 1 && !(l.node && (crossing.Contains(l.road) || Turns(l) < kBack))) ways[i] = Even(l, i); }
             foreach (var w in ways) if (w != null) foreach (int j in w.lane.to) if (j != w.index && ways[j] != null) { w.to.Add(ways[j]); ways[j].from.Add(w); }
+            for (int i = 0; i < all.Count; i++) if (ways[i] == null) foreach (int j in all[i].to) if (ways[j] != null) ways[j].opens = true;
             var r = ways.Where(w => w != null).ToList(); foreach (var w in r) { var n = Straightest(w.to); if (n != null && Straightest(n.from) == w) { w.next = n; n.before = w; } } return r;
         }
 
@@ -276,9 +288,9 @@ namespace Instachange
 
         // ---- the paint ----
 
-        private static void Lines(Way w, int side, Region region, bool left, Func<LanePiece, double> solid, List<Stroke> to)
+        private static void Lines(Way w, int side, Region region, bool left, Dictionary<LanePiece, StreetPaint.Near> nears, List<Stroke> to)
         {
-            var runs = w.sides[side]; int sign = side == 0 ? -1 : 1, outer = left ? 0 : 1; bool inner = side != outer;
+            region = region.For(w.lane); var runs = w.sides[side]; double far = region.besideFar; int sign = side == 0 ? -1 : 1, outer = left ? 0 : 1; bool inner = side != outer;
             for (int i = 0; i < runs.Length; i++)
             {
                 var r = runs[i]; switch (r.what)
@@ -286,17 +298,37 @@ namespace Instachange
                     case What.Edge: case What.Gap:
                         // White where lanes part, also on the side that is yellow else.
                         Line(w, s => sign * (w.half - region.edge / 2), r.from, r.until, region.edge, region.yellow && inner && r.what == What.Edge, Rule.Edge, to); if (r.what == What.Gap && !inner) Stripes(w, side, r, region, to); break;
-                    case What.Against: if (inner) Line(w, s => sign * (w.half - region.wide), r.from, r.until, region.wide, region.yellow, Rule.Middle, to); break;
-                    case What.Mouth: if (!Leads(w, side, r)) break; if (inner) { while (r.until > r.from && Its(w, side, r.until - kFine)) r.until -= 0.1; while (r.until > r.from && Its(w, side, r.from + kFine)) r.from += 0.1; } Dashes(w, side, r.from, r.until, Special(w, side, r, inner), region, to, inner ? Along(w, side, r) : w.count); break;
+                    case What.Against: if (inner) Between(w, side, r, region, to); break;
+                    case What.Mouth: if (!Leads(w, side, r)) break; if (inner) { while (r.until > r.from && Its(w, side, r.until - kFine)) r.until -= 0.1; while (r.until > r.from && Its(w, side, r.from + kFine)) r.from += 0.1; } Dashes(w, side, r.from, r.until, Special(w, side, r, inner, far), region, to, inner ? Along(w, side, r) : w.count); break;
                     case What.Lane:
-                        if (inner) break; double end = r.until; if (solid != null) { end = Math.Max(r.from, Math.Min(r.until, w.length - solid(w.lane))); Line(w, Middle(w, side, r), end, r.until, region.wide, false, Rule.Lane, to); }
+                        if (inner) break; double end = r.until; if (nears.TryGetValue(w.lane, out var near) && near.from < r.until) { end = Math.Max(r.from, near.from); foreach (var m in near.Marks(end, r.until)) Line(w, Middle(w, side, r), m[0], m[1], region.wide, false, Rule.Lane, to); }
                         // Near the place where one of the two joins or leaves the other, the dashes are short and wide.
                         double all = region.dash + region.gap; Ends(w, side, i, out double before, out double after);
-                        double a = before >= kBeside ? r.from : Math.Max(r.from, Math.Min(r.until, w.count.Between(r.from + kBeside - before, all))), b = after >= kBeside ? r.until : Math.Max(r.from, Math.Min(r.until, w.count.Between(r.until - kBeside + after, all))); if (a >= b) a = b = r.until;
+                        double a = before >= far ? r.from : Math.Max(r.from, Math.Min(r.until, w.count.Between(r.from + far - before, all))), b = after >= far ? r.until : Math.Max(r.from, Math.Min(r.until, w.count.Between(r.until - far + after, all))); if (a >= b) a = b = r.until;
                         Dashes(w, side, r.from, Math.Min(a, end), true, region, to, w.count, r); Dashes(w, side, a, Math.Min(b, end), false, region, to, w.count, r); Dashes(w, side, b, end, true, region, to, w.count, r); break;
                 }
             }
         }
+
+        /// <summary>The line between both directions. As two lines, each direction paints its own. A single one is painted by one of the two, along the border they share.</summary>
+        private static void Between(Way w, int side, Run r, Region region, List<Stroke> to)
+        {
+            int sign = side == 0 ? -1 : 1; var o = Beside(w, side, (r.from + r.until) / 2).other; bool one = o != null && Alone(w, 1 - side) && Alone(o, 1 - side);
+            if (one ? region.middleTwo : region.middleTwoWide) { Line(w, s => sign * (w.half - region.middleWide), r.from, r.until, region.middleWide, region.yellow, Rule.Middle, to); return; }
+            if (o != null && (w.along[0].x + 1e-6 * w.along[0].z < 0)) return; Func<double, double> border = s => sign * w.half;
+            // Shortly before and after a junction where ways cross it looks different.
+            const double kNear = 30; double a = Opens(w) || o != null && Closes(o) ? Math.Min(r.until, Math.Max(r.from, kNear)) : r.from, b = Closes(w) || o != null && Opens(o) ? Math.Max(a, Math.Min(r.until, w.length - kNear)) : r.until;
+            Action<double, double, double, double> part = (from, until, dash, gap) =>
+            {
+                if (gap == 0) { Line(w, border, from, until, region.middleWide, region.yellow, Rule.Middle, to); return; } double step = w.count.Step(dash + gap), on = dash * step / (dash + gap);
+                for (double k = Math.Floor((from + w.count.since) / step); k * step - w.count.since < until; k++) { double mid = (k + 0.5) * step - w.count.since; Line(w, border, Math.Max(from, mid - on / 2), Math.Min(until, mid + on / 2), region.middleWide, region.yellow, Rule.Middle, to); }
+            };
+            part(r.from, a, region.middleNearDash, region.middleNearGap); part(a, b, region.middleDash, region.middleGap); part(b, r.until, region.middleNearDash, region.middleNearGap);
+        }
+        private static bool Alone(Way w, int side) => w.sides[side].All(x => x.what != What.Lane);
+        /// <summary>It leads into a junction where ways cross, or comes out of one: nothing is painted in there.</summary>
+        private static bool Closes(Way w) => w.to.Count == 0 && w.lane.to.Length > 0;
+        private static bool Opens(Way w) => w.opens;
 
         /// <summary>The line lies halfway between the two lanes, where these do not quite touch.</summary>
         private static Func<double, double> Middle(Way w, int side, Run r) => s => { var b = Beside(w, side, Math.Max(Math.Min(r.from + kFine, r.until), Math.Min(Math.Max(r.until - kFine, r.from), s))); return (side == 0 ? -1 : 1) * (w.half + (b.what == What.Lane ? Math.Max(0, b.gap) / 2 : 0)); };
@@ -314,11 +346,11 @@ namespace Instachange
         }
 
         /// <summary>Where a lane begins beside this one, the first dashes are as those that follow. Everywhere else in a mouth they are the short, wide ones.</summary>
-        private static bool Special(Way w, int side, Run r, bool inner)
+        private static bool Special(Way w, int side, Run r, bool inner, double far)
         {
             var x = Beside(w, side, Math.Min(r.from + kFine, r.until)); var y = Beside(w, side, Math.Max(r.until - kFine, r.from)); if (y.over <= x.over) return true;
             var o = inner ? y.other : w; double s = (inner ? y.at : r.until) + 0.5; if (o == null) return true; On(ref o, ref s); int outer = inner ? 1 - side : side, i = Array.FindIndex(o.sides[outer], q => s <= q.until); if (i < 0 || o.sides[outer][i].what != What.Lane) return true;
-            Ends(o, outer, i, out double before, out double after); return s - o.sides[outer][i].from + before < kBeside || o.sides[outer][i].until - s + after < kBeside;
+            Ends(o, outer, i, out double before, out double after); return s - o.sides[outer][i].from + before < far || o.sides[outer][i].until - s + after < far;
         }
 
         /// <summary>The lane on the inner side is already whole here, and paints the line.</summary>
