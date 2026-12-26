@@ -40,7 +40,7 @@ namespace Instachange
         public void ForgetLanes() => m_Was = null;
         public void SetLanes(int to, Aim aim)
         {
-            to = Math.Max(LeastLanesAt(aim), Math.Min(MostLanesAt(aim), to)); if (aim?.there == null) SetLanes(to, OnAvenue(aim)); else { m_Was = aim.there; m_Moved = to; }
+            to = Math.Max(LeastLanesAt(aim), Math.Min(MostLanesAt(aim), to)); if (aim?.there == null) SetLanes(to, OnAvenue(aim)); else { m_Was = to == aim.thereLanes ? null : aim.there; m_Moved = to == aim.thereLanes ? 0 : to; } // back at what is there: nothing is set
         }
         /// <summary>Lanes in each direction of a normal road that crosses a highway.</summary>
         public int roadLanes = 2;
@@ -97,7 +97,7 @@ namespace Instachange
         public void Hold(string planType, IDictionary<string, double> used, IDictionary<string, double> ramps = null, bool always = false)
         {
             if (auto && ramps == null && !always) { LetGo(); return; }
-            m_Here = null; m_HeldType = planType; m_Swapped = null; m_Held = new Dictionary<string, double>(used); if (ramps != null) foreach (var x in ramps) if (x.Key.StartsWith(Settings.kOuter + "@", StringComparison.Ordinal) || x.Key.StartsWith(Settings.kOuterRun + "@", StringComparison.Ordinal)) m_Held[x.Key] = x.Value;
+            Firm(); m_Here = null; m_HeldType = planType; m_Swapped = null; m_Held = new Dictionary<string, double>(used); if (ramps != null) foreach (var x in ramps) if (x.Key.StartsWith(Settings.kOuter + "@", StringComparison.Ordinal) || x.Key.StartsWith(Settings.kOuterRun + "@", StringComparison.Ordinal)) m_Held[x.Key] = x.Value;
         }
         /// <summary>
         /// For a point that is dragged on the map: everything as this plan has it, also where its outer ramps run. They make way only where they have to.
@@ -266,7 +266,41 @@ namespace Instachange
         public List<string> Owned(string name) => m_Own.Keys.Where(k => k.StartsWith(name + "@", StringComparison.Ordinal) || name == "outer_radius" && k.StartsWith(Settings.kOuter, StringComparison.Ordinal)).ToList();
         /// <summary>How steep the sides of a ditch are, in degrees.</summary>
         public double Sides => Fixed(Ditch.kSides, out double v) ? v : Ditch.kUsual;
-        public void LetGo() { m_Here = null; m_Held = null; m_Swapped = null; m_HeldType = null; }
+        public void LetGo() { Firm(); m_Here = null; m_Held = null; m_Swapped = null; m_HeldType = null; }
+
+        // ---- sizes that give way ----
+
+        /// <summary>How far the held sizes may change, as a part of themselves, one step after the other. After the last one they are free.</summary>
+        private static readonly double[] s_Parts = { 0.2, 0.5 };
+        private int m_Step;
+        private double m_Part;
+        /// <summary>The sizes as they were held before they gave way, or null.</summary>
+        private Dictionary<string, double> m_Firm;
+        private void Firm() { m_Step = 0; m_Part = 0; m_Firm = null; }
+
+        /// <summary>
+        /// After an answer with held sizes: whether to ask again, because these let go now. When nothing fits with them all do. When a road only fits with steeper
+        /// slopes than usual they give way step by step, only as much as needed. What the player has set stays, and with slopes set by the player a steep road is
+        /// what was asked for. When nothing helps, all is as it was at the end. plan: the best one, or null. said: why there is none.
+        /// </summary>
+        public bool Again(Drawn plan, string said)
+        {
+            if (m_Step < 0 || m_Held == null && m_Firm == null) return false;
+            if (plan == null && m_Firm == null) { if (!MoveOut(said)) LetGo(); return true; }
+            if (plan != null && (!plan.steeper || Caution.s_Slopes.Any(n => Fixed(n, out _)))) { if (m_Firm != null) Hold(plan, false, true); return false; }
+            if (m_Firm == null) m_Firm = m_Held;
+            if (m_Step < s_Parts.Length) { m_Part = s_Parts[m_Step++]; return true; }
+            if (m_Step == s_Parts.Length) { m_Step++; m_Held = null; m_Part = 0; return true; }
+            m_Held = m_Firm; Firm(); m_Step = -1; return true;
+        }
+
+        /// <summary>A held size as the question has it: the number, or from where to where it may go.</summary>
+        private JToken Give(string name, double value)
+        {
+            var k = m_Part <= 0 || name.IndexOf('@') >= 0 ? null : Solver.Find(type?.name ?? m_HeldType)?.At(between).knobs.FirstOrDefault(x => x.name == name); if (k == null || k.whole) return value;
+            double by = m_Part * Math.Max(Math.Abs(value), (k.to - k.from) / 4); return new JArray(Math.Max(Math.Min(value, k.least), value - by), Math.Min(Math.Max(value, k.to), value + by));
+        }
+
         public bool Held(string name, out double value) { value = 0; return m_Held != null && m_Held.TryGetValue(name, out value); }
 
         // ---- spokes ----
@@ -409,7 +443,7 @@ namespace Instachange
             var s = new JObject { ["compact"] = Weight(compact), ["flow"] = Weight(flow), ["low"] = Weight(low), ["variant"] = variant + 1000 * round };
             if (Across != null) s[Settings.kSize] = Across.Value; if (Sheet.Tight) s[Settings.kTight] = 1;
             foreach (var x in m_General) if (x.Key != Ditch.kSides) s[x.Key] = x.Value;
-            if (m_Held != null) foreach (var x in m_Held) s[x.Key] = x.Value;
+            if (m_Held != null) foreach (var x in m_Held) if (m_Part <= 0 || !x.Key.StartsWith(Settings.kOuter, StringComparison.Ordinal)) s[x.Key] = Give(x.Key, x.Value);
             if (type != null && m_Sizes.TryGetValue(type.name, out var sizes)) foreach (var x in sizes) s[x.Key] = x.Value;
             foreach (var x in m_Own) s[x.Key] = x.Value;
             // The setting of one type is an order too, and as one it keeps the lower road on the ground.
@@ -427,7 +461,7 @@ namespace Instachange
 
         private static readonly System.Reflection.FieldInfo[] s_Fields = typeof(Choice).GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
         /// <summary>What is held or worked out for the plan that is shown: no change of the player's.</summary>
-        private static readonly HashSet<string> s_Own = new HashSet<string> { nameof(m_Held), nameof(m_HeldType), nameof(m_Swapped), nameof(m_Here), nameof(m_Before), nameof(m_After), nameof(m_Next), nameof(m_Back), nameof(m_Take), nameof(m_Loose), nameof(m_Star), nameof(between), nameof(left) };
+        private static readonly HashSet<string> s_Own = new HashSet<string> { nameof(m_Held), nameof(m_HeldType), nameof(m_Swapped), nameof(m_Here), nameof(m_Before), nameof(m_After), nameof(m_Next), nameof(m_Back), nameof(m_Take), nameof(m_Loose), nameof(m_Step), nameof(m_Part), nameof(m_Firm), nameof(m_Star), nameof(between), nameof(left) };
 
         /// <summary>Notes everything as it is now. What it returns puts all of it back, as often as it is called. A new field needs nothing here, unless it is of a kind that Copy does not know: a test says so.</summary>
         public Action Keep()

@@ -228,7 +228,14 @@ New highways are drawn 1,500 m each way and cut by `Trim`. Roads that pass throu
 
 ## How long it takes
 
-Measured with mono on 4 cloud processors, flat land, right angle. **Not measured inside the game**, where Unity's own runtime and the running city change the numbers.
+**About five times as fast since 26 December 2026, with the same plans.** All types together, 120 tries each on flat land, took 71 s and now take 14 s with two processors, a Turbine 13 s and now 1.2 s. The table below is older.
+
+What to keep when you change the solver:
+
+- **Several processors:** `Solver.Run` works out the next tries of one type at the same time (`Ahead.cs`), as if none of them changed where the search looks next, and does those again where one did. So the result is the one that one processor gives, and the solver test compares the two. A recipe and all that judges a plan therefore run on several threads at once: they may change their own plan, but nothing in the site and nothing static. All searches together take half of the processors (`Processors.most`).
+- **Inner loops:** heights, meetings, bends and pieces are worked out thousands of times for one plan. There, no texts, lists, `Linq` or lambdas, and `x` and `z` by hand instead of `V`: the game's runtime does not make those cheap. Texts for a refusal are made only once it is known that they are needed.
+
+Measured before that with mono on 4 cloud processors, flat land, right angle. **Not measured inside the game**, where Unity's own runtime and the running city change the numbers.
 
 | | First plan | 120 tries | One try with fixed sizes |
 |---|---|---|---|

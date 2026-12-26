@@ -228,7 +228,7 @@ For both:
 
 ### Details that the code decides
 
-- **`better`** hears at most about three times a second, with the best plan at that moment.
+- **`better`** hears of the first plan after a tenth of a second, and then at most about three times a second, with the best plan at that moment.
 - **`prefab`, `at` and `heading_deg`** beside a `highway` are ignored: the highway decides. `second_prefab` is ignored for `road_crosses`, where `crossing_road` counts.
 - **`at` with `second_highway`** but without `highway`: the new highway crosses the middle of the one that is there, so the crossing may move from `at` by up to 60 m. Farther away it is a problem.
 - **Planned roads** shorter than 8 m, or more than 1,700 m away, are left out.
