@@ -93,6 +93,8 @@ namespace Instachange
             Hold(plan, true, true); if (to == null) return;
             // The bend and the straights of a right turn that got wider by itself (see Ends.Split) belong together.
             if (one && h.own != null && m_Held != null && plan.ramps.TryGetValue(h.own.Replace("outer_radius@", "lead@"), out double straight)) m_Held[h.own.Replace("outer_radius@", "lead@")] = straight;
+            // What is dragged goes along, also when it had a size of its own before.
+            if (!one && h.own != null) { m_Own.Remove(h.own); m_Held?.Remove(h.own); }
             if (one || h.knob != Settings.kOuter) { Fix(one ? h.own : h.knob, to.Value, kFine); return; }
             foreach (var x in plan.ramps) if (x.Key.StartsWith(Settings.kOuter + "@", StringComparison.Ordinal)) Fix(x.Key, x.Value + to.Value - h.value, kFine);
         }

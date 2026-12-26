@@ -593,12 +593,21 @@ namespace Instachange
         {
             var h = m_Dragged.Value; var row = Sheet.Find(choice.Shape, h.knob); double by;
             if (h.knob == Drawn.kBend) { double bend = m_BendFrom; m_DragPlan.Pull(h, h.at.Flat + (m_Hand - m_Pulled), ref bend, ref m_Bending); m_BendNow = Math.Round(Math.Max(-choice.MostBend, Math.Min(choice.MostBend, bend)), 2); return h.value; }
-            if (h.turns || h.Swings) { by = m_DragPlan.Swing(h, h.at.Flat + (m_Hand - m_Pulled), out double turn); m_Bending |= turn != 0; m_BendNow = Math.Round(turn, 1); if (m_Bending && Math.Abs(by) < 10) by = 0; }
-            else if (h.knob == Settings.kStub) { double bend = m_BendFrom; by = m_DragPlan.Pull(h, h.at.Flat + (m_Hand - m_Pulled), ref bend, ref m_Bending); m_BendNow = Math.Round(Math.Max(-choice.MostBend, Math.Min(choice.MostBend, bend)), 2); }
+            if (h.knob == Settings.kStub)
+            {
+                // The end goes where the pointer is: sideways the road swings, and in or out it gets another length, both at once.
+                V to = h.at.Flat + (m_Hand - m_Pulled); if (h.turns || h.Swings) { by = m_DragPlan.Swing(h, to, out double turn); m_Bending |= turn != 0; m_BendNow = Math.Round(turn, 1); if (m_Bending && !m_Longer && Math.Abs(by) < kSteady) return h.value; }
+                return Within(row, m_DragPlan.Reach(h, to, m_Live, m_GoodSize));
+            }
             else if (h.pull is V side) by = (m_Hand - m_Pulled).Dot(side);
             else by = (m_Hand - m_DragPlan.aim.at).Length - m_DragFrom;
-            double v = h.value + by * h.perMetre; return Math.Round(row == null ? v : Math.Max(row.least, Math.Min(row.most, v)), 1);
+            return Within(row, h.value + by * h.perMetre);
         }
+        private static double Within(Row row, double v) => Math.Round(row == null ? v : Math.Max(row.least, Math.Min(row.most, v)), 1);
+        /// <summary>A road that is only swung keeps its length until the pointer is this many metres further in or out.</summary>
+        private const double kSteady = 3;
+        /// <summary>The end of a road that is held can't get shorter, or longer.</summary>
+        internal string AtLimit { get { var row = m_Dragged?.knob == Settings.kStub ? Sheet.Find(choice.Shape, Settings.kStub) : null; if (row == null) return null; double v = Dragged(); return v <= row.least ? "SHORTEST" : v >= row.most ? "LONGEST" : null; } }
 
         // ---- lines on the ground ----
 

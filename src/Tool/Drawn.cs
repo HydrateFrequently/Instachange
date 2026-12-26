@@ -126,6 +126,17 @@ namespace Instachange
         }
 
         /// <summary>
+        /// How long the end of a road has to be to reach as far out as it is pulled. live: the newest plan of this drag, and length: how long the end was asked to be there. Where the end came out
+        /// there tells how far off it still is, because its place depends on the ramps as well.
+        /// </summary>
+        public double Reach(Handle h, V to, Drawn live, double length)
+        {
+            var now = (live ?? this).ends.Where(e => e.own == h.own).Select(e => (V?)e.at.Flat).FirstOrDefault(); if (now == null) { now = h.at.Flat; length = h.value; }
+            double off = (to - aim.at).Length - (now.Value - aim.at).Length; return Math.Abs(off) < kReached ? length : length + off;
+        }
+        private const double kReached = 0.5;
+
+        /// <summary>
         /// What pulling the end of a road does. Outwards makes it longer, sideways bends its side of the road: the end goes along on a curve from the crossing.
         /// to: where it is pulled to. bend: how much its side bends now, as in Choice, and from then on. bends: it was pulled to the side already. The result is by how much longer it gets.
         /// </summary>

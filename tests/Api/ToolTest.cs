@@ -189,6 +189,25 @@ internal static class ToolTest
                 Check(plan.Handles().Count(h => h.knob == Drawn.kBend) == plan.ends.Count(e => e.Swings), $"{type}: {plan.Handles().Count(h => h.knob == Drawn.kBend)} points for bends");
             }
         });
+        foreach (var recipe in Solver.Recipes.Where(r => !r.drawn)) Test("tool: a road end follows the pointer, " + recipe.name, () =>
+        {
+            // In, out and to the side at once, as the tool does it: with every answer it sees how far off the end still is.
+            var city = new FakeCity(); var c = Pick(recipe.name); c.rotation = 20; var a = Aim.At(city, new V(), c); var plan = Plan(city, c, a, recipe.name, recipe.name != "Half diamond"); if (plan == null) return; double angle = c.angle; var row = Sheet.Find(c.Shape, Settings.kStub);
+            foreach (var h in plan.ends.Take(3)) foreach (var by in new[] { new V(60, 0), new V(250, 0), new V(120, 6), new V(-40, 0) })
+            {
+                var live = plan; bool free = false; double length = h.value; V way = h.at.Flat - a.at, to = a.at + (way * ((way.Length + by.x) / way.Length)).Turn(h.Swings ? by.z * Math.PI / 180 : 0); int asked = 0;
+                while (asked < 6)
+                {
+                    double now = Math.Round(Math.Max(row.least, Math.Min(row.most, plan.Reach(h, to, live, length))), 1); if (asked > 0 && now == length) break; asked++;
+                    c.Drag(plan, h, false, now); if (h.Swings && by.z != 0) { plan.Swing(h, to, out double turn); c.Swing(h.Second, 20, angle, turn); }
+                    var q = Ask(city, c.Ask(a, 8).ToString()); if (!(bool)q["ok"]) { free = true; break; } // with other sizes the whole interchange changes, and the tool only does that once it is let go live = Drawn.Of(q["plans"][0], a, c.rotation); length = now;
+                }
+                if (free) { Check(by.z != 0, $"{recipe.name}, {h.own} by {by}: another length does not fit"); c.LetGo(); c.FreeAll(); c.ForgetOwn(); c.angle = angle; c.rotation = 20; continue; }
+                var end = live.ends.FirstOrDefault(e => e.own == h.own); double off = end.own == null ? 1e9 : (end.at.Flat - to).Length; bool inwards = by.x < 0; Check(inwards ? length == row.least : off < 12, $"{recipe.name}, {h.own} by {by}: {off:0.0} m beside the pointer after {asked} tries, {length:0.0} m long"); Check(asked < 6, $"{recipe.name}, {h.own} by {by}: finds no end"); c.LetGo(); c.FreeAll(); c.ForgetOwn(); c.angle = angle; c.rotation = 20;
+            }
+            // One end alone, and then all of them: the one that is held goes along.
+            var one = plan.ends[0]; c.Drag(plan, one, true, one.value + 50); c.Drag(plan, one, false, one.value + 100); var r = Ask(city, c.Ask(a, 8).ToString()); Check((bool)r["ok"] && Drawn.Of(r["plans"][0], a, c.rotation).ends.Where(e => e.own == one.own).All(e => Math.Abs(e.value - one.value - 100) < 1), recipe.name + ": the end that had a length of its own stays behind");
+        });
         Test("tool: junctions and extra lanes by hand", () =>
         {
             foreach (string type in new[] { "Diamond", "Single point (SPUI)", "Double roundabout", "Cloverleaf", "Trumpet" }) foreach (bool left in new[] { false, true })
@@ -1003,7 +1022,7 @@ internal static class ToolTest
         {
             // As the tool does it: one question after the other with all sizes held, in steps of 0.1 m. Each has an answer to draw, also where it does not fit, and quickly.
             var city = new FakeCity(); var c = Pick(type.name); var a = Aim.At(city, new V(), c); var p = Plan(city, c, a, type.name, type.name != "Half diamond"); if (p == null) return; var times = new List<double>(); var most = new List<double>(); int none = 0;
-            foreach (var h in p.Handles().GroupBy(x => x.knob).Select(g => g.First()))
+            foreach (var h in p.Handles().Where(x => x.knob != Drawn.kBend).GroupBy(x => x.knob).Select(g => g.First()))
             {
                 c.auto = h.knob != Settings.kStub; c.ForgetOwn(); double was = -1;
                 foreach (double by in new[] { 0.0, 0.1, 0.4, 5, 25, 60 })
