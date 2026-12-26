@@ -63,10 +63,10 @@ namespace Instachange
         private Ditch m_EdgesOf;
         private double m_EdgesAt;
 
-        /// <summary>The land hides a road in a ditch until it is built. So its surface is painted on the land, with the edges that the ditch will have. Of raised land the preview shows the road, and only the feet are painted.</summary>
+        /// <summary>Until LandViewSystem shows the land in its new shape it hides a road in a ditch. So the surface of that is painted on the land, with the edges that the ditch will have. Of raised land the preview shows the road, and only the feet are painted.</summary>
         private void PaintDitch(OverlayRenderSystem.Buffer b)
         {
-            if (Ditch == null) return;
+            if (Ditch == null || World.GetOrCreateSystemManaged<LandViewSystem>().Shows) return;
             if (m_EdgesOf != Ditch || m_EdgesAt != choice.Sides) { var city = new City(MainThreadSystem.Instance); m_EdgesOf = Ditch; m_EdgesAt = choice.Sides; m_Edges = Ditch.Edges(m_EdgesAt, city.Ground, n => city.Named(n, out _)?.width ?? 12); }
             if (!Ditch.raised) foreach (var r in Ditch.roads) { float wide = m_Widths.TryGetValue(r.prefab, out float w) ? w : m_Widths[r.prefab] = (float)(new City(MainThreadSystem.Instance).Named(r.prefab, out _)?.width ?? 12); b.DrawCurve(s_DitchRoad, s_DitchRoad, 0f, OverlayRenderSystem.StyleFlags.Projected, Definitions.To(r.curve, p => p), wide); }
             foreach (var e in m_Edges) b.DrawLine(s_DitchEdge, s_DitchEdge, 0f, OverlayRenderSystem.StyleFlags.Projected, new Colossal.Mathematics.Line3.Segment(Definitions.To(e[0]), Definitions.To(e[1])), 2f, new float2(1f, 1f));
@@ -121,7 +121,7 @@ namespace Instachange
         private Drawn m_ArrowsOf;
         private int m_ArrowsNow;
         private Drawn.Arrow? m_Over;
-        /// <summary>An arrow was clicked or a bend set, and the sizes are held. When nothing fits so, they are let go once.</summary>
+        /// <summary>An arrow was clicked or a bend set, and the sizes are held. When nothing fits so, or only with steep roads, they give way (see Choice.Again).</summary>
         private bool m_Relax;
         /// <summary>Shift is held, or was when the handle was taken: only this one ramp.</summary>
         private bool m_Alone;
@@ -380,7 +380,7 @@ namespace Instachange
             Turn(over); Point(hit, ray, pressed); if (m_Dragged != null && !m_Click) Follow(false); Ask();
 
             if (choice.Switching && Fresh && !m_Planner.Busy) Switched();
-            else if (m_Relax && Fresh && !m_Planner.Busy) { var no = m_Planner.Refused; m_Relax = no != null && choice.MoveOut(no.said); if (no != null) { if (!m_Relax) choice.LetGo(); Change(); m_MovedAt -= kRest; } }
+            else if (m_Relax && Fresh && !m_Planner.Busy) { m_Relax = choice.Again(m_Planner.Refused == null ? m_Trials.Now ?? m_Planner.Near : null, m_Planner.Refused?.said); if (m_Relax) { Change(); m_MovedAt -= kRest; } }
             var why = Refused; if (why != null && why.said != m_Told) { m_Told = why.said; Mod.log.Info($"Nothing fits: {why.said ?? why.title}{(choice.Holds ? " (with the other sizes held)" : "")}"); }
             var plan = Fresh && !m_Turned ? Plan : null; Mark(plan); Touch(plan); Paint(plan);
             bool build = m_BuildNow && Shown && plan == m_Preview; m_BuildNow = false;
