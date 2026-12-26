@@ -188,7 +188,13 @@ namespace Instachange
         internal bool Fresh => m_Aim != null && !m_Changed && !m_Cut && m_Aim.Same(m_Asked);
         internal bool Shown => Fresh && m_Preview != null && m_Preview == Plan && m_Frames >= 3;
         /// <summary>One that breaks rules can be built where the game takes it, as long as every road ends where it should.</summary>
-        internal bool Buildable => Shown && GetAllowApply() && (!Plan.Broken || Plan.joined);
+        /// <summary>The game takes the plan, but it goes beyond this setting, which the player has locked: then it can't be built.</summary>
+        internal string Over => Shown && GetAllowApply() && Plan.joined ? Limit(Plan) : null;
+        internal bool Buildable => Shown && GetAllowApply() && Plan.joined && Limit(Plan) == null;
+        private Drawn m_LimitOf;
+        private string m_Limit;
+        /// <summary>A lock that is set or opened starts a new search, so the answer holds for as long as the plan does.</summary>
+        private string Limit(Drawn plan) { if (plan != m_LimitOf) { m_LimitOf = plan; m_Limit = Caution.Limit(plan, n => choice.Fixed(n, out _)); } return m_Limit; }
         internal bool JustBuilt => m_BuiltAt != null;
         internal int Price => m_Price;
         internal int Zoned => m_Zoned;

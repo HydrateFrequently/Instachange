@@ -159,13 +159,13 @@ function Stat({ name, children, warn }) { return h("div", { className: "instacha
 
 function Status({ s, texts }) {
     const { t } = texts, p = s.plan, word = x => isNaN(x) ? texts.setting(x) : x; // a number, or a setting's name
-    const [kind, text] = s.near && s.ready ? ["good", t(p && !p.clear ? "POSSIBLE" : "NEAR_READY")] : s.refused && s.holds ? ["bad", t("HOLDS")] : s.refused ? ["bad", t(s.refused) + (s.missing > 0 ? ` (${t("MISSING", { N: s.missing })})` : "")] : s.place === "built" ? ["good", t("BUILT")] : s.place === "none" ? ["", t("PIN")] : s.searching ? ["", t(p ? "BETTER" : "SEARCHING")] : s.ready ? ["good", t("READY")] : ["", ""];
+    const [kind, text] = s.over ? ["bad", t("OVER", { A: texts.setting(s.over) })] : s.near && s.ready ? ["good", t(p && !p.clear ? "POSSIBLE" : "NEAR_READY")] : s.refused && s.holds ? ["bad", t("HOLDS")] : s.refused ? ["bad", t(s.refused) + (s.missing > 0 ? ` (${t("MISSING", { N: s.missing })})` : "")] : s.place === "built" ? ["good", t("BUILT")] : s.place === "none" ? ["", t("PIN")] : s.searching ? ["", t(p ? "BETTER" : "SEARCHING")] : s.ready ? ["good", t("READY")] : ["", ""];
     return h("div", { className: "instachange-status" },
         h("div", { className: "instachange-says " + kind }, text),
-        s.advice && !s.ready && h("div", { className: "instachange-why" }, t(s.advice, { A: word(s.a), B: word(s.b) })),
-        s.near && !s.ready && h("div", { className: "instachange-why" }, t("NEAR")),
+        s.over ? h("div", { className: "instachange-why" }, t("DO_OVER")) : s.advice && !s.ready && h("div", { className: "instachange-why" }, t(s.advice, { A: word(s.a), B: word(s.b) })),
+        s.near && !s.ready && !s.over && h("div", { className: "instachange-why" }, t("NEAR")),
         s.past && h("div", { className: "instachange-why" }, t("PAST")),
-        p && (s.ready || !s.near) && p.cautions.map(c => h("div", { key: c.text + c.limit, className: c.limit ? "instachange-says bad" : "instachange-warn" }, t(c.text, { A: c.limit && texts.setting(c.limit) }))), p && p.zoned > 0 && h("div", { className: "instachange-warn" }, t("ZONED", { N: p.zoned })));
+        p && (s.ready || s.over || !s.near) && p.cautions.filter(c => !s.over || c.limit !== s.over).map(c => h("div", { key: c.text + c.limit, className: c.limit ? "instachange-says bad" : "instachange-warn" }, t(c.text, { A: c.limit && texts.setting(c.limit) }))), p && p.zoned > 0 && h("div", { className: "instachange-warn" }, t("ZONED", { N: p.zoned })));
 }
 
 function Workshop() {
