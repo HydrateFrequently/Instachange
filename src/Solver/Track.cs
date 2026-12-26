@@ -73,13 +73,15 @@ namespace RampSolver
             int i = (int)f; f -= i;
             h = heading[i] + (heading[i + 1] - heading[i]) * f;
             double past = s < first ? s - first : s > Last ? s - Last : 0;
-            return p[i] * (1 - f) + p[i + 1] * f + V.Along(h) * past;
+            // Written out, because Mono calls a function for each step with a V, and this is asked for millions of times.
+            V a = p[i], b = p[i + 1]; double g = 1 - f, x = a.x * g + b.x * f, z = a.z * g + b.z * f; return past == 0 ? new V(x + 0.0, z + 0.0) : new V(x + Math.Cos(h) * past, z + Math.Sin(h) * past);
         }
 
         /// <summary>How far along the track it comes nearest to a place.</summary>
         public double Nearest(V at)
         {
-            int n = 0; for (int i = 1; i < p.Length; i++) if ((p[i] - at).Length < (p[n] - at).Length) n = i;
+            int n = 0; double x = p[0].x - at.x, z = p[0].z - at.z, least = x * x + z * z;
+            for (int i = 1; i < p.Length; i++) { x = p[i].x - at.x; z = p[i].z - at.z; double q = x * x + z * z; if (q < least && Math.Sqrt(q) < Math.Sqrt(least)) { least = q; n = i; } }
             return Math.Max(first, Math.Min(Last, Station(n) + (at - p[n]).Dot(V.Along(heading[n]))));
         }
 

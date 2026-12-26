@@ -29,7 +29,12 @@ namespace RampSolver
         {
             double a = Math.Abs(turn), e = plain ? 0 : Ease(turn), all = a + e, h = all / n, sign = Math.Sign(turn);
             var r = new V[n + 1];
-            for (int i = 1; i <= n; i++) r[i] = r[i - 1] + (V.Along(sign * Head((i - 1) * h, a, e, all)) + V.Along(sign * Head((i - 0.5) * h, a, e, all)) * 4 + V.Along(sign * Head(i * h, a, e, all))) * (h / 6);
+            double u = sign * Head(0, a, e, all), c0 = Math.Cos(u), s0 = Math.Sin(u), x = 0, z = 0, part = h / 6; // each step ends where the next one begins
+            for (int i = 1; i <= n; i++)
+            {
+                double v = sign * Head((i - 0.5) * h, a, e, all), w = sign * Head(i * h, a, e, all), c1 = Math.Cos(w), s1 = Math.Sin(w);
+                x += (c0 + Math.Cos(v) * 4 + c1) * part; z += (s0 + Math.Sin(v) * 4 + s1) * part; r[i] = new V(x, z); c0 = c1; s0 = s1;
+            }
             return r;
         }
 
@@ -37,7 +42,13 @@ namespace RampSolver
         private static double Head(double s, double a, double e, double all) => s <= 0 ? 0 : s >= all ? a : s < e ? s * s / (2 * e) : s <= all - e ? s - e / 2 : a - (all - s) * (all - s) / (2 * e);
 
         /// <summary>Where a bend of radius 1 ends.</summary>
-        public static V End(double turn) { var u = Unit(turn, 8 + (int)(Math.Abs(turn) * 8)); return u[u.Length - 1]; }
+        public static V End(double turn)
+        {
+            // A ramp is fitted between the same two directions many times, so the last ones are kept.
+            var known = s_Ends ?? (s_Ends = new KeyValuePair<double, V>[256]); int at = (int)((ulong)BitConverter.DoubleToInt64Bits(turn) * 0x9E3779B97F4A7C15UL >> 56); if (known[at].Key == turn && turn != 0) return known[at].Value;
+            var u = Unit(turn, 8 + (int)(Math.Abs(turn) * 8)); V end = u[u.Length - 1]; known[at] = new KeyValuePair<double, V>(turn, end); return end;
+        }
+        [ThreadStatic] private static KeyValuePair<double, V>[] s_Ends;
 
         /// <summary>The middle of a bend of radius 1.</summary>
         public static V Middle(double turn) { int half = 4 + (int)(Math.Abs(turn) * 4); return Unit(turn, 2 * half)[half]; }

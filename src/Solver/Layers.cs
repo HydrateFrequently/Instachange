@@ -264,7 +264,7 @@ namespace RampSolver
         /// <summary>How high above the land the upper road has to be, because the lower one lies in an open cutting there: the game can't lead a road on the ground over that. Null when it need not.</summary>
         internal static double? Bridge(Plan p, Track low, int from, int to)
         {
-            if (low.kind == Kind.Fixed || Shapes(p)) return null; double lo = 1e9, hi = -1e9; for (int i = from; i <= to; i++) { double v = low.y[i] - p.Ground(low, i); lo = Math.Min(lo, v); hi = Math.Max(hi, v); }
+            if (low.kind == Kind.Fixed || Shapes(p)) return null; double lo = 1e9, hi = -1e9; var g = p.Grounds(low); for (int i = from; i <= to; i++) { double v = low.y[i] - g[i]; if (v < lo) lo = v; if (v > hi) hi = v; }
             return lo < -2 && hi > -kTunnel ? kBridge + (p.Uneven ? kRough : 0) : (double?)null;
         }
 
