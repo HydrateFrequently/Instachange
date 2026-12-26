@@ -67,7 +67,7 @@ namespace Instachange
         {
             float dt = UnityEngine.Time.unscaledDeltaTime; m_WorstFrame = Math.Max(m_WorstFrame, dt); m_FrameSum += dt; m_FrameCount++;
             if (m_Order == null) { if (s_Pressed) { s_Pressed = false; Ask(); } else if (!m_Looked) Look(); return; }
-            if (m_Run.Count == 0) return;
+            if (m_Run.Count == 0) return; Banner();
             try
             {
                 if (UnityEngine.InputSystem.Keyboard.current?.endKey.isPressed == true) { Stop("Stopped with the End key"); return; }
@@ -113,10 +113,11 @@ namespace Instachange
             yield return Wait(3); World.GetOrCreateSystemManaged<SimulationSystem>().selectedSpeed = 0; yield return Frames(5);
             Setup("Traffic", OtherMod.Traffic.On ? "on" : "not there"); Setup("Traffic Manager", OtherMod.Manager.On ? "on" : "not there"); Setup("Screen", $"{Screen.width} x {Screen.height}");
             m_Start = new HashSet<Id>(Roads().Select(s => s.id));
-            foreach (string group in m_Order.run)
+            var groups = m_Order.run.Select(name => new { name, cases = Group(name)?.Where(c => m_Order.Wants(name + " " + c.Key)).ToList() }).ToList(); m_Progress = new Progress(groups.Where(g => g.cases != null).SelectMany(g => g.cases.Select(c => g.name)));
+            foreach (var part in groups)
             {
-                var g = Group(group); m_To.group = group; m_To.name = ""; if (g == null) { m_To.Add("is known", Results.kFail, "there is no such group"); continue; }
-                foreach (var c in g) { if (!m_Order.Wants(group + " " + c.Key)) continue; yield return Case(c.Key, c.Value()); m_To.Write("It is still running."); }
+                string group = part.name; var g = part.cases; m_To.group = group; m_To.name = ""; if (g == null) { m_To.Add("is known", Results.kFail, "there is no such group"); continue; }
+                foreach (var c in g) { m_Progress.Begin(c.Key); float from = Now; yield return Case(c.Key, c.Value()); m_Progress.End(Now - from); m_To.Write("It is still running."); }
             }
             Stop("It ran to its end");
         }
@@ -131,7 +132,7 @@ namespace Instachange
 
         private void Stop(string why)
         {
-            m_Run.Clear(); m_CaseDepth = -1; LetGo(); m_Layer.Drop(); m_To?.Write(why + "."); Mod.log.Info($"Test: {why}. {m_To?.Line}");
+            m_Run.Clear(); m_CaseDepth = -1; LetGo(); m_Layer.Drop(); NoBanner(); m_To?.Write(why + "."); Mod.log.Info($"Test: {why}. {m_To?.Line}");
             try { string log = Path.Combine(Colossal.PSI.Environment.EnvPath.kUserDataPath, "Logs", "Instachange.log"); if (m_To != null && File.Exists(log)) using (var from = new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)) using (var to = File.Create(Path.Combine(m_To.folder, "Instachange.log"))) from.CopyTo(to); } catch (IOException e) { Mod.log.Warn("Test, copying the log: " + e.Message); }
             var order = m_Order; bool open = m_City >= 0 && !m_Loading && m_City == MainThreadSystem.Number && MainThreadSystem.InCity; m_City = -1; World.GetOrCreateSystemManaged<AutoSaveSystem>().Enabled = true; bool ended = why.StartsWith("It ran", StringComparison.Ordinal);
             try
@@ -292,8 +293,8 @@ namespace Instachange
         /// <summary>A picture of the whole screen, panels and all. angle: 90 is from straight above.</summary>
         private IEnumerator Shot(string what, V at, double zoom, double angle = 55, float wait = 1.2f)
         {
-            Turn(at, zoom, angle); yield return Wait(wait); string file = $"{++m_Shots:000}-{Results.File_(m_To.group + " " + m_To.name + " " + what)}.jpg"; var done = new TaskCompletionSource<byte[]>(); GameManager.instance.StartCoroutine(Capture(1600, done));
-            yield return Until(() => done.Task.IsCompleted, 10); if (!done.Task.IsCompleted || done.Task.IsFaulted) { m_To.Add("picture " + what, Results.kLook, "there is none: " + (done.Task.Exception?.InnerException?.Message ?? "it took too long")); yield break; }
+            Turn(at, zoom, angle); yield return Wait(wait); Hide(true); yield return Frames(3); string file = $"{++m_Shots:000}-{Results.File_(m_To.group + " " + m_To.name + " " + what)}.jpg"; var done = new TaskCompletionSource<byte[]>(); GameManager.instance.StartCoroutine(Capture(1600, done));
+            yield return Until(() => done.Task.IsCompleted, 10); Hide(false); if (!done.Task.IsCompleted || done.Task.IsFaulted) { m_To.Add("picture " + what, Results.kLook, "there is none: " + (done.Task.Exception?.InnerException?.Message ?? "it took too long")); yield break; }
             File.WriteAllBytes(Path.Combine(m_To.folder, file), done.Task.Result); m_To.Add("picture " + what, Results.kPass, file);
         }
 

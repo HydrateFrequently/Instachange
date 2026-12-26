@@ -69,6 +69,12 @@ internal static class GameTestTest
                 Check(lens.zoom > last && lens.zoom < Lens.kFarthest, $"{across} m from {lens.zoom:0} m away, after {last:0}"); last = lens.zoom;
             }
         });
+        Test("game test: how far it is and how long it takes", () =>
+        {
+            var p = new Progress(new[] { "first", "types", "types", "types", "shaping", "shaping" }); Check(p.All == 6 && p.Done == 0 && p.Part(0) == 0, "the start"); double all = p.Left(0); Check(p.Now == "Loading the city" && p.Title.Contains("part 1 of 3"), p.Title);
+            p.Begin("a"); p.End(40); Check(p.Title == "Automatic test, part 2 of 3: All types" && p.Count == "1 of 6 done" && p.Now == "a", p.Title); double slow = p.Left(0); p = new Progress(new[] { "first", "types", "types", "types", "shaping", "shaping" }); p.End(10); Check(p.Left(0) < slow && p.Left(0) < all, "a slower computer needs no longer");
+            double last = p.Part(0); for (int i = 0; i < 5; i++) { Check(p.Part(5) >= last, "it goes back"); p.End(8); last = p.Part(0); } Check(p.Left(0) == 0 && last == 1 && p.Done == 6, "the end"); p.End(1); Check(p.Done == 6, "it goes on after the end");
+        });
         Test("game test: order and results", () =>
         {
             var o = Order.Read("{\"name\":\"a\",\"run\":[\"types\"],\"only\":[\"stack\"],\"quit\":false,\"next\":{\"run\":[\"first\"]},\"options\":\"--x\"}"); Check(o.Wants("types Cloverstack") && !o.Wants("types Diamond") && !o.quit && !o.mine && (string)o.next["run"][0] == "first", "the order is read wrongly");
