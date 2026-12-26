@@ -219,14 +219,15 @@ namespace Instachange
         {
             const double kHill = 700; if (hill ? m_HasHill : m_HasField) yield break;
             Func<V, double, bool> apart = (c, half) => { if (hill ? !m_HasField : !m_HasHill) return true; var d = c - (hill ? m_Field : m_Hill); return Math.Max(Math.Abs(d.x), Math.Abs(d.z)) > half + (hill ? m_Half : kHill) + 2 * kRim; };
-            foreach (double half in hill ? new[] { kHill } : new[] { 1500.0, 1200, 900 })
+            foreach (double half in hill ? new[] { 1300.0, 1000, kHill } : new[] { 1500.0, 1200, 900 })
             {
                 double least = 1e9; V best = default; var city = Here; int n = 0;
-                foreach (var c in Enumerable.Range(0, 1369).Select(i => new V((i % 37 - 18) * 300, (i / 37 - 18) * 300)).Where(c => Math.Max(Math.Abs(c.x), Math.Abs(c.z)) + half < 6900 && apart(c, half)).OrderBy(c => c.Length).ThenBy(c => c.x).ThenBy(c => c.z))
+                foreach (var c in Enumerable.Range(0, 1369).Select(i => new V((i % 37 - 18) * 300, (i / 37 - 18) * 300)).Where(c => Math.Max(Math.Abs(c.x), Math.Abs(c.z)) + half < 6900 && apart(c, hill ? kHill : half)).OrderBy(c => c.Length).ThenBy(c => c.x).ThenBy(c => c.z))
                 {
-                    if (++n % 4 == 0) { yield return null; city = Here; } double range = Range(city, c, half); if (range > 1e8) continue; double bad = hill ? Math.Abs(range - 60) : range; if (bad < least) { least = bad; best = c; } if (bad < (hill ? 8 : 5)) break;
+                    if (++n % 4 == 0) { yield return null; city = Here; } double range = Range(city, c, hill ? kHill : half); if (range > 1e8 || hill && !Free(city, c, half)) continue; double bad = hill ? Math.Abs(range - 60) : range; if (bad < least) { least = bad; best = c; } if (bad < (hill ? 8 : 5)) break;
                 }
-                if (least > 1e8) continue; if (hill) { m_Hill = best; m_HasHill = true; } else { m_Field = best; m_Half = half; m_HasField = true; } Setup(hill ? "Hill" : "Field", FormattableString.Invariant($"{best.x:0}, {best.z:0}, {Range(city, best, half):0} m up and down")); if (!hill && !m_Order.mine) yield return Flatten(least); yield break;
+                // A hill of about the right height with less room is better than a flat place or a mountain with more.
+                if (least > (hill && half > kHill ? 25 : 1e8)) continue; if (hill) { m_Hill = best; m_HasHill = true; } else { m_Field = best; m_Half = half; m_HasField = true; } Setup(hill ? "Hill" : "Field", FormattableString.Invariant($"{best.x:0}, {best.z:0}, {Range(city, best, hill ? kHill : half):0} m up and down, {half:0} m free each way")); if (!hill && !m_Order.mine) yield return Flatten(least); yield break;
             }
             throw new InvalidOperationException("no empty and dry place was found");
         }
@@ -247,8 +248,11 @@ namespace Instachange
         private double Range(City city, V c, double half)
         {
             double lo = 1e9, hi = -1e9; for (double x = -half; x <= half; x += 150) for (double z = -half; z <= half; z += 150) { var p = c + new V(x, z); if (city.Water(p) != null) return 1e9; double y = city.Ground(p); lo = Math.Min(lo, y); hi = Math.Max(hi, y); }
-            return city.Near(c - new V(half, half), c + new V(half, half)).Count > 0 ? 1e9 : hi - lo;
+            return Free(city, c, half) ? hi - lo : 1e9;
         }
+
+        /// <summary>No road, railway or power line there. The legs of a large interchange reach further than the hill, and one pylon in their way had nearly every type refused.</summary>
+        private static bool Free(City city, V c, double half) { V from = c - new V(half, half), to = c + new V(half, half); return city.Near(from, to).Count == 0 && !city.PowerLine(from, to); }
 
         // ---- the tool ----
 

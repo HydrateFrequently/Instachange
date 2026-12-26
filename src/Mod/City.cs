@@ -84,15 +84,21 @@ namespace Instachange
 
         public List<Segment> Near(V from, V to)
         {
+            var r = new List<Segment>(); foreach (var e in Nets(from, to)) { var s = Segment(e); if (s != null && (s.type.road || s.track)) r.Add(s); }
+            return r;
+        }
+
+        /// <summary>Is there a power line? The game refuses a road through a pylon.</summary>
+        public bool PowerLine(V from, V to) => Nets(from, to).Any(e => m_EM.HasComponent<PrefabRef>(e) && m_EM.HasComponent<PowerLineData>(m_EM.GetComponentData<PrefabRef>(e).m_Prefab));
+
+        private List<Entity> Nets(V from, V to)
+        {
             var tree = Sys<Game.Net.SearchSystem>().GetNetSearchTree(true, out var deps); deps.Complete();
-            var r = new List<Segment>();
             using (var found = new NativeList<Entity>(256, Allocator.Temp))
             {
                 var it = new Collector { bounds = new Bounds2(new float2((float)from.x, (float)from.z), new float2((float)to.x, (float)to.z)), found = found };
-                tree.Iterate(ref it);
-                foreach (var e in found.AsArray()) { var s = Alive(I(e)) ? Segment(e) : null; if (s != null && (s.type.road || s.track)) r.Add(s); }
+                tree.Iterate(ref it); return found.AsArray().Where(e => Alive(I(e))).ToList();
             }
-            return r;
         }
 
         // ---- land ----
