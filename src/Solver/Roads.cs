@@ -114,7 +114,7 @@ namespace RampSolver
                 if (j < least) return FormattableString.Invariant($"road_distance has to be at least {least:0} m with ring_radius {ring:0}, or the roundabouts reach over the highway");
                 double most = Math.Min(-road.first, road.Last) - 40; if (j + ring > most) return FormattableString.Invariant($"Double roundabout: the road is {j + ring - most:0} m too short for its roundabouts");
                 Lay(plan, site, road, "road in", road.first, -j - ring); Lay(plan, site, road, "road", -j + ring, j - ring); Lay(plan, site, road, "road out", j + ring, road.Last);
-                foreach (var h in halves) { var at = h.road.At(-j, out _); Ring(plan, h.Name("ring"), at, ring, 2); plan.Join(at, ring + 25, h.Name("ring"), "road", "road in", "road out", h.Name("off"), h.Name("on")); }
+                foreach (var h in halves) { var at = h.road.At(-j, out _); Ring(plan, h.Name("ring"), at, ring, 2); plan.Join(at, ring + 25, h.Name("ring"), "road", "road in", "road out", h.Name("off"), h.Name("on")); plan.Join(h.road.At(-j - ring, out _), 20, h.Name("ring"), h.k == 0 ? "road in" : "road out"); /* from there on the road is built */ }
             }
             else Lay(plan, site, road, "road", road.first, road.Last);
             foreach (var h in halves)

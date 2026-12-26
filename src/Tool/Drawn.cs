@@ -26,7 +26,16 @@ namespace Instachange
             /// <summary>For the end of a leg of a place where many meet: pulled to the side, it turns the leg. Never for a leg that lies on a road that is there: that road says where it goes.</summary>
             public bool turns;
             /// <summary>The end of a road that turns as a whole when it is pulled to the side. Its bend has a point of its own.</summary>
-            public bool Swings => bend != null && knob == Settings.kStub;
+            public bool Swings => bend != null && knob == Settings.kStub && !still;
+            /// <summary>The other end of its road is joined to one that is there, so this one can't turn it.</summary>
+            public bool still;
+            /// <summary>The road that this end of a road is joined to, or null while it is free.</summary>
+            public Id? joins;
+            /// <summary>The type of that road, where it is a two-way highway.</summary>
+            public string twoWay;
+            /// <summary>Which end of a road it is, as "A_ahead", and whether that is the first road.</summary>
+            public string End => own.Substring(own.IndexOf('@') + 1);
+            public bool First => End[0] == 'A';
             public bool Second => bend.StartsWith("second", StringComparison.Ordinal);
             public bool Behind => bend.IndexOf("behind", StringComparison.Ordinal) > 0;
         }
@@ -53,6 +62,8 @@ namespace Instachange
         /// <summary>How far it reaches along the first highway or beside it, whichever is more: what the size slider sets.</summary>
         public double across;
         public bool steeper, weaves;
+        /// <summary>It has joints and extra lanes that are shorter than on real roads: see RampSolver.Site.Tighter.</summary>
+        public bool tighter;
         /// <summary>It is a mirror image: its ramps have the names from before that, so "off A+" leads onto the highway.</summary>
         public bool flipped;
         /// <summary>Which of the two roads lies on top, as in Layers, or 0 when they do not cross.</summary>
@@ -79,6 +90,8 @@ namespace Instachange
         public bool joined = true;
         /// <summary>The ends of its roads that belong to nothing else: the setting of each, how long it is, and where it ends.</summary>
         public readonly List<Handle> ends = new List<Handle>();
+        /// <summary>The same for those that are joined to open ends of roads that are there.</summary>
+        public readonly List<Handle> snapped = new List<Handle>();
         /// <summary>Where the extra lanes of the highways begin and end.</summary>
         public readonly List<Handle> lanes = new List<Handle>();
         public readonly List<Joint> nodes = new List<Joint>();
@@ -90,7 +103,7 @@ namespace Instachange
 
         public static Drawn Of(JToken p, Aim aim, double rotation)
         {
-            var d = new Drawn { aim = aim, rotation = rotation, key = p.ToString(Newtonsoft.Json.Formatting.None), type = (string)p["type"], width = (double)p["size_m"][0], depth = (double)p["size_m"][1], across = (double)p["across_m"], top = (double)p["highest_road_m"], tight = (double)p["tightest_ramp_m"], steeper = (bool)p["steeper"], weaves = (bool)p["weaves"], flipped = (bool?)p["flipped"] ?? false, layers = (int?)p["layers"] ?? 0 };
+            var d = new Drawn { aim = aim, rotation = rotation, key = p.ToString(Newtonsoft.Json.Formatting.None), type = (string)p["type"], width = (double)p["size_m"][0], depth = (double)p["size_m"][1], across = (double)p["across_m"], top = (double)p["highest_road_m"], tight = (double)p["tightest_ramp_m"], steeper = (bool)p["steeper"], tighter = (bool?)p["tighter"] ?? false, weaves = (bool)p["weaves"], flipped = (bool?)p["flipped"] ?? false, layers = (int?)p["layers"] ?? 0 };
             foreach (var u in (JObject)p["settings_used"]) d.used[u.Key] = (double)u.Value;
             if (p["extremes"] is JObject extremes) foreach (var u in extremes) d.extremes[u.Key] = (double)u.Value; d.extremes["max_height"] = d.top;
             d.swapped = p["swapped"]?.Select(x => (string)x).ToArray();
@@ -110,6 +123,8 @@ namespace Instachange
                 knob = Settings.kStub, own = (string)e["setting"], value = (double)e["length_m"], perMetre = 1, at = Place(e["at"]),
                 bend = (Place(e["at"]).Flat - (aim?.at ?? new V())).Length < kNear ? null : Bends(aim, (string)e["bend"]), turns = e["bend"] == null && aim?.star == null && (aim?.highway == null || !((string)e["setting"]).Contains("@A_")), way = V.Along((90 - (double)e["heading_deg"]) * Math.PI / 180)
             });
+            foreach (var e in p["joined_ends"] ?? new JArray()) if (Id.Read((string)e["joins"], out var to)) d.snapped.Add(new Handle { knob = Settings.kStub, own = (string)e["setting"], value = (double)e["length_m"], perMetre = 1, at = Place(e["at"]), joins = to, twoWay = (string)e["two_way"], way = V.Along((90 - (double)e["heading_deg"]) * Math.PI / 180) });
+            for (int i = 0; i < d.ends.Count; i++) { var h = d.ends[i]; h.still = d.snapped.Any(s => s.End[0] == h.End[0]); d.ends[i] = h; }
             foreach (var l in p["lanes"] ?? new JArray()) { P at = Place(l["at"]); V away = Place(l["away"]).Flat - at.Flat; d.lanes.Add(new Handle { knob = kLane, track = (string)l["ramp"], value = (double)l["length_m"], perMetre = 1, at = at, pull = away * (1 / Math.Max(1e-6, away.Length)) }); }
             foreach (var r in p["remove"]) if (Id.Read((string)r, out var id)) d.remove.Add(id);
             d.lights.AddRange(p["lights"].Select(l => (int)l)); if (p["no_lights"] is JArray dark) d.dark.AddRange(dark.Select(l => (int)l)); return d;
@@ -122,10 +137,11 @@ namespace Instachange
         /// <summary>An end so near to the crossing has no room for a bend.</summary>
         private const double kNear = 100;
 
-        /// <summary>The same for a leg that turns: by how much longer it gets, and by how many degrees it turns, clockwise. Less than a few metres to the side is nothing.</summary>
-        public double Swing(Handle h, V to, out double turn)
+        /// <summary>The same for a leg that turns: by how much longer it gets, and by how many degrees it turns, clockwise. Less than a few metres to the side is nothing. An end that was joined can lie
+        /// beside the line of its road, so there it counts from that line.</summary>
+        public double Swing(Handle h, V to, out double turn, bool exact = false)
         {
-            V was = h.at.Flat - aim.at, now = to - aim.at; turn = Math.Atan2(now.x * was.z - now.z * was.x, now.Dot(was)) * 180 / Math.PI; if (Math.Abs(turn) * Math.PI / 180 * now.Length < kSide) turn = 0; return now.Length - was.Length;
+            V now = to - aim.at, was = h.joins != null ? h.way * now.Length : h.at.Flat - aim.at; turn = Math.Atan2(now.x * was.z - now.z * was.x, now.Dot(was)) * 180 / Math.PI; if (!exact && Math.Abs(turn) * Math.PI / 180 * now.Length < kSide) turn = 0; return now.Length - was.Length;
         }
 
         /// <summary>
@@ -232,7 +248,7 @@ namespace Instachange
             }
             // Where a ramp is held.
             foreach (var u in pulls) if (Math.Abs(u.Value.came) > 0.5 && tracks.TryGetValue(u.Key, out var held)) r.Add(new Handle { knob = RampSolver.Pull.kAside, own = Solver.One(RampSolver.Pull.kAside, u.Key), track = u.Key, value = u.Value.aside, perMetre = 1, at = new P(u.Value.place, held.SelectMany(x => { var c = new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]); return Enumerable.Range(0, 9).Select(i => c.At(i / 8.0)); }).OrderBy(q => (q.Flat - u.Value.place).Length).First().y) });
-            r.AddRange(Junctions(tracks)); r.AddRange(lanes); r.AddRange(Bends()); r.AddRange(ends); return r;
+            r.AddRange(Junctions(tracks)); r.AddRange(lanes); r.AddRange(Bends()); r.AddRange(ends); r.AddRange(snapped); return r;
         }
 
         internal const string kLane = "extra_lane", kJunction = "road_distance", kBend = "bend";
@@ -252,7 +268,7 @@ namespace Instachange
         private IEnumerable<Handle> Bends()
         {
             Func<string, string> line = name => roads.Any(r => r.track == name + "+-") ? name + "+-" : name + "+";
-            foreach (var e in ends.Where(e => e.Swings))
+            foreach (var e in ends.Where(e => e.bend != null))
             {
                 double half = (e.at.Flat - aim.at).Length / 2; bool second = e.Second; P best = default(P); double near = 1e9;
                 foreach (var x in roads.Where(x => Pointed.Thing(x.track) is string t && (second ? t == "B" || t == "road" : t == "A"))) for (int i = 0; i <= 4; i++) { P p = new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]).At(i / 4.0); V v = p.Flat - aim.at; double off = (v - (e.at.Flat - aim.at) * 0.5).Length; if (off < near) { near = off; best = p; } }

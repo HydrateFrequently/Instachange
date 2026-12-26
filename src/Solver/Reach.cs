@@ -14,7 +14,7 @@ namespace RampSolver
         /// </summary>
         public static double[] Of(Site site, Recipe recipe, string name, double now, double least, double most, double step, Func<Plan, bool> suits, Func<bool> stop)
         {
-            Func<double, bool> fits = v => { var s = site.With(name, Math.Round(v, 3)); var best = s == null ? null : Solver.Run(s, recipe).Best; return best != null && suits(best); };
+            Func<double, bool> fits = v => { var s = site.With(name, Math.Round(v, 3)); var best = s == null ? null : Solver.Run(s, recipe).Best ?? (s.Tighter() is Site tight ? Solver.Run(tight, recipe).Best : null); return best != null && suits(best); };
             var r = new[] { End(now, least, step, fits, stop), End(now, most, step, fits, stop) }; return stop() ? null : r;
         }
 

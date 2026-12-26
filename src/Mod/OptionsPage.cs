@@ -33,8 +33,11 @@ namespace Instachange
         private OptionsPage(IMod mod) : base(mod) { }
 
         public bool PerformanceRendering { get; set; }
+        /// <summary>Sizes may go below those of real roads: see RampSolver.Site.Tighter.</summary>
+        public bool TightBends { get; set; }
+        internal static bool Tight => s_Page != null && s_Page.TightBends;
 
-        public override void SetDefaults() { PerformanceRendering = false; MoreDefaults(); }
+        public override void SetDefaults() { PerformanceRendering = TightBends = false; MoreDefaults(); }
 
         /// <summary>What a build with GameTest has more on the page: src/Test/Developer.cs.</summary>
         partial void MoreDefaults();
@@ -46,6 +49,7 @@ namespace Instachange
             {
                 var page = new OptionsPage(mod); page.SetDefaults(); var manager = GameManager.instance.localizationManager; string name = nameof(PerformanceRendering);
                 var texts = new Dictionary<string, string> { [page.GetSettingsLocaleID()] = "Instachange", [page.GetOptionLabelLocaleID(name)] = Catalog.kLines, [page.GetOptionDescLocaleID(name)] = Catalog.kLinesAbout,
+                    [page.GetOptionLabelLocaleID(nameof(TightBends))] = Catalog.kTight, [page.GetOptionDescLocaleID(nameof(TightBends))] = Catalog.kTightAbout,
                     [page.GetOptionLabelLocaleID(nameof(Freeze))] = Catalog.kFreeze, [page.GetOptionDescLocaleID(nameof(Freeze))] = Catalog.kFreezeAbout, [page.GetBindingKeyLocaleID(kFreeze)] = Catalog.kFreeze, [page.GetBindingMapLocaleID()] = "Instachange" }; page.MoreWords(texts); var words = new MemorySource(texts);
                 foreach (string locale in manager.GetSupportedLocales()) manager.AddSource(locale, words);
                 page.RegisterInOptionsUI(); s_Page = page;

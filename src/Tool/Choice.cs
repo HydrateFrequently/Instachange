@@ -80,7 +80,7 @@ namespace Instachange
         }
 
         /// <summary>The least and the most of the slider for that. Other numbers of legs than four take less or more room.</summary>
-        public double[] Ends => type != null && type.spokes > 0 && (m_Star || spokes != kUsualSpokes) && s_Many.TryGetValue(type.name, out var r) ? r : Sheet.Across(type);
+        public double[] Ends => type != null && type.spokes > 0 && (m_Star || spokes != kUsualSpokes) && s_Many.TryGetValue(type.name, out var r) ? new[] { Sheet.Tight ? Math.Round(r[0] * 0.067) * 10 : r[0], r[1] } : Sheet.Across(type);
         private static readonly Dictionary<string, double[]> s_Many = new Dictionary<string, double[]> { { "Pinavia", new double[] { 850, 1700 } }, { "Roundabout, three levels", new double[] { 480, 840 } }, { "Roundabout, two levels", new double[] { 480, 780 } } };
         /// <summary>Whether the last question was about a junction of many roads that is there.</summary>
         private bool m_Star;
@@ -114,7 +114,7 @@ namespace Instachange
             foreach (var x in plan.ramps) if (x.Key.StartsWith(Settings.kOuter + "@", StringComparison.Ordinal)) Fix(x.Key, x.Value + to.Value - h.value, kFine);
         }
         /// <summary>The same for a plan, with its bridges as well. one: for a change of one ramp alone.</summary>
-        public void Hold(Drawn plan, bool one = false, bool always = false) { Hold(plan.type, plan.used, one ? plan.ramps : null, always); if (m_Held != null) m_Swapped = plan.swapped; }
+        public void Hold(Drawn plan, bool one = false, bool always = false) { Hold(plan.type, plan.used, one ? plan.ramps : null, always); if (m_Held == null) return; m_Swapped = plan.swapped; if (plan.tighter) m_Held[Settings.kTight] = 2; }
         private string[] m_Swapped;
         /// <summary>Sizes of one ramp alone, by names of Solver.One. They belong to the interchange that is being shaped, so the next one begins without them.</summary>
         private readonly Dictionary<string, double> m_Own = new Dictionary<string, double>();
@@ -422,6 +422,16 @@ namespace Instachange
         }
         /// <summary>Lets go of everything that is fixed for this type.</summary>
         public void FreeAll() { LetGo(); ForgetOwn(); ForgetLanes(); flip = false; m_General.Clear(); if (type != null) m_Sizes.Remove(type.name); gap = null; m_Turns = null; Array.Clear(m_Bends, 0, 4); Across = null; }
+        /// <summary>After tight bends were switched off: every size that lies below the realistic ones goes up to the least of those.</summary>
+        public void Raise()
+        {
+            LetGo(); Action<Dictionary<string, double>, Recipe> raise = (l, of) =>
+            {
+                foreach (string name in l.Keys.ToList()) { int one = name.IndexOf('@'); var row = Sheet.Find(of, one < 0 ? name : name.Substring(0, one)); if (row != null && l[name] < row.least) l[name] = row.least; }
+            };
+            raise(m_Own, Shape); foreach (var x in m_Sizes) raise(x.Value, x.Key == type?.name ? Shape : Solver.Find(x.Key));
+            foreach (string name in m_Across.Keys.ToList()) m_Across[name] = Math.Max(m_Across[name], name == (type?.name ?? "") ? Ends[0] : Sheet.Across(name == "" ? null : Solver.Find(name))[0]);
+        }
         public bool AnyFixed => IsMixed || flip || m_General.Count > 0 || m_Own.Count > 0 || layers != 0 || m_Turns != null || gap != null || m_Bends.Any(b => b != 0) || Across != null || type != null && m_Sizes.TryGetValue(type.name, out var l) && l.Count > 0;
 
         /// <summary>The question for a place. seconds: how long to look. round: above 0 it looks elsewhere, because the game refused all that came before.</summary>
@@ -431,20 +441,20 @@ namespace Instachange
             var q = new JObject { ["junction"] = Question.Word(aim.Joins(this)), ["seconds"] = seconds, ["nearest"] = round == 0 }; string name = type?.name ?? m_HeldType ?? m_OrderType; if (name != null) q["type"] = "=" + name;
             m_Star = aim.star != null; aim.Tell(q, this); if (flip) q["flip"] = true; if (m_Swapped != null) q["swapped"] = new JArray(m_Swapped);
             var s = new JObject { ["compact"] = Weight(compact), ["flow"] = Weight(flow), ["low"] = Weight(low), ["variant"] = variant + 1000 * round };
-            if (Across != null) s[Settings.kSize] = Across.Value;
+            if (Across != null) s[Settings.kSize] = Across.Value; if (Sheet.Tight) s[Settings.kTight] = 1;
             foreach (var x in m_General) if (x.Key != Ditch.kSides) s[x.Key] = x.Value;
             if (m_Held != null) foreach (var x in m_Held) if (m_Part <= 0 || !x.Key.StartsWith(Settings.kOuter, StringComparison.Ordinal)) s[x.Key] = Give(x.Key, x.Value);
             if (type != null && m_Sizes.TryGetValue(type.name, out var sizes)) foreach (var x in sizes) s[x.Key] = x.Value;
             foreach (var x in m_Own) s[x.Key] = x.Value;
             // The setting of one type is an order too, and as one it keeps the lower road on the ground.
             int order = layers != 0 ? layers : Fixed(kOver, out double over) ? over > 0 ? Layers.kSecondOver : Layers.kFirstOver : 0; if (order != 0) { s["layers"] = order; s.Remove(kOver); }
-            q["settings"] = s; return q;
+            if (!Sheet.Tight) s.Remove(Settings.kTight); q["settings"] = s; return q;
         }
 
         /// <summary>The same question with every size as a plan has it.</summary>
         public JObject AskAs(Aim aim, Drawn plan)
         {
-            var q = Ask(aim, 1); q["type"] = "=" + plan.type; if (plan.swapped != null) q["swapped"] = new JArray(plan.swapped); foreach (var x in plan.used) if (q["settings"]["layers"] == null || x.Key != kOver) q["settings"][x.Key] = x.Value; return q;
+            var q = Ask(aim, 1); q["type"] = "=" + plan.type; if (plan.tighter && Sheet.Tight) q["settings"][Settings.kTight] = 2; if (plan.swapped != null) q["swapped"] = new JArray(plan.swapped); foreach (var x in plan.used) if (q["settings"]["layers"] == null || x.Key != kOver) q["settings"][x.Key] = x.Value; return q;
         }
 
         // ---- taking back ----
@@ -505,6 +515,9 @@ namespace Instachange
     /// <summary>The settings of a type, in the order and sections of the panel. The numbers come from the solver, so a new type needs nothing here.</summary>
     internal static class Sheet
     {
+        /// <summary>Whether sizes may go below those of real roads. The player switches it on in the game's options.</summary>
+        public static volatile bool Tight;
+
         private static readonly string[] s_Joints = { "joint_angle", "extra_lane", "joint_length" }, s_Legs = { "leg_length", "leg_to_ground", "leg_radius" }, s_Slopes = { "ramp_slope", "highway_slope", "road_slope", "max_height", "clearance", "clearance_existing", "max_cutting", Ditch.kSides },
             s_Limits = { "least_ramp_radius", "least_loop_radius", "longest_span", "pillar_gap", "weave_distance" };
         private static readonly Dictionary<string, Row> s_General = Generals();
@@ -543,7 +556,18 @@ namespace Instachange
             { "Partial cloverleaf A, two ramps a side", new double[] { 740, 1080 } }, { "Partial cloverleaf B", new double[] { 740, 1080 } }
         };
         /// <summary>The least and the most of that slider. Without a type it is for the crossing of two highways. A new type works without a line above, only with a slider that is too long.</summary>
-        public static double[] Across(Recipe type) => type != null && s_Across.TryGetValue(type.name, out var r) ? r : new double[] { type == null ? 480 : 300, 2000 };
+        public static double[] Across(Recipe type)
+        {
+            var r = type != null && s_Across.TryGetValue(type.name, out var known) ? known : new double[] { type == null ? 480 : 300, 2000 };
+            return !Tight ? r : new[] { type == null ? 320 : s_Tightest.TryGetValue(type.name, out double least) ? least : Math.Round(r[0] * 0.07) * 10, r[1] };
+        }
+        /// <summary>The same small end with tight bends.</summary>
+        private static readonly Dictionary<string, double> s_Tightest = new Dictionary<string, double>
+        {
+            { "Cloverleaf", 440 }, { "Cloverleaf with C-D roads", 960 }, { "Cloverstack", 580 }, { "Three flyovers and a loop", 760 }, { "Stack", 620 }, { "Turbine", 420 }, { "Pinavia", 790 }, { "Roundabout, three levels", 320 }, { "Roundabout, two levels", 320 },
+            { "Trumpet", 240 }, { "Trumpet, other way round", 240 }, { "Semi-directional T", 340 }, { "Full Y", 210 }, { "Evenly split Y", 230 }, { "Narrow Y", 530 }, { "Diamond", 230 }, { "Double roundabout", 380 }, { "Dogbone", 260 }, { "Half diamond", 120 }, { "Single point (SPUI)", 260 },
+            { "Folded diamond", 310 }, { "Folded diamond, other side", 310 }, { "Partial cloverleaf A", 620 }, { "Partial cloverleaf A, two ramps a side", 620 }, { "Partial cloverleaf B", 620 }
+        };
 
         public static Row General(string name) => s_General[name];
         public static bool IsGeneral(string name) => s_General.ContainsKey(name);
@@ -567,7 +591,7 @@ namespace Instachange
         {
             var r = new List<Row>();
             if (type != null) foreach (var k in type.knobs)
-                r.Add(new Row { name = k.name, section = "shape", unit = k.whole ? "" : k.about.StartsWith("degrees", StringComparison.Ordinal) ? "°" : k.about.StartsWith("percent", StringComparison.Ordinal) ? "%" : "m", least = k.least, most = k.to, usual = k.usual, toggle = k.whole && k.least == 0 && k.to == 1 });
+                r.Add(new Row { name = k.name, section = "shape", unit = k.whole ? "" : k.about.StartsWith("degrees", StringComparison.Ordinal) ? "°" : k.about.StartsWith("percent", StringComparison.Ordinal) ? "%" : "m", least = Tight ? k.Tightest : k.least, most = k.to, usual = k.usual, toggle = k.whole && k.least == 0 && k.to == 1 });
             r.AddRange(s_General.Values.Where(x => x.name != "road_slope" || type?.joins == "road")); return r;
         }
 
