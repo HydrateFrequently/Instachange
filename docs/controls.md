@@ -34,7 +34,10 @@ If this document has no answer, ask the owner before building. When a rule chang
 | Click beside the points, once frozen | nothing | nothing | proposed |
 | Rest on a slider | shows on the map what it changes | nothing | owner |
 
-- **A double click counts as one click** (owner, 26 December 2026), for arrows, points, buttons and the key alike. A press within half a second of the last one, at the same place, does nothing (the time is proposed). Two levels are two calm clicks. A new click asks `InterchangeTool.Counts` first, and a new button in the panel uses `click`, not `set`.
+- **A double click counts as one click** (owner, 26 December 2026), for arrows, points, buttons and the key alike. A press within a quarter of a second of the last one, at the same place, does nothing (the time is proposed). A second click on purpose counts. A new click asks `InterchangeTool.Counts` first, and a new button in the panel uses `click`, not `set`.
+- **What slows the player down is bad, what makes it easier for everyone is good** (owner, 26 December 2026). Hold every new gesture and every waiting time against this.
+- Nothing moves until the pointer is 6 pixels from where the button went down (owner).
+- Each slider has a − and a + for one step (owner). Held for half a second they run on, and stop as soon as the button is let go or the pointer leaves (proposed).
 - No further keys without the owner's yes. H is the only one of our own.
 - **Shift means "this ramp by itself, all of it".** What a drag changes depends on what is held, and the text at the pointer says it before the drag:
 
@@ -61,7 +64,7 @@ If this document has no answer, ask the owner before building. When a rule chang
 | arrows | blue bridge, green ground, light brown ditch, brown tunnel (`Solid.Color`) | owner |
 | white | a point to drag | proposed |
 | yellow, on the map | what is being changed now | proposed |
-| white, yellow, red numbers in the panel | as usual, beyond that but allowed, beyond the maximum | owner |
+| white, yellow, red numbers in the panel | as usual, beyond that but allowed, beyond the maximum. Yellow and red have a "!" too | owner |
 
 Shades come from the original game's UI, not from its mods.
 
@@ -112,5 +115,5 @@ One button, left of "Reset all". No key and no redo. While you shape, it takes b
 ## Open questions for the owner
 
 - **Chaining interchanges:** the owner wants to freeze one as complete and go on with the next. Proposed: frozen ones stay plans on the map that a click opens again, and one button builds them all.
-- **A mode for players who can't hold a button, aim exactly or tell colours apart:** the owner wants it later, once the UI works well (26 December 2026). Written, in no build yet: a click picks up a point and the next one puts it down, − and + beside each slider, a "!" beside yellow and red numbers.
+- **A mode for players who can't hold a button, aim exactly or tell colours apart:** the owner wants it later, once the UI works well (26 December 2026). Written, in no build yet: a click picks up a point and the next one puts it down.
 - **A road end that meets a highway from the side** needs an interchange there. The owner put this off.
