@@ -85,7 +85,7 @@ namespace Instachange
         /// <summary>Pulling the end of a road less than this many metres to the side, or a thirtieth of how far out it is, leaves its bend alone.</summary>
         private const double kSide = 10;
         /// <summary>An end so near to the crossing has no room for a bend.</summary>
-        private const double kNear = 60;
+        private const double kNear = 100;
 
         /// <summary>The same for a leg that turns: by how much longer it gets, and by how many degrees it turns, clockwise. Less than a few metres to the side is nothing.</summary>
         public double Swing(Handle h, V to, out double turn)
