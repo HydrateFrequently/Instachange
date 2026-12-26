@@ -79,6 +79,7 @@ JSON. `junction`, a place and the directions of new roads are needed. The names 
 | `seconds` | time limit. **New** | 40 |
 | `diagnostics` | true: the answer also has `joints`, `posts` and `case`. **New** | false |
 | `nearest` | true: when nothing fits, the answer also has the plan that [comes nearest](#the-plan-that-comes-nearest). Looks for up to half of `seconds` more | false |
+| `swapped` | the entry of the same name of a plan that came before: its roads then pass over each other in the same order. Without it, a question with all sizes of that plan can get other bridges. Where nothing fits that way, the order is chosen anew | |
 
 `dry_run`, `replace_highway` and `list_settings` stay behind in Subcontractor. They are not part of the question.
 
@@ -132,6 +133,7 @@ The numbers are made up. What each part means:
 - **`about`, `size_m`, `across_m`, `highest_road_m`, `tightest_ramp_m`:** for showing. The size is that of the ramps alone, along x and z. `across_m` is one number: along the first highway or beside it, whichever is more.
 - **`steeper`:** nothing fitted with the usual slopes, so ramps go up to 9 % and highways to 6 %. **`weaves`:** traffic has to change lanes between an entry and the next exit.
 - **`settings_used`:** the sizes of this plan. Given back as `settings`, they fix them.
+- **`swapped`:** the crossings where the usual upper road is the lower one, such as `"left1/B+"`. Given back as `swapped` in the question, together with `settings_used`, it gives the same bridges again.
 - **`ramp_settings`:** sizes of single ramps as they came out: how far out an outer ramp runs, and a `reach` that had to be longer than asked. Only to show, they are not needed to get the same plan again.
 - **`layers`:** which road lies on top, 0 when no through roads cross: 1 the second road on a bridge over the first, 2 the first over the second, 3 the first in a tunnel under the second, 4 the second in a tunnel under the first. The same numbers as the general setting `layers`; left out or 0, the type decides, as before. `Describe` lists for each type which it takes.
 - **The whole size:** `"size": 900` looks for an interchange whose `across_m` is as near to 900 as the type can be, 100 to 5000, or 0 for what suits best. It is a wish: when the place or the type does not allow it, the nearest comes back, not a refusal. Sizes that are given stay as given. Version 0.1.0 does not know it yet.

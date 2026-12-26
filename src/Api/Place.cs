@@ -140,7 +140,7 @@ namespace Instachange
         /// <summary>What passes through, the outline, and the mirror.</summary>
         private void Rest(Question q, ICity city)
         {
-            Through(q, city);
+            Through(q, city); site.swapped = q.swapped;
             if (q.inside != null) { site.inside = q.inside.Select(Local).ToArray(); site.mustStayInside = true; }
             // So far as in the world; the solver knows only traffic on the right.
             if (!left) return;
