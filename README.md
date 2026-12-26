@@ -16,6 +16,7 @@ The solver works out an interchange for one particular place. It bends one of 21
 | `tests/` | the solver's test, `Api/` for the interface, and `Example.cs`, the shortest way from a question to roads |
 | `reference/` | code from Subcontractor that built the solver's roads in the game, only to read |
 | [docs/handover.md](docs/handover.md) | **start here:** what is done, what is left, and what the player tool should be |
+| [docs/controls.md](docs/controls.md) | how players control everything: gestures, colours, where settings live. **Read before adding any control** |
 | [docs/solver.md](docs/solver.md) | how to use the solver: inputs, outputs, settings, tests |
 | [docs/game.md](docs/game.md) | what the game accepts and refuses, and how to preview, build and undo |
 | [docs/interface.md](docs/interface.md) | what other mods call, and how one mod depends on another |
