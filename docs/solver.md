@@ -38,6 +38,7 @@ var roads = new Pieces(plan);      // roads.bits: one game road each; roads.node
 | `inside`, `mustStayInside` | an outline for the ramps, and whether it is a rule or a wish |
 | `limits` | slopes, clearance, pillars and so on. `Settings.Set` changes them by name |
 | `given` | sizes that are fixed or limited to a range. `Settings.Set` fills it |
+| `spokes` | in place of `a` and `b` or `road`: three legs or more, see [below](#more-than-four-legs) |
 | `tries`, `seed` | how long to look, and where to begin. The same question with the same seed gives the same answer |
 
 A `Highway` has a middle line (straight or bent), a number of lanes for each direction, and `gap`, the distance between the middles of its two directions. `Site.Leg` gives one leg another gap. `Stumps.Join` bends legs into the open ends of highways that exist. `stays` marks a highway that exists and keeps its heights, and `loose` one of those that ends loosely, so that what is new may go on past it and its two directions end side by side. A `Stump` with `rightLanes` and `leftLanes` is a highway with both directions on one road: there both carriageways end at one node. `one` and `oneAt` are for a new highway that is one two-way road outside the interchange: the lanes in each direction, and how far their middle lies from the middle of that road. Its two directions then close again at each end (`Plan.Closes`); on uneven land they get 60 m more to come to the same height.
@@ -67,6 +68,16 @@ Make a new `Site` for every question. The solver keeps the smoothed land in it (
 - `Solver.Choose` tries every type for a kind of junction, or the ones with a word in their name, and sorts them, best first. It leaves out types that weave or miss directions unless they are named, and the two Ys, which lay the first highway in a way of their own (`Recipe.named`). When nothing fits, it tries once more with steeper roads (ramps 9 %, highways 6 %, other roads 8 %) and sets `steeper`. It doesn't when `ramp_slope` or `highway_slope` was changed, so asking for 7 % can fail where the usual 6 % succeeds.
 - `Solver.Run` works on one type and doesn't try steeper roads.
 - **Where the search begins:** with the usual sizes, then with sizes that are known to be good for that type and angle (`Starts.cs`, found on flat land with straight highways), then anywhere, then around the best few. Without these starts a turbine came out between 600 and 1,770 m wide.
+
+## More than four legs
+
+`Recipe.spokes` says how many legs a type can have: 8 for the two roundabouts, 6 for the Pinavia, 0 for the others. `Site.spokes` holds the legs, each a `Spoke`: a highway or a normal road that ends at the middle (`half` 0), or one half of a highway that runs through (`half` 1 for `a`, 2 for `b`). `Site.Star` is true then, `joins` is `star`, and `Site.Angle` means nothing.
+
+- **Roundabout with two levels:** one highway runs through on another level, all other legs end at the ring. **With three levels:** two run through. A through highway may turn by up to 30 degrees.
+- **Pinavia:** every leg is a highway. With three or four legs nobody changes lanes; from five on two lanes stay on the ring, and some ways need one change.
+- Legs too close together need a wider ring, and the refusal says how wide. At the same width, more legs have shorter ramps.
+- The usual widths on flat land, evenly spread: roundabout with two levels 480 to 570 m, Pinavia 870 m with three legs and 1,450 to 1,630 m with six.
+- Without `spokes` nothing changes: a crossing of two roads goes the old way with the same results.
 
 ## The settings
 
@@ -102,12 +113,18 @@ General settings, in metres, degrees and percent:
 | 2 | on a bridge | on the ground |
 | 3 | in a tunnel | on the ground |
 | 4 | on the ground | in a tunnel |
+| 5 | in an open ditch | on the ground |
+| 6 | on the ground | in an open ditch |
 
-`Recipe.layers` lists what a type takes: the Pinavia none, the two-level roundabout and the dogbone not 4, all others every one. `Layers.Of(plan)` tells what a plan has. A tunnel is at least 12 m deep where the other road passes, because the game digs an open cutting above that and can't lead a road on the ground over one. The same holds over any open cutting, also where sloping land makes one: the upper road has to count as a bridge for the game there, so it lies at least 9 m above the land. `max_cutting` doesn't count for a tunnel, and nothing goes deeper than 28 m. For 4 the Full Y needs steeper roads and more land than usual, and a semi-directional T other sizes. At the ends of its angles a trumpet has no tunnels, and a Full Y or T not number 4. On land that slopes by about 3 % the lower road follows the ground; on steeper land its joints can still lift it by some metres. An existing highway may be lifted or lowered too, between the nodes where it is replaced.
+`Recipe.layers` lists what a type takes: the Pinavia none, the two-level roundabout and the dogbone neither 4 nor 6, all others every one. `Layers.Of(plan)` tells what a plan has. A tunnel is at least 12 m deep where the other road passes, because the game digs an open cutting above that and can't lead a road on the ground over one. The same holds over any open cutting, also where sloping land makes one: the upper road has to count as a bridge for the game there, so it lies at least 9 m above the land. `max_cutting` doesn't count for a tunnel, and nothing goes deeper than 28 m. For 4 the Full Y needs steeper roads and more land than usual, and a semi-directional T other sizes. At the ends of its angles a trumpet has no tunnels, and a Full Y or T not number 4. On land that slopes by about 3 % the lower road follows the ground; on steeper land its joints can still lift it by some metres. An existing highway may be lifted or lowered too, between the nodes where it is replaced.
 
 `level@left_out` puts one ramp on a level (`Stack.cs`): over so many of the roads that it crosses, the lowest first, and under the others. Both directions of a highway count as one road. The names are those of the ramp, as in `outer_radius@right_in`. Its ends stay at the height of the roads that they join, and between them it goes up to halfway along its length and evenly down again. Where it crosses a road away from its middle it still has the full clearance there. A ramp that is too short for its level would lift the highway at its end, so it is refused, with the name of the ramp. A level that contradicts `layers` is refused too. `Stack.Of(plan)` tells for each ramp that crosses something the level it has, and from which to which it can get at the slopes allowed: that is an estimate, made as if all else lay on the ground.
 
-Where a highway ends at another one, its lanes end and begin on one side only, so that nobody weaves into a lane from both sides. The right lane of the highway goes on as the ramp, and the ramp from the other highway becomes its left lane. With traffic on the left it is the other way round. So the line of such a ramp begins or ends beside the middle of the highway: 4 m with three lanes, 8 m with five (`Plan.Over`). The node lies halfway between the two.
+A ditch is as deep as the clearance and a little more, about 11 m, and has no least depth of its own. The road over it stays on the ground on both sides and is a bridge only where it crosses. The game would refuse that by its own measure, so whoever builds the plan has to tell it which roads lie on the ground and which are bridges (docs/game.md, "Open ditches"). `Layers.Rise` tells how high a road stands above the ditch, for its pillars and pieces. A ditch can't pass under a road that is there already and stays.
+
+Where a highway ends at another one, its lanes end and begin on one side only, so that nobody weaves into a lane from both sides. The left lane of the highway goes on as the ramp and the right ones end, so that traffic merges to the left: the design manuals of Texas (8.1.6.2) and California (504.3 and 504.6) ask for that side. The ramp from the other highway becomes its right lane, and the others open to the left of it; for that no manual was found that names a side. With traffic on the left it is the other way round. So the line of such a ramp begins or ends beside the middle of the highway: 4 m with three lanes, 8 m with five (`Plan.Over`). A Y goes on with two lanes instead of one. The node lies halfway between the two.
+
+`Plan.swapped` names the crossings where a search found it better to swap the usual upper and lower road. Only some tries of a search look for that, so a question with all sizes of a plan needs `Site.swapped` as well to get the same bridges again. Where that order does not fit, the bridges are chosen anew. The sizes are rounded to three digits before a plan is built: with those that it tells, the same plan comes out.
 
 The SPUI has sizes of its own: `turn_radius` (left turns in the middle, usually 36, at least 25), `slip_radius` (right turns), `road_distance` (where the right turns meet the road) and `road_over` (1: the road passes over the highway, 0: under it). `least_ramp_radius` doesn't count for its turns at the lights.
 
@@ -120,6 +137,8 @@ The semi-directional T, the evenly split Y and the narrow Y are one interchange 
 - **Below 90** traffic between the arms would have to turn sharply. It leaves on the right instead, goes a long way around on the outside, past the highway that ends, and comes in from the right again. `around_radius` is the bend of that way. With `outside` 1 the ramps of both directions do so, with 0 one of them turns between the arms.
 
 At 135 and at 90 the ramps change over from one shape to the other. Between those places each ramp follows the angle, and all the sizes can often be kept. The highway that ends has to lie at least 6 degrees beside each arm. Where a right turn has no room before the other ramp begins, it gets a wider bend or runs beside its highway for a while; `ramp_settings` tells the bend that came out. A Y below 135 has no through roads, so it takes no `layers`. Highways that are there, or run into some that are, lie as they lie: then `arms` is what was measured there, and the T is built. A first highway that bends towards the space between the arms can bring them too close together, and then nothing fits. `arms` and `outside` keep their preset in the search unless they are given.
+
+A plan can also have a kind of its own for each ramp (`src/Solver/Mixed.cs`). The name of such a type says what it is: `Mixed crossing LFSF` has a letter for each left turn (L loop, F flyover, S sweep around the middle), and `Mixed diamond Da` one for each side of the highway (D plain ramps, a loop onto the highway, b loop off it, A and B the same with both plain ramps too). They are not in `Solver.Recipes`, so nothing tries or lists them unasked; `Solver.Find` makes one from its name. `Mixed.Next` tells what a ramp can become. Two loops side by side weave, so it only leads there where they weave already. Not every order of flyovers, sweeps and loops fits everywhere, mostly because of slopes or because an outer ramp would have to go too far out; `type=mixed` prints those without a plan at a right angle. In a mix the swing of the sweeps is called `sweep_swing`, so that flyovers keep theirs.
 
 The Pinavia's `ring_roundness` goes from 0 (a square ring with rounded corners) to 100 percent (a circle), and `ring_size` is the distance to its sides in every shape. `Loop.cs` works the line out. The search takes rings from 260 m, because there every shape fits near a right angle on level land, so the roundness can be changed with the other sizes kept. From 200 m may be asked for: that small, only squarer ones fit. A type's setting marked `hard` takes nothing beyond its range.
 
@@ -177,8 +196,10 @@ The version that was last seen in the game (Subcontractor 2d8be0f) needed about 
 | `tests/run.sh 0/18` to `17/18` | one part of it, for spreading it out |
 | `tests/run.sh place`, `slopes`, `stumps` | only cases of that kind |
 | `tests/run.sh hills` | hills and everything after them in the list: slopes, railways, traffic on the left and more |
+| `tests/run.sh stars` | three to eight legs. Takes `type=Roundabout` or `type=Pinavia` as well |
 | `tests/run.sh roads` | normal roads of 16 to 40 m that cross a highway, about two minutes |
 | `tests/run.sh type=SPUI` | the cases that are the same for each type, for one type. Takes a part as well: `type=SPUI 0/4` |
+| `tests/run.sh type=mixed` | the types of `Mixed`: every pair of sides of a diamond, and every set of left turns without two loops side by side, at five angles |
 | `tests/run.sh <file>` | answers one saved question, with all types for that junction. See the bug below |
 
 Last full run, on this copy: 1,647 cases, 1,122,535 checks passed, none failed. 1 of 105,265 predicted pillars stood on a road. The lines "nothing fits" are not failures: at the end of a range that can happen, and the solver says why.

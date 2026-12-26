@@ -34,7 +34,7 @@ namespace RampSolver
             R("pillar_gap", 0, 15, 1, l => l.pillar, (l, v) => l.pillar = v, "from a pillar to the edge of a road below"),
             R("least_loop_radius", 25, 150, 1, l => l.loop, (l, v) => l.loop = v, "tightest bend of a loop"),
             R("least_ramp_radius", 25, 300, 1, l => l.ramp, (l, v) => l.ramp = v, "tightest bend of the other ramps"),
-            R("layers", 0, 4, 1, l => l.layers, (l, v) => l.layers = v, "which road lies on top; 0: as the type has it, 1: the second road over the first, 2: the first over the second, 3: the first in a tunnel under the second, 4: the second in a tunnel under the first"),
+            R("layers", 0, 6, 1, l => l.layers, (l, v) => l.layers = v, "which road lies on top; 0: as the type has it, 1: the second road over the first, 2: the first over the second, 3: the first in a tunnel under the second, 4: the second in a tunnel under the first, 5: the first in an open ditch under the second, 6: the second in a ditch under the first"),
             R("weave_distance", 0, 1500, 1, l => l.weave, (l, v) => l.weave = v, "least distance between an entry and the next exit"),
         };
 
@@ -74,11 +74,11 @@ namespace RampSolver
             {
                 if (v.Length != 1) return $"{name}: give one number";
                 if (v[0] < r.least || v[0] > r.most) return FormattableString.Invariant($"{name}: {r.least:0.##} to {r.most:0.##}, {r.about}");
-                if (name == "layers" && v[0] != Math.Floor(v[0])) return "layers: a whole number, 0 to 4";
+                if (name == "layers" && v[0] != Math.Floor(v[0])) return "layers: a whole number, 0 to 6";
                 if (name == "leg_to_ground" && v[0] != Math.Floor(v[0])) return "leg_to_ground: 0 or 1";
                 r.set(site.limits, v[0] * r.scale); return null;
             }
-            var knobs = Solver.Recipes.SelectMany(x => x.knobs).Where(k => k.name == name).ToList();
+            var knobs = Solver.Recipes.SelectMany(x => x.knobs).Concat(Crossings.Extra).Where(k => k.name == name).ToList();
             if (knobs.Count == 0) return $"there is no setting \"{name}\"";
             // Beyond the usual range is allowed, within reason: the checks still hold.
             double least = knobs.Min(k => k.least), most = knobs.Max(k => k.to), wide = most - least; if (knobs.All(k => k.whole || k.hard)) wide = 0;

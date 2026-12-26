@@ -234,12 +234,12 @@ namespace RampSolver
             // A right turn leaves before the road goes on as the other ramp, and joins after that has come in. Where its bend is too short for that, it gets a wider one.
             Func<string, Track, Track, double, double, int, Side, Side, Track> around = (name, from, to, turn, r, n, off, on) =>
             {
-                double len = 0, wide = r; bool can = off != on && -turn < Rad(60), beside = can && -turn < Rad(24);
+                string own1 = Solver.One("lead", name); double len = site.given.TryGetValue(own1, out var given) ? given[0] : 0, wide = r; bool can = off != on && -turn < Rad(60), beside = can && -turn < Rad(24);
                 for (int i = 0; ; i++)
                 {
                     var x = right(name, from, to, turn, r, len, beside, n, off, on); if (x == null && (beside || !can)) return null; string no = x == null ? why : Room(plan, from, true) ?? Room(plan, to, false);
-                    if (no == null) { if (r != wide) plan.ramps[Solver.One("outer_radius", name)] = Math.Round(r, 1); return x; }
-                    if (i >= 40) { why = no; return null; } if (x != null) Crossings.Drop(plan, x); if (beside) len += 15; else if (x == null || i >= 14) { if (!can) { why = no; return null; } beside = true; r = wide; len = 0; } else { r *= 1.08; len += 12; }
+                    if (no == null) { if (r != wide) { plan.ramps[Solver.One("outer_radius", name)] = r; plan.ramps[own1] = len; } return x; } // with these two the same ramp comes out at once
+                    if (i >= 40) { why = no; return null; } if (x != null) Crossings.Drop(plan, x); if (beside) len += 15; else if (x == null || i >= 14) { if (!can) { why = no; return null; } beside = true; r = wide; len = 0; } else { r = Math.Round(r * 1.08, 3); len += 12; }
                 }
             };
             if (around("right in", way, outTwo, -tm, rr, two, Side.Right, own) == null || around("right out", inOne, back2, -tl, rs, two, own, Side.Right) == null) return why;

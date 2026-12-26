@@ -82,6 +82,13 @@ namespace RampSolver
         /// <summary>Decides who passes over whom by rank, and tries the other way where that gives nothing or is lower. Null and a reason when nothing fits.</summary>
         public static string Solve(Plan plan, int flips)
         {
+            // Other bridges can move the ends of the roads by more than 100 m, so an order that was asked for is only left where it does not fit.
+            if (plan.order != null) { string no = Lay(plan, 0); if (no == null || plan.faults != null) return no; plan.order = null; }
+            return Lay(plan, flips);
+        }
+
+        private static string Lay(Plan plan, int flips)
+        {
             // A new highway is drawn much longer than it is built. How long it is built depends on its heights, so roads far out count only once it
             // turns out to reach them.
             plan.Keep(false); string why = Settle(plan, flips);
@@ -97,11 +104,14 @@ namespace RampSolver
                 double ra = plan.Rank(m.a, m.ia[m.ia.Length / 2]), rb = plan.Rank(m.b, m.ib[m.ib.Length / 2]);
                 m.aOver = ra > rb;
             }
-            Layers.Dig(plan); var set = new HashSet<Meeting>(); Dictionary<Mouth, double> ends = null; plan.arches.Clear();
+            Layers.Dig(plan); var usual = zones.Select(m => m.aOver).ToArray();
+            if (plan.order != null) foreach (var m in zones) if (!Sure(plan, m)) { m.aOver = !m.aOver; if (!plan.order.Contains(Name(zones, m))) m.aOver = !m.aOver; }
+            var set = new HashSet<Meeting>(); Dictionary<Mouth, double> ends = null; plan.arches.Clear();
             if (plan.stack.Count > 0)
             {
                 // Without the levels first, to see how high the ends of those ramps lie by themselves.
                 if (Heights(plan) == null) ends = Stack.Ends(plan); set = Stack.Set(plan, out string no); if (no != null) return no; Layers.Dig(plan);
+                for (int i = 0; i < zones.Count; i++) if (set.Contains(zones[i])) usual[i] = zones[i].aOver; // asked for, so not swapped by the search
             }
             string why = Heights(plan); double cost = why == null ? Cost(plan) : 1e12;
             if (flips > 0)
@@ -110,13 +120,14 @@ namespace RampSolver
                     bool better = false;
                     foreach (var m in zones)
                     {
-                        if (m.same || set.Contains(m) || plan.locked.Contains(m.a.name + "/" + m.b.name) || plan.locked.Contains(m.b.name + "/" + m.a.name) || Layers.Keeps(plan, m)) continue;
+                        if (set.Contains(m) || Sure(plan, m)) continue;
                         m.aOver = !m.aOver;
                         string w = Heights(plan); double c = w == null ? Cost(plan) : 1e12;
                         if (c < cost - 1) { cost = c; why = null; better = true; } else m.aOver = !m.aOver;
                     }
                     if (!better) break;
                 }
+            plan.swapped.Clear(); plan.swapped.AddRange(zones.Where((m, i) => m.aOver != usual[i]).Select(m => Name(zones, m)));
             string last = Heights(plan);
             if (last != null) return why ?? last;
             if (set.Count > 0)
@@ -128,6 +139,12 @@ namespace RampSolver
             Smooth(plan);
             string low = Layers.Reached(plan); if (plan.faults == null) return low; plan.Note(low, 3); return null;
         }
+
+        /// <summary>Whether it is settled which of the two passes over the other.</summary>
+        private static bool Sure(Plan plan, Meeting m) => m.same || plan.locked.Contains(m.a.name + "/" + m.b.name) || plan.locked.Contains(m.b.name + "/" + m.a.name) || Layers.Keeps(plan, m);
+
+        /// <summary>A crossing with its upper road first, as Plan.swapped has it.</summary>
+        private static string Name(List<Meeting> all, Meeting m) { int n = all.Where(x => !x.same && x.a == m.a && x.b == m.b).ToList().IndexOf(m); return m.Over.name + "/" + m.Under.name + (n > 0 ? "#" + (n + 1) : ""); }
 
         /// <summary>Metres of height, added up along every road.</summary>
         private static double Cost(Plan plan) { double c = 0; foreach (var t in plan.tracks) for (int i = 0; i < t.Count; i++) c += Math.Abs(t.y[i] - plan.Ground(t, i)) * t.step; return c; }

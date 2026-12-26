@@ -28,6 +28,11 @@ internal static class GameTestTest
             var city = new FakeCity(); var aim = Found(city, new Lay(city.ground, false).Way(Lay.kHighway, new V(0, 0), 0, -1400, 1400), new Lay(city.ground, false).Way(Lay.kHighway, new V(0, 0), 90, -1400, 1400, 24, 0, Lay.kOver));
             Check(aim.highway != null && aim.second != null, "the tool does not see both"); var top = city.Near(new V(-20, -20), new V(20, 20)).Max(s => s.curve.At(0.5).y); Check(Math.Abs(top - 511) < 0.5, $"the upper one is at {top:0.0}");
         });
+        foreach (int n in new[] { 3, 5 }) Test($"game test: {n} highways that meet", () =>
+        {
+            var city = new FakeCity(); var lay = new Lay(city.ground, false); for (int i = 0; i < n; i++) lay.Way(Lay.kTwoway, new V(0, 0), 360.0 * i / n, 0, 1400, 0); Check(lay.roads.nodes.Count(x => x.at.Flat.Length < 1) == 1, "they do not share a node");
+            var aim = Found(city, lay); Check(aim.star == n, $"the tool sees {aim.star?.ToString() ?? "no"} spokes");
+        });
         Test("game test: open ends", () =>
         {
             var city = new FakeCity(); var lay = new Lay(city.ground, false); foreach (double c in new[] { 0.0, 90, 180, 270 }) lay.Way(Lay.kHighway, new V(0, 0), c, 640, 1400); var aim = Found(city, lay);

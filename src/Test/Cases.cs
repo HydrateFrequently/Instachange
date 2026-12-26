@@ -26,6 +26,7 @@ namespace Instachange
                 case "roads there": return There();
                 case "shaping": return new[] { "Single point (SPUI)", "Turbine", "Dogbone", "Trumpet", "Cloverleaf" }.Where(n => Catalog.Tiles.Any(t => t.type == n)).SelectMany(Shaping);
                 case "does not fit": return new[] { C("Cloverleaf, wide loops and low", () => Nothing("Cloverleaf", c => { c("max_height", 6); c("loop_radius", 200); })), C("Turbine, much too small", () => Nothing("Turbine", c => c("sweep_radius", 0))), C("Single point, much too wide", () => Nothing("Single point (SPUI)", c => c("slip_radius", 1e9))) };
+                case "spokes": return Spokes();
                 case "lanes": return Lanes();
                 case "angles": return Angles();
                 case "hill": return Catalog.Tiles.Where(t => t.type != null).Select(t => C(t.title, () => Hill(t)));
@@ -100,6 +101,8 @@ namespace Instachange
 
         private double Out => Math.Min(1500, m_Half) - 60;
 
+        private static readonly int[] kSix = { 70, 80, 90, 100, 110 };
+
         private IEnumerable<KeyValuePair<string, Script_>> There()
         {
             string[] roads = { "Diamond", "Single point (SPUI)", "Dogbone", "Double roundabout", "Partial cloverleaf A", "Trumpet", "Turbine" }, cross = { null, "Turbine", "Cloverstack", "Pinavia" }; var r = List(); const string h = Lay.kHighway, spui = "Single point (SPUI)"; Func<string, string> title = t => t ?? "Best fit";
@@ -112,6 +115,9 @@ namespace Instachange
             foreach (string t in cross) add(t, " where two highways cross on one level", () => new[] { New().Way(h, m_Field, 0, -Out, Out), New().Way(h, m_Field, 90, -Out, Out) }, null);
             foreach (string road in new[] { "Medium Road", "Large Road" }) foreach (string t in new[] { null, "Diamond", spui }) add(t, $" where a {road.ToLowerInvariant()} crosses", () => new[] { New().Way(h, m_Field, 0, -Out, Out), New().Way(road, m_Field, 90, -Out, Out, 0) }, null);
             foreach (string t in new[] { "Diamond", "Trumpet" }) add(t, " on a two-way highway", () => new[] { New().Way(Lay.kTwoway, m_Field, 0, -Out, Out, 0) }, null);
+            // A single point on a bent highway on a slope, and with a road of six lanes at all angles: the cause for the game's no there is likely, not proven.
+            foreach (double radius in new[] { 1500.0, 900 }) foreach (int n in new[] { 2, 3 }) r.Add(C($"{spui} on a bend of {radius} m on a slope, road with {n} lanes each way", () => On(spui, () => new[] { New().Way(h, m_Hill, 0, -640, 640, 24, radius) }, () => m_Tool.Set("roadLanes", n), true)));
+            foreach (int a in kSix) add(spui, $" on a highway, six-lane road at {a} degrees", () => new[] { New().Way(h, m_Field, 0, -Out, Out) }, () => { m_Tool.Set("roadLanes", 3); m_Tool.Set("angle", a); });
             add(spui, " on an avenue", () => new[] { New().Way("Large Road", m_Field, 0, -Out, Out, 0) }, null);
             // Highways that end around the place: the new ones run into them.
             add("Cloverstack", " between four open ends", () => new[] { New().Way(h, m_Field, 0, kEnds, Out).Way(h, m_Field, 180, kEnds, Out).Way(h, m_Field, 90, kEnds, Out).Way(h, m_Field, 270, kEnds, Out) }, null); return r;
@@ -122,12 +128,12 @@ namespace Instachange
         private Lay New() => new Lay(p => Here.Ground(p), m_Tool.choice.left);
 
         /// <summary>Lays roads, one lot after the other so that they meet as when a player draws them, points at the middle of the field, builds and compares.</summary>
-        private IEnumerator On(string type, Func<Lay[]> roads, Action set)
+        private IEnumerator On(string type, Func<Lay[]> roads, Action set, bool hill = false)
         {
-            yield return Find(false); yield return Empty(); foreach (var l in roads()) { yield return Put(l.roads); if (m_Layer.Built) continue; m_To.Add("the test's own roads stand", Results.kLook, "the game refused them, so this case says nothing about the mod"); yield return Empty(); yield break; }
-            yield return Pick(type); set?.Invoke(); yield return Aim(m_Field); var told = Told(); var aim = m_Tool.Target;
-            m_To.Is("the tool sees the roads that are there", aim != null && !aim.Free, aim == null ? "it points at nothing" : $"highway {(aim.highway != null ? "yes" : "no")}, second {(aim.second != null ? "yes" : "no")}, open ends {aim.legs.Count}");
-            yield return Shot("preview", m_Field, Math.Max(300, (m_Tool.Plan?.across ?? 600) * 0.9)); Answer("the game takes it", told); yield return Build(true); yield return Empty();
+            yield return Find(hill); V at = hill ? m_Hill : m_Field; yield return Empty(); foreach (var l in roads()) { yield return Put(l.roads); if (m_Layer.Built) continue; m_To.Add("the test's own roads stand", Results.kLook, "the game refused them, so this case says nothing about the mod"); yield return Empty(); yield break; }
+            yield return Pick(type); set?.Invoke(); yield return Aim(at); var told = Told(); var aim = m_Tool.Target;
+            m_To.Is("the tool sees the roads that are there", aim != null && (!aim.Free || aim.star != null), aim == null ? "it points at nothing" : $"highway {(aim.highway != null ? "yes" : "no")}, second {(aim.second != null ? "yes" : "no")}, open ends {aim.legs.Count}");
+            yield return Shot("preview", at, Math.Max(300, (m_Tool.Plan?.across ?? 600) * 0.9)); Answer("the game takes it", told); yield return Build(true); yield return Empty();
         }
 
         // ---- shaping ----
@@ -284,6 +290,22 @@ namespace Instachange
             m_Tool.Set("workshop", 1); yield return Frames(3); yield return Rest(); var handle = m_Tool.Handles.FirstOrDefault(); if (m_Tool.Handles.Count > 0) { yield return Drag(handle, 10, "dragging it all the same", false, 0); } yield return Empty();
         }
 
+        // ---- spokes ----
+
+        /// <summary>Types that take more or fewer than four roads, on empty land and where such a junction of two-way highways is there already.</summary>
+        private IEnumerable<KeyValuePair<string, Script_>> Spokes()
+        {
+            var r = List(); var types = Catalog.Tiles.Where(t => t.type != null && t.Recipe.spokes > 0).Select(t => t.type).ToList();
+            foreach (string t in types) foreach (int n in new[] { 3, 5, 6 }) r.Add(C($"{t}, {n} spokes", () => Spoke(t, n)));
+            foreach (string t in types.Take(1).Append("Pinavia").Append(null).Distinct()) foreach (int n in new[] { 3, 5 }) if (t == null || types.Contains(t)) r.Add(C($"{t ?? "Best fit"} where {n} highways meet", () => On(t, () => { var l = New(); for (int i = 0; i < n; i++) l.Way(Lay.kTwoway, m_Field, 360.0 * i / n, 0, Out, 0); return new[] { l }; }, null))); return r;
+        }
+
+        private IEnumerator Spoke(string type, int n)
+        {
+            yield return Find(false); yield return Empty(); yield return Pick(type); m_Tool.Set("spokes", n); if (m_Tool.choice.spokes != n) { m_To.Add("takes that many", Results.kPass, $"no, {m_Tool.choice.spokes} is the least"); yield break; }
+            yield return Aim(m_Field); var told = Told(); Answer("the game takes it", told); if (!m_Tool.Buildable) yield return Shot("refused", m_Field, Math.Max(300, (m_Tool.Plan?.across ?? 600) * 0.9)); yield return Build(true); yield return Empty();
+        }
+
         // ---- lanes, angles, hills: only the preview ----
 
         private IEnumerable<KeyValuePair<string, Script_>> Lanes()
@@ -291,6 +313,7 @@ namespace Instachange
             var r = List(); foreach (string t in new[] { "Single point (SPUI)", "Diamond" }) for (int n = 2; n <= Choice.kMostLanes; n++) for (int k = 1; k <= Choice.kRoads.Length; k++) { int a = n, b = k; r.Add(C($"{t}, highway {a}, road {b}", () => Only(t, () => { m_Tool.Set("lanes", a); m_Tool.Set("roadLanes", b); }))); }
             foreach (string t in new[] { "Turbine", "Trumpet", "Semi-directional T", "Full Y" }) for (int n = 2; n <= Choice.kMostLanes; n++) { int a = n; r.Add(C($"{t}, highways {a}", () => Only(t, () => m_Tool.Set("lanes", a)))); }
             foreach (string t in new[] { "Semi-directional T", "Evenly split Y", "Narrow Y" }) foreach (double arms in new[] { 180.0, 135, 120, 90, 70, 45, 25 }) { double a = arms; r.Add(C($"{t}, arms {a}", () => Only(t, () => m_Tool.Set("fix:" + Ends.kArms, a)))); }
+            foreach (int x in kSix) r.Add(C($"Single point (SPUI), six-lane road at {x} degrees", () => Only("Single point (SPUI)", () => { m_Tool.Set("roadLanes", 3); m_Tool.Set("angle", x); })));
             foreach (Through way in new[] { Through.Single, Through.Avenue }) foreach (string t in new[] { "Single point (SPUI)", "Diamond" }) r.Add(C($"{t}, through road {way}", () => Only(t, () => m_Tool.Set("through", (int)way)))); return r;
         }
 

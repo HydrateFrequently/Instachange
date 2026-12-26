@@ -55,6 +55,12 @@ namespace RampSolver
         public Func<V, double> land;
         /// <summary>The land as it is shaped for these roads: they lie on it, and only cut so deep into the real one as the limits allow.</summary>
         public Func<V, double> graded;
+        /// <summary>The crossings where the road that is usually the lower one passes over the other, as upper/lower, with #2 for the second time that the same two meet.</summary>
+        public readonly List<string> swapped = new List<string>();
+        /// <summary>The same as it was asked for, or null. Where nothing fits that way, the order is chosen anew.</summary>
+        public IReadOnlyList<string> order;
+        /// <summary>Its ranks follow the order of the through roads that was asked for. The heights are worked out more than once, and a second time would turn them back.</summary>
+        internal bool ordered;
         public double highest = 40, score;
         /// <summary>How many posts of pillars would stand on a road below, which the game refuses.</summary>
         public int onRoads;
@@ -91,6 +97,8 @@ namespace RampSolver
         public double malus;
         /// <summary>The highways should stay on the ground: each metre that they are lifted counts.</summary>
         public bool low;
+        /// <summary>A roundabout with a highway above it and one below.</summary>
+        internal bool three;
 
         /// <summary>Stretches of highways that are not where the highway would be by itself: they belong to the interchange.</summary>
         public readonly Dictionary<string, double> bent = new Dictionary<string, double>();
@@ -228,9 +236,10 @@ namespace RampSolver
         /// <summary>
         /// How far to the right of the middle of a highway a ramp goes on from its end, or comes in at its beginning. Lanes end, or begin,
         /// on one side only: with both sides at once traffic would weave into one lane from the left and from the right. Where the highway ends, its
-        /// right lanes become the ramp; where it begins, the ramp becomes its left lanes, and the others begin beside it. See turned.
+        /// left lanes become the ramp and the right ones end, so that traffic merges to the left, as design manuals ask for. Where it begins, the ramp
+        /// becomes its right lanes and the others open to the left of it. See turned.
         /// </summary>
-        private double Over(Track host, bool leaves, int lanes) => (leaves != turned ? 1 : -1) * Math.Max(0, host.lanes - lanes) * limits.lane / 2;
+        private double Over(Track host, bool leaves, int lanes) => (leaves != turned ? -1 : 1) * Math.Max(0, host.lanes - lanes) * limits.lane / 2;
         /// <summary>The plan is flipped when it is done: what leaves a road now joins it then.</summary>
         internal bool turned;
 
@@ -523,7 +532,7 @@ namespace RampSolver
             foreach (var t in tracks) { var f = to[t] = t.Flipped(Other(t.name)); r.tracks.Add(f); if (ranks.TryGetValue(t.name, out var k)) { var was = t; r.ranks[f.name] = (x, i) => k(was, was.Count - 1 - i); } }
             foreach (var j in joints) r.joints.Add(new Joint { at = new V(-j.at.x, j.at.z), reach = j.reach, beside = j.beside, names = j.names.Select(Other).ToArray() });
             foreach (var m in mouths) r.mouths.Add(new Mouth { ramp = to[m.ramp], host = to[m.host], station = -m.station, leaves = !m.leaves, side = m.side, lanes = m.lanes });
-            foreach (var x in bent) r.bent[Other(x.Key)] = x.Value; foreach (var x in stubs) r.stubs[x.Key] = x.Value; foreach (var x in stack) r.stack[x.Key] = x.Value; r.faults = faults?.ToList();
+            foreach (var x in bent) r.bent[Other(x.Key)] = x.Value; foreach (var x in stubs) r.stubs[x.Key] = x.Value; foreach (var x in stack) r.stack[x.Key] = x.Value; r.faults = faults?.ToList(); r.swapped.AddRange(swapped);
             foreach (var x in m_Kept) r.m_Kept[Other(x.Key)] = new[] { -x.Value[1], -x.Value[0] };
             foreach (string w in ways) { int i = w.IndexOf(" to ", StringComparison.Ordinal); r.ways.Add(Other(w.Substring(i + 4)) + " to " + Other(w.Substring(0, i))); }
             return r;

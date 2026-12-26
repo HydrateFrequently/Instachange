@@ -43,7 +43,20 @@ namespace Instachange
         /// <summary>The normal road that crosses the highway already and is replaced around the crossing, or null.</summary>
         public Street street;
 
-        public RoadType Highway(bool isSecond, int lanes) => With(isSecond ? m_Second : m_Highway, lanes);
+        /// <summary>Of a place where many roads meet: what is there for each road of a plan, by its name, the road types of the legs, by the names of the legs, and the roads that go in any case.</summary>
+        public readonly Dictionary<string, Old> named = new Dictionary<string, Old>();
+        private readonly Dictionary<string, RoadType> m_Named = new Dictionary<string, RoadType>();
+        public readonly List<Id> gone = new List<Id>();
+
+        /// <summary>The type of a highway of a plan with so many lanes. track: its name there, A+ or B- or that of a leg.</summary>
+        public RoadType Highway(string track, int lanes)
+        {
+            bool isSecond = track.StartsWith("B", StringComparison.Ordinal); if (m_Named.TryGetValue(track.Substring(0, 1), out var own)) return m_Wide.TryGetValue(own.name, out var all) ? With(all, lanes) ?? own : own;
+            return With(isSecond ? m_Second : m_Highway, lanes) ?? (isSecond ? second : highway);
+        }
+        /// <summary>The type of a normal road of a plan.</summary>
+        public RoadType Road(string track) => m_Named.TryGetValue(track, out var own) ? own : road;
+        private readonly Dictionary<string, RoadType[]> m_Wide = new Dictionary<string, RoadType[]>();
         public RoadType Ramp(int lanes) => With(m_Ramp, lanes);
         private static RoadType With(RoadType[] all, int lanes) => lanes >= 0 && lanes < all.Length ? all[lanes] : null;
 
@@ -52,7 +65,7 @@ namespace Instachange
         /// <summary>Reads the city. Null when something is wrong; then q.problems says all of it.</summary>
         public static Place Read(Question q, ICity city)
         {
-            var p = new Place { joins = q.joins, type = q.type, left = city.Left, city = city.Number, turns = city.Turns };
+            var p = new Place { joins = q.joins, type = q.type, left = city.Left, city = city.Number, turns = city.Turns }; if (q.joins == "star") return q.problems.Count > 0 ? null : q.Try(() => p.Star(q, city));
             // First what stands on its own, so that everything that is wrong with it comes in one answer.
             Mainline one = q.highway == null ? null : q.Try(() => new Mainline(city, q.highway.Value, q.t, "highway", q.joins == "road"));
             Mainline two = q.second == null ? null : q.Try(() => new Mainline(city, q.second.Value, 0.5, "second_highway"));
@@ -105,10 +118,7 @@ namespace Instachange
             p.second = open2 ? other ?? q.Try(() => pair(two)) : two != null ? two.mine.edge.type : other ?? p.highway; if (q.problems.Count > 0) return null;
 
             p.ring = round ?? (q.joins == "road" ? null : city.Wider(p.ramp, 2)) ?? city.One("Medium Road Oneway", k => k.oneway && !k.highway && k.lanes == 2); // a street where a road meets a highway, a highway between highways
-            var lanes = Enumerable.Range(0, 9); p.m_Highway = lanes.Select(n => n == p.highway.lanes ? p.highway : n < 1 ? null : city.Wider(p.highway, n)).ToArray();
-            p.m_Second = lanes.Select(n => n == p.second.lanes ? p.second : n < 1 ? null : city.Wider(p.second, n)).ToArray(); p.m_Ramp = lanes.Select(n => n == 1 ? p.ramp : n < 1 ? null : city.Wider(p.ramp, n)).ToArray();
-            for (int n = p.most = p.highway.lanes; n <= 6; n++) if (n == p.highway.lanes || p.Highway(false, n) != null) p.most = n; else break;
-            p.Limits();
+            p.Widths(city); p.Limits();
             p.Lines(q, city, one, two, first, next, ends);
             foreach (var s in q.settings) { string wrong = Settings.Set(p.site, s.Key, s.Value); if (wrong != null) q.problems.Add(new Refusal("question", $"settings: {wrong}.")); }
             if (q.problems.Count > 0) return null;
@@ -116,16 +126,63 @@ namespace Instachange
             p.Land(city); var lim = p.site.limits;
             foreach (var x in p.m_Loose) x.Key.middle = Mainline.Longer(x.Key.middle, x.Value[0], x.Value[1], p.site.land, Math.Min(0.035, lim.highwaySlope), lim.dig);
             if (p.street != null) p.site.road = p.street.Road(p.site.land, Math.Min(0.05, lim.roadSlope), lim.dig);
-            p.Through(q, city);
-            if (q.inside != null) { p.site.inside = q.inside.Select(p.Local).ToArray(); p.site.mustStayInside = true; }
-            // So far as in the world; the solver knows only traffic on the right.
-            if (p.left)
-            {
-                for (int i = 0; i < p.stumps.Count; i++) { var s = p.stumps[i]; s.way = new V(-s.way.x, s.way.z); p.stumps[i] = s; }
-                p.site = p.site.Mirrored(); foreach (var o in p.old) o.line = o.line.Mirrored();
-            }
-            return p;
+            p.Rest(q, city); return p;
         }
+
+        /// <summary>The road types with other numbers of lanes, for extra lanes.</summary>
+        private void Widths(ICity city)
+        {
+            Func<RoadType, RoadType[]> wide = t => Enumerable.Range(0, 9).Select(n => n == t.lanes ? t : n < 1 ? null : city.Wider(t, n)).ToArray();
+            m_Highway = wide(highway); m_Second = wide(second); m_Ramp = Enumerable.Range(0, 9).Select(n => n == 1 ? ramp : n < 1 ? null : city.Wider(ramp, n)).ToArray(); foreach (var t in m_Named.Values.Distinct()) if (t.highway) m_Wide[t.name] = wide(t);
+            for (int n = most = highway.lanes; n <= 6; n++) if (n == highway.lanes || With(m_Highway, n) != null) most = n; else break;
+        }
+
+        /// <summary>What passes through, the outline, and the mirror.</summary>
+        private void Rest(Question q, ICity city)
+        {
+            Through(q, city); site.swapped = q.swapped;
+            if (q.inside != null) { site.inside = q.inside.Select(Local).ToArray(); site.mustStayInside = true; }
+            // So far as in the world; the solver knows only traffic on the right.
+            if (!left) return;
+            for (int i = 0; i < stumps.Count; i++) { var s = stumps[i]; s.way = new V(-s.way.x, s.way.z); stumps[i] = s; }
+            site = site.Mirrored(); foreach (var o in old) o.line = o.line.Mirrored();
+        }
+
+        /// <summary>A place where three roads or more meet: drawn there, or given by directions, also around a highway that is there.</summary>
+        private Place Star(Question q, ICity city)
+        {
+            Mainline one = q.highway == null ? null : new Mainline(city, q.highway.Value, q.t, "highway"); if (one != null && one.Both) throw new Refusal("place", $"highway: {q.highway} has both directions on one road. Spokes can only be added to a highway with a road for each direction.");
+            var given = q.prefab == null ? null : OneWay(city.Need(q.prefab, "prefab"), "prefab"); highway = one?.mine.edge.type ?? given ?? city.Need("Highway Oneway - 3 lanes", "prefab");
+            road = q.crossingRoad == null ? city.One("Medium Road", k => !k.highway && !k.oneway && k.lanes >= 2 && k.lanes <= 4) : city.Need(q.crossingRoad, "crossing_road"); if (road == null || road.oneway || road.highway) throw new Refusal("question", "crossing_road: a normal two-way road is needed.");
+            double wide = Math.Max(q.gap ?? 24, highway.width); var star = q.star != null ? Instachange.Star.Read(city, q.star.Value, kReach) : Instachange.Star.New(one?.centre ?? q.at.Value, q.spokes.Select(s => new KeyValuePair<double, bool>(s.heading, s.road)), given ?? highway, road, wide);
+            if (one == null) star.Into(site); origin = star.at;
+            if (one != null)
+            {
+                site.a = Existing(city, one, "A", highway, one.Gap); named["A+"] = old[0]; named["A-"] = old[1]; m_Named["A"] = highway; star.Around(site, Math.Atan2(one.dir.z, one.dir.x));
+            }
+            foreach (var l in star.legs)
+            {
+                m_Named[l.name] = l.type; if (l.off == null) continue;
+                if (l.road) named[l.name] = l.off; else { named[l.name + "+"] = l.off; named[l.name + "-"] = l.on ?? l.off; }
+            }
+            for (int half = 1; half <= 2 && one == null; half++)
+            {
+                var pair = star.legs.Where(l => l.half == half).ToList(); string name = half == 1 ? "A" : "B"; if (pair.Count == 0) continue; m_Named[name] = pair.OrderByDescending(l => l.lanes).First().type; if (pair[0].off == null) continue;
+                if (pair[0].Both) named[name + "+"] = named[name + "-"] = Instachange.Star.Whole(pair[1].off, pair[0].off, true); else { named[name + "+"] = Instachange.Star.Whole(pair[1].on, pair[0].off, false); named[name + "-"] = Instachange.Star.Whole(pair[0].on, pair[1].off, false); }
+            }
+            if (one == null) { highway = star.legs.Where(l => !l.road).Select(l => l.type).OrderByDescending(t => t.lanes).FirstOrDefault() ?? throw new Refusal("place", "star: only normal roads meet here. At least one highway is needed."); if (q.star != null) road = star.legs.Where(l => l.road).Select(l => l.type).OrderByDescending(t => t.width).FirstOrDefault() ?? road; }
+            foreach (var o in named.Values.Distinct()) { Taken(city, o); if (old.Contains(o)) continue; for (int i = 0; i < o.line.Count; i++) o.line.p[i] -= origin; old.Add(o); }
+            gone.AddRange(star.gone); foreach (var e in gone) m_Skip.Add(e); foreach (var n in star.nodes) foreach (var e in city.Node(n).ends) m_Skip.Add(e);
+            heading = Compass(site.a != null ? site.a.middle.heading[site.a.middle.Index(0)] : star.legs[0].heading); secondHeading = heading + 90; second = m_Named.TryGetValue("B", out var b) ? b : highway;
+            ramp = city.One("Highway Oneway - 1 lane", k => k.highway && k.oneway && k.lanes == 1) ?? throw new Refusal("locked", "This city has no one-lane highway ramp unlocked yet.");
+            if (q.ringRoad != null) { ring = city.Need(q.ringRoad, "ring_road"); if (!ring.oneway) throw new Refusal("question", $"ring_road: \"{ring.name}\" is a two-way road, and a roundabout needs a one-way one."); }
+            else ring = (star.legs.Any(l => l.road) ? null : city.Wider(ramp, 2)) ?? city.One("Medium Road Oneway", k => k.oneway && !k.highway && k.lanes == 2);
+            Widths(city); Limits();
+            foreach (var s in q.settings) { string wrong = Settings.Set(site, s.Key, s.Value); if (wrong != null) q.problems.Add(new Refusal("question", $"settings: {wrong}.")); } if (q.problems.Count > 0) return null;
+            Land(city); foreach (var x in m_Loose) x.Key.middle = Longer(x.Key.middle, x.Value[0], x.Value[1]); star.Longer(site, Longer); Rest(q, city); return this;
+        }
+
+        private Track Longer(Track line, bool first, bool last) => !first && !last ? line : Mainline.Longer(line, first, last, site.land, Math.Min(0.035, line.kind == Kind.Road ? site.limits.roadSlope : site.limits.highwaySlope), site.limits.dig);
 
         private static double Compass(double heading) => ((90 - heading * 180 / Math.PI) % 360 + 360) % 360;
 

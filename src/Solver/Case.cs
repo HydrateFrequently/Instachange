@@ -23,9 +23,11 @@ namespace RampSolver
             Line("type " + type);
             Line($"search {site.tries} {site.seed} {N(site.flow)} {N(site.size)} {N(site.height)}");
             foreach (var f in typeof(Limits).GetFields().OrderBy(f => f.Name)) Line($"limit {f.Name} {N((double)f.GetValue(site.limits))}");
+            if (site.swapped != null) Line("swapped " + string.Join("|", site.swapped));
             foreach (var g in site.given) Line($"given {g.Key} {string.Join(" ", g.Value.Select(N))}");
             foreach (var h in new[] { site.a, site.b }) if (h != null) { Line($"highway {h.lanes} {N(h.gap)} {(h.loose ? 2 : h.stays ? 1 : 0)} {N(h.ahead)} {N(h.behind)}{(h.one > 0 ? $" {h.one} {N(h.oneAt)}" : "")}"); Put(h.middle, Line); foreach (var s in h.stumps) Line("stump " + string.Join(" ", new[] { s.at.x, s.at.z, s.heading, s.grade, s.right.x, s.right.z, s.rightY, s.left.x, s.left.z, s.leftY }.Select(N)) + " " + s.id + (s.One ? $" one {s.rightLanes} {s.leftLanes}" : "")); }
             if (site.road != null) { Line("road " + N(site.roadWidth) + (site.road.floor != null ? $" {N(site.road.begin)} {N(site.road.end)}" : "")); Put(site.road, Line); }
+            foreach (var s in site.spokes) { var h = s.highway; Line(h == null ? $"spoke {s.half} road {N(s.roadWidth)}" : $"spoke {s.half} highway {h.lanes} {N(h.gap)} {(h.stays ? 1 : 0)}"); Put(h?.middle ?? s.road, Line); }
             foreach (var t in site.through) { Line("through"); Put(t, Line); }
             if (site.inside != null) Line($"inside {(site.mustStayInside ? 1 : 0)} {string.Join(" ", site.inside.Select(v => N(v.x) + " " + N(v.z)))}");
             if (site.land != null)
@@ -48,10 +50,12 @@ namespace RampSolver
                     case "type": type = rest; break;
                     case "search": site.tries = int.Parse(w[0]); site.seed = int.Parse(w[1]); site.flow = D(w[2]); site.size = D(w[3]); site.height = D(w[4]); break;
                     case "limit": typeof(Limits).GetField(w[0])?.SetValue(site.limits, D(w[1])); break;
+                    case "swapped": site.swapped = rest.Split(new[] { '|' }, StringSplitOptions.RemoveEmptyEntries); break;
                     case "given": site.given[w[0]] = w.Skip(1).Select(D).ToArray(); break;
                     case "highway": var h = new Highway { lanes = int.Parse(w[0]), gap = D(w[1]), stays = w[2] != "0", loose = w[2] == "2", ahead = w.Length > 3 ? D(w[3]) : 0, behind = w.Length > 4 ? D(w[4]) : 0, one = w.Length > 6 ? int.Parse(w[5]) : 0, oneAt = w.Length > 6 ? D(w[6]) : 0 }; if (site.a == null) site.a = h; else site.b = h; goes = t => h.middle = t; break;
                     case "stump": var v10 = w.Take(10).Select(D).ToArray(); (site.b ?? site.a).stumps.Add(new Stump { at = new V(v10[0], v10[1]), heading = v10[2], grade = v10[3], right = new V(v10[4], v10[5]), rightY = v10[6], left = new V(v10[7], v10[8]), leftY = v10[9], id = w.Length > 10 ? w[10] : "", rightLanes = w.Length > 13 && w[w.Length - 3] == "one" ? int.Parse(w[w.Length - 2]) : 0, leftLanes = w.Length > 13 && w[w.Length - 3] == "one" ? int.Parse(w[w.Length - 1]) : 0 }); break;
                     case "road": site.roadWidth = D(w[0]); goes = t => { site.road = t; if (w.Length < 3) return; t.floor = t.y.ToArray(); t.begin = D(w[1]); t.end = D(w[2]); }; break;
+                    case "spoke": var leg = new Spoke { half = int.Parse(w[0]) }; site.spokes.Add(leg); if (w[1] == "road") { leg.roadWidth = D(w[2]); goes = t => leg.road = t; } else { leg.highway = new Highway { lanes = int.Parse(w[2]), gap = D(w[3]), stays = w[4] == "1" }; goes = t => leg.highway.middle = t; } break;
                     case "through": goes = t => site.through.Add(t); break;
                     case "track": goes(Get(w, r.ReadLine(), r.ReadLine(), r.ReadLine())); break;
                     case "inside": site.mustStayInside = w[0] == "1"; site.inside = Enumerable.Range(0, (w.Length - 1) / 2).Select(i => new V(D(w[1 + 2 * i]), D(w[2 + 2 * i]))).ToArray(); break;

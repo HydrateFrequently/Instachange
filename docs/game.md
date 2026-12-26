@@ -94,6 +94,7 @@ The last test run in the game was on 25 December 2026 with Subcontractor 2d8be0f
 - So the solver keeps both roads in one piece behind a joint (`Limits.Beside`) and keeps the whole joint either on the ground or on a bridge.
 - The game cuts a road where it is 4 m above the ground. A joint near that height can fold, which is the likely cause of the refusals on hills. Since 89eb3aa joints on bridges start at least 5 m up, 5.5 m on uneven land. **Not proven, and not seen in the game.**
 - A highway that is there already can't be lifted, so its joints were left out of that until 26 December 2026. A ramp that climbed too soon was then cut 8 to 50 m behind its joint. In the owner's recording of that day, a single point interchange on a curved highway is refused at such joints, with "Invalid shape" and "Overlapping items". Where a road crosses a highway, `Levels.Splits` now counts them and the plan scores worse for each, so the solver takes another where there is one. That this was the cause is **likely, not proven**: the sizes of the refused plans are not known.
+- A piece also has to be longer than what its two joints cut off. The right and left turns of a single point interchange were as short as 25 m with 23 of them cut off, and six-lane roads cut off more than four-lane ones. Since 26 December 2026 `Corners.Tight` makes such plans score worse, and `Pieces.Halve` cuts a ramp of two pieces where the joints take the same part of both. **Not seen in the game yet.** The owner's recording shows right turns refused with "Invalid shape" where the road is met, which fits this. Worked out again with the sizes of the test run of 25 December 2026, the game took single points with four-lane roads where the joints take 98 to 101 % by the measure of `Corners.Taken`, which is stricter than the game. Six lanes gave up to 103 % and eight up to 106 % before, and now they stay below 96 %.
 - One refused plan (turbine at 60 degrees) had folded joints 20 m up. Unexplained.
 - Joints of 4 and 6 degrees were refused at first, and only a later plan of the solver passed. From 8 degrees on they pass.
 
@@ -105,6 +106,17 @@ The last test run in the game was on 25 December 2026 with Subcontractor 2d8be0f
 - **Bridges, read from the same code:** a piece is a bridge when its start, middle or end lies 8 m up or more. A lower one counts as a road on the ground, and two such roads may not cross, however far one lies below the other (`OverlapExisting`). That happens on sloping land: a ramp 5.5 m up over one in a cutting of 5.5 m. The solver keeps 9 m there. **Not tried in the game yet.**
 - The game would allow highway slopes up to 20 %. The solver's limits are about looks and driving.
 - Ramps leave and join at 15 degrees. Earlier test builds used 12, and the player found many of those joints too narrow; since the change nearly all of these errors are gone. 25 degrees looks too sharp in pictures.
+
+### Open ditches
+
+Read from the code of 1.7 on 26 December 2026, **not seen in the game**.
+
+- The game decides what a road becomes by its height above the land, which `CourseSplitSystem` measures and writes into `NetCourse` (`m_Elevation` of the piece and of both ends, 0 between -4 and 4 m). A road 4 to 12 m deep gets upright walls and leaves the land beside it as it is. A road with the height 0 counts as one on the ground, and the game moves the land to it, up or down, however far that is.
+- So `DitchSystem` (`src/Mod/Digging.cs`) runs right after that, before the nodes are made. It sets the roads in the ditch to 0, and those that cross it to 8 m, which makes them bridges. `Ditch` (`src/Tool`) works out which is which, and needs no game for it.
+- The game's own sides beside a road go over 8 m (`NetUtils.GetTerrainSmoothingWidth`), one value for all roads. For a ditch 11 m deep that is about 54 degrees.
+- Gentler ones have to be dug into the land itself. `Digging` lowers the game's own height map (one place every 3.5 m) after the click, and lets `TerrainSystem.ApplyBrush` with an empty brush tell the rest of the game. As after the terrain tool, that land stays as it is when the roads are removed. Where a road or a building stands on the slope, the game keeps the land under it at its height.
+- Bare rock: the shader that paints the land gets `_SplatRockLimit` = (500, 1500, 0.75, 0) and `_SplatGrassLimit` = (20, 300, 500, 0.5) from `TerrainMaterialSystem`. If the third number is a slope, rock begins at about 37 to 41 degrees. The shader itself is not readable, so **where it really begins has to be seen in the game**.
+- The preview changes no land, so a road in a ditch is hidden below it until it is built. The tool paints it on the land, with the edges of the ditch.
 
 ### Where two one-way roads become a two-way highway
 
