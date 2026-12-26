@@ -124,7 +124,7 @@ function Marks({ row }) {
 function SizeRow({ row, texts, name, about, onSet, auto }) {
     const [value, send, moving] = useSlide(row.value, row.step, onSet || (x => set("fix:" + row.name, x)));
     const fixed = row.fixed || moving, title = name || texts.setting(row.name);
-    return h("div", { className: "instachange-row" },
+    return h("div", { className: "instachange-row" + (row.toggle ? " instachange-check" : "") },
         h(Tooltip, { tooltip: [about || texts.about(row.name), row.fresh && texts.t("REACH", { A: shown({ ...row, value: row.from }), B: shown({ ...row, value: row.to }) })].filter(Boolean).join(" ") }, h("div", { className: "instachange-name" }, title)),
         row.toggle
             ? h("div", { className: "instachange-slider" }, h(Checkbox, { checked: value > 0.5, onChange: v => (onSet || (x => set("fix:" + row.name, x)))(v ? 1 : 0) }))
@@ -173,7 +173,8 @@ function Workshop() {
             bend("bend", s.hasBend, s.joins === "road" ? t("BEND_HIGHWAY") : s.joins === "end" ? t("BEND_THROUGH") : t("BEND_FIRST")),
             bend("secondBend", s.hasSecondBend, s.joins === "road" ? t("BEND_ROAD") : s.joins === "end" ? t("BEND_ENDING") : t("BEND_SECOND")),
             s.hasGap && s.advanced && h(SizeRow, { row: own("gap", 20, 80, 1, "m", s.gap || 24), texts, name: t("GAP"), about: t("GAP_HINT"), onSet: v => set("gap", v) })),
-        h(Group, { title: t("TRAFFIC") }, ["tidy", "realistic"].map(n => h(SizeRow, { key: n, row: { ...own(n, 0, 1, 1, "", s[n] ? 1 : 0), toggle: true }, texts, name: t(n.toUpperCase()), about: t(n.toUpperCase() + "_HINT"), onSet: v => set(n, v) }))),
+        // The simple view leaves these to the small panel, which has them too.
+        s.advanced && h(Group, { title: t("TRAFFIC") }, ["tidy", "realistic"].map(n => h(SizeRow, { key: n, row: { ...own(n, 0, 1, 1, "", s[n] ? 1 : 0), toggle: true }, texts, name: t(n.toUpperCase()), about: t(n.toUpperCase() + "_HINT"), onSet: v => set(n, v) }))),
         // The simple view also keeps what the player has set and what the advice speaks of, so nothing works out of sight.
         (s.advanced ? ["shape", "joints", "legs", "slopes", "limits"] : ["shape"]).map(k => { const rows = s.rows.filter(r => s.advanced ? r.section === k : r.main || r.fixed); return rows.length > 0 && h(Group, { key: k, title: t(k) }, rows.map(row => h(SizeRow, { key: s.type + row.name, row, texts, auto: s.auto }))); }));
 }
