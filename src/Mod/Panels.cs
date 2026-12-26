@@ -51,7 +51,7 @@ namespace Instachange
             // The slider shows what came out, and until then what was asked for.
             var last = t.Last; var ends = Sheet.Across(c.type); double across = plan != null && t.Fresh ? plan.across : c.Across ?? last?.across ?? ends[0];
             o["size"] = new JObject { ["value"] = Math.Round(across), ["least"] = ends[0], ["most"] = ends[1], ["fixed"] = c.Across != null };
-            var rows = new JArray(); var main = Sheet.Few(c.type); if (why != null) main.UnionWith(why.Settings());
+            var rows = new JArray(); var main = Sheet.Few(c.type, c.layers); if (why != null) main.UnionWith(why.Settings());
             if (!c.Fixed(RampSolver.Ends.kArms, out double arms) && !(last != null && last.used.TryGetValue(RampSolver.Ends.kArms, out arms))) arms = c.type?.knobs.FirstOrDefault(k => k.name == RampSolver.Ends.kArms)?.usual ?? 0;
             foreach (var r in Sheet.Of(c.type))
             {

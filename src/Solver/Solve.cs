@@ -283,10 +283,10 @@ namespace RampSolver
         {
             foreach (var t in p.meetings.Where(m => !m.same).Select(m => m.Over).Distinct())
             {
-                var free = Free(p, t, false);
+                var free = Free(p, t, false); var rise = Layers.Rise(p, t);
                 for (int i = 0, run = 0; i < free.Length; i++)
                 {
-                    run = free[i] || t.y[i] - p.Ground(t, i) <= Pieces.kHigh ? 0 : run + 1; // near the ground it stands on that
+                    run = free[i] || rise[i] <= Pieces.kHigh ? 0 : run + 1; // near the ground it stands on that
                     if ((run + 1) * t.step > p.limits.bridge) return $"{t.name} has no place for a pillar over {Math.Round((run + 1) * t.step)} m at {t.p[i]}";
                 }
             }

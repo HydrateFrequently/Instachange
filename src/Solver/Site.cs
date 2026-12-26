@@ -149,7 +149,7 @@ namespace RampSolver
         /// <summary>It lays the first highway in a way of its own, or repeats another type with other sizes: only tried when it is asked for by name.</summary>
         public bool named;
         /// <summary>The orders of its through roads that it can have: see Layers.</summary>
-        public int[] layers = { 1, 2, 3, 4 };
+        public int[] layers = { 1, 2, 3, 4, 5, 6 };
         /// <summary>Its crossings on one level cannot be cut into roads yet, so it is only drawn.</summary>
         public bool drawn;
     }

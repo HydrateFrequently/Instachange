@@ -90,6 +90,7 @@ internal static class SolverTest
     /// <summary>What passes under another road is a tunnel, or that one is a bridge: the game can't lead a road on the ground over an open cutting.</summary>
     private static void Under(string what, Plan p)
     {
+        if (Layers.Open(p)) return; // over a ditch every road is made a bridge
         foreach (var m in p.meetings.Where(m => !m.same && m.a.kind != Kind.Fixed && m.b.kind != Kind.Fixed))
         {
             Track low = m.Under, up = m.Over; double lo = (m.aOver ? m.ib : m.ia).Min(i => low.y[i] - p.Ground(low, i)), hi = (m.aOver ? m.ib : m.ia).Max(i => low.y[i] - p.Ground(low, i)), top = (m.aOver ? m.ia : m.ib).Min(i => up.y[i] - p.Ground(up, i));
@@ -119,13 +120,31 @@ internal static class SolverTest
     /// <summary>Two roads that count as roads on the ground may not cross: the game refuses that, whatever their heights.</summary>
     private static void Grounded(string what, Pieces c, Plan p)
     {
-        if (!p.Uneven && p.limits.layers < 3) return;
+        if (!p.Uneven && p.limits.layers < 3) return; if (Layers.Open(p)) { Bridged(what, c, p); return; }
         for (int i = 0; i < c.bits.Count; i++) for (int k = 0; k < i; k++)
         {
             Bit a = c.bits[i], b = c.bits[k]; if (a.from == b.from || a.from == b.to || a.to == b.from || a.to == b.to || (a.At(0.5) - b.At(0.5)).Length > (a.length + b.length) / 2 + 30) continue;
             double best = 1e9, x = 0, y = 0; for (int m = 0; m <= 30; m++) { V q = a.At(m / 30.0); for (int o = 0; o <= 30; o++) { double d = (b.At(o / 30.0) - q).Length; if (d < best) { best = d; x = m / 30.0; y = o / 30.0; } } }
             if (best > (a.width + b.width) / 2 - 0.5 || Math.Abs(a.Height(x) - b.Height(y)) < 5) continue;
             Check(Lies(a, p, x) != 0 || Lies(b, p, y) != 0, $"{what}: {a.track}, {a.Height(x) - p.Ground(a.At(x)):0.0} m above the ground, and {b.track}, {b.Height(y) - p.Ground(b.At(y)):0.0} m, cross as roads on the ground at {a.At(x)}");
+        }
+    }
+
+    /// <summary>Over a ditch a road is a bridge for the game when a piece is 8 m above the ditch somewhere, and no node of it on the ground stands beside the road below.</summary>
+    private static void Bridged(string what, Pieces c, Plan p)
+    {
+        for (int i = 0; i < c.bits.Count; i++) for (int k = 0; k < c.bits.Count; k++)
+        {
+            Bit up = c.bits[i], low = c.bits[k]; if (i == k || up.from == low.from || up.from == low.to || up.to == low.from || up.to == low.to || (up.At(0.5) - low.At(0.5)).Length > (up.length + low.length) / 2 + 30) continue;
+            // Its middle or a border over the road below.
+            double best = 1e9, x = 0, y = 0;
+            for (int m = 0; m <= 40; m++) for (int side = -1; side <= 1; side++)
+            {
+                V way = up.At(Math.Min(40, m + 1) / 40.0) - up.At(Math.Max(0, m - 1) / 40.0), q = up.At(m / 40.0) + new V(way.z, -way.x) * (side * up.width / 2 / Math.Max(0.01, way.Length));
+                for (int o = 0; o <= 40; o++) { double d = (low.At(o / 40.0) - q).Length; if (d < best) { best = d; x = m / 40.0; y = o / 40.0; } }
+            }
+            if (best > low.width / 2 + 0.5 || up.Height(x) - low.Height(y) < 5) continue; double high = Enumerable.Range(0, 21).Max(m => Layers.Rise(p, up.At(m / 20.0), up.Height(m / 20.0)));
+            Check(high >= 8, $"{what}: {up.track} is {high:0.0} m above {low.track} at {up.At(x)}, and no bridge there"); Check(up.Height(x) - low.Height(y) > 9, $"{what}: only {up.Height(x) - low.Height(y):0.0} m between {up.track} and {low.track} at {up.At(x)}");
         }
     }
 
@@ -476,7 +495,7 @@ internal static class SolverTest
         if (only != null) work = work.Take(same).Concat(work.Skip(hilly).Take(alike - hilly)).ToList();
         int ordered = work.Count;
         // Which road lies on top was asked for: every type in every order that it takes. The lower one is a tunnel in half of them.
-        foreach (var x in kinds.Where(x => !x.drawn)) foreach (int at in new[] { 0, 1, 2, 3, 4 }) foreach (int order in new[] { 1, 2, 3, 4 })
+        foreach (var x in kinds.Where(x => !x.drawn)) foreach (int at in new[] { 0, 1, 2, 3, 4 }) foreach (int order in new[] { 1, 2, 3, 4, 5, 6 })
         {
             var r = x; int layers = order, kind = at; work.Add(() =>
             {

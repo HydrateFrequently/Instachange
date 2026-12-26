@@ -13,7 +13,7 @@ namespace RampSolver
         public static IEnumerable<Recipe> All()
         {
             var knobs = new[] { new Knob("ring_radius", 70, 95, 160, "radius of the roundabout"), new Knob("reach", 240, 270, 420, "from the crossing to where the ramps leave and join") };
-            yield return new Recipe { name = "Roundabout, two levels", about = "the road ends at a large roundabout over the highway", joins = "road", least = 65, most = 115, knobs = knobs, layers = new[] { 1, 2, 3 }, build = (s, k) => Ring(s, k, false) };
+            yield return new Recipe { name = "Roundabout, two levels", about = "the road ends at a large roundabout over the highway", joins = "road", least = 65, most = 115, knobs = knobs, layers = new[] { 1, 2, 3, 5 }, build = (s, k) => Ring(s, k, false) };
             yield return new Recipe { name = "Roundabout, three levels", about = "a large roundabout between two highways", joins = "cross", least = 65, most = 115, knobs = knobs, build = (s, k) => Ring(s, k, true) };
             yield return new Recipe { name = "Pinavia", about = "all traffic runs around a wide ring; each road in climbs over it once, and nobody changes lanes", joins = "cross", least = 70, most = 110, build = Pinavia, layers = new int[0],
                 knobs = new[] { new Knob("ring_size", 260, 275, 420, "from the middle to the sides of the ring") { least = 200 }, new Knob("ring_roundness", 0, 40, 100, "percent: 0 is a square ring with rounded corners, 100 a circle") { hard = true }, new Knob("entry_radius", 110, 170, 260, "bend of the roads in and out"), new Knob("outer_radius", 100, 150, 260, "bend of the right turns") } };
