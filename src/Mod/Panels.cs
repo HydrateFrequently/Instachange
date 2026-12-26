@@ -19,6 +19,8 @@ namespace Instachange
         private CleanTool m_Clean;
         private ValueBinding<string> m_State;
         private int m_Frame;
+        /// <summary>The last error that was written to the log: the same one in every frame would fill it.</summary>
+        private string m_Wrong;
 
         protected override void OnCreate()
         {
@@ -30,9 +32,13 @@ namespace Instachange
         protected override void OnUpdate()
         {
             base.OnUpdate();
-            if (m_Clean.Active) { if (m_Frame++ % 4 == 0) m_State.Update(m_Clean.State()); return; }
-            if (!m_Tool.Active) { if (m_State.value != "{}") m_State.Update("{}"); m_Frame = 0; return; }
-            if (m_Frame++ % 4 == 0) m_State.Update(State());
+            try
+            {
+                if (m_Clean.Active) { if (m_Frame++ % 4 == 0) m_State.Update(m_Clean.State()); return; }
+                if (!m_Tool.Active) { if (m_State.value != "{}") m_State.Update("{}"); m_Frame = 0; return; }
+                if (m_Frame++ % 4 == 0) m_State.Update(State());
+            }
+            catch (Exception e) { if (m_Wrong != e.Message) { m_Wrong = e.Message; Mod.log.Error(e, "panel"); } } // the panel keeps what it showed last
         }
 
         private string State()
@@ -77,7 +83,10 @@ namespace Instachange
         private static LocalizedString Say(string id) => LocalizedString.Id($"{Catalog.kText}[{id}]");
         private static LocalizedString Say(string id, int n) => new LocalizedString($"{Catalog.kText}[{id}]", null, new Dictionary<string, ILocElement> { ["N"] = LocalizedString.Value(n.ToString()) });
 
-        protected override void OnUpdate()
+        private string m_Wrong;
+        protected override void OnUpdate() { try { Tell(); } catch (Exception e) { if (m_Wrong != e.Message) { m_Wrong = e.Message; Mod.log.Error(e, "tooltip"); } } }
+
+        private void Tell()
         {
             if (m_Clean.Active)
             {

@@ -37,8 +37,13 @@ namespace Instachange
             m_Courses = GetEntityQuery(ComponentType.ReadOnly<CreationDefinition>(), ComponentType.ReadWrite<NetCourse>(), ComponentType.ReadOnly<Updated>()); RequireForUpdate(m_Courses);
         }
 
+        private string m_Wrong;
+
+        /// <summary>Whatever goes wrong here, the game builds the roads as it would without this: with walls, or as a tunnel or a bridge.</summary>
         [Preserve]
-        protected override void OnUpdate()
+        protected override void OnUpdate() { try { Level(); } catch (Exception e) { if (m_Wrong != e.Message) { m_Wrong = e.Message; Mod.log.Error(e, "ditch"); } } }
+
+        private void Level()
         {
             if (m_Tools.activeTool == m_Tool && m_Tool.Laid != null) { CompleteDependency(); Again(m_Tool.Laid); return; }
             var ditch = m_Tools.activeTool == m_Tool ? m_Tool.Ditch : null; if (ditch == null) return; CompleteDependency();
