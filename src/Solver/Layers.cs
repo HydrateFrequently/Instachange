@@ -46,8 +46,9 @@ namespace RampSolver
                 if (roads || ends) { if (First(t)) p.ranks[t.name] = (x, i) => first ? 9 : -9; }
                 else if (between) { if (t.kind == Kind.Main) { double r = First(t) == first ? 2 : 0; p.ranks[t.name] = (x, i) => r; } }
                 // The sweeps of a turbine take their rank from the highway that they are at.
-                else if (first) p.ranks[t.name] = (x, i) => { double r = was(x, i); return r < 0.05 ? r + 1 : r >= 1 && r < 1.05 ? r - 1 : r; };
+                else if (first && !p.ordered) p.ranks[t.name] = (x, i) => { double r = was(x, i); return r < 0.05 ? r + 1 : r >= 1 && r < 1.05 ? r - 1 : r; };
             }
+            p.ordered = true;
         }
 
         /// <summary>Whether the order of the two in a meeting was asked for, or follows from that.</summary>

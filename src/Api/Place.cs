@@ -117,6 +117,7 @@ namespace Instachange
             foreach (var x in p.m_Loose) x.Key.middle = Mainline.Longer(x.Key.middle, x.Value[0], x.Value[1], p.site.land, Math.Min(0.035, lim.highwaySlope), lim.dig);
             if (p.street != null) p.site.road = p.street.Road(p.site.land, Math.Min(0.05, lim.roadSlope), lim.dig);
             p.Through(q, city);
+            p.site.swapped = q.swapped;
             if (q.inside != null) { p.site.inside = q.inside.Select(p.Local).ToArray(); p.site.mustStayInside = true; }
             // So far as in the world; the solver knows only traffic on the right.
             if (p.left)

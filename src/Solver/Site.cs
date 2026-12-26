@@ -57,6 +57,8 @@ namespace RampSolver
         /// <summary>An outline that ramps should stay inside, and whether they must.</summary>
         public V[] inside;
         public bool mustStayInside;
+        /// <summary>Plan.swapped of a plan whose crossings are to be passed in the same order again, or null: then the search is free to choose.</summary>
+        public IReadOnlyList<string> swapped;
         /// <summary>Values that were given: name to a value, or to a range.</summary>
         public Dictionary<string, double[]> given { get; private set; } = new Dictionary<string, double[]>();
         public int tries = 160, seed = 1;
@@ -112,7 +114,7 @@ namespace RampSolver
             var r = new Site { a = Mirrored(a), b = Mirrored(b), road = road?.Mirrored(), roadWidth = roadWidth, limits = limits, mustStayInside = mustStayInside, ends = ends, tries = tries, seed = seed, flow = flow, size = size, height = height };
             if (land != null) { var l = land; r.land = v => l(new V(-v.x, v.z)); }
             foreach (var t in through) r.through.Add(t.Mirrored());
-            foreach (var g in given) r.given[g.Key] = g.Value;
+            r.swapped = swapped; foreach (var g in given) r.given[g.Key] = g.Value;
             r.inside = inside?.Select(v => new V(-v.x, v.z)).ToArray();
             return r;
         }

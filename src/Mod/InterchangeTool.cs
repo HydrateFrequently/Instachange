@@ -183,7 +183,7 @@ namespace Instachange
         private bool One(Drawn.Handle? h) => h?.own != null && (m_Alone || choice.Fixed(h.Value.own, out _));
 
         /// <summary>From now on the sizes of the plan that is shown stay. Always true.</summary>
-        private bool Hold(bool one = false) { var plan = Shaped; if (plan != null) choice.Hold(plan.type, plan.used, one ? plan.ramps : null); return true; }
+        private bool Hold(bool one = false) { var plan = Shaped; if (plan != null) choice.Hold(plan, one); return true; }
 
         internal void Set(string name, double v)
         {
@@ -346,7 +346,7 @@ namespace Instachange
             {
                 if (r.toggle) continue; rows.Add(plan.used.TryGetValue(r.name, out double now) || choice.Fixed(r.name, out now) ? r.From(now) : r);
             }
-            var main = Sheet.Few(recipe); m_Planner.Mark(choice.AskAs(m_Aim, plan.type, plan.used), rows.OrderBy(r => main.Contains(r.name) ? 0 : 1).ToList()); // those that are in sight first
+            var main = Sheet.Few(recipe); m_Planner.Mark(choice.AskAs(m_Aim, plan), rows.OrderBy(r => main.Contains(r.name) ? 0 : 1).ToList()); // those that are in sight first
         }
 
         /// <summary>Ends a search for a place that the pointer has left. Back there it has to begin again.</summary>
@@ -408,7 +408,7 @@ namespace Instachange
             // Let go where nothing can even be drawn, it goes back to where something could.
             if (last && m_None && now == m_LiveFor) { v = m_GoodSize; m_BendNow = m_GoodBend; }
             m_LiveFor = now; m_LiveAt = Now; m_AskedSize = v; m_AskedBend = m_BendNow;
-            choice.Hold(m_DragPlan.type, m_DragPlan.used, one ? m_DragPlan.ramps : null, true); string knob = one ? h.own : h.knob; if (longer || m_Longer) { m_Longer = true; choice.Fix(knob, v, Choice.kFine); } if (h.bend != null) choice.Bend(h.Second, h.Behind, m_BendNow);
+            if (longer) m_Longer = true; choice.Drag(m_DragPlan, h, one, m_Longer ? v : (double?)null); if (h.bend != null) choice.Bend(h.Second, h.Behind, m_BendNow);
             if (last) { if (choice.auto && !one) choice.LetGo(); return; }
             m_Asked = m_Aim; m_Round = 0; m_Planner.Start(choice.Ask(m_Aim, kLiveSeconds), m_Aim, choice.rotation);
         }
