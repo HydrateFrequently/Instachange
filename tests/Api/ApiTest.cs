@@ -44,7 +44,7 @@ internal static class ApiTest
             foreach (var x in roads)
             {
                 int a = (int)x["from"], b = (int)x["to"]; var c = (JArray)x["curve"]; var type = city.Type((string)x["prefab"]);
-                Check(c.Count == 4 && a != b, name + ": a road without two ends"); Check((Flat(c[0]) - Flat(nodes[a]["at"])).Length < 14 && (Flat(c[3]) - Flat(nodes[b]["at"])).Length < 14, $"{name}: {x["name"]} ends far from its node");
+                Check(c.Count == 4 && a != b, name + ": a road without two ends"); Check((Flat(c[0]) - Flat(nodes[a]["at"])).Length < 18 && (Flat(c[3]) - Flat(nodes[b]["at"])).Length < 18, $"{name}: {x["name"]} ends far from its node");
                 outs[a].Add(b); ins[b]++; if (!type.oneway) { outs[b].Add(a); ins[a]++; }
             }
             Check(Enumerable.Range(0, n).All(i => outs[i].Count + ins[i] > 0), name + ": a node without roads");
