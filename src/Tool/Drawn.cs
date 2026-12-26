@@ -17,6 +17,10 @@ namespace Instachange
             public string knob; public P at; public double value, perMetre;
             /// <summary>The name of this size for this ramp alone, or null where there is only one such ramp.</summary>
             public string own;
+            /// <summary>For the end of a road: the entry of the question that bends this side of it, and the direction in which the road leaves the crossing. Null where it can't bend.</summary>
+            public string bend; public V way;
+            public bool Second => bend.StartsWith("second", StringComparison.Ordinal);
+            public bool Behind => bend.IndexOf("behind", StringComparison.Ordinal) > 0;
         }
 
         /// <summary>An arrow on the map that takes one of the two roads up or down. to: the order of the roads after that (see Layers).</summary>
@@ -65,9 +69,31 @@ namespace Instachange
                 d.roads.Add(new Road { prefab = (string)r["prefab"], track = tab < 0 ? name : name.Substring(0, tab), from = (int)r["from"], to = (int)r["to"], curve = r["curve"].Select(Place).ToArray(), general = (uint)f["general"], left = (uint)f["left"], right = (uint)f["right"] });
             }
             if (p["breaks"] is JArray broken) { d.breaks.AddRange(broken.Select(b => (string)b["code"])); d.joined = (bool)p["joined"]; d.worst = broken.FirstOrDefault(); }
-            foreach (var e in p["ends"] ?? new JArray()) d.ends.Add(new Handle { knob = Settings.kStub, own = (string)e["setting"], value = (double)e["length_m"], perMetre = 1, at = Place(e["at"]) });
+            foreach (var e in p["ends"] ?? new JArray()) d.ends.Add(new Handle
+            {
+                knob = Settings.kStub, own = (string)e["setting"], value = (double)e["length_m"], perMetre = 1, at = Place(e["at"]),
+                bend = (Place(e["at"]).Flat - (aim?.at ?? new V())).Length < kNear ? null : Bends(aim, (string)e["bend"]), way = V.Along((90 - (double)e["heading_deg"]) * Math.PI / 180)
+            });
             foreach (var r in p["remove"]) if (Id.Read((string)r, out var id)) d.remove.Add(id);
             d.lights.AddRange(p["lights"].Select(l => (int)l)); if (p["no_lights"] is JArray dark) d.dark.AddRange(dark.Select(l => (int)l)); return d;
+        }
+
+        private static string Bends(Aim aim, string name) => aim != null && (name.StartsWith("second", StringComparison.Ordinal) ? aim.TakesSecondBend : aim.TakesBend) ? name : null;
+
+        /// <summary>Pulling the end of a road less than this many metres to the side, or a thirtieth of how far out it is, leaves its bend alone.</summary>
+        private const double kSide = 10;
+        /// <summary>An end so near to the crossing has no room for a bend.</summary>
+        private const double kNear = 60;
+
+        /// <summary>
+        /// What pulling the end of a road does. Outwards makes it longer, sideways bends its side of the road: the end goes along on a curve from the crossing.
+        /// to: where it is pulled to. bend: how much its side bends now, as in Choice, and from then on. bends: it was pulled to the side already. The result is by how much longer it gets.
+        /// </summary>
+        public double Pull(Handle h, V to, ref double bend, ref bool bends)
+        {
+            Func<V, double[]> arc = p => { var v = p - aim.at; double d = Math.Max(1, v.Length), a = Math.Max(-1.4, Math.Min(1.4, Math.Atan2(v.Dot(new V(h.way.z, -h.way.x)), v.Dot(h.way)))); return new[] { 2 * Math.Sin(a) / d, Math.Abs(a) < 1e-6 ? d : d * a / Math.Sin(a), d }; };
+            var was = arc(h.at.Flat); var now = arc(to); double longer = now[1] - was[1], turn = now[0] - was[0], side = Math.Abs(turn) * now[2] * now[2] / 2; if (h.bend == null) return (to - aim.at).Length - (h.at.Flat - aim.at).Length;
+            if (side < Math.Min(kSide, now[2] / 30) && !bends) return longer; bends = true; bend += (h.Behind ? -1000 : 1000) * turn; return Math.Abs(longer) < side / 2 ? 0 : longer;
         }
 
         private static P Place(JToken t) => new P(new V((double)t[0], (double)t[2]), (double)t[1]);

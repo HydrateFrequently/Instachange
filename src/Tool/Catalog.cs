@@ -121,7 +121,7 @@ namespace Instachange
             "THROUGH", "Through road", "THROUGH_HIGHWAY", "Highway: two one-way roads", "THROUGH_SINGLE", "Two-way highway: one road with a lane in each direction. It parts in two for the interchange and closes again behind it.", "THROUGH_AVENUE", "Avenue: a normal two-way road. It parts in two for the interchange and closes again behind it.", "AVENUE_LANES", "Avenue lanes",
             "LANES", "Lanes", "LANES_HINT", "Lanes in each direction of new highways", "HIGHWAY_LANES", "Highway lanes", "ROAD_LANES", "Road lanes", "ROAD_LANES_HINT", "Lanes in each direction of the road that crosses the highway", "ANGLE", "Crossing angle", "ANGLE_HINT", "Angle between the two roads", "GAP", "Middle gap", "GAP_HINT", "Between the two directions of a new highway",
             "BEND_FIRST", "Bend of highway 1", "BEND_SECOND", "Bend of highway 2", "BEND_THROUGH", "Main highway bend", "BEND_ENDING", "Ending highway bend", "BEND_HIGHWAY", "Highway bend", "BEND_ROAD", "Road bend",
-            "BEND_HINT", "Radius of the curve that this road follows through the interchange. In the middle of the slider it is straight; to either side it bends that way.", "STRAIGHT", "Straight",
+            "BEND_HINT", "Radius of the curve that this road follows through the interchange. In the middle of the slider it is straight; to either side it bends that way. To bend one side alone, pull the end of the road sideways on the map.", "STRAIGHT", "Straight",
             "PLACE", "Place", "shape", "Shape", "joints", "Ramp ends", "legs", "Highway ends", "slopes", "Slopes and heights", "limits", "Limits",
             "FIXED", "Set by you, also for the next interchange. Click to let the solver choose.", "FREE", "The solver chooses. Click to fix this value.", "HELD", "Stays while you change others. Click to keep it for the next interchange too.",
             "SIMPLE", "Simple", "SIMPLE_HINT", "The few settings that matter most, and those that you have set yourself", "ADVANCED", "Advanced", "ADVANCED_HINT", "Every setting",
@@ -130,8 +130,9 @@ namespace Instachange
             "SIZE", "Size", "SIZE_HINT", "Makes the whole interchange smaller or larger. Sizes that you have fixed in the workshop stay.", "SIZE_FIXED", "Set by you. Click to let the solver choose.", "HIGHEST", "Highest road", "TIGHTEST", "Tightest ramp", "PRICE", "Price",
             "SEARCHING", "Looking for a solution", "BETTER", "Looking for a better solution", "READY", "Ready to build", "POINT", "Point at a highway or at free land", "PIN", "Click the map to choose the place", "BUILT", "Built",
             "WEAVES", "Traffic weaves between the ramps", "STEEPER", "Some roads are steeper than your limit", "ZONED", "Homes and workplaces that make way: {N}",
-            "SIZED", "{NAME}: {N}", "SIZED_ONE", "{NAME}, only this ramp: {N}", "DRAG_ALL", "Drag to change every ramp of this kind. Shift + drag changes only this one.", "DRAG_ONE", "Drag to change only this ramp",
-            "SIZED_STUB", "{NAME}, only this end: {N}", "DRAG_STUBS", "Drag to change the length of every road end. Shift + drag changes only this one.", "DRAG_STUB", "Drag to change only this road end", "MISSING", "{N} m too short", "question", "These settings do not work together", "place", "This place does not suit", "locked", "Unlock highways first", "no_city", "No city is loaded", "too_short", "Too little length for the ramps", "too_steep", "Too steep here",
+            "SIZED", "{NAME}: {N}", "SIZED_ONE", "{NAME}, only this ramp: {N}", "DRAG_ALL", "Drag to change every ramp of this kind. Shift + drag changes only this one. Hold Ctrl for small steps.", "DRAG_ONE", "Drag to change only this ramp",
+            "SIZED_STUB", "{NAME}, only this end: {N}", "DRAG_STUBS", "Drag to change the length of every road end. Shift + drag changes only this one.", "DRAG_STUB", "Drag to change only this road end",
+            "DRAG_BEND", "Pull it sideways to bend this side of the road. Bend the two sides differently for an S.", "BEND_SIDE", "Bend of this side: {N} m", "BEND_NONE", "This side is straight", "BEND_SPLIT", "Two bends", "MISSING", "{N} m too short", "question", "These settings do not work together", "place", "This place does not suit", "locked", "Unlock highways first", "no_city", "No city is loaded", "too_short", "Too little length for the ramps", "too_steep", "Too steep here",
             "outside", "Too close to the edge", "in_the_way", "Something is in the way", "no_fit", "Does not fit here", "too_high", "Higher than you allow", "fault", "Something went wrong. The log says what.",
             "TO_BRIDGE", "Click to raise this road onto a bridge over the other one", "TO_TUNNEL", "Click to put this road in a tunnel under the other one", "TO_GROUND_UNDER", "Click to put this road on the ground, with the other one on a bridge over it", "TO_GROUND_OVER", "Click to put this road on the ground, with the other one in a tunnel under it",
             "order", "The roads do not fit in this order", "DO_order", "The ramps have no room for it here. Click an arrow to try another order, or allow steeper ramps.",
@@ -159,6 +160,9 @@ namespace Instachange
             "DO_place", "The highways here do not suit this type. Point at another place or pick another type.",
             "DO_question", "Reset the settings and try again.",
         };
+
+        /// <summary>The line on the mod's page in the game's options.</summary>
+        public const string kLines = "Performance rendering", kLinesAbout = "While you drag a point or move a slider, the interchange is drawn as thick lines at their real heights instead of the game's preview. That saves the game work. When you let go, the usual preview comes back and shows in red what does not fit.";
 
         public const string kCategory = "Instachange Interchanges", kText = "Instachange.TEXT", kSetting = "Instachange.SETTING", kAbout = "Instachange.ABOUT";
 

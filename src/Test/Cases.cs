@@ -135,7 +135,7 @@ namespace Instachange
         /// <summary>In the workshop: every handle dragged, every arrow clicked, sliders set to where their marks end, sizes and bends, and what lights up for each setting. Apart, so that none takes too long.</summary>
         private IEnumerable<KeyValuePair<string, Script_>> Shaping(string type) => new[]
         {
-            C(type + ", what lights up", () => Shape(type, v => Lights(type, v))), C(type + ", points", () => Shape(type, Handles)), C(type + ", points of one ramp", () => Shape(type, v => Alone())), C(type + ", arrows", () => Shape(type, Arrows)),
+            C(type + ", what lights up", () => Shape(type, v => Lights(type, v))), C(type + ", points", () => Shape(type, Handles)), C(type + ", points of one ramp", () => Shape(type, v => Alone())), C(type + ", ends pulled to the side", () => Shape(type, Sideways)), C(type + ", arrows", () => Shape(type, Arrows)),
             C(type + ", sliders", () => Shape(type, v => Sliders(type))), C(type + ", size and bends", () => Shape(type, Bends)), C(type + ", built when shaped", () => Shape(type, v => Shaped()))
         };
 
@@ -188,10 +188,39 @@ namespace Instachange
             var h = found[0]; var before = new Dictionary<string, double>(m_Tool.Plan.used); var middle = m_Tool.Plan.aim.at; var way = h.at.Flat - middle; way = way * (1 / Math.Max(1, way.Length)); m_Hand.alone = alone; m_Hand.at = m_Hand.over = h.at; yield return Frames(3);
             if (m_Tool.Under == null || m_Tool.Under.Value.knob != h.knob) { m_To.Add(what, Results.kLook, m_Tool.Under == null ? "the pointer does not find it" : $"{m_Tool.Under.Value.knob} lies at the same place on the screen"); yield break; }
             m_Hand.held = true; m_Hand.Click(); yield return Until(() => m_Tool.Taken != null, 2); if (!m_To.Is(what + ": it is taken", m_Tool.Taken != null)) { m_Hand.held = false; yield break; }
-            for (int i = 1; i <= 10; i++) { var p = h.at.Flat + way * (by * i / 10); m_Hand.at = m_Hand.over = new P(p, h.at.y); yield return Frames(2); }
+            yield return Pull(h, way * by, what);
             if (view > 0) yield return Shot(what + " held", m_Field, view, 75); m_Tool.Dragging(out string knob, out double to); m_Hand.held = false; yield return Frames(3); yield return Rest();
             string name = alone || h.knob == Settings.kStub ? h.own ?? h.knob : knob; Kept(what, name, to, before); if (view > 0) yield return Shot(what + " let go", m_Field, view, 75);
         }
+
+        /// <summary>Moves the held pointer over about two seconds, and looks whether the interchange comes along meanwhile.</summary>
+        private IEnumerator Pull(Drawn.Handle h, V by, string what)
+        {
+            var seen = new HashSet<Drawn>(); var was = m_Tool.Plan; for (int i = 1; i <= 40; i++) { m_Hand.at = m_Hand.over = new P(h.at.Flat + by * (i / 40.0), h.at.y); yield return Wait(0.04f); if (m_Tool.Plan != null && m_Tool.Plan != was) seen.Add(m_Tool.Plan); }
+            yield return Wait(0.3f); if (m_Tool.Plan != null && m_Tool.Plan != was) seen.Add(m_Tool.Plan); m_To.Add(what + ": the interchange comes along", seen.Count > 1 ? Results.kPass : Results.kLook, $"{seen.Count} plans while it was held");
+        }
+
+        /// <summary>The end of a road pulled to the side bends that side alone. Once with the game's preview and once with lines.</summary>
+        private IEnumerator Sideways(double view)
+        {
+            foreach (bool lines in new[] { false, true })
+            {
+                yield return Again(); var all = m_Tool.Handles.Where(x => x.bend != null).ToList(); if (all.Count == 0) { m_To.Add("ends to pull to the side", Results.kLook, "there are none"); yield break; } Lines(lines); var h = all[0]; string what = lines ? "an end pulled to the side, drawn as lines" : "an end pulled to the side";
+                m_Hand.at = m_Hand.over = h.at; yield return Frames(3); if (m_Tool.Under?.bend != h.bend) { m_To.Add(what, Results.kLook, "the pointer does not find it"); Lines(false); continue; }
+                m_Hand.held = true; m_Hand.Click(); yield return Until(() => m_Tool.Taken != null, 2); if (!m_To.Is(what + ": it is taken", m_Tool.Taken != null)) { m_Hand.held = false; Lines(false); yield break; }
+                yield return Pull(h, new V(h.way.z, -h.way.x) * 40, what); yield return Shot(what + " held", m_Field, view, 75); m_Hand.held = false; yield return Frames(3); yield return Rest(); Lines(false);
+                double here = m_Tool.choice.BendOf(h.Second, h.Behind), there = m_Tool.choice.BendOf(h.Second, !h.Behind); m_To.Is(what + ": only that side bends", here != 0 && there == 0, FormattableString.Invariant($"{here:0.00} and {there:0.00} in 1 / km")); bool fits = m_Tool.Buildable && !m_Tool.Plan.Broken; var told = Told();
+                m_To.Add(what + ", the answer", fits ? Results.kPass : Results.kLook, fits ? null : Why(told), told); if (!lines) yield return Shot(what + " let go", m_Field, view, 75);
+            }
+        }
+
+        /// <summary>The switch for thick lines on the mod's page in the options. Off, it goes back to what the player has set.</summary>
+        private void Lines(bool on)
+        {
+            if (!on && m_Lines == null) return; var page = typeof(OptionsPage).GetField("s_Page", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)?.GetValue(null) as OptionsPage; if (page == null) return;
+            if (on) { m_Lines = m_Lines ?? page.PerformanceRendering; page.PerformanceRendering = true; } else { page.PerformanceRendering = m_Lines.Value; m_Lines = null; }
+        }
+        private bool? m_Lines;
 
         private IEnumerator Arrows(double view)
         {

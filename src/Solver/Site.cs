@@ -20,7 +20,7 @@ namespace RampSolver
         public bool stays;
         /// <summary>Highways that are there and that its legs run into, at most one for each leg. See Stumps.</summary>
         public readonly List<Stump> stumps = new List<Stump>();
-        public static Highway Bent(string name, V at, double heading, double radius = 0, double half = 1500, int lanes = 3, double gap = 24) => new Highway { middle = Track.Arc(name, at, heading, radius, half), lanes = lanes, gap = gap };
+        public static Highway Bent(string name, V at, double heading, double radius = 0, double half = 1500, int lanes = 3, double gap = 24, double? behind = null) => new Highway { middle = Track.Arc(name, at, heading, behind ?? radius, radius, half, 5), lanes = lanes, gap = gap };
     }
 
     /// <summary>One thing that can be set: a number, or a range to look in. Metres, degrees or counts, as people say them.</summary>
