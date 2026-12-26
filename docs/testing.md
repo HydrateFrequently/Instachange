@@ -47,7 +47,8 @@ The End key stops a test. What was found up to then is kept.
 |---|---|
 | `first` | places a diamond, builds it, compares, takes it away. The panels, and whether what they send arrives. Frames while the preview follows the pointer |
 | `types` | every tile on empty land: preview, click, compare, picture |
-| `roads there` | the same on highways, straight and bent, where two highways cross on two levels or on one, where a road crosses on the same level, on a two-way highway, on an avenue, between open ends |
+| `roads there` | the same on highways, straight and bent, where two highways cross on two levels or on one, where a road crosses on the same level, on a two-way highway, on an avenue, between open ends; single points on a bent highway on a slope, and with a six-lane road at 70 to 110 degrees |
+| `spokes` | roundabouts and the Pinavia with three, five and six roads, and where three or five highways meet on one level |
 | `does not fit` | sizes that can't fit: the nearest plan is shown, the game marks it, and a click builds nothing |
 | `shaping` | for some types: what lights up, every kind of point dragged both ways and whether the interchange comes along, one ramp alone, a road end pulled to the side (also with performance rendering), the arrows, the sliders at their marks, size and bends, and one built when it is shaped |
 | `lanes`, `angles`, `hill` | only the preview: every number of lanes, the range of angles, a slope |
