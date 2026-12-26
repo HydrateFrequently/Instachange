@@ -36,10 +36,13 @@ namespace RampSolver
             foreach (var f in other) f.Value.steeper = true; return other;
         }
 
+        /// <summary>Whether a type is for such a junction: those with spokes are for a star as well.</summary>
+        public static bool Suits(Recipe r, string joins) => joins == "star" ? r.spokes > 0 : r.joins == joins;
+
         /// <summary>The types that Choose tries for a word, or for none. "=Trumpet" is that type alone, "Trumpet" also "Trumpet, other way round".</summary>
         public static List<Recipe> Types(string joins, string word)
         {
-            var all = Recipes.Where(r => joins == "star" ? r.spokes > 0 : r.joins == joins).ToList(); bool exact = !string.IsNullOrEmpty(word);
+            var all = Recipes.Where(r => Suits(r, joins)).ToList(); bool exact = !string.IsNullOrEmpty(word);
             if (exact && word[0] == '=') all = all.Where(r => r.name == word.Substring(1)).ToList();
             else if (exact) { var same = all.Where(r => string.Equals(r.name, word, StringComparison.OrdinalIgnoreCase) || r.name.StartsWith(word + ",", StringComparison.OrdinalIgnoreCase)).ToList(); all = same.Count > 0 ? same : all.Where(r => r.name.IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0).ToList(); }
             else all = all.Where(r => !r.weaves && r.missing == 0).ToList();

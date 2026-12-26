@@ -36,8 +36,9 @@ namespace Instachange
             {
                 var at = t.At(t.first + t.Length / 2, out double h);
                 var o = place.old.Where(x => { x.line.At(x.line.Nearest(at), out double g); return (x.Both ? Math.Abs(Math.Cos(g - h)) : Math.Cos(g - h)) > 0.5; }).OrderBy(x => (x.line.At(x.line.Nearest(at), out _) - at).Length).FirstOrDefault();
-                if (o != null) own[t.name] = o;
+                if (place.joins == "star") place.named.TryGetValue(t.name, out o); if (o != null) own[t.name] = o;
             }
+            if (place.joins == "star") foreach (var t in plan.tracks) if (t.kind == Kind.Road && place.named.TryGetValue(t.name, out var o)) own[t.name] = o;
             // The same for the road that crosses it, whose parts before and behind roundabouts are tracks of their own.
             var street = place.street?.old; if (street != null) foreach (var t in plan.tracks.Where(t => t.kind == Kind.Road && t.floor != null)) own[t.name] = street;
             // On a highway with both directions on one road a carriageway runs along the line of it or against it, and joins the middle of its own lanes.
@@ -82,11 +83,10 @@ namespace Instachange
             };
             foreach (var b in cut.bits)
             {
-                bool second = b.track.StartsWith("B", StringComparison.Ordinal); var same = second ? place.second : place.highway;
-                var type = b.kind == Kind.Main ? place.Highway(second, b.lanes) ?? same : b.ring ? place.ring : b.kind == Kind.Ramp ? place.Ramp(b.lanes) ?? place.ramp : place.road != null && b.twoWay ? place.road : place.ring;
+                var type = b.kind == Kind.Main ? place.Highway(b.track, b.lanes) : b.ring ? place.ring : b.kind == Kind.Ramp ? place.Ramp(b.lanes) ?? place.ramp : place.road != null && b.twoWay ? place.Road(b.track) : place.ring;
                 if (type == null) return "this city has no one-way road unlocked for the roundabout";
                 var x = new Road { bit = b, type = type, a = world(b.a), b = world(b.b), c = world(b.c), d = world(b.d) }; roads.Add(x);
-                if (b.kind != Kind.Main && !(street != null && b.twoWay)) continue;
+                if (b.kind != Kind.Main && !(b.twoWay && own.ContainsKey(b.track))) continue;
                 foreach (bool start in new[] { true, false })
                 {
                     int node = start ? b.from : b.to; if (cut.bits.Count(o => o.from == node || o.to == node) > 1) continue; // only the ends of what is new
@@ -128,6 +128,7 @@ namespace Instachange
                 }
                 for (int i = at.Min(); i < at.Max(); i++) remove.Add(o.edges[i]);
             }
+            remove.RemoveAll(e => e.Equals(default)); remove.AddRange(place.gone); remove = remove.Distinct().ToList();
             needs.AddRange(remove); needs.AddRange(nodes.Where(n => n.node != null).Select(n => n.node.Value));
 
             var stubs = Close(place, plan, cut, roads, nodes);
