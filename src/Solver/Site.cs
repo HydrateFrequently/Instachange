@@ -132,6 +132,8 @@ namespace RampSolver
 
         /// <summary>Plans that break rules are taken too: see Nearest.</summary>
         public bool lenient;
+        /// <summary>Only for lenient ones: nobody waits for the answer any more, so a try that takes long may end with nothing.</summary>
+        internal Func<bool> dropped;
         internal Site Copy() { var r = (Site)MemberwiseClone(); r.limits = limits.Copy(); return r; }
 
         /// <summary>The same place with one more setting, or with another value for it. Null when it cannot have that value.</summary>

@@ -164,6 +164,9 @@ namespace RampSolver
         private bool? m_Uneven;
         public double Ground(V q) => land == null ? 0 : land(q);
         public double Ground(Track t, int i) => t.kind == Kind.Fixed ? t.y[i] : Land(t)[i];
+        /// <summary>Ground and Low for all places of a track at once.</summary>
+        internal double[] Grounds(Track t) => t.kind == Kind.Fixed ? t.y : Land(t);
+        internal double[] Lows(Track t) => sunk.TryGetValue(t, out var y) ? y : Floors(t);
         public double Floor(Track t, int i) => Floors(t)[i];
         /// <summary>What the heights begin with: the floor, or lower on the way into a tunnel. See Layers.Dig.</summary>
         public double Low(Track t, int i) => sunk.TryGetValue(t, out var y) ? y[i] : Floors(t)[i];
@@ -174,7 +177,7 @@ namespace RampSolver
         private static bool Opposite(Track a, Track b) => a.kind == Kind.Main && b.kind == Kind.Main && a.name.Length > 1 && b.name.Length > 1 && a.name[0] == b.name[0] && (a.name[1] == '+' && b.name[1] == '-' || a.name[1] == '-' && b.name[1] == '+');
 
         /// <summary>The lowest that a road may lie. Far out a new highway is as high as where the interchange ends: that part is cut away later.</summary>
-        private double[] Floors(Track t)
+        internal double[] Floors(Track t)
         {
             if (t.floor != null) return t.floor;
             if (m_Floor.TryGetValue(t, out var y) && y.Length == t.Count) return y;
@@ -201,7 +204,7 @@ namespace RampSolver
         public bool Counts(Track t, int i)
         {
             if (t.kind == Kind.Ramp) return true; double s = t.Station(i);
-            return Math.Abs(s) < 300 || mouths.Any(m => m.host == t && Math.Abs(m.station - s) < limits.extra + 60);
+            if (Math.Abs(s) < 300) return true; double far = limits.extra + 60; for (int k = 0; k < mouths.Count; k++) if (mouths[k].host == t && Math.Abs(mouths[k].station - s) < far) return true; return false;
         }
         /// <summary>From the surface of the lower road to the surface of the upper one.</summary>
         public double Clear(Track low, Track up) => low.kind == Kind.Fixed ? Math.Max(limits.clear, limits.clearFixed) : limits.clear;

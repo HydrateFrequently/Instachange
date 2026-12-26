@@ -42,7 +42,7 @@ var roads = new Pieces(plan);      // roads.bits: one game road each; roads.node
 | `spokes` | in place of `a` and `b` or `road`: three legs or more, see [below](#more-than-four-legs) |
 | `tries`, `seed` | how long to look, and where to begin. The same question with the same seed gives the same answer |
 
-A `Highway` has a middle line (straight or bent), a number of lanes for each direction, and `gap`, the distance between the middles of its two directions. `Site.Leg` gives one leg another gap. `Stumps.Join` bends legs into the open ends of highways that exist. `stays` marks a highway that exists and keeps its heights, and `loose` one of those that ends loosely, so that what is new may go on past it and its two directions end side by side. A `Stump` with `rightLanes` and `leftLanes` is a highway with both directions on one road: there both carriageways end at one node. `one` and `oneAt` are for a new highway that is one two-way road outside the interchange: the lanes in each direction, and how far their middle lies from the middle of that road. Its two directions then close again at each end (`Plan.Closes`); on uneven land they get 60 m more to come to the same height.
+A `Highway` has a middle line (straight or bent), a number of lanes for each direction, and `gap`, the distance between the middles of its two directions. `Site.Leg` gives one leg another gap. `Stumps.Join` bends legs into the open ends of highways that exist, and the new road of a service interchange into those of normal roads (`Site.roadEnds`, at most one on each side; `roadend` in a case). `Stumps.Bends` says beforehand whether a bend leads there. `Plan.snapped` lists the ends that join something, as `Plan.tips` lists the open ones. `stays` marks a highway that exists and keeps its heights, and `loose` one of those that ends loosely, so that what is new may go on past it and its two directions end side by side. A `Stump` with `rightLanes` and `leftLanes` is a highway with both directions on one road: there both carriageways end at one node. `one` and `oneAt` are for a new highway that is one two-way road outside the interchange: the lanes in each direction, and how far their middle lies from the middle of that road. Its two directions then close again at each end (`Plan.Closes`); on uneven land they get 60 m more to come to the same height.
 
 `whole` marks a highway that is and stays one two-way road (`Whole.cs`). The recipes know only a one-way road for each direction, so while a plan is worked out each direction is a track half as wide as the road (`beside` above 0), and one long joint keeps the two level. Ramps end on the outer lane without extra lanes. Those of the two directions that lie almost across from each other move onto one node (`Meet`), and any others need 48 m between them (`Near`). In the end `Fold` makes one two-way track of the two, `A+-`. When no type fits like that, `Choose` looks once more with `Site.Parted()`: a one-way road for each direction, with the lanes that are there. `type=whole` runs only these tests.
 
@@ -215,7 +215,14 @@ New highways are drawn 1,500 m each way and cut by `Trim`. Roads that pass throu
 
 ## How long it takes
 
-Measured with mono on 4 cloud processors, flat land, right angle. **Not measured inside the game**, where Unity's own runtime and the running city change the numbers.
+**About five times as fast since 26 December 2026, with the same plans.** All types together, 120 tries each on flat land, took 71 s and now take 14 s with two processors, a Turbine 13 s and now 1.2 s. The table below is older.
+
+What to keep when you change the solver:
+
+- **Several processors:** `Solver.Run` works out the next tries of one type at the same time (`Ahead.cs`), as if none of them changed where the search looks next, and does those again where one did. So the result is the one that one processor gives, and the solver test compares the two. A recipe and all that judges a plan therefore run on several threads at once: they may change their own plan, but nothing in the site and nothing static. All searches together take half of the processors (`Processors.most`).
+- **Inner loops:** heights, meetings, bends and pieces are worked out thousands of times for one plan. There, no texts, lists, `Linq` or lambdas, and `x` and `z` by hand instead of `V`: the game's runtime does not make those cheap. Texts for a refusal are made only once it is known that they are needed.
+
+Measured before that with mono on 4 cloud processors, flat land, right angle. **Not measured inside the game**, where Unity's own runtime and the running city change the numbers.
 
 | | First plan | 120 tries | One try with fixed sizes |
 |---|---|---|---|

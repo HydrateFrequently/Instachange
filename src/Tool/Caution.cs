@@ -16,7 +16,7 @@ namespace Instachange
         /// <summary>The setting that the player has locked and that this breaks, or null.</summary>
         public string limit;
 
-        private static readonly string[] s_Slopes = { "ramp_slope", "highway_slope", "road_slope" };
+        internal static readonly string[] s_Slopes = { "ramp_slope", "highway_slope", "road_slope" };
 
         /// <summary>locked: whether the player has set this setting. Each one comes once, broken limits first.</summary>
         public static List<Caution> Of(Drawn plan, Func<string, bool> locked)
