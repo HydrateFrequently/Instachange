@@ -22,15 +22,22 @@ If this document has no answer, ask the owner before building. When a rule chang
 |---|---|---|---|
 | Click with a new interchange | places it, with its points to drag. The Build button beside it builds it (not built yet: today the click builds) | nothing | owner |
 | Drag a white point | sets a size | all ramps of that kind | owner |
-| Shift + drag | sets a size | only that one | owner |
+| Shift + drag a point | sets a size | only that one | owner |
+| Drag a ramp or loop anywhere | the whole ramp reshapes smoothly, with no sudden change of bend | only that ramp | owner |
+| Shift + drag a ramp or loop | all of it moves, and its ends slide along their roads | only that ramp | owner |
 | Ctrl + drag | the same, ten times finer | as above | proposed |
-| Pull a road end sideways | the road follows to where it is pulled: it bends, or its leg turns | only that end | owner |
+| Drag a road end | in line sets its length, sideways swings the whole road | that road | owner |
+| Drag the point halfway along a side of a road | bends that side | only that side | owner |
 | Click an arrow | one level up or down | only that road or ramp | owner |
 | Ctrl + click a ramp's point | next ramp type that fits | only that ramp | owner |
 | Right click, or hold and move | turns the interchange | all of it | proposed |
 | Rest on a slider | shows on the map what it changes | nothing | owner |
 
 - No further keys without the owner's yes.
+- **Clean map** (owner, 26 December 2026): at rest only the road ends have points. What the pointer is at lights up and shows its own points and arrows, nothing else. A new point or arrow says in `Pointed` what it belongs to.
+- **While dragging:** only the point that is held (yellow), one number, and dashed lines for how it was.
+- A ramp brought back close to where it was is as before.
+- Swinging, the bend points and the clean map are written and tested outside the game, but not in a build yet.
 - A road end that has snapped to an open end of another road keeps its point. Small pulls do nothing; pulled far enough in any direction, shorter included, it comes loose and swings like a free one (owner; not built yet: today it has no point). Pulled close to an open end, a free one snaps to it (proposed). It takes a longer pull to come loose than to snap, so that it doesn't flicker between the two.
 - Where an existing highway simply runs on through the interchange, its ends have no point (proposed).
 - Every point and arrow says at the pointer what it does.
@@ -83,4 +90,4 @@ There is one panel, beside the tiles (owner, 26 December 2026). "Advanced" expan
 
 ## Open questions for the owner
 
-- **Swing, bend and unsnap at one point:** pulling a road end sideways can't mean all three. Proposed: the end point only says where the leg goes (length, swing, and a firm pull unsnaps it), and a second point in the middle of the leg bends it, also while it is snapped. A snapped leg meets the other road in line, so it becomes an S where one curve isn't enough. A highway that runs through keeps the bend at its end. The owner wants to look at this after the first play test. Don't build either before that.
+- **Pulling a snapped road loose:** swing and bend now have a point each (see above). Still to build: a snapped road gets a point too, bends into an S where one curve isn't enough, and comes loose with a firm pull. The owner wants to look at this after the first play test.
