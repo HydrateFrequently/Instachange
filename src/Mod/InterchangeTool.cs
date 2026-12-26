@@ -389,7 +389,9 @@ namespace Instachange
             else if (news != null || done && !m_Trials.Done) m_Trials.Take(news, done);
             if (stale && m_Preview != null) { m_Preview = null; m_Changed = true; } // the city changed under it
 
-            bool pressed = over && (hand?.Press() ?? applyAction.WasPressedThisFrame()); bool key = OptionsPage.FreezePressed && m_Dragged == null;
+            bool pressed = over && (hand?.Press() ?? applyAction.WasPressedThisFrame()); bool key = OptionsPage.FreezePressed && m_Dragged == null && Counts("key");
+            // From here on a press is one that counts. The game may keep one with Shift or Ctrl for itself: see Drag.
+            m_Twice = over && hand == null && (pressed || Beside()) && !Counts("map"); if (m_Twice) pressed = false;
             // A click and the key do the same, and the key also with the pointer over a panel, and back again. Only the Build button builds.
             if ((pressed && hit || key) && !m_Placed && CanPlace) { if (hit && !Fresh) m_Aim = Look(new V(ray.m_HitPosition.x, ray.m_HitPosition.z), false); Set("placed", 1); pressed = false; }
             else if (key && m_Placed) Set("placed", 0);
@@ -527,13 +529,26 @@ namespace Instachange
         {
             if (hand != null) return;
             var mouse = InputManager.instance.mousePosition; var at = new float2(mouse.x, mouse.y);
-            if (over && !Tied && secondaryApplyAction.WasPressedThisFrame()) { m_TurnFrom = at; m_TurnedFrom = choice.rotation; m_Turned = false; if (m_Placed) { Begin("turn"); m_Relax = false; choice.Settle(); Hold(); choice.By("turn"); } return; }
+            if (over && !Tied && secondaryApplyAction.WasPressedThisFrame() && Counts("turn")) { m_TurnFrom = at; m_TurnedFrom = choice.rotation; m_Turned = false; if (m_Placed) { Begin("turn"); m_Relax = false; choice.Settle(); Hold(); choice.By("turn"); } return; }
             if (m_TurnFrom == null) return; double by = at.x - m_TurnFrom.Value.x;
             if (Math.Abs(by) > 8) m_Turned = true; if (m_Turned) choice.rotation = Choice.Turn(m_TurnedFrom + by * 0.36);
             if (secondaryApplyAction.IsPressed()) return;
             if (!m_Turned) choice.rotation = Choice.Turn(m_TurnedFrom + (m_Aim == null || m_Aim.Free ? 45 : 180)); // beside a highway there are only two sides
             m_TurnFrom = null; m_Turned = false; if (m_Placed) { End(); m_Relax = choice.Holds; } Change();
         }
+
+        // ---- one click at a time ----
+
+        private readonly Once m_Once = new Once();
+        /// <summary>The button was pressed in this frame, but as the second click of a double one.</summary>
+        private bool m_Twice;
+        /// <summary>Whether a press right now counts, or is the second one of a double click. Every click and key of the mod asks this, once for each press. what: the button or key.</summary>
+        internal bool Counts(string what)
+        {
+            var mouse = InputManager.instance.mousePosition; double scale = Screen.height / 1080.0; return m_Once.Counts(what, new V(mouse.x / scale, mouse.y / scale), Now, UnityEngine.Time.frameCount);
+        }
+        /// <summary>The left button was pressed together with Shift or Ctrl.</summary>
+        private static bool Beside() { var keys = Keyboard.current; var button = Mouse.current?.leftButton; return keys != null && button != null && (keys.shiftKey.isPressed || keys.ctrlKey.isPressed) && button.wasPressedThisFrame; }
 
         // ---- sizes on the map ----
 
@@ -563,7 +578,7 @@ namespace Instachange
             m_Under = Pointed.Take(m_Marks, m_Pointing, on != null && plan.can.Contains(on.Value.thing) ? on.Value.thing : null); if (m_Under?.track != null) m_Lit = Pointed.Thing(m_Under.Value.track);
             // The ramp itself can be taken anywhere.
             if (m_Under == null && on is Pointed.Spot spot && plan.can.Contains(spot.thing)) m_Under = new Drawn.Handle { knob = Pull.kAside, own = Solver.One(Pull.kAside, spot.thing), track = spot.thing, at = spot.at, perMetre = 1 };
-            if (m_Under == null || p == null || !pressed && !((m_Alone || m_Slow) && button != null && button.wasPressedThisFrame)) return pressed;
+            if (m_Under == null || p == null || !pressed && !((m_Alone || m_Slow) && !m_Twice && button != null && button.wasPressedThisFrame)) return pressed;
             m_Pointer = p; m_DragFrom = (p.Value - plan.aim.at).Length; m_Hand = m_HandAt = p.Value; m_DragPlan = m_Live = plan; m_LiveFor = null; m_LiveAt = 0; m_Relax = m_Bending = m_Longer = m_None = false;
             var taken = m_Under.Value; m_Pulled = p.Value; m_BendFrom = m_BendNow = m_GoodBend = taken.knob != Drawn.kBend ? 0 : choice.BendOf(taken.Second, taken.Behind); m_RotationWas = choice.rotation; m_AngleWas = choice.angle; if (taken.turns) { m_Spoke = choice.SpokeAt(Aim.Compass(taken.way) - m_Aim.First(choice)); m_SpokeFrom = choice.SpokeTurn(m_Spoke); } m_Snap = taken.knob == Settings.kStub ? new Snap(choice, plan, taken, m_Aim) : null; { var kept = choice.Keep(); var was = m_Aim; m_GoodEnd = m_AskedEnd = () => { kept(); m_Aim = was; }; } m_GoodSize = taken.value; m_GoodBy = m_AskedBy = new V(); m_Dragged = m_Under; m_DragTrack = taken.track; Grab(eye, taken); choice.By("drag"); m_Click = m_Slow && taken.track != null; m_ClickAt = Pointer(eye); choice.Settle(); Begin("drag", plan); return false;
         }
