@@ -226,6 +226,7 @@ namespace Instachange
                     // With all types there are several plans for one question: go through those first.
                     if (choice.type == null && m_Trials.Step((int)v)) return;
                     if (choice.variant + (int)v < 1) return; choice.variant += (int)v; choice.LetGo(); break;
+                case "flip": choice.TurnOver(m_Aim, Last, m_Workshop); m_Planner.ForgetMarks(); m_Relax = choice.Holds; break;
                 case "rotation": choice.rotation = Choice.Turn(v); break;
                 case "angle": choice.angle = Math.Max(choice.LeastAngle, Math.Min(choice.MostAngle, v)); break;
                 case "spokes": choice.spokes = (int)v; choice.LetGo(); choice.ForgetOwn(); m_Planner.ForgetMarks(); break;

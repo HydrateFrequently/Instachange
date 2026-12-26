@@ -97,7 +97,7 @@ namespace Instachange
                 if (first == null && q.highway == null && !q.Wrong("highway") && !q.Wrong("heading_deg")) q.NoHeading();
                 else if (first != null && next == null && q.second == null && !q.Wrong("second_heading_deg") && !q.Wrong("second_highway")) q.NoSecondHeading();
             }
-            if (one != null && two != null) q.Try<object>(() => { Mainline.Through(one, two, kReach); p.origin = Cross(one, two); return null; });
+            if (one != null && two != null) q.Try<object>(() => { Mainline.Through(one, two, kReach); p.origin = p.Cross(one, two); return null; });
             else if (two != null && q.at != null) q.Try<object>(() =>
             {
                 // The new highway crosses the one that is there on its middle line.
@@ -140,7 +140,7 @@ namespace Instachange
         /// <summary>What passes through, the outline, and the mirror.</summary>
         private void Rest(Question q, ICity city)
         {
-            Through(q, city); site.swapped = q.swapped;
+            Through(q, city); site.swapped = q.swapped; site.flipped = q.flip;
             if (q.inside != null) { site.inside = q.inside.Select(Local).ToArray(); site.mustStayInside = true; }
             // So far as in the world; the solver knows only traffic on the right.
             if (!left) return;
@@ -190,7 +190,7 @@ namespace Instachange
         /// way in, and sees a place with traffic on the left in a mirror, so its own number would only confuse. Null when the type takes it.</summary>
         public string Angle(Recipe r)
         {
-            bool turned = joins == "end" != left; double from = turned ? 180 - r.most : r.least, to = turned ? 180 - r.least : r.most, off = ((secondHeading - heading) % 180 + 180) % 180;
+            bool turned = joins == "end" != left != site.flipped; double from = turned ? 180 - r.most : r.least, to = turned ? 180 - r.least : r.most, off = ((secondHeading - heading) % 180 + 180) % 180;
             if (off > from - 0.02 && off < to + 0.02) return null;
             Func<double, double> compass = x => Math.Round((heading + x) % 360, 1) % 360;
             return FormattableString.Invariant($"{r.name} fits when the second road lies at {compass(from):0.#} to {compass(to):0.#} degrees on the compass, or at {compass(from + 180):0.#} to {compass(to + 180):0.#}, and this one lies at {Math.Round(secondHeading, 1) % 360:0.#}");
@@ -263,10 +263,15 @@ namespace Instachange
         private readonly Dictionary<Highway, bool[]> m_Loose = new Dictionary<Highway, bool[]>();
 
         /// <summary>Where the middle lines of two highways cross.</summary>
-        private static V Cross(Mainline one, Mainline two)
+        private V Cross(Mainline one, Mainline two)
         {
-            var p = one.Line(one.mine, kReach).line.p; var q = two.Line(two.mine, kReach).line.p; double best = 1e9; var at = one.centre;
-            foreach (var x in p) foreach (var z in q) { double d = (x - z).Length; if (d < best) { best = d; at = (x + z) * 0.5; } }
+            // Not where one carriageway of each crosses: that lies 10 to 20 m to one side, and there no interchange and its mirror image have the same sizes.
+            Func<Mainline, Track> middle = m => m.Line(m.mine, kReach).line.Beside("", (left ? 1 : -1) * m.Gap / 2, false); Track a = middle(one), b = middle(two); double best = 1e9; var at = one.centre;
+            for (int i = 0; i < a.Count; i++) for (int k = 0; k < b.Count; k++)
+            {
+                double d = (a.p[i] - b.p[k]).Length; if (d >= best) continue; best = d; V u = V.Along(a.heading[i]), v = V.Along(b.heading[k]); double det = u.Cross(v), s = Math.Abs(det) < 0.2 ? 0 : (b.p[k] - a.p[i]).Cross(v) / det;
+                at = Math.Abs(det) < 0.2 || Math.Abs(s) > 20 ? (a.p[i] + b.p[k]) * 0.5 : a.p[i] + u * s;
+            }
             if (best > 60) throw new Refusal("place", FormattableString.Invariant($"The two highways do not cross within {kReach:0} m of the segments given: the nearest they come is {best:0} m."));
             return at;
         }
