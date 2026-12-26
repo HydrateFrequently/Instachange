@@ -164,7 +164,7 @@ namespace Instachange
                 case "advanced": m_Advanced = on; return;
                 case "build": m_BuildNow = true; return;
                 // The same plan is shown again, now with or without the signs for turns that nobody should make.
-                case "tidy": choice.tidy = on; m_Preview = null; return; case "realistic": choice.realistic = on; return;
+                case "tidy": choice.tidy = on; m_Preview = null; return; case "realistic": choice.realistic = on; return; case "stripes": choice.stripes = on; return;
                 case "variant":
                     // With all types there are several plans for one question: go through those first.
                     if (choice.type == null && m_Trials.Step((int)v)) return;
@@ -228,7 +228,7 @@ namespace Instachange
             bool build = (m_BuildNow || pressed && !m_Workshop) && Shown && plan == m_Preview; m_BuildNow = false;
             if (build && GetAllowApply())
             {
-                applyMode = ApplyMode.Apply; m_BuiltAt = m_Aim.at; World.GetOrCreateSystemManaged<RulesSystem>().Add(plan, m_Rules, choice.realistic, choice.tidy); m_Seed++; Mod.log.Info($"Built: {plan.type}, {plan.roads.Count} roads, {plan.remove.Count} replaced");
+                applyMode = ApplyMode.Apply; m_BuiltAt = m_Aim.at; World.GetOrCreateSystemManaged<RulesSystem>().Add(plan, m_Rules, choice.realistic, choice.tidy); if (choice.stripes) World.GetOrCreateSystemManaged<StripesSystem>().Add(plan); m_Seed++; Mod.log.Info($"Built: {plan.type}, {plan.roads.Count} roads, {plan.remove.Count} replaced");
                 m_Workshop = false; m_Preview = m_Ghost = null; m_Aim = null; Forget(); return DestroyDefinitions(m_Definitions, m_Barrier, deps);
             }
             if (plan == m_Preview && plan != null)

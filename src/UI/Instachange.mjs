@@ -100,7 +100,7 @@ function Quick() {
         s.joins === "road" && s.place !== "highway" && h(Line, { title: t("THROUGH") }, [[icon("through-highway"), t("THROUGH_HIGHWAY")], [icon("through-single"), t("THROUGH_SINGLE")], [icon("through-avenue"), t("THROUGH_AVENUE")]].map(([src, tooltip], i) =>
             h(ToolButton, { key: i, src, selected: s.through === i, tooltip, onSelect: () => set("through", i) }))),
         h(Line, { title: t("PREFER") }, toggle(texts, s, "compact", icon("compact")), toggle(texts, s, "flow", icon("flow")), toggle(texts, s, "low", icon("low"))),
-        h(Line, { title: t("TRAFFIC") }, toggle(texts, s, "tidy", icon("tidy"), "TIDY_HINT"), toggle(texts, s, "realistic", icon("realistic"), "REALISTIC_HINT")),
+        h(Line, { title: t("TRAFFIC") }, toggle(texts, s, "tidy", icon("tidy"), "TIDY_HINT"), toggle(texts, s, "realistic", icon("realistic"), "REALISTIC_HINT"), toggle(texts, s, "stripes", icon("stripes"), "STRIPES_HINT")),
         h(QuickSlider, { key: s.type || "", title: t("SIZE"), about: t("SIZE_HINT"), size: s.size, step: 10, unit: "m", onSet: v => set("size", v), onFree: () => set("size", 0), freeTip: t("SIZE_FIXED") }),
         h(RowStepper, { row: row("max_height"), by: 5, texts }),
         h(RowStepper, { row: row("joint_angle"), by: 1, texts }),
@@ -174,7 +174,7 @@ function Workshop() {
             bend("secondBend", s.hasSecondBend, s.joins === "road" ? t("BEND_ROAD") : s.joins === "end" ? t("BEND_ENDING") : t("BEND_SECOND")),
             s.hasGap && s.advanced && h(SizeRow, { row: own("gap", 20, 80, 1, "m", s.gap || 24), texts, name: t("GAP"), about: t("GAP_HINT"), onSet: v => set("gap", v) })),
         // The simple view leaves these to the small panel, which has them too.
-        s.advanced && h(Group, { title: t("TRAFFIC") }, ["tidy", "realistic"].map(n => h(SizeRow, { key: n, row: { ...own(n, 0, 1, 1, "", s[n] ? 1 : 0), toggle: true }, texts, name: t(n.toUpperCase()), about: t(n.toUpperCase() + "_HINT"), onSet: v => set(n, v) }))),
+        s.advanced && h(Group, { title: t("TRAFFIC") }, ["tidy", "realistic", "stripes"].map(n => h(SizeRow, { key: n, row: { ...own(n, 0, 1, 1, "", s[n] ? 1 : 0), toggle: true }, texts, name: t(n.toUpperCase()), about: t(n.toUpperCase() + "_HINT"), onSet: v => set(n, v) }))),
         // The simple view also keeps what the player has set and what the advice speaks of, so nothing works out of sight.
         (s.advanced ? ["shape", "joints", "legs", "slopes", "limits"] : ["shape"]).map(k => { const rows = s.rows.filter(r => s.advanced ? r.section === k : r.main || r.fixed); return rows.length > 0 && h(Group, { key: k, title: t(k) }, rows.map(row => h(SizeRow, { key: s.type + row.name, row, texts, auto: s.auto }))); }));
 }

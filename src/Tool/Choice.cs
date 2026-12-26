@@ -37,6 +37,8 @@ namespace Instachange
         public bool compact = true, flow = true, low = true;
         /// <summary>What an interchange gets when it is built (see Rules): only the ways that are meant at its junctions, and who gives way, lights and speeds.</summary>
         public bool tidy = true, realistic = true;
+        /// <summary>Paint between the highways and the ramps (see Stripes).</summary>
+        public bool stripes = true;
         /// <summary>Whether to use highways under the pointer, and to run into open ends nearby.</summary>
         public bool snapRoads = true, snapEnds = true;
         /// <summary>Another number gives other solutions.</summary>

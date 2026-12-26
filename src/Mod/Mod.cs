@@ -22,6 +22,7 @@ namespace Instachange
             updateSystem.UpdateBefore<MenuSystem, PrefabInitializeSystem>(SystemUpdatePhase.PrefabUpdate);
             updateSystem.UpdateAt<InterchangeTool>(SystemUpdatePhase.ToolUpdate);
             updateSystem.UpdateAt<RulesSystem>(SystemUpdatePhase.ToolUpdate); // after the tool, and on when it is put away
+            updateSystem.UpdateAt<StripesSystem>(SystemUpdatePhase.ToolUpdate);
             updateSystem.UpdateAt<PanelSystem>(SystemUpdatePhase.UIUpdate);
             updateSystem.UpdateAt<InterchangeTooltips>(SystemUpdatePhase.UITooltip);
             try { Menu.AddTexts(); } catch (Exception e) { log.Error(e, "texts"); }
