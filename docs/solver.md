@@ -107,6 +107,8 @@ The SPUI has sizes of its own: `turn_radius` (left turns in the middle, usually 
 
 The double roundabout and the dogbone are one interchange with two presets. They have the same settings, and `dogbone` shapes one into the other: 0 is two roundabouts with a two-way road between them, and from 1 on they are one closed one-way road, at one height all along, whose round ends narrow with a bend of 30 m; at 100 that bend is 80 m. So there is one jump, from 0 to 1, where the inner side of each ring goes. The search keeps the preset (0 or 100) unless `dogbone` is given (`Knob.preset`). `ring_radius` is the bend of the roundabouts or round ends (usually 32 or 40, at least 24), and `neck_width` how far the middles of the two directions of a dogbone are apart over the highway (24, at least 18). `road_distance` goes to the middle of each end, and with wide bends it has to be longer: a refusal says how long. Opened, neither takes `layers` 4.
 
+A plan can also have a kind of its own for each ramp (`src/Solver/Mixed.cs`). The name of such a type says what it is: `Mixed crossing LFSF` has a letter for each left turn (L loop, F flyover, S sweep around the middle), and `Mixed diamond Da` one for each side of the highway (D plain ramps, a loop onto the highway, b loop off it, A and B the same with both plain ramps too). They are not in `Solver.Recipes`, so nothing tries or lists them unasked; `Solver.Find` makes one from its name. `Mixed.Next` tells what a ramp can become. Two loops side by side weave, so it only leads there where they weave already. At a right angle and with usual sizes flyovers and sweeps do not go together in every order: FFSS, FSSS, FSSF and SFFS are too steep, as are LFSF, FLFS and LSSS. In a mix the swing of the sweeps is called `sweep_swing`, so that flyovers keep theirs.
+
 The Pinavia's `ring_roundness` goes from 0 (a square ring with rounded corners) to 100 percent (a circle), and `ring_size` is the distance to its sides in every shape. `Loop.cs` works the line out. The search takes rings from 260 m, because there every shape fits near a right angle on level land, so the roundness can be changed with the other sizes kept. From 200 m may be asked for: that small, only squarer ones fit. A type's setting marked `hard` takes nothing beyond its range.
 
 ## The answer
@@ -165,6 +167,7 @@ The version that was last seen in the game (Subcontractor 2d8be0f) needed about 
 | `tests/run.sh hills` | hills and everything after them in the list: slopes, railways, traffic on the left and more |
 | `tests/run.sh roads` | normal roads of 16 to 40 m that cross a highway, about two minutes |
 | `tests/run.sh type=SPUI` | the cases that are the same for each type, for one type. Takes a part as well: `type=SPUI 0/4` |
+| `tests/run.sh type=mixed` | the types of `Mixed`: every pair of sides of a diamond, and every set of left turns without two loops side by side, at five angles |
 | `tests/run.sh <file>` | answers one saved question, with all types for that junction. See the bug below |
 
 Last full run, on this copy: 1,647 cases, 1,122,535 checks passed, none failed. 1 of 105,265 predicted pillars stood on a road. The lines "nothing fits" are not failures: at the end of a range that can happen, and the solver says why.

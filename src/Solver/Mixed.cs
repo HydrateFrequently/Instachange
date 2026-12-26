@@ -54,6 +54,9 @@ namespace RampSolver
             r.Add(kDiamond + (side == 0 ? next.ToString() + now[1] : now[0].ToString() + next)); return r;
         }
 
+        /// <summary>What a ramp is, as in the letters of a type, or '\0' when that is not known by its name.</summary>
+        public static char Kind(string letters, string ramp) => letters != null && letters.Length == 4 && ramp.Length == 5 && ramp.StartsWith("left", StringComparison.Ordinal) && ramp[4] >= '1' && ramp[4] <= '4' ? letters[ramp[4] - '1'] : '\0';
+
         /// <summary>How many pairs of loops lie side by side.</summary>
         internal static int Beside(string lefts) => Enumerable.Range(0, 4).Count(i => lefts[i] == 'L' && lefts[(i + 1) % 4] == 'L');
     }

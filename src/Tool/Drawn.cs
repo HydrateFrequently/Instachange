@@ -17,6 +17,8 @@ namespace Instachange
             public string knob; public P at; public double value, perMetre;
             /// <summary>The name of this size for this ramp alone, or null where there is only one such ramp.</summary>
             public string own;
+            /// <summary>The ramp or road that it is on.</summary>
+            public string track;
             /// <summary>For the end of a road: the entry of the question that bends this side of it, and the direction in which the road leaves the crossing. Null where it can't bend.</summary>
             public string bend; public V way;
             public bool Second => bend.StartsWith("second", StringComparison.Ordinal);
@@ -128,7 +130,7 @@ namespace Instachange
                     var on = tracks.Where(t => t.Key.StartsWith(start, StringComparison.Ordinal) && Fits(u.Key, start, t.Value)).OrderBy(t => t.Key, StringComparer.Ordinal).Select(t => t.Value).ToList(); if (on.Count == 0) continue;
                     foreach (var t in on)
                     {
-                        var h = On(u.Key, u.Value, t); if (!u.Key.StartsWith("ring", StringComparison.Ordinal) && t[0].track != "loop") { h.own = Solver.One(u.Key, t[0].track); if (used.TryGetValue(h.own, out double alone)) h.value = alone; if (ramps.TryGetValue(h.own, out alone)) h.value = alone; }
+                        var h = On(u.Key, u.Value, t); h.track = t[0].track; if (!u.Key.StartsWith("ring", StringComparison.Ordinal) && t[0].track != "loop") { h.own = Solver.One(u.Key, t[0].track); if (used.TryGetValue(h.own, out double alone)) h.value = alone; if (ramps.TryGetValue(h.own, out alone)) h.value = alone; }
                         // An outer ramp that goes around others is moved by where it runs: its bend follows from that.
                         if (u.Key == "outer_radius" && ramps.TryGetValue(Solver.One(Settings.kOuter, t[0].track), out double way)) { h.knob = Settings.kOuter; h.own = Solver.One(Settings.kOuter, t[0].track); h.value = way; }
                         r.Add(h);
@@ -142,7 +144,7 @@ namespace Instachange
         /// <summary>The arrows at both roads. now: the order from which they lead on. Each stands beside the crossing where the sizes leave most room.</summary>
         public List<Arrow> Arrows(int now)
         {
-            var r = new List<Arrow>(); var can = Solver.Recipes.FirstOrDefault(x => x.name == type)?.layers; if (can != null && used.TryGetValue("dogbone", out double open) && open > 0) can = can.Where(l => l != Layers.kSecondTunnel).ToArray(); if (layers == 0 || can == null) return r; var taken = Handles().Select(h => h.at.Flat).ToList();
+            var r = new List<Arrow>(); var can = Solver.Find(type)?.layers; if (can != null && used.TryGetValue("dogbone", out double open) && open > 0) can = can.Where(l => l != Layers.kSecondTunnel).ToArray(); if (layers == 0 || can == null) return r; var taken = Handles().Select(h => h.at.Flat).ToList();
             foreach (bool first in new[] { true, false })
             {
                 int up = Layers.Step(now, first, true, can), down = Layers.Step(now, first, false, can); if (up == 0 && down == 0) continue;
@@ -161,10 +163,11 @@ namespace Instachange
             return r;
         }
 
-        /// <summary>Loops and flyovers can have the same names: a loop turns by far more than half a circle.</summary>
-        private static bool Fits(string knob, string start, List<Road> track)
+        /// <summary>Loops, flyovers and sweeps can have the same names. Where the type does not tell them apart: a loop turns by far more than half a circle.</summary>
+        private bool Fits(string knob, string start, List<Road> track)
         {
             if (knob == "reach") return !track[0].track.StartsWith(start + "left", StringComparison.Ordinal) && !track[0].track.StartsWith(start + "right", StringComparison.Ordinal);
+            char kind = start == "left" ? Mixed.Kind(Mixed.Of(type, used), track[0].track) : '\0'; if (kind != '\0') return knob == (kind == 'L' ? "loop_radius" : kind == 'F' ? "flyover_radius" : "sweep_radius");
             if (start != "left" || knob != "loop_radius" && knob != "flyover_radius") return true;
             return Math.Abs(Turned(track)) > 3.7 == (knob == "loop_radius");
         }

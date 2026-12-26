@@ -80,7 +80,55 @@ namespace Instachange
         }
         /// <summary>Sizes of one ramp alone, by names of Solver.One. They belong to the interchange that is being shaped, so the next one begins without them.</summary>
         private readonly Dictionary<string, double> m_Own = new Dictionary<string, double>();
-        public void ForgetOwn() { m_Own.Clear(); Order(0, null); }
+        public void ForgetOwn() { m_Own.Clear(); Order(0, null); if (IsMixed) type = m_Tile; IsMixed = false; Settle(); }
+
+        // ---- one ramp of another kind ----
+
+        /// <summary>The player has given single ramps another kind, so the type is one of Mixed. As with the sizes of one ramp the next interchange begins with the tile's own type again.</summary>
+        public bool IsMixed { get; private set; }
+        private Recipe m_Tile;
+        /// <summary>While a new kind is looked for: the types that are still to be tried, and how it was before. Null at other times.</summary>
+        private Queue<string> m_Next;
+        private Action m_Back;
+        private bool m_Loose;
+        public bool Switching => m_Next != null;
+
+        /// <summary>Gives one ramp of a plan the next kind that there is for it (see Mixed.Next). Everything else keeps its size. False when there is none.</summary>
+        public bool Switch(Drawn plan, string ramp)
+        {
+            var names = Mixed.Next(plan.type, plan.used, ramp); if (names.Count == 0) return false;
+            Settle(); Hold(plan.type, plan.used); var was = type; var tile = m_Tile; bool mixed = IsMixed; var held = m_Held; string heldType = m_HeldType; var own = new Dictionary<string, double>(m_Own);
+            m_Back = () => { type = was; m_Tile = tile; IsMixed = mixed; m_Held = held; m_HeldType = heldType; m_Own.Clear(); foreach (var x in own) m_Own[x.Key] = x.Value; };
+            bool turbine = Solver.Find(plan.type).knobs.Any(k => k.name == "sweep_radius") && !Solver.Find(plan.type).knobs.Any(k => k.name == "sweep_swing"); double? across = Across; Dictionary<string, double> set = null; if (was != null) m_Sizes.TryGetValue(was.name, out set); string mine = "@" + ramp.Replace(' ', '_');
+            m_Next = new Queue<string>(names); m_Take = name =>
+            {
+                m_Back(); if (!mixed) m_Tile = was; type = Solver.Find(name); IsMixed = true; m_Loose = false; Across = across;
+                // The swing of a Turbine is that of its sweeps, which have their own name beside flyovers.
+                Func<string, string> now = n => n == "swing" && turbine ? "sweep_swing" : n; Func<string, bool> stays = n => Settings.Has(type, now(n));
+                m_HeldType = null; m_Held = held?.Where(x => stays(x.Key) && !x.Key.EndsWith(mine, StringComparison.Ordinal)).ToDictionary(x => now(x.Key), x => x.Value);
+                m_Sizes[name] = (set ?? new Dictionary<string, double>()).Where(x => stays(x.Key)).ToDictionary(x => now(x.Key), x => x.Value);
+                foreach (string x in m_Own.Keys.Where(x => !stays(x) || x.EndsWith(mine, StringComparison.Ordinal)).ToList()) m_Own.Remove(x);
+            };
+            m_Take(m_Next.Dequeue()); return true;
+        }
+        private Action<string> m_Take;
+
+        /// <summary>After a refusal: the same kind with the other sizes free, then the next kind. When all are refused everything is as it was, and the answer is false.</summary>
+        public bool SwitchOn()
+        {
+            if (m_Next == null) return false; if (!m_Loose && Holds) { m_Loose = true; LetGo(); return true; }
+            if (m_Next.Count > 0) { m_Take(m_Next.Dequeue()); return true; }
+            m_Back(); Settle(); return false;
+        }
+        /// <summary>The kind that is there now stays.</summary>
+        public void Settle() { m_Next = null; m_Back = null; m_Take = null; m_Loose = false; }
+
+        /// <summary>The text that says what a ramp becomes, or null when it has only one kind.</summary>
+        public static string Becomes(Drawn plan, string ramp)
+        {
+            var names = ramp == null ? null : Mixed.Next(plan.type, plan.used, ramp); if (names == null || names.Count == 0) return null;
+            switch (Mixed.Kind(Mixed.Of(names[0], null), ramp)) { case 'L': return "KIND_LOOP"; case 'F': return "KIND_FLYOVER"; case 'S': return "KIND_SWEEP"; default: return ramp.StartsWith("loop", StringComparison.Ordinal) ? "KIND_RAMP" : "KIND_LOOP"; }
+        }
 
         /// <summary>Which of the two roads lies on top, or in a tunnel (see Layers), or 0 for what is usual. As with the sizes of one ramp the next interchange begins without it.</summary>
         public int layers { get; private set; }
@@ -158,7 +206,7 @@ namespace Instachange
         }
         /// <summary>Lets go of everything that is fixed for this type.</summary>
         public void FreeAll() { LetGo(); ForgetOwn(); m_General.Clear(); if (type != null) m_Sizes.Remove(type.name); gap = null; Array.Clear(m_Bends, 0, 4); Across = null; }
-        public bool AnyFixed => m_General.Count > 0 || m_Own.Count > 0 || layers != 0 || gap != null || m_Bends.Any(b => b != 0) || Across != null || type != null && m_Sizes.TryGetValue(type.name, out var l) && l.Count > 0;
+        public bool AnyFixed => IsMixed || m_General.Count > 0 || m_Own.Count > 0 || layers != 0 || gap != null || m_Bends.Any(b => b != 0) || Across != null || type != null && m_Sizes.TryGetValue(type.name, out var l) && l.Count > 0;
 
         /// <summary>The question for a place. seconds: how long to look. round: above 0 it looks elsewhere, because the game refused all that came before.</summary>
         public JObject Ask(Aim aim, double seconds, int round = 0)

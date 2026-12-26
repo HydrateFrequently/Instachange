@@ -277,7 +277,7 @@ internal static class SolverTest
                 {
                     foreach (string next in Mixed.Next(name, q.Best.used, t.name)) Check(Solver.Find(next) != null && next != name, $"{what}: {t.name} becomes {next}");
                     if (road) { if (t.name.StartsWith("loop")) { char c = kinds1[t.name.EndsWith("A+") ? 0 : 1]; string side = t.name.Substring(5); Check(c != 'D' && q.Best.tracks.Any(o => o.name == "on " + side) == (c != 'a') && q.Best.tracks.Any(o => o.name == "off " + side) == (c != 'b'), $"{what}: {t.name} is on the wrong side"); } continue; }
-                    if (!t.name.StartsWith("left")) continue; double turned = 0; for (int i = 1; i < t.Count; i++) turned += Math.IEEERemainder(t.heading[i] - t.heading[i - 1], 2 * Math.PI); Check(turned > 0 == (kinds1[t.name[4] - '1'] == 'L'), $"{what}: {t.name} turns by {turned * 57.3:0} degrees");
+                    if (!t.name.StartsWith("left")) continue; double turned = 0; for (int i = 1; i < t.Count; i++) turned += Math.IEEERemainder(t.heading[i] - t.heading[i - 1], 2 * Math.PI); Check(turned < 0 == (kinds1[t.name[4] - '1'] == 'L'), $"{what}: {t.name} turns by {turned * 57.3:0} degrees");
                 }
             });
         }
@@ -479,6 +479,7 @@ internal static class SolverTest
         foreach (string x in slow) Console.WriteLine("slow: " + x);
         foreach (string x in hills) Console.WriteLine("hills, nothing fits: " + x);
         foreach (string x in buried) Console.WriteLine("layers, nothing fits: " + x); Check(buried.Count < 25, buried.Count + " orders give nothing");
+        if (mixes.Count > 0 && unfit.Count > 0) Console.WriteLine($"mixed, no plan for {unfit.Count}, at a right angle: " + string.Join(", ", unfit.Where(x => x.Contains(" 90 degrees, radius 0:")).Select(x => x.Split(' ')[2].TrimEnd(',')).OrderBy(x => x)));
         foreach (string x in none) Console.WriteLine("nothing fits: " + x); Check(none.Count < 15, none.Count + " settings give nothing");
         s_Slopes.Sort(); if (s_Slopes.Count > 0) Console.WriteLine($"joints: {s_Slopes.Count}, slopes apart by {s_Slopes[s_Slopes.Count / 2]:0.00}% in the middle, {s_Slopes[s_Slopes.Count * 99 / 100]:0.00}% at 99 of 100, {s_Slopes.Last():0.00}% at most; steps up to {s_Steps:0.00} m");
         // Settings that cannot be get an answer with the value to change, and what may be asked for counts.

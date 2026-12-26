@@ -24,8 +24,18 @@ namespace RampSolver
             s_Sweep = new Knob("sweep_radius", 110, 170, 260, "bend around the middle"),
             s_SweepLead = new Knob("sweep_lead", 0, 60, 200, "straight before and after the sweep"),
             s_SweepSwing = new Knob("swing", 20, 42, 65, "degrees that a sweep first turns away from the highway"),
+            s_OwnSwing = new Knob("sweep_swing", 20, 42, 65, s_SweepSwing.about),
             s_Split = new Knob("split", 70, 110, 190, "from the exit to where a two-lane ramp splits"),
             s_Share = new Knob("shared_exits", 1, 1, 1, "1: an outer ramp and a flyover share one two-lane exit, 0: each has its own") { whole = true, least = 0 };
+
+        /// <summary>
+        /// On a slant some mixes only fit with outer ramps that leave the highway more than a kilometre before the crossing, up to where the road ends. Nobody means that
+        /// when changing one ramp.
+        /// </summary>
+        private const double kFurthest = 1200;
+
+        /// <summary>The settings that only the types of Mixed have: where flyovers and sweeps meet in one interchange, each kind keeps its own swing.</summary>
+        internal static readonly Knob[] Extra = { s_OwnSwing };
 
         public static IEnumerable<Recipe> All()
         {
@@ -45,9 +55,13 @@ namespace RampSolver
         internal static Recipe Mix(string name, string lefts)
         {
             bool loops = lefts.IndexOf('L') >= 0, flyovers = lefts.IndexOf('F') >= 0, sweeps = lefts.IndexOf('S') >= 0; var knobs = new List<Knob>();
-            if (loops) knobs.AddRange(new[] { s_Loop, s_Stretch }); knobs.Add(s_Outer); if (flyovers) knobs.AddRange(new[] { s_Fly, loops || sweeps ? s_Lead : s_LongLead }); if (sweeps) knobs.AddRange(new[] { s_Sweep, s_SweepLead });
-            if (flyovers || sweeps) knobs.AddRange(new[] { sweeps ? s_SweepSwing : s_Swing, s_SwingR, s_Split, s_Share });
-            return new Recipe { name = name, about = "two highways whose left turns have ramps of their own kind", joins = "cross", weaves = Mixed.Beside(lefts) > 0, knobs = knobs.ToArray(), build = (s, k) => Build(name, s, k, lefts) };
+            if (loops) knobs.AddRange(new[] { s_Loop, s_Stretch }); knobs.Add(s_Outer); if (flyovers) knobs.AddRange(new[] { s_Fly, loops || sweeps ? s_Lead : s_LongLead }); if (sweeps) knobs.AddRange(new[] { s_Sweep, s_SweepLead, s_OwnSwing });
+            if (flyovers || sweeps) { if (flyovers) knobs.Add(s_Swing); knobs.AddRange(new[] { s_SwingR, s_Split, s_Share }); }
+            return new Recipe { name = name, about = "two highways whose left turns have ramps of their own kind", joins = "cross", weaves = Mixed.Beside(lefts) > 0, knobs = knobs.ToArray(), build = (s, k) =>
+            {
+                var b = Build(name, s, k, lefts, s_OwnSwing.name); var far = b.plan?.mouths.FirstOrDefault(m => Math.Abs(m.station) > kFurthest);
+                return far == null ? b : FormattableString.Invariant($"{far.ramp.name}: has to go {Math.Abs(far.station):0} m out to get around the others, and {kFurthest:0} m is the most");
+            } };
         }
         /// <summary>The kinds of the left turns of each type, for each of its values of "corners".</summary>
         internal static readonly Dictionary<string, string[]> Lefts = new Dictionary<string, string[]>();
@@ -59,7 +73,7 @@ namespace RampSolver
             return new Recipe { name = name, about = about, joins = "cross", knobs = knobs, build = (s, k) => Build(name, s, k, lefts[lefts.Length > 1 ? (int)k("corners") : 0]) };
         }
 
-        internal static Built Build(string name, Site site, Func<string, double> k, string lefts)
+        internal static Built Build(string name, Site site, Func<string, double> k, string lefts, string sweepSwing = "swing")
         {
             var plan = site.Begin(name);
             var b = site.b; double t = site.Angle;
@@ -82,7 +96,7 @@ namespace RampSolver
                 else
                 {
                     bool sweep = lefts[i] == 'S';
-                    double r = k(Solver.One(sweep ? "sweep_radius" : "flyover_radius", n)), lead = k(sweep ? "sweep_lead" : "flyover_lead"), swing = k("swing") * deg, r1 = k("swing_radius");
+                    double r = k(Solver.One(sweep ? "sweep_radius" : "flyover_radius", n)), lead = k(sweep ? "sweep_lead" : "flyover_lead"), swing = k(sweep ? sweepSwing : "swing") * deg, r1 = k("swing_radius");
                     var parts = new List<Part>();
                     if (swing > 0.03) parts.Add(Part.Bend(-swing, r1));
                     parts.Add(Part.Straight(lead)); parts.Add(Part.Rest(r)); parts.Add(Part.Straight(lead));

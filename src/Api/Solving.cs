@@ -72,7 +72,7 @@ namespace Instachange
                 {
                     var p = Volatile.Read(ref newest); if (p == null || p == shown || stop.IsCancellationRequested) continue;
                     shown = p;
-                    try { var f = finish(Solver.Recipes.First(r => r.name == p.type), p); if (f.why == null) better(Text(as1(f.json))); }
+                    try { var f = finish(Solver.Find(p.type), p); if (f.why == null) better(Text(as1(f.json))); }
                     catch (Exception e) { Warn("solver, a better plan: " + e); } // the search goes on, whatever happens to a plan on the way
                 }
             };
