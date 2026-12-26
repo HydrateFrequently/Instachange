@@ -23,7 +23,7 @@ namespace RampSolver
         {
             yield return New("Diamond", "four ramps to two junctions on the road", 60, 120, new[] { s_Reach, s_Apart }, (s, k) => Diamond(s, k, 0));
             yield return New("Double roundabout", "a diamond with a roundabout at both junctions", 50, 130, new[] { s_Reach, new Knob("road_distance", 70, 80, 140, s_Apart.about), new Knob("ring_radius", 24, 32, 50, "radius of the roundabouts") }, (s, k) => Diamond(s, k, k("ring_radius")));
-            yield return new Recipe { name = "Dogbone", about = "one one-way road around both junctions and over the highway, shaped like a bone: gentler bends than two roundabouts, and nobody gives way on the bridge", joins = "road", least = 50, most = 130, layers = new[] { 1, 2, 3 }, build = Dogbone, knobs = new[]
+            yield return new Recipe { name = "Dogbone", about = "one one-way road around both junctions and over the highway, shaped like a bone: gentler bends than two roundabouts, and nobody gives way on the bridge", joins = "road", least = 50, most = 130, layers = new[] { 1, 2, 3, 5 }, build = Dogbone, knobs = new[]
             {
                 s_Reach, new Knob("road_distance", 90, 125, 200, "from the crossing to the middle of each round end"),
                 new Knob("end_radius", 30, 40, 60, "bend of the round ends") { street = true, least = 25 },

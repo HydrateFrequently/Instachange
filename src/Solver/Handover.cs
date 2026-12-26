@@ -39,7 +39,7 @@ namespace RampSolver
         /// <summary>0 when the posts of both roads stand free with room to spare, more when they only just do, much when one stands on a road.</summary>
         private static double Bad(Plan plan, Mouth m, int by)
         {
-            var t = Place(m, by, out int i); if (t.y[i] - plan.Ground(t, i) <= Pieces.kHigh) return 0;
+            var t = Place(m, by, out int i); if ((Layers.Open(plan) ? Layers.Rise(plan, t.p[i], t.y[i]) : t.y[i] - plan.Ground(t, i)) <= Pieces.kHigh) return 0;
             double off = plan.limits.Post(m.host, m.host.lanes), worst = 1e9; var right = V.Right(t.heading[i]);
             foreach (double x in off == 0 ? new[] { 0.0 } : new[] { 0, -off, off })
             {
