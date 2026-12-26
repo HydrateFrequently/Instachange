@@ -4,6 +4,13 @@
     { "what": "Cloverleaf with C-D roads", "types": ["Cloverleaf with C-D roads"] },
     { "what": "Flip", "run": ["flip"] },
     { "what": "Loop shape of the Turbine", "run": ["shaping"], "only": ["turbine"] },
+    { "what": "Diverging diamond", "types": ["Diverging diamond"] },
+    { "what": "Road cloverleaf", "types": ["Road cloverleaf"] },
+    { "what": "Two-lane ramps", "run": ["options"], "only": ["two lanes"] },
+    { "what": "Roundabouts on one side", "run": ["options"], "only": ["roundabout"] },
+    { "what": "Corner without loop", "run": ["options"], "only": ["without loop"] },
+    { "what": "Lane ends at exit", "run": ["options"], "only": ["lane ends"] },
+    { "what": "One lane through two interchanges", "run": ["options"], "only": ["one lane through"] },
     { "what": "Raised land", "run": ["ditches"], "only": ["raised land"] }
   ]
 }

@@ -401,6 +401,8 @@ namespace Instachange
         {
             if (name == "lane_back" && now("lane_drop") <= 0) return false; // no lane that could come back
             if (type != null && type.Idle(name, now)) return false; double arms = type != null && type.knobs.Any(k => k.name == Ends.kArms) ? now(Ends.kArms) : 0;
+            // The highways of a Y all end there, so no lane can go on through it.
+            if (name.StartsWith("lane_", StringComparison.Ordinal) && arms > 0 && arms < Ends.kThrough && (aim == null || aim.TakesArms)) return false;
             // On a highway that is there it is always the T.
             if (arms <= 0) return true; if (aim != null && !aim.TakesArms) { if (name == Ends.kArms) return false; arms = 180; }
             return name == "outside" || name == "around_radius" ? arms < Ends.kNarrow : name != "swing" && name != "lead" || arms < Ends.kNarrow || arms >= Ends.kThrough;

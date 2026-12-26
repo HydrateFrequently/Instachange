@@ -33,6 +33,7 @@ namespace RampSolver
             "Turbine|75|sweep_size=176.6,sweep_roundness=25,outer_radius=227.8,swing=16,swing_radius=283.6,split=95.9",
             "Turbine|75|sweep_size=216.3,sweep_roundness=50,outer_radius=213.1,swing=16.4,swing_radius=291.5,split=170.5",
             "Turbine|75|sweep_size=267.7,sweep_roundness=80,outer_radius=155.4,swing=16,swing_radius=184.1,split=130.3",
+            "Turbine|75|sweep_size=316.1,sweep_roundness=50,outer_radius=148.5,swing=13.5,swing_radius=342.7,split=186.7", // ramps with two lanes
             "Turbine|90|sweep_size=171.8,sweep_roundness=25,outer_radius=246.4,swing=16,swing_radius=331,split=78.2",
             "Turbine|90|sweep_size=191,sweep_roundness=50,outer_radius=260,swing=17,swing_radius=267,split=121.5",
             "Turbine|90|sweep_size=227.1,sweep_roundness=80,outer_radius=253.3,swing=22.3,swing_radius=234.7,split=102.9",
@@ -44,6 +45,7 @@ namespace RampSolver
             "Turbine|105|sweep_size=176.6,sweep_roundness=25,outer_radius=227.8,swing=16,swing_radius=283.6,split=95.9",
             "Turbine|105|sweep_size=216.3,sweep_roundness=50,outer_radius=213.1,swing=16.4,swing_radius=291.5,split=170.5",
             "Turbine|105|sweep_size=267.7,sweep_roundness=80,outer_radius=155.4,swing=16,swing_radius=184.1,split=130.3",
+            "Turbine|105|sweep_size=316.1,sweep_roundness=50,outer_radius=148.5,swing=13.5,swing_radius=342.7,split=186.7", // ramps with two lanes
             "Turbine|120|sweep_size=197.7,sweep_roundness=50,outer_radius=190.5,swing=20.9,swing_radius=231.5,split=94.1",
             "Turbine|120|sweep_size=236.6,sweep_roundness=20,outer_radius=257.3,swing=21.9,swing_radius=285.1,split=95.3",
             "Turbine|120|sweep_size=230.9,sweep_roundness=65,outer_radius=200.8,swing=22.3,swing_radius=222.9,split=125.7",

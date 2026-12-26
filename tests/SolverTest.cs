@@ -208,7 +208,7 @@ internal static class SolverTest
         }
         // An extra lane ends before the leg of a new highway does, unless the interchange reaches the end of what is drawn, 1,500 m out.
         foreach (var t in p.tracks.Where(t => t.kind == Kind.Main && t.floor == null && !p.mouths.Any(m => m.host == t && Math.Abs(m.station) + p.limits.extra > 1450))) foreach (var m in p.mouths.Where(m => m.host == t && m.side != Side.On && m.mate == null))
-            Check(c.bits.Any(b => b.track == t.name && b.lanes == t.lanes && (m.leaves ? (b.a.Flat - t.p[0]).Length < 12 : (b.d.Flat - t.p[t.Count - 1]).Length < 12)), $"{what}: {t.name} ends with the extra lane of {m.ramp.name}");
+            if (!m.runs) Check(c.bits.Any(b => b.track == t.name && b.lanes == t.lanes + (p.mouths.Any(z => z.runs && z.host == t && z.leaves == m.leaves) ? 1 : 0) && (m.leaves ? (b.a.Flat - t.p[0]).Length < 12 : (b.d.Flat - t.p[t.Count - 1]).Length < 12)), $"{what}: {t.name} ends with the extra lane of {m.ramp.name}");
         // Where a ramp leaves or joins, both roads meet at one height and with one slope.
         foreach (var j in Looks.Of(p, c))
         {
@@ -584,6 +584,7 @@ internal static class SolverTest
                 Check(one != null && far != null && high != null, x.name + ": legs of another length do not fit"); if (one == null || far == null || high == null) return;
                 Check(all(far) > all(one) + 100 && all(high) <= all(one) + 1, $"{x.name}: highways of {all(one):0} m, {all(far):0} m with longer legs, {all(high):0} m when they may end on a bridge");
             });
+        int guide = work.Count;
         // A roundabout on one side or on both, for each type that takes them, and a cloverleaf without one of its loops.
         foreach (var x in kinds.Where(x => !x.drawn && x.knobs.Any(k => k.name == "roundabouts" || k.name == "open_corner"))) foreach (double slant in new[] { x.least, 90.0, x.most }) foreach (int v in new[] { 1, 2, 3, 4 })
             if (v < 4 || x.name == "Road cloverleaf") work.Add(() =>
@@ -600,7 +601,7 @@ internal static class SolverTest
                 foreach (var m in p.mouths.Where(m => m.leaves && m.side == Side.Right && !m.host.Carries)) { int before = p.Lanes(m.host, m.station - 1, out _, 5), after = m.host.lanes + m.ramp.lanes; Check(before == after - 1 || before == after, $"{what}: {before} lanes on {m.host.name} fork into {after}"); }
             });
         // The right lane of a highway ends as its first exit, and begins again as the last entry or never.
-        foreach (var x in kinds.Where(x => !x.drawn)) foreach (double slant in new[] { x.least, 90.0, x.most }) foreach (int back in new[] { 0, 1 }) foreach (int which in x.joins == "cross" ? new[] { 1, 2, 3 } : new[] { 1 })
+        foreach (var x in kinds.Where(x => !x.drawn && !x.name.EndsWith(" Y"))) foreach (double slant in new[] { x.least, 90.0, x.most }) foreach (int back in new[] { 0, 1 }) foreach (int which in x.joins == "cross" ? new[] { 1, 2, 3 } : new[] { 1 })
             work.Add(() =>
             {
                 string what = $"{x.name}, lane drop {which}, back {back}, {slant:0} degrees"; var s = Place(x, slant, 0, 40); Settings.Set(s, "lane_drop", new[] { (double)which }); Settings.Set(s, "lane_back", new[] { (double)back }); var p = Run(s, x).Best; Check(p != null, what + ": does not fit"); if (p == null) return; p.Trim(); Sound(what, p); Cut(what, x, p); var c = new Pieces(p);
@@ -612,6 +613,7 @@ internal static class SolverTest
                     if (entry > -1e8) { bool full = back == 1 || !plus; Check(full ? last >= 3 : last >= 2, $"{what}: {t.name} ends with {last} lanes"); if (full) for (double q = entry + 1; q < t.Last - 1; q += 10) if (p.Lanes(t, q, out _, 5) < 3) { Check(false, $"{what}: {t.name} has a gap in its lane behind the entry"); break; } }
                 }
             });
+        int guideTo = work.Count;
         // What cannot be built says why.
         work.Add(() => { var r = Solver.Recipes.First(x => x.name == "Cloverleaf"); var s = Place(r, 90, 0, 12); s.inside = new[] { new V(-100, -100), new V(100, -100), new V(100, 100), new V(-100, 100) }; s.mustStayInside = true; var q = Solver.Run(s, r); Check(q.Best == null && q.Why.Contains("outside"), "too little land: " + q.Why); });
         if (only != null) work = work.Take(same).Concat(work.Skip(hilly).Take(alike - hilly)).ToList();
@@ -675,7 +677,7 @@ internal static class SolverTest
         if (args.Contains("stars")) work = stars; else if (args.Contains("roads")) work = work.Skip(wide).ToList(); else if (args.Contains("layers")) work = work.Skip(ordered).Take(wide - ordered).ToList();
         if (args.Contains("stumps")) work = work.Skip(hilly - 33).Take(33).ToList();
         if (args.Contains("slopes")) work = work.Skip(hilly).Skip(Solver.Recipes.Count(x => !x.drawn) * 10).Take(21).ToList();
-        if (args.Contains("hills")) work = work.Skip(hilly).Take(ordered - hilly).ToList(); if (args.Contains("place")) work = work.Skip(hilly).Take(Solver.Recipes.Count(x => !x.drawn)).ToList();
+        if (args.Contains("hills")) work = work.Skip(hilly).Take(ordered - hilly).ToList(); if (args.Contains("guide")) work = work.Skip(guide).Take(guideTo - guide).ToList(); if (args.Contains("place")) work = work.Skip(hilly).Take(Solver.Recipes.Count(x => !x.drawn)).ToList();
         if (args.All(a => a.StartsWith("type=") || a.Contains("/"))) work.AddRange(stars);
         int n = 0; string part = args.FirstOrDefault(a => a.Contains("/")); if (part != null) { var f = part.Split('/'); int of = int.Parse(f[1]), which = int.Parse(f[0]); work = work.Where((x, i) => i % of == which).ToList(); }
         Parallel.ForEach(work, new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount }, w => { try { w(); } catch (Exception e) { Check(false, e.ToString()); } Interlocked.Increment(ref n); });

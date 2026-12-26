@@ -48,7 +48,7 @@ Make a new `Site` for every question. The solver keeps the smoothed land in it (
 
 ## The types
 
-`Solver.Recipes` lists all 26. The diverging diamond is only drawn, so 25 can become roads. `joins` says what meets.
+`Solver.Recipes` lists all of them. `joins` says what meets.
 
 | `joins` | Types | Angles |
 |---|---|---|
@@ -64,7 +64,8 @@ Make a new `Site` for every question. The solver keeps the smoothed land in it (
 | | Double roundabout, Dogbone | 50 to 130 |
 | | Roundabout with two levels | 65 to 115 |
 | | Single point (SPUI) | 70 to 110 |
-| | Diverging diamond: **only drawn**, can't become roads yet | 65 to 115 |
+| | Road cloverleaf (weaves) | 60 to 120 |
+| | Diverging diamond, from one-way streets | 65 to 115 |
 
 - `Solver.Choose` tries every type for a kind of junction, or the ones with a word in their name, and sorts them, best first. It leaves out types that weave or miss directions unless they are named, the two Ys, which lay the first highway in a way of their own, and the cloverleaf with C-D roads, which takes far more land than others (`Recipe.named`). When nothing fits, it tries once more with steeper roads (ramps 9 %, highways 6 %, other roads 8 %) and sets `steeper`. It doesn't when `ramp_slope` or `highway_slope` was changed, so asking for 7 % can fail where the usual 6 % succeeds.
 - `Solver.Run` works on one type and doesn't try steeper roads.
@@ -86,6 +87,19 @@ A collector-distributor (C-D) road runs beside each side of a highway. It leaves
 - `cd_gap@side_A+` and `cd_lead@side_A+` set one of the four roads alone.
 - A plan `weaves` unless both highways have such roads. A highway without them has the same weave as in the plain cloverleaf.
 - Ctrl + click doesn't change its ramps into other kinds. That is only for a cloverleaf without these roads.
+
+## Options from the design guide
+
+They follow chapter 7 of the [guide of Massachusetts](https://www.mass.gov/info-details/pddg-chapter-7-interchanges).
+
+| Setting | Types | |
+|---|---|---|
+| `roundabouts` | diamond, folded diamonds and partial cloverleafs | 0: none, 1: where the ramps of the first side meet the road, 2: the other side, 3: both. `ring_radius` is their size |
+| `open_corner` | road cloverleaf | 0: loops in all four corners, 1 to 4: this corner has none, and its left turn crosses the road |
+| `cross_angle` | diverging diamond | the angle at which the two directions of the road cross each other |
+| `ramp_lanes`, `lane_drop`, `lane_back` | nearly all | see [the settings](#the-settings) |
+
+**Two interchanges close together:** when the next interchange on an existing highway has its nearest ramp within 457 m (1,500 ft) of ours, one extra lane runs from its entry to our exit, or from our entry to its exit (`Plan.Tie`). Traffic then doesn't merge twice. No setting is needed. It takes a highway type with one lane more, and the highway has to be on its old height at that ramp. C-D roads don't run through two interchanges.
 
 ## More than four legs
 
@@ -115,9 +129,11 @@ General settings, in metres, degrees and percent:
 | `road_slope` | 6 | | `weave_distance` | 600 |
 | `least_loop_radius` | 50 | | `compact`, `flow`, `low` | 1 each, 0 to 10 |
 | `least_ramp_radius` | 65 | | `tries`, `variant` | 160 in a new `Site`, 1 |
-| `ramp_lanes` | 1 | | | |
+| `ramp_lanes` | 1 | | `lane_drop`, `lane_back` | 0, 1 |
 
 `ramp_lanes` 2 gives all ramps two lanes, but not the loops, whose bends are too tight for traffic side by side. Where such a ramp forks into two, it has three lanes before: the one in the middle leads both ways, which design manuals call lane balance. A highway gets two lanes more at such an exit or entry, also where three lead off. The ring of a Pinavia has its own lanes and ignores the setting.
+
+`lane_drop` 1 ends the right lane of the first highway as its first exit, 2 that of the second, 3 both. The highway is a lane narrower from there, and with `lane_back` 1 gets the lane back as its last entry. With 0 it stays narrower beyond the interchange, but only a new highway: one that is there always gets its lane back. It takes three lanes at least, and does nothing at a Y, where all highways end. `Mouth.runs` marks such an exit or entry: its extra lane has no end.
 
 `compact`, `flow` and `low` say what matters more: a small interchange, gentle bends or low bridges.
 

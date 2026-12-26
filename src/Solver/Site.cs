@@ -125,6 +125,8 @@ namespace RampSolver
         public bool flipped;
         /// <summary>This is the place in that mirror, for the recipes.</summary>
         internal bool turned;
+        /// <summary>The first highway is driven the other way here than in the finished plan. Where it gets narrower for good, it has to do so at its other end.</summary>
+        internal bool driven;
 
         /// <summary>Plans that break rules are taken too: see Nearest.</summary>
         public bool lenient;
@@ -163,7 +165,7 @@ namespace RampSolver
         {
             // Without its right lane a carriageway lies half a lane nearer to the other one. Where it has that lane, before the exit and behind the entry, it is as it was asked for.
             bool less = Drops(h, plan.type); int lanes = h.lanes - (less ? 1 : 0); double off = h.gap / 2 - (less ? limits.lane / 2 : 0); string name = h.middle.name;
-            if (less) { bool back = limits.laneBack > 0 || h.stays || h.stumps.Count > 0; plan.outer[name + "+"] = back ? 3 : 1; plan.outer[name + "-"] = back ? 3 : 2; }
+            if (less) { bool away = driven && h.middle.name == "A", back = limits.laneBack > 0 || h.stays || h.stumps.Count > 0; plan.outer[name + "+"] = back ? 3 : away ? 2 : 1; plan.outer[name + "-"] = back ? 3 : away ? 1 : 2; }
             var r = new[] { h.middle.Beside(name + "+", off, false), h.middle.Beside(name + "-", -off, true) };
             foreach (var t in r) { t.kind = Kind.Main; t.lanes = lanes; t.width = limits.Width(lanes); if (h.stays && t.y != null) t.floor = t.y.ToArray(); else t.y = null; plan.Add(t, rank); }
             return r;
@@ -184,7 +186,7 @@ namespace RampSolver
         /// <summary>The same place as the recipes see it when the interchange is flipped: in a mirror, with the first highway driven the other way.</summary>
         internal Site Turned()
         {
-            var r = Mirrored(); r.flipped = false; r.turned = !turned; r.lenient = lenient; r.a = Turned(a); if (graded != null) { var g = graded; r.graded = v => g(new V(-v.x, v.z)); } return r;
+            var r = Mirrored(); r.flipped = false; r.turned = !turned; r.driven = !driven; r.lenient = lenient; r.a = Turned(a); if (graded != null) { var g = graded; r.graded = v => g(new V(-v.x, v.z)); } return r;
         }
         internal static Highway Turned(Highway h)
         {

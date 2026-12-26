@@ -50,7 +50,7 @@ namespace RampSolver
 
         private static Site Flip(Site s)
         {
-            var r = new Site { a = Flip(s.a), b = Flip(s.b), limits = s.limits, turned = s.turned };
+            var r = new Site { a = Flip(s.a), b = Flip(s.b), limits = s.limits, turned = s.turned, driven = !s.driven };
             if (s.land != null) { var land = s.land; r.land = q => land(new V(-q.x, q.z)); }
             if (s.graded != null) { var graded = s.graded; r.graded = q => graded(new V(-q.x, q.z)); }
             foreach (var t in s.through) r.through.Add(t.Flipped(t.name));

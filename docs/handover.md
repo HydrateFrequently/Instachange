@@ -53,7 +53,7 @@ Newer than the last test in the game, so all of it **not seen in the game**:
 
 ## Open in the solver
 
-- **Missing types:** the diverging diamond is only drawn. Windmill, hybrid, braided, diverging windmill and double trumpet don't exist. See the next section.
+- **Missing types:** windmill, hybrid, braided, diverging windmill and double trumpet don't exist. See the next section.
 - Two parallel ramps can't share one two-way road, a trick the owner likes.
 - All loops of an interchange share one radius, and so do all flyovers. That is why the Full Y, the Pinavia and the T only work near a right angle.
 - It looks at random and finds a good answer, not the best. The result still depends on `seed`.
@@ -71,7 +71,7 @@ What is open in the game is at the end of [game.md](game.md).
 
 1. **Which missing types should be built?** There is a [plan](https://claude.ai/artifact/UYA648dw7zFPSB4iY8gm6Q) (private to the owner). The SPUI came first; the owner put all others off until later. They will be built here or not at all. The plan's order:
    1. the small ones: windmill, two more partial cloverleafs (the dogbone is built);
-   2. diverging diamond;
+   2. (the diverging diamond is built);
    3. two ramps on one two-way road, then the double trumpet;
    4. wider angles for the Full Y, Pinavia, T and roundabouts;
    5. side roads beside the highway, and ramps that cross over each other;

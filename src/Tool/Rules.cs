@@ -156,10 +156,10 @@ namespace Instachange
             Drop(spare, need);
         }
 
-        /// <summary>Takes these ways out, the first number first, except those without which somebody no longer gets where they got before.</summary>
+        /// <summary>Takes these ways out, the first number first, except those without which somebody no longer gets where they got before, or a ramp leads nowhere: with loops in all corners one could also go round three of them.</summary>
         private void Drop(List<Tuple<double, Meeting, int, int>> ways, HashSet<string> need)
         {
-            foreach (var s in ways.OrderByDescending(s => s.Item1)) { if (m_There != null && !Others(s.Item2, s.Item3, s.Item4)) continue; s.Item2.may[s.Item3, s.Item4] = false; if (!need.IsSubsetOf(Reached())) s.Item2.may[s.Item3, s.Item4] = true; }
+            foreach (var s in ways.OrderByDescending(s => s.Item1)) { if (!Others(s.Item2, s.Item3, s.Item4)) continue; s.Item2.may[s.Item3, s.Item4] = false; if (!need.IsSubsetOf(Reached())) s.Item2.may[s.Item3, s.Item4] = true; }
         }
 
         private static void Each(Meeting m, Action<int, int> f) { for (int i = 0; i < m.arms.Count; i++) for (int j = 0; j < m.arms.Count; j++) if (m.may[i, j]) f(i, j); }
