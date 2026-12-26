@@ -166,12 +166,22 @@ namespace RampSolver
         /// </summary>
         private void Tunnels()
         {
+            var under = new Dictionary<Track, List<int[]>>();
             foreach (var m in m_Plan.meetings)
             {
                 var t = m.Under; if (m.same || t.kind == Kind.Fixed || t.level || !m_Stops.ContainsKey(t)) continue;
-                var l = Layers.Reach(m); int from = l[0], to = l[1], lo = from, hi = to; if (!Enumerable.Range(from, to - from + 1).All(i => Layers.Deep(m_Plan, t, i))) continue;
-                while (lo > 0 && Layers.Deep(m_Plan, t, lo - 1)) lo--; while (hi < t.Count - 1 && Layers.Deep(m_Plan, t, hi + 1)) hi++;
-                if (lo > 0) Mouth(t, lo, Math.Max(lo, from - 1)); if (hi < t.Count - 1) Mouth(t, Math.Min(hi, to + 1), hi);
+                var l = Layers.Reach(m); if (!Enumerable.Range(l[0], l[1] - l[0] + 1).All(i => Layers.Deep(m_Plan, t, i))) continue;
+                if (!under.TryGetValue(t, out var all)) under[t] = all = new List<int[]>(); all.Add(new[] { l[0], l[1] });
+            }
+            foreach (var x in under)
+            {
+                // Roads that pass over it one right after the other count as one: a node behind the first would lie under the second.
+                var t = x.Key; var wide = new List<int[]>(); foreach (var l in x.Value.OrderBy(l => l[0])) { var was = wide.LastOrDefault(); if (was != null && l[0] <= was[1]) was[1] = Math.Max(was[1], l[1]); else wide.Add(l); }
+                foreach (var l in wide)
+                {
+                    int from = l[0], to = l[1], lo = from, hi = to; while (lo > 0 && Layers.Deep(m_Plan, t, lo - 1)) lo--; while (hi < t.Count - 1 && Layers.Deep(m_Plan, t, hi + 1)) hi++;
+                    if (lo > 0) Mouth(t, lo, Math.Max(lo, from - 1)); if (hi < t.Count - 1) Mouth(t, Math.Min(hi, to + 1), hi);
+                }
             }
         }
 

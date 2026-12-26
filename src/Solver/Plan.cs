@@ -228,9 +228,10 @@ namespace RampSolver
         /// <summary>
         /// How far to the right of the middle of a highway a ramp of one lane goes on from its end, or comes in at its beginning. Lanes end, or begin,
         /// on one side only: with both sides at once traffic would weave into one lane from the left and from the right. Where the highway ends, its
-        /// right lane becomes the ramp; where it begins, the ramp becomes its left lane, and the others begin beside it. See turned.
+        /// left lane becomes the ramp and the right ones end, so that traffic merges to the left, as design manuals ask for. Where it begins, the ramp
+        /// becomes its right lane and the others open to the left of it. See turned.
         /// </summary>
-        private double Over(Track host, bool leaves) => (leaves != turned ? 1 : -1) * (host.lanes - 1) * limits.lane / 2;
+        private double Over(Track host, bool leaves) => (leaves != turned ? -1 : 1) * (host.lanes - 1) * limits.lane / 2;
         /// <summary>The plan is flipped when it is done: what leaves a road now joins it then.</summary>
         internal bool turned;
 
