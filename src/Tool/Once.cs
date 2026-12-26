@@ -9,8 +9,8 @@ namespace Instachange
     /// </summary>
     internal sealed class Once
     {
-        /// <summary>So many seconds have to lie between two clicks: the time that Windows gives a double click.</summary>
-        public const double kApart = 0.5;
+        /// <summary>So many seconds have to lie between two clicks. As short as it can be: whoever clicks twice on purpose shall not have to wait (owner: what slows down is bad).</summary>
+        public const double kApart = 0.25;
         /// <summary>A click no further than this from the last one is at the same place, on a screen 1080 high: a hand that shakes doesn't hit the same pixel twice.</summary>
         public const double kPlace = 24;
 

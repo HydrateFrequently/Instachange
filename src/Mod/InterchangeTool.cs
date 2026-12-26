@@ -175,7 +175,7 @@ namespace Instachange
         private static float Now => UnityEngine.Time.realtimeSinceStartup;
 
         /// <summary>The plans are for something else from now on.</summary>
-        private void Forget() { m_Steady.Forget(); m_Apart.Forget(); m_ArrowsFrom = null; m_Planner.Stop(); m_Planner.ForgetMarks(); m_Marked = null; choice.LetGo(); choice.ForgetOwn(); choice.ForgetLanes(); m_Trials.Clear(); m_Steps.Clear(); m_Taking = null; Laid = null; m_Old = null; m_Asked = null; Change(); }
+        private void Forget() { m_KindSaid = null; m_Steady.Forget(); m_Apart.Forget(); m_ArrowsFrom = null; m_Planner.Stop(); m_Planner.ForgetMarks(); m_Marked = null; choice.LetGo(); choice.ForgetOwn(); choice.ForgetLanes(); m_Trials.Clear(); m_Steps.Clear(); m_Taking = null; Laid = null; m_Old = null; m_Asked = null; Change(); }
         private void Change() { m_Changed = true; m_MovedAt = Now; }
 
         // ---- what the panels show and set ----
@@ -303,11 +303,11 @@ namespace Instachange
         /// <summary>Notes how everything is now, right before a change. plan: what is shown, if it is known already.</summary>
         private void Begin(string name, Drawn plan = null)
         {
-            m_Follow = name != "arrow";
+            m_Follow = name != "arrow"; m_KindSaid = null;
             var back = choice.Keep(); var aim = m_Aim; bool placed = m_Placed; plan = plan ?? (Fresh ? m_Trials.Now : null); var plans = plan == null || plan != m_Trials.Now ? null : m_Trials.Plans.ToList();
             m_Steps.Begin(name, Told(), () =>
             {
-                back(); m_Aim = aim; m_Placed = placed; m_Pointer = aim?.at; m_Dragged = m_Under = null; m_Over = null; m_TurnFrom = null; m_Turned = m_Relax = m_Click = false; m_KindAt = -100; m_ArrowsOf = m_Marked = null;
+                back(); m_Aim = aim; m_Placed = placed; m_Pointer = aim?.at; m_Dragged = m_Under = null; m_Over = null; m_TurnFrom = null; m_Turned = m_Relax = m_Click = false; m_KindSaid = null; m_ArrowsOf = m_Marked = null;
                 m_Planner.Stop(); m_Planner.ForgetMarks(); m_Old = plan ?? m_Old; m_Trials.Clear(); Change(); m_MovedAt -= kRest;
                 // What was shown comes back at once and is just the same. Where it was still searched for, or the city has changed, the search begins again.
                 if (plans == null || !Alive(plan)) return; m_Asked = aim; m_Changed = m_Cut = false; m_Round = 0; m_Trials.Take(plans, true); m_Trials.Step(plans.IndexOf(plan) - m_Trials.Which);
@@ -396,7 +396,7 @@ namespace Instachange
             if ((pressed && hit || key) && !m_Placed && CanPlace) { if (hit && !Fresh) m_Aim = Look(new V(ray.m_HitPosition.x, ray.m_HitPosition.z), false); Set("placed", 1); pressed = false; }
             else if (key && m_Placed) Set("placed", 0);
             if (m_Placed) pressed = Drag(hit ? new V(ray.m_HitPosition.x, ray.m_HitPosition.z) : (V?)null, pressed); else { m_Under = null; m_Over = null; }
-            Turn(over); Point(hit, ray, pressed); if (m_Dragged != null && !m_Click) Follow(false); Ask();
+            Turn(over); Point(hit, ray, pressed); if (m_Dragged != null && !m_Click && !m_Still) Follow(false); Ask();
 
             if (choice.Switching && Fresh && !m_Planner.Busy) Switched();
             else if (m_Relax && Fresh && !m_Planner.Busy) { m_Relax = choice.Again(m_Planner.Refused == null ? m_Trials.Now ?? m_Planner.Near : null, m_Planner.Refused?.said); if (m_Relax) { Change(); m_MovedAt -= kRest; } }
@@ -557,13 +557,15 @@ namespace Instachange
         {
             // The game may keep a click with Shift or Ctrl for something else, so then the button itself counts too.
             var keys = Keyboard.current; var button = Mouse.current?.leftButton; if (hand != null) { keys = null; button = null; } if (m_Dragged == null) { m_Alone = hand?.alone ?? keys != null && keys.shiftKey.isPressed; m_Slow = hand?.other ?? keys != null && keys.ctrlKey.isPressed; }
-            if (m_Click && hand == null && InputManager.instance.mousePosition is var pixel && math.distance(new float2(pixel.x, pixel.y), m_ClickAt) > kClick * Screen.height / 1080f) m_Click = false; // it is a drag in small steps after all
-            if (p != null && m_Dragged != null) { m_Pointer = p; m_Hand += (p.Value - m_HandAt) * (keys != null && keys.ctrlKey.isPressed ? kSlow : 1); m_HandAt = p.Value; }
+            if (m_Dragged != null && m_Still && InputManager.instance.mousePosition is var pixel && math.distance(new float2(pixel.x, pixel.y), m_ClickAt) > kClick * Screen.height / 1080f) m_Click = m_Still = false; // it is a drag after all
+            if (m_Still) m_GrabAt = Now; // a point that stands aside goes back to its road only when it is pulled
+            if (p != null && m_Dragged != null) { m_Pointer = p; if (!m_Still) m_Hand += (p.Value - m_HandAt) * (keys != null && keys.ctrlKey.isPressed ? kSlow : 1); m_HandAt = p.Value; }
             if (m_Dragged != null)
             {
                 if (m_Live != null && m_Live != m_HandlesOf) { m_HandlesOf = m_Live; m_Handles = m_Live.Handles(); }
                 if ((hand?.held ?? applyAction.IsPressed()) || (m_Alone || m_Slow) && button != null && button.isPressed) return false;
                 if (m_Click) { m_Click = false; m_Dragged = null; Switch(m_DragPlan, m_DragTrack); return false; }
+                if (m_Still) { m_Dragged = null; return false; }
                 Follow(true); if (m_LiveFor == null) { m_Dragged = null; return false; }
                 // The last question of the drag goes on as one like any other. Until it has its answer the newest plan stays. What the held sizes do not allow makes them give way, as with a slider.
                 End(); m_Old = m_Live; m_Trials.Clear(); m_Dragged = null; m_Bending = false; if (m_GrabKey != null) m_Apart.Drop(m_GrabKey); Change(); m_MovedAt -= kRest; m_Relax = choice.Holds; return false;
@@ -580,22 +582,23 @@ namespace Instachange
             if (m_Under == null && on is Pointed.Spot spot && plan.can.Contains(spot.thing)) m_Under = new Drawn.Handle { knob = Pull.kAside, own = Solver.One(Pull.kAside, spot.thing), track = spot.thing, at = spot.at, perMetre = 1 };
             if (m_Under == null || p == null || !pressed && !((m_Alone || m_Slow) && !m_Twice && button != null && button.wasPressedThisFrame)) return pressed;
             m_Pointer = p; m_DragFrom = (p.Value - plan.aim.at).Length; m_Hand = m_HandAt = p.Value; m_DragPlan = m_Live = plan; m_LiveFor = null; m_LiveAt = 0; m_Relax = m_Bending = m_Longer = m_None = false;
-            var taken = m_Under.Value; m_Pulled = p.Value; m_BendFrom = m_BendNow = m_GoodBend = taken.knob != Drawn.kBend ? 0 : choice.BendOf(taken.Second, taken.Behind); m_RotationWas = choice.rotation; m_AngleWas = choice.angle; if (taken.turns) { m_Spoke = choice.SpokeAt(Aim.Compass(taken.way) - m_Aim.First(choice)); m_SpokeFrom = choice.SpokeTurn(m_Spoke); } m_Snap = taken.knob == Settings.kStub ? new Snap(choice, plan, taken, m_Aim) : null; { var kept = choice.Keep(); var was = m_Aim; m_GoodEnd = m_AskedEnd = () => { kept(); m_Aim = was; }; } m_GoodSize = taken.value; m_GoodBy = m_AskedBy = new V(); m_Dragged = m_Under; m_DragTrack = taken.track; Grab(eye, taken); choice.By("drag"); m_Click = m_Slow && taken.track != null; m_ClickAt = Pointer(eye); choice.Settle(); Begin("drag", plan); return false;
+            var taken = m_Under.Value; m_Pulled = p.Value; m_BendFrom = m_BendNow = m_GoodBend = taken.knob != Drawn.kBend ? 0 : choice.BendOf(taken.Second, taken.Behind); m_RotationWas = choice.rotation; m_AngleWas = choice.angle; if (taken.turns) { m_Spoke = choice.SpokeAt(Aim.Compass(taken.way) - m_Aim.First(choice)); m_SpokeFrom = choice.SpokeTurn(m_Spoke); } m_Snap = taken.knob == Settings.kStub ? new Snap(choice, plan, taken, m_Aim) : null; { var kept = choice.Keep(); var was = m_Aim; m_GoodEnd = m_AskedEnd = () => { kept(); m_Aim = was; }; } m_GoodSize = taken.value; m_GoodBy = m_AskedBy = new V(); m_Dragged = m_Under; m_DragTrack = taken.track; Grab(eye, taken); choice.By("drag"); m_Click = m_Slow && taken.track != null; m_ClickAt = Pointer(eye); m_Still = hand == null; choice.Settle(); Begin("drag", plan); return false;
         }
 
         /// <summary>Ctrl was held when a point on a ramp was pressed, and the pointer has not moved since: when it is let go now the ramp gets another kind.</summary>
         private bool m_Click;
         private bool m_Slow;
         private float2 m_ClickAt;
+        /// <summary>The pointer is still within kClick pixels of where the button went down, so nothing moves: a hand that slips a little while it clicks changes nothing. The hand of the test in the game never slips.</summary>
+        private bool m_Still;
         private string m_DragTrack;
         private const float kClick = 6f;
-        /// <summary>When a ramp was asked for another kind and there was none, and the text that says so.</summary>
-        private float m_KindAt = -100;
-        private string m_KindSaid;
+        /// <summary>A ramp was asked for another kind and there was none: the text that says so, and the ramp.</summary>
+        private string m_KindSaid, m_KindOf;
 
         private void Switch(Drawn plan, string ramp)
         {
-            Begin(kSwitch); if (!choice.Switch(plan, ramp)) { m_KindAt = Now; m_KindSaid = "KIND_ONLY"; return; }
+            Begin(kSwitch); if (!choice.Switch(plan, ramp)) { m_KindSaid = "KIND_ONLY"; m_KindOf = ramp; return; }
             End(); m_Old = plan; m_Relax = true; Change(); m_MovedAt -= kRest;
         }
 
@@ -603,12 +606,12 @@ namespace Instachange
         private void Switched()
         {
             if (m_Planner.Refused == null) { choice.Settle(); m_Relax = false; if (choice.Holds && m_Trials.Now != null) choice.Hold(m_Trials.Now, false, true); return; }
-            if (!choice.SwitchOn()) { m_Steps.Drop(kSwitch); m_Relax = false; m_KindAt = Now; m_KindSaid = "KIND_NONE"; }
+            if (!choice.SwitchOn()) { m_Steps.Drop(kSwitch); m_Relax = false; m_KindSaid = "KIND_NONE"; m_KindOf = m_DragTrack; }
             Change(); m_MovedAt -= kRest;
         }
 
-        /// <summary>For a few seconds, why a ramp did not get another kind.</summary>
-        internal string KindSaid => Now - m_KindAt < 4 ? m_KindSaid : null;
+        /// <summary>Why a ramp did not get another kind. It stays until the next change, but over another ramp or point stands what that one does.</summary>
+        internal string KindSaid => m_Under == null || m_Under.Value.track == m_KindOf ? m_KindSaid : null;
         /// <summary>The text about the next kind of the ramp under the pointer, or null.</summary>
         internal string Becomes => m_Dragged == null && m_Under?.track != null && Plan != null ? Choice.Becomes(m_HandlesOf, m_Under.Value.track) : null;
 
