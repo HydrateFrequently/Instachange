@@ -85,7 +85,7 @@ namespace RampSolver
             double wanted = site.given.TryGetValue(Settings.kSize, out var size) ? size[0] : 0; (site.a ?? site.spokes.First(s => s.highway != null).highway).middle.At(0, out double ahead);
             var inner = site.flipped ? site.Turned() : site; // where the recipes work
             var random = new Random(site.seed); double least = 1e9; var first = new Dictionary<string, string>();
-            var starts = Starts.For(recipe.name, angle, knobs, Math.Abs(site.seed - 1));
+            var starts = Starts.For(recipe.name, angle, knobs, Math.Abs(site.seed - 1), site.limits.RampLanes);
             // For a size the search also begins with all sizes small, larger and large. It goes on from what came nearest.
             if (wanted > 0) starts.AddRange(new[] { 0.0, 0.25, 0.5, 0.75, 1 }.Select(x => knobs.Select(k => k.whole || !Grows(k) ? k.usual : k.from + (k.to - k.from) * x).ToArray()));
             var good = new List<KeyValuePair<double, double[]>>(); // what fitted, the best first

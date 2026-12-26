@@ -11,6 +11,7 @@
     { "what": "Corner without loop", "run": ["options"], "only": ["without loop"] },
     { "what": "Lane ends at exit", "run": ["options"], "only": ["lane ends"] },
     { "what": "One lane through two interchanges", "run": ["options"], "only": ["one lane through"] },
-    { "what": "Raised land", "run": ["ditches"], "only": ["raised land"] }
+    { "what": "Raised land", "run": ["ditches"], "only": ["raised land"] },
+    { "what": "Trials for painted roads", "run": ["paint"] }
   ]
 }

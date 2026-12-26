@@ -131,7 +131,7 @@ namespace Instachange
             m_To.name = name; Mod.log.Info($"Test: {m_To.group} / {name}"); m_CaseSince = Now; m_CaseDepth = m_Run.Count; yield return body; m_CaseDepth = -1; LetGo();
         }
 
-        private void LetGo() { Lines(false); if (m_Tool.hand != null) m_Tool.hand = null; }
+        private void LetGo() { Natural(); Lines(false); if (m_Tool.hand != null) m_Tool.hand = null; }
         private void Setup(string what, string value) { m_To.setup[what] = value; }
 
         private void Stop(string why)
@@ -139,17 +139,7 @@ namespace Instachange
             m_Run.Clear(); m_CaseDepth = -1; LetGo(); m_Layer.Drop(); NoBanner(); m_To?.Write(why + "."); Mod.log.Info($"Test: {why}. {m_To?.Line}");
             try { string log = Path.Combine(Colossal.PSI.Environment.EnvPath.kUserDataPath, "Logs", "Instachange.log"); if (m_To != null && File.Exists(log)) using (var from = new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)) using (var to = File.Create(Path.Combine(m_To.folder, "Instachange.log"))) from.CopyTo(to); } catch (IOException e) { Mod.log.Warn("Test, copying the log: " + e.Message); }
             var order = m_Order; bool open = m_City >= 0 && !m_Loading && m_City == MainThreadSystem.Number && MainThreadSystem.InCity; m_City = -1; World.GetOrCreateSystemManaged<AutoSaveSystem>().Enabled = true; bool ended = why.StartsWith("It ran", StringComparison.Ordinal);
-            try
-            {
-                if (ended && order.next != null)
-                {
-                    File.WriteAllText(Path.Combine(m_Beside, Order.kFile), order.next.ToString(Formatting.Indented));
-                    // The game takes options for one start from this file, and deletes it.
-                    if (!string.IsNullOrEmpty(order.options)) File.WriteAllText(Path.Combine(Colossal.PSI.Environment.EnvPath.kUserDataPath, "runOnce.txt"), order.options);
-                }
-            }
-            catch (Exception e) { Mod.log.Error(e, "test, the next one"); }
-            if (order.button || order.says) { m_Order = null; Say(ended && order.next != null ? why + ".\n\nThe second part is still to come. Close the game and start it again: it then runs by itself, without your other mods" : why, open); return; }
+            if (order.button) { m_Order = null; Say(why + (ended && order.news == null && !order.without ? ".\n\nThe short part without the traffic mods is still to come. Switch off Traffic and Traffic Manager in your playset, start the game again and press the same button" : ""), open); return; }
             if (ended && order.quit) GameManager.QuitGame();
         }
 

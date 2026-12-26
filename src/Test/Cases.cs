@@ -36,6 +36,7 @@ namespace Instachange
                 case "hill": return Catalog.Tiles.Where(t => t.type != null).Select(t => C(t.title, () => Hill(t)));
                 case "clean-up": return new[] { C("one interchange", () => Clean(false)), C("whole city", () => Clean(true)) };
                 case "saved": return new[] { C("save and load", Saved) };
+                case "paint": return Paints();
                 case "my city": return new[] { C("whole city", MyCity) };
                 default: return null;
             }
