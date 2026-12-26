@@ -72,6 +72,8 @@ namespace Instachange
             foreach (var e in m_Edges) b.DrawLine(s_DitchEdge, s_DitchEdge, 0f, OverlayRenderSystem.StyleFlags.Projected, new Colossal.Mathematics.Line3.Segment(Definitions.To(e[0]), Definitions.To(e[1])), 2f, new float2(1f, 1f));
         }
         private static readonly Color s_DitchRoad = new Color(0.25f, 0.27f, 0.29f, 0.6f), s_DitchEdge = new Color(0.82f, 0.57f, 0.29f, 0.95f);
+        /// <summary>Whether the ditch lies in water, looked up once a second and not in each frame: it reads the water at thousands of places.</summary>
+        private bool m_Wet; private Ditch m_WetOf; private double m_WetSides; private int m_WetNext;
         private int m_Frames, m_Price, m_Zoned;
         /// <summary>The plan that goes along with the pointer, and where and when it was shown last.</summary>
         private Drawn m_Ghost;
@@ -348,7 +350,7 @@ namespace Instachange
         /// <summary>The preview stands, and the game has said whether it takes it. When it took none of all plans, the search begins again elsewhere.</summary>
         private void Judge(Drawn plan)
         {
-            bool fits = GetAllowApply(); if (fits && Ditch != null) { var city = new City(MainThreadSystem.Instance); if (Ditch.Wet(choice.Sides, city.Water)) { fits = false; Mod.log.Info(Ditch.raised ? "The raised land of this plan would lie in water" : "The ditch of this plan would fill with water"); } }
+            bool fits = GetAllowApply(); if (fits && Ditch != null) { var city = new City(MainThreadSystem.Instance); if (m_Frames >= m_WetNext || choice.Sides != m_WetSides || Ditch != m_WetOf) { m_Wet = Ditch.Wet(choice.Sides, city.Water); m_WetOf = Ditch; m_WetSides = choice.Sides; m_WetNext = m_Frames + 60; if (m_Wet) Mod.log.Info(Ditch.raised ? "The raised land of this plan would lie in water" : "The ditch of this plan would fill with water"); } if (m_Wet) fits = false; }
             if (m_Trials.Judge(plan, fits) && !fits) Mod.log.Info($"The game refuses this plan{(Plan != plan ? ", so another one is shown" : "")}: {plan.type}, {string.Join(", ", plan.used.Select(u => FormattableString.Invariant($"{u.Key} {u.Value:0.#}")))}");
             // With all sizes held there is only one plan.
             if (!m_Trials.Stuck || m_Planner.Busy || choice.Holds || m_Round >= kRounds) return;

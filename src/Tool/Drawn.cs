@@ -286,13 +286,14 @@ namespace Instachange
         /// </summary>
         public List<Arrow> RampArrows(Func<string, int?> asked, List<Arrow> others)
         {
-            var r = new List<Arrow>(); var taken = Handles().Select(h => h.at.Flat).Concat(others.Select(a => a.at.Flat)).ToList(); var near = roads.SelectMany(q => { var c = new Curved(q.curve[0], q.curve[1], q.curve[2], q.curve[3]); int n = 1 + (int)(Long(q) / 10); return Enumerable.Range(0, n).Select(i => new { q.track, at = c.At((i + 0.5) / n).Flat }); }).ToList();
+            var r = new List<Arrow>(); var taken = Handles().Select(h => h.at.Flat).Concat(others.Select(a => a.at.Flat)).ToList(); var names = roads.Select(q => q.track).Distinct().ToDictionary(t => t, t => Solver.One(Stack.kLevel, t));
+            var near = roads.SelectMany(q => { string name = names[q.track]; var c = new Curved(q.curve[0], q.curve[1], q.curve[2], q.curve[3]); int n = 1 + (int)(Long(q) / 10); return Enumerable.Range(0, n).Select(i => new { name, at = c.At((i + 0.5) / n).Flat }); }).ToList();
             foreach (var x in levels.OrderBy(x => x.Key, StringComparer.Ordinal))
             {
                 int now = asked(x.Key) ?? x.Value[0]; bool up = now < x.Value[2], down = now > x.Value[1]; if (!up && !down) continue;
-                var line = new List<P>(); foreach (var road in roads.Where(q => Solver.One(Stack.kLevel, q.track) == x.Key)) { var c = new Curved(road.curve[0], road.curve[1], road.curve[2], road.curve[3]); int n = 1 + (int)(Long(road) / 5); for (int i = 0; i < n; i++) line.Add(c.At((i + 0.5) / n)); }
-                if (line.Count == 0) continue; int half = line.Count / 2, end = line.Count / (line.Count < 20 ? 8 : 5); double best = -1e9; P spot = line[half];
-                for (int i = end; i < line.Count - end; i++) { double next = taken.Select(t => (t - line[i].Flat).Length).DefaultIfEmpty(kRoom).Min(), room = 2 * Math.Min(kRoom, next) - 5 * Math.Max(0, kLeast - next) - 0.1 * 5 * Math.Abs(i - half); room -= Math.Max(0, kBeside - near.Where(o => Solver.One(Stack.kLevel, o.track) != x.Key).Select(o => (o.at - line[i].Flat).Length).DefaultIfEmpty(kBeside).Min()); if (room > best) { best = room; spot = line[i]; } }
+                var line = new List<P>(); foreach (var road in roads.Where(q => names[q.track] == x.Key)) { var c = new Curved(road.curve[0], road.curve[1], road.curve[2], road.curve[3]); int n = 1 + (int)(Long(road) / 5); for (int i = 0; i < n; i++) line.Add(c.At((i + 0.5) / n)); }
+                if (line.Count == 0) continue; int half = line.Count / 2, end = line.Count / (line.Count < 20 ? 8 : 5); double best = -1e9; P spot = line[half]; var beside = near.Where(o => o.name != x.Key).Select(o => o.at).ToList();
+                for (int i = end; i < line.Count - end; i++) { double next = taken.Select(t => (t - line[i].Flat).Length).DefaultIfEmpty(kRoom).Min(), room = 2 * Math.Min(kRoom, next) - 5 * Math.Max(0, kLeast - next) - 0.1 * 5 * Math.Abs(i - half); room -= Math.Max(0, kBeside - beside.Select(o => (o - line[i].Flat).Length).DefaultIfEmpty(kBeside).Min()); if (room > best) { best = room; spot = line[i]; } }
                 taken.Add(spot.Flat); if (up) r.Add(new Arrow { ramp = x.Key, up = true, to = now + 1, at = spot }); if (down) r.Add(new Arrow { ramp = x.Key, to = now - 1, at = spot });
             }
             return r;

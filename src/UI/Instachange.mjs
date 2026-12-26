@@ -74,7 +74,7 @@ function useSlide(value, step, onSet) {
     const [held, hold] = useState(null), timer = useRef(0);
     useEffect(() => { if (held === null) return; const id = setTimeout(() => hold(null), 700); return () => clearTimeout(id); }, [held]);
     useEffect(() => () => clearTimeout(timer.current), []);
-    const slide = v => { v = Math.round(v / step) * step; hold(v); clearTimeout(timer.current); timer.current = setTimeout(() => onSet(v), 180); };
+    const slide = v => { v = Math.round(v / step) * step; hold(v); clearTimeout(timer.current); timer.current = setTimeout(() => onSet(v), 80); };
     return [held === null ? value : held, slide, held !== null];
 }
 
