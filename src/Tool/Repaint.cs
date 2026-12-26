@@ -124,8 +124,8 @@ namespace Instachange
         /// <summary>The next portion: the newest, and those of the others that lie around it, because they need the same lanes. With the number under which each was asked for.</summary>
         public Dictionary<int, long> Take(RoadMap map, int most)
         {
-            var r = new Dictionary<int, long>(); if (m_Waiting.Count == 0) return r; int first = m_Waiting.OrderByDescending(i => m_Asked[i]).First(); Action<int> take = i => { if (m_Waiting.Remove(i)) r[i] = m_Asked[i]; }; take(first); var at = map[first]; if (at == null) return r;
-            foreach (var o in map.Near(new[] { at.box }, 1000).OrderBy(o => o.box.Far(at.box)).ThenBy(o => o.road)) { if (r.Count >= most) break; take(o.road); }
+            var r = new Dictionary<int, long>(); if (m_Waiting.Count == 0) return r; int first = -1; long newest = long.MinValue; foreach (int i in m_Waiting) { long n = m_Asked[i]; if (n > newest) { newest = n; first = i; } } Action<int> take = i => { if (m_Waiting.Remove(i)) r[i] = m_Asked[i]; }; take(first); var at = map[first]; if (at == null) return r;
+            foreach (var o in map.Near(new[] { at.box }, 1000).Where(o => m_Waiting.Contains(o.road)).OrderBy(o => o.box.Far(at.box)).ThenBy(o => o.road)) { if (r.Count >= most) break; take(o.road); }
             return r;
         }
     }
