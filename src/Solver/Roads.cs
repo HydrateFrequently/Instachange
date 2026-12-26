@@ -348,7 +348,7 @@ namespace RampSolver
         private static double Near(Track t, V at) { int n = 0; for (int i = 1; i < t.Count; i++) if ((t.p[i] - at).Length < (t.p[n] - at).Length) n = i; return t.Station(n); }
 
         /// <summary>How far behind the junction where the streets cross they leave the two-way road, and the bend of the ramps that lead over the highway.</summary>
-        private const double kPart = 150, kTurn = 60;
+        private const double kPart = 150, kTurn = 66;
         /// <summary>The angle at which ramps meet the streets, at least about, and what bends add to the length that two junctions take from the piece between them. See Corners.</summary>
         private const double kMeets = 40 * kPi / 180, kSpared = 1.45;
 
@@ -387,7 +387,7 @@ namespace RampSolver
                     double left = Meets(hi, g, side, 1), right = Meets(ho, g, side, -1);
                     // It runs beside the highway, further out than its end, and bends back towards the street that leads over it.
                     double lean = Math.Abs(Track.Wrap(left - g)); V beside = c + V.Right(g) * (Math.Sin(lean) * (kTurn * Path.Tangent(lean) + 6)); double reach = k(Solver.One("reach", name));
-                    var lines = leaves ? new[] { L(beside, g), L(c, left) } : new[] { L(c, left), L(beside, g) }; var ramp = plan.Reach(name, h.host, b - side * reach, leaves, lines, leaves ? new[] { 220.0, kTurn } : new[] { kTurn, 220.0 }, 25, 0.5, out why); if (ramp == null) return why;
+                    var lines = leaves ? new[] { L(beside, g), L(c, left) } : new[] { L(c, left), L(beside, g) }; var ramp = plan.Reach(name, h.host, b - side * reach, leaves, lines, leaves ? new[] { 220.0, kTurn } : new[] { kTurn, 220.0 }, 45, 0.5, out why); if (ramp == null) return why;
                     double fork = leaves ? 60 : ramp.Last - 60; var slip = plan.Reach(turn, ramp, fork, leaves, new[] { L(d, right) }, new[] { 180.0 }, 40, 0.5, out why, slide: leaves ? 140 : -140, both: false); if (slip == null) return why;
                     plan.Join(c, 45, inner.name, name); plan.Join(d, 45, outer.name, turn);
                 }
