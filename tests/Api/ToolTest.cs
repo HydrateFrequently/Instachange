@@ -276,7 +276,7 @@ internal static class ToolTest
             {
                 var land = new FakeCity(); var c = Pick(recipe.name); var a = Aim.At(land, new V(), c); var p = Plan(land, c, a, recipe.name, recipe.name != "Half diamond"); if (p == null) continue; int done = 0, all = 0;
                 var names = p.roads.Select(r => r.track).Distinct().ToList();
-                foreach (var h in p.Handles().Where(h => h.own != null))
+                foreach (var h in p.Handles().Where(h => h.own != null && h.knob != Settings.kStub)) // the ends of the roads have a test of their own
                 {
                     all++; string ramp = h.own.Substring(h.own.IndexOf('@') + 1).Replace('_', ' '); Check(names.Contains(ramp), $"{recipe.name}: {h.own} is for no ramp"); Drawn d = null; double to = 0;
                     foreach (double by in new[] { 1.1, 0.9, 1.04, 0.96 })
