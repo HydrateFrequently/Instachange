@@ -38,6 +38,8 @@ namespace RampSolver
         public bool hard;
         /// <summary>Its usual value is what the type is known for: the search keeps it, and only what was asked for changes it.</summary>
         public bool preset;
+        /// <summary>With a wish for the size of the whole interchange, or for the order of its roads, the search looks through all of its range: from least on, and also when it is a preset. Other shapes can get smaller or have more room.</summary>
+        public bool gives;
         /// <summary>The smallest value that may be asked for, where the search itself does not go that low.</summary>
         public double least;
         public Knob(string name, double from, double usual, double to, string about) { this.name = name; this.from = from; this.usual = usual; this.to = to; this.about = about; least = from; }
@@ -106,12 +108,21 @@ namespace RampSolver
         /// <summary>From the first highway's direction to the right, to the second one's: 90 crosses it squarely.</summary>
         public double Angle { get { if (Star) return Math.PI / 2; a.middle.At(0, out double x); double y; if (b != null) b.middle.At(0, out y); else road.At(0, out y); return ((x - y) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI); } }
 
-        /// <summary>The same place with slopes that are only taken when nothing fits with the usual ones, or null when other slopes were asked for.</summary>
+        /// <summary>One of the slopes was given: then no plan with steeper ones takes its place.</summary>
+        internal bool slopesGiven;
+
+        /// <summary>The same place with slopes that are only taken when nothing fits with the usual ones, or null when slopes were asked for, also the usual ones.</summary>
         public Site Steeper()
         {
-            var usual = new Limits(); if (limits.rampSlope != usual.rampSlope || limits.highwaySlope != usual.highwaySlope) return null;
+            var usual = new Limits(); if (slopesGiven || limits.rampSlope != usual.rampSlope || limits.highwaySlope != usual.highwaySlope) return null;
             var r = (Site)MemberwiseClone(); r.limits = limits.Copy(); r.limits.rampSlope = 0.09; r.limits.highwaySlope = 0.06; r.limits.roadSlope = Math.Max(limits.roadSlope, 0.08); r.graded = null; return r;
         }
+
+        /// <summary>The interchange as its mirror image on the same roads: its ramps, their levels and its road ends change sides, and all traffic goes the other way, so that it keeps to its side
+        /// of the road. Across the first highway, so what lies before the crossing comes to lie behind it. Every name stays with its ramp, so "off A+" leads onto the highway then.</summary>
+        public bool flipped;
+        /// <summary>This is the place in that mirror, for the recipes.</summary>
+        internal bool turned;
 
         /// <summary>Plans that break rules are taken too: see Nearest.</summary>
         public bool lenient;
@@ -150,14 +161,23 @@ namespace RampSolver
         /// <summary>The same place in a mirror: how a place with traffic on the left looks to the solver, which knows only the right.</summary>
         public Site Mirrored()
         {
-            var r = new Site { a = Mirrored(a), b = Mirrored(b), road = road?.Mirrored(), roadWidth = roadWidth, limits = limits, mustStayInside = mustStayInside, ends = ends, tries = tries, seed = seed, flow = flow, size = size, height = height };
+            var r = new Site { a = Mirrored(a), b = Mirrored(b), road = road?.Mirrored(), roadWidth = roadWidth, limits = limits, mustStayInside = mustStayInside, ends = ends, tries = tries, seed = seed, flow = flow, size = size, height = height, slopesGiven = slopesGiven };
             if (land != null) { var l = land; r.land = v => l(new V(-v.x, v.z)); }
             foreach (var t in through) r.through.Add(t.Mirrored());
-            r.swapped = swapped;
+            r.swapped = swapped; r.flipped = flipped;
             foreach (var g in given) r.given[g.Key] = g.Value;
             foreach (var s in spokes) r.spokes.Add(s.Mirrored());
             r.inside = inside?.Select(v => new V(-v.x, v.z)).ToArray();
             return r;
+        }
+        /// <summary>The same place as the recipes see it when the interchange is flipped: in a mirror, with the first highway driven the other way.</summary>
+        internal Site Turned()
+        {
+            var r = Mirrored(); r.flipped = false; r.turned = !turned; r.lenient = lenient; r.a = Turned(a); if (graded != null) { var g = graded; r.graded = v => g(new V(-v.x, v.z)); } return r;
+        }
+        internal static Highway Turned(Highway h)
+        {
+            if (h == null) return null; var r = Mirrored(h); r.middle = h.middle.Flipped(h.middle.name); r.ahead = h.behind; r.behind = h.ahead; return r;
         }
         internal static Highway Mirrored(Highway h)
         {
@@ -167,7 +187,7 @@ namespace RampSolver
 
         public Plan Begin(string type)
         {
-            var p = new Plan(limits) { type = type, land = land, graded = graded };
+            var p = new Plan(limits) { type = type, land = land, graded = graded, turned = turned };
             foreach (var t in through) { var c = t.Part(t.first, t.Last); c.kind = Kind.Fixed; p.tracks.Add(c); }
             foreach (var g in given) if (g.Key.StartsWith(Settings.kStub + "@", StringComparison.Ordinal)) p.stubs[g.Key.Substring(Settings.kStub.Length + 1)] = g.Value[0];
             foreach (var g in given) if (g.Key.StartsWith(Stack.kLevel + "@", StringComparison.Ordinal)) p.stack[g.Key.Substring(Stack.kLevel.Length + 1)] = (int)g.Value[0];
@@ -200,7 +220,7 @@ namespace RampSolver
         /// <summary>It lays the first highway in a way of its own, or repeats another type with other sizes: only tried when it is asked for by name.</summary>
         public bool named;
         /// <summary>The orders of its through roads that it can have: see Layers.</summary>
-        public int[] layers = { 1, 2, 3, 4, 5, 6 };
+        public int[] layers = { 1, 2, 3, 4, 5, 6, 7, 8 };
         /// <summary>Its crossings on one level cannot be cut into roads yet, so it is only drawn.</summary>
         public bool drawn;
     }

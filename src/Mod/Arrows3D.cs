@@ -15,9 +15,7 @@ namespace Instachange
     internal static class Arrows3D
     {
         /// <summary>Metres from the middle of the place to each of the two, as the player sees it: up on the left, down on the right.</summary>
-        private const float kApart = 8.5f;
-        /// <summary>Metres from an arrow to the sign beside it.</summary>
-        private const float kBeside = 15.5f;
+        private const float kApart = 9.5f;
         /// <summary>From here on, in metres from the eye, they grow with the distance, up to so many times.</summary>
         private const float kFar = 450f, kMost = 2.5f, kLift = 1.5f;
 
@@ -31,36 +29,48 @@ namespace Instachange
             foot = at + Side(eye) * ((a.up ? -kApart : kApart) * size) + new float3(0f, kLift, 0f);
         }
 
-        /// <summary>The middle of an arrow as it stands for this eye.</summary>
-        public static float3 Middle(Drawn.Arrow a, Camera eye) { Stand(a, eye, out var foot, out var axis, out float size); return foot + axis * (float)(Solid.kLength * size / 2); }
+        /// <summary>The middle of an arrow with its sign as it stands for this eye.</summary>
+        public static float3 Middle(Drawn.Arrow a, Camera eye) { Stand(a, eye, out var foot, out var axis, out float size); return foot + axis * (float)((Solid.Lowest(a.Level) + Solid.kTop) * size / 2); }
 
         /// <summary>How far the pointer is from an arrow, in pixels of the screen.</summary>
         public static double Far(Drawn.Arrow a, Camera eye, float2 pointer)
         {
-            Stand(a, eye, out var foot, out var axis, out float size); double best = 1e9;
-            for (int i = 0; i <= 4; i++) { var s = eye.WorldToScreenPoint(foot + axis * (float)(Solid.kLength * size * i / 4)); if (s.z > 0f) best = Math.Min(best, math.distance(new float2(s.x, s.y), pointer)); }
+            Stand(a, eye, out var foot, out var axis, out float size); double best = 1e9, low = Solid.Lowest(a.Level);
+            for (int i = 0; i <= 6; i++) { var s = eye.WorldToScreenPoint(foot + axis * (float)((low + (Solid.kTop - low) * i / 6) * size)); if (s.z > 0f) best = Math.Min(best, math.distance(new float2(s.x, s.y), pointer)); }
             return best;
         }
 
         public static void Draw(OverlayRenderSystem.Buffer b, Drawn.Arrow a, Camera eye, bool hot)
         {
-            Stand(a, eye, out var foot, out var axis, out float size); float3 right = eye.transform.right, ahead = math.normalizesafe(new float3(axis.x, 0f, axis.z), new float3(0f, 0f, 1f)), light = math.normalize(-0.6f * right - 0.8f * ahead); light.y = 0f;
-            int level = a.Level; if (hot) size *= 1.15f; float3 side = Side(eye);
-            b.DrawCircle(new Color(0.05f, 0.08f, 0.1f, 0.45f), foot - new float3(0f, 0.5f, 0f), 9f * size); Pile(b, a.up ? s_Up : s_Down, foot, axis, side, light, -ahead, size, level, hot);
-            if (level == Layers.kInTunnel || level == Layers.kInDitch) Pile(b, level == Layers.kInTunnel ? s_Tunnel : s_Ditch, foot + side * ((a.up ? -kBeside : kBeside) * size) + axis * ((float)(Solid.kLength - Solid.kSignHigh) / 2 * size), axis, side, light, -ahead, size, level, hot);
+            Stand(a, eye, out var foot, out var axis, out float size); float3 ahead = math.normalizesafe(new float3(axis.x, 0f, axis.z), new float3(0f, 0f, 1f));
+            int level = a.Level; size *= (float)Solid.Size(Since(a)); if (hot) size *= 1.15f; if (size <= 0.01f) return; float3 side = Side(eye);
+            b.DrawCircle(new Color(0.05f, 0.08f, 0.1f, 0.45f), foot - new float3(0f, 0.5f, 0f), 9f * size); Pile(b, Whole(level, a.up), foot, axis, side, -ahead, size, level, hot);
         }
 
-        private static readonly List<Solid.Layer> s_Up = Solid.Arrow(true), s_Down = Solid.Arrow(false), s_Tunnel = Solid.Sign(false), s_Ditch = Solid.Sign(true);
+        private struct Shown { public float from, last; }
+        private static readonly Dictionary<string, Shown> s_Shown = new Dictionary<string, Shown>();
+        /// <summary>An arrow that was gone for no longer than this, in seconds, while the solver looked for another plan, does not come up again.</summary>
+        private const float kGone = 2f;
 
-        private static void Pile(OverlayRenderSystem.Buffer b, List<Solid.Layer> layers, float3 foot, float3 axis, float3 side, float3 light, float3 near, float size, int level, bool hot)
+        /// <summary>For how many seconds an arrow has been on the map.</summary>
+        private static float Since(Drawn.Arrow a)
+        {
+            string key = a.ramp + (a.first ? " first" : " second") + (a.up ? " up" : " down"); float now = Time.realtimeSinceStartup; if (!s_Shown.TryGetValue(key, out var s) || now - s.last > kGone) s.from = now;
+            s.last = now; s_Shown[key] = s; return now - s.from;
+        }
+
+        private static readonly Dictionary<int, List<Solid.Layer>> s_Whole = new Dictionary<int, List<Solid.Layer>>();
+        private static List<Solid.Layer> Whole(int level, bool up) { int key = up ? level : -level; if (!s_Whole.TryGetValue(key, out var l)) s_Whole[key] = l = Solid.Whole(level, up); return l; }
+
+        private static void Pile(OverlayRenderSystem.Buffer b, List<Solid.Layer> layers, float3 foot, float3 axis, float3 side, float3 near, float size, int level, bool hot)
         {
             var c = Solid.Color(level); float more = hot ? 0.35f : 0f, lift = 0f;
             foreach (var l in layers)
             {
                 // Each a hair above the one before, so that none of them flicker where they lie at the same height.
                 lift += 0.002f; float shade = (float)l.shade; var color = new Color(Tone(c[0], more, shade), Tone(c[1], more, shade), Tone(c[2], more, shade), 1f);
-                var at = foot + (side * (float)l.side + axis * (float)l.along + light * (float)l.light + near * (float)l.near) * size + new float3(0f, lift, 0f); float wide = (float)l.wide * size;
-                if (l.half <= 0) b.DrawCircle(color, at, wide); else b.DrawLine(color, color, 0f, 0, new Line3.Segment(at - side * ((float)l.half * size), at + side * ((float)l.half * size)), wide, default);
+                var at = foot + (side * (float)l.side + axis * (float)l.along + near * (float)l.near) * size + new float3(0f, lift, 0f); float wide = (float)l.wide * size;
+                b.DrawLine(color, color, 0f, 0, new Line3.Segment(at - side * ((float)l.half * size), at + side * ((float)l.half * size)), wide, default);
             }
         }
 

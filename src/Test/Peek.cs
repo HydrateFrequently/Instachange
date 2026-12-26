@@ -4,6 +4,7 @@ using System.Linq;
 using Game.Common;
 using Game.Net;
 using Game.Notifications;
+using Game.Pathfind;
 using Game.Prefabs;
 using Game.Tools;
 using RampSolver;
@@ -25,6 +26,9 @@ namespace Instachange
         /// <summary>The search is over, nothing else will be tried, and the game has said what it thinks of what is shown.</summary>
         internal bool Rests => m_Aim != null && Fresh && !m_Relax && !choice.Switching && !m_Planner.Busy && (m_Trials.Settled || m_Trials.Plans.Count == 0) && (Plan == null ? Refused != null : Shown && m_Frames >= 8);
         internal IReadOnlyList<Drawn.Handle> Handles => m_Handles;
+        internal bool Opened => m_Workshop;
+        /// <summary>The last drag was let go where nothing could be drawn. good: the size it went back to.</summary>
+        internal bool WentBack(out double good) { good = m_GoodSize; return m_None; }
         internal Drawn.Handle? Under => m_Under;
         internal Drawn.Handle? Taken => m_Dragged;
         internal IReadOnlyList<Drawn.Arrow> Arrows => m_Arrows;
@@ -67,13 +71,15 @@ namespace Instachange
             /// <summary>From how many ends of the interchange to how many others one gets, by the plan's rules and by the lanes in the city.</summary>
             public int ways, driven;
             public readonly List<string> cut = new List<string>();
+            /// <summary>The nodes that are not where they were planned, and how far off the nearest one is.</summary>
+            public readonly List<string> gone = new List<string>();
         }
 
         /// <summary>Compares what stands in the city with the plan that was built: its nodes, who may go where at each junction, and whether every end is reached.</summary>
         internal Seen Look(Drawn plan, Rules rules)
         {
             var city = new City(MainThreadSystem.Instance); var r = new Seen { nodes = plan.nodes.Count }; Func<int, Entity> at = i => { var n = Find(city, plan.nodes[i].at); return n == null ? Entity.Null : Definitions.To(n.id); };
-            for (int i = 0; i < plan.nodes.Count; i++) if (at(i) != Entity.Null) r.found++;
+            for (int i = 0; i < plan.nodes.Count; i++) if (at(i) != Entity.Null) r.found++; else r.gone.Add($"node {i}, " + Nearest(city, plan.nodes[i].at));
             Func<int, bool> lit = i => { var e = at(i); return e != Entity.Null && EntityManager.HasComponent<TrafficLights>(e); };
             r.lights = plan.lights.Count; r.lit = plan.lights.Count(lit); r.dark = plan.dark.Count; r.darkLit = plan.dark.Count(lit); if (rules == null) return r;
             foreach (var m in rules.meetings.Where(m => m.arms.Count > 1))
@@ -92,16 +98,36 @@ namespace Instachange
             Drive(city, plan, r); return r;
         }
 
-        /// <summary>From which of these roads a lane leads to which other one.</summary>
+        private static string Nearest(City city, P at)
+        {
+            var r = new V(40, 40); var node = city.Near(at.Flat - r, at.Flat + r).SelectMany(s => new[] { s.start, s.end }).Distinct().Where(city.Alive).Select(city.Node).OrderBy(n => (n.at.Flat - at.Flat).Length + Math.Abs(n.at.y - at.y)).FirstOrDefault();
+            return node == null ? "none within 40 m" : FormattableString.Invariant($"the nearest is {(node.at.Flat - at.Flat).Length:0.0} m beside it and {node.at.y - at.y:0.0} m higher");
+        }
+
+        /// <summary>
+        /// From which of these roads a lane leads to which other one. Where two roads go on in one line the game leaves out the lanes of the node, because they would have no length:
+        /// there the lanes of the roads themselves end and begin at the same path node (LaneSystem, m_SkipLaneQueue, and LaneReferencesSystem).
+        /// </summary>
         private HashSet<Tuple<int, int>> Ways(Entity node, List<There> there)
         {
-            var r = new HashSet<Tuple<int, int>>(); if (!EntityManager.HasBuffer<SubLane>(node)) return r; var edges = EntityManager.GetBuffer<ConnectedEdge>(node, true);
+            const CarLaneFlags kNot = CarLaneFlags.Forbidden | CarLaneFlags.Unsafe; var r = new HashSet<Tuple<int, int>>(); var ins = new Dictionary<PathNode, HashSet<int>>(); var outs = new Dictionary<PathNode, HashSet<int>>();
+            Action<Dictionary<PathNode, HashSet<int>>, PathNode, int> put = (to, at, i) => { at = at.StripCurvePos(); if (!to.TryGetValue(at, out var set)) to[at] = set = new HashSet<int>(); set.Add(i); };
+            for (int i = 0; i < there.Count; i++)
+            {
+                var edge = there[i].edge; if (!EntityManager.HasBuffer<SubLane>(edge)) continue; bool last = EntityManager.GetComponentData<Game.Net.Edge>(edge).m_End == node; float side = last ? 1 : 0;
+                foreach (var s in EntityManager.GetBuffer<SubLane>(edge, true))
+                {
+                    if ((s.m_PathMethods & Game.Pathfind.PathMethod.Road) == 0 || !EntityManager.HasComponent<Lane>(s.m_SubLane) || !EntityManager.HasComponent<CarLane>(s.m_SubLane) || !EntityManager.HasComponent<EdgeLane>(s.m_SubLane)) continue;
+                    var along = EntityManager.GetComponentData<EdgeLane>(s.m_SubLane).m_EdgeDelta; var lane = EntityManager.GetComponentData<Lane>(s.m_SubLane); bool both = (EntityManager.GetComponentData<CarLane>(s.m_SubLane).m_Flags & CarLaneFlags.Twoway) != 0;
+                    if (along.y == side) { put(ins, lane.m_EndNode, i); if (both) put(outs, lane.m_EndNode, i); } if (along.x == side) { put(outs, lane.m_StartNode, i); if (both) put(ins, lane.m_StartNode, i); }
+                }
+            }
+            Action<PathNode, PathNode> join = (a, b) => { if (ins.TryGetValue(a.StripCurvePos(), out var from) && outs.TryGetValue(b.StripCurvePos(), out var to)) foreach (int i in from) foreach (int k in to) r.Add(Tuple.Create(i, k)); };
+            foreach (var at in ins.Keys) join(at, at); if (!EntityManager.HasBuffer<SubLane>(node)) return r;
             foreach (var s in EntityManager.GetBuffer<SubLane>(node, true))
             {
                 if ((s.m_PathMethods & Game.Pathfind.PathMethod.Road) == 0 || !EntityManager.HasComponent<Lane>(s.m_SubLane) || !EntityManager.HasComponent<CarLane>(s.m_SubLane)) continue;
-                const CarLaneFlags kNot = CarLaneFlags.Forbidden | CarLaneFlags.Unsafe; if ((EntityManager.GetComponentData<CarLane>(s.m_SubLane).m_Flags & kNot) != 0) continue;
-                var lane = EntityManager.GetComponentData<Lane>(s.m_SubLane); Entity a = Owner(edges, lane.m_StartNode), b = lane.m_StartNode.OwnerEquals(lane.m_EndNode) ? a : Owner(edges, lane.m_EndNode); int i = there.FindIndex(t => t.edge == a), k = there.FindIndex(t => t.edge == b);
-                if (i >= 0 && k >= 0) r.Add(Tuple.Create(i, k));
+                if ((EntityManager.GetComponentData<CarLane>(s.m_SubLane).m_Flags & kNot) != 0) continue; var lane = EntityManager.GetComponentData<Lane>(s.m_SubLane); join(lane.m_StartNode, lane.m_EndNode);
             }
             return r;
         }
@@ -140,6 +166,8 @@ namespace Instachange
         /// <summary>For when the button of the question can't be pressed by a script.</summary>
         internal void Yes() { if (Now == Stage.Asking) m_Answer = 0; }
         internal System.Threading.Tasks.Task<bool> Keep(string name) => Save(name);
+        /// <summary>Saves the open city under a name that no other save has.</summary>
+        internal System.Threading.Tasks.Task<bool> KeepBeforeTest() => Save(SaveName("test"));
     }
 
     /// <summary>Puts roads into the test city, or takes them away, as the game's own tools do.</summary>

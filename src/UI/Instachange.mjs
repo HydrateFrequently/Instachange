@@ -114,6 +114,7 @@ function Quick() {
         s.place !== "crossing" && (sides
             ? h(Line, { title: t("SIDE") }, h(ToolButton, { src: TURN, tooltip: t("SIDE_HINT"), onSelect: turns(180) }))
             : h(Line, { title: t("ROTATION") }, h(Stepper, { value: `${s.rotation}°`, less: LEFT, more: RIGHT, tip: t("ROTATION_HINT"), onLess: turns(-15), onMore: turns(15) }))),
+        h(Line, { title: t("FLIP") }, h(ToolButton, { src: icon("flip"), tooltip: t("FLIP_HINT"), onSelect: () => set("flip", 1) })),
         h(Line, { title: t("VARIANT") }, h(Stepper, { value: s.variant, less: LEFT, more: RIGHT, tip: t("VARIANT_HINT"), lessTip: t("PREVIOUS"), moreTip: t("NEXT"), lessOff: s.variant <= 1, onLess: () => set("variant", -1), onMore: () => set("variant", 1) })),
         h(Line, { title: t("ALL_SETTINGS") }, h(ToolButton, { src: icon("settings"), selected: s.workshop, tooltip: t("ALL_SETTINGS_HINT"), onSelect: () => set("workshop", s.workshop ? 0 : 1) })));
 }
@@ -159,13 +160,13 @@ function Stat({ name, children, warn }) { return h("div", { className: "instacha
 
 function Status({ s, texts }) {
     const { t } = texts, p = s.plan, word = x => isNaN(x) ? texts.setting(x) : x; // a number, or a setting's name
-    const [kind, text] = s.near && s.ready ? ["good", t("NEAR_READY")] : s.refused && s.holds ? ["bad", t("HOLDS")] : s.refused ? ["bad", t(s.refused) + (s.missing > 0 ? ` (${t("MISSING", { N: s.missing })})` : "")] : s.place === "built" ? ["good", t("BUILT")] : s.place === "none" ? ["", t("PIN")] : s.searching ? ["", t(p ? "BETTER" : "SEARCHING")] : s.ready ? ["good", t("READY")] : ["", ""];
+    const [kind, text] = s.over ? ["bad", t("OVER", { A: texts.setting(s.over) })] : s.near && s.ready ? ["good", t(p && !p.clear ? "POSSIBLE" : "NEAR_READY")] : s.refused && s.holds ? ["bad", t("HOLDS")] : s.refused ? ["bad", t(s.refused) + (s.missing > 0 ? ` (${t("MISSING", { N: s.missing })})` : "")] : s.place === "built" ? ["good", t("BUILT")] : s.place === "none" ? ["", t("PIN")] : s.searching ? ["", t(p ? "BETTER" : "SEARCHING")] : s.ready ? ["good", t("READY")] : ["", ""];
     return h("div", { className: "instachange-status" },
         h("div", { className: "instachange-says " + kind }, text),
-        s.advice && h("div", { className: "instachange-why" }, t(s.advice, { A: word(s.a), B: word(s.b) })),
-        s.near && !s.ready && h("div", { className: "instachange-why" }, t("NEAR")),
+        s.over ? h("div", { className: "instachange-why" }, t("DO_OVER")) : s.advice && !s.ready && h("div", { className: "instachange-why" }, t(s.advice, { A: word(s.a), B: word(s.b) })),
+        s.near && !s.ready && !s.over && h("div", { className: "instachange-why" }, t("NEAR")),
         s.past && h("div", { className: "instachange-why" }, t("PAST")),
-        p && p.weaves && h("div", { className: "instachange-warn" }, t("WEAVES")), p && p.steeper && h("div", { className: "instachange-warn" }, t("STEEPER")), p && p.zoned > 0 && h("div", { className: "instachange-warn" }, t("ZONED", { N: p.zoned })));
+        p && (s.ready || s.over || !s.near) && p.cautions.filter(c => !s.over || c.limit !== s.over).map(c => h("div", { key: c.text + c.limit, className: c.limit ? "instachange-says bad" : "instachange-warn" }, t(c.text, { A: c.limit && texts.setting(c.limit) }))), p && p.zoned > 0 && h("div", { className: "instachange-warn" }, t("ZONED", { N: p.zoned })));
 }
 
 function Workshop() {
@@ -180,7 +181,7 @@ function Workshop() {
         s.refused && s.holds && h(Button, { variant: "flat", className: "instachange-button", onSelect: () => set("others", 1) }, t("OTHERS")),
         h(Button, { variant: "flat", className: "instachange-button", disabled: !s.anyFixed, onSelect: () => set("reset", 1) }, t("RESET")),
         h(Button, { variant: "primary", className: "instachange-button", disabled: !s.ready, onSelect: () => set("build", 1) }, t("BUILD")))));
-    return h(Panel, { draggable: true, initialPosition: { x: 0.045, y: 0.35 }, className: "instachange-workshop" + (s.advanced ? "" : " instachange-simple"), contentClassName: "instachange-content", onClose: close, footer, header: h("div", { className: "instachange-header" }, s.found ? `${s.title}: ${s.found}` : s.title) },
+    return h(Panel, { draggable: true, initialPosition: { x: 0.045, y: 0.35 }, className: "instachange-workshop" + (s.advanced ? "" : " instachange-simple"), contentClassName: "instachange-content", onClose: close, footer, header: h("div", { className: "instachange-header" }, s.mixed ? `${s.title}: ${t("MIXED")}` : s.found ? `${s.title}: ${s.found}` : s.title) },
         h("div", { className: "instachange-stats" },
             h(Stat, { name: t("SIZE") }, p ? `${p.width} × ${p.depth} m` : "–"), h(Stat, { name: t("HIGHEST") }, p ? `${p.top} m` : "–"), h(Stat, { name: t("TIGHTEST") }, p ? `${p.tight} m` : "–"),
             h(Stat, { name: t("PRICE") }, p && p.price > 0 ? h("div", { className: "instachange-price" }, h("img", { src: MONEY }), number(p.price)) : "–")),

@@ -59,22 +59,22 @@ namespace Instachange
 
         protected override void OnCreate()
         {
-            base.OnCreate(); m_Tool = World.GetOrCreateSystemManaged<InterchangeTool>(); m_Tools = World.GetOrCreateSystemManaged<ToolSystem>(); m_Rules = World.GetOrCreateSystemManaged<RulesSystem>();
+            base.OnCreate(); s_Here = this; m_Tool = World.GetOrCreateSystemManaged<InterchangeTool>(); m_Tools = World.GetOrCreateSystemManaged<ToolSystem>(); m_Rules = World.GetOrCreateSystemManaged<RulesSystem>();
             m_Clean = World.GetOrCreateSystemManaged<CleanSystem>(); m_Layer = World.GetOrCreateSystemManaged<LayTool>();
         }
 
         protected override void OnUpdate()
         {
             float dt = UnityEngine.Time.unscaledDeltaTime; m_WorstFrame = Math.Max(m_WorstFrame, dt); m_FrameSum += dt; m_FrameCount++;
-            if (m_Order == null) { if (!m_Looked) Look(); return; }
-            if (m_Run.Count == 0) return;
+            if (m_Order == null) { if (s_Pressed) { s_Pressed = false; Ask(); } else if (!m_Looked) Look(); return; }
+            if (m_Run.Count == 0) return; Banner();
             try
             {
                 if (UnityEngine.InputSystem.Keyboard.current?.endKey.isPressed == true) { Stop("Stopped with the End key"); return; }
                 if (m_City >= 0 && !m_Loading && (m_City != MainThreadSystem.Number || !MainThreadSystem.InCity)) { Stop("The city was closed"); return; }
                 if (m_CaseDepth >= 0 && Now - m_CaseSince > kMostCase) throw new TimeoutException($"it took longer than {kMostCase} seconds");
-                // Scripts run until one waits for the next frame.
-                while (m_Run.Count > 0) { var top = m_Run.Peek(); if (!top.MoveNext()) { m_Run.Pop(); continue; } if (top.Current is IEnumerator inner) { m_Run.Push(inner); continue; } return; }
+                // Scripts run until one waits for the next frame. The last one ends the test itself, and then none is left.
+                while (m_Run.Count > 0) { var top = m_Run.Peek(); bool more = top.MoveNext(); if (m_Run.Count == 0) return; if (!more) { m_Run.Pop(); continue; } if (top.Current is IEnumerator inner) { m_Run.Push(inner); continue; } return; }
             }
             catch (Exception e)
             {
@@ -92,9 +92,8 @@ namespace Instachange
             var gm = GameManager.instance; if (gm == null || gm.isGameLoading || gm.gameMode != GameMode.MainMenu) { m_Since = Now; return; } if (Now - m_Since < kMenu) return; m_Looked = true;
             try
             {
-                foreach (var asset in AssetDatabase.global.GetAssets<ExecutableAsset>()) if (asset.assembly == typeof(Mod).Assembly && !string.IsNullOrEmpty(asset.path)) { m_Beside = Path.GetDirectoryName(asset.path); break; }
-                string file = m_Beside == null ? null : Path.Combine(m_Beside, Order.kFile); if (file == null || !File.Exists(file)) { Mod.log.Info("Test build, no test asked for"); return; }
-                string text = File.ReadAllText(file); File.Delete(file); m_Order = Order.Read(text); Mod.log.Info("Test: " + m_Order.name);
+                m_Beside = Beside(); string file = m_Beside == null ? null : Path.Combine(m_Beside, Order.kFile); if (file == null || !File.Exists(file)) { Mod.log.Info("Test build, no test asked for"); return; }
+                string text = File.ReadAllText(file); File.Delete(file); m_Order = Order.Read(text); Running = true; Mod.log.Info("Test: " + m_Order.name);
             }
             catch (Exception e) { Mod.log.Error(e, "test, reading its order"); m_Order = null; return; }
             m_Run.Push(All());
@@ -114,13 +113,18 @@ namespace Instachange
             yield return Wait(3); World.GetOrCreateSystemManaged<SimulationSystem>().selectedSpeed = 0; yield return Frames(5);
             Setup("Traffic", OtherMod.Traffic.On ? "on" : "not there"); Setup("Traffic Manager", OtherMod.Manager.On ? "on" : "not there"); Setup("Screen", $"{Screen.width} x {Screen.height}");
             m_Start = new HashSet<Id>(Roads().Select(s => s.id));
-            foreach (string group in m_Order.run)
+            if (m_Order.news != null) Setup("New since " + m_Order.news.since, m_Order.news.Words); var groups = m_Order.run.Select(name => new { name, cases = Cases(m_Order, name) }).ToList(); m_Progress = new Progress(groups.Where(g => g.cases != null).SelectMany(g => g.cases.Select(c => g.name)));
+            foreach (var part in groups)
             {
-                var g = Group(group); m_To.group = group; m_To.name = ""; if (g == null) { m_To.Add("is known", Results.kFail, "there is no such group"); continue; }
-                foreach (var c in g) { if (!m_Order.Wants(group + " " + c.Key)) continue; yield return Case(c.Key, c.Value()); m_To.Write("It is still running."); }
+                string group = part.name; var g = part.cases; m_To.group = group; m_To.name = ""; if (g == null) { m_To.Add("is known", Results.kFail, "there is no such group"); continue; }
+                foreach (var c in g) { m_Progress.Begin(c.Key); float from = Now; yield return Case(c.Key, c.Value()); m_Progress.End(Now - from); m_To.Write("It is still running."); }
             }
             Stop("It ran to its end");
         }
+
+        /// <summary>The cases of a group that this order wants, or null when there is no such group.</summary>
+        private List<KeyValuePair<string, Func<IEnumerator>>> Cases(Order order, string group) => Group(group, order.news)?.Where(c => order.Wants(group, c.Key)).ToList();
+        private string Takes(Order order) => Progress.Words(Progress.Whole(order.run.SelectMany(g => (Cases(order, g) ?? new List<KeyValuePair<string, Func<IEnumerator>>>()).Select(c => g))));
 
         private IEnumerator Case(string name, IEnumerator body)
         {
@@ -132,9 +136,9 @@ namespace Instachange
 
         private void Stop(string why)
         {
-            m_Run.Clear(); m_CaseDepth = -1; LetGo(); m_Layer.Drop(); m_To?.Write(why + "."); Mod.log.Info($"Test: {why}. {m_To?.Line}");
+            m_Run.Clear(); m_CaseDepth = -1; LetGo(); m_Layer.Drop(); NoBanner(); m_To?.Write(why + "."); Mod.log.Info($"Test: {why}. {m_To?.Line}");
             try { string log = Path.Combine(Colossal.PSI.Environment.EnvPath.kUserDataPath, "Logs", "Instachange.log"); if (m_To != null && File.Exists(log)) using (var from = new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)) using (var to = File.Create(Path.Combine(m_To.folder, "Instachange.log"))) from.CopyTo(to); } catch (IOException e) { Mod.log.Warn("Test, copying the log: " + e.Message); }
-            var order = m_Order; m_City = -1; World.GetOrCreateSystemManaged<AutoSaveSystem>().Enabled = true; bool ended = why.StartsWith("It ran", StringComparison.Ordinal);
+            var order = m_Order; bool open = m_City >= 0 && !m_Loading && m_City == MainThreadSystem.Number && MainThreadSystem.InCity; m_City = -1; World.GetOrCreateSystemManaged<AutoSaveSystem>().Enabled = true; bool ended = why.StartsWith("It ran", StringComparison.Ordinal);
             try
             {
                 if (ended && order.next != null)
@@ -145,6 +149,7 @@ namespace Instachange
                 }
             }
             catch (Exception e) { Mod.log.Error(e, "test, the next one"); }
+            if (order.button || order.says) { m_Order = null; Say(ended && order.next != null ? why + ".\n\nThe second part is still to come. Close the game and start it again: it then runs by itself, without your other mods" : why, open); return; }
             if (ended && order.quit) GameManager.QuitGame();
         }
 
@@ -215,20 +220,33 @@ namespace Instachange
 
         private V m_Field, m_Hill; private double m_Half; private bool m_HasField, m_HasHill;
 
-        /// <summary>The flattest empty and dry place near the middle of the map, and one on a hill. The same on every run, because the map is.</summary>
+        /// <summary>An empty and dry place, the flattest of the map and then made flat, and one on a hill, well away from it. The same on every run, because the map is.</summary>
         private IEnumerator Find(bool hill)
         {
-            if (hill ? m_HasHill : m_HasField) yield break;
-            foreach (double half in hill ? new[] { 700.0 } : new[] { 1500.0, 1200, 900 })
+            const double kHill = 700; if (hill ? m_HasHill : m_HasField) yield break;
+            Func<V, double, bool> apart = (c, half) => { if (hill ? !m_HasField : !m_HasHill) return true; var d = c - (hill ? m_Field : m_Hill); return Math.Max(Math.Abs(d.x), Math.Abs(d.z)) > half + (hill ? m_Half : kHill) + 2 * kRim; };
+            foreach (double half in hill ? new[] { kHill } : new[] { 1500.0, 1200, 900 })
             {
                 double least = 1e9; V best = default; var city = Here; int n = 0;
-                foreach (var c in Enumerable.Range(0, 1369).Select(i => new V((i % 37 - 18) * 300, (i / 37 - 18) * 300)).Where(c => Math.Max(Math.Abs(c.x), Math.Abs(c.z)) + half < 6900).OrderBy(c => c.Length).ThenBy(c => c.x).ThenBy(c => c.z))
+                foreach (var c in Enumerable.Range(0, 1369).Select(i => new V((i % 37 - 18) * 300, (i / 37 - 18) * 300)).Where(c => Math.Max(Math.Abs(c.x), Math.Abs(c.z)) + half < 6900 && apart(c, half)).OrderBy(c => c.Length).ThenBy(c => c.x).ThenBy(c => c.z))
                 {
-                    if (++n % 4 == 0) { yield return null; city = Here; } double range = Range(city, c, half); if (range > 1e8) continue; double bad = hill ? Math.Abs(range - 60) : range; if (bad < least) { least = bad; best = c; } if (bad < (hill ? 8 : 22)) break;
+                    if (++n % 4 == 0) { yield return null; city = Here; } double range = Range(city, c, half); if (range > 1e8) continue; double bad = hill ? Math.Abs(range - 60) : range; if (bad < least) { least = bad; best = c; } if (bad < (hill ? 8 : 5)) break;
                 }
-                if (least > 1e8) continue; if (hill) { m_Hill = best; m_HasHill = true; } else { m_Field = best; m_Half = half; m_HasField = true; } Setup(hill ? "Hill" : "Field", FormattableString.Invariant($"{best.x:0}, {best.z:0}, {Range(city, best, half):0} m up and down")); yield break;
+                if (least > 1e8) continue; if (hill) { m_Hill = best; m_HasHill = true; } else { m_Field = best; m_Half = half; m_HasField = true; } Setup(hill ? "Hill" : "Field", FormattableString.Invariant($"{best.x:0}, {best.z:0}, {Range(city, best, half):0} m up and down")); if (!hill && !m_Order.mine) yield return Flatten(least); yield break;
             }
             throw new InvalidOperationException("no empty and dry place was found");
+        }
+
+        private const double kRim = 200;
+
+        /// <summary>Makes the field flat. On hilly land the game refuses roads for the land's sake, and that says nothing about the mod. Only in the test's own city.</summary>
+        private IEnumerator Flatten(double before)
+        {
+            var city = Here; var all = new List<double>(); for (double x = -m_Half; x <= m_Half; x += 100) for (double z = -m_Half; z <= m_Half; z += 100) all.Add(city.Ground(m_Field + new V(x, z))); all.Sort(); double level = all[all.Count / 2], full = m_Half + 60, end = full + kRim;
+            int changed = Digging.Change(World, m_Field - new V(end, end), m_Field + new V(end, end), (p, now) => { var d = p - m_Field; double out_ = Math.Max(Math.Abs(d.x), Math.Abs(d.z)), k = Math.Max(0, Math.Min(1, (out_ - full) / kRim)); k = k * k * (3 - 2 * k); return level + (now - level) * k; });
+            // The game reads the new heights back a few frames later.
+            yield return Until(() => Range(Here, m_Field, m_Half) < 2, 20); yield return Frames(30); double left = Range(Here, m_Field, m_Half); Setup("Field made flat", FormattableString.Invariant($"{changed} places changed, {left:0.0} m up and down is left"));
+            if (left > 25) Mod.log.Warn("Test: the field is still hilly, so what the game refuses for the slope says nothing about the mod");
         }
 
         /// <summary>How far the ground goes up and down there. Too much to use when there is water or a road.</summary>
@@ -243,14 +261,14 @@ namespace Instachange
         private IEnumerator Pick(Catalog.Tile tile)
         {
             var prefabs = World.GetOrCreateSystemManaged<PrefabSystem>(); if (!prefabs.TryGetPrefab(new PrefabID(nameof(InterchangePrefab), tile.Prefab), out var p)) throw new InvalidOperationException("no tile " + tile.Prefab);
-            m_Hand = new Hand(); m_Tool.hand = tile == Catalog.Clean ? null : m_Hand; if (!m_Tools.ActivatePrefabTool(p)) throw new InvalidOperationException("the game did not start the tool for " + tile.Prefab); yield return Frames(3); if (tile != Catalog.Clean) m_Tool.Renew();
+            m_Angle = 55; m_Framed = null; m_Hand = new Hand(); m_Tool.hand = tile == Catalog.Clean ? null : m_Hand; if (!m_Tools.ActivatePrefabTool(p)) throw new InvalidOperationException("the game did not start the tool for " + tile.Prefab); yield return Frames(3); if (tile != Catalog.Clean) m_Tool.Renew();
         }
         private IEnumerator Pick(string type) => Pick(Catalog.Tiles.First(t => t.type == type));
 
         private P Ground(V p) => new P(p, Here.Ground(p));
 
         /// <summary>Points at a place and waits for the answer. first: seconds until something was shown.</summary>
-        private IEnumerator Aim(V p) { m_Hand.over = null; m_Hand.at = Ground(p); yield return Frames(2); yield return Rest(); }
+        private IEnumerator Aim(V p) { if (!m_Order.mine && m_Framed == null) Turn(p, 900, m_Angle); m_Hand.over = null; m_Hand.at = Ground(p); yield return Frames(2); yield return Rest(); }
 
         private float m_First, m_Took;
         /// <summary>Waits until the tool has its answer, and it has stayed the same for some frames.</summary>
@@ -258,7 +276,7 @@ namespace Instachange
         {
             float from = Now; m_First = -1; int still = 0; Drawn last = null;
             while (Now - from < most) { yield return null; if (m_First < 0 && m_Tool.Shown) m_First = Now - from; still = m_Tool.Rests && m_Tool.Plan == last ? still + 1 : 0; last = m_Tool.Plan; if (still > 12) break; }
-            m_Took = Now - from;
+            m_Took = Now - from; if (!m_Order.mine && !m_Hand.held && m_Tool.Plan != null && (m_Tool.Plan != m_Framed || m_Angle != m_FramedAt)) { Frame(m_Tool.Plan, m_Angle); yield return Frames(3); }
         }
 
         /// <summary>What stands on the screen, as numbers.</summary>
@@ -279,14 +297,31 @@ namespace Instachange
         /// <summary>A picture of the whole screen, panels and all. angle: 90 is from straight above.</summary>
         private IEnumerator Shot(string what, V at, double zoom, double angle = 55, float wait = 1.2f)
         {
-            Turn(at, zoom, angle); yield return Wait(wait); string file = $"{++m_Shots:000}-{Results.File_(m_To.group + " " + m_To.name + " " + what)}.jpg"; var done = new TaskCompletionSource<byte[]>(); GameManager.instance.StartCoroutine(Capture(1600, done));
-            yield return Until(() => done.Task.IsCompleted, 10); if (!done.Task.IsCompleted || done.Task.IsFaulted) { m_To.Add("picture " + what, Results.kLook, "there is none: " + (done.Task.Exception?.InnerException?.Message ?? "it took too long")); yield break; }
+            Turn(at, zoom, angle); yield return Wait(wait); Hide(true); yield return Frames(3); string file = $"{++m_Shots:000}-{Results.File_(m_To.group + " " + m_To.name + " " + what)}.jpg"; var done = new TaskCompletionSource<byte[]>(); GameManager.instance.StartCoroutine(Capture(1600, done));
+            yield return Until(() => done.Task.IsCompleted, 10); Hide(false); if (!done.Task.IsCompleted || done.Task.IsFaulted) { m_To.Add("picture " + what, Results.kLook, "there is none: " + (done.Task.Exception?.InnerException?.Message ?? "it took too long")); yield break; }
             File.WriteAllBytes(Path.Combine(m_To.folder, file), done.Task.Result); m_To.Add("picture " + what, Results.kPass, file);
         }
 
+        /// <summary>A picture of this whole interchange, from as far away as its size needs.</summary>
+        private IEnumerator Shot(string what, Drawn plan, double angle = 55, float wait = 1.2f) { if (plan != null) Frame(plan, angle); return Shot(what, m_Field, 0, angle, wait); }
+
+        private Drawn m_Framed;
+        private double m_FramedAt;
+        /// <summary>How the camera looks down while a case runs.</summary>
+        private double m_Angle = 55;
+
+        /// <summary>Moves the camera so that the whole interchange is in sight beside the panels. New highways go on far beyond it and are cut off.</summary>
+        private void Frame(Drawn plan, double angle)
+        {
+            double reach = Math.Max(plan.across, Math.Max(plan.width, plan.depth)) / 2 * 1.05; var at = plan.aim.at; var all = plan.roads.SelectMany(x => new[] { x.curve[0], new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]).At(0.5), x.curve[3] }).Where(p => (p.Flat - at).Length <= reach).ToList();
+            if (m_Tool.Opened) all.AddRange(m_Tool.Handles.Select(h => h.at).Where(p => (p.Flat - at).Length <= 2 * reach)); if (all.Count == 0) all.Add(Ground(at)); var eye = Camera.main;
+            var lens = new Lens { pitch = angle, view = eye?.fieldOfView ?? 40, aspect = eye?.aspect ?? 16 / 9.0 }; if (m_Tool.Opened) lens.left = -0.44; lens.Fit(all, Ground(at).y); m_Framed = plan; m_FramedAt = angle; Turn(lens.pivot.Flat, lens.zoom, angle);
+        }
+
+        /// <summary>A zoom of 0 leaves the camera where it is.</summary>
         private void Turn(V at, double zoom, double angle)
         {
-            var cam = World.GetOrCreateSystemManaged<CameraUpdateSystem>().gamePlayController; if (cam == null) return; var p = Ground(at); cam.pivot = new Vector3((float)p.x, (float)p.y, (float)p.z); cam.angle = new float2(20f, (float)angle); cam.zoom = (float)zoom;
+            if (zoom <= 0) return; var cam = World.GetOrCreateSystemManaged<CameraUpdateSystem>().gamePlayController; if (cam == null) return; var p = Ground(at); cam.pivot = new Vector3((float)p.x, (float)p.y, (float)p.z); cam.angle = new float2(20f, (float)angle); cam.zoom = (float)zoom;
         }
 
         /// <summary>As Subcontractor's screenshots, which work in the game: the back buffer is upside down on Direct3D, and the JPEG needs rows from below.</summary>

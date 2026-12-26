@@ -83,7 +83,7 @@ namespace RampSolver
         /// </summary>
         public static List<Level> Of(Plan p)
         {
-            var r = new List<Level>(); bool pinned = Layers.Digs(p) && p.used.ContainsKey("sweep_radius");
+            var r = new List<Level>(); bool pinned = Layers.Digs(p) && p.used.ContainsKey("sweep_size");
             foreach (var t in p.tracks.Where(t => t.kind == Kind.Ramp && !t.level && !t.collector))
             {
                 var all = Crossed(p, t); if (all.Count == 0) continue; int now = all.Count(g => g.Value.Count(m => m.Over == t) * 2 > g.Value.Count), least = 0, most = all.Count, n = 0;

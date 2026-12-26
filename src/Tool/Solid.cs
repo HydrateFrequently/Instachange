@@ -5,73 +5,113 @@ using RampSolver;
 namespace Instachange
 {
     /// <summary>
-    /// The solid arrow that takes a road up or down, and the sign beside it, as a pile of level layers, the lowest first. The game's overlay draws only flat
-    /// shapes, one over the other, so a pile of them looks solid. Each layer is a disc with darker and brighter ones on it that touch its border on the side away from
-    /// the light and towards it: of each only the border shows below the next layer, and so the arrow is shaded all around. The sign has flat faces: of each layer the edge towards the player shows, and what the next one leaves free.
+    /// The arrow that takes a road up or down, and the sign under it, as a pile of level layers, the lowest first. The game's overlay draws only flat shapes, one
+    /// over the other, so a pile of them looks solid. The arrow is a thick plate that faces the player, in the manner of the arrow over a building of the original
+    /// game that is levelling up: broad, with round corners, a bright rim, and a fill that gets darker downwards. Of each layer the edge towards the player shows, and what the next one leaves free.
     /// </summary>
     public static class Solid
     {
-        /// <summary>One flat shape. Metres to the right (side), along the axis from the foot, towards the light and towards the player's eye (near); half the length of
-        /// a bar with square ends to the right, 0 for a disc; its width in metres; and how bright it is, where 1 is the arrow's own colour.</summary>
-        public struct Layer { public double side, along, light, near, half, wide, shade; }
+        /// <summary>One bar with square ends. Metres to the right (side), along the axis from the foot, and towards the player's eye (near); half its length to the
+        /// right; its width in metres; and how bright it is, where 1 is the arrow's own colour.</summary>
+        public struct Layer { public double side, along, near, half, wide, shade; }
 
-        public const double kLength = 19, kHead = 9, kHeadWide = 13, kShaftWide = 5.5;
-        private const int kLayers = 60;
-        private const double kStep = kLength / kLayers, kDark = 0.58, kMiddle = 0.85, kBright = 1.04, kTop = 1.1;
-        /// <summary>The brighter ones end so far around from the light, and the darker ones from the other side, in degrees.</summary>
-        private static readonly double[] s_Turns = { 100, 70, 40 };
+        public const double kLength = 19, kWide = 15.6, kDeep = 2.9;
+        private const double kHead = 9.6, kShaft = 8.2, kRound = 1.5, kRim = 0.95, kStep = 0.2;
+        /// <summary>How bright the rim is, the fill at the top and at the foot, and the sides of the plate behind it. The first three stand to each other as in the game's arrow.</summary>
+        private const double kRimShade = 1.3, kFillTop = 0.92, kFillFoot = 0.75, kBack = 0.6;
+        /// <summary>So much of each layer, on the side of the player, belongs to the face of the plate.</summary>
+        private const double kFace = 1.2;
 
         /// <summary>up: the tip is at the top. Else it is at the foot.</summary>
         public static List<Layer> Arrow(bool up)
         {
-            var r = new List<Layer>();
-            for (int i = 0; i <= kLayers; i++)
-            {
-                double at = i * kStep, tip = up ? kLength - at : at, wide = tip < kHead ? Math.Max(0.5, kHeadWide * tip / kHead) : kShaftWide;
-                Round(r, 0, at, wide, i == kLayers || !up && tip < kHead && tip >= kHead - kStep);
-            }
-            return r;
-        }
-
-        private static void Round(List<Layer> to, double side, double at, double wide, bool top)
-        {
-            to.Add(new Layer { side = side, along = at, wide = wide, shade = kMiddle }); if (top) { to.Add(new Layer { side = side, along = at, wide = Math.Max(0.3, wide - 0.4), shade = kTop }); return; }
-            foreach (int way in new[] { -1, 1 }) for (int k = 0; k < s_Turns.Length; k++)
-            {
-                double less = 2 * kStep / (1 - Math.Cos(s_Turns[k] * Math.PI / 180)); if (less >= wide) break;
-                to.Add(new Layer { side = side, along = at, light = way * less / 2, wide = wide - less, shade = kMiddle + ((way < 0 ? kDark : kBright) - kMiddle) * (k + 1) / s_Turns.Length });
-            }
-        }
-
-        public const double kSignWide = 13, kSignHigh = 7, kSignThick = 2.6, kSignDeep = 3.6;
-        /// <summary>How bright its faces are: towards the player, up, and the slopes that look to the left and to the right. The light comes from the left.</summary>
-        private const double kFront = 0.86, kUp = 1.18, kToLeft = 1.08, kToRight = 0.95;
-        /// <summary>So much of each layer, on the side of the player, belongs to the face towards the player.</summary>
-        private const double kEdge = 0.8;
-
-        /// <summary>The sign beside an arrow that leads below the ground, a bent bar with a square profile and sharp corners: a ditch is open at the top like \__/, and
-        /// a tunnel is the same upside down.</summary>
-        public static List<Layer> Sign(bool ditch)
-        {
-            var r = new List<Layer>(); double foot = kSignWide / 4, lean = (kSignWide / 2 - foot) / kSignHigh, leg = kSignThick * Math.Sqrt(1 + lean * lean); int n = (int)Math.Round(2.5 * kSignHigh / kStep);
+            var r = new List<Layer>(); int n = (int)Math.Round(kLength / kStep);
             for (int i = 0; i <= n; i++)
             {
-                // From the level part, which is at the bottom of a ditch and at the top of a tunnel. Two halves there, and two legs beyond it.
-                double at = kSignHigh * i / n, from = ditch ? at : kSignHigh - at, outer = foot + lean * from, inner = from <= kSignThick ? 0 : Math.Max(0, outer - leg), side = (outer + inner) / 2, half = (outer - inner) / 2;
-                bool top = i == n || ditch && from <= kSignThick; foreach (int s in new[] { -1, 1 }) Slab(r, s * side, at, half, top ? kUp : ditch == s > 0 ? kToLeft : kToRight);
+                double at = kLength * i / n, tip = up ? kLength - at : at, rim = Half(tip, 0), fill = Half(tip, kRim); if (rim < 0.1) rim = 0.1;
+                r.Add(new Layer { along = at, half = rim, wide = kDeep, shade = kBack }); r.Add(new Layer { along = at, near = (kDeep - kFace) / 2, half = rim, wide = kFace, shade = kRimShade });
+                if (fill > 0) r.Add(new Layer { along = at, near = (kDeep - kFace) / 2, half = fill, wide = kFace, shade = kFillFoot + (kFillTop - kFillFoot) * at / kLength });
             }
             return r;
         }
 
-        private static void Slab(List<Layer> to, double side, double at, double half, double shade)
+        /// <summary>Half of how wide the arrow is so far from its tip, without so much all around its border. Its corners are round: it is what a disc covers whose middle goes over a smaller arrow.</summary>
+        private static double Half(double tip, double less)
         {
-            to.Add(new Layer { side = side, along = at, half = half, wide = kSignDeep, shade = shade }); to.Add(new Layer { side = side, along = at, near = (kSignDeep - kEdge) / 2, half = half, wide = kEdge, shade = kFront });
+            double most = 0, disc = kRound - less, corner = kWide / 2 - kRound, foot = kHead - kRound;
+            for (int i = -20; i <= 20; i++)
+            {
+                double y = tip + disc * i / 20, more = Math.Sqrt(Math.Max(0, 1 - i * i / 400.0)) * disc, own = y >= kRound && y <= foot ? corner * (y - kRound) / (foot - kRound) : -1; if (y > foot - 1 && y <= kLength - kRound) own = Math.Max(own, kShaft / 2 - kRound);
+                if (own >= 0) most = Math.Max(most, own + more);
+            }
+            return most;
+        }
+
+        /// <summary>
+        /// How large an arrow is so many seconds after it came up. As the icons over buildings do in the game it jumps up to 1.44 times its size and settles, within
+        /// 0.6 seconds, and from then on it swells and shrinks a little.
+        /// </summary>
+        public static double Size(double seconds)
+        {
+            const double kAppear = 0.6, kPeak = 0.62, kOver = 1.44, kPulse = 0.04, kPeriod = 1.6; double t = seconds / kAppear; Func<double, double> soft = x => x * x * (3 - 2 * x);
+            if (t <= 0) return 0; if (t < kPeak) return kOver * soft(t / kPeak); if (t < 1) return kOver + (1 - kOver) * soft((t - kPeak) / (1 - kPeak));
+            return 1 + kPulse * Math.Sin(2 * Math.PI * (seconds - kAppear) / kPeriod);
+        }
+
+        public const double kSignWide = 13, kSignHigh = 7, kSignThick = 2.1, kSignDeep = 2.9;
+        /// <summary>The rim of a sign: narrower than that of the arrow, so that its bar has room for the fill.</summary>
+        private const double kSignRim = 0.5;
+
+        /// <summary>What the sign under an arrow shows: a bridge like a deck on three pillars, a ditch like \__/, raised land like the same upside down, or a tunnel like a square that is open at the bottom, as its mouth looks from the road.</summary>
+        public enum Shape { Bridge, Ditch, Raised, Tunnel }
+        /// <summary>How wide and how high the square of a tunnel is, how thick the pillars of a bridge are, and how far the sign is from the arrow.</summary>
+        public const double kSquare = 8, kPillar = 1.8, kGap = 3.2;
+        public static double High(Shape shape) => shape == Shape.Tunnel ? kSquare : kSignHigh;
+
+        /// <summary>The sign for where a road lies after the click (see Layers.Level), or null on the ground.</summary>
+        public static Shape? Of(int level) => level == Layers.kOnBridge ? Shape.Bridge : level == Layers.kOnRaised ? Shape.Raised : level == Layers.kInDitch ? Shape.Ditch : level == Layers.kInTunnel ? Shape.Tunnel : (Shape?)null;
+
+        /// <summary>The foot of every arrow, and its top. There is room below for the highest sign, and it is kept where there is none, so that nothing moves when the level changes.</summary>
+        public const double kFoot = kSquare + kGap, kTop = kFoot + kLength;
+
+        /// <summary>Where the lowest part of an arrow with its sign is.</summary>
+        public static double Lowest(int level) { var shape = Of(level); return shape == null ? kFoot : kSquare - High(shape.Value); }
+
+        /// <summary>An arrow with its sign, which is always under it, whether it points up or down.</summary>
+        public static List<Layer> Whole(int level, bool up)
+        {
+            var r = new List<Layer>(); var of = Of(level); if (of != null) foreach (var x in Sign(of.Value)) { var l = x; l.along += Lowest(level); r.Add(l); }
+            foreach (var x in Arrow(up)) { var l = x; l.along += kFoot; r.Add(l); }
+            return r;
+        }
+
+        /// <summary>The sign alone: a bent bar with a square profile and sharp corners, with the rim and the fill of the arrow.</summary>
+        public static List<Layer> Sign(Shape shape)
+        {
+            var r = new List<Layer>(); double high = High(shape); int n = (int)Math.Round(high / kStep);
+            for (int i = 0; i <= n; i++)
+            {
+                // From the level part, which is at the bottom of a ditch and at the top of the others.
+                double at = high * i / n, from = shape == Shape.Ditch ? at : high - at, front = (kSignDeep - kFace) / 2;
+                Bar(r, shape, at, from, 0, 0, kSignDeep, kBack); Bar(r, shape, at, from, 0, front, kFace, kRimShade); Bar(r, shape, at, from, kSignRim, front, kFace, kFillFoot + (kFillTop - kFillFoot) * at / high);
+            }
+            return r;
+        }
+
+        /// <summary>One layer of a sign without so much all around its border: one bar in the level part, and one in each leg beyond it.</summary>
+        private static void Bar(List<Layer> to, Shape shape, double at, double from, double less, double near, double wide, double shade)
+        {
+            bool leans = shape == Shape.Ditch || shape == Shape.Raised; double high = High(shape), foot = leans ? kSignWide / 4 : shape == Shape.Tunnel ? kSquare / 2 : kSignWide / 2, lean = leans ? (kSignWide / 2 - foot) / kSignHigh : 0, slant = Math.Sqrt(1 + lean * lean); if (from < less - 1e-9 || from > high - less + 1e-9) return;
+            double outer = foot + lean * from - less * slant, inner = foot + lean * from - (kSignThick - less) * slant; Action<double, double> bar = (side, half) => to.Add(new Layer { side = side, along = at, near = near, half = half, wide = wide, shade = shade });
+            if (from <= kSignThick - less) { bar(0, outer); return; }
+            // The outer pillars of a bridge stand a little inwards from the ends of its deck.
+            if (shape == Shape.Bridge) foreach (int s in new[] { -1, 0, 1 }) bar(s * (foot - kPillar), kPillar / 2 - less); else foreach (int s in new[] { -1, 1 }) bar(s * (outer + inner) / 2, (outer - inner) / 2);
         }
 
         /// <summary>
         /// The colour of an arrow and its sign, by where the road lies after the click (see Layers.Level). All are from the stylesheet of the game's own UI (index.css, 1.7):
-        /// a bridge has the blue of titles (accentColorNormal), the ground the highlightGreen, a ditch the lighter brown of a bar that is low, and a tunnel the brown of the bars for negative values.
+        /// a bridge has the blue of titles (accentColorNormal), and a tunnel the brown of the bars for negative values, a little darker. Where the road lies on the land, also when that is dug away or raised for it, it is the highlightGreen.
         /// </summary>
-        public static float[] Color(int level) { int c = level == Layers.kOnBridge ? 0x4bc3f1 : level == Layers.kOnGround ? 0x41d880 : level == Layers.kInDitch ? 0xd0924b : 0x986841; return new[] { (c >> 16) / 255f, (c >> 8 & 255) / 255f, (c & 255) / 255f }; }
+        public static float[] Color(int level) { int c = level == Layers.kOnBridge ? 0x4bc3f1 : level == Layers.kInTunnel ? 0x805737 : 0x41d880; return new[] { (c >> 16) / 255f, (c >> 8 & 255) / 255f, (c & 255) / 255f }; }
     }
 }

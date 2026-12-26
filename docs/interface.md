@@ -80,6 +80,7 @@ JSON. `junction`, a place and the directions of new roads are needed. The names 
 | `diagnostics` | true: the answer also has `joints`, `posts` and `case`. **New** | false |
 | `nearest` | true: when nothing fits, the answer also has the plan that [comes nearest](#the-plan-that-comes-nearest). Looks for up to half of `seconds` more | false |
 | `swapped` | the entry of the same name of a plan that came before: its roads then pass over each other in the same order. Without it, a question with all sizes of that plan can get other bridges. Where nothing fits that way, one crossing changes, and only where that is not enough the order is chosen anew: compare `swapped` of the new plan | |
+| `flip` | `true`: the [mirror image](#the-mirror-image) of the interchange on the same roads | `false` |
 
 `dry_run`, `replace_highway` and `list_settings` stay behind in Subcontractor. They are not part of the question.
 
@@ -134,8 +135,9 @@ The numbers are made up. What each part means:
 - **`steeper`:** nothing fitted with the usual slopes, so ramps go up to 9 % and highways to 6 %. **`weaves`:** traffic has to change lanes between an entry and the next exit.
 - **`settings_used`:** the sizes of this plan. Given back as `settings`, they fix them.
 - **`swapped`:** the crossings where the usual upper road is the lower one, such as `"left1/B+"`. Given back as `swapped` in the question, together with `settings_used`, it gives the same bridges again. Entries that end in ` up`, such as `"left3/A+ up"`, are joints that lie on a bridge: given back, one comes down to the ground only when it would lie well below the limit.
+- **`flipped`:** it is the mirror image, as `flip` asked for.
 - **`ramp_settings`:** sizes of single ramps as they came out: how far out an outer ramp runs, and a `reach` that had to be longer than asked. Only to show, they are not needed to get the same plan again.
-- **`layers`:** which road lies on top, 0 when no through roads cross: 1 the second road on a bridge over the first, 2 the first over the second, 3 the first in a tunnel under the second, 4 the second in a tunnel under the first. The same numbers as the general setting `layers`; left out or 0, the type decides, as before. `Describe` lists for each type which it takes. 5 is the first in an open ditch under the second, and 6 the second in one under the first. **Only the player's tool can build these two:** the game refuses them unless it is told which roads are bridges (docs/game.md, "Open ditches"), and nothing in the answer says that yet. So leave `layers` at 0 to 4.
+- **`layers`:** which road lies on top, 0 when no through roads cross: 1 the second road on a bridge over the first, 2 the first over the second, 3 the first in a tunnel under the second, 4 the second in a tunnel under the first. The same numbers as the general setting `layers`; left out or 0, the type decides, as before. `Describe` lists for each type which it takes. 5 is the first in an open ditch under the second, 6 the second in one under the first, 7 the first on raised land over the second, and 8 the second on it over the first. **Only the player's tool can build these four:** the game refuses them unless it is told which roads are bridges (docs/game.md, "Open ditches" and "Raised land"), and nothing in the answer says that yet. So leave `layers` at 0 to 4.
 - **`ramp_levels`:** for each ramp that crosses other roads `[now, least, most]`: over how many of them it passes, the lowest first, and what the order of the highways allows it. Whether it fits there only trying shows: often the ramp needs other sizes for it. The setting `"level@left_out": 1` puts that ramp on such a level; without it the type decides. The ramp keeps the height of the roads at its ends and is highest halfway along.
 - **The whole size:** `"size": 900` looks for an interchange whose `across_m` is as near to 900 as the type can be, 100 to 5000, or 0 for what suits best. It is a wish: when the place or the type does not allow it, the nearest comes back, not a refusal. Sizes that are given stay as given. Version 0.1.0 does not know it yet.
 - **One ramp alone:** a size with `@` and the name of a ramp, blanks as `_`, holds for that ramp only: `"loop_radius@left2": 80`, `"reach@off_A+": 300`. Such names stand in `settings_used` too when they were given. `outer_distance` and `outer_run`, with or without a ramp, say where the outer ramps of a crossing run: metres from the middle, and metres along the highways to where they begin and end. They are wishes: where there is no room, the ramp runs as near to it as it can.
@@ -228,6 +230,16 @@ For both:
 - **`least` and `most` angle** in `Describe` are counted as the solver does. With traffic on the right that is `second_heading_deg` minus `heading_deg` where roads cross, and 180 minus that for `highway_ends`. With traffic on the left it is the other way round. It only matters for the Full Y, 70 to 105, the only type whose range is not even around 90. The refusal names the compass directions that would fit.
 - **`whole`** in `Describe` marks sizes that take only whole numbers.
 
+### The mirror image
+
+**New since 0.1.0.** With `flip` every type changes sides: loops, ramps, their levels, bends and road ends. Traffic keeps to its side of the road.
+
+- The mirror stands along the first highway, so what lay before the crossing comes to lie behind it.
+- Give the same `settings`, `swapped` and `settings_used` as without it. **Every name stays with its ramp**, so a ramp called `off A+` leads onto the highway in the image. Without `flip` the same question gives the first interchange again.
+- On empty land the question itself has to be turned too: 180 degrees less the angle between the roads, `bend_radius` and `bend_behind_radius` of the first highway swapped, those of the second with the other sign. Roads that are there stay as they are, so where they cross at a slant other sizes may be needed.
+- Where a highway ends, the image can differ by a few metres, up to about 35 m at the Y types: lanes always end and begin on the side that the traffic rules want.
+- The image of a partial cloverleaf A is a partial cloverleaf B; `type` stays the one that was asked for.
+
 ### `joints` and `posts`
 
 Only with `diagnostics`. `at` is `[x, y, z]` in the city's coordinates, like everything in the answer, so mirrored back where traffic keeps left.
@@ -262,6 +274,8 @@ Only with `diagnostics`. `at` is `[x, y, z]` in the city's coordinates, like eve
 Lists `types` with `name`, `junction`, `about`, `least` and `most` angle, `weaves`, `layers`, `spokes` (how many legs it can have in `roads_meet`, 0 when it can't) and `settings`; and the general `settings`. Each setting has `name`, `about`, `least`, `usual` and `most`. Subcontractor's test batch makes its cases from this list, so it has to hold numbers, not only text. For the types they come from `Recipe.knobs`, the general ones from `Settings.Generals`.
 
 The Pinavia has `ring_roundness` (0 a square ring, 100 a circle, percent) in place of `ring_radius`, which only the roundabouts have now. A question with `ring_radius` for a Pinavia is refused by name.
+
+The Turbine has `sweep_size` (from the crossing to where its left turns cross the highways, metres) and `sweep_roundness` (0 long oval loops, 100 nearly one circle, percent; 50 unless it is given) in place of `sweep_radius` and `sweep_lead`, which no type has now: a question with those is refused by name. The same holds for the ramps around the middle in mixed types.
 
 Leave out types that are only drawn. A `Knob` has two lower limits: `least` may be asked for, `from` is where the search begins. They differ for `turn_radius`, `shared_exits` and the `ring_size` of the Pinavia. The batch uses `from`, so give both: `least` and `from`.
 

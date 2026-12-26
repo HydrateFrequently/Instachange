@@ -60,6 +60,34 @@ internal static class GameTestTest
             Check(Results.Changed(of(60, 24, 60), of(60.3, 24, 60), null).Count == 0, "a rounding counts"); Check(Results.Changed(of(60, 24, 60), of(80, 24, 80), "loop_radius").Count == 0, "the changed one counts");
             Check(Results.Changed(of(60, 24, 60), of(60, 24, 80), "loop_radius@1").Count == 0, "one ramp alone counts"); var r = Results.Changed(of(60, 24, 60), of(80, 30, 80), "loop_radius"); Check(r.Count == 1 && r[0] == "gap 24 > 30", string.Join(", ", r));
         });
+        foreach (double pitch in new[] { 35.0, 55, 75 }) Test($"game test: the camera goes back for a bigger one, {pitch} degrees", () =>
+        {
+            double last = 0; foreach (double across in new[] { 300.0, 600, 1200, 1800 })
+            {
+                var all = new List<P>(); for (int i = 0; i < 24; i++) all.Add(new P(new V(3600 + across / 2 * Math.Sin(i * Math.PI / 12), -3300 + across / 2 * Math.Cos(i * Math.PI / 12)), 500 + i % 3 * 12));
+                var lens = new Lens { pitch = pitch, left = across > 1000 ? -0.44 : -0.92 }.Fit(all, 500); foreach (var p in all) { Check(lens.On(p, out double x, out double y), "it lies behind the camera"); Check(x >= lens.left && x <= lens.right && y >= lens.low && y <= lens.high, $"{across} m: a place at {x:0.00}, {y:0.00} of the screen"); }
+                Check(lens.zoom > last && lens.zoom < Lens.kFarthest, $"{across} m from {lens.zoom:0} m away, after {last:0}"); last = lens.zoom;
+            }
+        });
+        Test("game test: how far it is and how long it takes", () =>
+        {
+            var p = new Progress(new[] { "first", "types", "types", "types", "shaping", "shaping" }); Check(p.All == 6 && p.Done == 0 && p.Part(0) == 0, "the start"); double all = p.Left(0); Check(p.Now == "Loading the city" && p.Title.Contains("part 1 of 3"), p.Title);
+            p.Begin("a"); p.End(40); Check(p.Title == "Automatic test, part 2 of 3: All types" && p.Count == "1 of 6 done" && p.Now == "a", p.Title); double slow = p.Left(0); p = new Progress(new[] { "first", "types", "types", "types", "shaping", "shaping" }); p.End(10); Check(p.Left(0) < slow && p.Left(0) < all, "a slower computer needs no longer");
+            double last = p.Part(0); for (int i = 0; i < 5; i++) { Check(p.Part(5) >= last, "it goes back"); p.End(8); last = p.Part(0); } Check(p.Left(0) == 0 && last == 1 && p.Done == 6, "the end"); p.End(1); Check(p.Done == 6, "it goes on after the end");
+        });
+        Test("game test: only what is new", () =>
+        {
+            var n = News.Read("{\"since\":\"abc\",\"new\":[{\"what\":\"Arrows\",\"run\":[\"shaping\"],\"only\":[\"arrows\"]},{\"what\":\"The single point\",\"types\":[\"Single point (SPUI)\"]},{\"what\":\"Ditches\",\"run\":[\"ditches\"]}]}"); var o = Order.Release(n, null);
+            foreach (var x in new[] { "first|" + Order.kSmoke, "shaping|Trumpet, arrows", "types|Single point", "hill|Single point", "angles|Single point at 60 degrees", "roads there|Single point (SPUI) on a highway", "shaping|Single point (SPUI), points", "ditches|Diamond, road in a ditch" }) Check(o.Wants(x.Split('|')[0], x.Split('|')[1]), x + " is left out");
+            foreach (var x in new[] { "first|panels", "shaping|Trumpet, points", "shaping|Single point (SPUI), sliders", "types|Diamond", "angles|Diamond at 60 degrees", "lanes|Diamond, highway 2, road 1", "saved|save and load" }) Check(!o.Wants(x.Split('|')[0], x.Split('|')[1]), x + " is not new");
+            Check(n.Words == "Arrows, The single point, Ditches" && Order.Publish(null).Wants("types", "Diamond"), n.Words); foreach (string bad in new[] { "{\"new\":[{\"what\":\"a\"}]}", "{\"new\":[{\"run\":[\"types\"]}]}" }) { bool said = false; try { News.Read(bad); } catch (InvalidDataException) { said = true; } Check(said, "it takes " + bad); }
+        });
+        Test("game test: the list of what is new in this build", () =>
+        {
+            var folder = new DirectoryInfo(AppContext.BaseDirectory); while (folder != null && !File.Exists(Path.Combine(folder.FullName, "src", "Test", "new.json"))) folder = folder.Parent; Check(folder != null, "src/Test/new.json is not there"); if (folder == null) return;
+            var n = News.Read(File.ReadAllText(Path.Combine(folder.FullName, "src", "Test", "new.json"))); Check(!string.IsNullOrEmpty(n.since), "it does not say since which build"); var groups = Order.Publish(null).run;
+            foreach (var x in n.all) { foreach (string g in x.run) Check(groups.Contains(g), $"{x.what}: there is no group {g}"); foreach (string t in x.types) Check(Catalog.Tiles.Any(y => y.type == t || y.title == t), $"{x.what}: there is no type {t}"); }
+        });
         Test("game test: order and results", () =>
         {
             var o = Order.Read("{\"name\":\"a\",\"run\":[\"types\"],\"only\":[\"stack\"],\"quit\":false,\"next\":{\"run\":[\"first\"]},\"options\":\"--x\"}"); Check(o.Wants("types Cloverstack") && !o.Wants("types Diamond") && !o.quit && !o.mine && (string)o.next["run"][0] == "first", "the order is read wrongly");
@@ -69,6 +97,8 @@ internal static class GameTestTest
                 Check(all.Contains("1 passed, 1 failed, 1 to look at. Done.") && all.Contains("types / Stack: stands: 3 of 4"), all); Check(File.ReadAllLines(Path.Combine(folder, "results.jsonl")).Length == 3, "a line is missing");
             }
             finally { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
+            var whole = Order.Publish("C:\\x"); Check(!whole.quit && whole.button && whole.news == null && whole.run[0] == "first" && whole.run.Last() == "ditches" && whole.run.Distinct().Count() == whole.run.Count, "the order before publishing");
+            var second = Order.Read(whole.next.ToString()); Check(second.says && !second.quit && second.results == "C:\\x" && second.run.All(whole.run.Contains) && second.next == null && whole.options.Contains("--disablePdxSdk"), "its second part");
             Check(Results.File_("Types / Single point (SPUI)") == "types-single-point-spui", Results.File_("Types / Single point (SPUI)"));
         });
     }

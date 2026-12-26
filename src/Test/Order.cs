@@ -28,8 +28,33 @@ namespace Instachange
         public JObject next;
         public string options;
 
+        /// <summary>Started with the button on the mod's page in the options. It asks first, and says at the end what came of it.</summary>
+        [JsonIgnore] public bool button;
+
+        /// <summary>All groups for a new city, the most important first and the ditches last, because the land stays dug.</summary>
+        private static readonly string[] s_All = { "first", "types", "roads there", "spokes", "does not fit", "clean-up", "saved", "shaping", "other kinds", "flip", "lanes", "hill", "angles", "ditches" };
+
+        /// <summary>Only what is new since the build that was installed before, and one diamond to see that building works at all. Null for all.</summary>
+        public News news;
+
+        /// <summary>Before a build is published: everything, and then at the next start of the game the main groups again without the traffic mods.</summary>
+        public static Order Publish(string results) => new Order
+        {
+            name = "before publishing", button = true, quit = false, results = results, run = s_All.ToList(), options = "--disablePdxSdk",
+            next = JObject.FromObject(new { name = "before publishing without the traffic mods", run = new[] { "first", "types", "roads there", "clean-up" }, results, quit = false, says = true })
+        };
+
+        /// <summary>For a release candidate.</summary>
+        public static Order Release(News news, string results) => new Order { name = "release candidate", button = true, quit = false, results = results, run = s_All.ToList(), news = news };
+
+        /// <summary>An order from the file that ends like one of the button: in the main menu, with a message.</summary>
+        public bool says;
+
         public static Order Read(string json) => JsonConvert.DeserializeObject<Order>(json) ?? throw new InvalidDataException("empty");
         public bool Wants(string what) => only.Count == 0 || only.Any(w => what.IndexOf(w, StringComparison.OrdinalIgnoreCase) >= 0);
+        public bool Wants(string group, string name) => Wants(group + " " + name) && (news == null || news.Has(group, name) || group == "first" && name == kSmoke);
+        /// <summary>The case that every test begins with.</summary>
+        public const string kSmoke = "place, build and look";
     }
 
     /// <summary>What came of each case. Every one is written at once, so that a game that crashes loses only the last.</summary>

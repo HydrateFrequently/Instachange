@@ -1,8 +1,40 @@
-# Testing in the game
+# Testing
+
+Four steps, decided by the owner on 26 December 2026:
+
+1. **Outside the game.** Every change is tested with `tests/` before it goes into a build.
+2. **The owner plays.** No test starts by itself then.
+3. **Release candidate test**, in the game: only what is new or changed since the build that was installed before.
+4. **Before publishing test**, in the game: everything, and the main parts again without the traffic mods. Before every upload.
+
+The rest of this page is about steps 3 and 4.
+
+## What is new in a build
+
+Whoever adds or changes something that shows in the game adds a line to `src/Test/new.json`. It lies beside the DLL as `selftest-new.json`, and the release candidate test runs only the cases that it names, after one plain diamond. After an install, `since` becomes that build and `new` is emptied.
+
+```json
+{
+  "since": "aed92e7",
+  "new": [
+    { "what": "Cloverleaf with C-D roads", "types": ["Cloverleaf with C-D roads"] },
+    { "what": "Arrows with a sign below", "run": ["shaping"], "only": ["arrows"] }
+  ]
+}
+```
+
+`what` is shown to the player. `types` takes a new or changed type through empty land, roads that are there, a hill, other angles, and its points and arrows. `run` names groups (see below) and `only` words in the names of their cases. `tests/api.sh "game test"` says when a group or a type does not exist.
+
+## The test in the game
 
 The tests in `tests/` run outside the game with a made-up city. Whether the game takes a plan, and whether the player's tool does what it should there, only the game can say. For that the mod can test itself: a script opens a new city, moves a pointer of its own through the player's tool, compares what comes of it with the plan, and takes pictures. Nobody has to touch the mouse.
 
-**Written on 26 December 2026. It compiles against the game; it has not run there yet.** Loading a city by script, the camera and the pictures are done as in `reference/src/Bench.cs`, which has.
+**Written on 26 December 2026. A first version has run in the game on that day**: loading a city, pointing, clicking, building, the panels and the pictures work. Four things came of it, and those have not run there yet:
+
+- The map has no field that is flat enough, so the test makes its own one flat (`TestSystem.Flatten`). On hilly land the game refuses roads for the land's sake, and that says nothing about the mod. The group `hill` has a place of its own.
+- Where two roads go on in one line the game makes no lanes in the node, because they would have no length. The lanes of the two roads meet at one path node there, and `RulesSystem.Ways` in `Peek.cs` reads that too.
+- A line at the top of the screen says which part of the test is running, how many cases are done, about how long it still takes, and that End stops it (`Banner.cs`, `Progress.cs`). It takes no clicks and is hidden while a picture is taken.
+- The camera stands as far away as the size of each interchange needs, with all of it in the part of the screen that no panel covers (`Lens.cs`).
 
 ## The build
 
@@ -11,6 +43,12 @@ dotnet build -c Release -p:GameTest=true -p:ManagedPath="<the game's Managed fol
 ```
 
 Without `GameTest` nothing of `src/Test/` is compiled, and **a build that others get never has it**. What stays in every build is `InterchangeTool.hand`, which is null there. With `GameTest` the mod still behaves as usual until there is an order.
+
+## The two buttons
+
+A build with `GameTest` has one more switch on the mod's page in the game's options, **Developer tools**, off by default. It shows two buttons, each with the time it takes in its name: **Release candidate test**, which is off while nothing is listed as new, and **Before publishing test**. Both ask first. When a city is open it is saved under a new name ("... before test ..."), and when that fails nothing starts. The test runs on a new city, and at the end the game goes back to the main menu and says what came of it. After the test before publishing the next start of the game runs the second part by itself, without the mods from Paradox Mods. A file `selftest-folder.txt` beside `Instachange.dll` can name the folder for the results. The times come from the first run on the owner's computer, about 72 minutes for everything.
+
+An order, below, does the same without a hand, can run only a part, and can start the game again without the traffic mods.
 
 ## An order
 
@@ -36,6 +74,7 @@ A file `selftest.json` beside `Instachange.dll`. The mod reads it in the main me
 | `results` | the folder for the results. Without it, or when it can't be written: `ModsData/Instachange/tests` in the game's user folder |
 | `mine` | waits until the player loads a city, in place of a new one on the map Plains. Only for the group `my city` |
 | `quit` | closes the game at the end |
+| `says` | goes back to the main menu at the end and shows a message, as after a button |
 | `next` | the order for the next start. It is written when this one ran to its end |
 | `options` | options for that next start, through the game's `runOnce.txt`. `--disablePdxSdk` starts without the mods from Paradox Mods, so without Traffic and Traffic Manager. Read from the game's code, not tried |
 
@@ -49,8 +88,9 @@ The End key stops a test. What was found up to then is kept.
 | `types` | every tile on empty land: preview, click, compare, picture |
 | `roads there` | the same on highways, straight and bent, where two highways cross on two levels or on one, where a road crosses on the same level, on a two-way highway, on an avenue, between open ends; single points on a bent highway on a slope, and with a six-lane road at 70 to 110 degrees |
 | `spokes` | roundabouts and the Pinavia with three, five and six roads, and where three or five highways meet on one level |
+| `flip` | places types of every sort, flips them with the button, builds and compares; flipped twice it is as it was |
 | `other kinds` | Ctrl and a click on the points of ramps |
-| `ditches` | clicks the arrows until a road lies in a ditch, builds, and measures the land. The land stays dug, so this group has to be the last |
+| `ditches` | clicks the arrows until a road lies in a ditch, then on raised land, builds, and measures the land. The land stays as it is then, so this group has to be the last |
 | `does not fit` | sizes that can't fit: the nearest plan is shown, the game marks it, and a click builds nothing |
 | `shaping` | for some types: what lights up, every kind of point dragged both ways and whether the interchange comes along, one ramp alone, a road end pulled to the side (also with performance rendering), the arrows, the sliders at their marks, size and bends, and one built when it is shaped |
 | `lanes`, `angles`, `hill` | only the preview: every number of lanes, the range of angles, a slope |
