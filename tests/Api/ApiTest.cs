@@ -62,7 +62,12 @@ internal static class ApiTest
                 Check((float)p[0] == (float)at.x && (float)p[1] == (float)at.y && (float)p[2] == (float)at.z, name + ": a joined node is not where the city has it");
                 int k = nodes.IndexOf(j); var there = roads.Where(x => (int)x["from"] == k || (int)x["to"] == k).ToList();
                 Func<JToken, JToken> end = x => x["curve"][(int)x["from"] == k ? 0 : 3];
-                if (there.Count == 1) { Check(JToken.DeepEquals(end(there[0]), p), name + ": a road does not end at the node it joins"); continue; }
+                if (there.Count == 1)
+                {
+                    // With another number of lanes only the inner ones run on, so the ends lie half a lane apart for each.
+                    var mine = city.Type((string)there[0]["prefab"]); int more = city.Node(id).ends.Select(city.Segment).Where(s => s != null && s.type.oneway && mine.oneway && mine.highway).Select(s => Math.Abs(s.type.lanes - mine.lanes)).DefaultIfEmpty(0).Max(); var e = end(there[0]);
+                    Check(JToken.DeepEquals(e, p) || more > 0 && more <= 2 && Math.Abs((Flat(e) - Flat(p)).Length - 2 * more) < 0.1 && Math.Abs((double)e[1] - (double)p[1]) < 0.01, name + ": a road does not end at the node it joins"); continue;
+                }
                 Both(city, id, there, end, name);
             }
             var gone = plan["remove"].Select(x => { Id.Read((string)x, out var id); return id; }).ToList(); Check(gone.All(e => city.Segment(e) != null) && gone.Distinct().Count() == gone.Count, name + ": removes what is not there");
@@ -364,6 +369,34 @@ internal static class ApiTest
             {
                 var city = new FakeCity { left = left }; var s = city.Segment(Two(city, kind, new V(0, 0), new V(0, 100), false)[0]); int n = s.type.lanes, most = n - n / 2; double keep = left ? -1 : 1;
                 Check(s.Both && s.back == n / 2 && s.ahead == most && s.aheadAt * keep > 0 && s.backAt * keep < 0, "lanes in both directions"); Check(Math.Abs(Math.Abs(s.aheadAt) - (n == 3 ? 2 : n)) < 0.01 && Math.Abs(Math.Abs(s.backAt) - (n == 3 ? 4 : n)) < 0.01, $"places {s.aheadAt} and {s.backAt}");
+            });
+            foreach (var recipe in RampSolver.Solver.Recipes.Where(x => !x.drawn && x.joins == "road")) Test("legs into normal roads, " + recipe.name + side, () =>
+            {
+                foreach (var x in new[] { (650, 0, "Medium Road", 0), (650, 120, "Small Road", 0), (700, -90, "Large Road", 9) })
+                {
+                    // One ends straight ahead, aside or on a hill, and on the other side of the highway one that is drawn the other way.
+                    var city = new FakeCity { left = left, ground = v => 500 + x.Item4 * Math.Sin(v.x / 220) }; Func<double, double, P> at = (a, b) => new P(new V(a, b), city.Ground(new V(a, b))); string what = $"{recipe.name}, {x}";
+                    var east = city.Road(x.Item3, at(x.Item1, x.Item2), at(x.Item1 + 100, x.Item2), at(x.Item1 + 200, x.Item2 + 20)); var west = city.Road(x.Item3, at(-900, 0), at(-800, 0), at(-700, 0));
+                    var r = Ask(city, $"{{'junction':'road_crosses','at':[0,0],'heading_deg':0,'second_heading_deg':90,'type':'={recipe.name}','diagnostics':true,'legs':[{{'road':'{east[0]}'}},{{'road':'{west[1]}'}}]}}"); Whole(city, r, what, recipe.name != "Half diamond");
+                    string text = (string)r["case"]; Check(text == null || Case.Write(Case.Read(text, out string type), type, 40, 1400) == text && text.Contains("roadend "), what + ": the case loses something");
+                    foreach (var p in r["plans"])
+                    {
+                        Check(Joins(p).Count == 2 && Joins(p).Contains(city.Segment(east[0]).start.ToString()) && Joins(p).Contains(city.Segment(west[1]).end.ToString()) && !p["remove"].Any(), what + ": joins " + string.Join(", ", Joins(p)));
+                        Check(((JArray)p["joined_ends"]).Count == 2 && ((JArray)p["ends"]).Count == 2 && p["joined_ends"].All(e => ((string)e["setting"]).StartsWith("leg_length@", StringComparison.Ordinal) && !((string)e["setting"]).Contains("@A")), what + ": ends " + p["ends"] + p["joined_ends"]);
+                        // It comes in straight, without a bend at the node.
+                        foreach (var id in new[] { east[0], west[1] }) { var s = city.Segment(id); bool start = id.Equals(east[0]); string node = (start ? s.start : s.end).ToString(); int n = ((JArray)p["nodes"]).ToList().FindIndex(q => (string)q["joins"] == node); var on = p["roads"].Single(q => (int)q["from"] == n || (int)q["to"] == n); var c = Curve(on); V mine = (int)on["from"] == n ? c.Along(0) : c.Along(1) * -1, theirs = s.curve.Along(start ? 0 : 1) * (start ? 1 : -1); Check(mine.Dot(theirs) < -0.99, $"{what}: a kink of {Math.Acos(Math.Max(-1, -mine.Dot(theirs))) * 180 / Math.PI:0} degrees"); }
+                    }
+                }
+                // On a highway that is there, and what is refused.
+                var there = new FakeCity { left = left }; var h = there.Highway(new V(0, -1500), new V(0, 1500)); var road = there.Road("Medium Road", new P(new V(600, 0), 500), new P(new V(700, 0), 500)); string ask = $"'junction':'road_crosses','highway':'{h[0][15]}','second_heading_deg':90,'type':'={recipe.name}'";
+                var on2 = Ask(there, $"{{{ask},'legs':[{{'road':'{road[0]}'}}]}}"); Whole(there, on2, recipe.name + " on a highway", recipe.name != "Half diamond"); foreach (var p in on2["plans"]) Check(Joins(p).Contains(there.Segment(road[0]).start.ToString()), "the road is not joined");
+                Check(Problems(Ask(there, $"{{{ask},'legs':[{{'road':'{h[0][3]}'}}]}}")).Contains("no normal two-way road"), "a highway as a road"); Check(Problems(Ask(there, $"{{'junction':'highway_crosses','at':[0,0],'heading_deg':0,'second_heading_deg':90,'legs':[{{'road':'{road[0]}'}}]}}")).Contains("only for road_crosses"), "a road between highways");
+            });
+            foreach (var x in new[] { (2, 3), (3, 2), (4, 3), (3, 5) }) Test($"legs with other lanes, {x.Item1} into {x.Item2}{side}", () =>
+            {
+                // The inner lanes run straight on: the middle of the new road lies half a lane further out for each lane that it has more.
+                var city = new FakeCity { left = left }; var n = city.Highway(new V(0, 1000), new V(0, 1900), 24, 100, $"Highway Oneway - {x.Item2} lanes"); var r = Ask(city, $"{{'junction':'highway_crosses','at':[0,0],'heading_deg':0,'second_heading_deg':90,'type':'=Cloverleaf','prefab':'Highway Oneway - {x.Item1} lanes','legs':[{{'highway':'{n[0][0]}'}}]}}"); Whole(city, r, "other lanes");
+                foreach (var p in r["plans"]) { Check(Joins(p).Count == 2, "not joined"); var nodes = (JArray)p["nodes"]; foreach (var q in p["roads"]) foreach (string end in new[] { "from", "to" }) if (nodes[(int)q[end]]["joins"] != null) { var c = Curve(q); V at = c.At(end == "from" ? 0 : 1).Flat, node = Flat(nodes[(int)q[end]]["at"]); double off = (Math.Abs(at.x) - Math.Abs(node.x)); Check(Math.Abs(off - (x.Item1 - x.Item2) * 2) < 0.1, $"{off:0.0} m beside the node"); } }
             });
             Test("legs into two-way highways" + side, () =>
             {
