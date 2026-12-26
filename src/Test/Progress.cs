@@ -35,6 +35,9 @@ namespace Instachange
         public void Begin(string name) => m_Name = name;
         public void End(double seconds) { if (Done >= All) return; m_Spent += seconds; m_Usual += Usual(m_Cases[Done++]); }
 
+        /// <summary>The case was left out, so its time says nothing about how fast this computer is.</summary>
+        public void Skip() { if (Done < All) Done++; }
+
         /// <summary>Seconds that are left, when the case that runs now has taken so many.</summary>
         public double Left(double now)
         {

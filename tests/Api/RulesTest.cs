@@ -86,6 +86,9 @@ internal static class RulesTest
             Check(tidy != null && tidy.Count == want.Count && want.All(tidy.Contains), "lanes: " + (tidy == null ? "nothing changed" : string.Join(" ", tidy))); Check(Rules.Tidy(tidy, m.arms, (i, j) => m.may[i, j], comes, goes) == null, "changed again what is tidy");
             // A lane that the game keeps for a turn that is not meant goes straight on.
             var kept = Rules.Tidy(new List<Rules.Link> { l(inner, 0, on, 0, false), l(inner, 1, outer, 1, false) }, m.arms, (i, j) => m.may[i, j], comes, goes); Check(kept != null && kept.Contains(l(inner, 0, outer, 0, false)), "a lane that led only to a turn that is not meant");
+            // The game calls a sharp turn, as from the road back onto a loop, turning round, and that is a rare way for it. It stays when no other lane leads there, also beside the traffic from the other direction.
+            var loop = Rules.Tidy(new List<Rules.Link> { l(outer, 0, inner, 0, false), l(outer, 1, on, 0, false), l(inner, 0, outer, 0, false), l(inner, 0, on, 0, true) }, m.arms, (i, j) => i != j && i != on, comes, goes);
+            Check(loop != null && loop.Contains(l(inner, 0, on, 0, false)) && loop.Contains(l(outer, 1, on, 0, false)), "the only lane of a sharp turn that is meant: " + (loop == null ? "nothing changed" : string.Join(" ", loop)));
             // Two lanes that may both turn into either of two keep beside each other.
             comes[off] = 2; var pair = Rules.Tidy((from a in new[] { 0, 1 } from b in new[] { 0, 1 } select l(off, a, outer, b, false)).ToList(), m.arms, (i, j) => m.may[i, j], comes, goes); Check(pair != null && pair.Count == 2 && pair.Contains(l(off, 0, outer, 0, false)) && pair.Contains(l(off, 1, outer, 1, false)), "two lanes that turn side by side");
         });

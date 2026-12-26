@@ -39,7 +39,6 @@ namespace Instachange
         public LaneReader(EntityManager em, ILanePlaces places) { m_EM = em; m_Places = places; }
 
         public static long Name(Entity e) => (long)e.Index << 32 | (uint)e.Version;
-        public static Entity Named(long name) => new Entity { Index = (int)(name >> 32), Version = (int)name };
 
         // ---- roads and junctions ----
 

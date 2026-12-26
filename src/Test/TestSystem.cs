@@ -72,6 +72,7 @@ namespace Instachange
             {
                 if (UnityEngine.InputSystem.Keyboard.current?.endKey.isPressed == true) { Stop("Stopped with the End key"); return; }
                 if (m_City >= 0 && !m_Loading && (m_City != MainThreadSystem.Number || !MainThreadSystem.InCity)) { Stop("The city was closed"); return; }
+                if (m_Skip && m_CaseDepth >= 0 && !m_Loading) { m_To.Add("runs to its end", Results.kLook, $"left out with the button after {Now - m_CaseSince:0} s"); m_Skipped = true; Leave(); }
                 if (m_CaseDepth >= 0 && Now - m_CaseSince > kMostCase) throw new TimeoutException($"it took longer than {kMostCase} seconds");
                 // Scripts run until one waits for the next frame. The last one ends the test itself, and then none is left.
                 while (m_Run.Count > 0) { var top = m_Run.Peek(); bool more = top.MoveNext(); if (m_Run.Count == 0) return; if (!more) { m_Run.Pop(); continue; } if (top.Current is IEnumerator inner) { m_Run.Push(inner); continue; } return; }
@@ -80,9 +81,12 @@ namespace Instachange
             {
                 Mod.log.Warn("test: " + e);
                 if (m_CaseDepth < 0) { Stop("It broke off: " + e.Message); return; }
-                m_To.Add("runs to its end", Results.kFail, e.GetType().Name + ": " + e.Message); while (m_Run.Count > m_CaseDepth) m_Run.Pop(); m_CaseDepth = -1; m_Layer.Drop(); LetGo();
+                m_To.Add("runs to its end", Results.kFail, e.GetType().Name + ": " + e.Message); Leave();
             }
         }
+
+        /// <summary>Ends the case that runs. The next one clears the land itself.</summary>
+        private void Leave() { m_Skip = false; while (m_Run.Count > m_CaseDepth) m_Run.Pop(); m_CaseDepth = -1; m_Layer.Drop(); Hide(false); LetGo(); }
 
         private static float Now => UnityEngine.Time.realtimeSinceStartup;
 
@@ -117,7 +121,7 @@ namespace Instachange
             foreach (var part in groups)
             {
                 string group = part.name; var g = part.cases; m_To.group = group; m_To.name = ""; if (g == null) { m_To.Add("is known", Results.kFail, "there is no such group"); continue; }
-                foreach (var c in g) { m_Progress.Begin(c.Key); float from = Now; yield return Case(c.Key, c.Value()); m_Progress.End(Now - from); m_To.Write("It is still running."); }
+                foreach (var c in g) { m_Progress.Begin(c.Key); float from = Now; yield return Case(c.Key, c.Value()); if (m_Skipped) m_Progress.Skip(); else m_Progress.End(Now - from); m_Skip = m_Skipped = false; m_To.Write("It is still running."); }
             }
             Stop("It ran to its end");
         }
@@ -275,6 +279,8 @@ namespace Instachange
             var plan = m_Tool.Plan; var o = new JObject { ["first_s"] = Math.Round(m_First, 2), ["took_s"] = Math.Round(m_Took, 2) }; if (m_Tool.Refused != null) o["refused"] = m_Tool.Refused.said ?? m_Tool.Refused.title; if (plan == null) return o;
             o["type"] = plan.type; o["across_m"] = Math.Round(plan.across); o["top_m"] = Math.Round(plan.top, 1); o["roads"] = plan.roads.Count; o["replaces"] = plan.remove.Count; o["price"] = m_Tool.Price; o["buildable"] = m_Tool.Buildable; o["red"] = m_Tool.Red(); if (plan.Broken) o["breaks"] = new JArray(plan.breaks);
             var marked = m_Tool.Marked(); if (marked.Count > 0) o["errors"] = new JArray(marked.Take(12).Select(m => FormattableString.Invariant($"{m.Key} at {m.Value.x - plan.aim.at.x:0},{m.Value.z - plan.aim.at.z:0}, {m.Value.y - plan.aim.ground:0} m up")));
+            // The roads where something is refused, with all that it takes to work out the joint again.
+            if (marked.Count > 0) o["roads there"] = new JArray(plan.roads.Where(r => { var c = new Curved(r.curve[0], r.curve[1], r.curve[2], r.curve[3]); return marked.Any(m => c.Distance(new V(m.Value.x, m.Value.z), out _) < 25); }).Take(24).Select(r => $"{r.track}, {r.prefab}, {r.from} > {r.to}: " + string.Join(" ", r.curve.Select(p => FormattableString.Invariant($"{p.x - plan.aim.at.x:0.0},{p.z - plan.aim.at.z:0.0},{p.y - plan.aim.ground:0.0}")))));
             o["used"] = JObject.FromObject(plan.used.ToDictionary(u => u.Key, u => Math.Round(u.Value, 1))); return o;
         }
 

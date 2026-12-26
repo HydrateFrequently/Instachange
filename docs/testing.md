@@ -75,7 +75,7 @@ A file `selftest.json` beside `Instachange.dll`. The mod reads it in the main me
 
 Never start the game with `--disablePdxSdk`, also not through its `runOnce.txt`: the game itself then crashes while it starts, in its editor panels, before any mod is loaded (seen on 26 December 2026).
 
-The End key stops a test. What was found up to then is kept.
+The End key stops a test. What was found up to then is kept. The button "Next test" beside the progress line leaves out the case that runs, goes on with the next one, and the results say so.
 
 ## The groups
 

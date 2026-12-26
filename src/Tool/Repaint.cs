@@ -50,14 +50,29 @@ namespace Instachange
     internal sealed class ReadRoad
     {
         public readonly int road; public readonly Role role; public readonly ReadLane[] lanes; public readonly Box box;
-        /// <summary>The same number again: the same lanes in the same places. And: the same entities of the game too.</summary>
+        /// <summary>The same number again: the same lanes in the same places. And: the same entities and points of the game too. The game can give new ones each time it makes a junction anew, so those alone are no other look.</summary>
         public readonly ulong shape, names;
 
         public ReadRoad(int road, Role role, IEnumerable<ReadLane> all)
         {
-            this.road = road; this.role = role; lanes = all.OrderBy(l => l.from).ThenBy(l => l.to).ThenBy(l => l.curve[0].x).ThenBy(l => l.curve[0].z).ToArray(); box = Box.Of(lanes); var s = Sum.New; var n = Sum.New; s.Add((int)role);
-            foreach (var l in lanes) { foreach (var p in l.curve) s.Add(p); s.Add(l.width); s.Add(l.speed); s.Add((long)l.from); s.Add((long)l.to); s.Add((l.node ? 1 : 0) | (l.highway ? 2 : 0) | (l.stops ? 4 : 0) | (l.yields ? 8 : 0) | (l.rare ? 16 : 0)); n.Add(l.lane); }
+            this.road = road; this.role = role; lanes = all.OrderBy(l => l.curve[0].x).ThenBy(l => l.curve[0].z).ThenBy(l => l.curve[3].x).ThenBy(l => l.curve[3].z).ThenBy(l => l.from).ThenBy(l => l.to).ToArray(); box = Box.Of(lanes); var s = Sum.New; var n = Sum.New; s.Add((int)role);
+            foreach (var l in lanes) { foreach (var p in l.curve) s.Add(p); s.Add(l.width); s.Add(l.speed); s.Add((l.node ? 1 : 0) | (l.highway ? 2 : 0) | (l.stops ? 4 : 0) | (l.yields ? 8 : 0) | (l.rare ? 16 : 0)); n.Add(l.lane); n.Add((long)l.from); n.Add((long)l.to); }
             shape = s.value; names = n.value;
+        }
+
+        /// <summary>
+        /// This road, with its lanes where they were before when they still are, to 5 cm: the game bends the ways of a junction to the lanes beside it a little differently when it makes only some of them anew.
+        /// Without that our own work would lead to more of it.
+        /// </summary>
+        public ReadRoad Like(ReadRoad before)
+        {
+            const double kOff = 0.05; if (before == null || before.role != role || before.lanes.Length != lanes.Length) return this; var left = before.lanes.ToList(); var r = new List<ReadLane>();
+            foreach (var l in lanes)
+            {
+                int i = left.FindIndex(o => o.node == l.node && o.highway == l.highway && o.stops == l.stops && o.yields == l.yields && o.rare == l.rare && Math.Abs(o.width - l.width) < 0.01 && Math.Abs(o.speed - l.speed) < 0.01 && Enumerable.Range(0, 4).All(k => (o.curve[k].Flat - l.curve[k].Flat).Length < kOff && Math.Abs(o.curve[k].y - l.curve[k].y) < kOff));
+                if (i < 0) return this; r.Add(new ReadLane { lane = l.lane, curve = left[i].curve, width = left[i].width, speed = left[i].speed, from = l.from, to = l.to, node = l.node, highway = l.highway, stops = l.stops, yields = l.yields, rare = l.rare }); left.RemoveAt(i);
+            }
+            return new ReadRoad(road, role, r);
         }
     }
 
@@ -136,10 +151,10 @@ namespace Instachange
         internal struct Line { public P[] curve; public double wide; public bool yellow; public Rule rule; }
         public int road; public long asked;
         public readonly List<Line> lines = new List<Line>();
-        /// <summary>Lanes that lie elsewhere now.</summary>
-        public readonly List<KeyValuePair<long, P[]>> moved = new List<KeyValuePair<long, P[]>>();
+        /// <summary>Lanes that lie elsewhere now: where the game puts them, and where they are to be.</summary>
+        public readonly List<KeyValuePair<P[], P[]>> moved = new List<KeyValuePair<P[], P[]>>();
         /// <summary>The same number again: it looks the same.</summary>
-        public ulong Same { get { var s = Sum.New; foreach (var l in lines) { foreach (var p in l.curve) s.Add(p); s.Add(l.wide); s.Add((l.yellow ? 1 : 0) + 2 * (int)l.rule); } s.Add(lines.Count); foreach (var m in moved) { s.Add(m.Key); foreach (var p in m.Value) s.Add(p); } return s.value; } }
+        public ulong Same { get { var s = Sum.New; foreach (var l in lines) { foreach (var p in l.curve) s.Add(p); s.Add(l.wide); s.Add((l.yellow ? 1 : 0) + 2 * (int)l.rule); } s.Add(lines.Count); foreach (var m in moved) { foreach (var p in m.Key) s.Add(p); foreach (var p in m.Value) s.Add(p); } return s.value; } }
     }
 
     /// <summary>From what was read to what is painted. Knows nothing of the game and changes nothing, so it runs on any thread.</summary>
@@ -170,7 +185,7 @@ namespace Instachange
                 for (int i = 0; i < pieces.Count; i++)
                 {
                     if (!by.TryGetValue(pieces[i], out var aside) || known[pieces[i].road].role != Role.Painted || aside.All(a => Math.Abs(a) < 0.005)) continue;
-                    var curve = Aside(of[i].curve, pieces[i].at, aside); pieces[i].at = Places(of[i].curve).Select(t => At(curve, t)).ToArray(); if (r.TryGetValue(pieces[i].road, out var p)) p.moved.Add(new KeyValuePair<long, P[]>(of[i].lane, curve));
+                    var curve = Aside(of[i].curve, pieces[i].at, aside); pieces[i].at = Places(of[i].curve).Select(t => At(curve, t)).ToArray(); if (r.TryGetValue(pieces[i].road, out var p)) p.moved.Add(new KeyValuePair<P[], P[]>(of[i].curve, curve));
                 }
             }
             foreach (var s in paint(pieces)) if (r.TryGetValue(s.road, out var p)) foreach (var c in Curves(s.at)) p.lines.Add(new Painted.Line { curve = c, wide = s.wide, yellow = s.yellow, rule = s.rule });

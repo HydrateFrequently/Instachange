@@ -128,7 +128,7 @@ namespace Instachange
         {
             var role = m_Reader.RoleOf(e); if (role == Role.None) { if (Known(e)) Drop(e.Index); return; }
             if (m_Entities.TryGetValue(e.Index, out var was) && was != e) Drop(e.Index); // the game gives the numbers of roads that are gone to new ones
-            var now = m_Reader.Read(e, role); var before = m_Map[e.Index]; if (before != null && before.shape == now.shape) { if (before.names != now.names) { m_Map.Put(now); if (role == Role.Painted) m_Queue.Add(e.Index); } return; }
+            var before = m_Map[e.Index]; var now = m_Reader.Read(e, role).Like(before); if (before != null && before.shape == now.shape) { if (before.names != now.names) { m_Map.Put(now); if (role == Role.Painted) m_Queue.Add(e.Index); } return; }
             if (now.lanes.Length == 0) { if (Known(e)) Drop(e.Index); return; }
             if (!m_First) { if (before != null) m_Places.Enqueue(before.box); m_Places.Enqueue(now.box); }
             m_Map.Put(now); m_Entities[e.Index] = e; if (role == Role.Painted) m_Queue.Add(e.Index); else { m_Queue.Forget(e.Index); if (m_Looks.Remove(e.Index)) m_Layer.Clear(e); }
@@ -171,7 +171,7 @@ namespace Instachange
             {
                 var p = m_Ready.Dequeue(); if (!m_Queue.Fresh(p.road, p.asked)) continue; ulong same = p.Same; if (m_Looks.TryGetValue(p.road, out ulong was) && was == same) continue; var look = new RoadLook { hide = true };
                 foreach (var l in p.lines) { var type = m_Types.For(l.wide, l.yellow, l.rule); if (type != Entity.Null) look.pieces.Add(new Piece { prefab = type, curve = Curve(l.curve) }); }
-                foreach (var m in p.moved) look.lanes[LaneReader.Named(m.Key)] = Curve(m.Value);
+                foreach (var m in p.moved) look.lanes.Add(new KeyValuePair<Bezier4x3, Bezier4x3>(Curve(m.Key), Curve(m.Value)));
                 m_Layer.Set(m_Entities[p.road], look); m_Looks[p.road] = same;
             }
         }

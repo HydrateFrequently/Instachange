@@ -340,8 +340,10 @@ namespace Instachange
             }
             // Off a ring only from its outer lane: from the others one would cross those who go on beside.
             foreach (var l in r.Where(l => arms[l.from].Ring && !arms[l.to].Ring && l.lane != (ends(l) ? 0 : comes[l.from] - 1)).ToList()) if (r.Any(o => o.from == l.from && o.lane == l.lane && o.to != l.to) && r.Any(o => o.from == l.from && o.lane != l.lane && o.to == l.to)) r.Remove(l);
-            // A rare way that crosses to a lane which has its own traffic.
-            foreach (var l in r.Where(l => l.rare).ToList()) if (r.Any(o => o.from == l.from && o.lane == l.lane && !o.Equals(l)) && r.Any(o => o.to == l.to && o.into == l.into && !o.Equals(l))) r.Remove(l);
+            // A rare way that crosses to a lane which has its own traffic, as long as another one leads there.
+            foreach (var l in r.Where(l => l.rare).ToList()) if (r.Any(o => o.from == l.from && o.to == l.to && !o.Equals(l)) && r.Any(o => o.from == l.from && o.lane == l.lane && !o.Equals(l)) && r.Any(o => o.to == l.to && o.into == l.into && !o.Equals(l))) r.Remove(l);
+            // The game calls a turn of more than 139 degrees, as from the road back onto a loop, turning round, and that is rare for it. A way that is meant and has no other lane is a usual one.
+            for (int i = 0; i < r.Count; i++) if (r[i].rare && !r.Any(o => !o.rare && o.from == r[i].from && o.to == r[i].to)) r[i] = new Link(r[i].from, r[i].lane, r[i].to, r[i].into);
             // Every lane leads on.
             for (int i = 0; i < arms.Count; i++) for (int k = 0; k < comes[i]; k++)
             {

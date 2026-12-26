@@ -55,6 +55,10 @@ namespace Instachange
             return r;
         }
 
+        /// <summary>What the game marked when it last refused the way back.</summary>
+        internal List<KeyValuePair<string, float3>> Hindered { get; private set; } = new List<KeyValuePair<string, float3>>();
+        partial void NotBack() => Hindered = Marked();
+
         /// <summary>How many roads of the preview the game draws in red.</summary>
         internal int Red() { int n = 0; using (var all = m_Temps.ToEntityArray(Allocator.Temp)) foreach (var e in all) if (EntityManager.HasComponent<Game.Net.Edge>(e) && EntityManager.HasComponent<Error>(e)) n++; return n; }
     }
@@ -92,6 +96,8 @@ namespace Instachange
             /// <summary>From how many ends of the interchange to how many others one gets, by the plan's rules and by the lanes in the city.</summary>
             public int ways, driven;
             public readonly List<string> cut = new List<string>();
+            /// <summary>Where nothing leads on from a road that was driven, when some way is cut.</summary>
+            public readonly List<string> stops = new List<string>();
             /// <summary>The nodes that are not where they were planned, and how far off the nearest one is.</summary>
             public readonly List<string> gone = new List<string>();
             /// <summary>Nodes that the game took out because the same road goes on there in one line (NodeReductionSystem).</summary>
@@ -187,6 +193,13 @@ namespace Instachange
             return r;
         }
 
+        /// <summary>A junction of the city that was driven to, with its node in the plan and how many of its roads one gets to.</summary>
+        private static string Stop(Drawn plan, Node node, Segment from, int ways)
+        {
+            int k = Enumerable.Range(0, plan.nodes.Count).OrderBy(i => (plan.nodes[i].at.Flat - node.at.Flat).Length + Math.Abs(plan.nodes[i].at.y - node.at.y)).First(); double off = (plan.nodes[k].at.Flat - node.at.Flat).Length; V at = node.at.Flat - plan.aim.at;
+            return FormattableString.Invariant($"{(off < 2 ? "node " + k : "a node that is not planned")} at {at.x:0},{at.z:0}: from {from.type.name} to {ways} of {node.ends.Count - 1}");
+        }
+
         /// <summary>
         /// Follows the lanes from each end where traffic comes in. From there one has to get to all ends that the plan leads to; which those are is read from the plan's own roads,
         /// so a half diamond is no fault.
@@ -204,7 +217,7 @@ namespace Instachange
             {
                 if (outs[from].Count == 0) continue; var meant = new HashSet<int> { from }; var next = new Queue<int>(meant); while (next.Count > 0) foreach (int k in outs[next.Dequeue()]) if (meant.Add(k)) next.Enqueue(k);
                 var to = ends.Where(k => k != from && meant.Contains(k) && plan.roads.Any(x => x.to == k || known[x.prefab]?.oneway == false && x.from == k)).ToList(); r.ways += to.Count; if (nodes[from] == null && !roads.ContainsKey(from)) { r.cut.Add($"end {from} is not there"); continue; }
-                var had = new HashSet<Tuple<Id, bool>>(); var walk = new Queue<Tuple<Id, bool>>(); var reached = new HashSet<int>(); // a road, and whether it is driven to its end
+                var had = new HashSet<Tuple<Id, bool>>(); var walk = new Queue<Tuple<Id, bool>>(); var reached = new HashSet<int>(); var stops = new List<string>(); // a road, and whether it is driven to its end
                 if (nodes[from] == null)
                 {
                     var s = roads[from]; var x = plan.roads.First(y => y.from == from || y.to == from); var way = new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]).Along(x.from == from ? 0 : 1); if (x.to == from) way = way * -1; s.curve.Distance(plan.nodes[from].at.Flat, out double t); var along = s.curve.Along(t); // into the interchange
@@ -215,9 +228,10 @@ namespace Instachange
                 {
                     var t = walk.Dequeue(); var s = city.Segment(t.Item1); if (s == null) continue; foreach (int on in isRoad[t.Item1]) if (on != from) reached.Add(on); var node = city.Node(t.Item2 ? s.end : s.start); if (isEnd.TryGetValue(node.id, out int end)) { reached.Add(end); continue; }
                     var there = node.ends.Select(id => new There { edge = Definitions.To(id) }).ToList(); int i = there.FindIndex(x => x.edge == Definitions.To(t.Item1));
-                    foreach (var w in Ways(Definitions.To(node.id), there, true)) if (w.Item1 == i && w.Item2 != i) { var o = city.Segment(node.ends[w.Item2]); if (o == null) continue; var go = Tuple.Create(o.id, o.start.Equals(node.id)); if (had.Add(go)) walk.Enqueue(go); }
+                    var ways = Ways(Definitions.To(node.id), there, true).Where(w => w.Item1 == i && w.Item2 != i).ToList(); if (ways.Count < node.ends.Count - 1) stops.Add(Stop(plan, node, s, ways.Count));
+                    foreach (var w in ways) { var o = city.Segment(node.ends[w.Item2]); if (o == null) continue; var go = Tuple.Create(o.id, o.start.Equals(node.id)); if (had.Add(go)) walk.Enqueue(go); }
                 }
-                r.driven += to.Count(reached.Contains); foreach (int k in to) if (!reached.Contains(k)) r.cut.Add($"{plan.roads.First(x => x.from == from || x.to == from).track} > {plan.roads.First(x => x.from == k || x.to == k).track}");
+                r.driven += to.Count(reached.Contains); if (to.Any(k => !reached.Contains(k))) foreach (string x in stops) if (r.stops.Count < 40 && !r.stops.Contains(x)) r.stops.Add(x); foreach (int k in to) if (!reached.Contains(k)) r.cut.Add($"{plan.roads.First(x => x.from == from || x.to == from).track} > {plan.roads.First(x => x.from == k || x.to == k).track}");
             }
         }
     }

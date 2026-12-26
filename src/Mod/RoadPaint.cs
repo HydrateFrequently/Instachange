@@ -148,7 +148,7 @@ namespace Instachange
             foreach (var road in roads) { TakeOff(road); LetGo(road); }
             using (var lines = m_Lines.ToEntityArray(Allocator.Temp)) foreach (var line in lines)
                 if (m_Looks.TryGetValue(EntityManager.GetComponentData<Owner>(line).m_Owner, out var look) && look.hide && Replaced(EntityManager.GetComponentData<PrefabRef>(line).m_Prefab)) { var c = EntityManager.GetComponentData<Curve>(line); c.m_Length = 0; EntityManager.SetComponentData(line, c); } // the game draws none that is shorter than 0.1 m, and does not save the length
-            foreach (var road in roads) if (m_Looks.TryGetValue(road, out var look)) { if (look.lanes.Count > 0) m_Moved[road] = look.lanes.Keys.ToList(); foreach (var l in look.lanes) Move(l.Key, l.Value); Paint(road, look); m_Checks.Enqueue(new KeyValuePair<int, Entity>(m_Frame, road)); }
+            foreach (var road in roads) if (m_Looks.TryGetValue(road, out var look)) { if (look.lanes.Count > 0) MoveAll(road, look); Paint(road, look); m_Checks.Enqueue(new KeyValuePair<int, Entity>(m_Frame, road)); }
         }
 
         private bool Replaced(Entity prefab) { if (!m_Replaced.TryGetValue(prefab, out bool r)) m_Replaced[prefab] = r = GameLines.Replaced(GameLines.Of(m_Prefabs, prefab)); return r; }
@@ -202,6 +202,17 @@ namespace Instachange
             if (!m_Moved.TryGetValue(road, out var all)) return; m_Moved.Remove(road); foreach (var lane in all) if (m_Lanes.TryGetValue(lane, out var p)) { if (Moved(lane, p.now)) Put(lane, p.was); m_Lanes.Remove(lane); }
         }
 
+        /// <summary>
+        /// Finds each lane by the place that the game gives it. Not by its entity: where two roads go on in one line the game numbers the points of a junction by the order in which it reads the roads, and that is another one when
+        /// only some of them are made anew. Then it makes new lanes there, and a look for the old ones would never fit.
+        /// </summary>
+        private void MoveAll(Entity road, RoadLook look)
+        {
+            if (!EntityManager.HasBuffer<Game.Net.SubLane>(road)) return; var there = new List<Entity>(); using (var all = EntityManager.GetBuffer<Game.Net.SubLane>(road, true).ToNativeArray(Allocator.Temp)) foreach (var s in all) if (EntityManager.Exists(s.m_SubLane) && EntityManager.HasComponent<CarLane>(s.m_SubLane) && !EntityManager.HasComponent<MasterLane>(s.m_SubLane) && !EntityManager.HasComponent<Deleted>(s.m_SubLane)) there.Add(s.m_SubLane);
+            var moved = new List<Entity>(); foreach (var l in look.lanes) { int i = there.FindIndex(e => Same(EntityManager.GetComponentData<Curve>(e).m_Bezier, l.Key, 0.1f)); if (i < 0) continue; var lane = there[i]; there.RemoveAt(i); moved.Add(lane); Move(lane, l.Value); }
+            if (moved.Count > 0) m_Moved[road] = moved;
+        }
+
         private void Move(Entity lane, Bezier4x3 to)
         {
             if (!EntityManager.Exists(lane) || EntityManager.HasComponent<Deleted>(lane) || !EntityManager.HasComponent<CarLane>(lane)) return; var is_ = EntityManager.GetComponentData<Curve>(lane).m_Bezier;
@@ -216,7 +227,7 @@ namespace Instachange
             car.m_Curviness = NetUtils.CalculateCurviness(c, EntityManager.GetComponentData<NetLaneData>(prefab).m_Width); EntityManager.SetComponentData(lane, car);
         }
 
-        private static bool Same(Bezier4x3 a, Bezier4x3 b) => math.all(math.abs(a.a - b.a) < 0.001f) && math.all(math.abs(a.b - b.b) < 0.001f) && math.all(math.abs(a.c - b.c) < 0.001f) && math.all(math.abs(a.d - b.d) < 0.001f);
+        private static bool Same(Bezier4x3 a, Bezier4x3 b, float off = 0.001f) => math.all(math.abs(a.a - b.a) < off) && math.all(math.abs(a.b - b.b) < off) && math.all(math.abs(a.c - b.c) < off) && math.all(math.abs(a.d - b.d) < off);
 
         // ---- saving ----
 
