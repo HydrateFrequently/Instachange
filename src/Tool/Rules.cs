@@ -202,12 +202,16 @@ namespace Instachange
         {
             banTo = new Turn[m_Plan.roads.Count]; banFrom = new Turn[m_Plan.roads.Count];
             foreach (var m in meetings.Where(m => m.Junction && m.arms.All(a => a.road >= 0)))
+            {
+                // Ramps along a road that has both directions end in line with its lanes: there straight on is no turn, and turning round is one.
+                var both = m.arms.Where(a => a.Two).ToList(); bool beside = both.Count == 2 && both[0].way.Dot(both[1].way) < -0.89 && m.arms.All(a => Math.Abs(a.way.Dot(both[0].way)) > 0.89);
                 for (int i = 0; i < m.arms.Count; i++)
                 {
-                    var a = m.arms[i]; if (!a.comes) continue; Turn meant = Turn.None, not = Turn.None; Func<Arm, bool> twin = x => !m.arms.Any(o => o.Main && o.Two) && m.arms.Any(o => o != x && o.way.Dot(x.way) > 0.89);
-                    for (int j = 0; j < m.arms.Count; j++) if (m.arms[j].goes) { var k = i == j ? (m_Left ? Turn.Right : Turn.Left) : Kind(Angle(a, m.arms[j])); if (m.may[i, j]) meant |= twin(a) || twin(m.arms[j]) ? Turn.Left | Turn.Right | Turn.Straight : k; else not |= k; } // where two run side by side the game may see a turn. Not on a highway that is one road: a ramp there ends in line with its lane.
+                    var a = m.arms[i]; if (!a.comes) continue; Turn meant = Turn.None, not = Turn.None; Func<Arm, bool> twin = x => !beside && m.arms.Any(o => o != x && o.way.Dot(x.way) > 0.89);
+                    for (int j = 0; j < m.arms.Count; j++) if (m.arms[j].goes) { var k = i == j ? (m_Left ? Turn.Right : Turn.Left) : Kind(Angle(a, m.arms[j])); if (m.may[i, j]) meant |= twin(a) || twin(m.arms[j]) ? Turn.Left | Turn.Right | Turn.Straight : k; else not |= k; } // where two run side by side the game may see a turn
                     if (meant == Turn.None) continue; if (a.starts) banFrom[a.road] = not & ~meant; else banTo[a.road] = not & ~meant;
                 }
+            }
         }
 
         // ---- who gives way ----
