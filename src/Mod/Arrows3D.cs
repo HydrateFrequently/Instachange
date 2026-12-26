@@ -43,21 +43,21 @@ namespace Instachange
         {
             Stand(a, eye, out var foot, out var axis, out float size); float3 right = eye.transform.right, ahead = math.normalizesafe(new float3(axis.x, 0f, axis.z), new float3(0f, 0f, 1f)), light = math.normalize(-0.6f * right - 0.8f * ahead); light.y = 0f;
             int level = Layers.Level(a.to, a.first); if (hot) size *= 1.15f; float3 side = Side(eye);
-            b.DrawCircle(new Color(0.05f, 0.08f, 0.1f, 0.45f), foot - new float3(0f, 0.5f, 0f), 9f * size); Pile(b, a.up ? s_Up : s_Down, foot, axis, side, light, size, level, hot);
-            if (level == 1) Pile(b, s_Tunnel, foot + side * ((a.up ? -kBeside : kBeside) * size) + axis * ((float)(Solid.kLength - Solid.kSignHigh) / 2 * size), axis, side, light, size, level, hot);
+            b.DrawCircle(new Color(0.05f, 0.08f, 0.1f, 0.45f), foot - new float3(0f, 0.5f, 0f), 9f * size); Pile(b, a.up ? s_Up : s_Down, foot, axis, side, light, -ahead, size, level, hot);
+            if (level == 1) Pile(b, s_Tunnel, foot + side * ((a.up ? -kBeside : kBeside) * size) + axis * ((float)(Solid.kLength - Solid.kSignHigh) / 2 * size), axis, side, light, -ahead, size, level, hot);
         }
 
         private static readonly List<Solid.Layer> s_Up = Solid.Arrow(true), s_Down = Solid.Arrow(false), s_Tunnel = Solid.Sign(false);
 
-        private static void Pile(OverlayRenderSystem.Buffer b, List<Solid.Layer> layers, float3 foot, float3 axis, float3 side, float3 light, float size, int level, bool hot)
+        private static void Pile(OverlayRenderSystem.Buffer b, List<Solid.Layer> layers, float3 foot, float3 axis, float3 side, float3 light, float3 near, float size, int level, bool hot)
         {
             var c = Solid.Color(level); float more = hot ? 0.35f : 0f, lift = 0f;
             foreach (var l in layers)
             {
                 // Each a hair above the one before, so that none of them flicker where they lie at the same height.
                 lift += 0.002f; float shade = (float)l.shade; var color = new Color(Tone(c[0], more, shade), Tone(c[1], more, shade), Tone(c[2], more, shade), 1f);
-                var at = foot + (side * (float)l.side + axis * (float)l.along + light * (float)l.light) * size + new float3(0f, lift, 0f); float wide = (float)l.wide * size;
-                if (l.half <= 0) b.DrawCircle(color, at, wide); else b.DrawLine(color, color, 0f, 0, new Line3.Segment(at - side * ((float)l.half * size), at + side * ((float)l.half * size)), wide, new float2(1f, 1f));
+                var at = foot + (side * (float)l.side + axis * (float)l.along + light * (float)l.light + near * (float)l.near) * size + new float3(0f, lift, 0f); float wide = (float)l.wide * size;
+                if (l.half <= 0) b.DrawCircle(color, at, wide); else b.DrawLine(color, color, 0f, 0, new Line3.Segment(at - side * ((float)l.half * size), at + side * ((float)l.half * size)), wide, default);
             }
         }
 

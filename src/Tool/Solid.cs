@@ -1,19 +1,18 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 
 namespace Instachange
 {
     /// <summary>
     /// The solid arrow that takes a road up or down, and the sign beside it, as a pile of level layers, the lowest first. The game's overlay draws only flat
     /// shapes, one over the other, so a pile of them looks solid. Each layer is a disc with darker and brighter ones on it that touch its border on the side away from
-    /// the light and towards it: of each only the border shows below the next layer, and so the arrow is shaded all around.
+    /// the light and towards it: of each only the border shows below the next layer, and so the arrow is shaded all around. The sign has flat faces: of each layer the edge towards the player shows, and what the next one leaves free.
     /// </summary>
     public static class Solid
     {
-        /// <summary>One flat shape. Metres to the right (side), along the axis from the foot, and towards the light; half the length of a bar to the right, 0 for
-        /// a disc; its width in metres; and how bright it is, where 1 is the arrow's own colour.</summary>
-        public struct Layer { public double side, along, light, half, wide, shade; }
+        /// <summary>One flat shape. Metres to the right (side), along the axis from the foot, towards the light and towards the player's eye (near); half the length of
+        /// a bar with square ends to the right, 0 for a disc; its width in metres; and how bright it is, where 1 is the arrow's own colour.</summary>
+        public struct Layer { public double side, along, light, near, half, wide, shade; }
 
         public const double kLength = 19, kHead = 9, kHeadWide = 13, kShaftWide = 5.5;
         private const int kLayers = 60;
@@ -43,19 +42,29 @@ namespace Instachange
             }
         }
 
-        public const double kSignWide = 13, kSignHigh = 7, kSignThick = 3.2;
+        public const double kSignWide = 13, kSignHigh = 7, kSignThick = 2.6, kSignDeep = 3.6;
+        /// <summary>How bright its faces are: towards the player, up, and the slopes that look to the left and to the right. The light comes from the left.</summary>
+        private const double kFront = 0.86, kUp = 1.18, kToLeft = 1.08, kToRight = 0.95;
+        /// <summary>So much of each layer, on the side of the player, belongs to the face towards the player.</summary>
+        private const double kEdge = 0.8;
 
-        /// <summary>The sign beside an arrow that leads below the ground, a bent tube: a ditch is open at the top like \__/, and a tunnel is the same upside down.</summary>
+        /// <summary>The sign beside an arrow that leads below the ground, a bent bar with a square profile and sharp corners: a ditch is open at the top like \__/, and
+        /// a tunnel is the same upside down.</summary>
         public static List<Layer> Sign(bool ditch)
         {
-            var legs = new List<Layer>(); var flat = new List<Layer>(); double half = kSignThick / 2, bar = kSignWide / 4; int n = (int)Math.Round(kSignHigh / kStep), m = (int)Math.Ceiling(half / kStep);
-            for (int i = 0; i <= n; i++) foreach (int s in new[] { -1, 1 })
+            var r = new List<Layer>(); double foot = kSignWide / 4, lean = (kSignWide / 2 - foot) / kSignHigh, leg = kSignThick * Math.Sqrt(1 + lean * lean); int n = (int)Math.Round(2.5 * kSignHigh / kStep);
+            for (int i = 0; i <= n; i++)
             {
-                double high = i / (double)n, wide = ditch ? high : 1 - high; Round(legs, s * (bar + (kSignWide / 2 - bar) * wide), high * kSignHigh, kSignThick, ditch && i == n);
+                // From the level part, which is at the bottom of a ditch and at the top of a tunnel. Two halves there, and two legs beyond it.
+                double at = kSignHigh * i / n, from = ditch ? at : kSignHigh - at, outer = foot + lean * from, inner = from <= kSignThick ? 0 : Math.Max(0, outer - leg), side = (outer + inner) / 2, half = (outer - inner) / 2;
+                bool top = i == n || ditch && from <= kSignThick; foreach (int s in new[] { -1, 1 }) Slab(r, s * side, at, half, top ? kUp : ditch == s > 0 ? kToLeft : kToRight);
             }
-            // The level part is a lying tube: narrow at its lowest and highest, and brighter towards the top.
-            for (int i = -m; i <= m; i++) { double h = i / (double)m; flat.Add(new Layer { along = (ditch ? 0 : kSignHigh) + h * half * 0.8, half = bar, wide = Math.Max(0.4, kSignThick * Math.Sqrt(Math.Max(0, 1 - h * h))), shade = kDark + (kTop - kDark) * (h + 1) / 2 }); }
-            return (ditch ? flat.Concat(legs) : legs.Concat(flat)).ToList();
+            return r;
+        }
+
+        private static void Slab(List<Layer> to, double side, double at, double half, double shade)
+        {
+            to.Add(new Layer { side = side, along = at, half = half, wide = kSignDeep, shade = shade }); to.Add(new Layer { side = side, along = at, near = (kSignDeep - kEdge) / 2, half = half, wide = kEdge, shade = kFront });
         }
 
         /// <summary>
