@@ -53,17 +53,19 @@ Shades come from the original game's UI, not from its mods.
 | Place | What belongs there |
 |---|---|
 | Tiles | one for each shape that players know by name. Shapes joined by a slider share one type and its settings, like double roundabout and dogbone |
-| The panel, Simple | snapping, preferences, rotation, variant, number of roads, lanes, overall size, at most three main sizes of the type (`Sheet.Few`) and the highest road, plus everything the player has set |
+| The panel, Simple | snapping, preferences, rotation, number of roads, lanes, overall size, at most three main sizes of the type (`Sheet.Few`) and the highest road, plus everything the player has set |
 | The panel, Advanced | the same panel, made taller. Everything from Simple stays where it is, and all other settings join it in their groups: place, shape, traffic rules, ramp ends, road ends, slopes and heights, limits |
 | Map | the same values as in the panel, set by hand |
 | Options page | only what concerns the computer, such as performance rendering |
 
 There is one panel, beside the tiles (owner, 26 December 2026). "Advanced" expands it. Not built yet: today there is a small panel, and "All Settings" opens a second window with Simple and Advanced. The code calls that window the workshop; players should not see that word.
 
+"Variant" goes for a type that the player picked: it finds nearly the same sizes again (the owner found it redundant, 26 December 2026). It stays only with "Best fit", where it goes through other types that fit, as "Other solutions". Not built yet.
+
 ## What changes, and what is remembered
 
 - **Sizes, in the panel and on the map:** one setting changes and the others stay, unless "Auto change all" is ticked (owner). When it no longer fits, the others give way, only as much as needed and without a jump. What the player has set stays (owner; not built yet: today arrows and bends let all others go once, and size sliders refuse). Only when that isn't enough does the nearest shape show in red.
-- **Preferences, number of roads, overall size and variant** work out a new design, so the sizes may change.
+- **Preferences, number of roads and overall size** work out a new design, so the sizes may change.
 - **All of a kind:** the value is kept for the next interchange.
 - **Only one ramp, road or end:** it belongs to this interchange, and the next one starts without it.
 - **Way back:** each change to a single part is listed in the panel and can be put back there (proposed, not built).
