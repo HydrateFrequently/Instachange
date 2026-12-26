@@ -178,7 +178,8 @@ namespace RampSolver
             why = Stumps.Reached(p) ?? Spans(p); if (why != null) return why;
             // Rounding the heights where roads part can make a slope steeper than it was solved.
             foreach (var t in p.tracks) if (t.kind != Kind.Fixed && !t.level) for (int i = 1; i < t.Count; i++) if (Math.Abs(t.y[i] - t.y[i - 1]) > (p.Slope(t) + 0.015) * t.step) return FormattableString.Invariant($"too steep: {t.name} climbs {Math.Abs(t.y[i] - t.y[i - 1]) / t.step * 100:0.0}% at {t.p[i]}");
-            p.malus += kSplit * Levels.Splits(p);
+            // Only where a road crosses: a turbine or stack can get hundreds of metres longer for it.
+            if (recipe.joins == "road") p.malus += kSplit * Levels.Splits(p);
             double outside = 0;
             if (site.inside != null)
                 foreach (var t in p.Ramps) for (int i = 0; i < t.Count; i++) if (!Inside(site.inside, t.p[i])) outside += t.step;
