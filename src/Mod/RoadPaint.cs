@@ -43,14 +43,18 @@ namespace Instachange
         private readonly Dictionary<Entity, bool> m_Replaced = new Dictionary<Entity, bool>();
         private readonly Queue<Entity> m_Touch = new Queue<Entity>(); private readonly HashSet<Entity> m_IsTouched = new HashSet<Entity>();
         private readonly Queue<KeyValuePair<int, Entity>> m_Checks = new Queue<KeyValuePair<int, Entity>>();
+        /// <summary>The lanes that are moved on each road, and those that stand at the game's places for a moment: while the game makes a junction beside them, and while a city is saved.</summary>
+        private readonly Dictionary<Entity, List<Entity>> m_Moved = new Dictionary<Entity, List<Entity>>();
+        private readonly List<Entity> m_Back = new List<Entity>();
         private readonly List<Entity> m_Out = new List<Entity>();
-        private EntityQuery m_Lines, m_Roads;
+        private EntityQuery m_Lines, m_Roads, m_Nodes;
         private GameArrowsSystem m_Arrows; private LineTypesSystem m_Types; private PrefabSystem m_Prefabs;
         private int m_Frame, m_Count, m_Checked, m_Lost; private bool m_Full;
 
         /// <summary>Something went wrong, so nothing is painted until the game is started again.</summary>
         internal bool Failed { get; private set; }
         internal int Pieces => m_Count;
+        internal int MovedLanes => m_Lanes.Count(l => Moved(l.Key, l.Value.now));
         internal int Roads => m_Looks.Count;
         /// <summary>How many pieces the last save left out, or -1.</summary>
         internal int LeftOut = -1;
@@ -60,6 +64,7 @@ namespace Instachange
             base.OnCreate(); m_Arrows = World.GetOrCreateSystemManaged<GameArrowsSystem>(); m_Types = World.GetOrCreateSystemManaged<LineTypesSystem>(); m_Prefabs = World.GetOrCreateSystemManaged<PrefabSystem>();
             m_Lines = GetEntityQuery(ComponentType.ReadOnly<SecondaryLane>(), ComponentType.ReadOnly<Owner>(), ComponentType.ReadOnly<Updated>(), ComponentType.ReadWrite<Curve>(), ComponentType.Exclude<Deleted>(), ComponentType.Exclude<Temp>());
             m_Roads = GetEntityQuery(new EntityQueryDesc { All = new[] { ComponentType.ReadOnly<Updated>() }, Any = new[] { ComponentType.ReadOnly<Game.Net.Edge>(), ComponentType.ReadOnly<Game.Net.Node>() }, None = new[] { ComponentType.ReadOnly<Temp>(), ComponentType.ReadOnly<Deleted>() } });
+            m_Nodes = GetEntityQuery(ComponentType.ReadOnly<Game.Net.Node>(), ComponentType.ReadOnly<Updated>(), ComponentType.ReadOnly<ConnectedEdge>(), ComponentType.Exclude<Temp>(), ComponentType.Exclude<Deleted>());
         }
 
         // ---- what others ask for ----
@@ -88,14 +93,17 @@ namespace Instachange
         internal void Fail(string where, Exception e)
         {
             if (Failed) return; Failed = true; Mod.log.Error(e, $"Road paint is off until the next start, and all roads have the game's lines again ({where})");
-            void step(Action a) { try { a(); } catch (Exception x) { Mod.log.Warn("Road paint: " + x.Message); } }
-            step(() => World.GetOrCreateSystemManaged<RoadPainter>().Enabled = false); step(() => { foreach (var l in m_Lanes) if (Moved(l.Key, l.Value.now)) Put(l.Key, l.Value.was); m_Lanes.Clear(); }); step(ClearAll); step(m_Arrows.ShowAll); step(() => { foreach (var road in m_Pieces.Keys.ToList()) { TakeOff(road); Touch(road); } });
+            // The pieces are not taken off here: only the game's own way, early in the next frame, also takes them out of its lists, and it draws from those.
+            Each(() => World.GetOrCreateSystemManaged<RoadPainter>().Enabled = false, () => { foreach (var l in m_Lanes) if (Moved(l.Key, l.Value.now)) Put(l.Key, l.Value.was); m_Lanes.Clear(); m_Moved.Clear(); m_Back.Clear(); }, ClearAll, m_Arrows.ShowAll, () => { foreach (var road in m_Pieces.Keys.ToList()) Touch(road); });
         }
+
+        /// <summary>Does all of these, also when one goes wrong. The first error, or null.</summary>
+        private static Exception Each(params Action[] steps) { Exception first = null; foreach (var a in steps) try { a(); } catch (Exception e) { first = first ?? e; Mod.log.Warn("Road paint: " + e); } return first; }
 
         /// <summary>Of the city before nothing is there any more.</summary>
         protected override void OnGamePreload(Purpose purpose, GameMode mode)
         {
-            base.OnGamePreload(purpose, mode); m_Looks.Clear(); m_Pieces.Clear(); m_Lanes.Clear(); m_Tries.Clear(); m_Touch.Clear(); m_IsTouched.Clear(); m_Checks.Clear(); m_Out.Clear(); m_Count = m_Checked = m_Lost = 0; m_Full = false;
+            base.OnGamePreload(purpose, mode); m_Looks.Clear(); m_Pieces.Clear(); m_Lanes.Clear(); m_Moved.Clear(); m_Back.Clear(); m_Tries.Clear(); m_Touch.Clear(); m_IsTouched.Clear(); m_Checks.Clear(); m_Out.Clear(); m_Count = m_Checked = m_Lost = 0; m_Full = false;
         }
 
         // ---- in the frame ----
@@ -110,25 +118,37 @@ namespace Instachange
             }
         }
 
+        /// <summary>
+        /// Right before the game makes lanes anew. Where only a junction is made anew, the game bends its ways to fit the roads' lanes as they lie at that moment. So those stand at the game's own places meanwhile: else each time
+        /// the ways would come out a little different, and all around would be worked out again.
+        /// </summary>
+        internal void Before()
+        {
+            if (m_Moved.Count == 0 || m_Nodes.IsEmptyIgnoreFilter) return; var roads = new HashSet<Entity>(); using (var all = m_Nodes.ToEntityArray(Allocator.Temp)) foreach (var node in all) { var ends = EntityManager.GetBuffer<ConnectedEdge>(node, true); for (int i = 0; i < ends.Length; i++) if (m_Moved.ContainsKey(ends[i].m_Edge)) roads.Add(ends[i].m_Edge); }
+            foreach (var road in roads) foreach (var lane in m_Moved[road]) Back(lane);
+        }
+        private void Back(Entity lane) { if (m_Lanes.TryGetValue(lane, out var p) && Moved(lane, p.now)) { Put(lane, p.was); m_Back.Add(lane); } }
+        private void Again() { foreach (var lane in m_Back) if (m_Lanes.TryGetValue(lane, out var p) && Moved(lane, p.was)) Put(lane, p.now); m_Back.Clear(); }
+
         private void Mark(Entity e) { if (EntityManager.Exists(e) && !EntityManager.HasComponent<Updated>(e)) EntityManager.AddComponent<Updated>(e); }
 
         protected override void OnUpdate()
         {
             try
             {
-                if (m_Looks.Count == 0 && m_Pieces.Count == 0) return; if (!m_Roads.IsEmptyIgnoreFilter) Renew(); if (m_Checks.Count > 0 && m_Frame - m_Checks.Peek().Key > 10) Check(m_Checks.Dequeue().Value); if (m_Frame % 600 == 0) Tidy();
+                if (m_Back.Count > 0) Again(); if (m_Looks.Count == 0 && m_Pieces.Count == 0 && m_Moved.Count == 0) return; if (!m_Roads.IsEmptyIgnoreFilter) Renew(); if (m_Checks.Count > 0 && m_Frame - m_Checks.Peek().Key > 10) Check(m_Checks.Dequeue().Value); if (m_Frame % 600 == 0) Tidy();
             }
             catch (Exception e) { Fail("painting", e); }
         }
 
         private void Renew()
         {
-            var roads = new List<Entity>(); using (var all = m_Roads.ToEntityArray(Allocator.Temp)) foreach (var e in all) if (m_Looks.ContainsKey(e) || m_Pieces.ContainsKey(e)) roads.Add(e); if (roads.Count == 0) return;
+            var roads = new List<Entity>(); using (var all = m_Roads.ToEntityArray(Allocator.Temp)) foreach (var e in all) if (m_Looks.ContainsKey(e) || m_Pieces.ContainsKey(e) || m_Moved.ContainsKey(e)) roads.Add(e); if (roads.Count == 0) return;
             // The game takes our pieces off by itself when it makes a road anew. If it ever does not, none may stay below the new ones.
-            foreach (var road in roads) TakeOff(road);
+            foreach (var road in roads) { TakeOff(road); LetGo(road); }
             using (var lines = m_Lines.ToEntityArray(Allocator.Temp)) foreach (var line in lines)
                 if (m_Looks.TryGetValue(EntityManager.GetComponentData<Owner>(line).m_Owner, out var look) && look.hide && Replaced(EntityManager.GetComponentData<PrefabRef>(line).m_Prefab)) { var c = EntityManager.GetComponentData<Curve>(line); c.m_Length = 0; EntityManager.SetComponentData(line, c); } // the game draws none that is shorter than 0.1 m, and does not save the length
-            foreach (var road in roads) if (m_Looks.TryGetValue(road, out var look)) { foreach (var l in look.lanes) Move(l.Key, l.Value); Paint(road, look); m_Checks.Enqueue(new KeyValuePair<int, Entity>(m_Frame, road)); }
+            foreach (var road in roads) if (m_Looks.TryGetValue(road, out var look)) { if (look.lanes.Count > 0) m_Moved[road] = look.lanes.Keys.ToList(); foreach (var l in look.lanes) Move(l.Key, l.Value); Paint(road, look); m_Checks.Enqueue(new KeyValuePair<int, Entity>(m_Frame, road)); }
         }
 
         private bool Replaced(Entity prefab) { if (!m_Replaced.TryGetValue(prefab, out bool r)) m_Replaced[prefab] = r = GameLines.Replaced(GameLines.Of(m_Prefabs, prefab)); return r; }
@@ -143,10 +163,13 @@ namespace Instachange
             var made = new List<Entity>(look.pieces.Count); int n = 0; m_Pieces[road] = made; if (look.pieces.Count > kMost) Mod.log.Warn($"Road paint: road {road.Index} has {look.pieces.Count} pieces, {kMost} are the most");
             foreach (var kind in look.pieces.Take(kMost).GroupBy(p => p.prefab))
             {
-                var all = kind.ToList(); using (var es = EntityManager.CreateEntity(EntityManager.GetComponentData<NetLaneArchetypeData>(kind.Key).m_LaneArchetype, all.Count, Allocator.Temp)) for (int i = 0; i < all.Count; i++, n++)
-                {
-                    var e = es[i]; made.Add(e); int at = kFirst + 3 * n; EntityManager.SetComponentData(e, new PrefabRef(kind.Key)); EntityManager.SetComponentData(e, new Lane { m_StartNode = Node(road, at), m_MiddleNode = Node(road, at + 1), m_EndNode = Node(road, at + 2) });
+                var all = kind.ToList(); using (var es = EntityManager.CreateEntity(EntityManager.GetComponentData<NetLaneArchetypeData>(kind.Key).m_LaneArchetype, all.Count, Allocator.Temp)) {
+                    for (int i = 0; i < all.Count; i++) made.Add(es[i]); // first of all, so that none is forgotten
+                    for (int i = 0; i < all.Count; i++, n++)
+                    {
+                    var e = es[i]; int at = kFirst + 3 * n; EntityManager.SetComponentData(e, new PrefabRef(kind.Key)); EntityManager.SetComponentData(e, new Lane { m_StartNode = Node(road, at), m_MiddleNode = Node(road, at + 1), m_EndNode = Node(road, at + 2) });
                     EntityManager.SetComponentData(e, new Curve { m_Bezier = all[i].curve, m_Length = MathUtils.Length(all[i].curve) }); EntityManager.AddComponentData(e, new Owner(road)); EntityManager.AddComponentData(e, default(Elevation)); m_Types.types.Fit(e, kind.Key);
+                    }
                 }
             }
         }
@@ -156,7 +179,7 @@ namespace Instachange
         /// <summary>Whether the pieces are still there a little later. When the game takes them off by itself, the roads would be bare.</summary>
         private void Check(Entity road)
         {
-            if (Failed || !m_Pieces.TryGetValue(road, out var all) || all.Count == 0 || !EntityManager.Exists(road)) return; int there = all.Count(e => EntityManager.Exists(e) && !EntityManager.HasComponent<Deleted>(e)); m_Checked++;
+            if (Failed || !m_Pieces.TryGetValue(road, out var all) || all.Count == 0 || !EntityManager.Exists(road) || EntityManager.HasComponent<Deleted>(road)) return; int there = all.Count(e => EntityManager.Exists(e) && !EntityManager.HasComponent<Deleted>(e)); m_Checked++;
             if (there < all.Count)
             {
                 string text = $"only {there} of {all.Count} pieces stayed on road {road.Index}"; if (++m_Lost > kLost || m_Checked == 1) throw new InvalidOperationException(text); Mod.log.Warn("Road paint: " + text + ", so it keeps the game's lines"); Clear(road);
@@ -167,11 +190,17 @@ namespace Instachange
         /// <summary>Forgets what is gone.</summary>
         private void Tidy()
         {
-            foreach (var road in m_Looks.Keys.Concat(m_Pieces.Keys).Concat(m_Tries.Keys).Where(e => !EntityManager.Exists(e)).Distinct().ToList()) { if (m_Looks.TryGetValue(road, out var look)) m_Count -= look.pieces.Count; m_Looks.Remove(road); m_Pieces.Remove(road); m_Tries.Remove(road); }
+            foreach (var road in m_Looks.Keys.Concat(m_Pieces.Keys).Concat(m_Tries.Keys).Where(e => !EntityManager.Exists(e)).Distinct().ToList()) { if (m_Looks.TryGetValue(road, out var look)) m_Count -= look.pieces.Count; m_Looks.Remove(road); m_Pieces.Remove(road); m_Moved.Remove(road); m_Tries.Remove(road); }
             foreach (var lane in m_Lanes.Keys.Where(e => !EntityManager.Exists(e)).ToList()) m_Lanes.Remove(lane);
         }
 
         // ---- lanes ----
+
+        /// <summary>The game has just made this road anew and put its lanes back. Where it has not, that is done here.</summary>
+        private void LetGo(Entity road)
+        {
+            if (!m_Moved.TryGetValue(road, out var all)) return; m_Moved.Remove(road); foreach (var lane in all) if (m_Lanes.TryGetValue(lane, out var p)) { if (Moved(lane, p.now)) Put(lane, p.was); m_Lanes.Remove(lane); }
+        }
 
         private void Move(Entity lane, Bezier4x3 to)
         {
@@ -192,19 +221,14 @@ namespace Instachange
         // ---- saving ----
 
         /// <summary>Takes out what would stay in a city that is opened without the mod: our pieces, which the game does not save while they count as deleted, the lanes' new places, and the mark on the game's arrows.</summary>
-        internal void BeforeSave()
+        internal Exception BeforeSave() => Each(m_Arrows.BeforeSave, () => { foreach (var lane in m_Lanes.Keys.ToList()) Back(lane); }, () =>
         {
             m_Out.Clear(); foreach (var all in m_Pieces.Values) foreach (var e in all) if (EntityManager.Exists(e) && !EntityManager.HasComponent<Deleted>(e)) m_Out.Add(e);
             using (var es = new NativeArray<Entity>(m_Out.ToArray(), Allocator.Temp)) EntityManager.AddComponent<Deleted>(es); LeftOut = m_Out.Count;
-            foreach (var l in m_Lanes) if (Moved(l.Key, l.Value.now)) Put(l.Key, l.Value.was); m_Arrows.BeforeSave();
-        }
+        });
 
-        internal void AfterSave()
-        {
-            if (Failed) { m_Out.Clear(); return; } // they stay out
-            using (var es = new NativeArray<Entity>(m_Out.Where(EntityManager.Exists).ToArray(), Allocator.Temp)) EntityManager.RemoveComponent<Deleted>(es); m_Out.Clear();
-            foreach (var l in m_Lanes) if (Moved(l.Key, l.Value.was)) Put(l.Key, l.Value.now); m_Arrows.AfterSave();
-        }
+        /// <summary>Also when something went wrong before: what counts as deleted at the end of this frame would be gone, and the game would still try to draw it.</summary>
+        internal Exception AfterSave() => Each(() => { using (var es = new NativeArray<Entity>(m_Out.Where(EntityManager.Exists).ToArray(), Allocator.Temp)) EntityManager.RemoveComponent<Deleted>(es); m_Out.Clear(); }, Again, m_Arrows.AfterSave);
 
         private bool Moved(Entity lane, Bezier4x3 to) => EntityManager.Exists(lane) && EntityManager.HasComponent<CarLane>(lane) && Same(EntityManager.GetComponentData<Curve>(lane).m_Bezier, to);
 
@@ -218,6 +242,7 @@ namespace Instachange
             {
                 updateSystem.UpdateBefore<LineTypesSystem, PrefabInitializeSystem>(SystemUpdatePhase.PrefabUpdate);
                 updateSystem.UpdateAt<RoadPaintEarlySystem>(SystemUpdatePhase.Modification1);
+                updateSystem.UpdateBefore<RoadPaintBeforeSystem, LaneSystem>(SystemUpdatePhase.Modification4);
                 updateSystem.UpdateBefore<RoadPaintSystem, UpdateCollectSystem>(SystemUpdatePhase.Modification5); // the lanes and lines are made, and neither drawn nor sorted yet
                 updateSystem.UpdateBefore<GameArrowsEarlySystem, Game.Objects.SearchSystem>(SystemUpdatePhase.Modification5);
                 updateSystem.UpdateAt<GameArrowsSystem>(SystemUpdatePhase.ModificationEnd); // the game has hidden and shown its own objects by then
@@ -240,14 +265,25 @@ namespace Instachange
         protected override void OnUpdate() { try { m_Paint.Early(); } catch (Exception e) { m_Paint.Fail("marking roads", e); } }
     }
 
-    /// <summary>Runs while the city is written. The game goes on with saving whatever happens here, so nothing may be thrown.</summary>
+    public partial class RoadPaintBeforeSystem : GameSystemBase
+    {
+        private RoadPaintSystem m_Paint;
+        protected override void OnCreate() { base.OnCreate(); m_Paint = World.GetOrCreateSystemManaged<RoadPaintSystem>(); }
+        protected override void OnUpdate() { try { m_Paint.Before(); } catch (Exception e) { m_Paint.Fail("before the lanes are made", e); } }
+    }
+
+    /// <summary>Runs while the city is written. The game goes on with saving whatever happens here, so nothing may be thrown, and giving up waits until the city is written.</summary>
     public partial class RoadPaintOutSystem : GameSystemBase
     {
-        protected override void OnUpdate() { var paint = World.GetOrCreateSystemManaged<RoadPaintSystem>(); try { paint.BeforeSave(); } catch (Exception e) { paint.Fail("saving", e); } }
+        internal Exception wrong;
+        protected override void OnUpdate() => wrong = World.GetOrCreateSystemManaged<RoadPaintSystem>().BeforeSave();
     }
 
     public partial class RoadPaintBackSystem : GameSystemBase
     {
-        protected override void OnUpdate() { var paint = World.GetOrCreateSystemManaged<RoadPaintSystem>(); try { paint.AfterSave(); } catch (Exception e) { paint.Fail("after saving", e); } }
+        protected override void OnUpdate()
+        {
+            var paint = World.GetOrCreateSystemManaged<RoadPaintSystem>(); var before = World.GetOrCreateSystemManaged<RoadPaintOutSystem>().wrong; var after = paint.AfterSave(); if (before != null || after != null) paint.Fail("saving", before ?? after);
+        }
     }
 }

@@ -36,7 +36,7 @@ namespace Instachange
         /// <summary>One highway from south to north. Its right carriageway, 12 m to the east, is the one that is painted.</summary>
         private IEnumerator Highway(bool bridge = false)
         {
-            Paint_.looks.Clear(); Paint_.On(true); Calm(); yield return Find(false); yield return Empty();
+            Paint_.looks.Clear(); Paint_.On(true); yield return Until(() => World.GetOrCreateSystemManaged<RoadPaintSystem>().Roads == 0, 20); yield return Until(() => Paint_.Count() == 0, 20); Calm(); yield return Find(false); yield return Empty();
             yield return Put(New().Way(Lay.kHighway, m_Field, 0, -Out, Out).roads); bool stands = m_Layer.Built; if (bridge) { yield return Put(New().Way(Lay.kHighway, m_Field, 90, -Out, Out, 24, 0, Lay.kOver).roads); stands &= m_Layer.Built; }
             m_Laid = Roads().Where(r => !m_Start.Contains(r.id) && !r.owned).ToList(); if (!stands || m_Laid.Count == 0) throw new InvalidOperationException("the game refused the test's own roads");
         }
@@ -221,7 +221,7 @@ namespace Instachange
         /// <summary>Two avenues that cross: the arrows of the game on their lanes hidden, made anew, saved, and shown again. Its lines are hidden too, for the picture: the zebra crossings have to stay.</summary>
         private IEnumerator ArrowsHidden()
         {
-            const string avenue = "Large Road"; Paint_.looks.Clear(); Paint_.On(true); Calm(); yield return Find(false); yield return Empty(); yield return Put(New().Way(avenue, m_Field, 0, -300, 300, 0).Way(avenue, m_Field, 90, -300, 300, 0).roads); if (!m_Layer.Built) throw new InvalidOperationException("the game refused the test's own roads");
+            const string avenue = "Large Road"; Paint_.looks.Clear(); Paint_.On(true); yield return Until(() => World.GetOrCreateSystemManaged<RoadPaintSystem>().Roads == 0, 20); yield return Until(() => Paint_.Count() == 0, 20); Calm(); yield return Find(false); yield return Empty(); yield return Put(New().Way(avenue, m_Field, 0, -300, 300, 0).Way(avenue, m_Field, 90, -300, 300, 0).roads); if (!m_Layer.Built) throw new InvalidOperationException("the game refused the test's own roads");
             m_Laid = Roads().Where(r => !m_Start.Contains(r.id) && !r.owned).ToList(); var arrows = World.GetOrCreateSystemManaged<GameArrowsSystem>(); var prefabs = World.GetOrCreateSystemManaged<PrefabSystem>(); var roads = m_Laid.Select(s => Definitions.To(s.id)).ToList(); var all = roads.Concat(roads.SelectMany(e => { var ends = EntityManager.GetComponentData<Edge>(e); return new[] { ends.m_Start, ends.m_End }; })).Distinct().ToList();
             Func<int> drawn = () => all.Sum(e => { arrows.On(e, out int n); return n; }); int was = drawn(); var kinds = all.SelectMany(e => arrows.On(e, out _)).Select(e => prefabs.GetPrefabName(EntityManager.GetComponentData<PrefabRef>(e).m_Prefab)).Distinct().OrderBy(n => n, StringComparer.Ordinal).ToList();
             if (!m_To.Is("the game paints arrows", was > 0, $"{was}: {string.Join(", ", kinds)}")) { yield return Shot("no arrows", m_Field, 110, 60); yield return Off(); yield return Empty(); yield break; }
@@ -260,8 +260,8 @@ namespace Instachange
             yield return Until(() => painter.Idle, 30); int before = layer.Pieces; yield return Pick("Partial cloverleaf A"); yield return Aim(m_Field); if (m_Tool.Plan == null || !m_Tool.Buildable) { Answer("the game takes it", Told()); yield break; } var plan = m_Tool.Plan; yield return Build(true, false); float from = Now; yield return Frames(30); yield return Until(() => painter.Idle, 60);
             m_To.Is("it is painted by itself", !layer.Failed && layer.Pieces > before, FormattableString.Invariant($"{layer.Pieces - before} pieces on {layer.Roads} roads after {Now - from:0.0} s")); if (layer.Failed) { m_To.Is("the log says why", false, "look for Road paint in Instachange.log"); yield return Shot("the game's lines", plan); yield return Empty(); yield break; }
             m_WasRegion = PaintPick.Number(PaintChoice.Region); foreach (var g in Region.All) { PaintChoice.Pick(PaintPick.Number(g)); yield return Frames(10); yield return Until(() => painter.Idle, 60); yield return Frames(60); m_To.Is(g.name + " is painted", !layer.Failed && layer.Pieces > before, $"{layer.Pieces - before} pieces"); yield return Shot(g.name, plan, 60); yield return Shot(g.name + ", near", m_Field + new V(12, 180), 140, 60); yield return Shot(g.name + ", low", m_Field + new V(12, 250), 60, 15); }
-            int all = layer.Pieces; layer.BeforeSave(); int left = layer.LeftOut; layer.AfterSave(); yield return Frames(20); m_To.Is("saving leaves all pieces out and brings them back", left > 0 && layer.Pieces == all && !layer.Failed, $"{left} of {all}");
-            RoadPaintSystem.Rest = true; yield return Frames(120); m_To.Is("off, no road is painted", layer.Pieces == 0 && layer.Roads == 0, $"{layer.Pieces}"); yield return Shot("off", plan, 60); Natural(); yield return Empty();
+            int all = Paint_.Count(), moved = layer.MovedLanes; layer.BeforeSave(); int left = layer.LeftOut; layer.AfterSave(); yield return Frames(20); m_To.Is("saving leaves all pieces out and brings them back", left == all && all > 0 && Paint_.Count() == all && !layer.Failed, $"{left} of {all}, then {Paint_.Count()}"); m_To.Is("and the moved lanes too", layer.MovedLanes == moved, $"{layer.MovedLanes} of {moved}");
+            RoadPaintSystem.Rest = true; yield return Frames(120); m_To.Is("off, no road is painted and no lane is moved", Paint_.Count() == 0 && layer.MovedLanes == 0, $"{Paint_.Count()} pieces, {layer.MovedLanes} lanes"); yield return Shot("off", plan, 60); Natural(); yield return Empty();
         }
     }
 }

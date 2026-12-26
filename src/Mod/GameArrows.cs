@@ -41,7 +41,7 @@ namespace Instachange
         /// <summary>Before the game sorts its objects by place: it draws none that it has not sorted, and sorts by the mark.</summary>
         internal void Early()
         {
-            if (m_Shown.Count == 0) return; foreach (var e in m_Shown.Where(EntityManager.Exists).SelectMany(On).Where(m_Hidden.Remove).ToList()) if (EntityManager.HasComponent<Overridden>(e)) { EntityManager.RemoveComponent<Overridden>(e); Again(e); } m_Shown.Clear();
+            if (m_Shown.Count == 0) return; foreach (var e in m_Shown.Where(EntityManager.Exists).SelectMany(On).Where(m_Hidden.Remove).ToList()) { if (EntityManager.HasComponent<Overridden>(e)) EntityManager.RemoveComponent<Overridden>(e); Again(e); } m_Shown.Clear();
         }
 
         protected override void OnUpdate()

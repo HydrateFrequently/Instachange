@@ -9,6 +9,8 @@ Lanes, stripes, arrows and words as on real roads, worked out by the mod and kep
 - **When:** a road that gets another look is marked `Updated` early in the next frame, 24 roads a frame. The game makes its lanes and lines anew, and right after that (Modification5) ours are added, its lines get length 0 and its arrows are hidden. It is the same when the game remakes a road for another reason.
 - **Saving:** before the city is written, our pieces count as `Deleted`, which the game does not save, moved lanes go back to the game's places, and the mark on hidden arrows comes off. Right after, all comes back. So a city that is opened without the mod has the game's own look.
 - **Off:** the switch gives all roads back to the game.
+- **Junctions beside moved lanes:** where only a junction is made anew, the game bends its ways to the lanes of the roads as they lie (`LaneSystem.GetNodeConnectPositions`). `RoadPaintBeforeSystem` puts those lanes at the game's places before, and `RoadPaintSystem` moves them again after. Else each junction would come out a little different every time, and be worked out again and again.
+- **Taking pieces off:** `Deleted` may be added only up to `RoadPaintSystem` in Modification5. Later in the frame the game would destroy the pieces but keep them in its search tree, and could crash when it draws from that. So `Fail` only marks the roads, and the pieces go in the next frames. For the same reason `AfterSave` always takes the mark off, whatever went wrong.
 - **When something goes wrong:** `Fail` gives all roads back, stays off until the next start and says why in the log. That happens on any error in one of the systems, when the first painted road loses pieces, or more than five roads do. A road for which there is no line type keeps the game's lines. So does one that would change more than 12 times in 900 frames, and every road beyond 250,000 pieces in a city.
 
 ## From the city to the paint
@@ -240,7 +242,7 @@ The mod's page in the game's options has two lines: a switch **Realistic road pa
 
 The game saves only what differs from a newly made page. A default that isn't false or 0 has to stand at the property too, or switching it off is forgotten at the next start.
 
-### To try in the game once `kReady` is true
+### To try in the game
 
 1. Switch off, restart: still off.
 2. City A Germany, city B Japan, open them in turn: the list shows the right one each time.
