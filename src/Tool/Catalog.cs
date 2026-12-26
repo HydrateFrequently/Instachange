@@ -46,6 +46,7 @@ namespace Instachange
             // A road that crosses a highway.
             T("Diamond", "diamond", "Diamond", "Four ramps, two junctions. Small and cheap."),
             T("Single point (SPUI)", "spui", "Single point", "One junction with traffic lights. Compact, for busy roads."),
+            T("Diverging diamond", "diverging", "Diverging diamond", "The road swaps sides, so left turns meet no traffic."),
             T("Double roundabout", "double-roundabout", "Double roundabout", "A diamond with two roundabouts."),
             T("Dogbone", "dogbone", "Dogbone", "Two roundabouts joined into one. Gentler bends."),
             T("Roundabout, two levels", "roundabout-two", "Two-level roundabout", "A large roundabout over the highway."),
@@ -110,6 +111,7 @@ namespace Instachange
             "spread", "Spread", "Space between the highway's directions.",
             "reach", "Ramp length", "From the crossing to the ramp ends.",
             "road_distance", "Junction distance", "From the crossing to the junctions.",
+            "cross_angle", "Crossover angle", "Where the two directions swap sides.",
             "around", "Ramp to loop", "Distance between loops and outer ramps.",
             "cd_roads", "C-D roads", "0: none. 1: first highway. 2: second. 3: both.",
             "cd_lanes", "C-D road lanes", "Lanes on the roads beside the highways.",

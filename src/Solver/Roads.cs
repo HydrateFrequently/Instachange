@@ -336,7 +336,7 @@ namespace RampSolver
                 Func<double, double, double, Line> at = (s, right, turn) => { var p = h.road.Beside(s, right, out double g); return L(p, g + turn); }; double lean = l.stubAngle / 2;
                 var t = Path.Corners("road " + (h.k + 1), new[] { at(-far, l.wayAside, -lean), at(-j, 0, q), at(0, -apart, 0), at(j, 0, -q), at(far, l.wayAside, lean) }, new[] { 90.0, 70, 70, 90 }, 30, out why); if (t == null) return why;
                 double one = Near(t, h.road.At(-j, out _)), two = Near(t, h.road.At(j, out _)); var parts = new[] { t.Part(t.first, one), t.Part(one, two), t.Part(two, t.Last) };
-                for (int i = 0; i < 3; i++) { var x = parts[i]; x.name = t.name + new[] { " in", "", " out" }[i]; x.kind = Kind.Road; x.width = l.wayWidth; x.lanes = l.wayLanes; names.Add(x.name); plan.Add(x, 2); }
+                for (int i = 0; i < 3; i++) { var x = parts[i]; x.name = t.name + new[] { " in", "", " out" }[i]; x.kind = Kind.Road; x.width = l.wayWidth; x.lanes = (int)l.wayLanes; names.Add(x.name); plan.Add(x, 2); }
                 streets[h.k] = parts;
             }
             foreach (var h in halves)

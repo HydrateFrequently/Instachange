@@ -609,7 +609,7 @@ namespace RampSolver
         /// <summary>How wide the road of a roundabout is.</summary>
         public double ringWidth = 12;
         /// <summary>The one-way streets that a road parts into: their width and lanes, and how far beside the middle of the road its lanes of one direction lie.</summary>
-        public double wayWidth = 16, wayAside = 3; public int wayLanes = 2;
+        public double wayWidth = 16, wayAside = 3, wayLanes = 2;
         public double loop = 50, ramp = 65;
         /// <summary>The least distance between an entry and the next exit on the same side; closer than this traffic weaves.</summary>
         public double weave = 600;

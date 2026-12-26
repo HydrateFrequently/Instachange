@@ -147,7 +147,7 @@ internal static class ToolTest
             foreach (var e in line.Where(d.remove.Contains)) foreach (var n in new[] { city.Segment(e).start, city.Segment(e).end }) if (city.Node(n).ends.Select(x => city.Segment(x).type.highway).Distinct().Count() > 1) Check(city.Node(n).ends.All(d.remove.Contains) && !d.nodes.Any(x => x.joins.Equals(n)), what + ": the old crossing stays");
         }
         var ends = road.SelectMany(e => new[] { city.Segment(e).start, city.Segment(e).end }).ToList(); var at = d.nodes.Where(n => n.joins != null && ends.Contains(n.joins.Value)).ToList(); Check(at.Count == joined, $"{what}: joins the road at {at.Count} nodes");
-        var mine = d.roads.Where(r => r.track.StartsWith("road")).ToList(); Check(mine.Count > 1 && mine.All(r => r.prefab == kind), what + ": another kind of road");
+        var mine = d.roads.Where(r => r.track.StartsWith("road")).ToList(); Check(mine.Count > 1 && mine.All(r => r.prefab == kind || city.Type(r.prefab).oneway && !city.Type(r.prefab).highway), what + ": another kind of road");
         foreach (var r in mine) for (int i = 0; i <= 10; i++) { var c = new Curved(r.curve[0], r.curve[1], r.curve[2], r.curve[3]); if (i == 0) continue; P p = c.At((i - 1) / 10.0), q = c.At(i / 10.0); double far = (q.Flat - p.Flat).Length; Check(far < 0.5 || Math.Abs(q.y - p.y) / far < 0.12, $"{what}: {r.track} climbs {Math.Abs(q.y - p.y) / far * 100:0} %"); }
     }
 

@@ -31,6 +31,8 @@ namespace Instachange
             public bool Two => comes && goes;
             public bool Ramp => track != null && !Main && !Ring && !s_Through.Any(n => track.StartsWith(n, StringComparison.Ordinal));
             public bool Main => track != null && track.Length > 1 && track[0] >= 'A' && track[0] <= 'Z' && (track[1] == '+' || track[1] == '-');
+            /// <summary>One direction of a road that has parted into two one-way streets.</summary>
+            public bool Street => !Two && track != null && !Ramp && !Main && !Ring && road >= 0 && !track.StartsWith("highway", StringComparison.Ordinal);
             public bool Ring => track != null && (track.StartsWith("ring", StringComparison.Ordinal) || track.StartsWith("dogbone", StringComparison.Ordinal));
         }
 
@@ -53,7 +55,9 @@ namespace Instachange
             /// <summary>The order of the traffic lights where the game's own would let traffic cross that should not, or null.</summary>
             public List<Phase> phases;
             /// <summary>A junction with a road that has both directions: there the game allows more than is meant.</summary>
-            public bool Junction => arms.Count > 2 && arms.Any(a => a.Two) || arms.Count > 1 && arms[arms.Count - 1].road < 0 && arms.Count(a => a.road >= 0) > 1;
+            public bool Junction => Crosses || arms.Count > 2 && arms.Any(a => a.Two) || arms.Count > 1 && arms[arms.Count - 1].road < 0 && arms.Count(a => a.road >= 0) > 1;
+            /// <summary>Two one-way streets cross here and are two directions of one road, as at a diverging diamond: everybody goes straight on.</summary>
+            public bool Crosses;
             /// <summary>Only traffic lights help here when no other rule can be set: a ramp ends across a road, and the game would let the road wait for it.</summary>
             public bool lamps;
             /// <summary>No way that is meant crosses another here, as at every entry of a ring. The game puts traffic lights on it all the same when a road with four lanes or more meets it.</summary>
@@ -112,7 +116,7 @@ namespace Instachange
                 }
                 if (m.arms.Count == 0) continue;
                 if (m_Plan.nodes[n].joins != null) { var v = new V(0, 0); foreach (var a in m.arms) v = v - a.way; m.arms.Add(new Arm { road = -1, way = One(v), lean = One(v), comes = true, goes = true, lanes = 1 }); }
-                m.may = new bool[m.arms.Count, m.arms.Count]; m.gives = new Way[m.arms.Count]; meetings.Add(m);
+                m.Crosses = (m_There == null || m_There(n)) && m.arms.Count == 4 && m.arms.All(a => a.Street) && m.arms.Count(a => a.comes) == 2; m.may = new bool[m.arms.Count, m.arms.Count]; m.gives = new Way[m.arms.Count]; meetings.Add(m);
             }
         }
 
@@ -141,6 +145,8 @@ namespace Instachange
                 // A plan has a better way for everybody. In a city it may be the only one from a highway to another, but nobody turns round for that.
                 if (m_There == null || Math.Abs(Angle(a, b)) >= 150) { if (Others(m, i, j)) m.may[i, j] = false; } else spare.Add(Tuple.Create(Math.Abs(Angle(a, b)), m, i, j));
             });
+            // Where a road parts into two one-way streets nobody turns round, and where these cross everybody goes straight on.
+            foreach (var m in meetings.Where(m => m.Junction && (m_There == null || m_There(m.node)))) Each(m, (i, j) => { Arm a = m.arms[i], b = m.arms[j]; if (a.Street && b.Street && a.track != b.track && (m.Crosses ? Math.Abs(Angle(a, b)) > 27 : Math.Abs(Angle(a, b)) >= 150) && Others(m, i, j)) m.may[i, j] = false; });
             Drop(spare, need); need = need ?? Reached(); spare.Clear();
             foreach (var m in meetings.Where(m => m.Junction && (m_There == null || m_There(m.node)))) Each(m, (i, j) =>
             {
@@ -240,7 +246,7 @@ namespace Instachange
         {
             foreach (var m in meetings)
             {
-                int n = m.arms.Count; var roads = Enumerable.Range(0, n).Where(i => m.arms[i].Two).ToList(); if (roads.Count != 2 || !m.Junction || m.arms.Any(a => a.road < 0)) continue;
+                int n = m.arms.Count; if (m.Crosses) { Cross(m); continue; } var roads = Enumerable.Range(0, n).Where(i => m.arms[i].Two).ToList(); if (roads.Count != 2 || !m.Junction || m.arms.Any(a => a.road < 0)) continue;
                 var ramps = Enumerable.Range(0, n).Where(i => m.arms[i].comes && !m.arms[i].Two).ToList();
                 Func<int, int, bool> across = (i, j) => m.may[i, j] && !m.arms[j].Two && Side(m.arms[i], m.arms[j]) > 0 == !m_Left; var turn = roads.Where(i => Enumerable.Range(0, n).Any(j => across(i, j))).ToList(); if (turn.Count == 0) continue;
                 const Turn all = Turn.Left | Turn.Right | Turn.Straight; var green = new List<Turn[]>(); Func<IEnumerable<int>, Turn, Turn[]> only = (on, what) => { var g = new Turn[n]; foreach (int i in on) g[i] = what; return g; };
@@ -251,6 +257,12 @@ namespace Instachange
                 for (int k = 0; k < n; k++) if (!m.phases.Any(p => p.walk[k])) { var p = m.phases.FirstOrDefault(q => ramps.Any(i => q.go[i] != Turn.None) && !ramps.Contains(k)); if (p != null) p.walk[k] = true; }
                 if (Enumerable.Range(0, n).Any(k => !m.phases.Any(p => p.walk[k]))) m.phases.Add(new Phase { go = new Turn[n], walk = Enumerable.Repeat(true, n).ToArray() });
             }
+        }
+
+        /// <summary>Two streets cross: each has its green light, and meanwhile people walk across the other one.</summary>
+        private static void Cross(Meeting m)
+        {
+            int n = m.arms.Count; m.phases = Enumerable.Range(0, n).Where(i => m.arms[i].comes).Select(i => new Phase { go = Enumerable.Range(0, n).Select(k => k == i ? Turn.Left | Turn.Right | Turn.Straight : Turn.None).ToArray(), walk = Enumerable.Range(0, n).Select(k => k != i && !m.may[i, k]).ToArray() }).ToList();
         }
 
         private void Calm(List<RoadType> types)

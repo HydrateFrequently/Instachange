@@ -37,6 +37,8 @@ namespace Instachange
         private readonly Dictionary<Id, double> m_Lengths = new Dictionary<Id, double>();
         private readonly Dictionary<Id, int> m_Rings = new Dictionary<Id, int>();
         private readonly Dictionary<Id, Dictionary<Id, Id>> m_Pairs = new Dictionary<Id, Dictionary<Id, Id>>();
+        /// <summary>Where a street with one direction begins and where it ends, by its number.</summary>
+        private readonly Dictionary<int, Id[]> m_Ends = new Dictionary<int, Id[]>();
         private readonly Dictionary<Id, Tuple<Kind, int>> m_Kinds = new Dictionary<Id, Tuple<Kind, int>>();
         public readonly bool left;
 
@@ -119,7 +121,7 @@ namespace Instachange
                 bool meets = ends.Any(n => Arms(n).Any(a => !had.Contains(a.road.id) && (highway || a.road.type.highway)));
                 kind = meets && length < (on.All(x => x.type.lanes == 1) ? kLongOne : kLong) || length < kLongBeside && Beside(ends, had, length * kFurther) ? Kind.Ramp : highway ? Kind.Highway : Kind.Street;
             }
-            number = on.Min(x => x.id.index); foreach (var x in on) m_Kinds[x.id] = Tuple.Create(kind, number); return kind;
+            number = on.Min(x => x.id.index); if (kind == Kind.Street && ends.Count == 2) m_Ends[number] = ends.ToArray(); foreach (var x in on) m_Kinds[x.id] = Tuple.Create(kind, number); return kind;
         }
         public Kind Of(Segment s) => Of(s, out _);
 
@@ -135,6 +137,13 @@ namespace Instachange
             return false;
         }
 
+        /// <summary>Whether two streets that meet at a node are the two directions of one road that parts and closes again: each begins where the other one ends, as at a diverging diamond.</summary>
+        private bool Parted(List<Arm> arms)
+        {
+            var on = new HashSet<int>(); foreach (var a in arms) if (a.road.type.oneway) { if (Of(a.road, out int number) != Kind.Street) return false; on.Add(number); }
+            return on.Count == 2 && on.All(m_Ends.ContainsKey) && m_Ends[on.First()][0].Equals(m_Ends[on.Last()][1]) && m_Ends[on.First()][1].Equals(m_Ends[on.Last()][0]) && !m_Ends[on.First()][0].Equals(m_Ends[on.First()][1]) && m_Ends[on.First()].All(n => Arms(n).Any(a => !a.road.type.oneway));
+        }
+
         /// <summary>
         /// Whether a node is a junction of an interchange that gets rules: where ramps, a ring or one side of a highway meet something. Left out are the game's own roundabouts, which are
         /// a single node, and level crossings.
@@ -143,7 +152,7 @@ namespace Instachange
         {
             var n = Node(node); if (n == null || n.border || n.roundabout) return false; var arms = Arms(node); if (arms.Count < 3 || arms.Any(a => a.road.track && !a.road.type.road)) return false;
             foreach (var id in n.ends) { var s = Road(id); if (s != null && !s.type.road && s.track) return false; }
-            return arms.Any(a => { var k = Of(a.road); return k == Kind.Ramp || k == Kind.Ring || k == Kind.Highway && arms.Any(b => !b.road.type.oneway); });
+            return Parted(arms) || arms.Any(a => { var k = Of(a.road); return k == Kind.Ramp || k == Kind.Ring || k == Kind.Highway && arms.Any(b => !b.road.type.oneway); });
         }
     }
 
