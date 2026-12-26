@@ -12,58 +12,124 @@ namespace Instachange
     internal sealed class Aim
     {
         /// <summary>How near the pointer has to be to a highway, how near a second one to that place, and where open ends are looked for.</summary>
-        private const double kNear = 45, kCrossing = 90, kFrom = 150, kTo = 700;
+        private const double kNear = 45, kAvenue = 20, kCrossing = 90, kFrom = 150, kTo = 700, kAlong = 150;
 
         public V at;
         /// <summary>Height of the ground there.</summary>
         public double ground;
         public Id? highway, second;
+        /// <summary>A normal road that crosses the highway already, on the same level or on a bridge. The interchange takes the place of that crossing.</summary>
+        public Id? crossing;
         public double t = 0.5;
         /// <summary>The direction of the highway that is there.</summary>
         private double m_Way;
         /// <summary>Open ends that the new highways run into, and the compass directions that they give.</summary>
         public readonly List<Id> legs = new List<Id>();
         public double? heading, secondHeading;
-        /// <summary>The road type for new highways, or null for the usual.</summary>
+        /// <summary>The road type for new highways, or null for the usual. Also for a highway that is there with both directions on one road, which gets two carriageways.</summary>
         public string prefab;
+        private bool m_Both, m_SecondBoth;
+        /// <summary>The type of the normal road that crosses the highway, or null for the usual, and the most lanes in each direction that it can have in this city.</summary>
+        public string road;
+        public int roadMost;
 
         /// <summary>On free land and joined to nothing: then a plan can be moved along with the pointer.</summary>
         public bool Free => highway == null && legs.Count == 0;
 
+        /// <summary>What meets here. The tile that takes the best type asks for that of a road where one crosses the highway.</summary>
+        public string Joins(Choice c) => crossing != null ? "road" : c.Joins;
+
         /// <summary>quick: without looking for open ends, which reads a large piece of the city.</summary>
         public static Aim At(ICity city, V p, Choice choice, bool quick = false)
         {
-            var a = new Aim { at = p, ground = city.Ground(p) };
+            var over = choice.snapRoads && (choice.type == null || choice.Joins == "road") ? Crossed(city, p, choice) : null; if (over != null) return over;
+            var a = new Aim { at = p, ground = city.Ground(p) }; if (choice.Joins == "road") a.Road(city, choice.roadLanes);
             if (choice.snapRoads)
             {
                 var one = Highways(city, p, kNear).Select(x => Line(city, x.Key, x.Value)).FirstOrDefault(m => m != null);
+                // An avenue can run through where a road crosses it. The pointer has to be on it, because there are many in a city.
+                bool avenue = one == null && choice.Joins == "road"; if (avenue) one = Highways(city, p, kAvenue, Avenue).Select(x => Line(city, x.Key, x.Value, true)).FirstOrDefault(m => m != null);
                 if (one != null)
                 {
-                    a.highway = one.mine.edge.id; a.t = one.mine.t; a.at = one.centre; a.ground = city.Ground(a.at); a.m_Way = Compass(one.dir);
-                    if (choice.Joins == "cross") a.second = Highways(city, one.centre, kCrossing).Select(x => Line(city, x.Key, x.Value)).FirstOrDefault(m => m != null && Math.Abs(m.dir.Dot(one.dir)) < 0.6)?.mine.edge.id;
-                    if (a.second == null) a.prefab = Prefab(city, choice.lanes);
+                    a.highway = one.mine.edge.id; a.m_Both = one.Both; a.t = one.mine.t; a.at = one.centre; a.ground = city.Ground(a.at); a.m_Way = Compass(one.dir);
+                    Mainline two = null; if (choice.Joins == "cross") { two = Highways(city, one.centre, kCrossing).Select(x => Line(city, x.Key, x.Value)).FirstOrDefault(m => m != null && Math.Abs(m.dir.Dot(one.dir)) < 0.6); a.second = two?.mine.edge.id; a.m_SecondBoth = two != null && two.Both; }
+                    if (a.second != null) a.Order(one, two);
+                    if (!avenue && (a.second == null || a.m_Both || a.m_SecondBoth)) a.prefab = Prefab(city, choice.lanes);
                     return a;
                 }
             }
-            if (choice.snapEnds && !quick) a.Ends(city, choice.Joins);
+            if (choice.snapEnds && !quick) a.Ends(city, choice);
+            if (choice.Joins == "road" && choice.through != Through.Highway) { a.prefab = Single(city, choice); if (a.prefab != null) return a; }
             if (a.legs.Count == 0) a.prefab = Prefab(city, choice.lanes);
             return a;
         }
 
-        /// <summary>One-way highways within some metres, the nearest first, with the place on them.</summary>
-        private static List<KeyValuePair<Segment, double>> Highways(ICity city, V p, double near)
+        /// <summary>At a crossing of two highways the place is the crossing, and which one is the first must not depend on the pointer: it would turn the order of the roads round while the player sets it.</summary>
+        private void Order(Mainline one, Mainline two)
+        {
+            double cross = one.dir.Cross(two.dir); if (Math.Abs(cross) > 0.1) at = one.centre + one.dir * ((two.centre - one.centre).Cross(two.dir) / cross);
+            if (Compass(two.dir) % 180 >= Compass(one.dir) % 180) return; second = one.mine.edge.id; highway = two.mine.edge.id; t = two.mine.t; m_SecondBoth = one.Both; m_Both = two.Both; m_Way = Compass(two.dir);
+        }
+
+        /// <summary>
+        /// The place where a normal road crosses a highway already, for a pointer on that road not far from there, or on the highway beside it. Null when there is none,
+        /// or when two highways cross and the pointer is not on the road.
+        /// </summary>
+        private static Aim Crossed(ICity city, V p, Choice choice)
+        {
+            // Mostly the pointer is on neither, and then the city is only read right around it.
+            var on = Highways(city, p, kAvenue, Street.Suits).Select(x => x.Key.id).ToList(); bool fast = Highways(city, p, kNear).Count > 0; if (on.Count == 0 && !fast) return null;
+            var far = new V(kAlong, kAlong); var all = city.Near(p - far, p + far); var highways = all.Where(Fast).ToList(); if (highways.Count == 0) return null;
+            var found = new List<Tuple<double, Segment, Segment, double>>();
+            foreach (var s in all.Where(Street.Suits)) foreach (var h in highways) if (Meet(s, h, out V at, out double t)) { double d = (at - p).Length; if (d <= (on.Count > 0 ? kAlong : kCrossing)) found.Add(Tuple.Create(d, s, h, t)); }
+            foreach (var f in found.OrderBy(f => f.Item1))
+            {
+                var line = Line(city, f.Item3, f.Item4); if (line == null) continue; Street street; try { street = new Street(city, f.Item2.id, line, "", Place.kReach); } catch (Refusal) { continue; }
+                bool mine = on.Any(street.old.edges.Contains); if (!mine && (!fast || f.Item1 > kCrossing)) continue;
+                // Two highways that cross beside it are the better place for the best type, unless the road itself is pointed at.
+                if (!mine && choice.type == null && Highways(city, line.centre, kCrossing).Select(x => Line(city, x.Key, x.Value)).Any(m => m != null && Math.Abs(m.dir.Dot(line.dir)) < 0.6)) return null;
+                return new Aim { at = street.at, ground = city.Ground(street.at), highway = f.Item3.id, t = f.Item4, crossing = f.Item2.id, m_Both = line.Both, m_Way = Compass(line.dir), prefab = line.Both ? Prefab(city, choice.lanes) : null };
+            }
+            return null;
+        }
+
+        /// <summary>Whether a road and a highway cross, and where: at a node that they share, or one above the other. t: the place on the highway.</summary>
+        private static bool Meet(Segment road, Segment highway, out V at, out double t)
+        {
+            foreach (bool first in new[] { true, false }) { var n = first ? highway.start : highway.end; if (!n.Equals(road.start) && !n.Equals(road.end)) continue; t = first ? 0 : 1; at = highway.curve.At(t).Flat; return true; }
+            const int k = 12; at = default; t = 0; double lo = 1e9, hi = -1e9, left = 1e9, right = -1e9; var a = Enumerable.Range(0, k + 1).Select(i => road.curve.At(i / (double)k).Flat).ToArray();
+            foreach (var v in a) { lo = Math.Min(lo, v.z); hi = Math.Max(hi, v.z); left = Math.Min(left, v.x); right = Math.Max(right, v.x); }
+            var h = highway.curve; var c = new[] { h.a, h.b, h.c, h.d }; if (c.Max(q => q.x) < left || c.Min(q => q.x) > right || c.Max(q => q.z) < lo || c.Min(q => q.z) > hi) return false;
+            var b = Enumerable.Range(0, k + 1).Select(i => h.At(i / (double)k).Flat).ToArray(); for (int i = 1; i <= k; i++) for (int j = 1; j <= k; j++) if (Street.Cross(a[i - 1], a[i], b[j - 1], b[j], out at)) { h.Distance(at, out t); return true; }
+            return false;
+        }
+
+        /// <summary>A highway, and no ramp: with one lane in one direction it is one.</summary>
+        private static bool Fast(Segment s) => !s.owned && s.type.highway && (s.type.oneway ? s.type.lanes >= 2 : s.Both);
+
+        private static bool Avenue(Segment s) => !s.owned && !s.type.highway && s.Both;
+
+        /// <summary>The two-way road that a new highway closes into, or null when the city has none of that kind yet.</summary>
+        private static string Single(ICity city, Choice c)
+        {
+            if (c.through == Through.Single) return city.Roads.Where(r => r.highway && !r.oneway && r.lanes == 2).OrderBy(r => r.name == "Highway Twoway - 2 lanes" ? 0 : 1).ThenBy(r => r.cost).FirstOrDefault()?.name;
+            return Enumerable.Range(Choice.kLeastLanes, Choice.kRoads.Length - 1).Where(n => city.Roads.Any(r => r.name == Choice.kRoads[n - 1])).OrderBy(n => Math.Abs(n - c.avenueLanes)).Select(n => Choice.kRoads[n - 1]).FirstOrDefault();
+        }
+
+        /// <summary>Highways, or what is asked for, within some metres, the nearest first, with the place on them.</summary>
+        private static List<KeyValuePair<Segment, double>> Highways(ICity city, V p, double near, Func<Segment, bool> kind = null)
         {
             var far = new V(near, near); var r = new List<Tuple<double, Segment, double>>();
             foreach (var s in city.Near(p - far, p + far))
             {
-                if (s.owned || !s.type.highway || !s.type.oneway || s.type.lanes < 2) continue; // with one lane it is a ramp
+                if (!(kind ?? Fast)(s)) continue;
                 double d = s.curve.Distance(p, out double t); if (d <= near) r.Add(Tuple.Create(d, s, t));
             }
             return r.OrderBy(x => x.Item1).Select(x => new KeyValuePair<Segment, double>(x.Item2, x.Item3)).ToList();
         }
 
         /// <summary>The highway with both its directions, or null when it has only one.</summary>
-        private static Mainline Line(ICity city, Segment s, double t) { try { return new Mainline(city, s.id, t, "highway"); } catch (Refusal) { return null; } }
+        private static Mainline Line(ICity city, Segment s, double t, bool avenue = false) { try { return new Mainline(city, s.id, t, "highway", avenue); } catch (Refusal) { return null; } }
 
         /// <summary>The road type for new highways with so many lanes, or the one with the nearest number.</summary>
         private static string Prefab(ICity city, int lanes)
@@ -72,14 +138,22 @@ namespace Instachange
             return city.Roads.Where(r => r.highway && r.oneway && r.lanes >= Choice.kLeastLanes).OrderBy(r => Math.Abs(r.lanes - lanes)).ThenBy(r => r.cost).FirstOrDefault()?.name;
         }
 
+        /// <summary>Picks the unlocked road with so many lanes in each direction, or the one with the nearest number.</summary>
+        private void Road(ICity city, int lanes)
+        {
+            var known = Enumerable.Range(1, Choice.kRoads.Length).Where(n => city.Roads.Any(r => r.name == Choice.kRoads[n - 1])).ToList(); if (known.Count == 0) return;
+            roadMost = known.Last(); road = Choice.kRoads[known.OrderBy(n => Math.Abs(n - lanes)).First() - 1];
+        }
+
         // ---- open ends ----
 
-        private void Ends(ICity city, string joins)
+        private void Ends(ICity city, Choice choice)
         {
+            string joins = choice.Joins; bool avenue = choice.OnAvenue(this);
             var found = new List<Tuple<double, V, Id>>(); var far = new V(kTo, kTo);
             foreach (var s in city.Near(at - far, at + far))
             {
-                if (s.owned || !s.type.highway || !s.type.oneway || s.type.lanes < 2) continue;
+                if (avenue ? !Avenue(s) : !Fast(s)) continue;
                 foreach (bool start in new[] { true, false })
                 {
                     var n = city.Node(start ? s.start : s.end); if (n.border || n.ends.Count != 1) continue;
@@ -90,7 +164,7 @@ namespace Instachange
             }
             // The nearest in each direction: the other carriageway ends beside it.
             var ways = new List<KeyValuePair<V, Id>>();
-            foreach (var f in found.OrderBy(f => f.Item1)) if (ways.All(w => w.Key.Dot(f.Item2) < 0.7) && city.Segment(f.Item3) is Segment s && Line(city, s, 0.5) != null) ways.Add(new KeyValuePair<V, Id>(f.Item2, f.Item3));
+            foreach (var f in found.OrderBy(f => f.Item1)) if (ways.All(w => w.Key.Dot(f.Item2) < 0.7) && city.Segment(f.Item3) is Segment s && Line(city, s, 0.5, avenue) != null) ways.Add(new KeyValuePair<V, Id>(f.Item2, f.Item3));
             if (ways.Count == 0) return;
             // Two that face each other are the highway that runs through.
             int first = Enumerable.Range(0, ways.Count).Where(i => ways.Any(o => o.Key.Dot(ways[i].Key) < -0.9)).DefaultIfEmpty(0).First(); var way = ways[first].Key;
@@ -107,16 +181,28 @@ namespace Instachange
         public static double Compass(V way) => Choice.Turn(90 - Math.Atan2(way.z, way.x) * 180 / Math.PI);
 
         /// <summary>Whether the player's angle and lanes count here, or the highways that are there have both already.</summary>
-        public bool TakesAngle => second == null && secondHeading == null;
-        public bool TakesLanes(Choice c) => prefab != null && (highway == null || c.Joins != "road");
+        public bool TakesAngle => second == null && crossing == null && secondHeading == null;
+        /// <summary>Whether the first road and the second one can bend: only new ones that do not run into an open end.</summary>
+        public bool TakesBend => Free;
+        public bool TakesSecondBend => TakesAngle;
+        public bool TakesLanes(Choice c) => prefab != null && (highway != null || c.Joins != "road" || c.through != Through.Single) && (highway == null || m_Both || c.Joins != "road");
 
         /// <summary>Puts the place into a question.</summary>
         public void Tell(JObject q, Choice c)
         {
-            double along;
+            // In a question a bend is a radius, above 0 to the left.
+            Func<double, double> radius = b => b == 0 ? 0 : Math.Round(-1000 / b, 1);
+            foreach (bool second in new[] { false, true })
+            {
+                if (!(second ? TakesSecondBend : TakesBend)) continue; string name = second ? "second_bend" : "bend"; double ahead = c.BendOf(second, false);
+                if (ahead != 0) q[name + "_radius"] = radius(ahead); if (c.Split(second)) q[name + "_behind_radius"] = radius(c.BendOf(second, true));
+            }
+            double along; if (road != null) q["crossing_road"] = road;
             if (highway != null)
             {
                 q["highway"] = highway.Value.ToString(); q["t"] = Math.Round(t, 4);
+                if (prefab != null && m_Both) q["prefab"] = prefab; if (prefab != null && m_SecondBoth) q["second_prefab"] = prefab;
+                if (crossing != null) { q["existing_road"] = crossing.Value.ToString(); return; }
                 if (second != null) { q["second_highway"] = second.Value.ToString(); return; }
                 // Which way the traffic runs on the carriageway that is nearer must not matter, so the angle counts from the half of the compass that begins in the north.
                 along = m_Way; if (along >= 180) along -= 180;
@@ -136,8 +222,9 @@ namespace Instachange
         /// <summary>The same place, as far as a plan for it is concerned.</summary>
         public bool Same(Aim o)
         {
-            if (o == null || !Equals(highway, o.highway) || !Equals(second, o.second) || prefab != o.prefab || !legs.SequenceEqual(o.legs)) return false;
-            if (second != null) return true; // the crossing says where
+            if (o != null && crossing != null && o.crossing != null) return (at - o.at).Length < 5 && prefab == o.prefab; // the same crossing can be found from any road at it
+            if (o != null && second != null && o.second != null) return (at - o.at).Length < 15 && prefab == o.prefab;
+            if (o == null || !Equals(crossing, o.crossing) || !Equals(highway, o.highway) || !Equals(second, o.second) || prefab != o.prefab || road != o.road || !legs.SequenceEqual(o.legs)) return false;
             return (at - o.at).Length < 2;
         }
     }

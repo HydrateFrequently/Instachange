@@ -15,11 +15,15 @@ namespace RampSolver
         /// <summary>The two nodes, to the right and to the left as seen going away, with their heights.</summary>
         public V right, left;
         public double rightY, leftY;
+        /// <summary>Both directions go on in one two-way road, with one node: then the lanes that each direction has there, and right and left are where the
+        /// middles of the two carriageways have to come so that their inner lanes run straight on into it. 0: two one-way roads.</summary>
+        public int rightLanes, leftLanes;
+        public bool One => rightLanes > 0;
 
         public double Gap => Math.Abs((right - left).Dot(V.Right(heading)));
 
         /// <summary>In a mirror, where the other carriageway is the one that goes away.</summary>
-        public Stump Mirrored() => new Stump { id = id, at = new V(-at.x, at.z), heading = Math.PI - heading, grade = grade, right = new V(-left.x, left.z), left = new V(-right.x, right.z), rightY = leftY, leftY = rightY };
+        public Stump Mirrored() => new Stump { id = id, at = new V(-at.x, at.z), heading = Math.PI - heading, grade = grade, right = new V(-left.x, left.z), left = new V(-right.x, right.z), rightY = leftY, leftY = rightY, rightLanes = leftLanes, leftLanes = rightLanes };
     }
 
     /// <summary>Where one carriageway runs into its node of a stump.</summary>
@@ -28,23 +32,55 @@ namespace RampSolver
         public Stump stump; public V node; public double y, station;
         /// <summary>1: at the end of the track, -1: at its beginning.</summary>
         public int end;
-        /// <summary>The first metres climb as the stump does.</summary>
-        private const double kSame = 30;
+        /// <summary>The first metres climb as the stump does: longer where the two directions come together there, so that both are one surface.</summary>
+        private double Same => stump.One ? Narrow.kStep : 30;
+        /// <summary>The lanes of the highway that is there, in this direction.</summary>
+        public int Lanes => end > 0 ? stump.rightLanes : stump.leftLanes;
 
         /// <summary>How far to the right of the track the node lies.</summary>
         public double Aside(Track t) { var q = t.At(station, out double h); double d = (node - q).Dot(V.Right(h)); return Math.Abs(d) < 0.05 ? 0 : d; }
 
         /// <summary>The metres that a carriageway needs to get over to the node.</summary>
-        public double Room(Plan p, Track t) { double d = Math.Abs(Aside(t)); return d < 0.3 ? 0 : Math.Max(60, Math.Sqrt(6 * d * p.limits.legBend)); }
+        public double Room(Plan p, Track t) { double d = Math.Abs(Aside(t)); if (stump.One) return Narrow.Room(p.limits, d, t.lanes, Lanes); return d < 0.3 ? 0 : Math.Max(60, Math.Sqrt(6 * d * p.limits.legBend)); }
 
         /// <summary>The lowest height at a distance, given the one that the land asks for: from the node on no steeper than the road may be.</summary>
         public double Floor(double s, double land, double deepest, double slope)
         {
             double away = (station - s) * end, g = Math.Max(-slope, Math.Min(slope, stump.grade)); // away: back towards the interchange
-            if (away <= kSame) return y - g * away;
-            double at = y - g * kSame, most = 0.9 * slope * (away - kSame);
+            if (away <= Same) return y - g * away;
+            double at = y - g * Same, most = 0.9 * slope * (away - Same);
             return Math.Max(at - most, Math.Max(deepest, Math.Min(at + most, land)));
         }
+    }
+
+    /// <summary>
+    /// Where a carriageway runs into a highway whose two directions are one road. On the way its lanes end one by one on the outer side, so that the inner
+    /// ones run straight on, and it comes in at a small angle, as the game's own interchanges do it: those have 11 to 22 degrees on each side. Here
+    /// both sides together have the angle of a ramp's joint, which is known to pass.
+    /// </summary>
+    public sealed class Narrow
+    {
+        /// <summary>Metres with each number of lanes, enough for the borders of both directions to part before the next node.</summary>
+        public const double kStep = 60;
+        private const double kBend = 500;
+        public string track;
+        /// <summary>1: at the end of the track, -1: at its beginning. lanes: how many it has there.</summary>
+        public int end, lanes;
+        /// <summary>Where the number of lanes changes, from the end on.</summary>
+        public double[] at;
+
+        /// <summary>The metres in which it comes over from its own line, in one bend.</summary>
+        public static double Over(Limits l, double aside) { double d = Math.Abs(aside); return d < 0.05 ? 0 : 2 * d / Math.Min(l.stubAngle / 2, Math.Sqrt(2 * d / kBend)); }
+        /// <summary>The metres that are needed for that and for the lanes.</summary>
+        public static double Room(Limits l, double aside, int lanes, int into) => Math.Max(Over(l, aside), Math.Abs(lanes - into) * kStep + Pieces.kShortest);
+
+        public Narrow(Track t, int end, int lanes)
+        {
+            track = t.name; this.end = end; this.lanes = lanes;
+            at = Enumerable.Range(1, Math.Abs(t.lanes - lanes)).Select(i => end < 0 ? t.first + i * kStep : t.Last - i * kStep).ToArray();
+        }
+        /// <summary>How many of the changes lie between the interchange and a place.</summary>
+        public int Passed(double s) => at.Count(x => end < 0 ? s < x : s > x);
     }
 
     /// <summary>Legs that run into highways that are there.</summary>
@@ -138,9 +174,9 @@ namespace RampSolver
                     if (p.Needs(t, false, out double lo, out double hi))
                     {
                         double left = end > 0 ? m.station - hi : lo - m.station, need = 20 + m.Room(p, t);
-                        if (left < need) return FormattableString.Invariant($"{t.name} is {need - left:0} m too short: the interchange needs more room before the highway {m.stump.id}");
+                        if (left < need) { string no = FormattableString.Invariant($"{t.name} is {need - left:0} m too short: the interchange needs more room before the highway {m.stump.id}"); if (p.faults == null) return no; p.Note(no, 1 + (need - left) / 10); }
                     }
-                    double off = m.y - t.Height(m.station); if (Math.Abs(off) > 0.6) return FormattableString.Invariant($"{t.name} would reach the highway {m.stump.id} {Math.Abs(off):0.0} m too {(off < 0 ? "high" : "low")}");
+                    double off = m.y - t.Height(m.station); if (Math.Abs(off) > 0.6) { string no = FormattableString.Invariant($"{t.name} would reach the highway {m.stump.id} {Math.Abs(off):0.0} m too {(off < 0 ? "high" : "low")}"); if (p.faults == null) return no; p.Note(no, 1 + Math.Abs(off)); }
                     for (int i = 0; i < t.Count; i++) { double d = Math.Abs(t.Station(i) - m.station); if (d < 100) t.y[i] += off * (1 - d / 100); }
                 }
             return null;

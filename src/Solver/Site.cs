@@ -13,11 +13,16 @@ namespace RampSolver
         public double gap = 24;
         /// <summary>The same where its legs end, the one it runs to and the one it comes from, or 0 for no change: what should join there may lie wider or closer.</summary>
         public double ahead, behind;
+        /// <summary>For a new highway whose two directions close into one two-way road at both ends: the lanes that each direction has there, and how far from
+        /// its middle those lie. 0: they end as two one-way roads.</summary>
+        public int one; public double oneAt;
         /// <summary>It is there already and keeps its heights.</summary>
         public bool stays;
+        /// <summary>And it ends loosely, so that what is new may go on from there: then its two directions end side by side.</summary>
+        public bool loose;
         /// <summary>Highways that are there and that its legs run into, at most one for each leg. See Stumps.</summary>
         public readonly List<Stump> stumps = new List<Stump>();
-        public static Highway Bent(string name, V at, double heading, double radius = 0, double half = 1500, int lanes = 3, double gap = 24) => new Highway { middle = Track.Arc(name, at, heading, radius, half), lanes = lanes, gap = gap };
+        public static Highway Bent(string name, V at, double heading, double radius = 0, double half = 1500, int lanes = 3, double gap = 24, double? behind = null) => new Highway { middle = Track.Arc(name, at, heading, behind ?? radius, radius, half, 5), lanes = lanes, gap = gap };
     }
 
     /// <summary>One thing that can be set: a number, or a range to look in. Metres, degrees or counts, as people say them.</summary>
@@ -52,6 +57,8 @@ namespace RampSolver
         /// <summary>An outline that ramps should stay inside, and whether they must.</summary>
         public V[] inside;
         public bool mustStayInside;
+        /// <summary>Plan.swapped of a plan whose crossings are to be passed in the same order again, or null: then the search is free to choose.</summary>
+        public IReadOnlyList<string> swapped;
         /// <summary>Values that were given: name to a value, or to a range.</summary>
         public Dictionary<string, double[]> given { get; private set; } = new Dictionary<string, double[]>();
         public int tries = 160, seed = 1;
@@ -66,6 +73,10 @@ namespace RampSolver
             var usual = new Limits(); if (limits.rampSlope != usual.rampSlope || limits.highwaySlope != usual.highwaySlope) return null;
             var r = (Site)MemberwiseClone(); r.limits = limits.Copy(); r.limits.rampSlope = 0.09; r.limits.highwaySlope = 0.06; r.limits.roadSlope = Math.Max(limits.roadSlope, 0.08); r.graded = null; return r;
         }
+
+        /// <summary>Plans that break rules are taken too: see Nearest.</summary>
+        public bool lenient;
+        internal Site Copy() { var r = (Site)MemberwiseClone(); r.limits = limits.Copy(); return r; }
 
         /// <summary>The same place with one more setting, or with another value for it. Null when it cannot have that value.</summary>
         public Site With(string name, double value)
@@ -103,13 +114,13 @@ namespace RampSolver
             var r = new Site { a = Mirrored(a), b = Mirrored(b), road = road?.Mirrored(), roadWidth = roadWidth, limits = limits, mustStayInside = mustStayInside, ends = ends, tries = tries, seed = seed, flow = flow, size = size, height = height };
             if (land != null) { var l = land; r.land = v => l(new V(-v.x, v.z)); }
             foreach (var t in through) r.through.Add(t.Mirrored());
-            foreach (var g in given) r.given[g.Key] = g.Value;
+            r.swapped = swapped; foreach (var g in given) r.given[g.Key] = g.Value;
             r.inside = inside?.Select(v => new V(-v.x, v.z)).ToArray();
             return r;
         }
         private static Highway Mirrored(Highway h)
         {
-            if (h == null) return null; var r = new Highway { middle = h.middle.Mirrored(), lanes = h.lanes, gap = h.gap, ahead = h.ahead, behind = h.behind, stays = h.stays };
+            if (h == null) return null; var r = new Highway { middle = h.middle.Mirrored(), lanes = h.lanes, gap = h.gap, ahead = h.ahead, behind = h.behind, one = h.one, oneAt = h.oneAt, stays = h.stays, loose = h.loose };
             foreach (var s in h.stumps) r.stumps.Add(s.Mirrored()); return r;
         }
 
@@ -117,6 +128,7 @@ namespace RampSolver
         {
             var p = new Plan(limits) { type = type, land = land, graded = graded };
             foreach (var t in through) { var c = t.Part(t.first, t.Last); c.kind = Kind.Fixed; p.tracks.Add(c); }
+            foreach (var g in given) if (g.Key.StartsWith(Settings.kStub + "@", StringComparison.Ordinal)) p.stubs[g.Key.Substring(Settings.kStub.Length + 1)] = g.Value[0];
             return p;
         }
     }

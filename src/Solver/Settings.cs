@@ -20,6 +20,8 @@ namespace RampSolver
             R("joint_length", 10, 80, 1, l => l.stub, (l, v) => l.stub = v, "straight piece of a ramp right where it leaves or joins a highway"),
             R("joint_angle", 2, 30, kDeg, l => l.stubAngle, (l, v) => l.stubAngle = v, "degrees between that piece and the highway"),
             R("extra_lane", 40, 400, 1, l => l.extra, (l, v) => l.extra = v, "length of the highway's extra lane before an exit and after an entry"),
+            R("leg_length", 30, 200, 1, l => l.leg, (l, v) => l.leg = v, "how far the highways and the road go on after the last lane, bridge or ramp"),
+            R("leg_to_ground", 0, 1, 1, l => l.legToGround, (l, v) => l.legToGround = v, "1: new highways come down to the ground before they end, 0: they may end on a bridge, which makes them shorter"),
             R("leg_radius", 150, 3000, 1, l => l.legBend, (l, v) => l.legBend = v, "bend with which the two directions go over to another gap at the end of a leg"),
             R("ramp_slope", 2, 12, 0.01, l => l.rampSlope, (l, v) => l.rampSlope = v, "steepest ramp, percent"),
             R("highway_slope", 1, 10, 0.01, l => l.highwaySlope, (l, v) => l.highwaySlope = v, "steepest highway, percent"),
@@ -36,13 +38,26 @@ namespace RampSolver
             R("weave_distance", 0, 1500, 1, l => l.weave, (l, v) => l.weave = v, "least distance between an entry and the next exit"),
         };
 
+        /// <summary>How far the ends of the roads stand out. With "@" and a name of Plan.Stub it is for that end alone.</summary>
+        public const string kStub = "leg_length";
+
         /// <summary>Sets one thing. Null when done, otherwise what is wrong with it.</summary>
         public static string Set(Site site, string name, double[] v)
         {
             if (v == null || v.Length < 1 || v.Length > 2 || v.Any(x => double.IsNaN(x) || double.IsInfinity(x))) return $"{name}: give one number, or two for a range";
             Array.Sort(v = v.ToArray());
             int at = name.IndexOf('@'); string whole = name; if (at >= 0) name = name.Substring(0, at); // the size of one ramp alone, see Solver.One
+            if (at >= 0 && name == kStub)
+            {
+                var one = s_Rules.First(x => x.name == name); if (v.Length != 1 || whole.Length == at + 1 || v[0] < one.least || v[0] > one.most) return FormattableString.Invariant($"{whole}: one number, {one.least:0} to {one.most:0} metres, for one end of a road");
+                site.given[whole] = v; return null;
+            }
             if (at >= 0 && (v.Length != 1 || whole.Length == at + 1 || !Solver.Recipes.Any(x => Has(x, whole)))) return $"{whole}: one number, for a size of a type and the name of one ramp";
+            if (name == kSize)
+            {
+                if (at >= 0 || v.Length != 1 || v[0] != 0 && (v[0] < 100 || v[0] > 5000)) return "size: 100 to 5000 metres, or 0 for what suits best";
+                if (v[0] > 0) site.given[name] = v; else site.given.Remove(name); return null;
+            }
             if (s_Places.Contains(name)) { if (v.Length != 1 || v[0] < 0 || v[0] > 3000) return $"{whole}: one number, 0 to 3000"; site.given[whole] = v; return null; }
             switch (name)
             {
@@ -56,6 +71,7 @@ namespace RampSolver
                 if (v.Length != 1) return $"{name}: give one number";
                 if (v[0] < r.least || v[0] > r.most) return FormattableString.Invariant($"{name}: {r.least:0.##} to {r.most:0.##}, {r.about}");
                 if (name == "layers" && v[0] != Math.Floor(v[0])) return "layers: a whole number, 0 to 4";
+                if (name == "leg_to_ground" && v[0] != Math.Floor(v[0])) return "leg_to_ground: 0 or 1";
                 r.set(site.limits, v[0] * r.scale); return null;
             }
             var knobs = Solver.Recipes.SelectMany(x => x.knobs).Where(k => k.name == name).ToList();
@@ -72,6 +88,9 @@ namespace RampSolver
         /// </summary>
         public const string kOuter = "outer_distance", kOuterRun = "outer_run";
         private static readonly string[] s_Places = { kOuter, kOuterRun };
+
+        /// <summary>How large the whole interchange should be, in metres: see Plan.Across.</summary>
+        public const string kSize = "size";
 
         /// <summary>Whether a type has a setting with this name, also for one ramp alone.</summary>
         public static bool Has(Recipe type, string name)
@@ -93,6 +112,7 @@ namespace RampSolver
             r.Add(new General { name = "compact", about = "what matters more, a small interchange", least = 0, usual = 1, most = 10 });
             r.Add(new General { name = "flow", about = "what matters more, gentle bends", least = 0, usual = 1, most = 10 });
             r.Add(new General { name = "low", about = "what matters more, low bridges", least = 0, usual = 1, most = 10 });
+            r.Add(new General { name = kSize, about = "metres that the ramps should reach across along the first highway or beside it, whichever is more; the nearest that fits, 0 for what suits best", least = 0, usual = 0, most = 5000 });
             r.Add(new General { name = "tries", about = "how long to look", least = 1, usual = 120, most = 2000 });
             r.Add(new General { name = "variant", about = "another number gives another solution", least = -1e6, usual = 1, most = 1e6 });
             return r;

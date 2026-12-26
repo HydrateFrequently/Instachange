@@ -18,11 +18,12 @@ namespace RampSolver
         {
             var y = new double[kSize, kSize]; var w = new double[kSize, kSize]; bool level = true;
             for (int i = 0; i < kSize; i++) for (int k = 0; k < kSize; k++) { y[i, k] = site.land(new V((i - kHalf) * kCell, (k - kHalf) * kCell)); w[i, k] = Far(i, k) > 900 ? 0.1 : 1; if (Math.Abs(y[i, k] - y[0, 0]) > 0.01) level = false; }
-            foreach (var h in new[] { site.a, site.b }) if (h != null && h.stays && h.middle.y != null)
-                for (int n = 0; n < h.middle.Count; n++)
+            var there = new[] { site.a, site.b }.Where(h => h != null && h.stays && h.middle.y != null).Select(h => h.middle).ToList(); if (site.road?.floor != null) there.Add(site.road);
+            foreach (var t in there)
+                for (int n = 0; n < t.Count; n++)
                 {
-                    int i = (int)Math.Round(h.middle.p[n].x / kCell) + kHalf, k = (int)Math.Round(h.middle.p[n].z / kCell) + kHalf; if (i < 0 || k < 0 || i >= kSize || k >= kSize) continue;
-                    if (Math.Abs(h.middle.y[n] - y[i, k]) > 0.01) level = false; y[i, k] = h.middle.y[n]; w[i, k] = 12;
+                    int i = (int)Math.Round(t.p[n].x / kCell) + kHalf, k = (int)Math.Round(t.p[n].z / kCell) + kHalf; if (i < 0 || k < 0 || i >= kSize || k >= kSize) continue;
+                    if (Math.Abs(t.y[n] - y[i, k]) > 0.01) level = false; y[i, k] = t.y[n]; w[i, k] = 12;
                 }
             m_Y = y; if (level) return;
             foreach (double wide in new[] { 60.0, 90, 130, 180, 240, 320, 420, 560, 750 }) { m_Y = Smooth(y, w, wide); if (Steepest() <= slope) break; }

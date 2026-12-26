@@ -17,6 +17,10 @@ namespace Instachange
             public string knob; public P at; public double value, perMetre;
             /// <summary>The name of this size for this ramp alone, or null where there is only one such ramp.</summary>
             public string own;
+            /// <summary>For the end of a road: the entry of the question that bends this side of it, and the direction in which the road leaves the crossing. Null where it can't bend.</summary>
+            public string bend; public V way;
+            public bool Second => bend.StartsWith("second", StringComparison.Ordinal);
+            public bool Behind => bend.IndexOf("behind", StringComparison.Ordinal) > 0;
         }
 
         /// <summary>An arrow on the map that takes one of the two roads up or down. to: the order of the roads after that (see Layers).</summary>
@@ -26,22 +30,40 @@ namespace Instachange
         /// <summary>Compass direction of the first highway when it was asked for.</summary>
         public double rotation;
         public string type;
+        /// <summary>The whole plan as text. Two plans with the same one are the same.</summary>
+        public string key;
         public double width, depth, top, tight;
+        /// <summary>How far it reaches along the first highway or beside it, whichever is more: what the size slider sets.</summary>
+        public double across;
         public bool steeper, weaves;
         /// <summary>Which of the two roads lies on top, as in Layers, or 0 when they do not cross.</summary>
         public int layers;
         public readonly Dictionary<string, double> used = new Dictionary<string, double>();
         /// <summary>Sizes of one ramp alone as they came out, by names of Solver.One.</summary>
         public readonly Dictionary<string, double> ramps = new Dictionary<string, double>();
+        /// <summary>Its bridges, as the answer has them: given back with the next question they stay.</summary>
+        public string[] swapped;
+        /// <summary>The codes of the rules that it breaks, the worst first: then it is what comes nearest where nothing fits. See Nearest.</summary>
+        public readonly List<string> breaks = new List<string>();
+        /// <summary>The worst of them as the answer has it: code, text, missing_m.</summary>
+        public JToken worst;
+        public bool Broken => breaks.Count > 0;
+        /// <summary>Whether all its ends meet the roads that they should.</summary>
+        public bool joined = true;
+        /// <summary>The ends of its roads that belong to nothing else: the setting of each, how long it is, and where it ends.</summary>
+        public readonly List<Handle> ends = new List<Handle>();
         public readonly List<Joint> nodes = new List<Joint>();
         public readonly List<Road> roads = new List<Road>();
         public readonly List<Id> remove = new List<Id>();
         public readonly List<int> lights = new List<int>();
+        /// <summary>Nodes where the game would put traffic lights by itself, and no traffic meets.</summary>
+        public readonly List<int> dark = new List<int>();
 
         public static Drawn Of(JToken p, Aim aim, double rotation)
         {
-            var d = new Drawn { aim = aim, rotation = rotation, type = (string)p["type"], width = (double)p["size_m"][0], depth = (double)p["size_m"][1], top = (double)p["highest_road_m"], tight = (double)p["tightest_ramp_m"], steeper = (bool)p["steeper"], weaves = (bool)p["weaves"], layers = (int?)p["layers"] ?? 0 };
+            var d = new Drawn { aim = aim, rotation = rotation, key = p.ToString(Newtonsoft.Json.Formatting.None), type = (string)p["type"], width = (double)p["size_m"][0], depth = (double)p["size_m"][1], across = (double)p["across_m"], top = (double)p["highest_road_m"], tight = (double)p["tightest_ramp_m"], steeper = (bool)p["steeper"], weaves = (bool)p["weaves"], layers = (int?)p["layers"] ?? 0 };
             foreach (var u in (JObject)p["settings_used"]) d.used[u.Key] = (double)u.Value;
+            d.swapped = p["swapped"]?.Select(x => (string)x).ToArray();
             if (p["ramp_settings"] is JObject own) foreach (var u in own) d.ramps[u.Key] = (double)u.Value;
             foreach (var n in p["nodes"]) { var j = new Joint { at = Place(n["at"]) }; if (n["joins"] != null && Id.Read((string)n["joins"], out var id)) j.joins = id; d.nodes.Add(j); }
             foreach (var r in p["roads"])
@@ -49,8 +71,32 @@ namespace Instachange
                 string name = (string)r["name"] ?? ""; int tab = name.IndexOf('\t'); var f = r["flags"];
                 d.roads.Add(new Road { prefab = (string)r["prefab"], track = tab < 0 ? name : name.Substring(0, tab), from = (int)r["from"], to = (int)r["to"], curve = r["curve"].Select(Place).ToArray(), general = (uint)f["general"], left = (uint)f["left"], right = (uint)f["right"] });
             }
+            if (p["breaks"] is JArray broken) { d.breaks.AddRange(broken.Select(b => (string)b["code"])); d.joined = (bool)p["joined"]; d.worst = broken.FirstOrDefault(); }
+            foreach (var e in p["ends"] ?? new JArray()) d.ends.Add(new Handle
+            {
+                knob = Settings.kStub, own = (string)e["setting"], value = (double)e["length_m"], perMetre = 1, at = Place(e["at"]),
+                bend = (Place(e["at"]).Flat - (aim?.at ?? new V())).Length < kNear ? null : Bends(aim, (string)e["bend"]), way = V.Along((90 - (double)e["heading_deg"]) * Math.PI / 180)
+            });
             foreach (var r in p["remove"]) if (Id.Read((string)r, out var id)) d.remove.Add(id);
-            d.lights.AddRange(p["lights"].Select(l => (int)l)); return d;
+            d.lights.AddRange(p["lights"].Select(l => (int)l)); if (p["no_lights"] is JArray dark) d.dark.AddRange(dark.Select(l => (int)l)); return d;
+        }
+
+        private static string Bends(Aim aim, string name) => aim != null && (name.StartsWith("second", StringComparison.Ordinal) ? aim.TakesSecondBend : aim.TakesBend) ? name : null;
+
+        /// <summary>Pulling the end of a road less than this many metres to the side, or a thirtieth of how far out it is, leaves its bend alone.</summary>
+        private const double kSide = 10;
+        /// <summary>An end so near to the crossing has no room for a bend.</summary>
+        private const double kNear = 100;
+
+        /// <summary>
+        /// What pulling the end of a road does. Outwards makes it longer, sideways bends its side of the road: the end goes along on a curve from the crossing.
+        /// to: where it is pulled to. bend: how much its side bends now, as in Choice, and from then on. bends: it was pulled to the side already. The result is by how much longer it gets.
+        /// </summary>
+        public double Pull(Handle h, V to, ref double bend, ref bool bends)
+        {
+            Func<V, double[]> arc = p => { var v = p - aim.at; double d = Math.Max(1, v.Length), a = Math.Max(-1.4, Math.Min(1.4, Math.Atan2(v.Dot(new V(h.way.z, -h.way.x)), v.Dot(h.way)))); return new[] { 2 * Math.Sin(a) / d, Math.Abs(a) < 1e-6 ? d : d * a / Math.Sin(a), d }; };
+            var was = arc(h.at.Flat); var now = arc(to); double longer = now[1] - was[1], turn = now[0] - was[0], side = Math.Abs(turn) * now[2] * now[2] / 2; if (h.bend == null) return (to - aim.at).Length - (h.at.Flat - aim.at).Length;
+            if (side < Math.Min(kSide, now[2] / 30) && !bends) return longer; bends = true; bend += (h.Behind ? -1000 : 1000) * turn; return Math.Abs(longer) < side / 2 ? 0 : longer;
         }
 
         private static P Place(JToken t) => new P(new V((double)t[0], (double)t[2]), (double)t[1]);
@@ -70,10 +116,10 @@ namespace Instachange
         private static readonly Dictionary<string, string[]> s_On = new Dictionary<string, string[]>
         {
             { "outer_radius", new[] { "right" } }, { "sweep_radius", new[] { "left" } }, { "flyover_radius", new[] { "left" } }, { "left_radius", new[] { "left" } }, { "loop_radius", new[] { "loop", "left" } },
-            { "ring_radius", new[] { "ring" } }, { "ring_roundness", new[] { "ring" } }, { "reach", new[] { "off ", "on " } }, { "turn_radius", new[] { "off left", "on left" } }, { "slip_radius", new[] { "off right", "on right" } }
+            { "ring_radius", new[] { "ring" } }, { "end_radius", new[] { "dogbone" } }, { "ring_roundness", new[] { "ring" } }, { "reach", new[] { "off ", "on " } }, { "turn_radius", new[] { "off left", "on left" } }, { "slip_radius", new[] { "off right", "on right" } }
         };
 
-        /// <summary>Where the sizes of the plan can be dragged: one place on each ramp, and one on each piece of a ring.</summary>
+        /// <summary>Where the sizes of the plan can be dragged: one place on each ramp, one on each piece of a ring, and one at the end of each road.</summary>
         public List<Handle> Handles()
         {
             var r = new List<Handle>(); var tracks = roads.GroupBy(x => x.track).ToDictionary(g => g.Key, g => g.ToList());
@@ -85,7 +131,7 @@ namespace Instachange
                     var on = tracks.Where(t => t.Key.StartsWith(start, StringComparison.Ordinal) && Fits(u.Key, start, t.Value)).OrderBy(t => t.Key, StringComparer.Ordinal).Select(t => t.Value).ToList(); if (on.Count == 0) continue;
                     foreach (var t in on)
                     {
-                        var h = On(u.Key, u.Value, t); if (!u.Key.StartsWith("ring", StringComparison.Ordinal) && t[0].track != "loop") { h.own = Solver.One(u.Key, t[0].track); if (used.TryGetValue(h.own, out double alone)) h.value = alone; if (ramps.TryGetValue(h.own, out alone)) h.value = alone; }
+                        var h = On(u.Key, u.Value, t); if (!u.Key.StartsWith("ring", StringComparison.Ordinal) && u.Key != "end_radius" && t[0].track != "loop") { h.own = Solver.One(u.Key, t[0].track); if (used.TryGetValue(h.own, out double alone)) h.value = alone; if (ramps.TryGetValue(h.own, out alone)) h.value = alone; }
                         // An outer ramp that goes around others is moved by where it runs: its bend follows from that.
                         if (u.Key == "outer_radius" && ramps.TryGetValue(Solver.One(Settings.kOuter, t[0].track), out double way)) { h.knob = Settings.kOuter; h.own = Solver.One(Settings.kOuter, t[0].track); h.value = way; }
                         r.Add(h);
@@ -93,7 +139,7 @@ namespace Instachange
                     if (u.Key == "loop_radius") break; // "left" is for the types whose loops have no name of their own
                 }
             }
-            return r;
+            r.AddRange(ends); return r;
         }
 
         /// <summary>The arrows at both roads. now: the order from which they lead on. Each stands beside the crossing where the sizes leave most room.</summary>
