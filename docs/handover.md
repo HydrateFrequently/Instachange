@@ -158,6 +158,9 @@ The tool for players:
 - When nothing fits, does the game draw the plan that comes nearest, with the failing sections red? A click on the map takes it into the workshop, and only the Build button there builds it, when the game takes it. The solver is stricter than the game in some things (slopes, heights, bends, weaving), so a plan can be all blue and still break a limit; the panel says so then.
 - Do the points at the road ends change the length of every end, and with Shift only of one? They exist only at open ends, not where a highway that is there goes on.
 - After a handle is let go the plan before stays in sight until the new one is there, now also on highways that exist. Does that flicker?
+- While a point is dragged the tool asks one question after the other (`InterchangeTool.Follow`), always for the newest place, and shows each answer. The solver takes 3 to 40 ms for most types and about 100 to 300 ms for Cloverstack, Stack, Turbine and Three flyovers (measured in the cloud on one processor). How long the game takes to read the place and to draw a new preview is not known. Is it smooth, does Ctrl slow it down, and does Shift + Ctrl work?
+- Pulling the end of a road sideways bends that side alone (`Drawn.Pull`), so both sides can make an S. Is it easy to pull an end straight out without bending it? It has to go 10 m to the side first.
+- "Performance rendering" on the mod's page in the options (`OptionsPage`) draws lines in place of the preview while a point is dragged or a slider moves. Is the page there, does it keep the value after a restart, do the lines lie at the heights of the roads, and does it help?
 
 ## Building and loading a mod
 

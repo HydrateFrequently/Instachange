@@ -45,7 +45,7 @@ namespace Instachange
                 ["searching"] = t.Searching, ["refused"] = why?.title, ["missing"] = why?.missing ?? 0, ["advice"] = why?.advice, ["a"] = why?.a, ["b"] = why?.b, ["past"] = why != null && plan == null && t.Last != null, ["near"] = why != null && plan != null, ["ready"] = t.Buildable, ["variant"] = t.Variant,
                 ["rotation"] = Math.Round(c.rotation), ["angle"] = Math.Round(c.angle), ["leastAngle"] = c.LeastAngle, ["mostAngle"] = c.MostAngle, ["lanes"] = c.OnAvenue(aim) ? c.avenueLanes : c.lanes, ["mostLanes"] = c.OnAvenue(aim) ? Choice.kRoads.Length : Choice.kMostLanes, ["through"] = (int)c.through, ["onAvenue"] = c.OnAvenue(aim), ["roadLanes"] = c.roadLanes, ["roadMost"] = c.Joins != "road" || aim?.crossing != null ? 0 : aim?.roadMost ?? Choice.kRoads.Length, ["gap"] = c.gap ?? 0, ["joins"] = aim?.Joins(c) ?? c.Joins,
                 ["compact"] = c.compact, ["flow"] = c.flow, ["low"] = c.low, ["tidy"] = c.tidy, ["realistic"] = c.realistic, ["snapRoads"] = c.snapRoads, ["snapEnds"] = c.snapEnds, ["anyFixed"] = c.AnyFixed || c.Holds, ["auto"] = c.auto, ["advanced"] = t.Advanced, ["holds"] = c.Holds, ["hasAngle"] = aim == null || aim.TakesAngle, ["hasLanes"] = aim == null || aim.TakesLanes(c), ["hasGap"] = aim == null || aim.Free,
-                ["bend"] = c.bend, ["secondBend"] = c.secondBend, ["mostBend"] = c.MostBend, ["hasBend"] = aim == null || aim.TakesBend, ["hasSecondBend"] = aim == null || aim.TakesSecondBend
+                ["bend"] = c.bend, ["bendSplit"] = c.Split(false), ["secondBendSplit"] = c.Split(true), ["secondBend"] = c.secondBend, ["mostBend"] = c.MostBend, ["hasBend"] = aim == null || aim.TakesBend, ["hasSecondBend"] = aim == null || aim.TakesSecondBend
             };
             if (plan != null && t.Fresh) o["plan"] = new JObject { ["width"] = Math.Round(plan.width), ["depth"] = Math.Round(plan.depth), ["top"] = Math.Round(plan.top), ["tight"] = Math.Round(plan.tight), ["steeper"] = plan.steeper, ["weaves"] = plan.weaves, ["price"] = t.Shown ? t.Price : 0, ["zoned"] = t.Shown ? t.Zoned : 0 };
             // The slider shows what came out, and until then what was asked for.
@@ -69,7 +69,7 @@ namespace Instachange
     {
         private InterchangeTool m_Tool;
         private CleanTool m_Clean;
-        private readonly StringTooltip m_Main = new StringTooltip { path = "instachange" }, m_Note = new StringTooltip { path = "instachangeNote", color = TooltipColor.Warning }, m_Size = new StringTooltip { path = "instachangeSize" };
+        private readonly StringTooltip m_Main = new StringTooltip { path = "instachange" }, m_Note = new StringTooltip { path = "instachangeNote", color = TooltipColor.Warning }, m_Size = new StringTooltip { path = "instachangeSize" }, m_Bend = new StringTooltip { path = "instachangeBend" };
 
         protected override void OnCreate() { base.OnCreate(); m_Tool = World.GetOrCreateSystemManaged<InterchangeTool>(); m_Clean = World.GetOrCreateSystemManaged<CleanTool>(); }
 
@@ -85,11 +85,13 @@ namespace Instachange
             var t = m_Tool; if (!t.Active) return;
             if (t.Dragging(out string knob, out double value))
             {
-                string unit = Sheet.Find(t.choice.type, knob)?.unit, size = Math.Round(value) + (unit == "°" ? "°" : unit == "%" ? " %" : " m");
-                m_Size.value = new LocalizedString($"{Catalog.kText}[{(!t.Alone ? "SIZED" : t.AtStub ? "SIZED_STUB" : "SIZED_ONE")}]", null, new Dictionary<string, ILocElement> { ["NAME"] = LocalizedString.Id($"{Catalog.kSetting}[{knob}]"), ["N"] = LocalizedString.Value(size) }); AddMouseTooltip(m_Size); return;
+                string unit = Sheet.Find(t.choice.type, knob)?.unit, size = value.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + (unit == "°" ? "°" : unit == "%" ? " %" : " m");
+                m_Size.value = new LocalizedString($"{Catalog.kText}[{(!t.Alone ? "SIZED" : t.AtStub ? "SIZED_STUB" : "SIZED_ONE")}]", null, new Dictionary<string, ILocElement> { ["NAME"] = LocalizedString.Id($"{Catalog.kSetting}[{knob}]"), ["N"] = LocalizedString.Value(size) }); AddMouseTooltip(m_Size);
+                if (t.Bending is double bend) { m_Bend.value = Math.Abs(bend) < 0.1 ? Say("BEND_NONE") : Say("BEND_SIDE", (int)Math.Round(100 / Math.Abs(bend)) * 10); AddMouseTooltip(m_Bend); }
+                return;
             }
             if (t.OverArrow(out string way)) { m_Main.color = TooltipColor.Info; m_Main.icon = "Media/Mouse/LMB.svg"; m_Main.value = Say(way); AddMouseTooltip(m_Main); return; }
-            if (t.OverHandle && t.CanAlone) { m_Main.color = TooltipColor.Info; m_Main.icon = null; m_Main.value = Say(t.AtStub ? t.Alone ? "DRAG_STUB" : "DRAG_STUBS" : t.Alone ? "DRAG_ONE" : "DRAG_ALL"); AddMouseTooltip(m_Main); return; }
+            if (t.OverHandle && t.CanAlone) { m_Main.color = TooltipColor.Info; m_Main.icon = null; m_Main.value = Say(t.AtStub ? t.Alone ? "DRAG_STUB" : "DRAG_STUBS" : t.Alone ? "DRAG_ONE" : "DRAG_ALL"); AddMouseTooltip(m_Main); if (t.CanBend) { m_Bend.value = Say("DRAG_BEND"); AddMouseTooltip(m_Bend); } return; }
             var why = t.Refused; bool near = why != null && t.Plan != null; if (near && t.Workshop) return; // the game and the panel say what is wrong
             string code = why?.title; int missing = why?.missing ?? 0; m_Main.color = code != null ? TooltipColor.Error : TooltipColor.Info; m_Main.icon = null;
             if (t.Target == null) m_Main.value = Say(t.JustBuilt ? "BUILT" : t.Workshop ? "PIN" : "POINT");

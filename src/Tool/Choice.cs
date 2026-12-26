@@ -32,8 +32,13 @@ namespace Instachange
         /// <summary>Between the two directions of new highways, or null for the usual.</summary>
         public double? gap;
         /// <summary>How much new highways bend, in 1 / km: 2 is a radius of 500 m. Above 0 to the right, 0 is straight. The second one is seen from the crossing.</summary>
-        public double bend { get; private set; }
-        public double secondBend { get; private set; }
+        public double bend => m_Bends[0];
+        public double secondBend => m_Bends[1];
+        /// <summary>The bends from the crossing on, of the first road and the second, and then those of the parts behind it. Along the road, so an S has two with different signs.</summary>
+        private readonly double[] m_Bends = new double[4];
+        public double BendOf(bool second, bool behind) => m_Bends[(second ? 1 : 0) + (behind ? 2 : 0)];
+        /// <summary>The two sides of the road bend differently.</summary>
+        public bool Split(bool second) => BendOf(second, true) != BendOf(second, false);
         public bool compact = true, flow = true, low = true;
         /// <summary>What an interchange gets when it is built (see Rules): only the ways that are meant at its junctions, and who gives way, lights and speeds.</summary>
         public bool tidy = true, realistic = true;
@@ -66,11 +71,11 @@ namespace Instachange
         public bool Holds => m_Held != null;
         /// <summary>
         /// Keeps the sizes of a plan for the next questions, except where the player fixes another value. ramps: also where the outer ramps run, for a
-        /// change of one ramp alone. That holds the others even when all may change.
+        /// change of one ramp alone. That holds the others even when all may change, and so does always.
         /// </summary>
-        public void Hold(string planType, IDictionary<string, double> used, IDictionary<string, double> ramps = null)
+        public void Hold(string planType, IDictionary<string, double> used, IDictionary<string, double> ramps = null, bool always = false)
         {
-            if (auto && ramps == null) { LetGo(); return; }
+            if (auto && ramps == null && !always) { LetGo(); return; }
             m_HeldType = planType; m_Held = new Dictionary<string, double>(used); if (ramps != null) foreach (var x in ramps) if (x.Key.StartsWith("outer_", StringComparison.Ordinal)) m_Held[x.Key] = x.Value;
         }
         /// <summary>Sizes of one ramp alone, by names of Solver.One. They belong to the interchange that is being shaped, so the next one begins without them.</summary>
@@ -105,15 +110,18 @@ namespace Instachange
         private static readonly Dictionary<string, double> s_Bends = new Dictionary<string, double> { { "Pinavia", 1 }, { "Stack", 1.4 }, { "Cloverstack", 1.4 }, { "Three flyovers and a loop", 1.4 } };
         public double MostBend => type != null && s_Bends.TryGetValue(type.name, out double most) ? most : 2;
         /// <summary>Sets one of the two bends. Nearly straight counts as straight, so that the slider finds its middle.</summary>
-        public void Bend(bool second, double to)
+        public void Bend(bool second, double to) { Bend(second, false, to); Bend(second, true, to); }
+        /// <summary>Bends one side of a road alone.</summary>
+        public void Bend(bool second, bool behind, double to)
         {
-            to = double.IsNaN(to) || Math.Abs(to) < 0.1 ? 0 : Math.Round(Math.Max(-MostBend, Math.Min(MostBend, to)), 2); if (second) secondBend = to; else bend = to;
+            to = double.IsNaN(to) || Math.Abs(to) < 0.1 ? 0 : Math.Round(Math.Max(-MostBend, Math.Min(MostBend, to)), 2); m_Bends[(second ? 1 : 0) + (behind ? 2 : 0)] = to;
         }
 
         public void Pick(Recipe recipe)
         {
             LetGo(); ForgetOwn(); type = recipe; if (type != null) foreach (var k in type.knobs.Where(k => k.preset)) Free(k.name); // a tile always begins as what its picture shows
-            variant = 1; angle = Math.Max(LeastAngle, Math.Min(MostAngle, angle)); Bend(false, bend); Bend(true, secondBend);
+            variant = 1; angle = Math.Max(LeastAngle, Math.Min(MostAngle, angle));
+            foreach (bool second in new[] { false, true }) foreach (bool behind in new[] { false, true }) Bend(second, behind, BendOf(second, behind));
         }
 
         private Dictionary<string, double> Of(string name)
@@ -125,11 +133,13 @@ namespace Instachange
         }
 
         public bool Fixed(string name, out double value) { if (name.IndexOf('@') > 0 || name == Settings.kOuter) return m_Own.TryGetValue(name, out value); var l = Of(name); value = 0; return l != null && l.TryGetValue(name, out value); }
-        /// <summary>Fixes a setting. False when the type has none with this name.</summary>
-        public bool Fix(string name, double value)
+        /// <summary>Sizes that are dragged go in steps of this, finer than those of the sliders.</summary>
+        public const double kFine = 0.1;
+        /// <summary>Fixes a setting. step: finer or coarser than usual. False when the type has none with this name.</summary>
+        public bool Fix(string name, double value, double step = 0)
         {
             int one = name.IndexOf('@'); var row = Sheet.Find(type, one < 0 ? name : name.Substring(0, one)); if (row == null || double.IsNaN(value) || double.IsInfinity(value)) return false;
-            value = Math.Round(Math.Round(Math.Max(row.least, Math.Min(row.most, value)) / row.step) * row.step, 3); if (one >= 0 || name == Settings.kOuter) { m_Own[name] = value; return true; }
+            if (step <= 0) step = row.step; value = Math.Round(Math.Round(Math.Max(row.least, Math.Min(row.most, value)) / step) * step, 3); if (one >= 0 || name == Settings.kOuter) { m_Own[name] = value; return true; }
             if (name == kOver) Order(0, null); Of(name)[name] = value; return true;
         }
         /// <summary>
@@ -147,8 +157,8 @@ namespace Instachange
             foreach (string own in Owned(name)) { m_Own.Remove(own); m_Held?.Remove(own); }
         }
         /// <summary>Lets go of everything that is fixed for this type.</summary>
-        public void FreeAll() { LetGo(); ForgetOwn(); m_General.Clear(); if (type != null) m_Sizes.Remove(type.name); gap = null; bend = secondBend = 0; Across = null; }
-        public bool AnyFixed => m_General.Count > 0 || m_Own.Count > 0 || layers != 0 || gap != null || bend != 0 || secondBend != 0 || Across != null || type != null && m_Sizes.TryGetValue(type.name, out var l) && l.Count > 0;
+        public void FreeAll() { LetGo(); ForgetOwn(); m_General.Clear(); if (type != null) m_Sizes.Remove(type.name); gap = null; Array.Clear(m_Bends, 0, 4); Across = null; }
+        public bool AnyFixed => m_General.Count > 0 || m_Own.Count > 0 || layers != 0 || gap != null || m_Bends.Any(b => b != 0) || Across != null || type != null && m_Sizes.TryGetValue(type.name, out var l) && l.Count > 0;
 
         /// <summary>The question for a place. seconds: how long to look. round: above 0 it looks elsewhere, because the game refused all that came before.</summary>
         public JObject Ask(Aim aim, double seconds, int round = 0)
