@@ -128,10 +128,10 @@ namespace Instachange
             yield return Off(); Pieces("none is left when it is off"); yield return Empty();
         }
 
-        /// <summary>A picture with north at the top.</summary>
-        private IEnumerator Straight(string what, V at, double zoom, double angle)
+        /// <summary>A picture with north at the top, or with the compass direction that is given.</summary>
+        private IEnumerator Straight(string what, V at, double zoom, double angle, double way = 0)
         {
-            var shot = Shot(what, at, zoom, angle); bool more = shot.MoveNext(); World.GetOrCreateSystemManaged<Game.Rendering.CameraUpdateSystem>().gamePlayController.angle = new float2(0, (float)angle); if (!more) yield break; yield return shot.Current; yield return shot;
+            var shot = Shot(what, at, zoom, angle); bool more = shot.MoveNext(); World.GetOrCreateSystemManaged<Game.Rendering.CameraUpdateSystem>().gamePlayController.angle = new float2((float)way, (float)angle); if (!more) yield break; yield return shot.Current; yield return shot;
         }
 
         /// <summary>Stripes in a V, whose tips point to where the traffic comes from. every: metres between them. arms: degrees to the road.</summary>
@@ -253,15 +253,25 @@ namespace Instachange
 
         private int m_WasRegion;
 
+        /// <summary>From close by and in the direction of the traffic: where a ramp leaves the highway, the lane before that with its words, and where one joins. And a junction of the road.</summary>
+        private IEnumerator Close(string name, Drawn plan)
+        {
+            var highway = plan.roads.Where(x => x.prefab.StartsWith("Highway Oneway", StringComparison.Ordinal)).ToList(); Func<Drawn.Road, bool, V> way = (x, end) => { V v = end ? x.curve[3].Flat - x.curve[2].Flat : x.curve[1].Flat - x.curve[0].Flat; return v * (1 / Math.Max(1e-6, v.Length)); }; Func<V, double> compass = v => Math.Atan2(v.x, v.z) * 180 / Math.PI;
+            var exit = highway.FirstOrDefault(x => highway.Count(o => o.from == x.to) == 2 && highway.Count(o => o.to == x.to) == 1); var entry = highway.FirstOrDefault(x => highway.Count(o => o.to == x.from) == 2 && highway.Count(o => o.from == x.from) == 1);
+            if (exit != null) { V at = exit.curve[3].Flat, v = way(exit, true); double c = compass(v); yield return Straight(name + ", exit", at + v * 15, 60, 70, c); yield return Straight(name + ", exit, low", at, 45, 18, c); yield return Straight(name + ", before the exit", at - v * 70, 90, 60, c); }
+            if (entry != null) { V at = entry.curve[0].Flat, v = way(entry, false); yield return Straight(name + ", entry", at + v * 10, 70, 60, compass(v)); }
+            var ramp = highway.FirstOrDefault(x => plan.roads.Any(o => !highway.Contains(o) && (o.from == x.to || o.to == x.to))); if (ramp != null) yield return Straight(name + ", road", ramp.curve[3].Flat, 80, 65, compass(way(ramp, true)));
+        }
+
         /// <summary>What players get: an interchange is built, and painted by itself in the look of each region. Then as it is saved, and given back to the game.</summary>
         private IEnumerator Whole()
         {
             Calm(); yield return Find(false); yield return Empty(); var layer = World.GetOrCreateSystemManaged<RoadPaintSystem>(); var painter = World.GetOrCreateSystemManaged<RoadPainter>(); if (!PaintChoice.On) { m_To.Add("road paint is switched on", Results.kLook, "it is off on the page in the options, so there is nothing to see"); yield break; }
             yield return Until(() => painter.Idle, 30); int before = layer.Pieces; yield return Pick("Partial cloverleaf A"); yield return Aim(m_Field); if (m_Tool.Plan == null || !m_Tool.Buildable) { Answer("the game takes it", Told()); yield break; } var plan = m_Tool.Plan; yield return Build(true, false); float from = Now; yield return Frames(30); yield return Until(() => painter.Idle, 60);
             m_To.Is("it is painted by itself", !layer.Failed && layer.Pieces > before, FormattableString.Invariant($"{layer.Pieces - before} pieces on {layer.Roads} roads after {Now - from:0.0} s")); if (layer.Failed) { m_To.Is("the log says why", false, "look for Road paint in Instachange.log"); yield return Shot("the game's lines", plan); yield return Empty(); yield break; }
-            m_WasRegion = PaintPick.Number(PaintChoice.Region); foreach (var g in Region.All) { PaintChoice.Pick(PaintPick.Number(g)); yield return Frames(10); yield return Until(() => painter.Idle, 60); yield return Frames(60); m_To.Is(g.name + " is painted", !layer.Failed && layer.Pieces > before, $"{layer.Pieces - before} pieces"); yield return Shot(g.name, plan, 60); yield return Shot(g.name + ", near", m_Field + new V(12, 180), 140, 60); yield return Shot(g.name + ", low", m_Field + new V(12, 250), 60, 15); }
+            m_WasRegion = PaintPick.Number(PaintChoice.Region); foreach (var g in Region.All) { PaintChoice.Pick(PaintPick.Number(g)); yield return Frames(10); yield return Until(() => painter.Idle, 60); yield return Frames(60); m_To.Is(g.name + " is painted", !layer.Failed && layer.Pieces > before, $"{layer.Pieces - before} pieces"); yield return Shot(g.name, plan, 60); yield return Close(g.name, plan); }
             int all = Paint_.Count(), moved = layer.MovedLanes; layer.BeforeSave(); int left = layer.LeftOut; layer.AfterSave(); yield return Frames(20); m_To.Is("saving leaves all pieces out and brings them back", left == all && all > 0 && Paint_.Count() == all && !layer.Failed, $"{left} of {all}, then {Paint_.Count()}"); m_To.Is("and the moved lanes too", layer.MovedLanes == moved, $"{layer.MovedLanes} of {moved}");
-            RoadPaintSystem.Rest = true; yield return Frames(120); m_To.Is("off, no road is painted and no lane is moved", Paint_.Count() == 0 && layer.MovedLanes == 0, $"{Paint_.Count()} pieces, {layer.MovedLanes} lanes"); yield return Shot("off", plan, 60); Natural(); yield return Empty();
+            RoadPaintSystem.Rest = true; yield return Frames(120); m_To.Is("off, no road is painted and no lane is moved", Paint_.Count() == 0 && layer.MovedLanes == 0, $"{Paint_.Count()} pieces, {layer.MovedLanes} lanes"); yield return Shot("off", plan, 60); yield return Close("off", plan); Natural(); yield return Empty();
         }
     }
 }
