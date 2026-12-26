@@ -184,7 +184,8 @@ namespace RampSolver
         /// <summary>The same place as the recipes see it when the interchange is flipped: in a mirror, with the first highway driven the other way.</summary>
         internal Site Turned()
         {
-            var r = Mirrored(); r.flipped = false; r.turned = !turned; r.lenient = lenient; r.a = Turned(a); if (graded != null) { var g = graded; r.graded = v => g(new V(-v.x, v.z)); } return r;
+            var r = Mirrored(); r.flipped = false; r.turned = !turned; r.lenient = lenient; r.a = Turned(a); if (graded != null) { var g = graded; r.graded = v => g(new V(-v.x, v.z)); }
+            foreach (var x in given) r.given[x.Key] = x.Value.Select(v => Pull.Turned(x.Key, v)).ToArray(); return r;
         }
         internal static Highway Turned(Highway h)
         {
@@ -202,6 +203,12 @@ namespace RampSolver
             foreach (var t in through) { var c = t.Part(t.first, t.Last); c.kind = Kind.Fixed; p.tracks.Add(c); }
             foreach (var g in given) if (g.Key.StartsWith(Settings.kStub + "@", StringComparison.Ordinal)) p.stubs[g.Key.Substring(Settings.kStub.Length + 1)] = g.Value[0];
             foreach (var g in given) if (g.Key.StartsWith(Stack.kLevel + "@", StringComparison.Ordinal)) p.stack[g.Key.Substring(Stack.kLevel.Length + 1)] = (int)g.Value[0];
+            foreach (var g in given)
+            {
+                bool aside = g.Key.StartsWith(Pull.kMoveAside + "@", StringComparison.Ordinal); if (!aside && !g.Key.StartsWith(Pull.kMoveAhead + "@", StringComparison.Ordinal)) continue;
+                string ramp = g.Key.Substring(g.Key.IndexOf('@') + 1); p.moves.TryGetValue(ramp, out V by); p.moves[ramp] = by + (aside ? new V(g.Value[0], 0) : new V(0, g.Value[0]));
+            }
+            foreach (var g in given) if (g.Key.StartsWith(Pull.kAside + "@", StringComparison.Ordinal)) { string ramp = g.Key.Substring(Pull.kAside.Length + 1); p.pulls[ramp] = new KeyValuePair<double, double>(given.TryGetValue(Pull.kAt + "@" + ramp, out var at) ? at[0] : 0.5, g.Value[0]); }
             return p;
         }
     }

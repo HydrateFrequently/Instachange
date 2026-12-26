@@ -41,6 +41,8 @@ namespace RampSolver
         public double first;
         public V[] p;
         public double[] heading, y;
+        /// <summary>How a pulled ramp runs without that (see Pull), or null.</summary>
+        internal Pull.Shape without;
         /// <summary>The lowest that each place may be, or null for the ground of the plan.</summary>
         public double[] floor;
         /// <summary>For a normal road that is there: the distances where the part ends that an interchange may take the place of, or far away where it ends loosely.</summary>

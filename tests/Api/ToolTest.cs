@@ -153,6 +153,87 @@ internal static class ToolTest
 
     public static void Run()
     {
+        foreach (bool left in new[] { false, true }) foreach (string type in new[] { "Cloverleaf", "Diamond", "Trumpet" }) Test($"tool: a ramp is taken and pulled, {type}{(left ? ", traffic on the left" : "")}", () =>
+        {
+            var city = new FakeCity { left = left }; var c = new Choice { left = left }; c.Pick(Solver.Recipes.First(r => r.name == type)); var aim = Aim.At(city, new V(0, 0), c, false);
+            Func<Drawn> ask = () => { var a = Ask(city, c.Ask(aim, 20).ToString()); return (bool)a["ok"] ? Drawn.Of(a["plans"][0], aim, c.rotation) : null; }; var plan = ask(); if (plan == null) { Check(false, "no plan"); return; } Check(plan.can.Count > 0 && plan.pulls.Count == 0, "no ramp can be pulled");
+            Func<Drawn, string, V, double> off = (d, ramp, at) => Pointed.Spots(d).Where(x => x.thing == ramp).Min(x => (x.at.Flat - at).Length);
+            foreach (string ramp in plan.can.OrderBy(x => x, StringComparer.Ordinal).Take(3))
+            {
+                c.FreeAll(); var line = Pointed.Spots(plan).Where(x => x.thing == ramp).ToList(); int i = (int)(line.Count * 0.4); V at = line[i].at.Flat, way = line[i + 1].at.Flat - line[i - 1].at.Flat, by = new V(way.z, -way.x) * (20 / way.Length); if ((at + by).Length < at.Length) by = by * -1;
+                // Pulled aside it runs through where the pointer is. Taken somewhere else it goes on from there, and brought back it runs as before.
+                c.TakeRamp(plan, ramp, at, by, false); var pulled = ask(); if (pulled == null) { Check(false, ramp + ": no plan when pulled"); continue; } Check(pulled.pulls.TryGetValue(ramp, out var p), ramp + ": not pulled"); if (p == null) continue;
+                if (Math.Abs(p.came) > 19.5) Check(off(pulled, ramp, at + by) < 5, $"{ramp}: runs {off(pulled, ramp, at + by):0.0} m from the pointer"); Check((p.place - at).Dot(by) > 0, ramp + ": goes the wrong way"); Check(pulled.Handles().Any(h => h.own == "pull_aside@" + ramp.Replace(' ', '_')), ramp + ": no point where it is held");
+                c.TakeRamp(pulled, ramp, line[line.Count / 2].at.Flat, by * -0.5, false); var half = ask(); Check(half != null && half.pulls.TryGetValue(ramp, out var q) && Math.Abs(q.came) < Math.Abs(p.came), ramp + ": does not go back halfway");
+                c.TakeRamp(pulled, ramp, at, at - p.place, false); var back = ask(); Check(back != null && !back.pulls.ContainsKey(ramp), ramp + ": still pulled"); if (back != null) Check(line.Max(x => off(back, ramp, x.at.Flat)) < 6, $"{ramp}: {line.Max(x => off(back, ramp, x.at.Flat)):0.0} m from where it was");
+                // As a whole.
+                c.FreeAll(); c.TakeRamp(plan, ramp, at, by, true); var moved = ask(); if (moved == null) { Check(false, ramp + ": no plan when moved"); continue; } Check(moved.pulls.TryGetValue(ramp, out var m) && m.move.Length > 19, ramp + ": not moved"); V mid = line[line.Count / 2].at.Flat; Check(off(moved, ramp, mid + by) < 13, $"{ramp}: its middle is {off(moved, ramp, mid + by):0.0} m from where it should be");
+                if (m != null) { c.TakeRamp(moved, ramp, at + by, by * -1, true); var home = ask(); Check(home != null && !home.pulls.ContainsKey(ramp), ramp + ": still moved"); }
+            }
+        });
+        foreach (string type in new[] { "Cloverleaf", "Diamond", "Single point (SPUI)", "Trumpet", "Turbine", "Stack" }) Test("tool: a road swings by its end, " + type, () =>
+        {
+            foreach (bool left in new[] { false, true })
+            {
+                var city = new FakeCity { left = left }; var c = Pick(type); c.left = left; c.rotation = 20; var a = Aim.At(city, new V(), c); var plan = Plan(city, c, a, type); if (plan == null) return; int held = 0, all = 0; double angle = c.angle;
+                Func<Drawn, string, V> to = (d, own) => { V v = d.ends.First(e => e.own == own).at.Flat - a.at; return v * (1 / v.Length); };
+                foreach (var h in plan.ends.Where(e => e.Swings)) foreach (double by in new[] { -10.0, -4, 4, 10 })
+                {
+                    double r = -by * Math.PI / 180, x = plan.Swing(h, a.at + (h.at.Flat - a.at).Turn(r), out double turn); Check(Math.Abs(turn - by) < 0.1 && Math.Abs(x) < 1, $"{h.own}: {turn:0.0} for {by} degrees"); c.Drag(plan, h, false, null); c.Swing(h.Second, 20, angle, turn); all++;
+                    var q = Ask(city, c.Ask(a, 8).ToString()); if ((bool)q["ok"]) held++; else { c.LetGo(); q = Ask(city, c.Ask(a, 8).ToString()); } Check((bool)q["ok"], $"{type}, {h.own} by {by}: no plan"); if (!(bool)q["ok"]) { c.angle = angle; c.rotation = 20; continue; }
+                    // The end is where it was pulled to, and the other road where it was.
+                    var d = Drawn.Of(q["plans"][0], a, c.rotation); if (c.angle > c.LeastAngle && c.angle < c.MostAngle) Check((to(d, h.own) - to(plan, h.own).Turn(r)).Length < 0.06, $"{type}{(left ? ", left" : "")}, {h.own} by {by}: is {Math.Acos(Math.Min(1, to(d, h.own).Dot(to(plan, h.own).Turn(r)))) * 57.3:0.0} degrees beside");
+                    foreach (var o in plan.ends.Where(e => e.Swings && e.Second != h.Second)) Check((to(d, o.own) - to(plan, o.own)).Length < 0.06, $"{type}{(left ? ", left" : "")}, {h.own} by {by}: {o.own} turns too"); c.angle = angle; c.rotation = 20;
+                }
+                Console.WriteLine($"       {type}: the sizes held {held} of {all} times"); Check(all > 0, "nothing swings"); foreach (var h in plan.Handles().Where(h => h.knob == Drawn.kBend)) Check(plan.roads.Any(r => r.track == h.track), $"{type}: {h.track} is not there");
+                Check(plan.Handles().Count(h => h.knob == Drawn.kBend) == plan.ends.Count(e => e.Swings), $"{type}: {plan.Handles().Count(h => h.knob == Drawn.kBend)} points for bends");
+            }
+        });
+        foreach (var recipe in Solver.Recipes.Where(r => !r.drawn)) Test("tool: a road end follows the pointer, " + recipe.name, () =>
+        {
+            // In, out and to the side at once, as the tool does it: with every answer it sees how far off the end still is.
+            var city = new FakeCity(); var c = Pick(recipe.name); c.rotation = 20; var a = Aim.At(city, new V(), c); var plan = Plan(city, c, a, recipe.name, recipe.name != "Half diamond"); if (plan == null) return; double angle = c.angle; var row = Sheet.Find(c.Shape, Settings.kStub);
+            foreach (var h in plan.ends.Take(3)) foreach (var by in new[] { new V(60, 0), new V(250, 0), new V(120, 6), new V(-40, 0) })
+            {
+                var live = plan; bool free = false; double length = h.value; V way = h.at.Flat - a.at, to = a.at + (way * ((way.Length + by.x) / way.Length)).Turn(h.Swings ? by.z * Math.PI / 180 : 0); int asked = 0;
+                while (asked < 6)
+                {
+                    double now = Math.Round(Math.Max(row.least, Math.Min(row.most, plan.Reach(h, to, live, length))), 1); if (asked > 0 && now == length) break; asked++;
+                    c.Drag(plan, h, false, now); if (h.Swings && by.z != 0) { plan.Swing(h, to, out double turn); c.Swing(h.Second, 20, angle, turn); }
+                    var q = Ask(city, c.Ask(a, 8).ToString()); if (!(bool)q["ok"]) { free = true; break; }
+                    live = Drawn.Of(q["plans"][0], a, c.rotation); length = now;
+                }
+                if (free) { Check(by.z != 0, $"{recipe.name}, {h.own} by {by}: another length does not fit"); c.LetGo(); c.FreeAll(); c.ForgetOwn(); c.angle = angle; c.rotation = 20; continue; }
+                var end = live.ends.FirstOrDefault(e => e.own == h.own); double off = end.own == null ? 1e9 : (end.at.Flat - to).Length; bool inwards = by.x < 0; Check(inwards ? length == row.least : off < 12, $"{recipe.name}, {h.own} by {by}: {off:0.0} m beside the pointer after {asked} tries, {length:0.0} m long"); Check(asked < 6, $"{recipe.name}, {h.own} by {by}: finds no end"); c.LetGo(); c.FreeAll(); c.ForgetOwn(); c.angle = angle; c.rotation = 20;
+            }
+            // One end alone, and then all of them: the one that is held goes along.
+            var one = plan.ends[0]; c.Drag(plan, one, true, one.value + 50); c.Drag(plan, one, false, one.value + 100); var r = Ask(city, c.Ask(a, 8).ToString()); Check((bool)r["ok"] && Drawn.Of(r["plans"][0], a, c.rotation).ends.Where(e => e.own == one.own).All(e => Math.Abs(e.value - one.value - 100) < 1), recipe.name + ": the end that had a length of its own stays behind");
+        });
+        Test("tool: junctions and extra lanes by hand", () =>
+        {
+            foreach (string type in new[] { "Diamond", "Single point (SPUI)", "Double roundabout", "Cloverleaf", "Trumpet" }) foreach (bool left in new[] { false, true })
+            {
+                var city = new FakeCity { left = left }; var c = Pick(type); c.left = left; c.rotation = 30; var a = Aim.At(city, new V(), c); var plan = Plan(city, c, a, type); if (plan == null) continue; string what = type + (left ? ", left" : "");
+                foreach (string knob in new[] { Drawn.kJunction, Drawn.kLane })
+                {
+                    var on = plan.Handles().Where(h => h.knob == knob).ToList(); if (knob == Drawn.kJunction && Solver.Find(type).joins != "road") { Check(on.Count == 0, what + ": junctions"); continue; } Check(on.Count >= (knob == Drawn.kLane ? 4 : 2), $"{what}: {on.Count} points for {knob}"); if (on.Count == 0) continue;
+                    // Pulled by 10 m, everything of its kind goes along by about as much.
+                    var h1 = on[0]; Check(plan.roads.Min(r => new[] { r.curve[0], r.curve[3] }.Min(p => (p.Flat - h1.at.Flat).Length)) < (knob == Drawn.kLane ? 60 : 25), $"{what}, {knob}: no road begins there"); c.Drag(plan, h1, false, h1.value + 10); var d = Plan(city, c, a, what + ", " + knob); c.FreeAll(); c.rotation = 30; if (d == null) continue;
+                    var now = d.Handles().Where(h => h.knob == knob && h.track == h1.track).OrderBy(h => (h.at.Flat - h1.at.Flat).Length).First(); double went = (now.at.Flat - h1.at.Flat).Dot(h1.pull.Value); Check(Math.Abs(now.value - h1.value - 10) < 0.2 && went > 4 && went < 20, $"{what}, {knob}: from {h1.value} to {now.value}, and it went {went:0.0} m");
+                }
+            }
+        });
+        Test("tool: points and arrows only where the pointer is", () =>
+        {
+            foreach (string type in new[] { "Single point (SPUI)", "Cloverleaf", "Turbine", "Roundabout, two levels" })
+            {
+                var city = new FakeCity(); var c = new Choice(); c.Pick(Solver.Recipes.First(r => r.name == type)); var aim = Aim.At(city, new V(0, 0), c, false); var d = Drawn.Of(Ask(city, c.Ask(aim, 20).ToString())["plans"][0], aim, c.rotation); var things = Pointed.Spots(d).Select(x => x.thing).Distinct().ToList(); var arrows = d.Arrows(d.layers); arrows.AddRange(d.RampArrows(_ => null, arrows));
+                Check(d.Handles().Where(h => Pointed.Shows(h, null)).All(h => h.knob == Settings.kStub), type + ": other points than road ends at rest"); Check(!arrows.Any(a => Pointed.Shows(a, null)), type + ": arrows at rest");
+                // Everything can be reached, and never much at once.
+                foreach (var h in d.Handles()) Check(things.Any(t => Pointed.Shows(h, t)), $"{type}: the point for {h.knob} on {h.track} never shows"); foreach (var a in arrows) Check(things.Any(t => Pointed.Shows(a, t)), $"{type}: the arrow for {a.ramp ?? (a.first ? "the first road" : "the second road")} never shows");
+                foreach (string t in things) Check(d.Handles().Count(h => h.knob != Settings.kStub && Pointed.Shows(h, t)) <= (t == "road" ? 4 : 3) && arrows.Count(a => Pointed.Shows(a, t)) <= 2, $"{type}, {t}: {d.Handles().Count(h => h.knob != Settings.kStub && Pointed.Shows(h, t))} points and {arrows.Count(a => Pointed.Shows(a, t))} arrows");
+            }
+        });
         foreach (bool left in new[] { false, true }) foreach (string kind in new[] { "Small Road", "Medium Road", "Large Road", "XL Road Divided" }) Test($"tool: a road that crosses already, {kind}{(left ? ", traffic on the left" : "")}", () =>
         {
             foreach (double at in new[] { 120.0, 60, 20 })
@@ -617,7 +698,7 @@ internal static class ToolTest
                     did++; c.Settle(); string now = Mixed.Of(d.type, d.used); Check(now != null && now != kinds && d.type == c.type.name, $"{name}: {ramp} gives {d.type}"); Check(c.Ask(a, 5)["type"].ToString() == "=" + d.type, "another type in the next question");
                     // The others are of the same kind as before, and with the sizes held they hardly move. Outer ramps go around what is there.
                     if (kinds.Length == 4) for (int i = 0; i < 4; i++) Check((now[i] != kinds[i]) == (ramp == "left" + (i + 1)), $"{name}: {ramp} from {kinds} to {now}");
-                    foreach (var h in d.Handles().Where(h => h.track != null && h.track.StartsWith("left", StringComparison.Ordinal))) Check(h.knob == (now[h.track[4] - '1'] == 'L' ? "loop_radius" : now[h.track[4] - '1'] == 'F' ? "flyover_radius" : "sweep_size"), $"{name}: {h.track} of {now} has {h.knob}");
+                    foreach (var h in d.Handles().Where(h => h.track != null && h.knob != Drawn.kLane && h.track.StartsWith("left", StringComparison.Ordinal))) Check(h.knob == (now[h.track[4] - '1'] == 'L' ? "loop_radius" : now[h.track[4] - '1'] == 'F' ? "flyover_radius" : "sweep_size"), $"{name}: {h.track} of {now} has {h.knob}");
                     string away = string.Join(", ", p.roads.Select(x => x.track).Distinct().Where(t => t != ramp && t.Length > 2 && !t.StartsWith("right", StringComparison.Ordinal) && d.roads.Any(x => x.track == t)).Select(t => new { t, by = Off(p, d, t) }).Where(x => x.by > 3).Select(x => $"{x.t} {x.by:0} m"));
                     Console.WriteLine($"       {name}, {ramp}: {kinds} to {now}, {asked} questions, {w.Elapsed.TotalSeconds:0.0} s{(loose ? ", other sizes free" : "")}{(away == "" ? "" : ", moves " + away)}");
                     if (kinds.Length == 4) Check(away == "" && !loose, $"{name}: {ramp} to {now} also moves {away}");
@@ -635,6 +716,15 @@ internal static class ToolTest
             });
         }
 
+        foreach (string type in new[] { "Cloverleaf", "Turbine", "Trumpet", "Trumpet, other way round", "Partial cloverleaf A" }) foreach (bool left in new[] { false, true }) Test($"tool: flip with ramps that were pulled, {type}{(left ? ", left" : "")}", () =>
+        {
+            var city = new FakeCity { left = left }; var c = Pick(type); c.left = left; var a = Aim.At(city, new V(), c); var plan = Plan(city, c, a, type); if (plan == null) return; var ramps = plan.can.OrderBy(x => x, StringComparer.Ordinal).Take(2).ToList();
+            for (int k = 0; k < 2; k++) { var line = Pointed.Spots(plan).Where(x => x.thing == ramps[k]).ToList(); int i = (int)(line.Count * 0.35); V at = line[i].at.Flat, way = line[i + 1].at.Flat - line[i - 1].at.Flat, by = new V(way.z, -way.x) * (8 / way.Length) + way * (k * 8 / way.Length); if ((at + by).Length < at.Length) by = by * -1; c.TakeRamp(plan, ramps[k], at, by, k == 1); }
+            var d = Plan(city, c, a, type + ", pulled"); if (d == null) return; Check(d.pulls.Count == 2, type + ": not both are pulled"); string was = c.Ask(a, 1).ToString();
+            c.TurnOver(a, d, true); var e = Plan(city, c, a, type + ", flipped"); if (e == null) return; Check(e.flipped && e.pulls.Count == 2, type + ": the flipped one is not pulled"); if (e.pulls.Count < 2) return;
+            foreach (string r in ramps) { V p = d.pulls[r].place, q = e.pulls[r].place; Check(Math.Abs(d.pulls[r].came - e.pulls[r].came) < 1 && (new V(-p.x, p.z) - q).Length < 10 || (new V(p.x, -p.z) - q).Length < 10, $"{type}, {r}: held at {p}, and flipped at {q}"); Check(Math.Abs(d.pulls[r].tightest - e.pulls[r].tightest) < 5, $"{type}, {r}: {d.pulls[r].tightest} m became {e.pulls[r].tightest} m"); }
+            c.TurnOver(a, e, true); Check(c.Ask(a, 1).ToString() == was, type + ": flipped twice another question");
+        });
         Test("tool: flip, what is asked", () =>
         {
             var free = Aim.At(new FakeCity(), new V(), Pick("Folded diamond")); var c = Pick("Folded diamond"); c.angle = 75; c.Bend(false, false, 1); c.Bend(false, true, -0.5); c.Bend(true, 0.8); c.Fix("loop_radius", 70); c.Fix("reach@off_A+", 400); string was = c.Ask(free, 1).ToString();
@@ -886,8 +976,8 @@ internal static class ToolTest
             foreach (var t in Catalog.Tiles)
             {
                 var c = Pick(t.type); c.rotation = 45; var a = Aim.At(land, new V(200, -300), c); var p = Plan(land, c, a, "free land, " + t.title, t.type != "Half diamond"); if (p == null) continue;
-                Check(t.type == null || p.type == t.type, t.title + ": another type"); var handles = p.Handles(); foreach (var h in handles) Check(Sheet.Find(p.type == t.type ? c.type : Solver.Recipes.First(r => r.name == p.type), h.knob) != null, t.title + ": a handle for " + h.knob); Check(handles.Count > 0, t.title + ": nothing to drag");
-                foreach (var g in handles.GroupBy(h => h.knob)) Check(g.Where(h => h.own != null).Select(h => h.own).Distinct().Count() == g.Count(h => h.own != null) && g.Select(h => h.at).Distinct().Count() == g.Count(), t.title + ": two handles on one ramp for " + g.Key);
+                Check(t.type == null || p.type == t.type, t.title + ": another type"); var handles = p.Handles(); foreach (var h in handles.Where(h => h.knob != Drawn.kBend)) Check(Sheet.Find(p.type == t.type ? c.type : Solver.Recipes.First(r => r.name == p.type), h.knob) != null, t.title + ": a handle for " + h.knob); Check(handles.Count > 0, t.title + ": nothing to drag");
+                foreach (var g in handles.GroupBy(h => h.knob)) Check(g.Where(h => h.own != null).Select(h => h.own).Distinct().Count() == g.Count(h => h.own != null) && g.Select(h => h.at).Distinct().Count() == g.Count(), t.title + ": two handles on one ramp for " + g.Key + " " + string.Join(" ", g.Select(h => h.own + " " + h.track + " " + h.at.Flat)));
                 // Moved and turned with the pointer it keeps its shape, and the highway follows the rotation.
                 var to = Aim.At(land, new V(1000, 1000), c); var f = p.To(to, 135); var road = p.roads[0]; Check(Math.Abs((f(road.curve[0]).Flat - f(road.curve[3]).Flat).Length - (road.curve[0].Flat - road.curve[3].Flat).Length) < 1e-6, t.title + ": bent on its way");
                 var v = (road.curve[0].Flat - a.at); var w = f(road.curve[0]).Flat - to.at; Check(Math.Abs(Choice.Turn(Aim.Compass(w) - Aim.Compass(v)) - 90) < 0.01, t.title + ": turned the wrong way");
@@ -948,7 +1038,7 @@ internal static class ToolTest
         {
             // As the tool does it: one question after the other with all sizes held, in steps of 0.1 m. Each has an answer to draw, also where it does not fit, and quickly.
             var city = new FakeCity(); var c = Pick(type.name); var a = Aim.At(city, new V(), c); var p = Plan(city, c, a, type.name, type.name != "Half diamond"); if (p == null) return; var times = new List<double>(); var most = new List<double>(); int none = 0;
-            foreach (var h in p.Handles().GroupBy(x => x.knob).Select(g => g.First()))
+            foreach (var h in p.Handles().Where(x => x.knob != Drawn.kBend).GroupBy(x => x.knob).Select(g => g.First()))
             {
                 c.auto = h.knob != Settings.kStub; c.ForgetOwn(); double was = -1;
                 foreach (double by in new[] { 0.0, 0.1, 0.4, 5, 25, 60 })

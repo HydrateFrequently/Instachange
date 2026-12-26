@@ -167,7 +167,7 @@ namespace Instachange
                 ["type"] = recipe.name, ["about"] = recipe.about,
                 ["size_m"] = new JArray((int)Math.Round(size.x), (int)Math.Round(size.z)), ["across_m"] = (int)Math.Round(plan.across), ["highest_road_m"] = (int)Math.Round(plan.Top), ["tightest_ramp_m"] = (int)Math.Round(plan.Ramps.Min(t => t.radius)),
                 ["steeper"] = plan.limits.rampSlope > place.site.limits.rampSlope + 1e-9, ["weaves"] = plan.weaves ?? recipe.weaves, ["flipped"] = place.site.flipped, ["layers"] = order, ["ramp_levels"] = new JObject(Stack.Of(plan).Select(l => new JProperty(l.ramp, new JArray(l.now, l.least, l.most)))), ["swapped"] = new JArray(plan.swapped),
-                ["settings_used"] = new JObject(plan.used.Select(u => new JProperty(u.Key, u.Value))), ["ramp_settings"] = new JObject(plan.ramps.Select(u => new JProperty(u.Key, Math.Round(u.Value, 3)))),
+                ["settings_used"] = new JObject(plan.used.Select(u => new JProperty(u.Key, u.Value))), ["can_pull"] = new JArray(plan.Ramps.Select(t => t.name).Where(plan.can.Contains)), ["ramp_pulls"] = new JObject(plan.pulled.OrderBy(x => x.Key, StringComparer.Ordinal).Select(x => new JProperty(x.Key, Pulled(place, x.Value)))), ["ramp_settings"] = new JObject(plan.ramps.Select(u => new JProperty(u.Key, Math.Round(u.Value, 3)))),
                 ["nodes"] = new JArray(nodes.Select(n => { var o = new JObject { ["at"] = At(n.at) }; if (n.node != null) o["joins"] = n.node.Value.ToString(); return o; })),
                 ["roads"] = new JArray(roads.Select(x =>
                 {
@@ -181,7 +181,13 @@ namespace Instachange
                 {
                     ["prefab"] = x.Item4.name, ["from"] = number[x.Item1], ["to"] = number[x.Item2], ["curve"] = new JArray(x.Item3.Select(At)), ["flags"] = new JObject { ["general"] = 0, ["left"] = 0, ["right"] = 0 }, ["name"] = FormattableString.Invariant($"stub {i + 1}\t1/1")
                 }))),
-                ["remove"] = new JArray(remove.Select(e => e.ToString())), ["lights"] = new JArray(cut.lights.Select(n => number[n]).Distinct()), ["no_lights"] = new JArray(dark), ["ends"] = ends
+                ["remove"] = new JArray(remove.Select(e => e.ToString())), ["lights"] = new JArray(cut.lights.Select(n => number[n]).Distinct()), ["no_lights"] = new JArray(dark), ["ends"] = ends,
+                ["lanes"] = new JArray(plan.mouths.Where(m => m.host.kind == Kind.Main && !m.host.collector && m.side != Side.On && m.mate == null && m.extra > 0).Select(m =>
+                {
+                    // Where the extra lane of the highway for this ramp begins, or ends, and which way it gets longer.
+                    double s = m.station + (m.leaves ? -1 : 1) * m.extra; V on = m.host.At(s, out double h), away = V.Along(h) * (m.leaves ? -1 : 1); if (place.left) { on = new V(-on.x, on.z); away = new V(-away.x, away.z); } var there = At(world(new P(on, m.host.Height(s)))); var further = At(world(new P(on + away * 10, m.host.Height(s))));
+                    return new JObject { ["ramp"] = m.ramp.name, ["at"] = there, ["away"] = further, ["length_m"] = Math.Round(plan.limits.extra, 1) };
+                }))
             };
             if (plan.faults != null) { json["breaks"] = new JArray(plan.faults.OrderByDescending(f => f.weight).Select(f => { var x = new JObject { ["code"] = Solving.Code(f.text), ["text"] = f.text }; double metres = Solver.Miss(f.text); if (metres > 0) x["missing_m"] = (int)metres; return x; })); json["joined"] = m_Joined; }
             if (!diagnostics) return null;
@@ -220,6 +226,12 @@ namespace Instachange
 
         private static P Moved(P handle, P from, P to) => new P(handle.Flat + to.Flat - from.Flat, handle.y + to.y - from.y);
 
+        /// <summary>How a ramp was pulled: where the settings say, how far aside it could go, its tightest bend, where it is held, and how it would run without.</summary>
+        private static JObject Pulled(Place place, Pull.Done d)
+        {
+            Func<V, JArray> at = v => new JArray(Math.Round((place.left ? -v.x : v.x) + place.origin.x, 2), Math.Round(v.z + place.origin.z, 2));
+            return new JObject { [Pull.kAt] = Math.Round(d.at, 4), [Pull.kAside] = Math.Round(d.asked, 2), ["came"] = Math.Round(d.came, 2), [Pull.kMoveAside] = Math.Round(d.move.x, 2), [Pull.kMoveAhead] = Math.Round(d.move.z, 2), ["moved"] = new JArray(Math.Round(d.moved.x, 2), Math.Round(d.moved.z, 2)), ["ahead"] = new JArray(Math.Round(place.left ? -d.ahead.x : d.ahead.x, 5), Math.Round(d.ahead.z, 5)), ["tightest_m"] = (int)Math.Round(d.tightest), ["at"] = at(d.place), ["without"] = new JArray(d.before.Where((v, i) => i % 2 == 0 || i == d.before.Length - 1).Select(at)) };
+        }
         private static JArray At(P p) => new JArray(new JValue((float)p.x), new JValue((float)p.y), new JValue((float)p.z));
 
         /// <summary>The turns that a road may not make at its ends, as the game marks them: for its end on its right side, for its start on its left, and

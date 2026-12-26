@@ -41,7 +41,7 @@ internal static class SolverTest
     private static Answer Run(Site s, Recipe r) { var q = Solver.Run(s, r); var steep = q.Best == null ? s.Steeper() : null; return steep == null ? q : Solver.Run(steep, r); }
 
     /// <summary>The general settings that change the shape, from the least to the most that is of use.</summary>
-    private static readonly string[] s_Limits = { "joint_length 15 60", "joint_angle 6 25", "extra_lane 60 200", "leg_length 30 200", "leg_to_ground 0 1", "ramp_slope 5 10", "highway_slope 3 6", "clearance 8 14", "longest_span 60 150", "pillar_gap 1 6", "least_loop_radius 40 65", "least_ramp_radius 50 100", "compact 0 5", "flow 0 5", "low 0 5" };
+    private static readonly string[] s_Limits = { "joint_length 15 60", "joint_angle 6 25", "extra_lane 60 200", "leg_length 30 700", "leg_to_ground 0 1", "ramp_slope 5 10", "highway_slope 3 6", "clearance 8 14", "longest_span 60 150", "pillar_gap 1 6", "least_loop_radius 40 65", "least_ramp_radius 50 100", "compact 0 5", "flow 0 5", "low 0 5" };
 
     private const string s_Real = "440 442 442 443 443 443 443 443 442 443 442/438 438 441 442 443 443 443 443 443 443 441/440 440 438 442 442 443 443 443 443 443 438/448 447 442 442 442 443 443 443 443 443 440/467 464 458 448 441 442 442 442 442 442 441/497 493 489 465 445 442 442 442 442 442 441/516 517 506 479 455 444 441 442 441 442 442/523 525 517 494 474 453 446 442 441 442 442/519 530 524 518 486 463 456 454 452 445 444/528 528 531 531 501 480 469 474 469 460 462/527 535 542 557 528 499 498 514 507 494 489";
 
@@ -419,6 +419,36 @@ internal static class SolverTest
                     }
                 }
                 Console.WriteLine($"dragged: {x.name}: a road end moves by {most:0} m at most ({at}), by {other:0} m where a ramp or a bridge changes ({otherAt})"); Check(most <= 25, $"{x.name}: a step of 0.5 m moves a road end by {most:0} m: {at}");
+            });
+        }
+        // Every ramp that can be pulled goes through the place that it is pulled to, as far as it comes, with its ends on their roads and no bend tighter than allowed.
+        foreach (string name in new[] { "Cloverleaf", "Stack", "Turbine", "Cloverstack", "Semi-directional T", "Trumpet", "Diamond", "Partial cloverleaf A", "Single point (SPUI)", "Cloverleaf with C-D roads", "Roundabout, two levels", "Trumpet, other way round", "Dogbone" }.Where(z => kinds.Any(k => k.name == z)))
+        {
+            string kind = name; work.Add(() =>
+            {
+                var x = Solver.Recipes.First(k => k.name == kind); var first = Run(Place(x, 90, 0, 24), x).Best; Check(first != null && first.can.Count > 0, kind + ": nothing to pull"); if (first == null) return; int took = 0, all = 0, full = 0;
+                // How much room there is to change lanes between each entry and an exit soon after it.
+                Func<Plan, Dictionary<string, double>> weaving = p => { var r = new Dictionary<string, double>(); foreach (var g in p.mouths.Where(m => m.side != Side.On).GroupBy(m => m.host.name + m.side)) { var l = g.OrderBy(m => m.station).ToList(); for (int i = 1; i < l.Count; i++) if (l[i].leaves && !l[i - 1].leaves) r[l[i - 1].ramp.name + " to " + l[i].ramp.name] = l[i].station - l[i - 1].station; } return r; };
+                var rooms = weaving(first); Action<string, Plan> roomy = (what, p) => { var now = weaving(p); foreach (var e in rooms) Check(now.TryGetValue(e.Key, out double d) && d > Math.Min(e.Value, p.limits.weave) - 1, $"{what}: only {d:0} m from {e.Key} on the highway, not {e.Value:0} m"); };
+                foreach (string ramp in first.can.OrderBy(z => z, StringComparer.Ordinal)) foreach (double aside in new[] { -25.0, 5, 40 })
+                {
+                    string what = FormattableString.Invariant($"{kind}, {ramp} pulled by {aside} m"); var s = Place(x, 90, 0, 24); s.tries = 1; foreach (var u in first.used.Concat(first.ramps)) if (Settings.Has(x, u.Key)) Settings.Set(s, u.Key, new[] { u.Value });
+                    foreach (var set in new[] { Tuple.Create("pull_at", 0.4), Tuple.Create("pull_aside", aside) }) Check(Settings.Set(s, $"{set.Item1}@{ramp.Replace(' ', '_')}", new[] { set.Item2 }) == null, what + ": not taken");
+                    var q = Run(s, x); all++; if (q.Best == null) { Check(!string.IsNullOrEmpty(q.Why), what + ": no reason"); continue; } took++; Sound(what, q.Best); Cut(what, x, q.Best); roomy(what, q.Best);
+                    Check(q.Best.pulled.TryGetValue(ramp, out var done), what + ": not pulled"); if (done == null) continue; var t = q.Best.tracks.First(z => z.name == ramp); double off = (t.At(t.Nearest(done.place), out _) - done.place).Length;
+                    Check(off < 1, $"{what}: runs {off:0.0} m beside the place"); Check(Math.Abs(done.came) <= Math.Abs(aside) + 0.01 && done.came * aside >= 0, $"{what}: came {done.came:0.0} m"); Check(t.radius >= Math.Min(first.tracks.First(z => z.name == ramp).radius * 0.7, 164) - 3, $"{what}: a bend of {t.radius:0} m");
+                }
+                // As a whole, it moves as far as it was asked to, and its bends hardly change.
+                foreach (string ramp in first.can.OrderBy(z => z, StringComparer.Ordinal)) foreach (var by in new[] { new V(-20, 0), new V(25, 0), new V(0, 20) })
+                {
+                    string what = FormattableString.Invariant($"{kind}, {ramp} moved by {by.x} and {by.z} m"); var s = Place(x, 90, 0, 24); s.tries = 1; foreach (var u in first.used.Concat(first.ramps)) if (Settings.Has(x, u.Key)) Settings.Set(s, u.Key, new[] { u.Value });
+                    foreach (var set in new[] { Tuple.Create("move_aside", by.x), Tuple.Create("move_ahead", by.z) }) Check(Settings.Set(s, $"{set.Item1}@{ramp.Replace(' ', '_')}", new[] { set.Item2 }) == null, what + ": not taken");
+                    var q = Run(s, x); all++; if (q.Best == null) { Check(!string.IsNullOrEmpty(q.Why), what + ": no reason"); continue; } took++; Sound(what, q.Best); Cut(what, x, q.Best); roomy(what, q.Best);
+                    Check(q.Best.pulled.TryGetValue(ramp, out var done), what + ": not moved"); if (done == null) continue; var t = q.Best.tracks.First(z => z.name == ramp); var was = first.tracks.First(z => z.name == ramp); Check(done.moved.Length <= by.Length + 0.01, $"{what}: went {done.moved.Length:0.0} m"); if (done.moved.Length > by.Length - 0.1) full++; else continue;
+                    V to = was.At(was.first + was.Length / 2, out _) + V.Right(Math.Atan2(done.ahead.z, done.ahead.x)) * done.moved.x + done.ahead * done.moved.z; double off = (t.At(t.Nearest(to), out _) - to).Length; Check(off < 11, $"{what}: its middle runs {off:0.0} m beside where it should");
+                }
+                Console.WriteLine($"moved: {kind}: {full} of {first.can.Count * 3} all the way");
+                Check(took >= all * 0.5, $"{kind}: only {took} of {all} pulls fit"); Console.WriteLine($"pulled: {kind}: {took} of {all}");
             });
         }
         // One ramp on every level that the plan says it can have: there it goes, its ends stay down, and it is highest about halfway.
