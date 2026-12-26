@@ -116,6 +116,6 @@ It never loads a city of the player, except the one the player opens for `my cit
 ## What it can't see
 
 - The real mouse: whether a point is easy to grab, Shift with the game's own keys, turning with the right button.
-- The tab and the small panel in the road menu, clicked by hand.
+- The tab and the panel in the road menu, clicked by hand.
 - Whether shapes look right, and whether it feels smooth.
 - Whether cars and lights do well over time. The test stands still.

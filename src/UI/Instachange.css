@@ -1,19 +1,10 @@
 /* Colours and corners come from the game's own variables, so the panel follows the interface style that the player has chosen. */
-.instachange-label { white-space: nowrap; margin-right: 16rem; }
+.instachange-label { white-space: nowrap; margin-right: 16rem; font-size: var(--fontSizeS); font-weight: normal; }
 .instachange-value { width: 72rem; }
-.instachange-quick { display: flex; flex-direction: row; align-items: center; width: 210rem; margin-left: 8rem; height: 28rem; }
 .instachange-dim { opacity: 0.6; }
-.instachange-workshop { width: 430rem; height: 690rem; }
-.instachange-workshop.instachange-simple { height: 530rem; }
-.instachange-content { min-height: 0; }
 .instachange-bar { flex: 1; }
-.instachange-header { flex: 1; }
-.instachange-stats { display: flex; flex-direction: row; justify-content: space-between; padding: 10rem 14rem 6rem 14rem; font-size: var(--fontSizeS); }
-.instachange-stat { display: flex; flex-direction: column; color: var(--textColor); }
-.instachange-stat-name { color: var(--textColorDim); font-size: var(--fontSizeXS); margin-bottom: 2rem; }
 .instachange-price { display: flex; flex-direction: row; align-items: center; }
 .instachange-price img { width: 16rem; height: 16rem; margin-right: 4rem; }
-.instachange-status { min-height: 22rem; margin-bottom: 8rem; font-size: var(--fontSizeS); color: var(--textColor); }
 .instachange-says.good { color: var(--highlightGreen); }
 .instachange-says.bad { color: #ff7466; }
 .legacy-interface .instachange-says.good { color: var(--positiveColor); }
@@ -26,13 +17,12 @@
 .instachange-title { text-transform: uppercase; font-size: var(--fontSizeXS); color: var(--textColorDim); margin-bottom: 4rem; }
 .instachange-row { display: flex; flex-direction: row; align-items: center; height: 28rem; }
 .instachange-row.instachange-check { height: 34rem; }
-.instachange-name { width: 164rem; font-size: var(--fontSizeS); color: var(--textColor); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.instachange-name { width: 146rem; font-size: var(--fontSizeS); color: var(--textColor); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .instachange-slider { flex: 1; display: flex; flex-direction: row; align-items: center; margin: 0 10rem 0 6rem; }
 .instachange-number { width: 58rem; text-align: right; font-size: var(--fontSizeS); color: var(--textColor); }
 .instachange-lock { width: 24rem; margin-left: 6rem; display: flex; justify-content: center; }
 .instachange-lock-button { width: 24rem; height: 24rem; opacity: 0.5; }
 .instachange-lock-button.instachange-on { opacity: 1; }
-.instachange-foot { display: flex; flex-direction: column; flex: 1; padding: 8rem 14rem 10rem 14rem; }
 .instachange-buttons { display: flex; flex-direction: row; justify-content: flex-end; }
 .instachange-button { padding: 6rem 14rem; font-size: var(--fontSizeS); border-radius: 4rem; margin-left: 8rem; }
 .instachange-slider { position: relative; }
@@ -40,9 +30,17 @@
 .instachange-marks.instachange-old { opacity: 0.35; }
 .instachange-mark { position: absolute; top: -9rem; width: 3rem; height: 18rem; margin-left: -1.5rem; border-radius: 1.5rem; background-color: var(--highlightYellow); }
 .legacy-interface .instachange-mark { background-color: var(--warningColor); }
-.instachange-top { display: flex; flex-direction: row; align-items: center; justify-content: space-between; padding: 4rem 14rem 8rem 14rem; }
 .instachange-views { display: flex; flex-direction: row; }
 .instachange-view { padding: 5rem 14rem; font-size: var(--fontSizeS); border-radius: 4rem; margin-right: 4rem; opacity: 0.6; }
 .instachange-view.instachange-chosen { opacity: 1; background-color: var(--accentColorNormal); color: #ffffff; }
-.instachange-auto { display: flex; flex-direction: row; align-items: center; }
-.instachange-auto-name { margin-left: 8rem; font-size: var(--fontSizeS); color: var(--textColor); }
+.instachange-panel { display: flex; flex-direction: column; }
+/* The game gives this column about 950rem. With everything that can stand below, this much is left for the rest. */
+.instachange-more { max-height: 300rem; }
+.instachange-more .instachange-group:first-child { border-top-width: 0; }
+.instachange-top { display: flex; flex-direction: row; align-items: center; justify-content: space-between; padding: 4rem 14rem 8rem 14rem; }
+.instachange-top.instachange-below { padding-top: 10rem; border-top: 2rem solid var(--accentColorNormal); }
+/* Two lines are kept free, so that the panel does not jump with each change. */
+.instachange-status { min-height: 38rem; padding: 0 14rem 6rem 14rem; font-size: var(--fontSizeS); color: var(--textColor); }
+.instachange-lines { padding: 0 6rem 6rem 0; }
+.instachange-foot { display: flex; flex-direction: column; padding: 8rem 14rem 6rem 14rem; border-top: 1rem solid rgba(255, 255, 255, 0.1); }
+.instachange-facts { display: flex; flex-direction: row; justify-content: space-between; min-height: 18rem; margin-bottom: 8rem; font-size: var(--fontSizeXS); color: var(--textColorDim); }

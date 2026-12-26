@@ -200,7 +200,8 @@ internal static class ToolTest
                 {
                     double now = Math.Round(Math.Max(row.least, Math.Min(row.most, plan.Reach(h, to, live, length))), 1); if (asked > 0 && now == length) break; asked++;
                     c.Drag(plan, h, false, now); if (h.Swings && by.z != 0) { plan.Swing(h, to, out double turn); c.Swing(h.Second, 20, angle, turn); }
-                    var q = Ask(city, c.Ask(a, 8).ToString()); if (!(bool)q["ok"]) { free = true; break; } // with other sizes the whole interchange changes, and the tool only does that once it is let go live = Drawn.Of(q["plans"][0], a, c.rotation); length = now;
+                    var q = Ask(city, c.Ask(a, 8).ToString()); if (!(bool)q["ok"]) { free = true; break; }
+                    live = Drawn.Of(q["plans"][0], a, c.rotation); length = now;
                 }
                 if (free) { Check(by.z != 0, $"{recipe.name}, {h.own} by {by}: another length does not fit"); c.LetGo(); c.FreeAll(); c.ForgetOwn(); c.angle = angle; c.rotation = 20; continue; }
                 var end = live.ends.FirstOrDefault(e => e.own == h.own); double off = end.own == null ? 1e9 : (end.at.Flat - to).Length; bool inwards = by.x < 0; Check(inwards ? length == row.least : off < 12, $"{recipe.name}, {h.own} by {by}: {off:0.0} m beside the pointer after {asked} tries, {length:0.0} m long"); Check(asked < 6, $"{recipe.name}, {h.own} by {by}: finds no end"); c.LetGo(); c.FreeAll(); c.ForgetOwn(); c.angle = angle; c.rotation = 20;
