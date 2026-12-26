@@ -246,6 +246,34 @@ internal static class ToolTest
             var tight = Reason.Of("no_fit", "loop_radius 60 is less than least_loop_radius 70: raise the first or lower the second", 0); Check(texts.ContainsKey($"{Catalog.kSetting}[{tight.a}]") && texts.ContainsKey($"{Catalog.kSetting}[{tight.b}]"), "names of settings");
         });
 
+        Test("tool: what the game refuses", () =>
+        {
+            Func<string, Drawn> of = k => new Drawn { key = k }; Func<string, List<Drawn>> list = k => k.Select(x => of(x.ToString())).ToList(); var t = new Trials(); Action<string, string> now = (k, what) => Check((t.Now?.key ?? "") == k, $"{what}: {t.Now?.key} in place of {k}");
+            // As on the owner's recording: one that fits, then a better one that the game refuses.
+            t.Take(list("a"), false); var a = t.Now; t.Judge(a, true); t.Take(list("b"), false); now("b", "a better one"); t.Judge(t.Now, false); now("a", "back to the one that fits"); Check(t.Now == a, "drawn again"); t.Take(list("c"), false); now("a", "it stays while the search goes on");
+            t.Take(list("dcba"), true); now("d", "the best at the end"); t.Judge(t.Now, false); now("c", "then the next"); t.Judge(t.Now, false); now("a", "and back"); Check(t.Now == a && t.Settled && !t.Stuck, "not settled"); Check(!t.Judge(a, true), "said twice");
+            // It is no longer among the best.
+            t.Clear(); now("", "cleared"); t.Take(list("a"), false); t.Judge(t.Now, true); t.Take(list("bcdef"), true); t.Judge(t.Now, false); t.Judge(t.Now, false); now("a", "gone from the answer"); Check(t.Plans.Count == 5 && t.Which == 4, "not among the plans");
+            // The better one fits. Later the game changes its mind, and the one before comes back.
+            t.Clear(); t.Take(list("a"), false); t.Judge(t.Now, true); t.Take(list("ba"), true); t.Judge(t.Now, true); now("b", "a better one that fits"); Check(t.Settled, "not settled"); t.Judge(t.Now, false); now("a", "the one before");
+            // None fits: the first stays in sight, and the search goes on with others.
+            t.Clear(); t.Take(list("ab"), true); t.Judge(t.Now, false); Check(!t.Stuck, "stuck too early"); t.Judge(t.Now, false); now("a", "none fits"); Check(t.Stuck, "not stuck"); t.Again(); Check(!t.Stuck && !t.Done, "again"); t.Take(null, true); Check(t.Stuck, "nothing new"); t.Again(); t.Take(list("ac"), true); now("c", "only what is new"); t.Judge(t.Now, true); Check(t.Settled && !t.Stuck, "found at last");
+            // What the player goes to stays.
+            t.Clear(); t.Take(list("abc"), true); t.Judge(t.Now, true); Check(t.Step(1) && !t.Step(5), "steps"); now("b", "the player's choice"); t.Judge(t.Now, false); now("b", "the player's choice, refused"); Check(!t.Stuck, "stuck on it"); Check(t.Step(-1), "back"); now("a", "back");
+            // A search that found nothing.
+            t.Clear(); t.Take(null, true); now("", "nothing"); Check(t.Done, "not over");
+            // With the solver: the last better plan is the first of the answer, so it is not drawn again.
+            var city = new FakeCity(); Solving.game = city; var p = new Planner(); var c = Pick("Single point (SPUI)"); var at = Aim.At(city, new V(), c); t.Clear(); p.Start(c.Ask(at, 3), at, 0); string first = null; bool done = false;
+            for (int i = 0; i < 400 && !done; i++) { Thread.Sleep(20); var news = p.News(out done); if (news != null || done) t.Take(news, done); if (t.Now != null) { first = first ?? t.Now.key; t.Judge(t.Now, t.Now.key == first); } }
+            Check(done && first != null && t.Plans.Count > 1, "no plans"); for (int i = 0; i < 5; i++) t.Judge(t.Now, t.Now.key == first); Check(t.Now?.key == first && t.Settled, "the solver's plans: not back to the first");
+            Check((int)c.Ask(at, 1, 1)["settings"]["variant"] != (int)c.Ask(at, 1)["settings"]["variant"], "looks at the same places again");
+        });
+
+        Test("tool: the usual values stay", () =>
+        {
+            var row = Sheet.Of(null).First(r => r.name == "joint_angle"); double usual = row.usual; Check(row.From(12).usual == 12 && row.usual == usual && Sheet.Of(null).First(r => r.name == "joint_angle").usual == usual, "changed for good");
+        });
+
         Test("tool: aiming", () =>
         {
             var city = new FakeCity(); var one = city.Highway(new V(-1500, 0), new V(1500, 0)); var c = Pick("Cloverleaf"); var a = Aim.At(city, new V(30, 20), c);
@@ -311,8 +339,8 @@ internal static class ToolTest
         Test("tool: searching in the background", () =>
         {
             var city = new FakeCity(); Solving.game = city; var p = new Planner(); var c = Pick("Stack"); var a = Aim.At(city, new V(), c); var b = Aim.At(city, new V(500, 0), c); p.Start(c.Ask(a, 20), a, 0); Check(p.Busy, "not busy"); p.Start(c.Ask(b, 3), b, 0);
-            Drawn got = null; for (int i = 0; i < 300 && p.Busy; i++) { var n = p.News(); if (n != null) { got = n[0]; Check(got.aim == b, "a plan for the question before"); } Thread.Sleep(50); }
-            got = p.News()?[0] ?? got; Check(got != null && !p.Busy, "no plan"); Check(p.Refused == null, "refused and solved");
+            Drawn got = null; for (int i = 0; i < 300 && p.Busy; i++) { var n = p.News(out _); if (n != null) { got = n[0]; Check(got.aim == b, "a plan for the question before"); } Thread.Sleep(50); }
+            got = p.News(out _)?[0] ?? got; Check(got != null && !p.Busy, "no plan"); Check(p.Refused == null, "refused and solved");
             city.ground = v => 500 + v.x * 0.3; p.Start(c.Ask(a, 5), a, 0); for (int i = 0; i < 200 && p.Busy; i++) Thread.Sleep(50); var no = p.Refused; string code = no?.title, why = no?.said; Check(code != null && why != null, "a steep hill is no problem"); Console.WriteLine($"       a steep hill: {code}, {why}"); p.Stop(); Check(p.Refused == null && !p.Busy, "stopped");
         });
     }

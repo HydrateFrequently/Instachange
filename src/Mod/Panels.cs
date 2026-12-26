@@ -87,7 +87,7 @@ namespace Instachange
             if (t.Target == null) m_Main.value = Say(t.JustBuilt ? "BUILT" : t.Workshop ? "PIN" : "POINT");
             else if (code != null) m_Main.value = Say(code);
             else if (t.Buildable) { if (t.Workshop) return; m_Main.value = Say("READY"); m_Main.icon = "Media/Mouse/LMB.svg"; }
-            else if (t.Shown) return; // the game says what is wrong
+            else if (t.Shown && !t.Searching) return; // the game says what is wrong
             else m_Main.value = Say("SEARCHING");
             AddMouseTooltip(m_Main); if (code != null && missing > 0) { m_Note.value = Say("MISSING", missing); AddMouseTooltip(m_Note); }
             else if (t.Shown && t.Zoned > 0) { m_Note.value = Say("ZONED", t.Zoned); AddMouseTooltip(m_Note); }
