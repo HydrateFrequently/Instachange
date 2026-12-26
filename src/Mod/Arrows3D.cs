@@ -30,13 +30,13 @@ namespace Instachange
         }
 
         /// <summary>The middle of an arrow with its sign as it stands for this eye.</summary>
-        public static float3 Middle(Drawn.Arrow a, Camera eye) { Stand(a, eye, out var foot, out var axis, out float size); return foot + axis * (float)(Solid.Tall(a.Level) * size / 2); }
+        public static float3 Middle(Drawn.Arrow a, Camera eye) { Stand(a, eye, out var foot, out var axis, out float size); return foot + axis * (float)((Solid.Lowest(a.Level) + Solid.kTop) * size / 2); }
 
         /// <summary>How far the pointer is from an arrow, in pixels of the screen.</summary>
         public static double Far(Drawn.Arrow a, Camera eye, float2 pointer)
         {
-            Stand(a, eye, out var foot, out var axis, out float size); double best = 1e9;
-            for (int i = 0; i <= 6; i++) { var s = eye.WorldToScreenPoint(foot + axis * (float)(Solid.Tall(a.Level) * size * i / 6)); if (s.z > 0f) best = Math.Min(best, math.distance(new float2(s.x, s.y), pointer)); }
+            Stand(a, eye, out var foot, out var axis, out float size); double best = 1e9, low = Solid.Lowest(a.Level);
+            for (int i = 0; i <= 6; i++) { var s = eye.WorldToScreenPoint(foot + axis * (float)((low + (Solid.kTop - low) * i / 6) * size)); if (s.z > 0f) best = Math.Min(best, math.distance(new float2(s.x, s.y), pointer)); }
             return best;
         }
 
