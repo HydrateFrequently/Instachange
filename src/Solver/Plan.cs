@@ -125,6 +125,7 @@ namespace RampSolver
             if (t.floor != null) return t.floor;
             if (m_Floor.TryGetValue(t, out var y) && y.Length == t.Count) return y;
             var g = Land(t); y = new double[t.Count]; for (int i = 0; i < y.Length; i++) y[i] = graded == null ? g[i] : Math.Max(g[i] - limits.dig, Math.Min(g[i] + kBank, graded(t.p[i])));
+            if (limits.layers > 0 && Uneven && t.kind != Kind.Fixed) for (int i = 0; i < y.Length; i++) y[i] -= Layers.kBed * (t.kind == Kind.Ramp || t.level ? 1 : Math.Max(0, Math.Min(1, (400 - Math.Abs(t.Station(i))) / 100)));
             if (t.kind == Kind.Main || t.kind == Kind.Road && !t.level)
             {
                 var at = mouths.Where(m => m.host == t || m.ramp == t).Select(m => m.host == t ? m.station : m.leaves ? t.first : t.Last).ToList();

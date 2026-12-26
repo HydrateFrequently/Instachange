@@ -223,7 +223,7 @@ internal static class ToolTest
                 if (to != 0) Check(Layers.Level(Layers.Step(to, first, !up, all), first) == was, $"from {now} to {to} and not back");
             }
             var c = Pick("Single point (SPUI)"); c.Fix("road_over", 1); c.Order(2, "Single point (SPUI)"); var q = c.Ask(new Aim(), 1)["settings"]; Check((int)q["layers"] == 2 && q["road_over"] == null && !c.Fixed("road_over", out _), "two orders in one question");
-            c.Fix("road_over", 1); Check(c.layers == 0 && c.Ask(new Aim(), 1)["settings"]["layers"] == null, "the setting of the type comes last"); c.Order(1, "x"); c.ForgetOwn(); Check(c.layers == 0, "the next interchange keeps the order"); c.Order(1, "x"); c.FreeAll(); Check(!c.AnyFixed, "still fixed");
+            c.Fix("road_over", 1); Check(c.layers == 0 && (int)c.Ask(new Aim(), 1)["settings"]["layers"] == 1 && c.Ask(new Aim(), 1)["settings"]["road_over"] == null, "the setting of the type comes last"); c.Order(1, "x"); c.ForgetOwn(); Check(c.layers == 0, "the next interchange keeps the order"); c.Order(1, "x"); c.FreeAll(); Check(!c.AnyFixed, "still fixed");
             c = Pick(null); c.Order(3, "Stack"); Check((string)c.Ask(new Aim(), 1)["type"] == "=Stack", "another type after an arrow"); var no = Reason.Of("too_steep", "too steep to fit", 0).Ordered(); Check(Catalog.HasText(no.title) && Catalog.HasText(no.advice), "no text for an order that does not fit");
         });
 

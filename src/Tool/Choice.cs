@@ -148,14 +148,15 @@ namespace Instachange
             if (m_Held != null) foreach (var x in m_Held) s[x.Key] = x.Value;
             if (type != null && m_Sizes.TryGetValue(type.name, out var sizes)) foreach (var x in sizes) s[x.Key] = x.Value;
             foreach (var x in m_Own) s[x.Key] = x.Value;
-            if (layers != 0) { s["layers"] = layers; s.Remove(kOver); }
+            // The setting of one type is an order too, and as one it keeps the lower road on the ground.
+            int order = layers != 0 ? layers : Fixed(kOver, out double over) ? over > 0 ? Layers.kSecondOver : Layers.kFirstOver : 0; if (order != 0) { s["layers"] = order; s.Remove(kOver); }
             q["settings"] = s; return q;
         }
 
         /// <summary>The same question with every size as a plan has it.</summary>
         public JObject AskAs(Aim aim, string planType, IDictionary<string, double> used)
         {
-            var q = Ask(aim, 1); q["type"] = "=" + planType; foreach (var x in used) if (layers == 0 || x.Key != kOver) q["settings"][x.Key] = x.Value; return q;
+            var q = Ask(aim, 1); q["type"] = "=" + planType; foreach (var x in used) if (q["settings"]["layers"] == null || x.Key != kOver) q["settings"][x.Key] = x.Value; return q;
         }
 
         /// <summary>With nothing preferred, all three count again.</summary>

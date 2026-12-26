@@ -99,12 +99,19 @@ internal static class SolverTest
 
     /// <summary>
     /// Whether the game takes the part of a road at t for a bridge (1), a tunnel (-1) or a road on the ground (0). It cuts a road 4 m above and below the
-    /// land, and asks for the heights at the start, the middle and the end of each part: 0 where it was cut. Read from the game's code, 1.7.
+    /// land and 12 m below it, and asks for the heights at the start, the middle and the end of each part: 0 where it was cut. The border of the road that
+    /// is nearer to the land counts. Read from the game's code, 1.7.
     /// </summary>
     private static int Lies(Bit b, Plan p, double t)
     {
-        const int n = 60; Func<int, double> up = i => b.Height(i / (double)n) - p.Ground(b.At(i / (double)n)); Func<int, int> side = i => up(i) >= 4 ? 1 : up(i) <= -4 ? -1 : 0;
-        int from = (int)Math.Round(t * n), to = from, k = side(from); while (from > 0 && side(from - 1) == k) from--; while (to < n && side(to + 1) == k) to++;
+        const int n = 60;
+        Func<int, double> up = i =>
+        {
+            V at = b.At(i / (double)n), way = b.At(Math.Min(n, i + 1) / (double)n) - b.At(Math.Max(0, i - 1) / (double)n), side = new V(way.z, -way.x) * (b.width / 2 / Math.Max(0.01, way.Length));
+            double y = b.Height(i / (double)n), l = y - p.Ground(at + side), r = y - p.Ground(at - side); return l * r <= 0 ? 0 : Math.Abs(l) < Math.Abs(r) ? l : r;
+        };
+        Func<int, int> kind = i => up(i) >= 4 ? 1 : up(i) <= -12 ? -2 : up(i) <= -4 ? -1 : 0;
+        int from = (int)Math.Round(t * n), to = from, k = kind(from); while (from > 0 && kind(from - 1) == k) from--; while (to < n && kind(to + 1) == k) to++;
         var h = new[] { from == 0 ? up(0) : 0, up((from + to) / 2), to == n ? up(n) : 0 }.Select(x => Math.Abs(x) < 4 ? 0 : x).ToArray();
         return h.Max() >= 8 ? 1 : h.Max() <= -8 && h.Min() <= -12 ? -1 : 0;
     }
@@ -112,7 +119,7 @@ internal static class SolverTest
     /// <summary>Two roads that count as roads on the ground may not cross: the game refuses that, whatever their heights.</summary>
     private static void Grounded(string what, Pieces c, Plan p)
     {
-        if (!p.Uneven || p.limits.layers >= 3) return; // tunnels on hills still fail this now and then: docs/game.md, "Known faults and gaps"
+        if (!p.Uneven && p.limits.layers < 3) return;
         for (int i = 0; i < c.bits.Count; i++) for (int k = 0; k < i; k++)
         {
             Bit a = c.bits[i], b = c.bits[k]; if (a.from == b.from || a.from == b.to || a.to == b.from || a.to == b.to || (a.At(0.5) - b.At(0.5)).Length > (a.length + b.length) / 2 + 30) continue;
@@ -417,6 +424,15 @@ internal static class SolverTest
                 // Six lanes and more on a slant find no place for their posts between the lanes of the highway: only at the ends of the range, and it says so.
                 var q = Run(s, r); if (q.Best == null && w > 30 && (kind == 1 || kind == 2) && q.Why.Contains("pillar")) { lock (s_Lock) hills.Add($"{what}: {q.Why}"); return; }
                 Check(q.Best != null, $"{what}: {q.Why}"); if (q.Best == null) return; var p = q.Best; Sound(what, p); p.Trim(); Level(what, p); Cut(what, r, p);
+            });
+        }
+        // On a gentle slope, about 3 %, the road that an arrow puts on the ground lies there. In the game it stood 6 m high, because all its joints had become bridges (2026-12-26).
+        foreach (string name in new[] { "Single point (SPUI)", "Diamond", "Partial cloverleaf A", "Double roundabout" }) foreach (int order in new[] { 2, 3 }) foreach (int side in new[] { 1, -1 })
+        {
+            var r = kinds.First(x => x.name == name); int layers = order, way = side; work.Add(() =>
+            {
+                string what = $"{r.name}, layers {layers}, a slope {way}"; var s = Place(r, 90, 0, 40); s.limits.layers = layers; s.land = v => way * 0.025 * (v.z + 0.6 * v.x) + Math.Sin(v.x / 170) * Math.Cos(v.z / 210); var p = Run(s, r).Best; Check(p != null, what + ": nothing fits"); if (p == null) return;
+                double up = p.tracks.Where(t => t.name.StartsWith("road")).Max(t => Enumerable.Range(0, t.Count).Where(i => t.p[i].Length < 300).Max(i => t.y[i] - p.Ground(t, i))); Check(up < 2, $"{what}: the road is {up:0.0} m high"); Sound(what, p);
             });
         }
         if (args.Contains("roads")) work = work.Skip(wide).ToList(); else if (args.Contains("layers")) work = work.Skip(ordered).Take(wide - ordered).ToList();
