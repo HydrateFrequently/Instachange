@@ -49,7 +49,7 @@ namespace RampSolver
                 new Knob("road_distance", 50, 64, 100, "from the crossing to where the right turns meet the road"),
                 new Knob("road_over", 0, 1, 1, "1: the road passes over the highway, 0: under it, with the junction on the ground") { whole = true }
             }, Single);
-            var swap = New("Diverging diamond", "the road swaps sides on the bridge, so left turns meet no traffic", 65, 115, new[] { s_Reach, new Knob("road_distance", 85, 105, 160, "from the crossing to where the road swaps sides"), new Knob("cross_angle", 35, 45, 55, "degrees between the two directions where they swap") { least = 30 } }, Diverging); yield return swap;
+            var swap = New("Diverging diamond", "the road swaps sides on the bridge, so left turns meet no traffic", 65, 115, new[] { s_Reach, new Knob("road_distance", 85, 105, 160, "from the crossing to where the road swaps sides"), new Knob("cross_angle", 40, 45, 55, "degrees between the two directions where they swap") { least = 30 } }, Diverging); yield return swap;
         }
 
         /// <summary>From two roundabouts, 0, to one one-way road with gentle bends, 100.</summary>

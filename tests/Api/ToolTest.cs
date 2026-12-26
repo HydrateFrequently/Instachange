@@ -133,24 +133,27 @@ internal static class ToolTest
     /// </summary>
     private static void Neighbours(Recipe type, bool left)
     {
-        var free = new FakeCity { left = left }; free.Highway(new V(0, -3000), new V(0, 3000)); var alone = Plan(free, Pick(type.name), Aim.At(free, new V(0, 0), Pick(type.name), false), "alone"); if (alone == null) return;
+        var free = new FakeCity { left = left }; free.Highway(new V(0, -3000), new V(0, 3000)); var alone = Plan(free, Pick(type.name), Aim.At(free, new V(0, 0), Pick(type.name), false), "alone", type.name != "Half diamond"); if (alone == null) return;
         // Where our own first exit and last entry are on the carriageway to the north.
         Func<Drawn, string> name = d => d.roads.Where(r => r.track == "A+" || r.track == "A-").OrderBy(r => Math.Abs(r.curve[0].x - (left ? -12 : 12)) + Math.Abs(r.curve[0].z) / 100).First().track;
-        Func<Drawn, List<Drawn.Road>> main = d => d.roads.Where(r => r.track == name(d)).OrderBy(r => r.curve[0].z).ToList(); var ways = main(alone); Func<int, bool, bool> ramp = (n, on) => alone.roads.Any(r => r.track != name(alone) && (on ? r.to : r.from) == n);
-        double exit = ways.Where(r => ramp(r.to, false)).Select(r => r.curve[3].z).DefaultIfEmpty(1e9).Min(), entry = ways.Where(r => ramp(r.from, true)).Select(r => r.curve[0].z).DefaultIfEmpty(-1e9).Max(); if (exit > 1e8 || entry < -1e8) return;
+        Func<Drawn, List<Drawn.Road>> main = d => d.roads.Where(r => r.track == name(d)).OrderBy(r => r.curve[0].z).ToList(); Func<Drawn, int, bool, bool> ramp = (d, n, on) => d.roads.Any(r => r.track != name(d) && (on ? r.to : r.from) == n);
+        Func<Drawn, double> exits = d => main(d).Where(r => ramp(d, r.to, false)).Select(r => r.curve[3].z).DefaultIfEmpty(1e9).Min(), entries = d => main(d).Where(r => ramp(d, r.from, true)).Select(r => r.curve[0].z).DefaultIfEmpty(-1e9).Max(); double exit = exits(alone), entry = entries(alone); if (exit > 1e8 || entry < -1e8) return;
+        // The other carriageway can have ramps further out.
+        var outer = alone.roads.Where(r => r.track == "A+" || r.track == "A-").SelectMany(r => new[] { r.from, r.to }).Distinct().Where(n => alone.roads.Any(r => (r.from == n || r.to == n) && r.track != "A+" && r.track != "A-")).Select(n => alone.nodes[n].at.z).ToList(); double high = outer.Max(Math.Abs), low = -high; // either way round
         foreach (double apart in new[] { 200.0, 300, 380, 700 })
         {
-            var city = new FakeCity { left = left }; double side = left ? -1 : 1, from = Math.Round(exit - apart), to = Math.Round(Math.Max(entry, -exit) + apart); var places = new List<double> { -3000, from - 200, from - 100, from };
+            var city = new FakeCity { left = left }; double side = left ? -1 : 1, from = Math.Round(low - apart), to = Math.Round(high + apart); var places = new List<double> { -3000, from - 200, from - 100, from };
             for (double z = from + 100; z < to - 50; z += 100) places.Add(z); places.AddRange(new[] { to, to + 100, to + 200, 3000 }); var nodes = places.Select(z => city.AddNode(new P(new V(12 * side, z), 500))).ToArray(); int a = 3, b = nodes.Length - 4;
             city.Road("Highway Oneway - 3 lanes", nodes); city.Road("Highway Oneway - 3 lanes", Enumerable.Reverse(places).Select(z => new P(new V(-12 * side, z), 500)).ToArray());
             city.Road("Highway Oneway - 1 lane", new[] { city.AddNode(new P(new V(40 * side, from - 150), 500)), nodes[a] }); city.Road("Highway Oneway - 1 lane", new[] { nodes[b], city.AddNode(new P(new V(40 * side, to + 150), 500)) });
             string what = FormattableString.Invariant($"{type.name}, ramps {apart:0} m apart"); var c = Pick(type.name); var aim = Aim.At(city, new V(0, 0), c, false);
             // A highway that goes up over the other one may need the room to come down again.
             var said = apart > 200 ? null : Ask(city, c.Ask(aim, 20).ToString()); if (said != null && !(bool)said["ok"] && Said(said).Contains("too short")) continue;
-            var d = Plan(city, c, aim, what); if (d == null) continue;
-            var on = main(d); bool all = apart < kTied; Func<Drawn.Road, int> lanes = r => city.Type(r.prefab).lanes; var before = on.Where(r => r.curve[3].z <= exit + 1).ToList(); var behind = on.Where(r => r.curve[0].z >= entry - 1).ToList();
-            Check(before.Count > 0 && behind.Count > 0 && before.All(r => lanes(r) >= 4) == all && (behind.All(r => lanes(r) >= 4) == (to - entry < kTied) || Math.Abs(to - entry - kTied) < 60), $"{what}: lanes {string.Join(" ", before.Select(lanes))} before the exit, {string.Join(" ", behind.Select(lanes))} behind the entry");
-            if (all && to - entry < kTied - 60) Check(Math.Abs(before[0].curve[0].z - from) < 1 && Math.Abs(behind.Last().curve[3].z - to) < 1, $"{what}: the lane runs from {before[0].curve[0].z:0} to {behind.Last().curve[3].z:0}, the ramps are at {from:0} and {to:0}");
+            var d = Plan(city, c, aim, what, type.name != "Half diamond"); if (d == null) continue;
+            var on = main(d); double exit2 = exits(d), entry2 = entries(d); if (Math.Abs(exit2 - exit) > 60 || Math.Abs(entry2 - entry) > 60) continue; // other sizes, so other distances
+            bool all = exit2 - from < kTied; Func<Drawn.Road, int> lanes = r => city.Type(r.prefab).lanes; var before = on.Where(r => r.curve[3].z <= exit2 + 1).ToList(); var behind = on.Where(r => r.curve[0].z >= entry2 - 1).ToList();
+            Check(before.Count > 0 && behind.Count > 0 && (before.All(r => lanes(r) >= 4) == all || Math.Abs(exit2 - from - kTied) < 60) && (behind.All(r => lanes(r) >= 4) == (to - entry2 < kTied) || Math.Abs(to - entry2 - kTied) < 60), $"{what}: lanes {string.Join(" ", before.Select(lanes))} before the exit, {string.Join(" ", behind.Select(lanes))} behind the entry");
+            if (exit2 - from < kTied - 60 && to - entry2 < kTied - 60) Check(Math.Abs(before[0].curve[0].z - from) < 1 && Math.Abs(behind.Last().curve[3].z - to) < 1, $"{what}: the lane runs from {before[0].curve[0].z:0} to {behind.Last().curve[3].z:0}, the ramps are at {from:0} and {to:0}");
         }
     }
 

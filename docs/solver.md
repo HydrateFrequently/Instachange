@@ -96,7 +96,7 @@ They follow chapter 7 of the [guide of Massachusetts](https://www.mass.gov/info-
 |---|---|---|
 | `roundabouts` | diamond, folded diamonds and partial cloverleafs | 0: none, 1: where the ramps of the first side meet the road, 2: the other side, 3: both. `ring_radius` is their size |
 | `open_corner` | road cloverleaf | 0: loops in all four corners, 1 to 4: this corner has none, and its left turn crosses the road |
-| `cross_angle` | diverging diamond | the angle at which the two directions of the road cross each other |
+| `cross_angle` | diverging diamond | the angle at which the two directions of the road cross each other: 45, never below 40 by itself. The [manual of Texas](https://www.txdot.gov/manuals/des/rdw/chapter-14--alternative-intersections-and-intercha/14-10-diverging-diamond-interchange--ddi-/14-10-2-design-considerations.html) asks for 40 to 50 or more, and for bends of 46 to 91 m beside it; ours have 70 |
 | `ramp_lanes`, `lane_drop`, `lane_back` | nearly all | see [the settings](#the-settings) |
 
 **Two interchanges close together:** when the next interchange on an existing highway has its nearest ramp within 457 m (1,500 ft) of ours, one extra lane runs from its entry to our exit, or from our entry to its exit (`Plan.Tie`). Traffic then doesn't merge twice. No setting is needed. It takes a highway type with one lane more, and the highway has to be on its old height at that ramp. C-D roads don't run through two interchanges.
