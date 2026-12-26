@@ -81,6 +81,9 @@ namespace Instachange
 
         protected override void OnUpdate() { try { Step(); } catch (Exception e) { Enabled = false; if (m_Layer is RoadPaintSystem layer) layer.Fail("working out the paint", e); else throw; } }
 
+        /// <summary>All that is known of the roads, for the test: with it the paint can be worked out again outside the game.</summary>
+        internal IEnumerable<ReadRoad> Known_ => m_Map.All;
+
         /// <summary>Everything that was asked for has been painted.</summary>
         internal bool Idle => m_Running && !m_First && m_Noticed.Count + m_Open.Count + m_Places.Count + m_Ready.Count + m_Queue.Count == 0 && m_Work == null;
 
@@ -169,8 +172,8 @@ namespace Instachange
             var watch = Stopwatch.StartNew();
             while (m_Ready.Count > 0 && watch.Elapsed.TotalMilliseconds < kHand)
             {
-                var p = m_Ready.Dequeue(); if (!m_Queue.Fresh(p.road, p.asked)) continue; ulong same = p.Same; if (m_Looks.TryGetValue(p.road, out ulong was) && was == same) continue; var look = new RoadLook { hide = true };
-                foreach (var l in p.lines) { var type = m_Types.For(l.wide, l.yellow, l.rule); if (type != Entity.Null) look.pieces.Add(new Piece { prefab = type, curve = Curve(l.curve) }); }
+                var p = m_Ready.Dequeue(); if (!m_Queue.Fresh(p.road, p.asked)) continue; ulong same = p.Same; if (m_Looks.TryGetValue(p.road, out ulong was) && was == same) continue; var look = new RoadLook { hide = true, arrows = !p.street || p.lines.Any(l => l.rule == Rule.Arrow) };
+                foreach (var l in p.lines) { var type = m_Types.For(l.wide, l.yellow, l.rule); if (type != Entity.Null) look.pieces.Add(new Piece { prefab = type, curve = Curve(l.curve) }); if (l.rule == Rule.Arrow || l.rule == Rule.Word) look.signs.Add(Definitions.To(l.curve[0])); }
                 foreach (var m in p.moved) look.lanes.Add(new KeyValuePair<Bezier4x3, Bezier4x3>(Curve(m.Key), Curve(m.Value)));
                 m_Layer.Set(m_Entities[p.road], look); m_Looks[p.road] = same;
             }

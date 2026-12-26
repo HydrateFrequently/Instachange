@@ -9,6 +9,7 @@ using Game.Prefabs;
 using Game.Tools;
 using Unity.Collections;
 using Unity.Entities;
+using Unity.Mathematics;
 using SecondaryLane = Game.Prefabs.SecondaryLane;
 
 namespace Instachange
@@ -20,8 +21,13 @@ namespace Instachange
     /// </summary>
     public partial class GameArrowsSystem : GameSystemBase
     {
-        private readonly HashSet<Entity> m_Roads = new HashSet<Entity>(), m_Added = new HashSet<Entity>(), m_Shown = new HashSet<Entity>(), m_Hidden = new HashSet<Entity>();
-        private readonly Dictionary<Entity, bool> m_Arrows = new Dictionary<Entity, bool>();
+        private readonly HashSet<Entity> m_Added = new HashSet<Entity>(), m_Shown = new HashSet<Entity>(), m_Hidden = new HashSet<Entity>();
+        /// <summary>What is hidden on a road: its arrows, and the speed numbers where our own signs lie.</summary>
+        private sealed class Roads { public bool arrows; public IReadOnlyList<float3> signs; }
+        private readonly Dictionary<Entity, Roads> m_Roads = new Dictionary<Entity, Roads>();
+        private enum Kind { Other, Arrow, Number }
+        private readonly Dictionary<Entity, Kind> m_Kinds = new Dictionary<Entity, Kind>();
+        private static readonly IReadOnlyList<float3> s_None = new float3[0];
         private EntityQuery m_Drawn;
 
         protected override void OnCreate()
@@ -30,10 +36,14 @@ namespace Instachange
         }
 
         /// <summary>From now on this road or junction has no arrows of the game, also after the game makes it anew. Can be called at any time.</summary>
-        internal void Hide(Entity road) { m_Shown.Remove(road); if (m_Roads.Add(road)) m_Added.Add(road); }
+        internal void Hide(Entity road, bool arrows = true, IReadOnlyList<float3> signs = null)
+        {
+            signs = signs ?? s_None; bool was = m_Roads.TryGetValue(road, out var r); if (was && r.arrows == arrows && r.signs.SequenceEqual(signs)) return; m_Roads[road] = new Roads { arrows = arrows, signs = signs }; m_Added.Add(road);
+            if (was) m_Shown.Add(road); else m_Shown.Remove(road); // what was hidden is shown in the next frame, and what is to be hidden now is hidden again in the same one
+        }
         /// <summary>It has them again, from the next frame on.</summary>
         internal void Show(Entity road) { m_Added.Remove(road); if (m_Roads.Remove(road)) m_Shown.Add(road); }
-        internal void ShowAll() { foreach (var e in m_Roads.ToList()) Show(e); }
+        internal void ShowAll() { foreach (var e in m_Roads.Keys.ToList()) Show(e); }
 
         /// <summary>Another city: nothing of the old one is there any more.</summary>
         protected override void OnGamePreload(Purpose purpose, GameMode mode) { base.OnGamePreload(purpose, mode); m_Roads.Clear(); m_Added.Clear(); m_Shown.Clear(); m_Hidden.Clear(); }
@@ -43,7 +53,7 @@ namespace Instachange
 
         private void ShowAgain()
         {
-            if (m_Shown.Count == 0) return; foreach (var e in m_Shown.Where(EntityManager.Exists).SelectMany(On).Where(m_Hidden.Remove).ToList()) { if (EntityManager.HasComponent<Overridden>(e)) EntityManager.RemoveComponent<Overridden>(e); Again(e); } m_Shown.Clear();
+            if (m_Shown.Count == 0) return; foreach (var e in m_Shown.Where(EntityManager.Exists).SelectMany(r => All(r)).Where(m_Hidden.Remove).ToList()) { if (EntityManager.HasComponent<Overridden>(e)) EntityManager.RemoveComponent<Overridden>(e); Again(e); } m_Shown.Clear();
         }
 
         protected override void OnUpdate() { try { HideNew(); } catch (Exception e) { Broke("hiding the game's arrows", e); } }
@@ -57,8 +67,8 @@ namespace Instachange
 
         private void HideNew()
         {
-            if (m_Roads.Count == 0) return; if (m_Added.Count > 0) m_Roads.RemoveWhere(e => !EntityManager.Exists(e)); var now = new List<Entity>(); foreach (var road in m_Added) if (EntityManager.Exists(road)) now.AddRange(On(road).Where(e => !EntityManager.HasComponent<Overridden>(e))); m_Added.Clear();
-            using (var drawn = m_Drawn.ToEntityArray(Allocator.Temp)) foreach (var e in drawn) if (m_Roads.Contains(EntityManager.GetComponentData<Owner>(e).m_Owner) && IsArrow(e)) now.Add(e);
+            if (m_Roads.Count == 0) return; if (m_Added.Count > 0) foreach (var gone in m_Roads.Keys.Where(e => !EntityManager.Exists(e)).ToList()) m_Roads.Remove(gone); var now = new List<Entity>(); foreach (var road in m_Added) if (EntityManager.Exists(road)) now.AddRange(All(road).Where(e => Hides(road, e) && !EntityManager.HasComponent<Overridden>(e))); m_Added.Clear();
+            using (var drawn = m_Drawn.ToEntityArray(Allocator.Temp)) foreach (var e in drawn) if (Hides(EntityManager.GetComponentData<Owner>(e).m_Owner, e)) now.Add(e);
             if (now.Count == 0) return; m_Hidden.RemoveWhere(e => !EntityManager.Exists(e)); var sorted = World.GetOrCreateSystemManaged<SearchSystem>().GetStaticSearchTree(false, out var before); before.Complete();
             foreach (var e in now.Distinct())
             {
@@ -73,21 +83,30 @@ namespace Instachange
         /// <summary>The arrows on a road or junction, and how many of them are drawn.</summary>
         internal List<Entity> On(Entity road, out int drawn) { var r = On(road); drawn = r.Count(e => !EntityManager.HasComponent<Overridden>(e)); return r; }
 
-        private List<Entity> On(Entity road)
+        private bool Hides(Entity road, Entity e)
+        {
+            if (!m_Roads.TryGetValue(road, out var r)) return false; var kind = Of(e); if (kind != Kind.Number) return kind == Kind.Arrow && r.arrows; if (r.signs.Count == 0 || !EntityManager.HasComponent<Game.Objects.Transform>(e)) return false;
+            var at = EntityManager.GetComponentData<Game.Objects.Transform>(e).m_Position; return r.signs.Any(s => math.distance(s.xz, at.xz) < kOver && math.abs(s.y - at.y) < 3);
+        }
+        /// <summary>Metres from a speed number to a stroke of ours that still counts as over it. The next lane's number is farther away.</summary>
+        private const float kOver = 2.5f;
+
+        private List<Entity> On(Entity road) => All(road).Where(e => Of(e) == Kind.Arrow).ToList();
+        private List<Entity> All(Entity road)
         {
             var r = new List<Entity>(); if (!EntityManager.HasBuffer<Game.Objects.SubObject>(road)) return r;
-            using (var all = EntityManager.GetBuffer<Game.Objects.SubObject>(road, true).ToNativeArray(Allocator.Temp)) foreach (var s in all) if (EntityManager.Exists(s.m_SubObject) && EntityManager.HasComponent<Secondary>(s.m_SubObject) && !EntityManager.HasComponent<Deleted>(s.m_SubObject) && IsArrow(s.m_SubObject)) r.Add(s.m_SubObject);
+            using (var all = EntityManager.GetBuffer<Game.Objects.SubObject>(road, true).ToNativeArray(Allocator.Temp)) foreach (var s in all) if (EntityManager.Exists(s.m_SubObject) && EntityManager.HasComponent<Secondary>(s.m_SubObject) && !EntityManager.HasComponent<Deleted>(s.m_SubObject) && Of(s.m_SubObject) != Kind.Other) r.Add(s.m_SubObject);
             return r;
         }
 
         private void Again(Entity e) { if (!EntityManager.HasComponent<Updated>(e)) EntityManager.AddComponent<Updated>(e); }
 
         /// <summary>An object that the game chooses by where a lane leads, and that is painted. Signs over a road can be chosen in the same way, and they stay.</summary>
-        private bool IsArrow(Entity e)
+        private Kind Of(Entity e)
         {
-            var prefab = EntityManager.GetComponentData<PrefabRef>(e).m_Prefab; if (m_Arrows.TryGetValue(prefab, out bool known)) return known; bool painted = false;
-            if (EntityManager.HasComponent<LaneDirectionData>(prefab) && EntityManager.HasBuffer<SubMesh>(prefab)) foreach (var m in EntityManager.GetBuffer<SubMesh>(prefab, true)) painted |= EntityManager.HasComponent<MeshData>(m.m_SubMesh) && (EntityManager.GetComponentData<MeshData>(m.m_SubMesh).m_State & MeshFlags.Decal) != 0;
-            return m_Arrows[prefab] = painted;
+            var prefab = EntityManager.GetComponentData<PrefabRef>(e).m_Prefab; if (m_Kinds.TryGetValue(prefab, out var known)) return known; bool arrow = EntityManager.HasComponent<LaneDirectionData>(prefab), number = EntityManager.HasComponent<TrafficSignData>(prefab) && (EntityManager.GetComponentData<TrafficSignData>(prefab).m_TypeMask & TrafficSignData.GetTypeMask(TrafficSignType.SpeedLimit)) != 0; bool painted = false;
+            if ((arrow || number) && EntityManager.HasBuffer<SubMesh>(prefab)) foreach (var m in EntityManager.GetBuffer<SubMesh>(prefab, true)) painted |= EntityManager.HasComponent<MeshData>(m.m_SubMesh) && (EntityManager.GetComponentData<MeshData>(m.m_SubMesh).m_State & MeshFlags.Decal) != 0;
+            return m_Kinds[prefab] = !painted ? Kind.Other : arrow ? Kind.Arrow : Kind.Number;
         }
     }
 

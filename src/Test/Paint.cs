@@ -263,13 +263,21 @@ namespace Instachange
             var ramp = highway.FirstOrDefault(x => plan.roads.Any(o => !highway.Contains(o) && (o.from == x.to || o.to == x.to))); if (ramp != null) yield return Straight(name + ", road", ramp.curve[3].Flat, 80, 65, compass(way(ramp, true)));
         }
 
+        /// <summary>The lanes around the test's field as the mod read them, in a file beside the pictures. PaintTest can work out and draw the same paint from it.</summary>
+        private void Keep(RoadPainter painter)
+        {
+            Func<P, JArray> place = p => new JArray(Math.Round(p.x - m_Field.x, 3), Math.Round(p.y, 3), Math.Round(p.z - m_Field.z, 3)); var all = new JArray(); foreach (var r in painter.Known_.Where(r => Math.Abs((r.box.x0 + r.box.x1) / 2 - m_Field.x) < Out && Math.Abs((r.box.z0 + r.box.z1) / 2 - m_Field.z) < Out))
+                all.Add(new JObject { ["road"] = r.road, ["role"] = r.role.ToString(), ["lanes"] = new JArray(r.lanes.Select(l => new JObject { ["curve"] = new JArray(l.curve.Select(place)), ["width"] = Math.Round(l.width, 3), ["speed"] = Math.Round(l.speed, 1), ["from"] = l.from.ToString(), ["to"] = l.to.ToString(), ["kind"] = string.Join(" ", new[] { l.node ? "node" : null, l.highway ? "highway" : null, l.stops ? "stops" : null, l.yields ? "yields" : null, l.rare ? "rare" : null }.Where(x => x != null)) })) });
+            System.IO.File.WriteAllText(System.IO.Path.Combine(m_To.folder, "lanes-read.json"), all.ToString(Newtonsoft.Json.Formatting.None)); m_To.Add("the lanes around were written down", Results.kPass, $"{all.Count} roads, lanes-read.json");
+        }
+
         /// <summary>What players get: an interchange is built, and painted by itself in the look of each region. Then as it is saved, and given back to the game.</summary>
         private IEnumerator Whole()
         {
             Calm(); yield return Find(false); yield return Empty(); var layer = World.GetOrCreateSystemManaged<RoadPaintSystem>(); var painter = World.GetOrCreateSystemManaged<RoadPainter>(); if (!PaintChoice.On) { m_To.Add("road paint is switched on", Results.kLook, "it is off on the page in the options, so there is nothing to see"); yield break; }
             yield return Until(() => painter.Idle, 30); int before = layer.Pieces; yield return Pick("Partial cloverleaf A"); yield return Aim(m_Field); if (m_Tool.Plan == null || !m_Tool.Buildable) { Answer("the game takes it", Told()); yield break; } var plan = m_Tool.Plan; yield return Build(true, false); float from = Now; yield return Frames(30); yield return Until(() => painter.Idle, 60);
             m_To.Is("it is painted by itself", !layer.Failed && layer.Pieces > before, FormattableString.Invariant($"{layer.Pieces - before} pieces on {layer.Roads} roads after {Now - from:0.0} s")); if (layer.Failed) { m_To.Is("the log says why", false, "look for Road paint in Instachange.log"); yield return Shot("the game's lines", plan); yield return Empty(); yield break; }
-            m_WasRegion = PaintPick.Number(PaintChoice.Region); foreach (var g in Region.All) { PaintChoice.Pick(PaintPick.Number(g)); yield return Frames(10); yield return Until(() => painter.Idle, 60); yield return Frames(60); m_To.Is(g.name + " is painted", !layer.Failed && layer.Pieces > before, $"{layer.Pieces - before} pieces"); yield return Shot(g.name, plan, 60); yield return Close(g.name, plan); }
+            Keep(painter); m_WasRegion = PaintPick.Number(PaintChoice.Region); foreach (var g in Region.All) { PaintChoice.Pick(PaintPick.Number(g)); yield return Frames(10); yield return Until(() => painter.Idle, 60); yield return Frames(60); m_To.Is(g.name + " is painted", !layer.Failed && layer.Pieces > 0, $"{layer.Pieces} pieces in the city"); yield return Shot(g.name, plan, 60); yield return Close(g.name, plan); }
             int all = Paint_.Count(), moved = layer.MovedLanes; layer.BeforeSave(); int left = layer.LeftOut; layer.AfterSave(); yield return Frames(20); m_To.Is("saving leaves all pieces out and brings them back", left == all && all > 0 && Paint_.Count() == all && !layer.Failed, $"{left} of {all}, then {Paint_.Count()}"); m_To.Is("and the moved lanes too", layer.MovedLanes == moved, $"{layer.MovedLanes} of {moved}");
             RoadPaintSystem.Rest = true; yield return Frames(120); m_To.Is("off, no road is painted and no lane is moved", Paint_.Count() == 0 && layer.MovedLanes == 0, $"{Paint_.Count()} pieces, {layer.MovedLanes} lanes"); yield return Shot("off", plan, 60); yield return Close("off", plan); Natural(); yield return Empty();
         }

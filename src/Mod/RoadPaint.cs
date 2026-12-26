@@ -74,7 +74,7 @@ namespace Instachange
             if (Failed || !EntityManager.Exists(road)) return; if (look.pieces.Count == 0) { Clear(road); return; } // hiding the game's lines without having any of our own would leave the road bare
             if (!m_Tries.TryGetValue(road, out var t) || m_Frame - t.first > kSoon) m_Tries[road] = t = new Try { first = m_Frame }; if (++t.times > kOften) { if (t.times == kOften + 1) Mod.log.Warn($"Road paint: road {road.Index} changes all the time and keeps the game's lines"); Clear(road); return; }
             int more = look.pieces.Count - (m_Looks.TryGetValue(road, out var was) ? was.pieces.Count : 0); if (m_Count + more > kCity) { if (!m_Full) { m_Full = true; Mod.log.Warn($"Road paint: {m_Count} pieces are the most, other roads keep the game's lines"); } Clear(road); return; }
-            m_Count += more; m_Looks[road] = look; if (look.hide) m_Arrows.Hide(road); else m_Arrows.Show(road); Touch(road);
+            m_Count += more; m_Looks[road] = look; if (look.hide) m_Arrows.Hide(road, look.arrows, look.signs); else m_Arrows.Show(road); Touch(road);
         }
 
         public void Clear(Entity road)

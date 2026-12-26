@@ -58,8 +58,8 @@ namespace Instachange
         internal Match Find(double wide, bool yellow, Rule rule)
         {
             bool letter = rule == Rule.Arrow || rule == Rule.Word || rule == Rule.Yield; var all = Known().Concat(m_Ours.Values).Where(l => Usable(l) && (!letter || l.shortest <= kLetter)).ToList(); var right = all.Where(l => l.yellow == yellow).ToList();
-            // Of two that fit alike, the game's.
-            var best = (right.Count > 0 ? right : all.Where(l => !l.yellow)).OrderBy(l => Math.Round(Math.Abs(l.wide - wide), 2)).ThenBy(l => l.ours).ThenBy(l => l.shortest).ThenBy(l => l.name, StringComparer.Ordinal).FirstOrDefault(); if (best == null) return default;
+            // Of two that fit alike, the game's. Not for wide ones: its line of 0.5 m came out grey and worn in the game, and ours are made of a clean one.
+            var best = (right.Count > 0 ? right : all.Where(l => !l.yellow)).OrderBy(l => Math.Round(Math.Abs(l.wide - wide), 2)).ThenBy(l => l.ours == wide < 0.35).ThenBy(l => l.shortest).ThenBy(l => l.name, StringComparer.Ordinal).FirstOrDefault(); if (best == null) return default;
             if (best.ours) Ready(best); return new Match { line = best, off = best.wide - wide, colour = best.yellow == yellow };
         }
 
