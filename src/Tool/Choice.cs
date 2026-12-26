@@ -164,6 +164,13 @@ namespace Instachange
         public int? Lifted(string ramp) => m_Own.TryGetValue(ramp, out double v) ? (int)v : (int?)null;
         /// <summary>Whether a plan has every ramp on the level that it was put on.</summary>
         public bool Lifts(Drawn plan) => Owned(Stack.kLevel).All(k => plan != null && plan.levels.TryGetValue(k, out var l) && l[0] == (int)m_Own[k]);
+        /// <summary>Holds a ramp so many metres aside of where it would run (see Pull), and everything else as the plan has it. It belongs to the interchange that is being shaped.</summary>
+        public void PullRamp(Drawn plan, string ramp, double at, double aside)
+        {
+            Hold(plan, true, true); string name = "@" + ramp.Replace(' ', '_'); if (Math.Abs(aside) < 1) { LetRampGo(ramp); return; }
+            m_Own[Pull.kAt + name] = Math.Round(Math.Max(Pull.kFirst, Math.Min(Pull.kLast, at)), 4); m_Own[Pull.kAside + name] = Math.Round(Math.Max(-Pull.kMost, Math.Min(Pull.kMost, aside)), 1);
+        }
+        public void LetRampGo(string ramp) { m_Own.Remove(Solver.One(Pull.kAt, ramp)); m_Own.Remove(Solver.One(Pull.kAside, ramp)); }
         /// <summary>The setting of one type that says the same.</summary>
         private const string kOver = "road_over";
         /// <summary>The ramps that have this size for themselves. They keep it when the size of all is set.</summary>

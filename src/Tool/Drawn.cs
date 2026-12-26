@@ -58,6 +58,10 @@ namespace Instachange
         public string[] swapped;
         /// <summary>By the setting of each ramp that crosses other roads: over how many of them it passes now, at least and at most (see Stack).</summary>
         public readonly Dictionary<string, int[]> levels = new Dictionary<string, int[]>();
+        /// <summary>The ramps that can be pulled aside as a whole, and those that are: see Pull. Without a pull the line is null, and the ramp runs as it is drawn.</summary>
+        public readonly HashSet<string> can = new HashSet<string>();
+        public readonly Dictionary<string, Pulled> pulls = new Dictionary<string, Pulled>();
+        public sealed class Pulled { public double at, aside, came; public int tightest; public V place; public V[] without; }
         /// <summary>The codes of the rules that it breaks, the worst first: then it is what comes nearest where nothing fits. See Nearest.</summary>
         public readonly List<string> breaks = new List<string>();
         /// <summary>The same as the solver says them.</summary>
@@ -83,6 +87,8 @@ namespace Instachange
             d.swapped = p["swapped"]?.Select(x => (string)x).ToArray();
             if (p["ramp_settings"] is JObject own) foreach (var u in own) d.ramps[u.Key] = (double)u.Value;
             if (p["ramp_levels"] is JObject levels) foreach (var u in levels) d.levels[Solver.One(Stack.kLevel, u.Key)] = u.Value.Select(x => (int)x).ToArray();
+            if (p["can_pull"] is JArray can) d.can.UnionWith(can.Select(x => (string)x));
+            if (p["ramp_pulls"] is JObject pulls) foreach (var u in pulls) d.pulls[u.Key] = new Pulled { at = (double)u.Value[RampSolver.Pull.kAt], aside = (double)u.Value[RampSolver.Pull.kAside], came = (double)u.Value["came"], tightest = (int)u.Value["tightest_m"], place = Flat(u.Value["at"]), without = u.Value["without"].Select(Flat).ToArray() };
             foreach (var n in p["nodes"]) { var j = new Joint { at = Place(n["at"]) }; if (n["joins"] != null && Id.Read((string)n["joins"], out var id)) j.joins = id; d.nodes.Add(j); }
             foreach (var r in p["roads"])
             {
@@ -123,6 +129,35 @@ namespace Instachange
             if (side < Math.Min(kSide, now[2] / 30) && !bends) return longer; bends = true; bend += (h.Behind ? -1000 : 1000) * turn; return Math.Abs(longer) < side / 2 ? 0 : longer;
         }
 
+        // ---- pulling a ramp ----
+
+        /// <summary>A ramp is pulled no further along itself than this from where it was taken, as a part of its length: on a loop the nearest place could else be on the other side.</summary>
+        private const double kAlong = 0.2;
+        /// <summary>How a ramp would run without a pull, in the direction of its traffic.</summary>
+        private V[] Without(string ramp)
+        {
+            if (pulls.TryGetValue(ramp, out var p)) return p.without; var r = new List<V>();
+            foreach (var x in roads.Where(x => x.track == ramp)) { var c = new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]); int n = Math.Max(2, (int)(c.Length / 5)); for (int i = r.Count == 0 ? 0 : 1; i <= n; i++) r.Add(c.At(i / (double)n).Flat); }
+            return r.ToArray();
+        }
+
+        /// <summary>
+        /// The settings that take a ramp through a place: where along it, and how far aside. near: where along it it was taken, or null to find that. The nearest place of the ramp as it would run without says both.
+        /// </summary>
+        public void Through(string ramp, V to, bool left, double? near, out double at, out double aside)
+        {
+            var line = Without(ramp); at = near ?? 0.5; aside = 0; if (line.Length < 2) return; var far = new double[line.Length]; for (int i = 1; i < far.Length; i++) far[i] = far[i - 1] + (line[i] - line[i - 1]).Length; double all = far[far.Length - 1], best = 1e18;
+            double from = Math.Max(RampSolver.Pull.kFirst, near == null ? 0 : near.Value - kAlong), most = Math.Min(RampSolver.Pull.kLast, near == null ? 1 : near.Value + kAlong);
+            for (int i = 1; i < line.Length; i++)
+            {
+                V u = line[i] - line[i - 1]; double l = u.Length; if (l < 1e-6 || far[i] < from * all || far[i - 1] > most * all) continue; u = u * (1 / l);
+                double s = Math.Max(Math.Max(0, from * all - far[i - 1]), Math.Min(Math.Min(l, most * all - far[i - 1]), (to - line[i - 1]).Dot(u))); V off = to - (line[i - 1] + u * s); if (off.Length >= best) continue;
+                best = off.Length; at = (far[i - 1] + s) / all; aside = off.Dot(new V(u.z, -u.x)) >= 0 ? best : -best;
+            }
+            if (left) aside = -aside;
+        }
+
+        private static V Flat(JToken t) => new V((double)t[0], (double)t[1]);
         private static P Place(JToken t) => new P(new V((double)t[0], (double)t[2]), (double)t[1]);
 
         /// <summary>The same plan at another place on free land, turned with the player's rotation: what is shown until that place has its own.</summary>
