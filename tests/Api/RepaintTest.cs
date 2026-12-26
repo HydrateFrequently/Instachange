@@ -34,8 +34,10 @@ internal static class RepaintTest
         Test("paint: the same lanes again", () =>
         {
             Func<double, long, ulong, ReadRoad> make = (x, name, to) => { var a = Lane(1, to, x, 0, x, 100); a.lane = name; return new ReadRoad(1, Role.Painted, new[] { Lane(3, 4, 9, 0, 9, 100), a }); }; var one = make(0, 7, 2);
-            Check(make(0, 7, 2).shape == one.shape && make(0.0001, 7, 2).shape == one.shape, "the same is not the same"); Check(new ReadRoad(1, Role.Painted, one.lanes.Reverse()).shape == one.shape, "the order counts"); Check(make(0.1, 7, 2).shape != one.shape, "a moved lane"); Check(make(0, 7, 5).shape != one.shape, "a lane that leads elsewhere"); Check(new ReadRoad(1, Role.Around, one.lanes).shape != one.shape, "a road that is no longer painted");
+            Check(make(0, 7, 2).shape == one.shape && make(0.0001, 7, 2).shape == one.shape, "the same is not the same"); Check(new ReadRoad(1, Role.Painted, one.lanes.Reverse()).shape == one.shape, "the order counts"); Check(make(0.1, 7, 2).shape != one.shape, "a moved lane"); Check(make(0, 7, 5).shape == one.shape && make(0, 7, 5).names != one.names, "another number for the point where it ends"); Check(new ReadRoad(1, Role.Around, one.lanes).shape != one.shape, "a road that is no longer painted");
             Check(make(0, 8, 2).shape == one.shape && make(0, 8, 2).names != one.names, "other entities in the same places");
+            var near = make(0.03, 8, 5).Like(one); Check(near.shape == one.shape && near.names != one.names && near.lanes.Any(l => l.lane == 8 && l.to == 5 && l.curve[0].x == 0), "a lane 3 cm aside"); Check(make(0.08, 7, 2).Like(one).shape != one.shape, "a lane 8 cm aside is the same");
+            Check(make(0.03, 7, 2).Like(null) != null && new ReadRoad(1, Role.Painted, one.lanes.Take(1)).Like(one).lanes.Length == 1, "a lane less");
         });
         Test("paint: the queue", () =>
         {

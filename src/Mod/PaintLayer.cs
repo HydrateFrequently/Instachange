@@ -13,8 +13,8 @@ namespace Instachange
         public readonly List<Piece> pieces = new List<Piece>();
         /// <summary>The game's own lines on it are not drawn.</summary>
         public bool hide;
-        /// <summary>Lanes that lie elsewhere than the game put them, by lane.</summary>
-        public readonly Dictionary<Entity, Bezier4x3> lanes = new Dictionary<Entity, Bezier4x3>();
+        /// <summary>Lanes that lie elsewhere than the game puts them: from where, and to where. By place, because the game can make other lanes of a junction each time it makes the junction anew.</summary>
+        public readonly List<KeyValuePair<Bezier4x3, Bezier4x3>> lanes = new List<KeyValuePair<Bezier4x3, Bezier4x3>>();
     }
 
     /// <summary>

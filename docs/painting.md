@@ -1,6 +1,6 @@
 # Painted roads
 
-Lanes, stripes, arrows and words as on real roads, worked out by the mod and kept up to date by itself. Written from the game's code, 1.7. **It has not run in the game yet**: the group `paint` of the [test in the game](testing.md) shows what the game makes of it.
+Lanes, stripes, arrows and words as on real roads, worked out by the mod and kept up to date by itself. Written from the game's code, 1.7. It ran in the game for the first time on 2026-12-26; the group `paint` of the [test in the game](testing.md) shows what the game makes of it.
 
 `LaneReader` reads the lanes, `Easing` moves some a little, `PaintWork` works out the paint (`Painter` lines and stripes, `StreetPaint` junctions, `Signs` arrows and words), `LineTypes` finds the line of the game for each stroke, and `RoadPaintSystem` puts it into the game.
 
@@ -10,6 +10,7 @@ Lanes, stripes, arrows and words as on real roads, worked out by the mod and kep
 - **Saving:** before the city is written, our pieces count as `Deleted`, which the game does not save, moved lanes go back to the game's places, and the mark on hidden arrows comes off. Right after, all comes back. So a city that is opened without the mod has the game's own look.
 - **Off:** the switch gives all roads back to the game.
 - **Junctions beside moved lanes:** where only a junction is made anew, the game bends its ways to the lanes of the roads as they lie (`LaneSystem.GetNodeConnectPositions`). `RoadPaintBeforeSystem` puts those lanes at the game's places before, and `RoadPaintSystem` moves them again after. Else each junction would come out a little different every time, and be worked out again and again.
+- **What counts as a change:** other places of lanes, by more than 5 cm (`ReadRoad.Like`). Other lane entities or other numbers of their ends do not: where two roads go on in one line the game joins their lanes at a point that it numbers in the order in which it reads the roads, and that order depends on which of them are made anew. Seen in the game on 2026-12-26 at ramps with two lanes: each new look led to the next. So a look names a moved lane by the place that the game gives it, and `RoadPaintSystem` finds it there.
 - **Taking pieces off:** `Deleted` may be added only up to `RoadPaintSystem` in Modification5. Later in the frame the game would destroy the pieces but keep them in its search tree, and could crash when it draws from that. So `Fail` only marks the roads, and the pieces go in the next frames. For the same reason `AfterSave` always takes the mark off, whatever went wrong.
 - **When something goes wrong:** `Fail` gives all roads back, stays off until the next start and says why in the log. That happens on any error in one of the systems, when the first painted road loses pieces, or more than five roads do. A road for which there is no line type keeps the game's lines. So does one that would change more than 12 times in 900 frames, and every road beyond 250,000 pieces in a city.
 
