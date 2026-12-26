@@ -8,7 +8,7 @@ using static ApiTest;
 /// <summary>Tests the traffic rules that go with a plan (src/Tool/Rules.cs): for every type, on both sides of traffic.</summary>
 internal static class RulesTest
 {
-    private static Drawn Plan(FakeCity city, Recipe type, double angle = 90, Action<Choice> with = null)
+    public static Drawn Plan(FakeCity city, Recipe type, double angle = 90, Action<Choice> with = null)
     {
         var c = new Choice { left = city.left }; c.Pick(type); c.angle = Math.Max(c.LeastAngle, Math.Min(c.MostAngle, angle)); with?.Invoke(c); var aim = Aim.At(city, new V(0, 0), c); var r = Ask(city, c.Ask(aim, 12).ToString());
         Check((bool)r["ok"], $"{type.name}: no plan. {Said(r)}"); return (bool)r["ok"] ? Drawn.Of(r["plans"][0], aim, c.rotation) : null;
@@ -45,6 +45,7 @@ internal static class RulesTest
             foreach (var p in m.phases) for (int i = 0; i < k; i++) for (int j = 0; j < k; j++) if (i != j && m.arms[i].Two && m.arms[j].Two && p.go[i] != 0 && p.go[j] != 0) Check(p.go[i] != (Rules.Turn)7 && p.go[j] != (Rules.Turn)7, at + ": both directions have green while one turns across the other");
         }
         for (int i = 0; i < d.roads.Count; i++) Check(r.speeds[i] == 0 || r.speeds[i] >= 30 && r.speeds[i] % 10 == 0, what + ": speed " + r.speeds[i]);
+        FlowTest.Sound(d, r, what);
     }
 
     public static void Run()

@@ -40,6 +40,8 @@ namespace Instachange
         public sealed class Meeting
         {
             public int node;
+            /// <summary>Traffic keeps left.</summary>
+            public bool left;
             public readonly List<Arm> arms = new List<Arm>();
             /// <summary>may[i, j]: from arm i to arm j is a way that is meant. Without a road one way or the other it is false.</summary>
             public bool[,] may;
@@ -71,6 +73,9 @@ namespace Instachange
         /// <summary>For each road of the plan how fast its bends can be driven, in km/h, or 0 when it needs no limit.</summary>
         public int[] speeds;
 
+        /// <summary>How the junctions work together: one round of lights, its times, and the lanes that lead there.</summary>
+        public Flow flow;
+
         private readonly bool m_Left;
         private readonly Drawn m_Plan;
         private Turn Near => m_Left ? Turn.Left : Turn.Right;
@@ -78,7 +83,7 @@ namespace Instachange
         /// <summary>Everything for a plan. type: the road types by name; left: traffic keeps left.</summary>
         public static Rules Of(Drawn plan, Func<string, RoadType> type, bool left)
         {
-            var r = new Rules(plan, left); var types = plan.roads.Select(x => type(x.prefab)).ToList(); r.Meet(types); r.Mean(); r.Forbid(); r.GiveWay(); r.Light(); r.Calm(types); r.Speed(types); return r;
+            var r = new Rules(plan, left); var types = plan.roads.Select(x => type(x.prefab)).ToList(); r.Meet(types); r.Mean(); r.Forbid(); r.GiveWay(); r.Light(); r.Calm(types); r.Speed(types); r.flow = new Flow(r, plan, left); return r;
         }
 
         private Rules(Drawn plan, bool left) { m_Plan = plan; m_Left = left; }
@@ -93,7 +98,7 @@ namespace Instachange
         {
             for (int n = 0; n < m_Plan.nodes.Count; n++)
             {
-                var m = new Meeting { node = n };
+                var m = new Meeting { node = n, left = m_Left };
                 for (int i = 0; i < m_Plan.roads.Count; i++)
                 {
                     var r = m_Plan.roads[i]; if (r.from != n && r.to != n) continue; bool one = types[i] == null || types[i].oneway, starts = r.from == n; var c = Line(r);
@@ -109,6 +114,9 @@ namespace Instachange
         public static double Angle(Arm i, Arm j) { var h = i.way * -1; return Math.Atan2(h.Cross(j.way), h.Dot(j.way)) * 180 / Math.PI; }
         /// <summary>To which side arm j leads, also when both begin in one direction.</summary>
         private static double Side(Arm i, Arm j) { var h = i.way * -1; double a = Angle(i, j); return Math.Abs(a) > 21 ? a : Math.Atan2(h.Cross(j.lean), h.Dot(j.lean)) * 180 / Math.PI; }
+
+        /// <summary>Whether who turns from arm i to arm j has to cross the other direction.</summary>
+        internal static bool Across(Arm i, Arm j, bool left) => Side(i, j) > 0 == !left;
 
         // ---- what is meant ----
 

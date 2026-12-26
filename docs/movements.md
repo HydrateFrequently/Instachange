@@ -30,6 +30,37 @@ The owner asked for rules from real traffic law, the part that is more or less t
 | A ramp only leads where it is meant to, so not straight across from an off-ramp onto the on-ramp | **Not law**: none of these sources forbids it. The owner's pictures |
 | Lower speeds in bends | **Not law**: how ramps are usually signed |
 
+## One round of lights, and lanes that lead there
+
+`src/Tool/Flow.cs` adds this to junctions with phases. The owner asked for it on 26 December 2026.
+
+**Green times.** Traffic Manager ends a green light once it has lasted longer than the cars of the last four seconds ask for: their number for each second, times a multiplier. With its usual multiplier of 1 that is nearly always after about 6 seconds, however many wait. Here the multiplier comes from the lanes, so that one full road keeps its green for up to 30 or 40 seconds, and a green ends early when few come. The least time covers the walk across the road. When the next phase is chosen, a ramp with one lane counts as much as a road with eight.
+
+**Linked junctions.** At a diamond both junctions share one round:
+
+1. The road, both directions, at both junctions.
+2. Always right after it: whoever stands between the junctions, with the turns onto the ramps.
+3. Both off-ramps. After them the road always comes next, which takes along who came from the ramps.
+
+Other types keep one round for each junction. No ramp with lights leads onto the road between theirs, it is 180 to 300 m long, and in the model below traffic waited less that way. Junctions more than 400 m of road apart are never linked.
+
+**Lanes.** Needs the Traffic mod.
+
+- A turn with a green light of its own gets its own lane when the road has at least two in each direction. It gets two when the road has four and the ramp two. Otherwise the first car that waits to turn stops everybody behind it.
+- That lane already begins at the junction before. Who comes from a ramp there gets the lane beside it, because nobody drives back onto the highway.
+
+**The model.** `tests/api.sh flow` drives an hour of cars through the lights as Traffic Manager runs them, half a car a second for each lane. It is a rough model, not the game: it is there to compare. Cars from each side of a diamond with two lanes each way: 720 an hour, and 360 on each ramp.
+
+| | cars through | mean wait |
+|---|---|---|
+| the usual phases of Traffic Manager | 1739 | 349 s |
+| green times that fit the lanes | 2149 | 39 s |
+| linked as well, as built | 2167 | 36 s |
+
+With half as many cars the wait is a little longer than with the usual phases (23 s, not 18 s), because each green lasts longer.
+
+Read from Traffic Manager 1.0.3 and compared with the source of 1.0.4 on GitHub: the lights run the same way in both.
+
 ## What sets it
 
 | | With | Without |
@@ -37,7 +68,7 @@ The owner asked for rules from real traffic law, the part that is more or less t
 | Who may go where | the Traffic mod: lane by lane | the game's forbidden turns. They can't forbid everything: turning round only goes together with all turns across the other direction |
 | Who gives way | the Traffic mod: right of way, give way | traffic lights where a ramp ends across a road |
 | No needless lights | the game's own setting, at roundabouts and where ramps only join | the same |
-| Light phases, slower bends | Traffic Manager | the game's own phases and speeds |
+| Light phases, their times, linked junctions, slower bends | Traffic Manager | the game's own phases and speeds |
 
 Both mods are found by the names of their types (`src/Mod/OtherMods.cs`). When an update changes one, it is left alone and the log says so. Limits:
 
@@ -47,7 +78,7 @@ Both mods are found by the names of their types (`src/Mod/OtherMods.cs`). When a
 
 ## The junctions
 
-Traffic on the right, at a right angle, with the first highway from south to north. Places are metres to the east and north of the middle. This is what `tests/api.sh movements` prints for junctions with a road and for roundabouts.
+Traffic on the right, at a right angle, with the first highway from south to north. Places are metres to the east and north of the middle. This is what `tests/api.sh movements` prints for junctions with a road and for roundabouts. Phases are numbered in the order of the `green` lines.
 
 ### Diamond
 
@@ -66,6 +97,14 @@ at -70, 0 (junction)
   green: road east Right, Straight, road west Right, Straight; walk: off A-, on A-
   green: road east; walk: off A-, on A-
   green: off A-; walk: road east, road west, on A-
+round of lights at 70, 0 and at -70, 0
+  phases 1 and 1: 3 to 40 s, 40 s for each car a second; the next one follows
+  phases 2 and 2: 8 to 40 s, 40 s for each car a second
+  phases 3 and 3: 5 to 40 s, 80 s for each car a second
+lanes only for the turn at 70, 0 from road west
+beside the turning lanes at 70, 0 from off A+ to road west
+lanes only for the turn at -70, 0 from road east
+beside the turning lanes at -70, 0 from off A- to road east
 ```
 
 ### Double roundabout
@@ -129,6 +168,12 @@ at -70, 0 (junction)
   green: road east Right, Straight, road west Right, Straight; walk: on A-
   green: road east; walk: on A-
   green: ; walk: road east, road west, on A-
+round of lights at -70, 0
+  phases 1: 3 to 40 s, 40 s for each car a second
+  phases 2: 3 to 40 s, 40 s for each car a second
+  phases 3: 5 to 9 s, 1 s for each car a second
+beside the turning lanes at 70, 0 from off A+ to road west
+lanes only for the turn at -70, 0 from road east
 ```
 
 ### Partial cloverleaf A
@@ -175,6 +220,16 @@ at -150, 0 (junction)
   green: road east Right, Straight, road west Right, Straight; walk: off A-, on A-
   green: road east; walk: off A-, on A-
   green: off A-; walk: road east, road west, on A-
+round of lights at 150, 0
+  phases 1: 3 to 40 s, 40 s for each car a second
+  phases 2: 3 to 40 s, 40 s for each car a second
+  phases 3: 5 to 40 s, 80 s for each car a second
+round of lights at -150, 0
+  phases 1: 3 to 40 s, 40 s for each car a second
+  phases 2: 3 to 40 s, 40 s for each car a second
+  phases 3: 5 to 40 s, 80 s for each car a second
+lanes only for the turn at 150, 0 from road west
+lanes only for the turn at -150, 0 from road east
 ```
 
 ### Partial cloverleaf A, two ramps a side
@@ -200,6 +255,18 @@ at -190, 0 (junction)
   from road east: road west (straight); first; bans Left
   from road west: road east (straight); first; bans Left
   from off A-: road east (90 left), road west (90 right); yield
+round of lights at 90, 0
+  phases 1: 3 to 40 s, 40 s for each car a second
+  phases 2: 3 to 40 s, 40 s for each car a second
+  phases 3: 5 to 9 s, 1 s for each car a second
+round of lights at -90, 0
+  phases 1: 3 to 40 s, 40 s for each car a second
+  phases 2: 3 to 40 s, 40 s for each car a second
+  phases 3: 5 to 9 s, 1 s for each car a second
+beside the turning lanes at 190, 0 from off A+ to road west
+lanes only for the turn at 90, 0 from road east
+lanes only for the turn at -90, 0 from road west
+beside the turning lanes at -190, 0 from off A- to road east
 ```
 
 ### Folded diamond
@@ -225,6 +292,18 @@ at -212, 0 (junction)
   from road east: road west (straight); first; bans Left
   from road west: road east (straight); first; bans Left
   from off A-: road east (90 left), road west (90 right); yield
+round of lights at 212, 0
+  phases 1: 3 to 40 s, 40 s for each car a second
+  phases 2: 3 to 40 s, 40 s for each car a second
+  phases 3: 5 to 9 s, 1 s for each car a second
+round of lights at -90, 0
+  phases 1: 3 to 40 s, 40 s for each car a second
+  phases 2: 3 to 40 s, 40 s for each car a second
+  phases 3: 5 to 9 s, 1 s for each car a second
+lanes only for the turn at 212, 0 from road west
+beside the turning lanes at 90, 0 from loop A+ to road east
+lanes only for the turn at -90, 0 from road west
+beside the turning lanes at -212, 0 from off A- to road east
 ```
 
 ### Folded diamond, other side
@@ -250,6 +329,18 @@ at -212, 0 (junction)
   green: road east Right, Straight, road west Right, Straight; walk: on A-
   green: road east; walk: on A-
   green: ; walk: road east, road west, on A-
+round of lights at 90, 0
+  phases 1: 3 to 40 s, 40 s for each car a second
+  phases 2: 3 to 40 s, 40 s for each car a second
+  phases 3: 5 to 9 s, 1 s for each car a second
+round of lights at -212, 0
+  phases 1: 3 to 40 s, 40 s for each car a second
+  phases 2: 3 to 40 s, 40 s for each car a second
+  phases 3: 5 to 9 s, 1 s for each car a second
+beside the turning lanes at 212, 0 from off A+ to road west
+lanes only for the turn at 90, 0 from road east
+beside the turning lanes at -90, 0 from loop A- to road west
+lanes only for the turn at -212, 0 from road east
 ```
 
 ### Single point (SPUI)
@@ -275,6 +366,10 @@ at 50, -60
   from off A+: off left A+ (straight), off right A+ (straight)
 at -50, 60
   from off A-: off left A- (straight), off right A- (straight)
+round of lights at -0, 0
+  phases 1: 3 to 40 s, 40 s for each car a second
+  phases 2: 3 to 40 s, 40 s for each car a second
+  phases 3: 5 to 40 s, 80 s for each car a second
 ```
 
 ### Roundabout, two levels

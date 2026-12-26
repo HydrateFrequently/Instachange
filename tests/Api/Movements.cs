@@ -24,6 +24,16 @@ internal static class Movements
             }
             if (m.phases != null) foreach (var f in m.phases) yield return "  green: " + string.Join(", ", Enumerable.Range(0, m.arms.Count).Where(i => f.go[i] != Rules.Turn.None).Select(i => Name(m, m.arms[i]) + (f.go[i] == (Rules.Turn)7 ? "" : " " + f.go[i]))) + "; walk: " + string.Join(", ", Enumerable.Range(0, m.arms.Count).Where(i => f.walk[i]).Select(i => Name(m, m.arms[i])));
         }
+        foreach (var g in r.flow.groups)
+        {
+            Func<Rules.Meeting, string> at = m => { var p = d.nodes[m.node].at.Flat; return FormattableString.Invariant($"{p.x:0}, {p.z:0}"); }; yield return $"round of lights at {string.Join(" and at ", g.members.Select(at))}";
+            foreach (var s in g.stages) yield return FormattableString.Invariant($"  phases {string.Join(" and ", s.phase.Select(k => k + 1))}: {s.least} to {s.most} s, {s.stretch:0.#} s for each car a second{(s.linked ? "; the next one follows" : "")}");
+        }
+        foreach (var m in r.meetings.Where(m => m.arms.Count > 2)) for (int i = 0; i < m.arms.Count; i++)
+        {
+            var p = d.nodes[m.node].at.Flat; if (r.flow.Apart(m, i) && m.arms[i].lanes > 1) yield return FormattableString.Invariant($"lanes only for the turn at {p.x:0}, {p.z:0} from {Name(m, m.arms[i])}");
+            if (r.flow.Kept(m, i) > 0) for (int k = 0; k < m.arms.Count; k++) if (m.may[k, i] && !m.arms[k].Two && Rules.Across(m.arms[k], m.arms[i], m.left)) yield return FormattableString.Invariant($"beside the turning lanes at {p.x:0}, {p.z:0} from {Name(m, m.arms[k])} to {Name(m, m.arms[i])}");
+        }
     }
 
     private static string Turn(double angle) => Math.Abs(angle) < 21 ? " (straight)" : angle > 0 ? $" ({angle:0} left)" : $" ({-angle:0} right)";
