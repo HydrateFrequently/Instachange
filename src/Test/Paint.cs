@@ -36,7 +36,7 @@ namespace Instachange
         /// <summary>One highway from south to north. Its right carriageway, 12 m to the east, is the one that is painted.</summary>
         private IEnumerator Highway(bool bridge = false)
         {
-            Calm(); Paint_.looks.Clear(); yield return Find(false); yield return Empty();
+            Paint_.looks.Clear(); Paint_.On(true); Calm(); yield return Find(false); yield return Empty();
             yield return Put(New().Way(Lay.kHighway, m_Field, 0, -Out, Out).roads); bool stands = m_Layer.Built; if (bridge) { yield return Put(New().Way(Lay.kHighway, m_Field, 90, -Out, Out, 24, 0, Lay.kOver).roads); stands &= m_Layer.Built; }
             m_Laid = Roads().Where(r => !m_Start.Contains(r.id) && !r.owned).ToList(); if (!stands || m_Laid.Count == 0) throw new InvalidOperationException("the game refused the test's own roads");
         }
@@ -105,7 +105,7 @@ namespace Instachange
         /// <summary>The game has its own time and weather again, and nothing is painted on what comes next.</summary>
         private void Natural()
         {
-            World.GetOrCreateSystemManaged<PlanetarySystem>().overrideTime = false; var c = World.GetOrCreateSystemManaged<ClimateSystem>(); c.precipitation.overrideState = c.cloudiness.overrideState = c.temperature.overrideState = false; Paint_.looks.Clear();
+            if (!Paint_.Enabled) return; Paint_.On(false); World.GetOrCreateSystemManaged<PlanetarySystem>().overrideTime = false; var c = World.GetOrCreateSystemManaged<ClimateSystem>(); c.precipitation.overrideState = c.cloudiness.overrideState = c.temperature.overrideState = false;
         }
         private IEnumerator Lets(float seconds) { var time = World.GetOrCreateSystemManaged<SimulationSystem>(); time.selectedSpeed = 3; yield return Wait(seconds); time.selectedSpeed = 0; yield return Frames(5); }
 

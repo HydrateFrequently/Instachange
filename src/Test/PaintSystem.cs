@@ -52,9 +52,15 @@ namespace Instachange
 
         protected override void OnCreate()
         {
-            base.OnCreate();
+            base.OnCreate(); Enabled = false; // see On
             m_Lines = GetEntityQuery(ComponentType.ReadOnly<SecondaryLane>(), ComponentType.ReadOnly<Owner>(), ComponentType.ReadOnly<Updated>(), ComponentType.ReadWrite<Curve>(), ComponentType.Exclude<Deleted>(), ComponentType.Exclude<Temp>());
             m_Pieces = GetEntityQuery(ComponentType.ReadOnly<SecondaryLane>(), ComponentType.ReadOnly<Owner>(), ComponentType.ReadOnly<Lane>(), ComponentType.Exclude<Deleted>(), ComponentType.Exclude<Temp>());
+        }
+
+        /// <summary>These systems only run while a trial does. Otherwise a test build paints nothing, touches nothing and leaves saving alone.</summary>
+        internal void On(bool on)
+        {
+            if (!on) looks.Clear(); Enabled = on; World.GetOrCreateSystemManaged<TouchSystem>().Enabled = on; World.GetOrCreateSystemManaged<BeforeSaveSystem>().Enabled = on; World.GetOrCreateSystemManaged<AfterSaveSystem>().Enabled = on;
         }
 
         internal static bool Ours(Lane lane) => lane.m_StartNode.IsSecondary() && lane.m_StartNode.GetLaneIndex() >= kFirst;
@@ -166,6 +172,8 @@ namespace Instachange
     {
         internal readonly HashSet<Entity> roads = new HashSet<Entity>();
 
+        protected override void OnCreate() { base.OnCreate(); Enabled = false; }
+
         protected override void OnUpdate()
         {
             if (roads.Count == 0) return;
@@ -174,6 +182,6 @@ namespace Instachange
         }
     }
 
-    public partial class BeforeSaveSystem : GameSystemBase { protected override void OnUpdate() => World.GetOrCreateSystemManaged<PaintSystem>().BeforeSave(); }
-    public partial class AfterSaveSystem : GameSystemBase { protected override void OnUpdate() => World.GetOrCreateSystemManaged<PaintSystem>().AfterSave(); }
+    public partial class BeforeSaveSystem : GameSystemBase { protected override void OnCreate() { base.OnCreate(); Enabled = false; } protected override void OnUpdate() => World.GetOrCreateSystemManaged<PaintSystem>().BeforeSave(); }
+    public partial class AfterSaveSystem : GameSystemBase { protected override void OnCreate() { base.OnCreate(); Enabled = false; } protected override void OnUpdate() => World.GetOrCreateSystemManaged<PaintSystem>().AfterSave(); }
 }
