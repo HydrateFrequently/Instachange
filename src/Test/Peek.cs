@@ -59,6 +59,13 @@ namespace Instachange
         internal int Red() { int n = 0; using (var all = m_Temps.ToEntityArray(Allocator.Temp)) foreach (var e in all) if (EntityManager.HasComponent<Game.Net.Edge>(e) && EntityManager.HasComponent<Error>(e)) n++; return n; }
     }
 
+    public partial class UndoSystem
+    {
+        /// <summary>A road of the city as Undo notes it.</summary>
+        internal Old Look(Id id) => Of(Definitions.To(id));
+        internal int Money { get { var e = World.GetOrCreateSystemManaged<Game.Simulation.CitySystem>().City; return EntityManager.HasComponent<Game.City.PlayerMoney>(e) ? EntityManager.GetComponentData<Game.City.PlayerMoney>(e).money : 0; } }
+    }
+
     public partial class RulesSystem
     {
         internal bool Busy => m_Jobs.Count > 0;
