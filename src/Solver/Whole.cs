@@ -27,13 +27,20 @@ namespace RampSolver
             var r = new Highway { middle = h.middle, lanes = lanes, gap = gap, ahead = h.ahead, behind = h.behind, stays = h.stays, loose = h.loose }; if (!h.stays) { r.one = ahead; r.oneAt = aheadAt; } r.stumps.AddRange(h.stumps); return r;
         }
 
+        /// <summary>
+        /// From the middle of a direction to where a ramp of one lane goes on. On a highway that is its outer lane, and the two have the same outer edge there. On a street it lies
+        /// further out, by the sidewalk, so that their edges are the same too. From the outer lane the ramp's edge came out from under the sidewalk about 10 m on, and there the
+        /// game refused all such joints on the ground as InvalidShape (2026-12-26).
+        /// </summary>
+        private double Rim(Plan plan, double beside, int n) => street ? Math.Max((n - 1) * lane / 2, width / 2 - beside - plan.limits.Width(1) / 2) : (n - 1) * lane / 2;
+
         /// <summary>The two directions as tracks of a plan.</summary>
         internal Track[] Lay(Highway h, Plan plan, double rank)
         {
             var r = new[] { h.middle.Beside(h.middle.name + "+", aheadAt, false), h.middle.Beside(h.middle.name + "-", -backAt, true) };
             for (int k = 0; k < 2; k++)
             {
-                var t = r[k]; int n = k == 0 ? ahead : back; t.kind = Kind.Main; t.both = true; t.lanes = n; t.beside = k == 0 ? aheadAt : backAt; t.rim = (n - 1) * lane / 2; t.width = width - 2 * t.beside; t.all = width; t.allLanes = ahead + back; t.street = street;
+                var t = r[k]; int n = k == 0 ? ahead : back; t.kind = Kind.Main; t.both = true; t.lanes = n; t.beside = k == 0 ? aheadAt : backAt; t.rim = Rim(plan, t.beside, n); t.width = width - 2 * t.beside; t.all = width; t.allLanes = ahead + back; t.street = street;
                 if (h.stays && t.y != null) t.floor = t.y.ToArray(); else t.y = null; plan.Add(t, rank);
             }
             plan.Join(h.middle.At(0, out _), 1e9, r[0].name, r[1].name); return r;
