@@ -38,14 +38,15 @@ namespace Instachange
             Func<double, double> high = s => { double t = Math.Max(0, Math.Min(1, (kFar - Math.Abs(s)) / (kFar - kNear))); return m_Ground(on(s, 0)) + over * t * t * (3 - 2 * t); };
             foreach (int way in gap == 0 ? new[] { 1 } : new[] { 1, -1 })
             {
-                double side = gap / 2 * (m_Left ? -1 : 1) * way; int n = Math.Max(1, (int)Math.Round((to - from) / kPiece)), first = roads.nodes.Count; double step = (to - from) / n; string track = $"laid {roads.roads.Count}";
+                double side = gap / 2 * (m_Left ? -1 : 1) * way; int n = Math.Max(1, (int)Math.Round((to - from) / kPiece)), before = roads.nodes.Count; double step = (to - from) / n; string track = $"laid {roads.roads.Count}";
                 Func<int, double> place = i => way > 0 ? from + step * i : to - step * i;
-                for (int i = 0; i <= n; i++) roads.nodes.Add(new Drawn.Joint { at = new P(on(place(i), side), high(place(i))) });
+                var ids = new int[n + 1]; // roads that begin or end at the same place share the node there
+                for (int i = 0; i <= n; i++) { var p = new P(on(place(i), side), high(place(i))); int same = roads.nodes.FindIndex(x => (x.at.Flat - p.Flat).Length < 0.1); if (same < 0 || same >= before) { same = roads.nodes.Count; roads.nodes.Add(new Drawn.Joint { at = p }); } ids[i] = same; }
                 for (int i = 0; i < n; i++)
                 {
-                    P a = roads.nodes[first + i].at, d = roads.nodes[first + i + 1].at; V u = along(place(i)) * way, w = along(place(i + 1)) * way; double third = (d.Flat - a.Flat).Length / 3;
+                    P a = roads.nodes[ids[i]].at, d = roads.nodes[ids[i + 1]].at; V u = along(place(i)) * way, w = along(place(i + 1)) * way; double third = (d.Flat - a.Flat).Length / 3;
                     if (radius != 0) { double half = Math.Abs(step / radius) / 2; third = (d.Flat - a.Flat).Length / (3 * Math.Pow(Math.Cos(half / 2), 2)); } // the usual length for an arc
-                    roads.roads.Add(new Drawn.Road { prefab = prefab, track = track, from = first + i, to = first + i + 1, curve = new[] { a, new P(a.Flat + u * third, a.y + (d.y - a.y) / 3), new P(d.Flat - w * third, d.y - (d.y - a.y) / 3), d } });
+                    roads.roads.Add(new Drawn.Road { prefab = prefab, track = track, from = ids[i], to = ids[i + 1], curve = new[] { a, new P(a.Flat + u * third, a.y + (d.y - a.y) / 3), new P(d.Flat - w * third, d.y - (d.y - a.y) / 3), d } });
                 }
             }
             return this;
