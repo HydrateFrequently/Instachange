@@ -10,7 +10,7 @@ namespace RampSolver
     /// </summary>
     internal static class Corners
     {
-        /// <summary>From this part of a piece on it gets too tight. At its usual sizes the game took single points with pieces just below it.</summary>
+        /// <summary>From this part of a piece on it gets too tight. The game took single points with 0.98 to 1.01, so this leaves room for land and bends.</summary>
         private const double kTight = 0.86;
 
         /// <summary>How much too tight all pieces are together: 0 is good, and a piece with nothing left counts about 1.</summary>
