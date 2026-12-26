@@ -396,6 +396,49 @@ namespace Instachange
             var q = Ask(aim, 1); q["type"] = "=" + plan.type; if (plan.swapped != null) q["swapped"] = new JArray(plan.swapped); foreach (var x in plan.used) if (q["settings"]["layers"] == null || x.Key != kOver) q["settings"][x.Key] = x.Value; return q;
         }
 
+        // ---- taking back ----
+
+        private static readonly System.Reflection.FieldInfo[] s_Fields = typeof(Choice).GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
+        /// <summary>What is held or worked out for the plan that is shown: no change of the player's.</summary>
+        private static readonly HashSet<string> s_Own = new HashSet<string> { nameof(m_Held), nameof(m_HeldType), nameof(m_Swapped), nameof(m_Here), nameof(m_Before), nameof(m_After), nameof(m_Next), nameof(m_Back), nameof(m_Take), nameof(m_Loose), nameof(m_Star), nameof(between), nameof(left) };
+
+        /// <summary>Notes everything as it is now. What it returns puts all of it back, as often as it is called. A new field needs nothing here, unless it is of a kind that Copy does not know: a test says so.</summary>
+        public Action Keep()
+        {
+            Settle(); var was = s_Fields.Select(f => Copy(f.GetValue(this))).ToArray();
+            return () => { for (int i = 0; i < s_Fields.Length; i++) s_Fields[i].SetValue(this, Copy(was[i])); };
+        }
+
+        /// <summary>Everything that the player has set, as text, to see whether something has changed.</summary>
+        public string Told() => string.Join("\n", s_Fields.Where(f => !s_Own.Contains(f.Name)).Select(f => f.Name + " " + Text(f.GetValue(this))));
+
+        internal static object Copy(object o)
+        {
+            switch (o)
+            {
+                case double[] a: return a.Clone();
+                case Dictionary<string, double> d: return new Dictionary<string, double>(d);
+                case Dictionary<string, Dictionary<string, double>> d: return d.ToDictionary(x => x.Key, x => new Dictionary<string, double>(x.Value));
+                case null: case string _: case ValueType _: case string[] _: case Recipe _: case Aim _: case Delegate _: return o; // nobody changes one of these
+                default: throw new NotSupportedException("Choice can't keep a " + o.GetType());
+            }
+        }
+
+        /// <summary>Whether Copy knows this kind.</summary>
+        internal static bool Keeps(Type t) => t.IsValueType || typeof(Delegate).IsAssignableFrom(t) || new[] { typeof(double[]), typeof(string[]), typeof(string), typeof(Recipe), typeof(Aim), typeof(Dictionary<string, double>), typeof(Dictionary<string, Dictionary<string, double>>) }.Contains(t);
+
+        private static string Text(object o)
+        {
+            switch (o)
+            {
+                case Recipe r: return r.name;
+                case double[] a: return string.Join(" ", a.Select(x => Text(x)));
+                case Dictionary<string, double> d: return string.Join(" ", d.OrderBy(x => x.Key, StringComparer.Ordinal).Select(x => x.Key + "=" + Text(x.Value)));
+                case Dictionary<string, Dictionary<string, double>> d: return string.Join(" ", d.Where(x => x.Value.Count > 0).OrderBy(x => x.Key, StringComparer.Ordinal).Select(x => x.Key + "(" + Text(x.Value) + ")"));
+                default: return Convert.ToString(o, System.Globalization.CultureInfo.InvariantCulture);
+            }
+        }
+
         /// <summary>With nothing preferred, all three count again.</summary>
         private double Weight(bool on) => on || !compact && !flow && !low ? 1 : 0.1;
     }

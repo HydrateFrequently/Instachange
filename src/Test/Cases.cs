@@ -31,6 +31,7 @@ namespace Instachange
                 case "other kinds": return new[] { "Cloverleaf", "Turbine", "Cloverstack", "Diamond", "Partial cloverleaf A" }.Where(n => Catalog.Tiles.Any(t => t.type == n)).Select(n => C(n, () => Kinds(n)));
                 case "flip": return new[] { "Trumpet", "Narrow Y", "Folded diamond", "Partial cloverleaf A", "Single point (SPUI)", "Cloverstack", "Three flyovers and a loop", "Pinavia" }.Where(n => Catalog.Tiles.Any(t => t.type == n)).Select(n => C(n, () => Flipped(n)));
                 case "ditches": return new[] { C("Diamond, highway in a ditch", () => InDitch("Diamond", 5, -1)), C("Diamond, road in a ditch", () => InDitch("Diamond", 6, 1)), C("Diamond, road on raised land", () => InDitch("Diamond", 8, 0)) };
+                case "undo": return Undos();
                 case "lanes": return Lanes();
                 case "angles": return Angles();
                 case "hill": return Catalog.Tiles.Where(t => t.type != null).Select(t => C(t.title, () => Hill(t)));
@@ -358,6 +359,44 @@ namespace Instachange
         }
         /// <summary>Where the roads of the plan begin, by their names.</summary>
         private RampSolver.V[] Where() => m_Tool.Plan == null ? new RampSolver.V[0] : m_Tool.Plan.roads.GroupBy(r => r.track).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => g.First().curve[0].Flat).ToArray();
+
+        // ---- undo ----
+
+        private IEnumerable<KeyValuePair<string, Script_>> Undos()
+        {
+            const string h = Lay.kHighway; Func<Lay[]> none = () => new Lay[0], one = () => new[] { New().Way(h, m_Field, 0, -Out, Out) };
+            return new[]
+            {
+                C("while shaping", ChangesBack), C("Diamond on empty land", () => TakenBack("Diamond", none, null)), C("Diamond on a highway", () => TakenBack("Diamond", one, null)), C("Trumpet on a highway", () => TakenBack("Trumpet", one, null)), C("Diamond on a two-way highway", () => TakenBack("Diamond", () => new[] { New().Way(Lay.kTwoway, m_Field, 0, -Out, Out, 0) }, null)),
+                C("Turbine where two highways cross on two levels", () => TakenBack("Turbine", () => new[] { New().Way(h, m_Field, 0, -Out, Out), New().Way(h, m_Field, 90, -Out, Out, 24, 0, Lay.kOver) }, null)), C("Diamond where a medium road crosses", () => TakenBack("Diamond", () => new[] { New().Way(h, m_Field, 0, -Out, Out), New().Way("Medium Road", m_Field, 90, -Out, Out, 0) }, null)),
+                C("Diamond in a ditch", () => TakenBack("Diamond", none, () => m_Tool.choice.Order(5, "Diamond")))
+            };
+        }
+
+        /// <summary>Some changes to one that is placed, each taken back: every time the very same shape is there again.</summary>
+        private IEnumerator ChangesBack()
+        {
+            yield return Find(false); yield return Empty(); yield return Pick("Cloverleaf"); yield return Aim(m_Field); m_Tool.Set("placed", 1); yield return Frames(3); yield return Rest(); if (m_Tool.Plan == null) { Answer("there is a plan", Told()); yield break; }
+            m_To.Is("nothing to take back at first", m_Tool.Undoes != "step", m_Tool.Undoes); var was = new Stack<Drawn>(); var names = new List<string>();
+            foreach (var x in new[] { new KeyValuePair<string, double>("fix:loop_radius", 90), new KeyValuePair<string, double>("flip", 1), new KeyValuePair<string, double>("fix:max_height", 30), new KeyValuePair<string, double>("rotation", 30), new KeyValuePair<string, double>("placed", 0) }) { was.Push(m_Tool.Plan); names.Add(x.Key); m_Tool.Set(x.Key, x.Value); yield return Frames(3); if (x.Key != "placed") yield return Rest(); }
+            for (int i = names.Count - 1; i >= 0; i--) { var before = was.Pop(); m_Tool.Set("undo", 1); yield return Frames(3); yield return Rest(); m_To.Is("back from " + names[i], m_Tool.Placed && m_Tool.Plan != null && before != null && m_Tool.Plan.key == before.key, m_Tool.Plan == null ? "there is no plan" : null); }
+            m_To.Is("nothing left to take back", m_Tool.Undoes != "step", m_Tool.Undoes); yield return Shot("as at first", m_Tool.Plan, 75); m_Tool.Set("placed", 0); yield return Empty();
+        }
+
+        /// <summary>Builds one and takes it back: every road is there again as it was, nothing else is left, and the land and the money are as before.</summary>
+        private IEnumerator TakenBack(string type, Func<Lay[]> roads, Action set)
+        {
+            yield return Find(false); yield return Empty(); foreach (var l in roads()) { yield return Put(l.roads); if (m_Layer.Built) continue; m_To.Add("the test's own roads stand", Results.kLook, "the game refused them, so this case says nothing about the mod"); yield return Empty(); yield break; }
+            yield return Pick(type); set?.Invoke(); yield return Aim(m_Field); var told = Told(); Answer("the game takes it", told); if (!m_Tool.Buildable) { yield return Empty(); yield break; }
+            var undo = World.GetOrCreateSystemManaged<UndoSystem>(); var before = Roads().Where(s => !s.owned).Select(s => undo.Look(s.id)).ToList(); int money = undo.Money; var places = Enumerable.Range(-20, 41).SelectMany(x => Enumerable.Range(-20, 41).Select(z => m_Field + new V(x * 25, z * 25))).ToList(); var land = places.Select(p => Here.Ground(p)).ToList();
+            yield return Shot("before", m_Tool.Plan); m_Built = null; yield return Build(true); if (m_Built == null || !m_To.Is("it can be taken back", m_Tool.Undoes == "built", m_Tool.Undoes)) { yield return Empty(); yield break; } int paid = money - undo.Money;
+            m_Tool.Set("undo", 1); yield return Until(() => m_Tool.Done(out _)?.StartsWith("UNDO", StringComparison.Ordinal) == true, 5); string said = m_Tool.Done(out _); if (!m_To.Is("it is taken back", said == "UNDONE", said)) { yield return Shot("still there", m_Built); yield return Empty(); yield break; }
+            yield return Frames(30); var after = Roads().Where(s => !s.owned).Select(s => undo.Look(s.id)).ToList(); Func<UndoSystem.Old, UndoSystem.Old, bool> same = (a, b) => a.prefab == b.prefab && (a.road.curve.a.Flat - b.road.curve.a.Flat).Length < 0.5 && (a.road.curve.d.Flat - b.road.curve.d.Flat).Length < 0.5 && (a.road.curve.At(0.5).Flat - b.road.curve.At(0.5).Flat).Length < 0.5;
+            var pairs = before.Select(b => new { b, a = after.FirstOrDefault(a => same(a, b)) }).ToList(); int gone = pairs.Count(p => p.a == null), more = after.Count(a => !before.Any(b => same(a, b))); m_To.Is("every road is there again", gone == 0, $"{before.Count - gone} of {before.Count}"); m_To.Is("nothing else is left", more == 0, $"{more} roads too many");
+            var there = pairs.Where(p => p.a != null).ToList(); if (there.Count > 0) { double off = there.Max(p => new[] { 0, 0.5, 1 }.Max(t => Math.Abs(p.a.road.curve.At(t).y - p.b.road.curve.At(t).y))); m_To.Is("at the same height", off < 0.3, FormattableString.Invariant($"at most {off:0.00} m off")); int other = there.Count(p => !p.a.flags.Equals(p.b.flags) || p.a.plants.Length != p.b.plants.Length || (p.a.road.up - p.b.road.up).Length > 0.5 || (p.a.road.startUp - p.b.road.startUp).Length > 0.5 || (p.a.road.endUp - p.b.road.endUp).Length > 0.5); m_To.Is("bridges, trees and what was set on them too", other == 0, $"{other} roads are different"); }
+            yield return Wait(2); var now = places.Select((p, i) => Math.Abs(Here.Ground(p) - land[i])).ToList(); m_To.Is("the land is as before", now.Max() < 0.5, FormattableString.Invariant($"at most {now.Max():0.00} m off")); int rest = money - undo.Money; m_To.Add("the money is back", Math.Abs(rest) <= Math.Abs(paid) / 100 ? Results.kPass : Results.kLook, $"it cost {paid}, and {rest} are missing (the city earns and pays meanwhile)");
+            yield return Shot("taken back", m_Built); yield return Empty();
+        }
 
         // ---- ditches ----
 

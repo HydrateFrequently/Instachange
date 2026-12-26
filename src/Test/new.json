@@ -9,6 +9,7 @@
     { "what": "One panel, a click places and the button builds", "run": ["first"] },
     { "what": "Length of road ends", "run": ["shaping"], "only": ["diamond"] },
     { "what": "Points and arrows only where you point, roads that swing", "run": ["shaping"], "only": ["cloverleaf", "single point"] },
+    { "what": "Undo", "run": ["undo"] },
     { "what": "Trials for painted roads", "run": ["paint"] }
   ]
 }

@@ -77,7 +77,7 @@ What is open in the game is at the end of [game.md](game.md).
    5. side roads beside the highway, and ramps that cross over each other;
    6. highways that swap sides: diverging windmill, braided, hybrid.
 2. **How small may a SPUI get?** The road passes 11 m above the highway. With 8.6 m, like the one the owner uses as a model, and short extra lanes, it gets about 475 m long. Whether the game takes 8.6 m is one of the tests in `reference/src/BenchSpui.cs`.
-3. For the tool: which junction comes first (new highways, or an existing crossing), whether a player can choose the road types, and whether the mod needs its own undo.
+3. For the tool: which junction comes first (new highways, or an existing crossing), and whether a player can choose the road types.
 
 ## What the owner wants from an interchange
 
@@ -139,7 +139,7 @@ The mod for Subcontractor. **Steps 1 to 5 are done**, 6 and 7 are next:
 
 The tool for players:
 
-8. Preview and build: **written, not seen in the game.** There is no undo of its own; the owner has not decided on one.
+8. Preview and build: **written, not seen in the game.** Undo, asked for by the owner on 26 December 2026: see docs/game.md, "Undo".
 9. The tool: point, preview, build: **written, not seen in the game.**
 10. The panels: **written, not seen in the game.** What to look at first is below.
 11. Its own test batch in the game, from the files in `reference/`.

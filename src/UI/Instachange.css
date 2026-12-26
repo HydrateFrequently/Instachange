@@ -33,6 +33,7 @@
 .instachange-views { display: flex; flex-direction: row; }
 .instachange-view { padding: 5rem 14rem; font-size: var(--fontSizeS); border-radius: 4rem; margin-right: 4rem; opacity: 0.6; }
 .instachange-view.instachange-chosen { opacity: 1; background-color: var(--accentColorNormal); color: #ffffff; }
+.instachange-back { display: flex; flex-direction: row; align-items: center; }
 .instachange-panel { display: flex; flex-direction: column; }
 /* The game gives this column about 950rem. With everything that can stand below, this much is left for the rest. */
 .instachange-more { max-height: 300rem; }
