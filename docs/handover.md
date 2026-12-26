@@ -15,7 +15,7 @@ The solver was made inside [Subcontractor](https://github.com/HydrateFrequently/
 |---|---|
 | `src/Solver/` | the solver. It came from Subcontractor's commit `be8f2c9` (full number in `src/Solver/COPIED_FROM`); since then it only gained `Settings.Generals` and `Solver.Types`, and each plan carries the name of its type |
 | `src/Api/` | the interface for other mods, without game types: `Question` reads the JSON, `Place` reads the city, `Finished` turns a plan into roads, `Solving` puts it together |
-| `src/Tool/` | the player's tool without game types: `Catalog` has the tiles and all texts, `Choice` the settings, `Aim` what the pointer means, `Planner` searches through `Api` and finds the marks, `Trials` decides which of the plans is shown after the game's word on each, `Drawn` is a plan with its handles, `Reason` says what to do when nothing fits |
+| `src/Tool/` | the player's tool without game types: `Catalog` has the tiles and all texts, `Choice` the settings, `Aim` what the pointer means, `Planner` searches through `Api` and finds the marks, `Trials` decides which of the plans is shown after the game's word on each, `Drawn` is a plan with its handles, `Reason` says what to do when nothing fits. Then `Planner.Near` is the plan that comes nearest: it is shown like any other, so the game marks in red what it does not take |
 | `src/Mod/` | the only code that knows the game: `Mod` is loaded by it, `MainThread` runs the reading on its main thread, `City` reads, `Menu` adds the tab (it must do so just before the game sets up new prefabs, or the tab never shows), `InterchangeTool` is the tool, `Definitions` writes the preview, `Panels` talks to the UI |
 | `src/UI/` | the quick settings and the workshop panel, one `.mjs` without a build step, its `.css` and the icons |
 | `tests/` | the solver's test outside the game, most cases of the test in the game, and `Api/` for the interface |
@@ -139,7 +139,7 @@ The tool for players:
 
 ### What to look at first in the game
 
-- Does the tab stand after Intersections, with 23 tiles, and does it unlock with the highways?
+- Does the tab stand after Intersections, with 23 interchange tiles and the one that cleans up, and does it unlock with the highways?
 - Does a city that was saved with the mod load without it? The tab and the tiles are prefabs.
 - Is the preview smooth while it follows the pointer? It is written again up to 20 times a second (`kStep` in `InterchangeTool`), with 100 roads or more.
 - Do the price, the warnings and the traffic lights of a single point interchange come out right?
@@ -150,10 +150,14 @@ The tool for players:
 - Do the interchanges at a road stand with each of its four sizes (`roadLanes`: 1 to 4 lanes in each direction)? The posts under a two-lane, six-lane and eight-lane road are read from the game's files and were never seen. From six lanes on, a partial cloverleaf A at 120 degrees and a B at 60 find no place for a pillar, and a single point on a slant goes below the highway or needs a wider gap.
 - When the game refuses a better plan, does the last one that it took come back (`Trials`)? A refused one shows for about five frames, at most once while the search goes on and twice at its end. When the game takes none, the tool looks again up to two times with other numbers. Every refusal stands in the log with its sizes: use those lines to teach the solver what the game refuses.
 - Where an avenue parts for an interchange (single point between two avenues, and an avenue over a two-lane highway): do the lanes run on straight, does the node stay without traffic lights, and does a crosswalk stand there? Does the new piece of avenue at each end look right, and can a road be drawn on from it?
-- Do the traffic rules come out as in [movements.md](movements.md)? With the Traffic mod, look at the right turns of a single point in its Lane Connector Tool, then at a diamond's junctions, and whether the lanes stay after saving and loading. With Traffic Manager, look at the phases of a diamond and the speed signs. Then once without both mods.
+- Do the traffic rules come out as in [movements.md](movements.md)? With the Traffic mod, look at the right turns of a single point in its Lane Connector Tool, then at a diamond's junctions, and whether the lanes stay after saving and loading. With Traffic Manager, look at the phases of a diamond and the speed signs. Do both junctions of a diamond show one group with three phases, does the second follow the first, and do cars that turn onto a ramp wait in their own lane without stopping those behind? Then once without both mods.
+- The tile that cleans up, on a copy of a city: does the warning come first, is the save in the list under its new name, also when an autosave is running, and does a junction that was set by hand stay? Do the lines show the right ramps? How long does the game stand still when the whole city is read?
 - Does "Through road" in the small panel offer highway, two-lane highway and avenue, and does pointing at an avenue that is there choose it by itself?
 - Does the panel open in the simple view, and does every setting that a refusal speaks of show up there? `Sheet.Few` picks the simple settings of a type.
 - Does Shift + drag take a handle? The game may keep a click with Shift for itself, so `InterchangeTool.Drag` reads the mouse button directly then. Only that ramp may change: a loop or flyover that grows can still push the outer ramp around it, and where two ramps split they move together. In a turbine the outer ramps have hardly any room of their own.
+- When nothing fits, does the game draw the plan that comes nearest, with the failing sections red? A click on the map takes it into the workshop, and only the Build button there builds it, when the game takes it. The solver is stricter than the game in some things (slopes, heights, bends, weaving), so a plan can be all blue and still break a limit; the panel says so then.
+- Do the points at the road ends change the length of every end, and with Shift only of one? They exist only at open ends, not where a highway that is there goes on.
+- After a handle is let go the plan before stays in sight until the new one is there, now also on highways that exist. Does that flicker?
 
 ## Building and loading a mod
 

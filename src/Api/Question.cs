@@ -19,7 +19,7 @@ namespace Instachange
 
         /// <summary>In the solver's words: cross, end or road.</summary>
         public string joins;
-        public Id? highway, second;
+        public Id? highway, second, existing;
         public double t = 0.5;
         public V? at;
         /// <summary>Compass directions in degrees.</summary>
@@ -29,7 +29,7 @@ namespace Instachange
         public readonly List<KeyValuePair<string, double[]>> settings = new List<KeyValuePair<string, double[]>>();
         public double? gap;
         public readonly List<Leg> legs = new List<Leg>();
-        public bool keepRoads = true, diagnostics;
+        public bool keepRoads = true, diagnostics, nearest;
         public double lookAround = 600, seconds = 40;
         public readonly List<Planned> planned = new List<Planned>();
         public V[] inside;
@@ -37,7 +37,7 @@ namespace Instachange
         public readonly List<Refusal> problems = new List<Refusal>();
 
         private static readonly string[] s_Names = { "junction", "highway", "t", "second_highway", "at", "heading_deg", "second_heading_deg", "bend_radius", "second_bend_radius", "type", "settings", "prefab", "second_prefab",
-            "crossing_road", "ring_road", "carriageway_gap", "legs", "keep_roads", "look_around", "planned", "inside", "seconds", "diagnostics" };
+            "crossing_road", "existing_road", "ring_road", "carriageway_gap", "legs", "keep_roads", "look_around", "planned", "inside", "seconds", "diagnostics", "nearest" };
         private const double kFar = 30000; // the map is 57 km wide
 
         /// <summary>The names whose values cannot be used, so that nothing else complains about them.</summary>
@@ -67,18 +67,21 @@ namespace Instachange
             string junction = q.Text(o, "junction");
             q.joins = junction == "highway_crosses" ? "cross" : junction == "highway_ends" ? "end" : junction == "road_crosses" ? "road" : null;
             if (q.joins == null && !q.Wrong("junction")) q.Bad("\"junction\" is highway_crosses, highway_ends or road_crosses.");
-            q.highway = q.Entity(o, "highway"); q.second = q.Entity(o, "second_highway"); q.t = q.Number(o, "t", 0, 1) ?? 0.5;
+            q.highway = q.Entity(o, "highway"); q.second = q.Entity(o, "second_highway"); q.existing = q.Entity(o, "existing_road"); q.t = q.Number(o, "t", 0, 1) ?? 0.5;
             bool first = !None(o["highway"]), second = !None(o["second_highway"]), legs = !None(o["legs"]) && !(o["legs"] is JArray l0 && !l0.Any(x => !(x is JObject leg) || !None(leg["highway"]))); // whether a leg may give the directions: only one that runs into a highway
             if (second && q.joins != null && q.joins != "cross") q.Bad("second_highway is only for highway_crosses. A highway that ends is built from the interchange outwards: give second_heading_deg.");
+            bool there = !None(o["existing_road"]); if (there && q.joins != null && q.joins != "road") q.Bad("existing_road is only for road_crosses.");
+            if (there && !first) q.Bad("existing_road: give also \"highway\", the id of a segment of the highway that it crosses.");
+            if (there && !None(o["crossing_road"])) q.Bad("existing_road: a road that is there keeps its own type; leave out crossing_road.");
             if (!None(o["at"])) q.at = q.Place(o["at"], "at");
             else if (!first) q.Bad("Give \"highway\", the id of a segment of a highway that is there, or \"at\" [x, z] and \"heading_deg\" for a new one.");
             q.heading = q.Number(o, "heading_deg", -3600, 3600); q.secondHeading = q.Number(o, "second_heading_deg", -3600, 3600);
             if (!first && !legs && None(o["heading_deg"])) q.NoHeading();
-            if (!second && !legs && None(o["second_heading_deg"])) q.NoSecondHeading();
+            if (!second && !there && !legs && None(o["second_heading_deg"])) q.NoSecondHeading();
             q.bend = q.Bend(o, "bend_radius"); q.secondBend = q.Bend(o, "second_bend_radius");
             q.prefab = q.Text(o, "prefab"); q.secondPrefab = q.Text(o, "second_prefab"); q.crossingRoad = q.Text(o, "crossing_road"); q.ringRoad = q.Text(o, "ring_road");
             q.gap = q.Number(o, "carriageway_gap", 8, 80);
-            q.keepRoads = q.Switch(o, "keep_roads", true); q.diagnostics = q.Switch(o, "diagnostics", false);
+            q.keepRoads = q.Switch(o, "keep_roads", true); q.diagnostics = q.Switch(o, "diagnostics", false); q.nearest = q.Switch(o, "nearest", false);
             q.lookAround = q.Number(o, "look_around", 100, 1200) ?? 600; q.seconds = q.Number(o, "seconds", 0.1, 3600) ?? 40;
 
             q.type = q.Text(o, "type"); List<Recipe> types = null;
@@ -165,7 +168,7 @@ namespace Instachange
                 var v = (p.Value is JArray l ? l.Select(Value) : new[] { Value(p.Value) }).ToList();
                 string wrong = RampSolver.Settings.Set(scratch, Cut(p.Name), v.Any(x => x == null) ? null : v.Select(x => x.Value).ToArray());
                 if (wrong != null) { Bad($"settings: {wrong}."); continue; }
-                if (types != null && !general.Contains(p.Name) && !types.Any(r => RampSolver.Settings.Has(r, p.Name)))
+                if (types != null && !general.Contains(p.Name) && !p.Name.StartsWith(RampSolver.Settings.kStub + "@", StringComparison.Ordinal) && !types.Any(r => RampSolver.Settings.Has(r, p.Name)))
                 {
                     var with = Solver.Recipes.Where(r => !r.drawn && r.joins == joins && r.knobs.Any(k => k.name == p.Name)).Select(r => r.name).ToList();
                     Bad($"settings: {p.Name} belongs to {(with.Count > 0 ? string.Join("; ", with) : "types for another junction")}, and not to {(type == null ? "the types that are tried without \"type\"" : string.Join("; ", types.Select(r => r.name)))}."); continue;

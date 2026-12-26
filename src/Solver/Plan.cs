@@ -62,6 +62,21 @@ namespace RampSolver
         /// <summary>Sizes of one ramp alone as they came out, by names of Solver.One: how far out an outer ramp runs, and a reach that had to be longer than its setting.</summary>
         public readonly Dictionary<string, double> ramps = new Dictionary<string, double>();
 
+        /// <summary>How far single ends of the roads go on, by names of Stub, where that is not Limits.leg.</summary>
+        public readonly Dictionary<string, double> stubs = new Dictionary<string, double>();
+        /// <summary>The ends of the highways and the road that belong to nothing else, known once the plan is trimmed: the name of its stub, the track, and 1 for its end or -1 for its beginning.</summary>
+        public readonly List<Tuple<string, string, int>> tips = new List<Tuple<string, string, int>>();
+        /// <summary>The name of an end, one for both directions of a highway: "A_ahead" is where the traffic of A+ leaves and that of A- comes in.</summary>
+        public static string Stub(Track t, int end) { bool two = t.kind == Kind.Main && t.name.Length > 1; return (two ? t.name.Substring(0, 1) : t.name.Replace(' ', '_')) + ((end > 0) == !(two && t.name[1] == '-') ? "_ahead" : "_behind"); }
+        /// <summary>How far a road goes on at one of its ends after the last thing that needs it.</summary>
+        private double Stands(Track t, int end) => stubs.TryGetValue(Stub(t, end), out double l) ? l : limits.leg;
+
+        /// <summary>What is wrong with a plan that is shown although it does not fit, or null for a plan that has to fit. See Nearest.</summary>
+        public List<Fault> faults;
+        /// <summary>For such a plan: the crossing that keeps the heights from coming to an end, and those where one road runs through the other for that.</summary>
+        internal Meeting stuck; internal readonly List<Meeting> through = new List<Meeting>();
+        internal bool Runs(Meeting m) => through.Any(x => x.a.name == m.a.name && x.b.name == m.b.name && (x.at - m.at).Length < 60);
+
         /// <summary>Where junctions get traffic lights, and which turns are forbidden.</summary>
         public readonly List<V> lights = new List<V>();
         public readonly List<Ban> bans = new List<Ban>();
@@ -133,13 +148,16 @@ namespace RampSolver
                 at.AddRange(mouths.Where(m => Opposite(t, m.host)).Select(m => t.Nearest(m.host.At(m.station, out _))));
                 if (t.kind == Kind.Main && bent.Count > 0) { double far = bent.Values.Max(); at.Add(-far); at.Add(far); }
                 double legs = kLegs + (this.legs.Any(h => h.ahead > 0 || h.behind > 0 || h.one > 0) ? 300 : 0);
+                Func<int, double> more = end => Math.Max(0, Stands(t, end) - kUsual); // a longer stub is not cut short by that
                 Meet from = Stumps.At(this, t, -1), to = Stumps.At(this, t, 1);
-                if (at.Count > 0) { int a = from != null ? 0 : t.Index(Math.Min(0, at.Min()) - legs), b = to != null ? t.Count - 1 : t.Index(Math.Max(0, at.Max()) + legs); m_Ends[t] = new[] { t.Station(a), t.Station(b) }; for (int i = 0; i < a; i++) y[i] = y[a]; for (int i = b + 1; i < y.Length; i++) y[i] = y[b]; }
+                if (at.Count > 0) { int a = from != null ? 0 : t.Index(Math.Min(0, at.Min()) - legs - more(-1)), b = to != null ? t.Count - 1 : t.Index(Math.Max(0, at.Max()) + legs + more(1)); m_Ends[t] = new[] { t.Station(a), t.Station(b) }; for (int i = 0; i < a; i++) y[i] = y[a]; for (int i = b + 1; i < y.Length; i++) y[i] = y[b]; }
                 foreach (var m in new[] { from, to }) if (m != null) for (int i = 0; i < y.Length; i++) y[i] = m.Floor(t.Station(i), y[i], g[i] - limits.dig, Slope(t));
             }
             return m_Floor[t] = y;
         }
         private const double kLegs = 500, kDown = 450, kBank = 4; // no bank is higher just to be level
+        /// <summary>The usual length of a stub.</summary>
+        private const double kUsual = 30;
         /// <summary>Whether this place of a road can be part of what is built, and not of the long rest of a highway.</summary>
         public bool Counts(Track t, int i)
         {
@@ -321,7 +339,7 @@ namespace RampSolver
             var now = new Dictionary<string, double[]>(); if (!heights) m_Kept.Clear(); if (!tracks.Any(t => t.kind == Kind.Fixed)) return false;
             foreach (var t in tracks)
             {
-                if (t.kind != Kind.Main && t.kind != Kind.Road || t.level || t.floor != null || !(heights ? Built(t, out double lo, out double hi) : Needs(t, false, out lo, out hi))) continue;
+                if (t.kind != Kind.Main && t.kind != Kind.Road || t.level || t.kind == Kind.Main && t.floor != null || !(heights ? Built(t, out double lo, out double hi) : Needs(t, false, out lo, out hi))) continue;
                 if (Stumps.At(this, t, -1) != null) lo = t.first; if (Stumps.At(this, t, 1) != null) hi = t.Last; now[t.name] = new[] { lo, hi };
             }
             // Both directions end side by side, and the way over to another gap comes after that.
@@ -333,7 +351,8 @@ namespace RampSolver
             bool grew = false;
             foreach (var t in tracks) if (now.TryGetValue(t.name, out var k))
             {
-                double lo = k[0] - limits.leg, hi = k[1] + limits.leg; lo -= Over(Leg(t, lo)) + kSpare; hi += Over(Leg(t, hi)) + kSpare; var closes = Closes(t); if (closes != null) { lo -= Room(closes, t) + kStub; hi += Room(closes, t) + kStub; }
+                double lo = k[0] - Stands(t, -1), hi = k[1] + Stands(t, 1); lo -= Over(Leg(t, lo)) + kSpare; hi += Over(Leg(t, hi)) + kSpare; var closes = Closes(t); if (closes != null) { lo -= Room(closes, t) + kStub; hi += Room(closes, t) + kStub; }
+                if (t.floor != null) { lo = Math.Max(lo, t.begin); hi = Math.Min(hi, t.end); } // past its next junction it stays as it is
                 if (m_Kept.TryGetValue(t.name, out var was)) { if (lo >= was[0] - 1 && hi <= was[1] + 1) continue; lo = Math.Min(lo, was[0]); hi = Math.Max(hi, was[1]); }
                 m_Kept[t.name] = new[] { lo, hi }; grew = true;
             }
@@ -356,6 +375,9 @@ namespace RampSolver
             return true;
         }
 
+        /// <summary>By how many metres a normal road that is there is too short, or 0: it has to be back on its own height before it ends.</summary>
+        internal double Lacks(Track t) => t.kind != Kind.Road || t.level || t.floor == null || !Built(t, out double lo, out double hi) ? 0 : Math.Max(0, Math.Max(t.begin - lo + Stands(t, -1), hi - t.end + Stands(t, 1)));
+
         /// <summary>
         /// Ends the highways and roads a little after the last thing that needs them: a ramp, an extra lane, or a bridge that has to come down.
         /// After that a carriageway eases over to where its leg wants it. node: where such a road may end, for one that is there already: gets the road, a
@@ -370,7 +392,7 @@ namespace RampSolver
             {
                 if (t.kind != Kind.Main && t.kind != Kind.Road || t.level) continue;
                 if (!Built(t, out double lo, out double hi)) continue;
-                span[t] = new[] { lo - limits.leg, hi + limits.leg };
+                span[t] = new[] { lo - Stands(t, -1), hi + Stands(t, 1) };
             }
             foreach (var x in span.ToList())
             {
@@ -400,6 +422,7 @@ namespace RampSolver
                         continue;
                     }
                     double s = end < 0 ? lo : hi, was = s; if (end < 0 ? s <= t.first : s >= t.Last) continue; // the highway ends in the interchange
+                    if (!stays) tips.Add(Tuple.Create(Stub(t, end), t.name, end)); // a road that goes on there has no end to drag
                     if (one > 0)
                     {
                         s = node(t, s + end * Narrow.Room(limits, aside(t, s), t.lanes, one), end); double over = aside(t, s), far = Narrow.Over(limits, over);
@@ -481,7 +504,7 @@ namespace RampSolver
             foreach (var t in tracks) { var f = to[t] = t.Flipped(Other(t.name)); r.tracks.Add(f); if (ranks.TryGetValue(t.name, out var k)) { var was = t; r.ranks[f.name] = (x, i) => k(was, was.Count - 1 - i); } }
             foreach (var j in joints) r.joints.Add(new Joint { at = new V(-j.at.x, j.at.z), reach = j.reach, beside = j.beside, names = j.names.Select(Other).ToArray() });
             foreach (var m in mouths) r.mouths.Add(new Mouth { ramp = to[m.ramp], host = to[m.host], station = -m.station, leaves = !m.leaves, side = m.side, lanes = m.lanes });
-            foreach (var x in bent) r.bent[Other(x.Key)] = x.Value;
+            foreach (var x in bent) r.bent[Other(x.Key)] = x.Value; foreach (var x in stubs) r.stubs[x.Key] = x.Value; r.faults = faults?.ToList();
             foreach (var x in m_Kept) r.m_Kept[Other(x.Key)] = new[] { -x.Value[1], -x.Value[0] };
             foreach (string w in ways) { int i = w.IndexOf(" to ", StringComparison.Ordinal); r.ways.Add(Other(w.Substring(i + 4)) + " to " + Other(w.Substring(0, i))); }
             return r;

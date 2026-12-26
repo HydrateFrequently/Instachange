@@ -35,7 +35,7 @@ namespace Instachange
             ["group"] = new[] { "TrafficManager.Components.TrafficLightGroup" },
             ["member"] = new[] { "TrafficManager.Components.TrafficLightMember", "m_TrafficLightGroup" },
             ["members"] = new[] { "TrafficManager.Components.TrafficLightMemberRef", "m_TrafficLightMember" },
-            ["phases"] = new[] { "TrafficManager.Components.CustomPhase" }.Concat(s_Phase).ToArray(),
+            ["phases"] = new[] { "TrafficManager.Components.CustomPhase", "m_Options" }.Concat(s_Phase).ToArray(),
             ["edges"] = new[] { "TrafficManager.Components.NodeEdgeGroupMasks", "m_Edge", "m_GroupMasks.m_Pedestrian.m_GroupMask" }.Concat(Turns.SelectMany(t => new[] { "m_GroupMasks.m_Car.m_" + t + ".m_GroupMask", "m_GroupMasks.m_Track.m_" + t + ".m_GroupMask" })).ToArray(),
             ["lanes"] = new[] { "TrafficManager.Components.NodeSubLaneGroupMasks" },
             ["speed"] = new[] { "TrafficManager.Components.LaneRules", "m_SpeedLimit" },

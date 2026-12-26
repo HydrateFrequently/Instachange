@@ -53,6 +53,18 @@ internal sealed class FakeCity : ICity, IGame
         return r;
     }
 
+    /// <summary>Everything of a plan as roads that are there, in the order of the plan.</summary>
+    public List<Id> Put(Drawn plan, V by = default)
+    {
+        var r = new List<Id>(); Func<P, P> to = p => new P(p.Flat + by, p.y); var nodes = plan.nodes.Select(n => AddNode(to(n.at))).ToArray();
+        foreach (var x in plan.roads)
+        {
+            var s = new Segment { id = New(), start = nodes[x.from], end = nodes[x.to], type = Type(x.prefab), curve = new Curved(to(x.curve[0]), to(x.curve[1]), to(x.curve[2]), to(x.curve[3])), width = Type(x.prefab).width };
+            s.Lanes(new KeyValuePair<double, bool>[0], left); m_Roads[s.id] = s; m_Nodes[s.start].ends.Add(s.id); m_Nodes[s.end].ends.Add(s.id); r.Add(s.id);
+        }
+        return r;
+    }
+
     /// <summary>Both carriageways of a straight highway from one place to another, with a node every so many metres. The first list runs that way.</summary>
     public List<Id>[] Highway(V from, V to, double gap = 24, double every = 100, string type = "Highway Oneway - 3 lanes", Func<V, double> height = null)
     {

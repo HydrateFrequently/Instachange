@@ -37,6 +37,15 @@ namespace Instachange
         public readonly Dictionary<string, double> used = new Dictionary<string, double>();
         /// <summary>Sizes of one ramp alone as they came out, by names of Solver.One.</summary>
         public readonly Dictionary<string, double> ramps = new Dictionary<string, double>();
+        /// <summary>The codes of the rules that it breaks, the worst first: then it is what comes nearest where nothing fits. See Nearest.</summary>
+        public readonly List<string> breaks = new List<string>();
+        /// <summary>The worst of them as the answer has it: code, text, missing_m.</summary>
+        public JToken worst;
+        public bool Broken => breaks.Count > 0;
+        /// <summary>Whether all its ends meet the roads that they should.</summary>
+        public bool joined = true;
+        /// <summary>The ends of its roads that belong to nothing else: the setting of each, how long it is, and where it ends.</summary>
+        public readonly List<Handle> ends = new List<Handle>();
         public readonly List<Joint> nodes = new List<Joint>();
         public readonly List<Road> roads = new List<Road>();
         public readonly List<Id> remove = new List<Id>();
@@ -55,6 +64,8 @@ namespace Instachange
                 string name = (string)r["name"] ?? ""; int tab = name.IndexOf('\t'); var f = r["flags"];
                 d.roads.Add(new Road { prefab = (string)r["prefab"], track = tab < 0 ? name : name.Substring(0, tab), from = (int)r["from"], to = (int)r["to"], curve = r["curve"].Select(Place).ToArray(), general = (uint)f["general"], left = (uint)f["left"], right = (uint)f["right"] });
             }
+            if (p["breaks"] is JArray broken) { d.breaks.AddRange(broken.Select(b => (string)b["code"])); d.joined = (bool)p["joined"]; d.worst = broken.FirstOrDefault(); }
+            foreach (var e in p["ends"] ?? new JArray()) d.ends.Add(new Handle { knob = Settings.kStub, own = (string)e["setting"], value = (double)e["length_m"], perMetre = 1, at = Place(e["at"]) });
             foreach (var r in p["remove"]) if (Id.Read((string)r, out var id)) d.remove.Add(id);
             d.lights.AddRange(p["lights"].Select(l => (int)l)); if (p["no_lights"] is JArray dark) d.dark.AddRange(dark.Select(l => (int)l)); return d;
         }
@@ -79,7 +90,7 @@ namespace Instachange
             { "ring_radius", new[] { "ring" } }, { "end_radius", new[] { "dogbone" } }, { "ring_roundness", new[] { "ring" } }, { "reach", new[] { "off ", "on " } }, { "turn_radius", new[] { "off left", "on left" } }, { "slip_radius", new[] { "off right", "on right" } }
         };
 
-        /// <summary>Where the sizes of the plan can be dragged: one place on each ramp, and one on each piece of a ring.</summary>
+        /// <summary>Where the sizes of the plan can be dragged: one place on each ramp, one on each piece of a ring, and one at the end of each road.</summary>
         public List<Handle> Handles()
         {
             var r = new List<Handle>(); var tracks = roads.GroupBy(x => x.track).ToDictionary(g => g.Key, g => g.ToList());
@@ -99,7 +110,7 @@ namespace Instachange
                     if (u.Key == "loop_radius") break; // "left" is for the types whose loops have no name of their own
                 }
             }
-            return r;
+            r.AddRange(ends); return r;
         }
 
         /// <summary>The arrows at both roads. now: the order from which they lead on. Each stands beside the crossing where the sizes leave most room.</summary>

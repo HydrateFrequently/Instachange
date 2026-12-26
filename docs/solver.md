@@ -89,6 +89,8 @@ General settings, in metres, degrees and percent:
 
 `leg_length` (30 to 200) is what each highway and road goes on after the last thing that needs it. Mostly the way down from a bridge is much longer: at 4 % a highway that is 20 m up needs 500 m. With `leg_to_ground` 0 new highways may end on the bridge. Its two directions can then end at different heights. Highways that exist, legs that run into one, cuttings and tunnels, and the normal road still go all the way.
 
+`leg_length@A_ahead` and the like set one end alone (`Plan.Stub` has the names, `Plan.tips` the open ends of a trimmed plan). Both directions of a highway end together.
+
 `layers` says which of the two through roads lies on top. The first is highway A.
 
 | `layers` | First road | Second road |
@@ -110,6 +112,8 @@ The Pinavia's `ring_roundness` goes from 0 (a square ring with rounded corners) 
 ## The answer
 
 `Answer.plans` has up to five plans, best first. `Why` is the most frequent reason when there is none, such as "too steep to fit: left1 has to pass over A+ at 9.6,126.2". Where metres are missing, it tells the try that came closest.
+
+`Solver.Closest` is for a place where nothing fits. It goes the same way with `Site.lenient`, and where a rule is broken it notes that in `Plan.faults` and goes on; the plan with the least weight of faults is best. What keeps a plan from being drawn at all is let go step by step (`Nearest.cs`): bends tighter than allowed, a road made longer than there is room for, slopes up to three times as steep, and at last a crossing where one road runs through the other. A plan of the usual search has `faults` null.
 
 `Reach.Of` says how far one setting can go while all others keep their values: the panel's marks. It goes from the value to each end in six strides and then halves the last one, so it can miss a gap between two strides. One look takes 5 to 100 ms in the cloud, all marks of a type 0.5 to 12 s on two threads there.
 

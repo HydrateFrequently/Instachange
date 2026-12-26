@@ -24,10 +24,18 @@ namespace Instachange
         /// <summary>Frames after building until the junctions are there, then until the lights have changed them, then between looks for new traffic lights, and how often to look.</summary>
         private const int kBuilt = 3, kSettled = 4, kAgain = 10, kLooks = 12;
 
-        private sealed class Built { public Drawn plan; public Rules rules; public bool realistic, tidy; public int city, step, wait = kBuilt, looks; public List<int> open; }
+        private sealed class Built
+        {
+            public Drawn plan; public Rules rules; public bool realistic, tidy; public int city, step, wait = kBuilt, looks; public List<int> open;
+            /// <summary>For roads that were there before: what somebody set stays, and at the end this hears how many junctions got rules, had some, and could not be read.</summary>
+            public Action<int, int, int> told; public int kept, missed; public readonly HashSet<int> done = new HashSet<int>();
+        }
         private readonly List<Built> m_Jobs = new List<Built>();
 
         internal void Add(Drawn plan, Rules rules, bool realistic, bool tidy) => m_Jobs.Add(new Built { plan = plan, rules = rules, realistic = realistic, tidy = tidy, city = MainThreadSystem.Number });
+
+        /// <summary>Gives rules to an interchange that is in the city already. Junctions where somebody has set any stay as they are.</summary>
+        internal void Clean(Drawn plan, Rules rules, bool realistic, bool tidy, Action<int, int, int> told) => m_Jobs.Add(new Built { plan = plan, rules = rules, realistic = realistic, tidy = tidy, told = told, wait = 0, city = MainThreadSystem.Number });
 
         protected override void OnUpdate()
         {
@@ -35,7 +43,8 @@ namespace Instachange
             foreach (var j in m_Jobs.ToList())
             {
                 if (--j.wait > 0) continue;
-                try { if (Step(j)) m_Jobs.Remove(j); } catch (Exception e) { Mod.log.Error(e, "traffic rules"); m_Jobs.Remove(j); }
+                bool over; try { over = Step(j); } catch (Exception e) { Mod.log.Error(e, "traffic rules"); over = true; }
+                if (over) { m_Jobs.Remove(j); j.told?.Invoke(j.done.Count, j.kept, j.missed); }
             }
         }
 
@@ -45,7 +54,7 @@ namespace Instachange
             var city = new City(MainThreadSystem.Instance);
             switch (j.step++)
             {
-                case 0: Lights(j, city); j.wait = kSettled; return !j.realistic && !j.tidy;
+                case 0: if (j.told != null) Leave(j, city); Lights(j, city); if (j.told != null && j.tidy && !OtherMod.Traffic.On) Ban(j, city); j.wait = kSettled; return !j.realistic && !j.tidy;
                 case 1:
                     if (OtherMod.Traffic.On) try { Lanes(j, city); } catch (Exception e) { OtherMod.Traffic.Fail(e); }
                     j.wait = kAgain; j.open = j.rules.meetings.Where(m => m.phases != null).Select(m => m.node).ToList(); return !j.realistic || !OtherMod.Manager.On;
@@ -76,7 +85,7 @@ namespace Instachange
             const double kFar = 25, kOff = 6; var r = new List<There>(); var free = new List<Tuple<double, There, int>>();
             foreach (var id in node.ends)
             {
-                var s = city.Segment(id); if (s == null) return null; bool end = s.end.Equals(node.id); var t = new There { edge = Definitions.To(id), end = end, arm = -1, curve = s.curve }; r.Add(t); double l = s.curve.Length;
+                var s = city.Segment(id); if (s == null) return null; if (!s.type.road && !s.track) continue; bool end = s.end.Equals(node.id); var t = new There { edge = Definitions.To(id), end = end, arm = -1, curve = s.curve }; r.Add(t); double l = s.curve.Length;
                 for (int i = 0; i < m.arms.Count; i++)
                 {
                     var a = m.arms[i]; if (a.road < 0) continue; var road = plan.roads[a.road]; if (road.prefab != s.type.name || s.type.oneway && a.starts == end) continue;
@@ -86,6 +95,46 @@ namespace Instachange
             }
             foreach (var f in free.OrderBy(f => f.Item1)) if (f.Item2.arm < 0 && r.All(t => t.arm != f.Item3)) f.Item2.arm = f.Item3;
             if (Enumerable.Range(0, m.arms.Count).Any(i => m.arms[i].road >= 0 && r.All(t => t.arm != i))) return null; return m.arms.All(a => a.road >= 0) && r.Any(t => t.arm < 0) ? null : r;
+        }
+
+        // ---- what is there already ----
+
+        private const CompositionFlags.Side kBans = CompositionFlags.Side.ForbidLeftTurn | CompositionFlags.Side.ForbidRightTurn | CompositionFlags.Side.ForbidStraight;
+        private const CompositionFlags.General kLights = CompositionFlags.General.TrafficLights | CompositionFlags.General.RemoveTrafficLights | CompositionFlags.General.AllWayStop;
+
+        /// <summary>Takes the junctions out where somebody has set rules, in the game or in one of the two mods, and those that have changed since they were looked at.</summary>
+        private void Leave(Built j, City city)
+        {
+            j.rules.meetings.RemoveAll(m =>
+            {
+                var node = Find(city, j.plan.nodes[m.node].at); var there = node == null ? null : Match(city, j.plan, m, node); if (there == null) { j.missed++; return true; }
+                if (!Set(Definitions.To(node.id), there, city.Left)) return false; j.kept++; return true;
+            });
+        }
+
+        private bool Set(Entity node, List<There> there, bool left)
+        {
+            if (EntityManager.HasComponent<Upgraded>(node) && (EntityManager.GetComponentData<Upgraded>(node).m_Flags.m_General & kLights) != 0) return true;
+            foreach (var t in there) if (EntityManager.HasComponent<Upgraded>(t.edge)) { var f = EntityManager.GetComponentData<Upgraded>(t.edge).m_Flags; if (((t.end != left ? f.m_Right : f.m_Left) & kBans) != 0) return true; }
+            var mod = OtherMod.Traffic; if (mod.On) try { if (mod.Has(EntityManager, "has_connections", node) || there.Any(t => mod.Rows(EntityManager, "priorities", t.edge).Any(o => (bool)OtherMod.Get(o, "isEnd") == t.end))) return true; } catch (Exception e) { mod.Fail(e); }
+            return OtherMod.Manager.On && OtherMod.Manager.Has(EntityManager, "member", node);
+        }
+
+        /// <summary>Forbids the turns that are not meant with the game's own signs, where the Traffic mod is not there to do it lane by lane.</summary>
+        private void Ban(Built j, City city)
+        {
+            foreach (var m in j.rules.meetings.Where(m => m.Junction))
+            {
+                var node = Find(city, j.plan.nodes[m.node].at); var there = node == null ? null : Match(city, j.plan, m, node); if (there == null) continue; bool any = false;
+                foreach (var t in there)
+                {
+                    if (t.arm < 0) continue; var a = m.arms[t.arm]; var not = a.starts ? j.rules.banFrom[a.road] : j.rules.banTo[a.road]; var kind = city.Named(j.plan.roads[a.road].prefab, out _); if (not == Rules.Turn.None || kind == null) continue;
+                    var ban = (((not & Rules.Turn.Left) != 0 ? CompositionFlags.Side.ForbidLeftTurn : 0) | ((not & Rules.Turn.Right) != 0 ? CompositionFlags.Side.ForbidRightTurn : 0) | ((not & Rules.Turn.Straight) != 0 ? CompositionFlags.Side.ForbidStraight : 0)) & (CompositionFlags.Side)kind.sides; if (ban == 0) continue;
+                    var u = EntityManager.HasComponent<Upgraded>(t.edge) ? EntityManager.GetComponentData<Upgraded>(t.edge) : default; if (t.end != city.Left) u.m_Flags.m_Right |= ban; else u.m_Flags.m_Left |= ban;
+                    if (EntityManager.HasComponent<Upgraded>(t.edge)) EntityManager.SetComponentData(t.edge, u); else EntityManager.AddComponentData(t.edge, u); any = true;
+                }
+                if (any) { Renew(Definitions.To(node.id), there.Select(t => t.edge)); j.done.Add(m.node); }
+            }
         }
 
         // ---- the game's traffic lights ----
@@ -99,7 +148,7 @@ namespace Instachange
                 var node = Find(city, j.plan.nodes[i].at); if (node == null) continue; var e = Definitions.To(node.id);
                 var u = EntityManager.HasComponent<Upgraded>(e) ? EntityManager.GetComponentData<Upgraded>(e) : default; u.m_Flags.m_General |= dark.Contains(i) ? CompositionFlags.General.RemoveTrafficLights : CompositionFlags.General.TrafficLights;
                 if (EntityManager.HasComponent<Upgraded>(e)) EntityManager.SetComponentData(e, u); else EntityManager.AddComponentData(e, u);
-                Renew(e, node.ends.Select(Definitions.To)); set++;
+                Renew(e, node.ends.Select(Definitions.To)); set++; j.done.Add(i);
             }
             int all = lit.Concat(dark).Distinct().Count(); if (set < all) Mod.log.Warn($"Traffic lights: {set} of {all} junctions set");
         }
@@ -129,9 +178,9 @@ namespace Instachange
                 bool tidy = j.tidy && m.Junction, sign = j.realistic && m.gives.Any(g => g != Rules.Way.None); if (!tidy && !sign) continue;
                 var node = Find(city, j.plan.nodes[m.node].at); var there = node == null ? null : Match(city, j.plan, m, node); var ends = there?.Select(Read).ToList(); if (ends == null || ends.Any(e => e == null)) { skipped++; continue; }
                 var at = Definitions.To(node.id); bool done = false;
-                if (tidy && Connect(at, m, there, ends)) { tidied++; done = true; Unban(there, city.Left); }
+                if (tidy && Connect(at, j.rules.flow, m, there, ends)) { tidied++; done = true; Unban(there, city.Left); }
                 if (sign && !EntityManager.HasComponent<TrafficLights>(at)) { Sign(m, there, ends); signed++; done = true; }
-                if (done) Renew(at, there.Select(t => t.edge));
+                if (done) { Renew(at, there.Select(t => t.edge)); j.done.Add(m.node); }
             }
             Mod.log.Info($"Traffic: lanes at {tidied} junctions, right of way at {signed}{(skipped > 0 ? $", {skipped} are not as planned and stay as the game made them" : "")}");
         }
@@ -142,7 +191,7 @@ namespace Instachange
         private sealed class Raw { public int from, fromLane, to, toLane; public PathMethod method; public bool rare; }
 
         /// <summary>Sets where each lane leads. The game's own connections are read and those that are not meant left out. False when they are right already.</summary>
-        private bool Connect(Entity node, Rules.Meeting m, List<There> there, List<Ends> ends)
+        private bool Connect(Entity node, Flow flow, Rules.Meeting m, List<There> there, List<Ends> ends)
         {
             const PathMethod kBoth = PathMethod.Road | PathMethod.Track; const uint kMostLane = 0xff; var edges = EntityManager.GetBuffer<ConnectedEdge>(node, true); var raw = new List<Raw>();
             foreach (var s in EntityManager.GetBuffer<SubLane>(node, true))
@@ -161,7 +210,9 @@ namespace Instachange
                 if ((r.method & PathMethod.Road) != 0 && a >= 0 && b >= 0) links.Add(new Rules.Link(r.from, a, r.to, b, r.rare));
                 if ((r.method & PathMethod.Road) == 0 || a < 0 || b < 0) kept.Add(r); else if ((r.method & PathMethod.Track) != 0) kept.Add(new Raw { from = r.from, fromLane = r.fromLane, to = r.to, toLane = r.toLane, method = PathMethod.Track }); // trams go where they went
             }
-            var tidy = Rules.Tidy(links, arms, may, ends.Select(e => e.comes.Count).ToArray(), ends.Select(e => e.goes.Count).ToArray()); if (tidy == null) return false;
+            var tidy = Rules.Tidy(links, arms, may, ends.Select(e => e.comes.Count).ToArray(), ends.Select(e => e.goes.Count).ToArray());
+            Func<int, bool> known = i => there[i].arm >= 0; var sorted = Flow.Sort(tidy ?? links, arms, ends.Select(e => e.comes.Count).ToArray(), ends.Select(e => e.goes.Count).ToArray(), there.Select((t, i) => known(i) && flow.Apart(m, t.arm)).ToArray(), there.Select((t, i) => known(i) ? flow.Kept(m, t.arm) : 0).ToArray(), m.left);
+            tidy = sorted ?? tidy; if (tidy == null) return false;
             foreach (var l in tidy)
             {
                 int a = ends[l.from].comes[l.lane], b = ends[l.to].goes[l.into]; var same = kept.FirstOrDefault(r => r.from == l.from && r.fromLane == a && r.to == l.to && r.toLane == b); var was = raw.FirstOrDefault(r => r.from == l.from && r.fromLane == a && r.to == l.to && r.toLane == b && (r.method & PathMethod.Road) != 0);
@@ -183,7 +234,6 @@ namespace Instachange
         /// <summary>That mod does not go with the game's forbidden turns, and its connections say the same and more.</summary>
         private void Unban(List<There> there, bool left)
         {
-            const CompositionFlags.Side kBans = CompositionFlags.Side.ForbidLeftTurn | CompositionFlags.Side.ForbidRightTurn | CompositionFlags.Side.ForbidStraight;
             foreach (var t in there)
             {
                 if (!EntityManager.HasComponent<Upgraded>(t.edge)) continue; var u = EntityManager.GetComponentData<Upgraded>(t.edge); if (t.end != left) u.m_Flags.m_Right &= ~kBans; else u.m_Flags.m_Left &= ~kBans;
@@ -222,7 +272,7 @@ namespace Instachange
                 if (!EntityManager.HasBuffer<SubLane>(x.Key)) continue; bool any = false; var lanes = EntityManager.GetBuffer<SubLane>(x.Key, true).AsNativeArray().ToArray();
                 foreach (var s in lanes)
                 {
-                    var e = s.m_SubLane; if (!EntityManager.HasComponent<CarLane>(e) || !Rules.Slower(x.Value, EntityManager.GetComponentData<CarLane>(e).m_DefaultSpeedLimit * kShown)) continue;
+                    var e = s.m_SubLane; if (!EntityManager.HasComponent<CarLane>(e) || j.told != null && OtherMod.Manager.Has(EntityManager, "speed", e) || !Rules.Slower(x.Value, EntityManager.GetComponentData<CarLane>(e).m_DefaultSpeedLimit * kShown)) continue;
                     OtherMod.Manager.Put(EntityManager, "speed", e, OtherMod.Manager.New("speed", "m_SpeedLimit", x.Value / kShown)); Renew(e); any = true;
                 }
                 if (any) set++;
@@ -230,23 +280,47 @@ namespace Instachange
             Mod.log.Info($"Traffic Manager: speed limits on {set} pieces of ramps");
         }
 
+        /// <summary>Junctions that share a round of lights are set in one go. When one of them can't be, the others go on their own.</summary>
         private void Phases(Built j, City city)
         {
-            var mod = OtherMod.Manager;
-            foreach (int n in j.open.ToList())
+            var mod = OtherMod.Manager; bool last = j.looks + 1 >= kLooks;
+            foreach (var g in j.rules.flow.groups.Where(g => g.members.Any(m => j.open.Contains(m.node))).ToList())
             {
-                var m = j.rules.meetings.First(x => x.node == n); var node = Find(city, j.plan.nodes[n].at); var there = node == null ? null : Match(city, j.plan, m, node); if (there == null) { j.open.Remove(n); continue; }
-                var at = Definitions.To(node.id); if (!EntityManager.HasComponent<TrafficLights>(at)) continue; j.open.Remove(n); if (mod.Has(EntityManager, "member", at)) continue;
-                var group = EntityManager.CreateEntity(); mod.Put(EntityManager, "group", group, mod.New("group")); mod.PutRows(EntityManager, "members", group, new List<object> { mod.New("members", "m_TrafficLightMember", at) }); mod.PutRows(EntityManager, "phases", group, m.phases.Select(p => mod.NewPhase()).ToList());
-                var rows = there.Select(t =>
+                var ready = new List<Tuple<Rules.Meeting, Entity, List<There>>>(); bool wait = false, whole = true;
+                foreach (var m in g.members)
                 {
-                    object o = mod.New("edges", "m_Edge", t.edge); Func<Rules.Turn, int> when = k => { int bits = 0; for (int i = 0; i < m.phases.Count; i++) if ((m.phases[i].go[t.arm] & k) == k) bits |= 1 << i; return bits; };
-                    int all = when(Rules.Turn.Left | Rules.Turn.Right | Rules.Turn.Straight);
-                    foreach (string turn in OtherMod.Turns) { int bits = turn == "Straight" ? when(Rules.Turn.Straight) : turn == "Left" ? when(Rules.Turn.Left) : turn == "Right" ? when(Rules.Turn.Right) : all; OtherMod.Set(o, "m_GroupMasks.m_Car.m_" + turn + ".m_GroupMask", bits); OtherMod.Set(o, "m_GroupMasks.m_Track.m_" + turn + ".m_GroupMask", bits); }
-                    int walk = 0; for (int i = 0; i < m.phases.Count; i++) if (m.phases[i].walk[t.arm]) walk |= 1 << i; OtherMod.Set(o, "m_GroupMasks.m_Pedestrian.m_GroupMask", walk); return o;
-                }).ToList();
-                mod.PutRows(EntityManager, "edges", at, rows); mod.PutRows(EntityManager, "lanes", at, new List<object>()); mod.Put(EntityManager, "member", at, mod.New("member", "m_TrafficLightGroup", group)); Renew(at); Mod.log.Info($"Traffic Manager: {m.phases.Count} phases at a junction");
+                    if (!j.rules.meetings.Contains(m)) { whole = false; continue; } // left as it is
+                    var node = Find(city, j.plan.nodes[m.node].at); var there = node == null ? null : Match(city, j.plan, m, node); if (there == null) { whole = false; continue; }
+                    var at = Definitions.To(node.id); if (!EntityManager.HasComponent<TrafficLights>(at)) { wait = true; continue; } if (mod.Has(EntityManager, "member", at)) { whole = false; continue; } // set by the player
+                    ready.Add(Tuple.Create(m, at, there));
+                }
+                if (wait && !last) continue; foreach (var m in g.members) j.open.Remove(m.node); if (ready.Count == 0) continue; j.done.UnionWith(ready.Select(r => r.Item1.node));
+                if (whole && !wait) Round(g, ready); else foreach (var r in ready) Round(Flow.Alone(r.Item1), new List<Tuple<Rules.Meeting, Entity, List<There>>> { r });
             }
+        }
+
+        /// <summary>One round of lights for one junction or for some that work together.</summary>
+        private void Round(Flow.Group g, List<Tuple<Rules.Meeting, Entity, List<There>>> at)
+        {
+            const int kLinked = 1; var mod = OtherMod.Manager; var group = EntityManager.CreateEntity(); mod.Put(EntityManager, "group", group, mod.New("group"));
+            mod.PutRows(EntityManager, "members", group, at.Select(x => mod.New("members", "m_TrafficLightMember", x.Item2)).ToList());
+            mod.PutRows(EntityManager, "phases", group, g.stages.Select(s =>
+            {
+                object o = mod.NewPhase(); OtherMod.Set(o, "m_MinimumDuration", s.least); OtherMod.Set(o, "m_MaximumDuration", s.most); OtherMod.Set(o, "m_TargetDurationMultiplier", s.stretch);
+                OtherMod.Set(o, "m_CarLaneOccupiedMultiplier", s.cars); OtherMod.Set(o, "m_PedestrianLaneOccupiedMultiplier", s.walks); if (s.linked) OtherMod.Set(o, "m_Options", kLinked); return o;
+            }).ToList());
+            for (int k = 0; k < at.Count; k++)
+            {
+                var phases = g.stages.Select(s => at[k].Item1.phases[s.phase[k]]).ToList(); Func<Func<Rules.Phase, bool>, int> when = f => { int bits = 0; for (int i = 0; i < phases.Count; i++) if (f(phases[i])) bits |= 1 << i; return bits; };
+                var rows = at[k].Item3.Select(t =>
+                {
+                    object o = mod.New("edges", "m_Edge", t.edge); Func<Rules.Turn, int> go = turn => when(p => (p.go[t.arm] & turn) == turn); int all = go(Rules.Turn.Left | Rules.Turn.Right | Rules.Turn.Straight);
+                    foreach (string turn in OtherMod.Turns) { int bits = turn == "Straight" ? go(Rules.Turn.Straight) : turn == "Left" ? go(Rules.Turn.Left) : turn == "Right" ? go(Rules.Turn.Right) : all; OtherMod.Set(o, "m_GroupMasks.m_Car.m_" + turn + ".m_GroupMask", bits); OtherMod.Set(o, "m_GroupMasks.m_Track.m_" + turn + ".m_GroupMask", bits); }
+                    OtherMod.Set(o, "m_GroupMasks.m_Pedestrian.m_GroupMask", when(p => p.walk[t.arm])); return o;
+                }).ToList();
+                var node = at[k].Item2; mod.PutRows(EntityManager, "edges", node, rows); mod.PutRows(EntityManager, "lanes", node, new List<object>()); mod.Put(EntityManager, "member", node, mod.New("member", "m_TrafficLightGroup", group)); Renew(node);
+            }
+            Mod.log.Info($"Traffic Manager: {g.stages.Count} phases for {(at.Count > 1 ? at.Count + " junctions together" : "a junction")}");
         }
     }
 }

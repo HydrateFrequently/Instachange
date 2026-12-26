@@ -15,6 +15,8 @@ namespace Instachange
         public JObject json;
         /// <summary>Why the plan does not go with the roads that are there, or null.</summary>
         public string why;
+        /// <summary>For a plan that breaks rules (Plan.faults): whether all its ends meet the roads that they should. Otherwise it is only to be looked at.</summary>
+        private bool m_Joined = true;
         /// <summary>What has to be there still when the plan is built.</summary>
         public readonly List<Id> needs = new List<Id>();
 
@@ -36,6 +38,8 @@ namespace Instachange
                 var o = place.old.Where(x => { x.line.At(x.line.Nearest(at), out double g); return (x.Both ? Math.Abs(Math.Cos(g - h)) : Math.Cos(g - h)) > 0.5; }).OrderBy(x => (x.line.At(x.line.Nearest(at), out _) - at).Length).FirstOrDefault();
                 if (o != null) own[t.name] = o;
             }
+            // The same for the road that crosses it, whose parts before and behind roundabouts are tracks of their own.
+            var street = place.street?.old; if (street != null) foreach (var t in plan.tracks.Where(t => t.kind == Kind.Road && t.floor != null)) own[t.name] = street;
             // On a highway with both directions on one road a carriageway runs along the line of it or against it, and joins the middle of its own lanes.
             Func<Track, Old, bool> along = (t, o) => { var at = t.At(t.first + t.Length / 2, out double h); o.line.At(o.line.Nearest(at), out double g); return Math.Cos(g - h) > 0; };
             Func<Track, int> into = t => own.TryGetValue(t.name, out var o) && o.Both ? along(t, o) ? o.ahead : o.back : 0;
@@ -62,7 +66,7 @@ namespace Instachange
                 foreach (var n in o.nodes) { var v = place.Local(n.Value.Flat); double x = (t.Nearest(place.left ? new V(-v.x, v.z) : v) - s) * way; if (x >= 0 && x < best) best = x; }
                 return s + way * (best < 1e9 ? best : 0);
             }, aside, into);
-            string near = Short(place, plan); if (near != null) return near;
+            string near = Short(place, plan); if (near != null && !Apart(plan, near)) return near;
             var cut = new Pieces(plan, place.most); var posts = diagnostics ? PostList.Of(cut) : null;
             if (place.left) { cut.Mirror(); if (posts != null) foreach (var p in posts) p.at.x = -p.at.x; }
             var joints = diagnostics ? Looks.Of(plan, cut) : null;
@@ -82,7 +86,7 @@ namespace Instachange
                 var type = b.kind == Kind.Main ? place.Highway(second, b.lanes) ?? same : b.ring ? place.ring : b.kind == Kind.Ramp ? place.Ramp(b.lanes) ?? place.ramp : place.road != null && b.twoWay ? place.road : place.ring;
                 if (type == null) return "this city has no one-way road unlocked for the roundabout";
                 var x = new Road { bit = b, type = type, a = world(b.a), b = world(b.b), c = world(b.c), d = world(b.d) }; roads.Add(x);
-                if (b.kind != Kind.Main) continue;
+                if (b.kind != Kind.Main && !(street != null && b.twoWay)) continue;
                 foreach (bool start in new[] { true, false })
                 {
                     int node = start ? b.from : b.to; if (cut.bits.Count(o => o.from == node || o.to == node) > 1) continue; // only the ends of what is new
@@ -103,11 +107,25 @@ namespace Instachange
                         foreach (var m in place.meets) if (m.leaves != start && (m.end.Flat - (start ? x.a : x.d).Flat).Length <= 6) { met++; join(x, start, m.node, m.at, m.end); break; }
                 }
             }
-            if (met < place.meets.Count) return "a leg does not end at the highway that it should run into: " + string.Join(", ", place.meets.Select(m => m.highway).Distinct());
+            if (met < place.meets.Count) { string no = "a leg does not end at the highway that it should run into: " + string.Join(", ", place.meets.Select(m => m.highway).Distinct()); if (!Apart(plan, no)) return no; }
             var remove = new List<Id>();
             foreach (var o in own.Values.Distinct())
             {
-                if (!used.TryGetValue(o, out var at) || at.Count < 2 || o.Both && (at.Count != 4 || at.Distinct().Count() != 2)) return "the highway is not free for long enough on both sides of the middle, or its two directions do not run side by side";
+                if (o == street)
+                {
+                    // Past a loose end the new road goes on by itself, and all of the old one makes way.
+                    if (!used.TryGetValue(o, out var met2)) met2 = new List<int>(); int end = o.nodes.Count - 1, a = met2.Where(i => i < place.street.middle).DefaultIfEmpty(place.street.looseFirst ? 0 : -1).Min(), b = met2.Where(i => i >= place.street.middle).DefaultIfEmpty(place.street.looseLast ? end : -1).Max();
+                    if (a < 0 || b < 0) { const string kNo = "the road that crosses the highway is not free for long enough on both sides of it"; if (!Apart(plan, kNo)) return kNo; if (a < 0) a = 0; if (b < 0) b = end; }
+                    for (int i = a; i < b; i++) remove.Add(o.edges[i]); continue;
+                }
+                if (!used.TryGetValue(o, out var at) || at.Count < 2 || o.Both && (at.Count != 4 || at.Distinct().Count() != 2))
+                {
+                    const string kNo = "the highway is not free for long enough on both sides of the middle, or its two directions do not run side by side"; if (!Apart(plan, kNo)) return kNo;
+                    // What the new one lies on goes all the same, or the game would call all of it an overlap.
+                    at = at ?? new List<int>(); var over = plan.tracks.Where(t => own.TryGetValue(t.name, out var x) && x == o).ToList();
+                    for (int i = 0; i < o.nodes.Count; i++) { var v = place.Local(o.nodes[i].Value.Flat); if (place.left) v = new V(-v.x, v.z); if (over.Any(t => { double s = t.Nearest(v); return s > t.first + 1 && s < t.Last - 1 && (t.At(s, out _) - v).Length < 40; })) at.Add(i); }
+                    if (at.Count == 0) continue;
+                }
                 for (int i = at.Min(); i < at.Max(); i++) remove.Add(o.edges[i]);
             }
             needs.AddRange(remove); needs.AddRange(nodes.Where(n => n.node != null).Select(n => n.node.Value));
@@ -121,6 +139,12 @@ namespace Instachange
             }
             nodes = shared; var dark = number.GroupBy(k => k).Where(g => g.Count() > 1).Select(g => g.Key).ToList(); // no traffic meets there
 
+            // Both directions of a highway share an end.
+            var ends = new JArray(plan.tips.GroupBy(e => e.Item1).Select(g =>
+            {
+                var at = g.Select(e => { var t = plan.tracks.First(x => x.name == e.Item2); int i = e.Item3 > 0 ? t.Count - 1 : 0; return new P(place.left ? new V(-t.p[i].x, t.p[i].z) : t.p[i], t.y[i]); }).ToList();
+                return new JObject { ["setting"] = Settings.kStub + "@" + g.Key, ["at"] = At(world(new P(new V(at.Average(p => p.x), at.Average(p => p.z)), at.Average(p => p.y)))), ["length_m"] = Math.Round(plan.stubs.TryGetValue(g.Key, out double own1) ? own1 : plan.limits.leg, 1) };
+            }));
             int order = Layers.Of(plan); var size = plan.Size; var count = new Dictionary<string, int>();
             json = new JObject
             {
@@ -141,8 +165,9 @@ namespace Instachange
                 {
                     ["prefab"] = place.single.name, ["from"] = number[x.Item1], ["to"] = number[x.Item2], ["curve"] = new JArray(x.Item3.Select(At)), ["flags"] = new JObject { ["general"] = 0, ["left"] = 0, ["right"] = 0 }, ["name"] = FormattableString.Invariant($"stub {i + 1}\t1/1")
                 }))),
-                ["remove"] = new JArray(remove.Select(e => e.ToString())), ["lights"] = new JArray(cut.lights.Select(n => number[n]).Distinct()), ["no_lights"] = new JArray(dark)
+                ["remove"] = new JArray(remove.Select(e => e.ToString())), ["lights"] = new JArray(cut.lights.Select(n => number[n]).Distinct()), ["no_lights"] = new JArray(dark), ["ends"] = ends
             };
+            if (plan.faults != null) { json["breaks"] = new JArray(plan.faults.OrderByDescending(f => f.weight).Select(f => { var x = new JObject { ["code"] = Solving.Code(f.text), ["text"] = f.text }; double metres = Solver.Miss(f.text); if (metres > 0) x["missing_m"] = (int)metres; return x; })); json["joined"] = m_Joined; }
             if (!diagnostics) return null;
             json["joints"] = new JArray(joints.Select(j => new JObject { ["ramp"] = j.ramp, ["road"] = j.host, ["leaves"] = j.leaves, ["at"] = At(world(j.at)), ["angle_deg"] = j.angle, ["angle_after_30_m_deg"] = j.later, ["ramp_slope_pct"] = j.rampSlope, ["road_slope_pct"] = j.hostSlope, ["slopes_apart_pct"] = j.slopeOff, ["heights_apart_m"] = j.step, ["ramp_piece_m"] = j.length }));
             json["posts"] = new JArray(posts.Select(p => new JObject { ["road"] = p.track, ["at"] = At(world(p.at)), ["between_nodes"] = p.between, ["room_m"] = p.room }));
@@ -172,6 +197,9 @@ namespace Instachange
             }
             return r;
         }
+
+        /// <summary>Notes that a plan which may break rules does not join what it should. False for any other.</summary>
+        private bool Apart(Plan plan, string why) { if (plan.faults == null) return false; m_Joined = false; plan.Note(why, 3); return true; }
 
         private static P Moved(P handle, P from, P to) => new P(handle.Flat + to.Flat - from.Flat, handle.y + to.y - from.y);
 

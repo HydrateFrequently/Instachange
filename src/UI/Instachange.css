@@ -18,6 +18,7 @@
 .instachange-says.bad { color: #ff7466; }
 .legacy-interface .instachange-says.good { color: var(--positiveColor); }
 .legacy-interface .instachange-says.bad { color: var(--negativeColor); }
+.instachange-result { padding: 6rem 14rem 8rem 14rem; font-size: var(--fontSizeS); }
 .instachange-why { color: var(--textColorDim); font-size: var(--fontSizeXS); margin-top: 3rem; }
 .instachange-warn { color: var(--highlightYellow); margin-top: 3rem; }
 .legacy-interface .instachange-warn { color: var(--warningColor); }

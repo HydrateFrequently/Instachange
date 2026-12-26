@@ -115,6 +115,8 @@ namespace Instachange
         public P at;
         /// <summary>Where a road leaves the map.</summary>
         public bool border;
+        /// <summary>One of the game's own roundabouts, which is a single node.</summary>
+        public bool roundabout;
         /// <summary>The roads that end here.</summary>
         public readonly List<Id> ends = new List<Id>();
     }
