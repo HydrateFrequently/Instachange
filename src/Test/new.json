@@ -1,4 +1,6 @@
 {
   "since": "aed92e7",
-  "new": []
+  "new": [
+    { "what": "Cloverleaf with C-D roads", "types": ["Cloverleaf with C-D roads"] }
+  ]
 }
