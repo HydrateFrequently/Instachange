@@ -34,185 +34,406 @@ namespace Instachange
     /// Works out the paint of roads from nothing but their lanes. For each side of each lane it looks at what lies beside it: nothing, so the road ends there and the line is solid; another lane,
     /// so the line is dashed; a lane that joins or leaves, so the dashes are short and wide; a narrow gap to a lane that parts or meets, so it is filled with stripes; or the inside of another
     /// lane, so there is no line. Knows nothing of the game.
+    /// Each piece of a lane is painted by itself, and looks no further than about 350 m along the road. So a road that is painted again alone comes out as it was, and joins what lies around it.
     /// </summary>
     internal static class Painter
     {
-        /// <summary>Places along a lane, one about every metre. A gap wider than kPaved is no longer asphalt. Roads that lie more than kLevel apart in height have nothing to do with each other.</summary>
-        private const double kStep = 1, kPaved = 4.5, kLevel = 2.5, kTouch = 0.45;
+        /// <summary>Metres from one place to the next at which it looks what lies beside a lane. In between it finds the spot where that changes to 2 cm.</summary>
+        private const double kStep = 2, kFine = 0.02;
+        /// <summary>A gap wider than kPaved is no longer asphalt: the game's highways have 2 m beside their lanes. Roads that lie more than kLevel apart in height have nothing to do with each other.
+        /// Lanes that touch may miss each other by kTouch, and end kReach apart. Borders closer than kSame are the same one.</summary>
+        private const double kPaved = 4, kLevel = 2.5, kTouch = 0.45, kReach = 0.5, kSame = 0.01;
         /// <summary>So far from where a lane joins or leaves, the line beside it says so. Longer than the lanes beside a highway are.</summary>
         private const double kBeside = 300;
-        /// <summary>What is shorter than this is taken as what lies before it: lanes never meet to the centimetre.</summary>
-        private const int kShort = 3;
+        /// <summary>What is shorter than this between two others is taken as what lies before it: lanes never meet to the centimetre.</summary>
+        private const double kShort = 2.5;
 
-        private sealed class Spot { public P p; public V along; public Chain on; public int i; }
-        private sealed class Chain { public Spot[] spots; public double[] far; public double half; public Side[][] sides; }
-        /// <summary>What lies beside a lane. Where several do, the last of these counts.</summary>
-        private enum What { Edge, Gap, Against, Lane, Inside, Crossing }
-        private struct Side { public What what; public Chain other; public double gap; }
-
-        /// <summary>left: traffic drives on the left. Then the yellow edge is the right one, because it is the one beside the traffic that comes the other way.</summary>
-        public static List<Stroke> Paint(IEnumerable<LanePiece> lanes, Region region, bool left)
+        /// <summary>What lies beside a lane. Where several do, the last of these counts. Covered: the line lies in another lane, which has a line of its own near by.
+        /// Mouth: the same, but at least half of that other lane lies beside this one, as where a lane begins, ends or leaves.</summary>
+        private enum What { Edge, Gap, Against, Lane, Covered, Mouth, Crossing }
+        /// <summary>gap: metres to the lane beside. over: how far that lane reaches past the border of this one. at: where on it, and how high it is there.</summary>
+        private struct Side { public What what; public Way other; public double gap, over, at, high; }
+        /// <summary>Between these two places it is the same all along.</summary>
+        private struct Run { public double from, until; public What what; }
+        /// <summary>Where dashes are counted from, in metres before the beginning of a piece, and how long the stretch is that must hold a whole number of them. 0: any number.
+        /// loose: it ends or begins with the road, and only holds a whole number where that needs little stretching.</summary>
+        private struct Count
         {
-            var chains = Chains(lanes.Where(l => l.at.Length > 1).ToList()); var near = new Dictionary<long, List<Spot>>();
-            foreach (var s in chains.SelectMany(c => c.spots)) { long k = Key(s.p.Flat, 0, 0); if (!near.TryGetValue(k, out var l)) near[k] = l = new List<Spot>(); l.Add(s); }
-            foreach (var c in chains) c.sides = new[] { -1, 1 }.Select(side => Smooth(c.spots.Select(s => Beside(s, side, near)).ToArray())).ToArray();
-            var r = new List<Stroke>(); foreach (var c in chains) for (int side = 0; side < 2; side++) Lines(c, side, region, left, r); return r;
+            public double since, whole; public bool loose;
+            /// <summary>How long a dash and a gap are together, and where the nearest place between two of these lies.</summary>
+            public double Step(double all) { if (whole <= 0) return all; double r = whole / Math.Max(1, Math.Round(whole / all)); return loose && Math.Abs(r / all - 1) > 0.15 ? all : r; }
+            public double Between(double s, double all) { double step = Step(all); return Math.Round((s + since) / step) * step - since; }
+        }
+        private struct Near { public Way way; public int from, until; }
+
+        /// <summary>One piece of a lane, with places at even distances.</summary>
+        private sealed class Way
+        {
+            public LanePiece lane; public int index; public double half, length, bends; public P[] at; public V[] along; public Near[][] near;
+            /// <summary>All that go on from here or lead here, and the one of them that does so straight on, if that is mutual.</summary>
+            public List<Way> to = new List<Way>(), from = new List<Way>(); public Way next, before;
+            public Run[][] sides = new Run[2][];
+            /// <summary>Metres along the line at the outer side to the next place where a lane joins or leaves, from the beginning and from the end of this piece on.</summary>
+            public double first = 1e9, last = 1e9;
+            public Count count;
+            public int Steps => at.Length - 1;
         }
 
-        // ---- lanes as whole ways ----
+        /// <summary>
+        /// left: traffic drives on the left. Then the yellow edge is the right one, because it is the one beside the traffic that comes the other way.
+        /// solid: for how many metres before the end of a lane the line between it and the next one is not dashed, as before a stop line.
+        /// </summary>
+        public static List<Stroke> Paint(IEnumerable<LanePiece> lanes, Region region, bool left, Func<LanePiece, double> solid = null)
+        {
+            var ways = Ways(lanes as IList<LanePiece> ?? lanes.ToList()); int outer = left ? 0 : 1; Surround(ways);
+            foreach (var w in ways) for (int side = 0; side < 2; side++) w.sides[side] = Runs(w, side);
+            Parts(ways, outer); foreach (var w in ways) w.count = Counted(w); var r = new List<Stroke>(); foreach (var w in ways) for (int side = 0; side < 2; side++) Lines(w, side, region, left, solid, r); return r;
+        }
 
-        private const double kCell = 8;
-        private static long Key(V p, int dx, int dz) => ((long)Math.Floor(p.x / kCell) + dx) * 1000003L + (long)Math.Floor(p.z / kCell) + dz;
+        // ---- lanes as ways ----
+
         private static V Unit(V v) { double l = v.Length; return l < 1e-9 ? new V(0, 0) : v * (1 / l); }
         private static V Right(V along) => new V(along.z, -along.x);
+        private static P Between(P a, P b, double t) => new P(a.Flat + (b.Flat - a.Flat) * t, a.y + (b.y - a.y) * t);
 
-        /// <summary>Joins the pieces that run on into each other, so that dashes run on too. Where a lane splits, it goes on straight.</summary>
-        private static List<Chain> Chains(List<LanePiece> all)
+        /// <summary>Everything that gets lines. What crosses at a junction of streets does not, and ways that turn back neither.</summary>
+        private static List<Way> Ways(IList<LanePiece> all)
         {
-            var links = new List<KeyValuePair<double, int[]>>(); var starts = new Dictionary<long, List<int>>(); for (int i = 0; i < all.Count; i++) { long k = Key(all[i].at[0].Flat, 0, 0); if (!starts.TryGetValue(k, out var l)) starts[k] = l = new List<int>(); l.Add(i); }
-            for (int i = 0; i < all.Count; i++)
+            Instachange.Lanes.Link(all); var crossing = Crossings(all); var ways = new Way[all.Count];
+            for (int i = 0; i < all.Count; i++) { var l = all[i]; if (l.at.Length > 1 && !(l.node && (crossing.Contains(l.road) || Turns(l) < kBack))) ways[i] = Even(l, i); }
+            foreach (var w in ways) if (w != null) foreach (int j in w.lane.to) if (j != w.index && ways[j] != null) { w.to.Add(ways[j]); ways[j].from.Add(w); }
+            var r = ways.Where(w => w != null).ToList(); foreach (var w in r) { var n = Straightest(w.to); if (n != null && Straightest(n.from) == w) { w.next = n; n.before = w; } } return r;
+        }
+
+        private static Way Straightest(List<Way> l) { Way r = null; foreach (var w in l) if (r == null || Before(w, r)) r = w; return r; }
+        /// <summary>Which of two goes straighter. Of two that are the same, always the same one, whatever else is there.</summary>
+        private static bool Before(Way a, Way b)
+        {
+            if (Math.Abs(a.bends - b.bends) > 0.02) return a.bends < b.bends; P p = a.at[a.at.Length / 2], q = b.at[b.at.Length / 2]; if (Math.Abs(p.x - q.x) > 0.001) return p.x < q.x; if (Math.Abs(p.z - q.z) > 0.001) return p.z < q.z; return a.lane.road != b.lane.road ? a.lane.road < b.lane.road : a.index < b.index;
+        }
+
+        /// <summary>How far the direction at the end has turned from that at the beginning: 1 for not at all, -1 for back.</summary>
+        private static double Turns(LanePiece l) => Unit(l.at[1].Flat - l.at[0].Flat).Dot(Unit(l.at[l.at.Length - 1].Flat - l.at[l.at.Length - 2].Flat));
+        private const double kBack = -0.87, kCross = 0.9;
+
+        /// <summary>
+        /// The junctions where ways cross: nothing is painted inside them here. All others are places where a road goes on, or where lanes only part or meet, and lines run on through them.
+        /// </summary>
+        internal static HashSet<int> Crossings(IList<LanePiece> all)
+        {
+            var r = new HashSet<int>(); foreach (var g in all.Where(l => l.node && l.at.Length > 1).GroupBy(l => l.road))
             {
-                var a = all[i].at; P end = a[a.Length - 1]; V go = Unit(end.Flat - a[a.Length - 2].Flat);
-                for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) if (starts.TryGetValue(Key(end.Flat, dx, dz), out var l)) foreach (int j in l)
-                {
-                    var b = all[j].at; double off = (b[0].Flat - end.Flat).Length, turn = go.Dot(Unit(b[1].Flat - b[0].Flat)); if (i == j || off > 0.8 || Math.Abs(b[0].y - end.y) > 1 || turn < 0.95) continue;
-                    links.Add(new KeyValuePair<double, int[]>(off + (1 - turn) * 20, new[] { i, j }));
-                }
-            }
-            var next = Enumerable.Repeat(-1, all.Count).ToArray(); var before = Enumerable.Repeat(-1, all.Count).ToArray(); foreach (var l in links.OrderBy(l => l.Key).ThenBy(l => l.Value[0]).ThenBy(l => l.Value[1])) if (next[l.Value[0]] < 0 && before[l.Value[1]] < 0) { next[l.Value[0]] = l.Value[1]; before[l.Value[1]] = l.Value[0]; }
-            var r = new List<Chain>(); var done = new bool[all.Count];
-            // Those with a beginning first, and then the ones that go round.
-            foreach (int first in Enumerable.Range(0, all.Count).OrderBy(i => before[i] < 0 ? 0 : 1).ToList())
-            {
-                if (done[first]) continue; var at = new List<P>(); for (int i = first; i >= 0 && !done[i]; i = next[i]) { done[i] = true; at.AddRange(at.Count == 0 ? all[i].at : all[i].at.Skip(1)); } var c = Even(at, all[first].width / 2); if (c != null) r.Add(c);
+                var l = g.Where(x => Turns(x) > kBack).ToList(); bool crossing = false; for (int i = 0; i < l.Count && !crossing; i++) for (int j = 0; j < i && !crossing; j++) crossing = Cross(l[i].at, l[j].at); if (crossing) r.Add(g.Key);
             }
             return r;
         }
 
-        private static Chain Even(List<P> at, double half)
+        private static bool Cross(P[] a, P[] b)
         {
-            var far = new double[at.Count]; for (int i = 1; i < at.Count; i++) far[i] = far[i - 1] + (at[i].Flat - at[i - 1].Flat).Length; double length = far[at.Count - 1]; if (length < 2) return null;
-            int n = Math.Max(2, (int)Math.Round(length / kStep)), k = 0; var c = new Chain { spots = new Spot[n + 1], far = new double[n + 1], half = half };
-            for (int i = 0; i <= n; i++) { double s = length * i / n; while (k < at.Count - 2 && far[k + 1] < s) k++; double d = far[k + 1] - far[k]; c.spots[i] = new Spot { p = Between(at[k], at[k + 1], d < 1e-9 ? 0 : (s - far[k]) / d), on = c, i = i }; c.far[i] = s; }
-            for (int i = 0; i <= n; i++) c.spots[i].along = Unit(c.spots[Math.Min(n, i + 1)].p.Flat - c.spots[Math.Max(0, i - 1)].p.Flat); return c;
+            for (int i = 0, n = Math.Min(8, a.Length - 1); i < n; i++) for (int j = 0, m = Math.Min(8, b.Length - 1); j < m; j++)
+            {
+                V p = a[i * (a.Length - 1) / n].Flat, u = a[(i + 1) * (a.Length - 1) / n].Flat - p, q = b[j * (b.Length - 1) / m].Flat, v = b[(j + 1) * (b.Length - 1) / m].Flat - q; double d = u.Cross(v); if (Math.Abs(d) < 1e-9 || Unit(u).Dot(Unit(v)) > kCross) continue;
+                double s = (q - p).Cross(v) / d, t = (q - p).Cross(u) / d; if (s > 0 && s < 1 && t > 0 && t < 1 && s * n + i > 0.02 * n && t * m + j > 0.02 * m && s + i < n - 0.02 * n && t + j < m - 0.02 * m) return true;
+            }
+            return false;
         }
 
-        private static P Between(P a, P b, double t) => new P(a.Flat + (b.Flat - a.Flat) * t, a.y + (b.y - a.y) * t);
+        private static Way Even(LanePiece l, int index)
+        {
+            var a = l.at; var far = new double[a.Length]; for (int i = 1; i < a.Length; i++) far[i] = far[i - 1] + (a[i].Flat - a[i - 1].Flat).Length; double length = far[a.Length - 1]; if (length < 0.1) return null;
+            int n = Math.Max(1, (int)Math.Ceiling(length / kStep)), k = 0; var w = new Way { lane = l, index = index, half = l.width / 2, length = length, at = new P[n + 1], along = new V[n + 1] };
+            for (int i = 0; i <= n; i++) { double s = length * i / n; while (k < a.Length - 2 && far[k + 1] < s) k++; double d = far[k + 1] - far[k]; w.at[i] = Between(a[k], a[k + 1], d < 1e-9 ? 0 : (s - far[k]) / d); }
+            for (int i = 1; i < n; i++) w.along[i] = Unit(w.at[i + 1].Flat - w.at[i - 1].Flat);
+            // At its ends a bend goes on as it was.
+            V b = Unit(w.at[1].Flat - w.at[0].Flat), e = Unit(w.at[n].Flat - w.at[n - 1].Flat); w.along[0] = n < 2 ? b : Unit(b * 2 - w.along[1]); w.along[n] = n < 2 ? e : Unit(e * 2 - w.along[n - 1]);
+            V over = w.at[n].Flat - w.at[0].Flat; w.bends = Math.Abs(over.Dot(Right(w.along[0]))) + Math.Abs(over.Dot(Right(w.along[n]))); return w;
+        }
+
+        /// <summary>A place on a lane, so far from its beginning and to the right of its middle. Past its ends it is that of the lane that goes on there.</summary>
+        private static P At(Way w, double s, double aside)
+        {
+            On(ref w, ref s); int n = w.Steps; double x = Math.Max(0, Math.Min(n, s / w.length * n)); int i = Math.Min(n - 1, (int)x); double t = x - i; var p = Between(w.at[i], w.at[i + 1], t); return new P(p.Flat + Right(Unit(w.along[i] * (1 - t) + w.along[i + 1] * t)) * aside, p.y);
+        }
+        private static void On(ref Way w, ref double s) { while (s > w.length && w.next != null) { s -= w.length; w = w.next; } while (s < 0 && w.before != null) { w = w.before; s += w.length; } }
 
         // ---- what lies beside a lane ----
 
-        private static Side Beside(Spot s, int side, Dictionary<long, List<Spot>> near)
+        private const double kCell = 24; private const int kBlock = 8;
+
+        /// <summary>For every 16 m of each lane, the stretches of others that could be beside it.</summary>
+        private static void Surround(List<Way> ways)
         {
-            V outward = Right(s.along) * side, border = s.p.Flat + outward * s.on.half; var best = new Side { what = What.Edge, gap = 1e9 };
-            // Of each other lane, the place that lies straight beside this one.
-            var beside = new Dictionary<Chain, KeyValuePair<double, Spot>>();
-            for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) if (near.TryGetValue(Key(border, dx, dz), out var l)) foreach (var o in l)
+            var cells = new Dictionary<long, List<KeyValuePair<Way, int>>>(); Func<long, long, long> key = (x, z) => x * 4000037L + z;
+            Action<Way, int, double, Action<long>> each = (w, b, more, f) =>
             {
-                if (o.on == s.on && Math.Abs(o.i - s.i) * kStep < 60 || Math.Abs(o.p.y - s.p.y) > kLevel) continue; double off = (o.p.Flat - border).Length; if (!beside.TryGetValue(o.on, out var was) || off < was.Key) beside[o.on] = new KeyValuePair<double, Spot>(off, o);
+                double x0 = 1e18, x1 = -1e18, z0 = 1e18, z1 = -1e18; for (int i = b * kBlock; i <= Math.Min(w.Steps, (b + 1) * kBlock); i++) { var p = w.at[i]; x0 = Math.Min(x0, p.x); x1 = Math.Max(x1, p.x); z0 = Math.Min(z0, p.z); z1 = Math.Max(z1, p.z); }
+                for (long x = (long)Math.Floor((x0 - more) / kCell); x <= (long)Math.Floor((x1 + more) / kCell); x++) for (long z = (long)Math.Floor((z0 - more) / kCell); z <= (long)Math.Floor((z1 + more) / kCell); z++) f(key(x, z));
+            };
+            foreach (var w in ways) for (int b = 0; b * kBlock < w.Steps; b++) each(w, b, 0, k => { if (!cells.TryGetValue(k, out var l)) cells[k] = l = new List<KeyValuePair<Way, int>>(); l.Add(new KeyValuePair<Way, int>(w, b)); });
+            var seen = new List<KeyValuePair<Way, int>>(); foreach (var w in ways)
+            {
+                w.near = new Near[(w.Steps + kBlock - 1) / kBlock][]; for (int b = 0; b < w.near.Length; b++)
+                {
+                    seen.Clear(); each(w, b, kPaved + w.half + kMost, k => { if (cells.TryGetValue(k, out var l)) foreach (var o in l) if (o.Key != w && Close(w, b, o.Key, o.Value)) seen.Add(o); });
+                    seen.Sort((p, q) => p.Key.index != q.Key.index ? p.Key.index - q.Key.index : p.Value - q.Value); var r = new List<Near>();
+                    foreach (var o in seen) { int from = o.Value * kBlock, until = Math.Min(o.Key.Steps, from + kBlock); if (r.Count > 0 && r[r.Count - 1].way == o.Key && r[r.Count - 1].until >= from) { var last = r[r.Count - 1]; last.until = Math.Max(last.until, until); r[r.Count - 1] = last; } else r.Add(new Near { way = o.Key, from = from, until = until }); }
+                    w.near[b] = r.ToArray();
+                }
             }
-            foreach (var o in beside.Values.Select(b => b.Value))
+        }
+        /// <summary>No lane is wider than twice this.</summary>
+        private const double kMost = 3;
+
+        private static bool Close(Way a, int i, Way b, int j)
+        {
+            int k = Math.Min(a.Steps, i * kBlock + kBlock / 2), l = Math.Min(b.Steps, j * kBlock + kBlock / 2); P p = a.at[k], q = b.at[l]; double reach = kBlock * kStep + kPaved + a.half + b.half; V d = p.Flat - q.Flat; return d.Dot(d) < reach * reach && Math.Abs(p.y - q.y) < kLevel + 2 * kBlock * kStep * 0.15;
+        }
+
+        private static Side Beside(Way w, int side, double s)
+        {
+            int n = w.Steps; double x = Math.Max(0, Math.Min(n, s / w.length * n)); int i = Math.Min(n - 1, (int)x); double t = x - i; P p = Between(w.at[i], w.at[i + 1], t); V along = Unit(w.along[i] * (1 - t) + w.along[i + 1] * t), outward = Right(along) * (side == 0 ? -1 : 1); double bx = p.x + outward.x * w.half, bz = p.z + outward.z * w.half; var best = new Side { what = What.Edge, gap = 1e9 };
+            var near = w.near[i / kBlock]; for (int c = 0; c < near.Length; c++)
             {
-                V to = border - o.p.Flat; double across = Math.Abs(to.Dot(Right(o.along))), way = s.along.Dot(o.along); bool last = o.i == 0 || o.i == o.on.spots.Length - 1; if (last && Math.Abs(to.Dot(o.along)) > kStep) continue; // it has ended before here
-                double gap = across - o.on.half; bool out_ = (o.p.Flat - border).Dot(outward) > 0;
-                What what = gap < -kTouch ? (way > 0.8 ? What.Inside : What.Crossing) : gap < kTouch && out_ && Math.Abs(way) > 0.95 ? (way > 0 ? What.Lane : What.Against) : gap >= kTouch && gap < kPaved && out_ && way > 0.8 ? What.Gap : What.Edge;
-                if (what > best.what || what == best.what && what != What.Edge && gap < best.gap) best = new Side { what = what, other = o.on, gap = Math.Max(0, gap) };
+                // The place of the other lane that is nearest to the border of this one.
+                var o = near[c].way; int seg = -1; double least = (kPaved + o.half + 1) * (kPaved + o.half + 1), part = 0;
+                for (int k = near[c].from; k < near[c].until; k++)
+                {
+                    P a = o.at[k], b = o.at[k + 1]; double ux = b.x - a.x, uz = b.z - a.z, vx = bx - a.x, vz = bz - a.z, u = (ux * vx + uz * vz) / (ux * ux + uz * uz); u = u < 0 ? 0 : u > 1 ? 1 : u; vx -= u * ux; vz -= u * uz; double d = vx * vx + vz * vz; if (d < least) { least = d; seg = k; part = u; }
+                }
+                if (seg < 0) continue; P f = Between(o.at[seg], o.at[seg + 1], part); if (Math.Abs(f.y - p.y) > kLevel) continue; V go = Unit(o.along[seg] * (1 - part) + o.along[seg + 1] * part), off = new V(f.x - bx, f.z - bz); double past = Math.Abs(off.Dot(go)); if (past > kReach) continue; if (part > 0 && part < 1 || seg > 0 && part <= 0 || seg < o.Steps - 1 && part >= 1) past = 0; // else it has ended before here
+                double across = off.Dot(outward), way = along.Dot(go), gap = across - o.half, over = across + o.half; if (over < -kSame || gap < -kTouch && past > kFine) continue; What what;
+                if (way > 0.8) { if (gap > kTouch) { if (gap >= kPaved || Math.Abs(f.y - p.y) > 1) continue; what = What.Gap; } else if (gap >= -kTouch) what = What.Lane; else if (over > kSame) what = over > o.half ? What.Mouth : What.Covered; else if (Before(o, w)) what = What.Covered; else continue; }
+                else if (off.Length < o.half - 0.1) what = What.Crossing; else if (way < -0.8 && Math.Abs(gap) < kTouch) what = What.Against; else continue;
+                if (what > best.what || what == best.what && (what == What.Mouth ? over > best.over : gap < best.gap)) best = new Side { what = what, other = o, gap = gap, over = over, at = (seg + part) / o.Steps * o.length, high = f.y };
             }
             return best;
         }
 
-        private static bool Same(Side a, Side b) => a.what == b.what && a.other == b.other;
-
-        /// <summary>Runs of the same, from where to where.</summary>
-        private static List<int[]> Runs(Side[] s) { var r = new List<int[]>(); for (int i = 0, j; i < s.Length; i = j) { j = i; while (j < s.Length && Same(s[i], s[j])) j++; r.Add(new[] { i, j - 1 }); } return r; }
-
-        private static Side[] Smooth(Side[] s)
+        private static Run[] Runs(Way w, int side)
         {
-            foreach (var r in Runs(s)) if (r[1] - r[0] + 1 < kShort && r[0] > 0) for (int i = r[0]; i <= r[1]; i++) s[i] = s[r[0] - 1]; return s;
+            int n = w.Steps; var r = new List<Run>(); double from = 0, was = 0; What now = Beside(w, side, 0).what;
+            Action<double, What> turn = (s, what) => { r.Add(new Run { from = from, until = s, what = now }); from = s; now = what; };
+            for (int i = 1; i <= n; i++) { double s = w.length * i / n; What what = Beside(w, side, s).what; if (what != now) Change(w, side, was, now, s, what, turn); was = s; }
+            r.Add(new Run { from = from, until = w.length, what = now });
+            // Two that lie side by side are one once what was between them is gone. Only a hair is left out at the ends of the piece, because what looks short may go on in the next one, and where a line would run into a lane.
+            for (int i = 0; i < r.Count && r.Count > 1; i++) if (r[i].until - r[i].from < (i > 0 && i < r.Count - 1 && r[i].what < What.Covered ? kShort : 0.3)) { int to = i > 0 ? i - 1 : 1; r[to] = new Run { from = Math.Min(r[to].from, r[i].from), until = Math.Max(r[to].until, r[i].until), what = r[to].what }; r.RemoveAt(i); i = -1; }
+            for (int i = r.Count - 1; i > 0; i--) if (r[i].what == r[i - 1].what) { r[i - 1] = new Run { from = r[i - 1].from, until = r[i].until, what = r[i].what }; r.RemoveAt(i); } return r.ToArray();
+        }
+
+        private static void Change(Way w, int side, double a, What x, double b, What y, Action<double, What> turn)
+        {
+            if (x == y) return; double mid = (a + b) / 2; if (b - a < kFine) { turn(mid, y); return; } What z = Beside(w, side, mid).what; Change(w, side, a, x, mid, z, turn); Change(w, side, mid, z, b, y, turn);
+        }
+
+        // ---- where lanes join and leave ----
+
+        /// <summary>After this the lane that lay beside has left, or has come over into this one, or ended.</summary>
+        private static bool Parted(What w) => w == What.Edge || w == What.Gap || w == What.Mouth;
+
+        /// <summary>The same against the traffic. A lane that just begins beside another one is nothing special: only one that comes in from elsewhere.</summary>
+        private static bool Joined(What w) => w == What.Gap;
+
+        /// <summary>For each line between two lanes: how far it is along it to where one of the two joins or leaves the other.</summary>
+        private static void Parts(List<Way> ways, int outer)
+        {
+            var open = new Queue<Way>(); Action<Way, double, bool> set = (w, d, last) => { if (d >= kBeside || d >= (last ? w.last : w.first) - 0.001) return; if (last) w.last = d; else w.first = d; open.Enqueue(w); };
+            foreach (var w in ways)
+            {
+                var r = w.sides[outer]; if (r[0].what == What.Lane) { if (r.Length > 1 && Parted(r[1].what)) set(w, r[0].until, false); if (w.from.Any(o => Joined(o.sides[outer].Last().what))) set(w, 0, false); }
+                var e = r[r.Length - 1]; if (e.what == What.Lane) { if (r.Length > 1 && Joined(r[r.Length - 2].what)) set(w, w.length - e.from, true); if (w.to.Any(o => Parted(o.sides[outer][0].what))) set(w, 0, true); }
+            }
+            while (open.Count > 0)
+            {
+                var w = open.Dequeue(); var r = w.sides[outer]; if (r.Length == 1) { set(w, w.first + w.length, true); set(w, w.last + w.length, false); }
+                if (r[0].what == What.Lane) foreach (var o in w.from) if (o.sides[outer].Last().what == What.Lane) set(o, w.first, true); if (r[r.Length - 1].what == What.Lane) foreach (var o in w.to) if (o.sides[outer][0].what == What.Lane) set(o, w.last, false);
+            }
+        }
+
+        // ---- where dashes lie ----
+
+        /// <summary>From one piece to the next the dashes are counted on. So that this needs no beginning of the whole road, some pieces begin a new count, and between two of those lies a whole
+        /// number of dashes: they are stretched by a few percent. A piece does so when it is longer than kLong, or the longest within kAround along the lane, or the first of those by the number of its road.
+        /// None of this looks further than the sum of these three.</summary>
+        private const double kAround = 30, kLong = 60, kFar = 260;
+
+        private static bool First(Way a, Way b)
+        {
+            Func<Way, double> size = w => Math.Round(Math.Log(w.length) * 2); double x = size(a), y = size(b); if (x != y) return x > y; Func<int, uint> mix = i => { uint h = (uint)i * 2654435761u; return h ^ h >> 15; }; return a.lane.road != b.lane.road ? mix(a.lane.road) != mix(b.lane.road) ? mix(a.lane.road) > mix(b.lane.road) : a.lane.road > b.lane.road : Before(a, b);
+        }
+        private static bool Heads(Way w)
+        {
+            if (w.length > kLong) return true; double far = 0; for (var o = w.next; o != null && o != w && far < kAround; far += o.length, o = o.next) if (First(o, w)) return false; far = 0; for (var o = w.before; o != null && o != w && far < kAround; far += o.length, o = o.before) if (First(o, w)) return false; return true;
+        }
+
+        private static Count Counted(Way w)
+        {
+            var head = w; double back = 0; while (!Heads(head) && head.before != null && head.before != w && back < kFar) { head = head.before; back += head.length; }
+            double on = 0; var o = head; do { on += o.length; o = o.next; } while (o != null && o != head && on - head.length < kFar && !Heads(o)); bool far = on - head.length >= kFar;
+            if (Heads(head)) return new Count { since = back, whole = far ? 0 : on, loose = o == null };
+            // Before the first of them the dashes are counted backwards from that.
+            return head.before == null && back < kFar && !far && o != null ? new Count { since = back - on, whole = on, loose = true } : new Count { since = back };
         }
 
         // ---- the paint ----
 
-        private static void Lines(Chain c, int side, Region region, bool left, List<Stroke> to)
+        private static void Lines(Way w, int side, Region region, bool left, Func<LanePiece, double> solid, List<Stroke> to)
         {
-            var sides = c.sides[side]; int sign = side == 0 ? -1 : 1; bool right = side == 1; int n = sides.Length; var runs = Runs(sides);
-            foreach (var r in runs)
+            var runs = w.sides[side]; int sign = side == 0 ? -1 : 1, outer = left ? 0 : 1; bool inner = side != outer;
+            for (int i = 0; i < runs.Length; i++)
             {
-                var s = sides[r[0]]; int first = Math.Max(0, r[0] - 1), last = Math.Min(n - 1, r[1] + 1); // up to the middle between two places
-                double from = r[0] == 0 ? 0 : (c.far[r[0]] + c.far[first]) / 2, until = r[1] == n - 1 ? c.far[n - 1] : (c.far[r[1]] + c.far[last]) / 2;
-                if (s.what == What.Edge || s.what == What.Gap)
+                var r = runs[i]; switch (r.what)
                 {
-                    bool yellow = region.yellow && right == left && s.what == What.Edge; Line(c, sign * (c.half - region.edge / 2), from, until, region.edge, yellow, Rule.Edge, to); if (s.what == What.Gap && right) Stripes(c, sides, r, region, to);
+                    case What.Edge: case What.Gap:
+                        // White where lanes part, also on the side that is yellow else.
+                        Line(w, s => sign * (w.half - region.edge / 2), r.from, r.until, region.edge, region.yellow && inner && r.what == What.Edge, Rule.Edge, to); if (r.what == What.Gap && !inner) Stripes(w, side, r, region, to); break;
+                    case What.Against: if (inner) Line(w, s => sign * (w.half - region.wide), r.from, r.until, region.wide, region.yellow, Rule.Middle, to); break;
+                    case What.Mouth: if (!Leads(w, side, r)) break; if (inner) { while (r.until > r.from && Its(w, side, r.until - kFine)) r.until -= 0.1; while (r.until > r.from && Its(w, side, r.from + kFine)) r.from += 0.1; } Dashes(w, side, r.from, r.until, Special(w, side, r, inner), region, to, inner ? Along(w, side, r) : w.count); break;
+                    case What.Lane:
+                        if (inner) break; double end = r.until; if (solid != null) { end = Math.Max(r.from, Math.Min(r.until, w.length - solid(w.lane))); Line(w, Middle(w, side, r), end, r.until, region.wide, false, Rule.Lane, to); }
+                        // Near the place where one of the two joins or leaves the other, the dashes are short and wide.
+                        double all = region.dash + region.gap; Ends(w, side, i, out double before, out double after);
+                        double a = before >= kBeside ? r.from : Math.Max(r.from, Math.Min(r.until, w.count.Between(r.from + kBeside - before, all))), b = after >= kBeside ? r.until : Math.Max(r.from, Math.Min(r.until, w.count.Between(r.until - kBeside + after, all))); if (a >= b) a = b = r.until;
+                        Dashes(w, side, r.from, Math.Min(a, end), true, region, to, w.count, r); Dashes(w, side, a, Math.Min(b, end), false, region, to, w.count, r); Dashes(w, side, b, end, true, region, to, w.count, r); break;
                 }
-                else if (s.what == What.Lane && right)
-                {
-                    // Near the place where one of the two joins or leaves the other, the dashes are short and wide.
-                    var parts = Parts(sides, runs, s.other).Select(i => c.far[i]).ToList(); Func<double, bool> beside = x => parts.Any(q => Math.Abs(q - x) < kBeside);
-                    var cuts = new[] { from, until }.Concat(parts.SelectMany(q => new[] { q - kBeside, q + kBeside }).Where(q => q > from + 0.01 && q < until - 0.01)).OrderBy(q => q).ToList();
-                    for (int i = 0; i + 1 < cuts.Count; i++) Dashes(c, cuts[i], cuts[i + 1], beside((cuts[i] + cuts[i + 1]) / 2), region, to);
-                }
-                else if (s.what == What.Against && !right) Line(c, -c.half + region.wide, from, until, region.wide, region.yellow, Rule.Middle, to); // each direction paints its own of the two
             }
         }
 
-        private static void Dashes(Chain c, double from, double until, bool beside, Region region, List<Stroke> to)
+        /// <summary>The line lies halfway between the two lanes, where these do not quite touch.</summary>
+        private static Func<double, double> Middle(Way w, int side, Run r) => s => { var b = Beside(w, side, Math.Max(Math.Min(r.from + kFine, r.until), Math.Min(Math.Max(r.until - kFine, r.from), s))); return (side == 0 ? -1 : 1) * (w.half + (b.what == What.Lane ? Math.Max(0, b.gap) / 2 : 0)); };
+
+        /// <summary>Of two lanes that lie partly over each other, the one that goes on: it keeps its lane on the other side, or runs much straighter. The line between them is painted along that one.</summary>
+        private static bool Leads(Way w, int side, Run r)
         {
-            double on = beside ? region.besideDash : region.dash, all = on + (beside ? region.besideGap : region.gap); for (double k = Math.Floor(from / all); k * all < until; k++) { double a = Math.Max(from, k * all), b = Math.Min(until, k * all + on); if (b - a > 0.3) Line(c, c.half, a, b, beside ? region.besideWide : region.wide, false, beside ? Rule.Beside : Rule.Lane, to); }
+            double s = (r.from + r.until) / 2; var b = Beside(w, side, s); if (b.what != What.Mouth) return false; var o = b.other; bool mine = Beside(w, 1 - side, s).what == What.Lane, its = Beside(o, side, b.at).what == What.Lane; return mine != its ? mine : w.bends < o.bends / 2;
         }
 
-        /// <summary>Where that lane to the right of this one goes away from it or comes to it, or begins or ends there while this one goes on. What another lane does in between does not count.</summary>
-        private static IEnumerable<int> Parts(Side[] sides, List<int[]> runs, Chain other)
+        /// <summary>For the line beside a lane: how far before and after this stretch of it a lane joins or leaves.</summary>
+        private static void Ends(Way w, int side, int i, out double before, out double after)
         {
-            const int kAlone = 12;
-            for (int i = 0; i < runs.Count; i++)
+            var runs = w.sides[side]; before = i > 0 ? Joined(runs[i - 1].what) ? 0 : 1e9 : w.first; after = i < runs.Length - 1 ? Parted(runs[i + 1].what) ? 0 : 1e9 : w.last;
+        }
+
+        /// <summary>Where a lane begins beside this one, the first dashes are as those that follow. Everywhere else in a mouth they are the short, wide ones.</summary>
+        private static bool Special(Way w, int side, Run r, bool inner)
+        {
+            var x = Beside(w, side, Math.Min(r.from + kFine, r.until)); var y = Beside(w, side, Math.Max(r.until - kFine, r.from)); if (y.over <= x.over) return true;
+            var o = inner ? y.other : w; double s = (inner ? y.at : r.until) + 0.5; if (o == null) return true; On(ref o, ref s); int outer = inner ? 1 - side : side, i = Array.FindIndex(o.sides[outer], q => s <= q.until); if (i < 0 || o.sides[outer][i].what != What.Lane) return true;
+            Ends(o, outer, i, out double before, out double after); return s - o.sides[outer][i].from + before < kBeside || o.sides[outer][i].until - s + after < kBeside;
+        }
+
+        /// <summary>The lane on the inner side is already whole here, and paints the line.</summary>
+        private static bool Its(Way w, int side, double s) { var b = Beside(w, side, s); return b.other != null && Beside(b.other, 1 - side, b.at).what == What.Lane; }
+
+        /// <summary>Where a lane begins or ends on the inner side, the dashes are counted as along that one: it paints the line from where it is whole.</summary>
+        private static Count Along(Way w, int side, Run r)
+        {
+            double a = Math.Min(r.from + kFine, r.until), b = Math.Max(r.until - kFine, r.from); var x = Beside(w, side, a); var y = Beside(w, side, b); if (x.other == null || y.other != x.other) return w.count; bool opens = y.over > x.over; var c = x.other.count; c.since += opens ? y.at - b : x.at - a; return c;
+        }
+
+        /// <summary>A dash lies in the middle of its part of the road, so that where one count ends and the next begins there is half a gap on both sides.</summary>
+        private static void Dashes(Way w, int side, double from, double until, bool beside, Region region, List<Stroke> to, Count count, Run? run = null)
+        {
+            if (until - from < 0.05) return; double on = beside ? region.besideDash : region.dash, all = on + (beside ? region.besideGap : region.gap), step = count.Step(all); on *= step / all; double wide = beside ? region.besideWide : region.wide; var aside = run == null ? s => (side == 0 ? -1 : 1) * w.half : Middle(w, side, run.Value);
+            for (double k = Math.Floor((from + count.since) / step); k * step - count.since < until; k++)
             {
-                var r = runs[i]; var s = sides[r[0]]; bool apart = s.other == other && (s.what == What.Gap || s.what == What.Inside), alone = s.what == What.Edge && r[1] - r[0] >= kAlone;
-                if (apart || alone && i < runs.Count - 1 && sides[r[1] + 1].other == other) yield return r[1]; if (apart || alone && i > 0 && sides[r[0] - 1].other == other) yield return r[0];
+                double mid = (k + 0.5) * step - count.since, a = Math.Max(from, mid - on / 2), b = Math.Min(until, mid + on / 2); bool cut = a == 0 && w.before != null || b == w.length && w.next != null; if (b - a > (cut ? 0.05 : 0.3)) Line(w, aside, a, b, wide, false, beside ? Rule.Beside : Rule.Lane, to);
             }
         }
 
-        private static P At(Chain c, double s, double aside)
+        private static void Line(Way w, Func<double, double> aside, double from, double until, double wide, bool yellow, Rule rule, List<Stroke> to)
         {
-            int n = c.far.Length - 1; double x = Math.Max(0, Math.Min(n, s / c.far[n] * n)); int i = Math.Min(n - 1, (int)x); double t = x - i; var p = Between(c.spots[i].p, c.spots[i + 1].p, t); return new P(p.Flat + Right(Unit(c.spots[i].along * (1 - t) + c.spots[i + 1].along * t)) * aside, p.y);
+            if (until - from < 0.05) return; int n = Math.Max(1, (int)Math.Ceiling((until - from) / 2)); var at = new P[n + 1]; for (int i = 0; i <= n; i++) { double s = from + (until - from) * i / n; at[i] = At(w, s, aside(s)); } to.Add(new Stroke { at = at, wide = wide, yellow = yellow, rule = rule, road = w.lane.road });
         }
 
-        private static void Line(Chain c, double aside, double from, double until, double wide, bool yellow, Rule rule, List<Stroke> to)
+        /// <summary>Where the gap beside a lane begins and ends, also in the pieces before and after, in metres from the beginning of this one.</summary>
+        private static void Whole(Way w, int side, Run r, out double from, out double until)
         {
-            if (until - from < 0.3) return; int n = Math.Max(1, (int)Math.Ceiling((until - from) / 2)); to.Add(new Stroke { at = Enumerable.Range(0, n + 1).Select(i => At(c, from + (until - from) * i / n, aside)).ToArray(), wide = wide, yellow = yellow, rule = rule });
+            from = r.from; until = r.until; double at = 0; if (from == 0) for (var o = w.before; o != null && o != w && at < kBeside && o.sides[side].Last().what == What.Gap; o = o.before) { at += o.length; from = o.sides[side].Last().from - at; if (o.sides[side].Length > 1) break; }
+            at = 0; if (until == w.length) for (Way was = w, o = w.next; o != null && o != w && at < kBeside && o.sides[side][0].what == What.Gap; was = o, o = o.next) { at += was.length; until = at + o.sides[side][0].until; if (o.sides[side].Length > 1) break; }
         }
 
-        /// <summary>Fills the gap to the right of a lane. Each stripe is a V whose tip points to where the traffic comes from.</summary>
-        private static void Stripes(Chain c, Side[] sides, int[] run, Region region, List<Stroke> to)
+        /// <summary>Fills the gap beside a lane. Each stripe is a V whose tip points to where the traffic comes from. An arm belongs whole to the piece where its tip lies.</summary>
+        private static void Stripes(Way w, int side, Run run, Region region, List<Stroke> to)
         {
-            double from = c.far[run[0]], until = c.far[run[1]], back = 1 / Math.Tan(region.arms * Math.PI / 180); const double least = 0.3;
-            Func<double, double> gap = s => { double x = Math.Max(run[0], Math.Min(run[1], s / c.far[c.far.Length - 1] * (c.far.Length - 1))); int i = Math.Min(run[1], (int)x), j = Math.Min(run[1], i + 1); return sides[i].gap + (sides[j].gap - sides[i].gap) * (x - i); };
-            // The tips lie at even distances from where the gap is narrow, so they stay when its wide end changes.
-            bool opens = gap(until) >= gap(from); double reach = kPaved / 2 * back;
-            for (double k = -Math.Ceiling(reach / region.every); ; k++)
+            Whole(w, side, run, out double from, out double until); double back = 1 / Math.Tan(region.arms * Math.PI / 180); int sign = side == 0 ? -1 : 1; double high = 0;
+            Func<double, double> gap = s => { var o = w; s = Math.Max(from + kFine, Math.Min(until - kFine, s)); On(ref o, ref s); var b = Beside(o, side, s); high = b.high; return b.what == What.Gap ? b.gap : 0; };
+            // The tips lie at even distances from where the lanes touch, so they stay when the wide end changes. Lanes that touch nowhere just lie side by side.
+            double first = gap(from), last = gap(until); if (Math.Min(first, last) > 2 * kTouch) return; bool opens = last >= first; double every = region.every, reach = kPaved / 2 * back;
+            for (double k = opens ? Math.Floor((run.from - from) / every) : Math.Floor((until - reach - run.until) / every); ; k++)
             {
-                double tip = opens ? from + k * region.every : until - k * region.every - reach; if (opens ? tip > until : tip < from - reach) break; if (!opens && tip > until) continue;
-                foreach (int arm in new[] { -1, 1 })
-                {
-                    // From the middle outwards to the lane. One that has no room on both sides is left out.
-                    double b = 0; bool whole = tip >= from && tip <= until; while (whole && b <= gap(tip + b * back) / 2) { b += 0.05; whole = tip + b * back <= until; } if (!whole || b < least) continue; Func<double, P> place = u => { double s = tip + u * back; return At(c, s, c.half + gap(s) / 2 + arm * u); };
-                    to.Add(new Stroke { at = new[] { place(0), place(b) }, wide = region.stripe, rule = Rule.Stripe });
-                }
+                double tip = opens ? from + k * every : until - reach - k * every; if (opens ? tip >= run.until : tip < run.from) break; if (tip < run.from || tip >= run.until) continue;
+                // From the middle outwards to the lane. One that has no room on both sides is left out.
+                double b = gap(tip) / 2; for (int i = 0; i < 12; i++) b = gap(tip + b * back) / 2; if (b < Math.Max(0.3, region.stripe) || tip + b * back > until || gap(tip) <= 0 || gap(tip + b * back) <= 0) continue;
+                foreach (int arm in new[] { -1, 1 }) { Func<double, P> place = u => { double s = tip + u * back, g = gap(s), t = 0.5 + arm * u / g; var o = w; On(ref o, ref s); var p = At(o, s, sign * (o.half + g * t)); return new P(p.Flat, p.y + (high - p.y) * t); }; to.Add(new Stroke { at = new[] { place(0), place(b) }, wide = region.stripe, rule = Rule.Stripe, road = w.lane.road }); }
             }
         }
 
         // ---- lanes of a plan ----
 
-        /// <summary>The lanes of an interchange that is not built yet. Those of a road that stands are read in the game.</summary>
+        /// <summary>One road of a plan. cut: how much of its two ends belongs to the junctions there.</summary>
+        private sealed class Laid
+        {
+            public Curved c; public RoadType k; public double wide, length; public double[] aside, cut = new double[2]; public bool[] back; public int from, to, index; public LanePiece[] lanes; public P[] line; private double[] m_Far;
+            public Laid Measure() { line = Enumerable.Range(0, 65).Select(i => c.At(i / 64.0)).ToArray(); m_Far = new double[65]; for (int i = 1; i < 65; i++) m_Far[i] = m_Far[i - 1] + (line[i].Flat - line[i - 1].Flat).Length; length = m_Far[64]; return this; }
+            public double Part(double s) { int i = 1; while (i < 64 && m_Far[i] < s) i++; return (i - 1 + Math.Max(0, Math.Min(1, (s - m_Far[i - 1]) / Math.Max(1e-9, m_Far[i] - m_Far[i - 1])))) / 64; }
+            /// <summary>Away from one of its ends: a place so far from there and to the right of that direction, and the direction itself.</summary>
+            public V Out(int end, double s, double right, out V go) { double t = Part(end == 0 ? s : length - s); go = c.Along(t) * (end == 0 ? 1 : -1); return c.At(t).Flat + Painter.Right(go) * right; }
+            public double Off(V p) { double r = 1e18; for (int i = 1; i < 65; i++) { V a = line[i - 1].Flat, u = line[i].Flat - a; double t = Math.Max(0, Math.Min(1, (p - a).Dot(u) / Math.Max(1e-9, u.Dot(u)))); r = Math.Min(r, (a + u * t - p).Length); } return r; }
+        }
+        private sealed class End { public Laid road; public int end, lane; public LanePiece piece; public V at, go; }
+
+        /// <summary>
+        /// The lanes of an interchange that is not built yet, with the ways through its junctions. Those of a road that stands are read in the game.
+        /// As in the game a junction reaches so far that its roads no longer lie over each other, and a ramp leaves the highway inside one.
+        /// </summary>
         public static List<LanePiece> Lanes(Drawn plan, Func<string, RoadType> type, bool left)
         {
-            var r = new List<LanePiece>();
-            foreach (var road in plan.roads)
+            var roads = new List<Laid>();
+            for (int i = 0; i < plan.roads.Count; i++)
             {
-                var k = type(road.prefab); if (k == null || !k.road) continue; double wide = k.highway ? 4 : 3; var c = new Curved(road.curve[0], road.curve[1], road.curve[2], road.curve[3]); int n = Math.Max(2, (int)Math.Ceiling(c.Length / 2));
-                Action<double, bool> add = (aside, back) => { var at = Enumerable.Range(0, n + 1).Select(i => { double t = i / (double)n; var p = c.At(t); return new P(p.Flat + Right(c.Along(t)) * aside, p.y); }); r.Add(new LanePiece { at = (back ? at.Reverse() : at).ToArray(), width = wide }); };
-                if (k.oneway) for (int i = 0; i < k.lanes; i++) add((i - (k.lanes - 1) / 2.0) * wide, false);
-                else for (int i = 0; i < k.lanes / 2; i++) foreach (int way in new[] { 1, -1 }) add(way * (left ? -1 : 1) * (k.Aside + (i - (k.lanes / 2 - 1) / 2.0) * wide), way < 0);
+                var x = plan.roads[i]; var k = type(x.prefab); if (k == null || !k.road) continue; var l = new Laid { c = new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]), k = k, wide = k.highway ? 4 : 3, from = x.from, to = x.to, index = i }.Measure(); var lanes = new List<KeyValuePair<double, bool>>();
+                if (k.oneway) for (int j = 0; j < k.lanes; j++) lanes.Add(new KeyValuePair<double, bool>((j - (k.lanes - 1) / 2.0) * l.wide, false)); else foreach (int way in new[] { 1, -1 }) for (int j = 0; j < k.lanes / 2; j++) lanes.Add(new KeyValuePair<double, bool>(way * (left ? -1 : 1) * (k.Aside + (j - (k.lanes / 2 - 1) / 2.0) * l.wide), way < 0));
+                l.aside = lanes.Select(j => j.Key).ToArray(); l.back = lanes.Select(j => j.Value).ToArray(); roads.Add(l);
             }
-            return r;
+            var nodes = roads.SelectMany(l => new[] { new { n = l.from, l, end = 0 }, new { n = l.to, l, end = 1 } }).GroupBy(e => e.n).OrderBy(g => g.Key).Select(g => new { g.Key, ends = g.Select(e => new KeyValuePair<Laid, int>(e.l, e.end)).ToList() }).ToList();
+            foreach (var n in nodes) foreach (var e in n.ends) foreach (var o in n.ends) if (o.Key != e.Key) e.Key.cut[e.Value] = Math.Max(e.Key.cut[e.Value], Taken(e.Key, e.Value, o.Key, o.Value, n.ends.Count > 2)); foreach (var l in roads) { double all = l.cut[0] + l.cut[1], most = Math.Max(0, l.length - 2); if (all > most) for (int i = 0; i < 2; i++) l.cut[i] *= most / all; }
+            var r = new List<LanePiece>(); foreach (var l in roads) { l.lanes = l.aside.Select((aside, i) => { double a = l.Part(l.cut[0]), b = l.Part(l.length - l.cut[1]); int n = Math.Max(2, (int)Math.Ceiling((l.length - l.cut[0] - l.cut[1]) / 2)); var at = Enumerable.Range(0, n + 1).Select(j => { double t = a + (b - a) * j / n; var p = l.c.At(t); return new P(p.Flat + Right(l.c.Along(t)) * aside, p.y); }); return new LanePiece { at = (l.back[i] ? at.Reverse() : at).ToArray(), width = l.wide, road = l.index, highway = l.k.highway, to = new int[0], stops = plan.lights.Contains(l.back[i] ? l.from : l.to) }; }).ToArray(); r.AddRange(l.lanes); }
+            foreach (var n in nodes) Through(n.ends, plan.roads.Count + n.Key, left, r); return r;
+        }
+
+        /// <summary>How much of one end of a road the junction with another one takes.</summary>
+        private static double Taken(Laid a, int i, Laid b, int j, bool junction)
+        {
+            a.Out(i, 0, 0, out V go); b.Out(j, 0, 0, out V its); Func<Laid, int, double[]> across = (l, e) => l.aside.Select(x => l.Out(e, 0, e == 0 ? x : -x, out _).Dot(Right(go))).ToArray(); var p = across(a, i); var q = across(b, j); double facing = go.Dot(its), r = facing > -0.87 ? 0 : 3 * Math.Sqrt(Math.Max(Math.Abs(p.Min() - q.Min()), Math.Abs(p.Max() - q.Max()))) * -facing;
+            if (facing > -0.87) { while (r < a.length * 0.9 && (b.Off(a.Out(i, r, a.k.width / 2, out _)) < b.k.width / 2 || b.Off(a.Out(i, r, -a.k.width / 2, out _)) < b.k.width / 2)) r++; if (!a.k.highway || !b.k.highway) r += 2; } if (junction && !a.k.highway) r = Math.Max(r, 4); return r;
+        }
+
+        /// <summary>The ways through one junction, in the direction of the traffic. Where roads only go on, part or meet, each lane leads to the one nearest across; else as traffic turns at a crossing.</summary>
+        private static void Through(List<KeyValuePair<Laid, int>> ends, int road, bool left, List<LanePiece> all)
+        {
+            var come = new List<End>(); var leave = new List<End>();
+            foreach (var e in ends) for (int i = 0; i < e.Key.aside.Length; i++) { bool comes = e.Value == 1 != e.Key.back[i]; V at = e.Key.Out(e.Value, 0, e.Value == 0 ? e.Key.aside[i] : -e.Key.aside[i], out V go); (comes ? come : leave).Add(new End { road = e.Key, end = e.Value, lane = i, piece = e.Key.lanes[i], at = at, go = comes ? go * -1 : go }); }
+            Func<End, End, bool> on = (s, t) => s.road != t.road && s.go.Dot(t.go) > 0.5; var pairs = new HashSet<KeyValuePair<End, End>>(); Action<End, End> join = (s, t) => { if (s != null && t != null) pairs.Add(new KeyValuePair<End, End>(s, t)); };
+            // Where two are as near, the one that the ramp leads away from.
+            Func<End, V, double> across = (e, r) => e.at.Dot(r) + 0.01 * (e.piece.at[leave.Contains(e) ? 0 : e.piece.at.Length - 1].Flat).Dot(r);
+            if (!come.Any(s => leave.Any(t => s.road != t.road && !on(s, t))) || !come.Any(s => leave.Any(t => s.road != t.road && !on(s, t) && s.go.Dot(t.go) > -0.87)))
+            {
+                foreach (var way in come.GroupBy(s => leave.FirstOrDefault(t => on(s, t))).Where(w => w.Key != null))
+                {
+                    V r = Right(way.Key.go); var s = way.OrderBy(e => across(e, r)).ToList(); var t = leave.Where(e => s.Any(q => on(q, e))).OrderBy(e => across(e, r)).ToList(); if (s.Count == t.Count) { for (int i = 0; i < s.Count; i++) join(s[i], t[i]); continue; }
+                    foreach (var e in t) join(s.OrderBy(q => Math.Abs(across(q, r) - across(e, r))).First(), e); foreach (var e in s) if (!pairs.Any(p => p.Key == e)) join(e, t.OrderBy(q => Math.Abs(across(q, r) - across(e, r))).First());
+                }
+            }
+            else foreach (var a in come.GroupBy(s => s.road)) foreach (var b in leave.GroupBy(t => t.road)) if (a.Key != b.Key)
+            {
+                var s = a.OrderBy(x => x.at.Dot(Right(x.go))).ToList(); var t = b.OrderBy(x => x.at.Dot(Right(x.go))).ToList(); if (s[0].go.Dot(t[0].go) > 0.85) { for (int i = 0; i < Math.Min(s.Count, t.Count); i++) if (left) join(s[i], t[i]); else join(s[s.Count - 1 - i], t[t.Count - 1 - i]); } else if (Right(s[0].go).Dot(t[0].go) > 0) join(s[s.Count - 1], t[t.Count - 1]); else join(s[0], t[0]);
+            }
+            foreach (var p in pairs)
+            {
+                var a = p.Key.piece.at; var b = p.Value.piece.at; P from = a[a.Length - 1], to = b[0]; double far = (to.Flat - from.Flat).Length; if (far < 0.05) { p.Key.piece.to = p.Key.piece.to.Concat(new[] { all.IndexOf(p.Value.piece) }).ToArray(); continue; }
+                V u = Unit(from.Flat - a[a.Length - 2].Flat) * (far / 3), v = Unit(b[1].Flat - to.Flat) * (far / 3); var c = new Curved(from, new P(from.Flat + u, from.y + (to.y - from.y) / 3), new P(to.Flat - v, from.y + (to.y - from.y) * 2 / 3), to); int n = Math.Max(2, (int)Math.Ceiling(c.Length / 2));
+                p.Key.piece.to = p.Key.piece.to.Concat(new[] { all.Count }).ToArray(); all.Add(new LanePiece { at = Enumerable.Range(0, n + 1).Select(i => c.At(i / (double)n)).ToArray(), width = Math.Min(p.Key.piece.width, p.Value.piece.width), road = road, node = true, highway = p.Key.piece.highway && p.Value.piece.highway, to = new[] { all.IndexOf(p.Value.piece) } });
+            }
         }
     }
 }
