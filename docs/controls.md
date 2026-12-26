@@ -20,6 +20,7 @@ If this document has no answer, ask the owner before building. When a rule chang
 
 | Gesture | What it does | Changes | From |
 |---|---|---|---|
+| Click with a new interchange | places it, with its points to drag. The Build button beside it builds it (not built yet: today the click builds) | nothing | owner |
 | Drag a white point | sets a size | all ramps of that kind | owner |
 | Shift + drag | sets a size | only that one | owner |
 | Ctrl + drag | the same, ten times finer | as above | proposed |
