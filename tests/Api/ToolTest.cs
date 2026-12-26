@@ -202,6 +202,12 @@ internal static class ToolTest
             foreach (string code in new[] { "question", "place", "locked", "no_city", "too_short", "too_steep", "outside", "in_the_way", "no_fit", "fault" }) Check(texts.ContainsKey($"{Catalog.kText}[{code}]"), "no text for the code " + code);
         });
 
+        Test("tool: a ramp without a length", () =>
+        {
+            // The search tries places at random, and two ramps can come to lie so that the one between them is under a metre long: that fits nothing, but it is no fault.
+            foreach (double turn in new[] { 0.012, 0.019, 0.5 }) foreach (double far in new[] { 0, 0.3, 0.9 }) Check(RampSolver.Path.Corners("right1", new[] { new KeyValuePair<V, double>(new V(), 0), new KeyValuePair<V, double>(V.Along(turn / 2) * far, turn) }, new[] { 300.0 }, 30, out string why) == null && why != null, $"{turn}, {far} m");
+        });
+
         Test("tool: settings", () =>
         {
             var c = Pick("Turbine"); Check(c.Fix("sweep_radius", 1e6) && c.Fixed("sweep_radius", out double v) && v == 260, "not held within its range"); Check(!c.Fix("ring_size", 300), "took a size of another type");

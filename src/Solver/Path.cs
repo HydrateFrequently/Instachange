@@ -124,6 +124,8 @@ namespace RampSolver
                 }
             // Only a bend that was asked for as a tight one, like the corner at a junction, may be one.
             for (int i = 0; i < n; i++) if (Math.Abs(turn[i]) > 0.02 && r[i] < (radius[i] >= 100 ? Math.Max(least, 50) : least)) { why = FormattableString.Invariant($"{name}: a bend of {r[i]:0} m, and {least:0} m is the least"); return null; }
+            // Two ramps can lie so that the one between them would have no length.
+            if (!((through[n].Key - through[0].Key).Length > 1)) { why = $"{name}: its two ends are at one place"; return null; }
             var parts = new List<Part>(); double all = 0;
             for (int i = 0; i <= n; i++)
             {
