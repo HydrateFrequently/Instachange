@@ -24,7 +24,7 @@ namespace RampSolver
         /// <summary>The road that a track belongs to: both directions of a highway are one, and so are those of each half of one that ends in the middle.</summary>
         private static string Road(Plan p, Track t)
         {
-            if (t.level) return "ring"; if (t.kind != Kind.Main || t.name.Length < 2) return t.name; string h = t.name.Substring(0, 1);
+            if (t.level) return "ring"; if (t.collector) return t.name.Substring(Collector.kName.Length, 1); if (t.kind != Kind.Main || t.name.Length < 2) return t.name; string h = t.name.Substring(0, 1);
             if (!p.tracks.Any(x => x.kind == Kind.Main && x.name[0] == t.name[0] && x.name.EndsWith(" on", StringComparison.Ordinal))) return h;
             return h + (t.name[1] == '+' != t.name.EndsWith(" on", StringComparison.Ordinal) ? "<" : ">");
         }
@@ -39,7 +39,7 @@ namespace RampSolver
             var r = new HashSet<Meeting>(); why = null;
             foreach (var x in p.stack)
             {
-                var t = p.tracks.FirstOrDefault(q => q.kind == Kind.Ramp && Plain(q.name) == x.Key); var all = t == null ? null : Crossed(p, t);
+                var t = p.tracks.FirstOrDefault(q => q.kind == Kind.Ramp && !q.collector && Plain(q.name) == x.Key); var all = t == null ? null : Crossed(p, t);
                 if (all == null || all.Count == 0) { why = $"{kLevel}@{x.Key}: {(t == null ? "there is no ramp with this name here" : "this ramp crosses no other road")}"; return r; }
                 if (x.Value > all.Count) { why = $"{kLevel}@{x.Key}: 0 to {all.Count}, because it crosses {all.Count} road{(all.Count == 1 ? "" : "s")}"; return r; }
                 int n = 0;
@@ -84,7 +84,7 @@ namespace RampSolver
         public static List<Level> Of(Plan p)
         {
             var r = new List<Level>(); bool pinned = Layers.Digs(p) && p.used.ContainsKey("sweep_radius");
-            foreach (var t in p.tracks.Where(t => t.kind == Kind.Ramp && !t.level))
+            foreach (var t in p.tracks.Where(t => t.kind == Kind.Ramp && !t.level && !t.collector))
             {
                 var all = Crossed(p, t); if (all.Count == 0) continue; int now = all.Count(g => g.Value.Count(m => m.Over == t) * 2 > g.Value.Count), least = 0, most = all.Count, n = 0;
                 foreach (var g in Sorted(p, t, all))

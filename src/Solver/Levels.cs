@@ -15,6 +15,8 @@ namespace RampSolver
         /// <summary>The places of b beside those two of a.</summary>
         internal double[] beside;
         public bool same, aOver;
+        /// <summary>No joint: the two only run beside each other at one height (see Collector).</summary>
+        public bool aside;
         /// <summary>A joint that lay on a bridge in the plan that is held.</summary>
         public bool up;
         public V at;
@@ -55,6 +57,12 @@ namespace RampSolver
                     if (a.kind == Kind.Fixed && b.kind == Kind.Fixed) continue;
                     Pair(plan, a, b, near, r);
                 }
+            // A road beside a highway has its height all along, also where the two are apart.
+            foreach (var t in all.Where(t => t.collector))
+            {
+                var host = plan.Out(t)?.host; if (host == null) continue; var beside = new List<Meeting>(); Pair(plan, t, host, t.p.Max(q => (host.At(host.Nearest(q), out _) - q).Length) + 5, beside);
+                foreach (var m in beside) { m.same = m.aside = true; r.Add(m); }
+            }
             return r;
         }
 
@@ -272,7 +280,7 @@ namespace RampSolver
         }
 
         /// <summary>A new ramp beside the highway or ramp that it leaves or joins.</summary>
-        private static bool Joint(Meeting m) => m.same && !m.a.level && !m.b.level && m.a.floor == null && m.b.floor == null && (m.a.kind == Kind.Ramp || m.b.kind == Kind.Ramp) && m.a.kind != Kind.Fixed && m.b.kind != Kind.Fixed && m.a.kind != Kind.Road && m.b.kind != Kind.Road;
+        private static bool Joint(Meeting m) => m.same && !m.aside && !m.a.level && !m.b.level && m.a.floor == null && m.b.floor == null && (m.a.kind == Kind.Ramp || m.b.kind == Kind.Ramp) && m.a.kind != Kind.Fixed && m.b.kind != Kind.Fixed && m.a.kind != Kind.Road && m.b.kind != Kind.Road;
 
         /// <summary>A joint that was on a bridge comes down to the ground only from here, some way below the limit. So it does not go up and down while a size is dragged past that.</summary>
         private const double kDown = 0.5;

@@ -47,11 +47,11 @@ Make a new `Site` for every question. The solver keeps the smoothed land in it (
 
 ## The types
 
-`Solver.Recipes` lists all 25. The diverging diamond is only drawn, so 24 can become roads. `joins` says what meets.
+`Solver.Recipes` lists all 26. The diverging diamond is only drawn, so 25 can become roads. `joins` says what meets.
 
 | `joins` | Types | Angles |
 |---|---|---|
-| `cross`: two highways | Cloverstack, Stack, Turbine, Three flyovers and a loop, Cloverleaf (weaves) | 60 to 120 |
+| `cross`: two highways | Cloverstack, Stack, Turbine, Three flyovers and a loop, Cloverleaf (weaves), Cloverleaf with C-D roads | 60 to 120 |
 | | Roundabout with three levels | 65 to 115 |
 | | Pinavia | 70 to 110 |
 | `end`: a highway ends at another | Trumpet, and the other way round | 50 to 130 |
@@ -65,9 +65,26 @@ Make a new `Site` for every question. The solver keeps the smoothed land in it (
 | | Single point (SPUI) | 70 to 110 |
 | | Diverging diamond: **only drawn**, can't become roads yet | 65 to 115 |
 
-- `Solver.Choose` tries every type for a kind of junction, or the ones with a word in their name, and sorts them, best first. It leaves out types that weave or miss directions unless they are named, and the two Ys, which lay the first highway in a way of their own (`Recipe.named`). When nothing fits, it tries once more with steeper roads (ramps 9 %, highways 6 %, other roads 8 %) and sets `steeper`. It doesn't when `ramp_slope` or `highway_slope` was changed, so asking for 7 % can fail where the usual 6 % succeeds.
+- `Solver.Choose` tries every type for a kind of junction, or the ones with a word in their name, and sorts them, best first. It leaves out types that weave or miss directions unless they are named, the two Ys, which lay the first highway in a way of their own, and the cloverleaf with C-D roads, which takes far more land than others (`Recipe.named`). When nothing fits, it tries once more with steeper roads (ramps 9 %, highways 6 %, other roads 8 %) and sets `steeper`. It doesn't when `ramp_slope` or `highway_slope` was changed, so asking for 7 % can fail where the usual 6 % succeeds.
 - `Solver.Run` works on one type and doesn't try steeper roads.
 - **Where the search begins:** with the usual sizes, then with sizes that are known to be good for that type and angle (`Starts.cs`, found on flat land with straight highways), then anywhere, then around the best few. Without these starts a turbine came out between 600 and 1,770 m wide.
+
+## Roads beside the highways of a cloverleaf
+
+A collector-distributor (C-D) road runs beside each side of a highway. It leaves the highway once, before the first ramp, and joins it once, behind the last one, so traffic between the loops weaves there and not on the highway (`Collector.cs`). The two types are one interchange with two starts, like the dogbone and the double roundabout: "Cloverleaf" begins without such roads and "Cloverleaf with C-D roads" with them at both highways.
+
+| Setting | Usual | Range | |
+|---|---|---|---|
+| `cd_roads` | 0 or 3 | 0 to 3 | 0: none, 1: beside the first highway, 2: the second, 3: both. The search never changes it |
+| `cd_lanes` | 2 | 1 to 2 | the search never takes 1 by itself: the [manual of Texas](https://www.txdot.gov/manuals/des/rdw/chapter-8--freeways--4r-/8-1-design-considerations/8-1-19-collector-distributor-roads.html) asks for 2 |
+| `cd_gap` | 10 m | 6 to 30 | from border to border |
+| `cd_lead` | 245 m | 120 to 400 | from the exit on the highway to the first ramp, and from the last ramp to the entry. 800 ft in table 7-1 of the [guide of Massachusetts](https://www.mass.gov/info-details/pddg-chapter-7-interchanges) |
+
+- In a plan it is a `Track` of the kind `Ramp` with `collector` set, named `side A+` and so on. Outer ramps and loops begin and end on it as they do on a highway (`Track.Carries`).
+- It has the height of its highway all along, and counts as that highway for bridges, tunnels, ditches and arrows (`Meeting.aside`).
+- `cd_gap@side_A+` and `cd_lead@side_A+` set one of the four roads alone.
+- A plan `weaves` unless both highways have such roads. A highway without them has the same weave as in the plain cloverleaf.
+- Ctrl + click doesn't change its ramps into other kinds. That is only for a cloverleaf without these roads.
 
 ## More than four legs
 

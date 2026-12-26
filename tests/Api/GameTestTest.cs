@@ -43,7 +43,7 @@ internal static class GameTestTest
             foreach (string road in new[] { Lay.kTwoway, "Large Road" }) { var city = new FakeCity(); city.Put(new Lay(city.ground, false).Way(road, new V(0, 0), 0, -1400, 1400, 0).roads); var c = new Choice(); c.Pick(Solver.Recipes.First(x => x.name == "Single point (SPUI)")); var aim = Aim.At(city, new V(0, 0), c, false); Check(!aim.Free, road + " is not seen"); }
         });
         // The test in the game looks for the same after each drag.
-        foreach (string type in new[] { "Single point (SPUI)", "Turbine", "Dogbone", "Trumpet", "Cloverleaf" }) Test("game test: a dragged point leaves the rest alone, " + type, () =>
+        foreach (string type in new[] { "Single point (SPUI)", "Turbine", "Dogbone", "Trumpet", "Cloverleaf", "Cloverleaf with C-D roads" }) Test("game test: a dragged point leaves the rest alone, " + type, () =>
         {
             var city = new FakeCity(); var c = new Choice(); c.Pick(Solver.Recipes.First(r => r.name == type)); var aim = Aim.At(city, new V(0, 0), c, false); Func<Drawn> ask = () => { var a = Ask(city, c.Ask(aim, 20).ToString()); return (bool)a["ok"] ? Drawn.Of(a["plans"][0], aim, c.rotation) : null; };
             var plan = ask(); if (plan == null) { Check(false, "no plan"); return; } int fits = 0;

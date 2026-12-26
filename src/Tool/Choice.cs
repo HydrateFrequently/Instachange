@@ -328,7 +328,7 @@ namespace Instachange
         private static readonly Dictionary<string, Row> s_General = Generals();
 
         /// <summary>The sizes that change most of what one sees, the most telling first.</summary>
-        private static readonly string[] s_Main = { Ends.kArms, "loop_radius", "sweep_radius", "flyover_radius", "left_radius", "ring_size", "ring_roundness", "dogbone", "ring_radius", "turn_radius", "road_distance", "reach", "entry_radius", "loop_stretch", "flyover_lead", "sweep_lead", "slip_radius", "spread", "outer_radius" };
+        private static readonly string[] s_Main = { Ends.kArms, "loop_radius", "cd_roads", "sweep_radius", "flyover_radius", "left_radius", "ring_size", "ring_roundness", "dogbone", "ring_radius", "turn_radius", "road_distance", "reach", "entry_radius", "loop_stretch", "flyover_lead", "sweep_lead", "slip_radius", "spread", "outer_radius" };
 
         /// <summary>
         /// The few settings of the simple view: up to three sizes and the highest road. Where two highways cross, the outer ramps go around the others,
@@ -341,9 +341,10 @@ namespace Instachange
             return r;
         }
 
-        /// <summary>Whether a setting changes anything here. arms: the angle between the arms, as it was set or came out, or 0 for a type without.</summary>
-        public static bool Counts(string name, Aim aim, double arms)
+        /// <summary>Whether a setting changes anything here. arms: the angle between the arms, as it was set or came out, or 0 for a type without. beside: the same for which highways have roads beside them.</summary>
+        public static bool Counts(string name, Aim aim, double arms, double beside = 0)
         {
+            if (Collector.Idle(name, beside)) return false;
             // On a highway that is there it is always the T.
             if (arms <= 0) return true; if (aim != null && !aim.TakesArms) { if (name == Ends.kArms) return false; arms = 180; }
             return name == "outside" || name == "around_radius" ? arms < Ends.kNarrow : name != "swing" && name != "lead" || arms < Ends.kNarrow || arms >= Ends.kThrough;
@@ -352,7 +353,7 @@ namespace Instachange
         /// <summary>From where to where the slider for the whole interchange goes: what each type can be at a right angle, or somewhat less at the large end where it could go on for kilometres.</summary>
         private static readonly Dictionary<string, double[]> s_Across = new Dictionary<string, double[]>
         {
-            { "Cloverleaf", new double[] { 780, 2000 } }, { "Cloverstack", new double[] { 680, 2000 } }, { "Three flyovers and a loop", new double[] { 890, 2000 } }, { "Stack", new double[] { 870, 1400 } },
+            { "Cloverleaf", new double[] { 780, 2000 } }, { "Cloverleaf with C-D roads", new double[] { 1320, 2500 } }, { "Cloverstack", new double[] { 680, 2000 } }, { "Three flyovers and a loop", new double[] { 890, 2000 } }, { "Stack", new double[] { 870, 1400 } },
             { "Turbine", new double[] { 540, 2000 } }, { "Pinavia", new double[] { 1000, 1650 } }, { "Roundabout, three levels", new double[] { 480, 840 } }, { "Roundabout, two levels", new double[] { 700, 780 } },
             { "Trumpet", new double[] { 380, 1500 } }, { "Trumpet, other way round", new double[] { 380, 1500 } }, { "Semi-directional T", new double[] { 480, 1800 } }, { "Full Y", new double[] { 290, 740 } }, { "Evenly split Y", new double[] { 330, 780 } }, { "Narrow Y", new double[] { 700, 1700 } },
             { "Diamond", new double[] { 460, 1040 } }, { "Double roundabout", new double[] { 490, 1040 } }, { "Dogbone", new double[] { 470, 1040 } }, { "Half diamond", new double[] { 230, 520 } }, { "Single point (SPUI)", new double[] { 320, 810 } },

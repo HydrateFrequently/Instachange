@@ -246,7 +246,7 @@ namespace Instachange
                 default:
                     // Another angle between the arms of a Y needs other bends as soon as the held ones have no room, so there they follow too.
                     // The ends of a dogbone move out as far as they have to. Where that is not enough, the other held sizes follow once.
-                    if (name.StartsWith("fix:", StringComparison.Ordinal)) { if (!choice.Fix(name.Substring(4), v)) return; if (name == "fix:dogbone" || name == "fix:" + Ends.kArms || name == "fix:outside") m_Relax = choice.Holds; }
+                    if (name.StartsWith("fix:", StringComparison.Ordinal)) { if (!choice.Fix(name.Substring(4), v)) return; if (name == "fix:dogbone" || name == "fix:" + Collector.kRoads || name == "fix:cd_lanes" || name == "fix:" + Ends.kArms || name == "fix:outside") m_Relax = choice.Holds; }
                     else if (name.StartsWith("free:", StringComparison.Ordinal)) choice.Free(name.Substring(5)); else return;
                     break;
             }
@@ -395,7 +395,7 @@ namespace Instachange
             var recipe = Solver.Find(plan.type); if (recipe == null) return;
             foreach (var r in Sheet.Of(recipe.At(choice.Between(m_Aim))))
             {
-                if (r.toggle || r.name == Ditch.kSides || !Sheet.Counts(r.name, m_Aim, plan.used.TryGetValue(Ends.kArms, out double arms) ? arms : 0)) continue; rows.Add(plan.used.TryGetValue(r.name, out double now) || choice.Fixed(r.name, out now) ? r.From(now) : r);
+                if (r.toggle || r.name == Ditch.kSides || !Sheet.Counts(r.name, m_Aim, plan.used.TryGetValue(Ends.kArms, out double arms) ? arms : 0, plan.used.TryGetValue(Collector.kRoads, out double beside) ? beside : 0)) continue; rows.Add(plan.used.TryGetValue(r.name, out double now) || choice.Fixed(r.name, out now) ? r.From(now) : r);
             }
             var main = Sheet.Few(recipe); m_Planner.Mark(choice.AskAs(m_Aim, plan), rows.OrderBy(r => main.Contains(r.name) ? 0 : 1).ToList()); // those that are in sight first
         }
@@ -524,6 +524,7 @@ namespace Instachange
             var h = m_Dragged.Value; var row = Sheet.Find(choice.Shape, h.knob); double by;
             if (h.turns) { by = m_DragPlan.Swing(h, h.at.Flat + (m_Hand - m_Pulled), out double turn); m_Bending |= turn != 0; m_BendNow = Math.Round(turn, 1); if (m_Bending && Math.Abs(by) < 10) by = 0; }
             else if (h.knob == Settings.kStub) { double bend = m_BendFrom; by = m_DragPlan.Pull(h, h.at.Flat + (m_Hand - m_Pulled), ref bend, ref m_Bending); m_BendNow = Math.Round(Math.Max(-choice.MostBend, Math.Min(choice.MostBend, bend)), 2); }
+            else if (h.pull is V side) by = (m_Hand - m_Pulled).Dot(side);
             else by = (m_Hand - m_DragPlan.aim.at).Length - m_DragFrom;
             double v = h.value + by * h.perMetre; return Math.Round(row == null ? v : Math.Max(row.least, Math.Min(row.most, v)), 1);
         }
@@ -569,7 +570,7 @@ namespace Instachange
                 b.DrawCircle(new Color(0.1f, 0.15f, 0.2f, 0.9f), hot ? s_Hot : s_Handle, 1.5f, 0, new float2(0f, 1f), at, 14f);
                 if (m_Dragged == null || !own) continue;
                 // How far the plan is still behind the pointer.
-                V to; if (h.knob == Settings.kStub) to = m_Dragged.Value.at.Flat + (m_Hand - m_Pulled); else { var u = h.at.Flat - m_DragPlan.aim.at; to = h.at.Flat + (u.Length > 1 ? u * ((Dragged() - h.value) / h.perMetre / u.Length) : new V()); }
+                V to; if (h.knob == Settings.kStub) to = m_Dragged.Value.at.Flat + (m_Hand - m_Pulled); else { var u = h.pull ?? h.at.Flat - m_DragPlan.aim.at; to = h.at.Flat + (u.Length > 0.5 ? u * ((Dragged() - h.value) / h.perMetre / u.Length) : new V()); }
                 if ((to - h.at.Flat).Length < 3) continue; var there = at + new float3((float)(to.x - h.at.x), 0f, (float)(to.z - h.at.z));
                 b.DrawDashedLine(s_Hot, new Colossal.Mathematics.Line3.Segment(at, there), 2f, 5f, 3f); b.DrawCircle(new Color(0.1f, 0.15f, 0.2f, 0.9f), s_Hot, 1.5f, 0, new float2(0f, 1f), there, 14f);
             }
