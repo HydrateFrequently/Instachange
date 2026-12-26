@@ -125,6 +125,24 @@ namespace RampSolver
             return t;
         }
 
+        /// <summary>The same with a bend of its own on each side of that place, such as an S: behind is the radius up to there, ahead the one from there on. One goes over into the other gradually.</summary>
+        public static Track Arc(string name, V middle, double heading, double behind, double ahead, double half, double step)
+        {
+            if (behind == ahead) return Arc(name, middle, heading, ahead, half, step);
+            var t = Arc(name, middle, heading, 0, half, step); int n = t.Count / 2, fine = (int)Math.Ceiling(step); double part = step / fine; const double kOver = 60; Func<double, double> bend = r => r == 0 || Math.Abs(r) > 1e6 ? 0 : 1 / r; double k0 = bend(behind), k1 = bend(ahead);
+            Func<double, double> at = s => { double x = Math.Max(0, Math.Min(1, (s + kOver) / (2 * kOver))); return k0 + (k1 - k0) * x * x * (3 - 2 * x); };
+            foreach (int way in new[] { -1, 1 })
+            {
+                double h = heading; V p = middle; double s = 0;
+                for (int i = 1; i <= n; i++)
+                {
+                    for (int j = 0; j < fine; j++) { double turn = way * part * at(s + way * part / 2); p += V.Along(h + turn / 2) * (way * part); h += turn; s += way * part; }
+                    t.p[n + way * i] = p; t.heading[n + way * i] = h;
+                }
+            }
+            t.radius = new[] { behind, ahead }.Where(r => r != 0).Select(Math.Abs).DefaultIfEmpty(0).Min(); return t;
+        }
+
         /// <summary>A line beside this one, for the other direction when back is set. Distance 0 stays where it is across the road.</summary>
         public Track Beside(string name, double right, bool back)
         {

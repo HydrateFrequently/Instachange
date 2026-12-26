@@ -183,7 +183,12 @@ namespace Instachange
         public void Tell(JObject q, Choice c)
         {
             // In a question a bend is a radius, above 0 to the left.
-            if (TakesBend && c.bend != 0) q["bend_radius"] = Math.Round(-1000 / c.bend, 1); if (TakesSecondBend && c.secondBend != 0) q["second_bend_radius"] = Math.Round(-1000 / c.secondBend, 1);
+            Func<double, double> radius = b => b == 0 ? 0 : Math.Round(-1000 / b, 1);
+            foreach (bool second in new[] { false, true })
+            {
+                if (!(second ? TakesSecondBend : TakesBend)) continue; string name = second ? "second_bend" : "bend"; double ahead = c.BendOf(second, false);
+                if (ahead != 0) q[name + "_radius"] = radius(ahead); if (c.Split(second)) q[name + "_behind_radius"] = radius(c.BendOf(second, true));
+            }
             double along; if (road != null) q["crossing_road"] = road;
             if (highway != null)
             {

@@ -159,12 +159,12 @@ namespace Instachange
         private void Lines(Question q, ICity city, Mainline one, Mainline two, double? first, double? next, List<End> ends)
         {
             double gap = q.gap ?? (one != null && !one.Both ? Clamp(one.Gap, 8, 80) : 24);
-            site.a = one != null ? Existing(city, one, "A", highway, gap) : RampSolver.Highway.Bent("A", new V(), first.Value, q.bend, 1500, highway.lanes, Math.Max(gap, highway.width));
+            site.a = one != null ? Existing(city, one, "A", highway, gap) : RampSolver.Highway.Bent("A", new V(), first.Value, q.bend, 1500, highway.lanes, Math.Max(gap, highway.width), q.bendBehind);
             if (two != null) site.b = Existing(city, two, "B", second, gap);
             else
             {
                 bool towards = joins == "end"; double h = next.Value + (towards ? Math.PI : 0);
-                var b = RampSolver.Highway.Bent("B", new V(), h, towards ? -q.secondBend : q.secondBend, 1500, second.lanes, Math.Max(gap, second.width));
+                var b = RampSolver.Highway.Bent("B", new V(), h, towards ? -q.secondBend : q.secondBend, 1500, second.lanes, Math.Max(gap, second.width), towards ? (double?)null : q.secondBendBehind); // of one that ends there is only one side
                 if (street != null) Taken(city, street.old); // its line follows once the land is known
                 else if (joins == "road") { b.middle.name = "road"; b.middle.kind = Kind.Road; site.road = b.middle; } else site.b = b;
             }
