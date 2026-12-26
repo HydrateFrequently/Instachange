@@ -97,6 +97,8 @@ namespace RampSolver
                     var from = good[left < kLast ? 0 : random.Next(Math.Min(good.Count, kFew))].Value; double near = kNear * left + 0.03; at = from.ToArray(); int sure = random.Next(at.Length);
                     for (int i = 0; i < at.Length; i++) if ((i == sure || random.NextDouble() < kSome) && !knobs[i].whole) at[i] = Math.Max(knobs[i].from, Math.Min(knobs[i].to, from[i] + (random.NextDouble() - 0.5) * 2 * near * (knobs[i].to - knobs[i].from)));
                 }
+                // With no more digits than the answer tells, the same sizes give the same plan again.
+                at = at.Select(v => Math.Round(v, 3)).ToArray();
                 Func<string, double> Get = name =>
                 {
                     int one = name.IndexOf('@'); if (one < 0) return at[Array.FindIndex(knobs, k => k.name == name)];
@@ -106,7 +108,7 @@ namespace RampSolver
                 Built b = default; string why;
                 try
                 {
-                    b = recipe.build(site, Get); string tight = b.why; if (site.lenient && b.plan == null) b = recipe.build(Nearest.Tight(site), Get); if (b.plan != null) { b.plan.type = recipe.name; if (!site.Star) foreach (var h in new[] { site.a, site.b }) if (h != null) b.plan.legs.Add(h); }
+                    b = recipe.build(site, Get); string tight = b.why; if (site.lenient && b.plan == null) b = recipe.build(Nearest.Tight(site), Get); if (b.plan != null) { b.plan.type = recipe.name; b.plan.order = site.swapped; if (!site.Star) foreach (var h in new[] { site.a, site.b }) if (h != null) b.plan.legs.Add(h); }
                     if (site.lenient && b.plan != null)
                     {
                         if (b.plan.faults == null) b.plan.faults = new List<Fault>(); b.plan.Note(tight, 4); b.plan.Note(slanted, 1 + slant / 5);
@@ -125,8 +127,8 @@ namespace RampSolver
                 b.plan.across = b.plan.Across(ahead); if (wanted > 0) b.plan.score += kSize * Math.Abs(Math.Log(b.plan.across / wanted));
                 // A post on a road is refused by the game: any plan without one is better, and the search goes on for it.
                 if (!recipe.drawn && b.plan.score < least) { int bad = b.plan.onRoads = OnRoads(b.plan); if (bad > 0) b.plan.score += kBad + bad; }
-                for (int i = 0; i < knobs.Length; i++) b.plan.used[knobs[i].name] = Math.Round(at[i], 1);
-                foreach (var g in site.given) if (knobs.Any(k => g.Key.StartsWith(k.name + "@", StringComparison.Ordinal))) b.plan.used[g.Key] = Math.Round(g.Value[0], 1);
+                for (int i = 0; i < knobs.Length; i++) b.plan.used[knobs[i].name] = at[i];
+                foreach (var g in site.given) if (knobs.Any(k => g.Key.StartsWith(k.name + "@", StringComparison.Ordinal))) b.plan.used[g.Key] = g.Value[0];
                 int place = good.FindIndex(x => x.Key > b.plan.score); good.Insert(place < 0 ? good.Count : place, new KeyValuePair<double, double[]>(b.plan.score, at));
                 if (b.plan.score < least) { least = b.plan.score; seen?.Invoke(b.plan); r.plans.Insert(0, b.plan); if (r.plans.Count > 5) r.plans.RemoveAt(5); }
             }

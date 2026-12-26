@@ -82,8 +82,20 @@ namespace Instachange
         public void Hold(string planType, IDictionary<string, double> used, IDictionary<string, double> ramps = null, bool always = false)
         {
             if (auto && ramps == null && !always) { LetGo(); return; }
-            m_HeldType = planType; m_Held = new Dictionary<string, double>(used); if (ramps != null) foreach (var x in ramps) if (x.Key.StartsWith("outer_", StringComparison.Ordinal)) m_Held[x.Key] = x.Value;
+            m_HeldType = planType; m_Swapped = null; m_Held = new Dictionary<string, double>(used); if (ramps != null) foreach (var x in ramps) if (x.Key.StartsWith("outer_", StringComparison.Ordinal)) m_Held[x.Key] = x.Value;
         }
+        /// <summary>
+        /// For a point that is dragged on the map: everything as this plan has it, also where its outer ramps run. They make way only where they have to.
+        /// Then, with a size for the point, that one: of one ramp, or of all. The outer ramps can lie at different distances, and all go in or out by as much.
+        /// </summary>
+        public void Drag(Drawn plan, Drawn.Handle h, bool one, double? to)
+        {
+            Hold(plan, true, true); if (to == null) return; if (one || h.knob != Settings.kOuter) { Fix(one ? h.own : h.knob, to.Value, kFine); return; }
+            foreach (var x in plan.ramps) if (x.Key.StartsWith(Settings.kOuter + "@", StringComparison.Ordinal)) Fix(x.Key, x.Value + to.Value - h.value, kFine);
+        }
+        /// <summary>The same for a plan, with its bridges as well. one: for a change of one ramp alone.</summary>
+        public void Hold(Drawn plan, bool one = false, bool always = false) { Hold(plan.type, plan.used, one ? plan.ramps : null, always); if (m_Held != null) m_Swapped = plan.swapped; }
+        private string[] m_Swapped;
         /// <summary>Sizes of one ramp alone, by names of Solver.One. They belong to the interchange that is being shaped, so the next one begins without them.</summary>
         private readonly Dictionary<string, double> m_Own = new Dictionary<string, double>();
         public void ForgetOwn() { m_Own.Clear(); Order(0, null); }
@@ -92,12 +104,12 @@ namespace Instachange
         public int layers { get; private set; }
         /// <summary>The type whose roads were put in another order: it stays, also with the tile that takes the best one.</summary>
         private string m_OrderType;
-        public void Order(int to, string planType) { layers = to; m_OrderType = to == 0 ? null : planType; if (to != 0) Free(kOver); }
+        public void Order(int to, string planType) { layers = to; m_Swapped = null; m_OrderType = to == 0 ? null : planType; if (to != 0) Free(kOver); }
         /// <summary>The setting of one type that says the same.</summary>
         private const string kOver = "road_over";
         /// <summary>The ramps that have this size for themselves. They keep it when the size of all is set.</summary>
         public List<string> Owned(string name) => m_Own.Keys.Where(k => k.StartsWith(name + "@", StringComparison.Ordinal) || name == "outer_radius" && k.StartsWith(Settings.kOuter, StringComparison.Ordinal)).ToList();
-        public void LetGo() { m_Held = null; m_HeldType = null; }
+        public void LetGo() { m_Held = null; m_Swapped = null; m_HeldType = null; }
         public bool Held(string name, out double value) { value = 0; return m_Held != null && m_Held.TryGetValue(name, out value); }
 
         // ---- spokes ----
@@ -202,7 +214,7 @@ namespace Instachange
         public JObject Ask(Aim aim, double seconds, int round = 0)
         {
             var q = new JObject { ["junction"] = Question.Word(aim.Joins(this)), ["seconds"] = seconds, ["nearest"] = round == 0 }; string name = type?.name ?? m_HeldType ?? m_OrderType; if (name != null) q["type"] = "=" + name;
-            m_Star = aim.star != null; aim.Tell(q, this);
+            m_Star = aim.star != null; aim.Tell(q, this); if (m_Swapped != null) q["swapped"] = new JArray(m_Swapped);
             var s = new JObject { ["compact"] = Weight(compact), ["flow"] = Weight(flow), ["low"] = Weight(low), ["variant"] = variant + 1000 * round };
             if (Across != null) s[Settings.kSize] = Across.Value;
             foreach (var x in m_General) s[x.Key] = x.Value;
@@ -215,9 +227,9 @@ namespace Instachange
         }
 
         /// <summary>The same question with every size as a plan has it.</summary>
-        public JObject AskAs(Aim aim, string planType, IDictionary<string, double> used)
+        public JObject AskAs(Aim aim, Drawn plan)
         {
-            var q = Ask(aim, 1); q["type"] = "=" + planType; foreach (var x in used) if (q["settings"]["layers"] == null || x.Key != kOver) q["settings"][x.Key] = x.Value; return q;
+            var q = Ask(aim, 1); q["type"] = "=" + plan.type; if (plan.swapped != null) q["swapped"] = new JArray(plan.swapped); foreach (var x in plan.used) if (q["settings"]["layers"] == null || x.Key != kOver) q["settings"][x.Key] = x.Value; return q;
         }
 
         /// <summary>With nothing preferred, all three count again.</summary>

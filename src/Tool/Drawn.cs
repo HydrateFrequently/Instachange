@@ -19,7 +19,7 @@ namespace Instachange
             public string own;
             /// <summary>For the end of a road: the entry of the question that bends this side of it, and the direction in which the road leaves the crossing. Null where it can't bend.</summary>
             public string bend; public V way;
-            /// <summary>For the end of a new leg of a place where many meet: pulled to the side, it turns the leg.</summary>
+            /// <summary>For the end of a leg of a place where many meet: pulled to the side, it turns the leg. Never for a leg that lies on a road that is there: that road says where it goes.</summary>
             public bool turns;
             public bool Second => bend.StartsWith("second", StringComparison.Ordinal);
             public bool Behind => bend.IndexOf("behind", StringComparison.Ordinal) > 0;
@@ -43,6 +43,8 @@ namespace Instachange
         public readonly Dictionary<string, double> used = new Dictionary<string, double>();
         /// <summary>Sizes of one ramp alone as they came out, by names of Solver.One.</summary>
         public readonly Dictionary<string, double> ramps = new Dictionary<string, double>();
+        /// <summary>Its bridges, as the answer has them: given back with the next question they stay.</summary>
+        public string[] swapped;
         /// <summary>The codes of the rules that it breaks, the worst first: then it is what comes nearest where nothing fits. See Nearest.</summary>
         public readonly List<string> breaks = new List<string>();
         /// <summary>The worst of them as the answer has it: code, text, missing_m.</summary>
@@ -63,6 +65,7 @@ namespace Instachange
         {
             var d = new Drawn { aim = aim, rotation = rotation, key = p.ToString(Newtonsoft.Json.Formatting.None), type = (string)p["type"], width = (double)p["size_m"][0], depth = (double)p["size_m"][1], across = (double)p["across_m"], top = (double)p["highest_road_m"], tight = (double)p["tightest_ramp_m"], steeper = (bool)p["steeper"], weaves = (bool)p["weaves"], layers = (int?)p["layers"] ?? 0 };
             foreach (var u in (JObject)p["settings_used"]) d.used[u.Key] = (double)u.Value;
+            d.swapped = p["swapped"]?.Select(x => (string)x).ToArray();
             if (p["ramp_settings"] is JObject own) foreach (var u in own) d.ramps[u.Key] = (double)u.Value;
             foreach (var n in p["nodes"]) { var j = new Joint { at = Place(n["at"]) }; if (n["joins"] != null && Id.Read((string)n["joins"], out var id)) j.joins = id; d.nodes.Add(j); }
             foreach (var r in p["roads"])
@@ -74,7 +77,7 @@ namespace Instachange
             foreach (var e in p["ends"] ?? new JArray()) d.ends.Add(new Handle
             {
                 knob = Settings.kStub, own = (string)e["setting"], value = (double)e["length_m"], perMetre = 1, at = Place(e["at"]),
-                bend = (Place(e["at"]).Flat - (aim?.at ?? new V())).Length < kNear ? null : Bends(aim, (string)e["bend"]), turns = e["bend"] == null && aim?.star == null, way = V.Along((90 - (double)e["heading_deg"]) * Math.PI / 180)
+                bend = (Place(e["at"]).Flat - (aim?.at ?? new V())).Length < kNear ? null : Bends(aim, (string)e["bend"]), turns = e["bend"] == null && aim?.star == null && (aim?.highway == null || !((string)e["setting"]).Contains("@A_")), way = V.Along((90 - (double)e["heading_deg"]) * Math.PI / 180)
             });
             foreach (var r in p["remove"]) if (Id.Read((string)r, out var id)) d.remove.Add(id);
             d.lights.AddRange(p["lights"].Select(l => (int)l)); if (p["no_lights"] is JArray dark) d.dark.AddRange(dark.Select(l => (int)l)); return d;
