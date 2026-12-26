@@ -5,7 +5,7 @@ using RampSolver;
 namespace Instachange
 {
     /// <summary>
-    /// The arrow that takes a road up or down, and the sign at its tail, as a pile of level layers, the lowest first. The game's overlay draws only flat shapes, one
+    /// The arrow that takes a road up or down, and the sign under it, as a pile of level layers, the lowest first. The game's overlay draws only flat shapes, one
     /// over the other, so a pile of them looks solid. The arrow is a thick plate that faces the player, in the manner of the arrow over a building of the original
     /// game that is levelling up: broad, with round corners, a bright rim, and a fill that gets darker downwards. Of each layer the edge towards the player shows, and what the next one leaves free.
     /// </summary>
@@ -62,23 +62,26 @@ namespace Instachange
         /// <summary>The rim of a sign: narrower than that of the arrow, so that its bar has room for the fill.</summary>
         private const double kSignRim = 0.5;
 
-        /// <summary>What the sign at the tail of an arrow shows: a bridge like a deck on three pillars, a ditch like \__/, raised land like the same upside down, or a tunnel like a square that is open at the bottom, as its mouth looks from the road.</summary>
+        /// <summary>What the sign under an arrow shows: a bridge like a deck on three pillars, a ditch like \__/, raised land like the same upside down, or a tunnel like a square that is open at the bottom, as its mouth looks from the road.</summary>
         public enum Shape { Bridge, Ditch, Raised, Tunnel }
         /// <summary>How wide and how high the square of a tunnel is, how thick the pillars of a bridge are, and how far the sign is from the arrow.</summary>
-        public const double kSquare = 9, kPillar = 1.8, kGap = 3.2;
+        public const double kSquare = 8, kPillar = 1.8, kGap = 3.2;
         public static double High(Shape shape) => shape == Shape.Tunnel ? kSquare : kSignHigh;
 
         /// <summary>The sign for where a road lies after the click (see Layers.Level), or null on the ground.</summary>
         public static Shape? Of(int level) => level == Layers.kOnBridge ? Shape.Bridge : level == Layers.kInDitch ? Shape.Ditch : level == Layers.kInTunnel ? Shape.Tunnel : (Shape?)null;
 
-        /// <summary>How high an arrow is together with its sign.</summary>
-        public static double Tall(int level) { var shape = Of(level); return shape == null ? kLength : kLength + kGap + High(shape.Value); }
+        /// <summary>The foot of every arrow, and its top. There is room below for the highest sign, and it is kept where there is none, so that nothing moves when the level changes.</summary>
+        public const double kFoot = kSquare + kGap, kTop = kFoot + kLength;
 
-        /// <summary>An arrow with its sign. The sign is always at the tail: under an arrow that points up, and over one that points down.</summary>
+        /// <summary>Where the lowest part of an arrow with its sign is.</summary>
+        public static double Lowest(int level) { var shape = Of(level); return shape == null ? kFoot : kSquare - High(shape.Value); }
+
+        /// <summary>An arrow with its sign, which is always under it, whether it points up or down.</summary>
         public static List<Layer> Whole(int level, bool up)
         {
-            var arrow = Arrow(up); var of = Of(level); if (of == null) return arrow; var sign = Sign(of.Value); var r = new List<Layer>(up ? sign : arrow); double from = kGap + (up ? High(of.Value) : kLength);
-            foreach (var x in up ? arrow : sign) { var l = x; l.along += from; r.Add(l); }
+            var r = new List<Layer>(); var of = Of(level); if (of != null) foreach (var x in Sign(of.Value)) { var l = x; l.along += Lowest(level); r.Add(l); }
+            foreach (var x in Arrow(up)) { var l = x; l.along += kFoot; r.Add(l); }
             return r;
         }
 
