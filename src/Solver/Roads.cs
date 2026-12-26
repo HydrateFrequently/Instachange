@@ -119,12 +119,18 @@ namespace RampSolver
             else Lay(plan, site, road, "road", road.first, road.Last);
             foreach (var h in halves)
             {
-                var c = h.road.At(-j, out _); double b = h.Beside(j), n = h.Along(b) + (h.angle - kPi / 2) * 0.3;
-                if (!half || h.k == 0) if (plan.Reach(h.Name("off"), h.host, b - k(Solver.One("reach", h.Name("off"))), true, new[] { L(c - V.Along(n) * ring, n) }, new[] { 220.0 }, l, 0.5, out why) == null) return why;
-                if (!half || h.k == 1) if (plan.Reach(h.Name("on"), h.host, b + k(Solver.One("reach", h.Name("on"))), false, new[] { L(c + V.Along(n) * ring, n) }, new[] { 220.0 }, l, 0.5, out why) == null) return why;
-                plan.Join(c, 40, "road", h.Name("off"), h.Name("on"));
+                why = Plain(plan, h, k, j, ring, !half || h.k == 0, !half || h.k == 1); if (why != null) return why;
             }
             return plan;
+        }
+
+        /// <summary>The ramps of a diamond on one side of the highway, so far from the crossing. ring: the radius of a roundabout around their junction, or 0. Gives why they do not fit, or null.</summary>
+        private static string Plain(Plan plan, Half h, Func<string, double> k, double j, double ring, bool off, bool on)
+        {
+            var c = h.road.At(-j, out _); double b = h.Beside(j), n = h.Along(b) + (h.angle - kPi / 2) * 0.3, l = plan.limits.ramp; string why;
+            if (off && plan.Reach(h.Name("off"), h.host, b - k(Solver.One("reach", h.Name("off"))), true, new[] { L(c - V.Along(n) * ring, n) }, new[] { 220.0 }, l, 0.5, out why) == null) return why;
+            if (on && plan.Reach(h.Name("on"), h.host, b + k(Solver.One("reach", h.Name("on"))), false, new[] { L(c + V.Along(n) * ring, n) }, new[] { 220.0 }, l, 0.5, out why) == null) return why;
+            plan.Join(c, 40, "road", h.Name("off"), h.Name("on")); return null;
         }
 
         /// <summary>How far around a round end, counted from its tip, the ramps meet it, and at which angle to its traffic.</summary>
@@ -189,33 +195,58 @@ namespace RampSolver
         /// <summary>sides: for each side of the highway A (a loop onto it) or B (a loop off it). all: with both outer ramps on each side.</summary>
         private static Built Leaf(Site site, Func<string, double> k, string sides, bool all)
         {
-            var plan = Begin(site, all ? "Partial cloverleaf " + sides[0] : sides == "AA" ? "Partial cloverleaf A, two ramps a side" : "Folded diamond", out var halves); double r = k("loop_radius"), start = k("loop_start"), j = 2 * r + k("around"), l = plan.limits.ramp; string why;
+            var plan = Begin(site, all ? "Partial cloverleaf " + sides[0] : sides == "AA" ? "Partial cloverleaf A, two ramps a side" : "Folded diamond", out var halves);
             Lay(plan, site, halves[0].road, "road", halves[0].road.first, halves[0].road.Last);
-            foreach (var h in halves)
-            {
-                bool a = sides[h.k] == 'A'; var c = h.road.At(-j, out _); double b = h.Beside(j), g = h.Along(b), n = g + (h.angle - kPi / 2) * 0.3, slant = 38 * kPi / 180;
-                string off = h.Name("off"), on = h.Name("on"), loop = h.Name("loop"); double farOff = Math.Max(k(Solver.One("reach", off)), j * 1.2 + 190), farOn = Math.Max(k(Solver.One("reach", on)), j * 1.2 + 190), bend = k(Solver.One("loop_radius", loop));
-                plan.ramps[Solver.One("reach", off)] = farOff; plan.ramps[Solver.One("reach", on)] = farOn;
-                // On a bent highway the slanted line starts further round, so that it does not run back over the highway.
-                if (a || all) if (plan.Reach(off, h.host, b - farOff, true, new[] { L(c - V.Along(n) * 150, Math.Min(g - slant, h.Along(b - farOff) - 0.3)), L(c, n) }, new[] { 150.0, 110 }, l, 0.5, out why) == null) return why;
-                if (!a || all) if (plan.Reach(on, h.host, b + farOn, false, new[] { L(c, n), L(c + V.Along(n) * 150, Math.Max(g + slant, h.Along(b + farOn) + 0.3)) }, new[] { 110.0, 150 }, l, 0.5, out why) == null) return why;
-                plan.Join(c, 40, "road", off, on);
-                // The loop: with the road for a bit, then to the right all the way round.
-                // It meets the road at an angle that a junction can have.
-                // On a bent highway that can leave about half a turn, which only fits with a detour of kilometres: then another angle.
-                var p = h.road.At(-start, out double along); double s = h.Beside(start) + (a ? -200 : 200); Track t = null; why = null;
-                foreach (double meet in new[] { 40.0, 55, 25, 70 })
-                {
-                    double way = along + (a ? -meet : meet) * kPi / 180; string no;
-                    if (a) t = plan.Reach(loop, h.host, s, false, new[] { L(p, way + kPi) }, new[] { bend }, plan.limits.loop, 0.5, out no, Side.Right, new[] { -1.0 }, 170, false);
-                    else t = plan.Reach(loop, h.host, s, true, new[] { L(p, way) }, new[] { bend }, plan.limits.loop, 0.5, out no, Side.Right, new[] { -1.0 }, -170, false);
-                    if (t != null && t.Length > 8 * bend + 500) { no = $"{loop}: a detour of {t.Length:0} m"; Crossings.Drop(plan, t); t = null; }
-                    if (t != null) break; why = why ?? no;
-                }
-                if (t == null) return why;
-                plan.Join(p, 38, "road", loop);
-            }
+            foreach (var h in halves) { string why = Looped(plan, h, k, sides[h.k] == 'A', all); if (why != null) return why; }
             return plan;
+        }
+
+        /// <summary>The ramps with a loop on one side of the highway. a: the loop leads onto the highway, otherwise off it. all: also the plain ramp that goes the way of the loop. Gives why they do not fit, or null.</summary>
+        private static string Looped(Plan plan, Half h, Func<string, double> k, bool a, bool all)
+        {
+            double r = k("loop_radius"), start = k("loop_start"), j = 2 * r + k("around"), l = plan.limits.ramp; string why; var c = h.road.At(-j, out _); double b = h.Beside(j), g = h.Along(b), n = g + (h.angle - kPi / 2) * 0.3, slant = 38 * kPi / 180;
+            string off = h.Name("off"), on = h.Name("on"), loop = h.Name("loop"); double farOff = Math.Max(k(Solver.One("reach", off)), j * 1.2 + 190), farOn = Math.Max(k(Solver.One("reach", on)), j * 1.2 + 190), bend = k(Solver.One("loop_radius", loop));
+            plan.ramps[Solver.One("reach", off)] = farOff; plan.ramps[Solver.One("reach", on)] = farOn;
+            // On a bent highway the slanted line starts further round, so that it does not run back over the highway.
+            if (a || all) if (plan.Reach(off, h.host, b - farOff, true, new[] { L(c - V.Along(n) * 150, Math.Min(g - slant, h.Along(b - farOff) - 0.3)), L(c, n) }, new[] { 150.0, 110 }, l, 0.5, out why) == null) return why;
+            if (!a || all) if (plan.Reach(on, h.host, b + farOn, false, new[] { L(c, n), L(c + V.Along(n) * 150, Math.Max(g + slant, h.Along(b + farOn) + 0.3)) }, new[] { 110.0, 150 }, l, 0.5, out why) == null) return why;
+            plan.Join(c, 40, "road", off, on);
+            // The loop: with the road for a bit, then to the right all the way round.
+            // It meets the road at an angle that a junction can have.
+            // On a bent highway that can leave about half a turn, which only fits with a detour of kilometres: then another angle.
+            var p = h.road.At(-start, out double along); double s = h.Beside(start) + (a ? -200 : 200); Track t = null; why = null;
+            foreach (double meet in new[] { 40.0, 55, 25, 70 })
+            {
+                double way = along + (a ? -meet : meet) * kPi / 180; string no;
+                if (a) t = plan.Reach(loop, h.host, s, false, new[] { L(p, way + kPi) }, new[] { bend }, plan.limits.loop, 0.5, out no, Side.Right, new[] { -1.0 }, 170, false);
+                else t = plan.Reach(loop, h.host, s, true, new[] { L(p, way) }, new[] { bend }, plan.limits.loop, 0.5, out no, Side.Right, new[] { -1.0 }, -170, false);
+                if (t != null && t.Length > 8 * bend + 500) { no = $"{loop}: a detour of {t.Length:0} m"; Crossings.Drop(plan, t); t = null; }
+                if (t != null) break; why = why ?? no;
+            }
+            if (t == null) return why;
+            plan.Join(p, 38, "road", loop); return null;
+        }
+
+        /// <summary>What a diamond has on one side of the highway when each side is chosen for itself: plain ramps, a loop onto or off the highway in place of one, or such a loop beside both.</summary>
+        internal const char kPlain = 'D', kLoopOn = 'a', kLoopOff = 'b', kLoopOnAll = 'A', kLoopOffAll = 'B';
+        /// <summary>The kinds on the two sides of each type that is made of them.</summary>
+        internal static readonly Dictionary<string, string> Sides = new Dictionary<string, string>
+        {
+            { "Diamond", "DD" }, { "Partial cloverleaf A", "AA" }, { "Partial cloverleaf B", "BB" }, { "Partial cloverleaf A, two ramps a side", "aa" }, { "Folded diamond", "ba" }, { "Folded diamond, other side", "ab" }
+        };
+        /// <summary>A diamond with these kinds on its sides, see Mixed.</summary>
+        internal static Recipe Mix(string name, string sides)
+        {
+            bool plain = sides.IndexOf(kPlain) >= 0, loops = sides.Any(c => c != kPlain); var knobs = new List<Knob> { s_Reach }; if (plain) knobs.Add(s_Apart); if (loops) knobs.AddRange(new[] { s_Loop, s_Out, s_Room });
+            return New(name, "a diamond whose two sides have ramps of their own kind", 60, 120, knobs.ToArray(), (site, k) =>
+            {
+                var plan = Begin(site, name, out var halves); Lay(plan, site, halves[0].road, "road", halves[0].road.first, halves[0].road.Last);
+                foreach (var h in halves)
+                {
+                    char c = sides[h.k]; string why = c == kPlain ? Plain(plan, h, k, k("road_distance"), 0, true, true) : Looped(plan, h, k, c == kLoopOn || c == kLoopOnAll, c == kLoopOnAll || c == kLoopOffAll); if (why != null) return why;
+                }
+                return plan;
+            });
         }
 
         /// <summary>How far beside the middle of the road the left turns end their bend, and the angle at which the right turns meet the road.</summary>
