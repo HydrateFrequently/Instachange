@@ -36,7 +36,7 @@ If this document has no answer, ask the owner before building. When a rule chang
 
 - **A double click counts as one click** (owner, 26 December 2026), for arrows, points, buttons and the key alike. A press within half a second of the last one, at the same place, does nothing (the time is proposed). Two levels are two calm clicks. A new click asks `InterchangeTool.Counts` first, and a new button in the panel uses `click`, not `set`.
 - **Nobody has to hold a button** (owner, 26 December 2026). A click picks up a point or a ramp, it follows the pointer, and the next click puts it down. Dragging does the same. While it is carried, the right button, Undo and H put it back. It moves only once the pointer is 6 pixels away (`Grip`).
-- **Everything a slider does, single clicks can do too** (owner): a − and a + beside it, one step each.
+- **Everything a slider does, single clicks can do too** (owner): a − and a + beside it, one step each. Held for half a second they run on, and stop as soon as the button is let go or the pointer leaves (the coordinator's choice, the owner can change it).
 - No further keys without the owner's yes. H is the only one of our own.
 - **Shift means "this ramp by itself, all of it".** What a drag changes depends on what is held, and the text at the pointer says it before the drag:
 
