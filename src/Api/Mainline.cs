@@ -19,6 +19,8 @@ namespace Instachange
         public readonly List<V> ways = new List<V>();
         /// <summary>Where something crosses it on its level: whether nothing else is at its first and at its last node, so that what is new may go on from there.</summary>
         public bool looseFirst, looseLast;
+        /// <summary>Whether it was followed up to a ramp of the next interchange: one that comes in from the right at its first node, or leaves to the right at its last one.</summary>
+        public bool entry, exit;
         /// <summary>The number of the first node behind the crossing.</summary>
         public int middle;
     }
@@ -145,7 +147,19 @@ namespace Instachange
         {
             var back = Follow(w, false, far); var old = Joined(m_City, Enumerable.Reverse(back).Concat(Follow(w, true, far).Skip(1)));
             if (Both) { old.ahead = w.edge.ahead; old.back = w.edge.back; old.aheadAt = w.edge.aheadAt; old.backAt = w.edge.backAt; }
+            else { old.entry = Ramp(old, true); old.exit = Ramp(old, false); }
             return old;
+        }
+
+        /// <summary>Whether a one-way road joins a carriageway at its first node, or leaves it at its last one, on the side of the ramps.</summary>
+        private bool Ramp(Old old, bool first)
+        {
+            int last = old.nodes.Count - 1; var node = m_City.Node(old.nodes[first ? 0 : last].Key); var others = node.ends.Where(x => !old.edges.Contains(x)).Select(m_City.Segment).ToList();
+            // The highway itself goes on there, and besides it there is only the ramp.
+            if (others.Count != 2 || others.Any(s => s == null || s.owned || !s.type.oneway || (first ? s.end : s.start).Equals(node.id) == false)) return false;
+            V way = old.ways[first ? 0 : last], right = V.Right(Math.Atan2(way.z, way.x)) * (m_City.Left ? -1 : 1);
+            Func<Segment, double> aside = s => (s.curve.At(0.5).Flat - node.at.Flat).Dot(right); var a = others[0]; var b = others[1]; var ramp = aside(a) > aside(b) ? a : b; var on = ramp == a ? b : a;
+            return on.type.highway && aside(ramp) > aside(on) + 1 && ramp.type.lanes <= on.type.lanes;
         }
 
         /// <summary>The middle line between the two carriageways, from the lines of Ways. It is worked out from the last one.</summary>

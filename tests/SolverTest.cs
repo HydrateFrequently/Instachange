@@ -41,7 +41,7 @@ internal static class SolverTest
     private static Answer Run(Site s, Recipe r) { var q = Solver.Run(s, r); var steep = q.Best == null ? s.Steeper() : null; return steep == null ? q : Solver.Run(steep, r); }
 
     /// <summary>The general settings that change the shape, from the least to the most that is of use.</summary>
-    private static readonly string[] s_Limits = { "joint_length 15 60", "joint_angle 6 25", "extra_lane 60 200", "ramp_lanes 1 2", "leg_length 30 200", "leg_to_ground 0 1", "ramp_slope 5 10", "highway_slope 3 6", "clearance 8 14", "longest_span 60 150", "pillar_gap 1 6", "least_loop_radius 40 65", "least_ramp_radius 50 100", "compact 0 5", "flow 0 5", "low 0 5" };
+    private static readonly string[] s_Limits = { "joint_length 15 60", "joint_angle 6 25", "extra_lane 60 200", "ramp_lanes 1 2", "lane_drop 0 3", "lane_back 0 1", "leg_length 30 200", "leg_to_ground 0 1", "ramp_slope 5 10", "highway_slope 3 6", "clearance 8 14", "longest_span 60 150", "pillar_gap 1 6", "least_loop_radius 40 65", "least_ramp_radius 50 100", "compact 0 5", "flow 0 5", "low 0 5" };
 
     private const string s_Real = "440 442 442 443 443 443 443 443 442 443 442/438 438 441 442 443 443 443 443 443 443 441/440 440 438 442 442 443 443 443 443 443 438/448 447 442 442 442 443 443 443 443 443 440/467 464 458 448 441 442 442 442 442 442 441/497 493 489 465 445 442 442 442 442 442 441/516 517 506 479 455 444 441 442 441 442 442/523 525 517 494 474 453 446 442 441 442 442/519 530 524 518 486 463 456 454 452 445 444/528 528 531 531 501 480 469 474 469 460 462/527 535 542 557 528 499 498 514 507 494 489";
 
@@ -298,13 +298,12 @@ internal static class SolverTest
                 Cut(what, x, q.Best);
             });
         }
-        // The left turns of a Turbine from oval to round. At a right angle the sizes it finds by itself take nearly every shape, so that the slider can be moved with the others kept.
-        foreach (var r in kinds.Where(k => k.name == "Turbine")) foreach (double angle in new[] { 60.0, 75, 90, 105, 120 }) foreach (double round in new[] { 0.0, 20, 40, 60, 80, 100 }) foreach (bool kept in angle == 90 ? new[] { false, true } : new[] { false })
+        // The left turns of a Turbine from oval to round. Every shape fits at every angle.
+        foreach (var r in kinds.Where(k => k.name == "Turbine")) foreach (double angle in new[] { 60.0, 75, 90, 105, 120 }) foreach (double round in new[] { 0.0, 20, 40, 60, 80, 100 })
         {
-            var x = r; double g = angle, v = round; bool holds = kept; work.Add(() =>
+            var x = r; double g = angle, v = round; work.Add(() =>
             {
-                string what = $"Turbine, {g:0} degrees, {v:0} percent round" + (holds ? ", other sizes kept" : ""); var s = Place(x, g, 0, 60);
-                if (holds) { var was = Run(Place(x, g, 0, 60), x).Best; if (was == null) { Check(false, $"{what}: nothing to begin with"); return; } s.tries = 1; foreach (var u in was.used) s.given[u.Key] = new[] { u.Value }; }
+                string what = $"Turbine, {g:0} degrees, {v:0} percent round"; var s = Place(x, g, 0, 60);
                 Settings.Set(s, "sweep_roundness", new[] { v }); var q = Run(s, x); Check(q.Best != null, $"{what}: {q.Why}"); if (q.Best == null) return; Sound(what, q.Best); double size = q.Best.used["sweep_size"];
                 foreach (var t in q.Best.tracks.Where(t => t.name.StartsWith("left")))
                 {
@@ -599,6 +598,19 @@ internal static class SolverTest
                 var s = Place(x, slant, 0, 40); Settings.Set(s, "ramp_lanes", new[] { 2.0 }); var p = Run(s, x).Best; Check(p != null, x.name + ": no room for two lanes"); if (p == null) return; p.Trim(); string what = $"{x.name}, two lanes, {slant:0} degrees"; Sound(what, p); var c = new Pieces(p);
                 bool leaf = x.name.StartsWith("Clover") || x.name.StartsWith("Three"); foreach (var b in c.bits.Where(b => b.kind == Kind.Ramp)) Check(b.track.StartsWith("loop") ? b.lanes == 1 : leaf && b.track.StartsWith("left") ? b.lanes > 0 : b.lanes >= 2, $"{what}: {b.lanes} lanes on {b.track}");
                 foreach (var m in p.mouths.Where(m => m.leaves && m.side == Side.Right && !m.host.Carries)) { int before = p.Lanes(m.host, m.station - 1, out _, 5), after = m.host.lanes + m.ramp.lanes; Check(before == after - 1 || before == after, $"{what}: {before} lanes on {m.host.name} fork into {after}"); }
+            });
+        // The right lane of a highway ends as its first exit, and begins again as the last entry or never.
+        foreach (var x in kinds.Where(x => !x.drawn)) foreach (double slant in new[] { x.least, 90.0, x.most }) foreach (int back in new[] { 0, 1 }) foreach (int which in x.joins == "cross" ? new[] { 1, 2, 3 } : new[] { 1 })
+            work.Add(() =>
+            {
+                string what = $"{x.name}, lane drop {which}, back {back}, {slant:0} degrees"; var s = Place(x, slant, 0, 40); Settings.Set(s, "lane_drop", new[] { (double)which }); Settings.Set(s, "lane_back", new[] { (double)back }); var p = Run(s, x).Best; Check(p != null, what + ": does not fit"); if (p == null) return; p.Trim(); Sound(what, p); Cut(what, x, p); var c = new Pieces(p);
+                foreach (var t in p.tracks.Where(t => t.kind == Kind.Main && t.floor == null && !t.name.StartsWith("side") && (t.name[0] == 'A' ? (which & 1) != 0 : x.joins == "cross" && (which & 2) != 0)))
+                {
+                    var on = p.mouths.Where(m => m.host == t && m.side == Side.Right).ToList(); double exit = on.Where(m => m.leaves).Select(m => m.station).DefaultIfEmpty(1e9).Min(), entry = on.Where(m => !m.leaves).Select(m => m.station).DefaultIfEmpty(-1e9).Max(); bool plus = t.name.EndsWith("+");
+                    int first = p.Lanes(t, t.first + 1, out _, 5), last = p.Lanes(t, t.Last - 1, out _, 5); Check(t.lanes == 2, $"{what}: {t.name} has {t.lanes} lanes");
+                    if (exit < 1e8) { bool full = back == 1 || plus; Check(full ? first >= 3 : first >= 2, $"{what}: {t.name} begins with {first} lanes"); if (full) for (double q = t.first + 1; q < exit - 1; q += 10) if (p.Lanes(t, q, out _, 5) < 3) { Check(false, $"{what}: {t.name} has a gap in its lane before the exit"); break; } }
+                    if (entry > -1e8) { bool full = back == 1 || !plus; Check(full ? last >= 3 : last >= 2, $"{what}: {t.name} ends with {last} lanes"); if (full) for (double q = entry + 1; q < t.Last - 1; q += 10) if (p.Lanes(t, q, out _, 5) < 3) { Check(false, $"{what}: {t.name} has a gap in its lane behind the entry"); break; } }
+                }
             });
         // What cannot be built says why.
         work.Add(() => { var r = Solver.Recipes.First(x => x.name == "Cloverleaf"); var s = Place(r, 90, 0, 12); s.inside = new[] { new V(-100, -100), new V(100, -100), new V(100, 100), new V(-100, 100) }; s.mustStayInside = true; var q = Solver.Run(s, r); Check(q.Best == null && q.Why.Contains("outside"), "too little land: " + q.Why); });

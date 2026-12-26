@@ -105,6 +105,24 @@ namespace RampSolver
         internal readonly Dictionary<string, int> outer = new Dictionary<string, int>();
         /// <summary>How far to the right of a carriageway its middle lies at one of its ends, because of a lane that it only has there.</summary>
         internal double Shift(Track t, int end) => mouths.Any(m => m.host == t && m.runs && m.leaves == end < 0) ? limits.lane / 2 : 0;
+        /// <summary>
+        /// Where the next interchange on a highway that is there has its nearest ramp, by the name of the carriageway and its end, -1 or 1: the extra lane of our own ramp runs through to
+        /// that one, so the two can stand close together and traffic does not merge twice.
+        /// </summary>
+        private readonly Dictionary<Tuple<string, int>, double> m_Ties = new Dictionary<Tuple<string, int>, double>();
+        /// <summary>From one ramp to the next up to which one lane joins them: 1,500 feet, as the Massachusetts guide asks for.</summary>
+        internal const double kTied = 457;
+        private const double kTiedLeast = 80;
+
+        /// <summary>Joins our first exit or last entry with the ramp of the next interchange at a place on a carriageway, if they are near enough. most: the lanes of the widest highway.</summary>
+        internal bool Tie(Track t, int end, double station, double height, int most)
+        {
+            var on = mouths.Where(m => m.host == t && m.side != Side.On); var m0 = end < 0 ? on.OrderBy(m => m.station).FirstOrDefault() : on.OrderBy(m => -m.station).FirstOrDefault();
+            if (m0 == null || m0.side != Side.Right || m0.leaves != end < 0 || t.lanes >= most) return false; double apart = (station - m0.station) * end; int bit = end < 0 ? 1 : 2;
+            outer.TryGetValue(t.name, out int was); if (apart < kTiedLeast || apart > kTied || (was & bit) != 0 || Math.Abs(t.y[t.Index(station)] - height) > 0.5) return false; // and up on a bridge it can't meet the other one
+            outer[t.name] = was | bit; m_Ties[Tuple.Create(t.name, end)] = station; Mate(); return true;
+        }
+
         /// <summary>Whether traffic weaves on a highway, where that depends on the sizes. Null: as it is for the type.</summary>
         public bool? weaves;
         /// <summary>A roundabout with a highway above it and one below.</summary>
@@ -370,7 +388,7 @@ namespace RampSolver
         public bool Needs(Track t, bool above, out double from, out double to)
         {
             double lo = 1e9, hi = -1e9; Action<double> need = s => { if (s < lo) lo = s; if (s > hi) hi = s; };
-            foreach (var m in mouths) if (m.host == t) { need(m.station); if (m.side != Side.On) need(m.station + (m.leaves ? -1 : 1) * limits.extra); }
+            foreach (var m in mouths) if (m.host == t) { need(m.station); if (m.side != Side.On && !m.runs) need(m.station + (m.leaves ? -1 : 1) * limits.extra); }
             foreach (var j in joints) if (Array.IndexOf(j.names, t.name) >= 0) for (int i = 0; i < t.Count; i++) if ((t.p[i] - j.at).Length < Math.Min(20, j.reach)) need(t.Station(i));
             if (above) foreach (var m in meetings) if (m.a == t || m.b == t) { var l = m.a == t ? m.ia : m.ib; need(t.Station(l.Min())); need(t.Station(l.Max())); }
             if (bent.TryGetValue(t.name, out double far)) { need(-far); need(far); }
@@ -433,6 +451,13 @@ namespace RampSolver
             return true;
         }
 
+        /// <summary>By how many metres a highway that is there is too short, or 0: where the next interchange begins it has to be back on its own height.</summary>
+        internal double Short(Track t)
+        {
+            if (t.kind != Kind.Main || t.floor == null || Loose(t) || !Needs(t, false, out double lo, out double hi)) return 0;
+            Func<int, bool, double> off = (i, on) => on && Math.Abs(t.y[i] - t.floor[i]) > 0.5 ? Math.Abs(t.y[i] - t.floor[i]) / limits.highwaySlope : 0; return Math.Max(off(0, lo > t.first + 20), off(t.Count - 1, hi < t.Last - 20));
+        }
+
         /// <summary>By how many metres a normal road that is there is too short, or 0: it has to be back on its own height before it ends.</summary>
         internal double Lacks(Track t) => t.kind != Kind.Road || t.level || t.floor == null || !Built(t, out double lo, out double hi) ? 0 : Math.Max(0, Math.Max(t.begin - lo + Stands(t, -1), hi - t.end + Stands(t, 1)));
 
@@ -481,6 +506,12 @@ namespace RampSolver
                     }
                     double s = end < 0 ? lo : hi, was = s; if (end < 0 ? s <= t.first : s >= t.Last) continue; // the highway ends in the interchange
                     if (!stays) tips.Add(Tuple.Create(Stub(t, end), t.name, end)); // a road that goes on there has no end to drag
+                    if (stays && m_Ties.TryGetValue(Tuple.Create(t.name, end), out double tie))
+                    {
+                        double over = aside(t, tie) - Shift(t, end), far = Math.Min(Math.Max(60, Math.Sqrt(6 * Math.Abs(over) * limits.legBend)), Math.Abs(mouths.Where(m => m.host == t && m.runs && m.leaves == end < 0).Select(m => m.station).First() - tie));
+                        if (end < 0) { lo = Math.Max(t.first, tie); before = over; from = lo + far; } else { hi = Math.Min(t.Last, tie); after = over; to = hi - far; }
+                        continue;
+                    }
                     if (one > 0)
                     {
                         s = node(t, s + end * Narrow.Room(limits, aside(t, s), t.lanes, one), end); double over = aside(t, s), far = Narrow.Over(limits, over);

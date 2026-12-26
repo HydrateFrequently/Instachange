@@ -70,6 +70,8 @@ namespace Instachange
         private static readonly string[] s_Settings =
         {
             "ramp_lanes", "Ramp lanes", "2 for heavy traffic. Loops keep one lane.",
+            "lane_drop", "Lane ends at exit", "0: none. 1: first highway. 2: second. 3: both. Needs 3 lanes.",
+            "lane_back", "Lane comes back", "On: it begins again at the entry. Off: only for new highways.",
             "joint_angle", "Ramp angle", "Smaller looks smoother and needs more length.",
             "joint_length", "Straight at ramp ends", "Straight piece where a ramp leaves or joins.",
             "extra_lane", "Extra lane", "Length of the lane before exits and after entries.",

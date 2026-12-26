@@ -58,6 +58,12 @@ namespace Instachange
             Func<Track, double> room = t => Narrow.Room(plan.limits, aside(t, t.first + t.Length / 2), t.lanes, into(t));
             var most = own.Where(x => x.Value.Both).GroupBy(x => x.Value).ToDictionary(g => g.Key, g => g.Max(x => room(plan.tracks.First(t => t.name == x.Key))));
             var taken = new Dictionary<Tuple<Old, bool>, int>();
+            // An extra lane that runs on to the next interchange, where that one is near.
+            foreach (var t in plan.tracks.Where(t => t.kind == Kind.Main).ToList()) if (own.TryGetValue(t.name, out var o) && !o.Both)
+            {
+                Func<int, double> to = i => { var v = place.Local(o.nodes[i].Value.Flat); return t.Nearest(place.left ? new V(-v.x, v.z) : v); };
+                if (o.entry && !o.looseFirst) plan.Tie(t, -1, to(0), o.nodes[0].Value.y, place.most); if (o.exit && !o.looseLast) plan.Tie(t, 1, to(o.nodes.Count - 1), o.nodes[o.nodes.Count - 1].Value.y, place.most);
+            }
             plan.Trim((t, s, way) =>
             {
                 if (!own.TryGetValue(t.name, out var o)) return s;

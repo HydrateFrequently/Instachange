@@ -299,7 +299,7 @@ namespace Instachange
 
         public void Pick(Recipe recipe)
         {
-            LetGo(); ForgetOwn(); m_Turns = null; flip = false; type = recipe; if (type != null) foreach (var k in type.knobs.Where(k => k.preset && Solver.Recipes.Count(r => r.knobs.Any(o => o.name == k.name)) > 1)) Free(k.name); // a tile that shares its shapes with others always begins as what its picture shows
+            LetGo(); ForgetOwn(); m_Turns = null; flip = false; type = recipe; if (type != null) foreach (var k in type.knobs.Where(k => k.preset)) Free(k.name); // a tile always begins as what its picture shows
             variant = 1; angle = Math.Max(LeastAngle, Math.Min(MostAngle, angle)); foreach (bool second in new[] { false, true }) foreach (bool behind in new[] { false, true }) Bend(second, behind, BendOf(second, behind));
         }
 
@@ -371,13 +371,14 @@ namespace Instachange
     {
         public string name, section, unit; public double least, most, usual, step = 1; public bool toggle;
         /// <summary>The same with another usual value. The rows of the general settings are there only once, so they must not be changed.</summary>
+        public Row Upto(double value) { var r = (Row)MemberwiseClone(); r.most = value; return r; }
         public Row From(double value) { var r = (Row)MemberwiseClone(); r.usual = value; return r; }
     }
 
     /// <summary>The settings of a type, in the order and sections of the panel. The numbers come from the solver, so a new type needs nothing here.</summary>
     internal static class Sheet
     {
-        private static readonly string[] s_Joints = { "ramp_lanes", "joint_angle", "extra_lane", "joint_length" }, s_Legs = { "leg_length", "leg_to_ground", "leg_radius" }, s_Slopes = { "ramp_slope", "highway_slope", "road_slope", "max_height", "clearance", "clearance_existing", "max_cutting", Ditch.kSides },
+        private static readonly string[] s_Joints = { "ramp_lanes", "lane_drop", "lane_back", "joint_angle", "extra_lane", "joint_length" }, s_Legs = { "leg_length", "leg_to_ground", "leg_radius" }, s_Slopes = { "ramp_slope", "highway_slope", "road_slope", "max_height", "clearance", "clearance_existing", "max_cutting", Ditch.kSides },
             s_Limits = { "least_ramp_radius", "least_loop_radius", "longest_span", "pillar_gap", "weave_distance" };
         private static readonly Dictionary<string, Row> s_General = Generals();
 
@@ -398,6 +399,7 @@ namespace Instachange
         /// <summary>Whether a setting changes anything here. now: the value of another setting of the type, as it was set or came out.</summary>
         public static bool Counts(string name, Aim aim, Recipe type, Func<string, double> now)
         {
+            if (name == "lane_back" && now("lane_drop") <= 0) return false; // no lane that could come back
             if (type != null && type.Idle(name, now)) return false; double arms = type != null && type.knobs.Any(k => k.name == Ends.kArms) ? now(Ends.kArms) : 0;
             // On a highway that is there it is always the T.
             if (arms <= 0) return true; if (aim != null && !aim.TakesArms) { if (name == Ends.kArms) return false; arms = 180; }
@@ -428,7 +430,7 @@ namespace Instachange
                 {
                     // The solver knows nothing of this one: it only shapes the land beside the roads.
                     if (n == Ditch.kSides) { r[n] = new Row { name = n, section = part.Item1, unit = "°", least = Ditch.kLeast, most = Ditch.kMost, usual = Ditch.kUsual }; continue; }
-                    var g = all[n]; bool toggle = n == "leg_to_ground"; string unit = toggle || n == "ramp_lanes" ? "" : n == "joint_angle" ? "°" : n.EndsWith("_slope", StringComparison.Ordinal) ? "%" : "m";
+                    var g = all[n]; bool toggle = g.least == 0 && g.most == 1; string unit = toggle || n == "ramp_lanes" || n == "lane_drop" ? "" : n == "joint_angle" ? "°" : n.EndsWith("_slope", StringComparison.Ordinal) ? "%" : "m";
                     r[n] = new Row { name = n, section = part.Item1, unit = unit, least = g.least, most = g.most, usual = g.usual, step = unit == "%" || n == "pillar_gap" ? 0.5 : g.most > 500 ? 10 : 1, toggle = toggle };
                 }
             return r;
@@ -440,7 +442,7 @@ namespace Instachange
             var r = new List<Row>();
             if (type != null) foreach (var k in type.knobs)
                 r.Add(new Row { name = k.name, section = "shape", unit = k.whole ? "" : k.about.StartsWith("degrees", StringComparison.Ordinal) ? "°" : k.about.StartsWith("percent", StringComparison.Ordinal) ? "%" : "m", least = k.least, most = k.to, usual = k.usual, toggle = k.whole && k.least == 0 && k.to == 1 });
-            r.AddRange(s_General.Values.Where(x => (x.name != "road_slope" || type?.joins == "road") && (x.name != "ramp_lanes" || type?.name != "Pinavia"))); return r; // the ring of a Pinavia needs its own lanes
+            r.AddRange(s_General.Values.Where(x => (x.name != "road_slope" || type?.joins == "road") && (x.name != "ramp_lanes" || type?.name != "Pinavia")).Select(x => x.name == "lane_drop" && type != null && type.joins != "cross" ? x.Upto(1) : x)); return r; // the ring of a Pinavia needs its own lanes
         }
 
         /// <summary>Where the outer ramps run is only set on the map, so it has no line in the panels.</summary>

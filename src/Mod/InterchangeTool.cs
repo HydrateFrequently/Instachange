@@ -258,8 +258,9 @@ namespace Instachange
                 case "fix:" + Ditch.kSides: choice.Fix(Ditch.kSides, v); return; case "free:" + Ditch.kSides: choice.Free(Ditch.kSides); return;
                 default:
                     // Another angle between the arms of a Y needs other bends as soon as the held ones have no room, so there they follow too.
+                    // So do rounder or longer loops of a Turbine, which can need more room.
                     // The ends of a dogbone move out as far as they have to. Where that is not enough, the other held sizes follow once.
-                    if (name.StartsWith("fix:", StringComparison.Ordinal)) { if (!choice.Fix(name.Substring(4), v)) return; if (name == "fix:dogbone" || name == "fix:" + Collector.kRoads || name == "fix:roundabouts" || name == "fix:open_corner" || name == "fix:cd_lanes" || name == "fix:" + Ends.kArms || name == "fix:outside") m_Relax = choice.Holds; }
+                    if (name.StartsWith("fix:", StringComparison.Ordinal)) { if (!choice.Fix(name.Substring(4), v)) return; if (name == "fix:dogbone" || name == "fix:" + Collector.kRoads || name == "fix:roundabouts" || name == "fix:open_corner" || name == "fix:cd_lanes" || name == "fix:" + Ends.kArms || name == "fix:outside" || name == "fix:sweep_roundness") m_Relax = choice.Holds; }
                     else if (name.StartsWith("free:", StringComparison.Ordinal)) choice.Free(name.Substring(5)); else return;
                     break;
             }
