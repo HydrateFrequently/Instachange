@@ -437,6 +437,20 @@ internal static class ToolTest
             }
         });
 
+        foreach (double angle in new[] { 60.0, 75, 90, 105, 120 }) Test($"tool: loop shape of a Turbine, {angle:0} degrees", () =>
+        {
+            string what = $"{angle:0} degrees"; var land = new FakeCity(); var c = Pick("Turbine"); c.angle = angle; var a = Aim.At(land, new V(), c); Func<Drawn, double> wide = p => p.roads.Where(r => r.track.StartsWith("left", StringComparison.Ordinal) || r.track.StartsWith("right", StringComparison.Ordinal)).SelectMany(r => r.curve).Max(q => (q.Flat - a.at).Length) * 2;
+            var r = Ask(land, c.Ask(a, 5).ToString()); Check((bool)r["ok"], $"{what}: {r["error"]}"); if (!(bool)r["ok"]) return; var d = Drawn.Of(r["plans"][0], a, 0); double first = wide(d), most = first; Check(first < 750, $"{what}: begins {first:0} m across");
+            // Through every shape and back, as with the slider: with the other sizes held, and where those have no room, with others.
+            int kept = 0, all = 0; var sizes = new List<string>();
+            foreach (double v in new[] { 20.0, 30, 40, 50, 60, 70, 80, 90, 100, 80, 60, 40, 20, 0 })
+            {
+                c.Hold(d.type, d.used); Check(c.Fix("sweep_roundness", v), $"{what}: not taken"); r = Ask(land, c.Ask(a, 5).ToString()); all++; if ((bool)r["ok"]) kept++; else { c.LetGo(); r = Ask(land, c.Ask(a, 5).ToString()); }
+                Check((bool)r["ok"], $"{what}, {v}: {string.Join(" ", (r["refused"] ?? new Newtonsoft.Json.Linq.JArray()).Select(x => (string)x["text"]))}"); if (!(bool)r["ok"]) return; d = Drawn.Of(r["plans"][0], a, 0); Check(Math.Abs(d.used["sweep_roundness"] - v) < 0.1, $"{what}, {v}: made with {d.used["sweep_roundness"]}"); most = Math.Max(most, wide(d)); sizes.Add($"{v:0}: {wide(d):0}");
+            }
+            Console.WriteLine($"       {what}: {first:0} m across at first, the other sizes held {kept} of {all} times; {string.Join(", ", sizes)}");
+        });
+
         foreach (string tile in new[] { "Semi-directional T", "Evenly split Y", "Narrow Y" }) foreach (bool left in new[] { false, true }) Test("tool: arms of a Y, " + tile + (left ? ", left" : ""), () =>
         {
             string what = tile + (left ? ", left" : ""); var land = new FakeCity { left = left }; var c = Pick(tile); c.left = left; var a = Aim.At(land, new V(), c); var usual = c.type.knobs.First(k => k.name == Ends.kArms).usual;
