@@ -31,7 +31,7 @@ If this document has no answer, ask the owner before building. When a rule chang
 | Rest on a slider | shows on the map what it changes | nothing | owner |
 
 - No further keys without the owner's yes.
-- A road end that has snapped to an open end of another road keeps its point, which then only sets its length. Pulled shorter, it comes loose and can be swung again (owner; not built yet: today it has no point). Pulled close to an open end, a free one snaps to it (proposed).
+- A road end that has snapped to an open end of another road keeps its point. Small pulls do nothing; pulled far enough in any direction, shorter included, it comes loose and swings like a free one (owner; not built yet: today it has no point). Pulled close to an open end, a free one snaps to it (proposed). It takes a longer pull to come loose than to snap, so that it doesn't flicker between the two.
 - Where an existing highway simply runs on through the interchange, its ends have no point (proposed).
 - Every point and arrow says at the pointer what it does.
 - A Ctrl + click counts only while the pointer has not moved. A drag that has begun never switches a ramp's type.
