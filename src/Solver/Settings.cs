@@ -74,7 +74,7 @@ namespace RampSolver
                 if (name == "leg_to_ground" && v[0] != Math.Floor(v[0])) return "leg_to_ground: 0 or 1";
                 r.set(site.limits, v[0] * r.scale); return null;
             }
-            var knobs = Solver.Recipes.SelectMany(x => x.knobs).Where(k => k.name == name).ToList();
+            var knobs = Solver.Recipes.SelectMany(x => x.knobs).Concat(Crossings.Extra).Where(k => k.name == name).ToList();
             if (knobs.Count == 0) return $"there is no setting \"{name}\"";
             // Beyond the usual range is allowed, within reason: the checks still hold.
             double least = knobs.Min(k => k.least), most = knobs.Max(k => k.to), wide = most - least; if (knobs.All(k => k.whole || k.hard)) wide = 0;

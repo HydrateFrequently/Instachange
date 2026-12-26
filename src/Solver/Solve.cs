@@ -25,6 +25,10 @@ namespace RampSolver
         public static Action<string, Exception> broke;
         public static IReadOnlyList<Recipe> Recipes => s_All ?? (s_All = Crossings.All().Concat(Ends.All()).Concat(Roads.All()).Concat(Rings.All()).ToList());
 
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Recipe> s_Mixed = new System.Collections.Concurrent.ConcurrentDictionary<string, Recipe>();
+        /// <summary>A type by its whole name, also one of those that a player mixes (see Mixed), or null. Those are not in Recipes, because nobody picks them from a list.</summary>
+        public static Recipe Find(string name) => name == null ? null : Recipes.FirstOrDefault(r => r.name == name) ?? (s_Mixed.TryGetValue(name, out var m) ? m : (m = Mixed.Make(name)) == null ? null : s_Mixed.GetOrAdd(name, m));
+
         /// <summary>
         /// Tries every type for this kind of junction, or those whose name has the word in it, and gives each one's answer, the best first. Types that
         /// weave, leave out directions or cannot be built yet only when they were asked for. seen: the best plan so far, each time it changes.
@@ -40,7 +44,7 @@ namespace RampSolver
         public static List<Recipe> Types(string joins, string word)
         {
             var all = Recipes.Where(r => r.joins == joins).ToList(); bool exact = !string.IsNullOrEmpty(word);
-            if (exact && word[0] == '=') all = all.Where(r => r.name == word.Substring(1)).ToList();
+            if (exact && word[0] == '=') { var one = Find(word.Substring(1)); all.Clear(); if (one != null && one.joins == joins) all.Add(one); }
             else if (exact) { var same = all.Where(r => string.Equals(r.name, word, StringComparison.OrdinalIgnoreCase) || r.name.StartsWith(word + ",", StringComparison.OrdinalIgnoreCase)).ToList(); all = same.Count > 0 ? same : all.Where(r => r.name.IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0).ToList(); }
             else all = all.Where(r => !r.weaves && r.missing == 0).ToList();
             all.RemoveAll(r => r.drawn); return all;
@@ -150,7 +154,7 @@ namespace RampSolver
             {
                 // The rules for bends count for the sizes as well.
                 double floor = k.name == "loop_radius" ? site.limits.loop : k.name.EndsWith("_radius", StringComparison.Ordinal) && k.name != "ring_radius" && !k.street ? site.limits.ramp : 0; string rule = k.name == "loop_radius" ? "least_loop_radius" : "least_ramp_radius";
-                double from = k.from, to = k.to, usual = k.usual;
+                double usual = k.usual, from = k.preset ? usual : k.from, to = k.preset ? usual : k.to;
                 if (k.name == "road_over" && site.limits.layers > 0) { usual = Layers.FirstOver(site.limits.layers) ? 0 : 1; if (site.given.TryGetValue(k.name, out var o) && (o[0] > usual || o[o.Length - 1] < usual)) { why = $"road_over {o[0]:0} does not go with layers {site.limits.layers:0}: leave one of them out"; return null; } r.Add(new Knob(k.name, usual, usual, usual, k.about) { whole = true }); continue; }
                 if (site.given.TryGetValue(k.name, out var g))
                 {

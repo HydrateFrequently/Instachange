@@ -74,7 +74,7 @@ internal static class SolverTest
         {
             int n = bone.Count - 1; Check(bone.level && (bone.p[0] - bone.p[n]).Length < 0.01, $"{what}: the dogbone is not closed"); double tight = 1e9, all = 0;
             for (int i = 0; i < n; i++) { V a = bone.p[(i + 1) % n] - bone.p[i], b = bone.p[(i + 2) % n] - bone.p[(i + 1) % n]; double turn = Math.Atan2(a.Cross(b), a.Dot(b)); all += turn; tight = Math.Min(tight, bone.step / Math.Max(1e-9, Math.Abs(turn))); }
-            Check(Math.Abs(all - 2 * Math.PI) < 0.01, $"{what}: the dogbone turns by {all * 57.3:0} degrees"); double asked = Math.Min(p.used["end_radius"], p.used["neck_radius"]); Check(tight > asked * 0.9, $"{what}: the dogbone has a bend of {tight:0.0} m, asked for {asked:0}");
+            Check(Math.Abs(all - 2 * Math.PI) < 0.01, $"{what}: the dogbone turns by {all * 57.3:0} degrees"); double asked = Math.Min(p.used["ring_radius"], 30 + 0.5 * p.used["dogbone"]); Check(tight > asked * 0.9, $"{what}: the dogbone has a bend of {tight:0.0} m, asked for {asked:0}");
             for (int i = 0; i < n; i++) for (int k = i + 1; k < n; k++) if (Math.Min(k - i, n - k + i) * bone.step > 60) Check((bone.p[i] - bone.p[k]).Length > bone.width, $"{what}: the dogbone touches itself at {bone.p[i]}");
             foreach (var t in p.Ramps) for (int i = 0; i < t.Count; i++) if (bone.p.Min(q => (q - t.p[i]).Length) > 1.5) Check(!Solver.Inside(bone.p, t.p[i]), $"{what}: {t.name} runs inside the dogbone at {t.p[i]}");
         }
@@ -244,6 +244,41 @@ internal static class SolverTest
                 var ring = q.Best.tracks.Where(t => t.name.StartsWith("ring") || t.name.StartsWith("core")).SelectMany(t => t.p).Select(p => p.Length).ToList(); double side = q.Best.used["ring_size"], far = ring.Max() - side, near = ring.Min() - side;
                 Check(near > -5, $"{what}: the ring comes {-near:0} m nearer than its sides"); if (v == 100) Check(far < 5, $"{what}: a circle reaches out by {far:0} m"); if (v == 0) Check(far > 0.25 * (side - 115), $"{what}: a square reaches out by only {far:0} m at its corners");
                 Cut(what, x, q.Best);
+            });
+        }
+        // Two roundabouts opened into a dogbone and back, from either preset and over its angles: the same setting gives the same kind of roads in both.
+        foreach (var r in kinds.Where(k => k.knobs.Any(x => x.preset))) foreach (double angle in new[] { r.least, 70.0, 90, 110, r.most }) foreach (double open in new[] { 0.0, 1, 25, 50, 75, 100 }) foreach (int bent in new[] { 0, 1500 })
+        {
+            var x = r; double g = angle, v = open; int radius = bent; work.Add(() =>
+            {
+                string what = $"{x.name}, {g:0} degrees, radius {radius}, dogbone {v:0}"; var s = Place(x, g, radius, 40); Settings.Set(s, "dogbone", new[] { v });
+                var q = Run(s, x); Check(q.Best != null, $"{what}: {q.Why}"); if (q.Best == null) return; Sound(what, q.Best);
+                Check(q.Best.tracks.Any(t => t.name == "dogbone") == v > 0 && q.Best.tracks.Count(t => t.name.StartsWith("ring ")) == (v > 0 ? 0 : 2), $"{what}: other roads than asked for"); Cut(what, x, q.Best);
+                var t0 = Place(x, g, radius, 40); Settings.Set(t0, "dogbone", new[] { v }); Settings.Set(t0, "layers", new[] { 4.0 }); if (v > 0) { var no = Solver.Run(t0, x); Check(no.Best == null && no.Why.Contains("layers"), $"{what}: taken with layers 4"); }
+            });
+        }
+        // Ramps chosen one by one (see Mixed). A diamond takes every pair of sides. Of two highways these are the ones that fit at a right angle; any other says why it does not.
+        var mixes = new List<string>(); var unfit = new List<string>(); var fitting = new HashSet<string>("LFFF FLFF FFLF FFFL LFLF FLFL SFFF FSFF FFSF FFFS FSFS SFSF FLSL SLFL LFLS LSLF LSLS SLSL LSSF SFLS SLSS SSSL SSFS SFSS".Split(' '));
+        if (only == null || only.Equals("mixed", StringComparison.OrdinalIgnoreCase))
+        {
+            foreach (char a in "DabAB") foreach (char b in "DabAB") mixes.Add("Mixed diamond " + a + b);
+            foreach (char a in "LFS") foreach (char b in "LFS") foreach (char c in "LFS") foreach (char d in "LFS") { string l = "" + a + b + c + d; if (!(l + a).Contains("LL")) mixes.Add("Mixed crossing " + l); }
+        }
+        foreach (string m in mixes) foreach (double angle in new[] { 60.0, 75, 90, 105, 120 }) foreach (int bent in new[] { 0, 1200 })
+        {
+            string name = m; double g = angle; int radius = bent; bool road = name.StartsWith("Mixed diamond"); if (bent != 0 && !road && angle != 90) continue; work.Add(() =>
+            {
+                string what = $"{name}, {g:0} degrees, radius {radius}"; var x = Solver.Find(name); var q = Solver.Run(Place(x, g, radius, 24), x); string kinds1 = name.Substring(name.LastIndexOf(' ') + 1);
+                if (q.Best == null && (road || g == 90 && radius == 0 && fitting.Contains(kinds1))) q = Run(Place(x, g, radius, 80), x);
+                if (q.Best == null) { Check(!road && (g != 90 || radius != 0 || !fitting.Contains(kinds1)) && !string.IsNullOrEmpty(q.Why), $"{what}: {q.Why}"); lock (s_Lock) unfit.Add($"{what}: {q.Why}"); return; }
+                Sound(what, q.Best); Cut(what, x, q.Best); Check(q.Best.type == name && Mixed.Of(name, q.Best.used) == kinds1, $"{what}: is a {q.Best.type}");
+                // Each ramp is of the kind that its letter says, and choosing another leads to a type that there is.
+                foreach (var t in q.Best.tracks)
+                {
+                    foreach (string next in Mixed.Next(name, q.Best.used, t.name)) Check(Solver.Find(next) != null && next != name, $"{what}: {t.name} becomes {next}");
+                    if (road) { if (t.name.StartsWith("loop")) { char c = kinds1[t.name.EndsWith("A+") ? 0 : 1]; string side = t.name.Substring(5); Check(c != 'D' && q.Best.tracks.Any(o => o.name == "on " + side) == (c != 'a') && q.Best.tracks.Any(o => o.name == "off " + side) == (c != 'b'), $"{what}: {t.name} is on the wrong side"); } continue; }
+                    if (!t.name.StartsWith("left")) continue; double turned = 0; for (int i = 1; i < t.Count; i++) turned += Math.IEEERemainder(t.heading[i] - t.heading[i - 1], 2 * Math.PI); Check(turned < 0 == (kinds1[t.name[4] - '1'] == 'L'), $"{what}: {t.name} turns by {turned * 57.3:0} degrees");
+                }
             });
         }
         // Too short by a little and by much: the reason tells the nearest miss, once for all its tries.
@@ -427,7 +462,7 @@ internal static class SolverTest
             });
         }
         // On a gentle slope, about 3 %, the road that an arrow puts on the ground lies there. In the game it stood 6 m high, because all its joints had become bridges (2026-12-26).
-        foreach (string name in new[] { "Single point (SPUI)", "Diamond", "Partial cloverleaf A", "Double roundabout" }) foreach (int order in new[] { 2, 3 }) foreach (int side in new[] { 1, -1 })
+        foreach (string name in new[] { "Single point (SPUI)", "Diamond", "Partial cloverleaf A", "Double roundabout" }.Where(q => kinds.Any(k => k.name == q))) foreach (int order in new[] { 2, 3 }) foreach (int side in new[] { 1, -1 })
         {
             var r = kinds.First(x => x.name == name); int layers = order, way = side; work.Add(() =>
             {
@@ -444,6 +479,7 @@ internal static class SolverTest
         foreach (string x in slow) Console.WriteLine("slow: " + x);
         foreach (string x in hills) Console.WriteLine("hills, nothing fits: " + x);
         foreach (string x in buried) Console.WriteLine("layers, nothing fits: " + x); Check(buried.Count < 25, buried.Count + " orders give nothing");
+        if (mixes.Count > 0 && unfit.Count > 0) Console.WriteLine($"mixed, no plan for {unfit.Count}, at a right angle: " + string.Join(", ", unfit.Where(x => x.Contains(" 90 degrees, radius 0:")).Select(x => x.Split(' ')[2].TrimEnd(',')).OrderBy(x => x)));
         foreach (string x in none) Console.WriteLine("nothing fits: " + x); Check(none.Count < 15, none.Count + " settings give nothing");
         s_Slopes.Sort(); if (s_Slopes.Count > 0) Console.WriteLine($"joints: {s_Slopes.Count}, slopes apart by {s_Slopes[s_Slopes.Count / 2]:0.00}% in the middle, {s_Slopes[s_Slopes.Count * 99 / 100]:0.00}% at 99 of 100, {s_Slopes.Last():0.00}% at most; steps up to {s_Steps:0.00} m");
         // Settings that cannot be get an answer with the value to change, and what may be asked for counts.
