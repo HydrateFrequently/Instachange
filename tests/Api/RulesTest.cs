@@ -17,7 +17,7 @@ internal static class RulesTest
     public static void Print() { foreach (var t in Solver.Recipes.Where(r => !r.drawn)) { var city = new FakeCity(); var d = Plan(city, t); if (d == null) continue; Console.WriteLine("\n== " + t.name); foreach (string l in Movements.Of(d, Rules.Of(d, city.Type, false))) Console.WriteLine(l); } }
 
     /// <summary>What has to hold at every junction of every type.</summary>
-    private static void Sound(FakeCity city, Drawn d, string what)
+    internal static void Sound(FakeCity city, Drawn d, string what)
     {
         var r = Rules.Of(d, city.Type, city.left); int n = d.nodes.Count, away = city.left ? -1 : 1; var reached = r.Reached(); Check(reached.Count > 0, what + ": leads nowhere");
         // Every way that is there without any rule, except turning round and changing from ramp to ramp, is still there.

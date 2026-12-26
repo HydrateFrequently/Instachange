@@ -164,6 +164,8 @@ namespace Instachange
         /// <summary>Works out which highways run through, where the middle is, and gives the site its highways and spokes, around the middle.</summary>
         public void Into(Site site)
         {
+            // A name stays with its leg when that is turned.
+            for (int i = 0; i < legs.Count; i++) legs[i].name = Spoke.Name(i, legs[i].road);
             legs.Sort((x, y) => Turn(x.heading).CompareTo(Turn(y.heading)));
             for (int i = 0; i < legs.Count; i++)
             {
@@ -194,10 +196,9 @@ namespace Instachange
                 bool met = false; var p = through[0].middle.p; var q = through[1].middle.p; for (int i = 1; i < p.Length && !met; i++) for (int k = 1; k < q.Length && !met; k++) if (Street.Cross(p[i - 1], p[i], q[k - 1], q[k], out var x) && (x - at).Length < 200) { at = x; met = true; }
             }
             foreach (var h in through) { var t = h.middle; for (int i = 0; i < t.Count; i++) t.p[i] -= at; t.first = 0; t.first = -t.Nearest(new V()); if (h == through[0]) site.a = h; else site.b = h; }
-            int number = 0;
             foreach (var l in legs)
             {
-                var line = Outer(l); line.Insert(0, new P(at, height)); l.name = Spoke.Name(number, l.road); var t = Line(l.name, l.road ? Kind.Road : Kind.Main, line, l.stays); for (int i = 0; i < t.Count; i++) t.p[i] -= at; t.first = 0; number++;
+                var line = Outer(l); line.Insert(0, new P(at, height)); var t = Line(l.name, l.road ? Kind.Road : Kind.Main, line, l.stays); for (int i = 0; i < t.Count; i++) t.p[i] -= at; t.first = 0;
                 site.spokes.Add(l.road ? new Spoke { road = t, roadWidth = l.type.width } : new Spoke { highway = new Highway { middle = t, lanes = l.lanes, gap = Math.Max(l.gap, l.type.width), stays = l.stays }, half = l.half });
             }
         }

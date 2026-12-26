@@ -19,6 +19,8 @@ namespace Instachange
             public string own;
             /// <summary>For the end of a road: the entry of the question that bends this side of it, and the direction in which the road leaves the crossing. Null where it can't bend.</summary>
             public string bend; public V way;
+            /// <summary>For the end of a new leg of a place where many meet: pulled to the side, it turns the leg.</summary>
+            public bool turns;
             public bool Second => bend.StartsWith("second", StringComparison.Ordinal);
             public bool Behind => bend.IndexOf("behind", StringComparison.Ordinal) > 0;
         }
@@ -72,18 +74,24 @@ namespace Instachange
             foreach (var e in p["ends"] ?? new JArray()) d.ends.Add(new Handle
             {
                 knob = Settings.kStub, own = (string)e["setting"], value = (double)e["length_m"], perMetre = 1, at = Place(e["at"]),
-                bend = (Place(e["at"]).Flat - (aim?.at ?? new V())).Length < kNear ? null : Bends(aim, (string)e["bend"]), way = V.Along((90 - (double)e["heading_deg"]) * Math.PI / 180)
+                bend = (Place(e["at"]).Flat - (aim?.at ?? new V())).Length < kNear ? null : Bends(aim, (string)e["bend"]), turns = e["bend"] == null && aim?.star == null, way = V.Along((90 - (double)e["heading_deg"]) * Math.PI / 180)
             });
             foreach (var r in p["remove"]) if (Id.Read((string)r, out var id)) d.remove.Add(id);
             d.lights.AddRange(p["lights"].Select(l => (int)l)); if (p["no_lights"] is JArray dark) d.dark.AddRange(dark.Select(l => (int)l)); return d;
         }
 
-        private static string Bends(Aim aim, string name) => aim != null && (name.StartsWith("second", StringComparison.Ordinal) ? aim.TakesSecondBend : aim.TakesBend) ? name : null;
+        private static string Bends(Aim aim, string name) => aim != null && name != null && (name.StartsWith("second", StringComparison.Ordinal) ? aim.TakesSecondBend : aim.TakesBend) ? name : null;
 
         /// <summary>Pulling the end of a road less than this many metres to the side, or a thirtieth of how far out it is, leaves its bend alone.</summary>
         private const double kSide = 10;
         /// <summary>An end so near to the crossing has no room for a bend.</summary>
         private const double kNear = 60;
+
+        /// <summary>The same for a leg that turns: by how much longer it gets, and by how many degrees it turns, clockwise. Less than a few metres to the side is nothing.</summary>
+        public double Swing(Handle h, V to, out double turn)
+        {
+            V was = h.at.Flat - aim.at, now = to - aim.at; turn = Math.Atan2(now.x * was.z - now.z * was.x, now.Dot(was)) * 180 / Math.PI; if (Math.Abs(turn) * Math.PI / 180 * now.Length < kSide) turn = 0; return now.Length - was.Length;
+        }
 
         /// <summary>
         /// What pulling the end of a road does. Outwards makes it longer, sideways bends its side of the road: the end goes along on a curve from the crossing.

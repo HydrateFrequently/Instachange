@@ -41,18 +41,18 @@ namespace Instachange
             var o = new JObject
             {
                 ["workshop"] = t.Workshop, ["title"] = t.Tile, ["type"] = c.type?.name, ["found"] = c.type == null && plan != null ? Catalog.Tiles.FirstOrDefault(x => x.type == plan.type)?.title ?? plan.type : null,
-                ["place"] = aim == null ? (t.JustBuilt ? "built" : "none") : aim.Free ? "free" : aim.second != null || aim.crossing != null ? "crossing" : aim.highway != null ? "highway" : "ends",
+                ["place"] = aim == null ? (t.JustBuilt ? "built" : "none") : aim.Free ? "free" : aim.star != null || aim.second != null || aim.crossing != null ? "crossing" : aim.highway != null ? "highway" : "ends",
                 ["searching"] = t.Searching, ["refused"] = why?.title, ["missing"] = why?.missing ?? 0, ["advice"] = why?.advice, ["a"] = why?.a, ["b"] = why?.b, ["past"] = why != null && plan == null && t.Last != null, ["near"] = why != null && plan != null, ["ready"] = t.Buildable, ["variant"] = t.Variant,
                 ["rotation"] = Math.Round(c.rotation), ["angle"] = Math.Round(c.angle), ["leastAngle"] = c.LeastAngle, ["mostAngle"] = c.MostAngle, ["lanes"] = c.OnAvenue(aim) ? c.avenueLanes : c.lanes, ["mostLanes"] = c.OnAvenue(aim) ? Choice.kRoads.Length : Choice.kMostLanes, ["through"] = (int)c.through, ["onAvenue"] = c.OnAvenue(aim), ["roadLanes"] = c.roadLanes, ["roadMost"] = c.Joins != "road" || aim?.crossing != null ? 0 : aim?.roadMost ?? Choice.kRoads.Length, ["gap"] = c.gap ?? 0, ["joins"] = aim?.Joins(c) ?? c.Joins,
-                ["compact"] = c.compact, ["flow"] = c.flow, ["low"] = c.low, ["tidy"] = c.tidy, ["realistic"] = c.realistic, ["snapRoads"] = c.snapRoads, ["snapEnds"] = c.snapEnds, ["anyFixed"] = c.AnyFixed || c.Holds, ["auto"] = c.auto, ["advanced"] = t.Advanced, ["holds"] = c.Holds, ["hasAngle"] = aim == null || aim.TakesAngle, ["hasLanes"] = aim == null || aim.TakesLanes(c), ["hasGap"] = aim == null || aim.Free,
-                ["bend"] = c.bend, ["bendSplit"] = c.Split(false), ["secondBendSplit"] = c.Split(true), ["secondBend"] = c.secondBend, ["mostBend"] = c.MostBend, ["hasBend"] = aim == null || aim.TakesBend, ["hasSecondBend"] = aim == null || aim.TakesSecondBend
+                ["compact"] = c.compact, ["flow"] = c.flow, ["low"] = c.low, ["tidy"] = c.tidy, ["realistic"] = c.realistic, ["snapRoads"] = c.snapRoads, ["snapEnds"] = c.snapEnds, ["anyFixed"] = c.AnyFixed || c.Holds, ["auto"] = c.auto, ["advanced"] = t.Advanced, ["holds"] = c.Holds, ["spokes"] = c.spokes, ["leastSpokes"] = c.LeastSpokes, ["mostSpokes"] = Choice.kMostSpokes, ["hasSpokes"] = c.TakesSpokes(aim), ["hasAngle"] = (aim == null || aim.TakesAngle) && !c.Many(aim), ["hasLanes"] = aim == null || aim.TakesLanes(c), ["hasGap"] = aim == null || aim.Free,
+                ["bend"] = c.bend, ["bendSplit"] = c.Split(false), ["secondBendSplit"] = c.Split(true), ["secondBend"] = c.secondBend, ["mostBend"] = c.MostBend, ["hasBend"] = (aim == null || aim.TakesBend) && !c.Many(aim), ["hasSecondBend"] = (aim == null || aim.TakesSecondBend) && !c.Many(aim)
             };
             if (plan != null && t.Fresh) o["plan"] = new JObject { ["width"] = Math.Round(plan.width), ["depth"] = Math.Round(plan.depth), ["top"] = Math.Round(plan.top), ["tight"] = Math.Round(plan.tight), ["steeper"] = plan.steeper, ["weaves"] = plan.weaves, ["price"] = t.Shown ? t.Price : 0, ["zoned"] = t.Shown ? t.Zoned : 0 };
             // The slider shows what came out, and until then what was asked for.
             var last = t.Last; var ends = Sheet.Across(c.type); double across = plan != null && t.Fresh ? plan.across : c.Across ?? last?.across ?? ends[0];
             o["size"] = new JObject { ["value"] = Math.Round(across), ["least"] = ends[0], ["most"] = ends[1], ["fixed"] = c.Across != null };
             var rows = new JArray(); var main = Sheet.Few(c.type); if (why != null) main.UnionWith(why.Settings());
-            foreach (var r in Sheet.Of(c.type))
+            foreach (var r in Sheet.Of(c.Shape))
             {
                 bool held = c.Fixed(r.name, out double v); if (!held && !c.Held(r.name, out v)) v = last != null && last.used.TryGetValue(r.name, out double used) ? used : r.usual; if (dragging && knob == r.name && !t.Alone) v = value;
                 if (!t.Workshop && r.name != "max_height" && r.name != "joint_angle") continue; // the quick rows need only these two
@@ -91,7 +91,7 @@ namespace Instachange
                 return;
             }
             if (t.OverArrow(out string way)) { m_Main.color = TooltipColor.Info; m_Main.icon = "Media/Mouse/LMB.svg"; m_Main.value = Say(way); AddMouseTooltip(m_Main); return; }
-            if (t.OverHandle && t.CanAlone) { m_Main.color = TooltipColor.Info; m_Main.icon = null; m_Main.value = Say(t.AtStub ? t.Alone ? "DRAG_STUB" : "DRAG_STUBS" : t.Alone ? "DRAG_ONE" : "DRAG_ALL"); AddMouseTooltip(m_Main); if (t.CanBend) { m_Bend.value = Say("DRAG_BEND"); AddMouseTooltip(m_Bend); } return; }
+            if (t.OverHandle && t.CanAlone) { m_Main.color = TooltipColor.Info; m_Main.icon = null; m_Main.value = Say(t.AtStub ? t.Alone ? "DRAG_STUB" : "DRAG_STUBS" : t.Alone ? "DRAG_ONE" : "DRAG_ALL"); AddMouseTooltip(m_Main); if (t.CanBend || t.CanTurn) { m_Bend.value = Say(t.CanTurn ? "DRAG_SPOKE" : "DRAG_BEND"); AddMouseTooltip(m_Bend); } return; }
             var why = t.Refused; bool near = why != null && t.Plan != null; if (near && t.Workshop) return; // the game and the panel say what is wrong
             string code = why?.title; int missing = why?.missing ?? 0; m_Main.color = code != null ? TooltipColor.Error : TooltipColor.Info; m_Main.icon = null;
             if (t.Target == null) m_Main.value = Say(t.JustBuilt ? "BUILT" : t.Workshop ? "PIN" : "POINT");

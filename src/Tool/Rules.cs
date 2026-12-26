@@ -30,7 +30,7 @@ namespace Instachange
             public int lanes;
             public bool Two => comes && goes;
             public bool Ramp => track != null && !Main && !Ring && !s_Through.Any(n => track.StartsWith(n, StringComparison.Ordinal));
-            public bool Main => track != null && track.Length > 1 && (track[0] == 'A' || track[0] == 'B') && (track[1] == '+' || track[1] == '-');
+            public bool Main => track != null && track.Length > 1 && track[0] >= 'A' && track[0] <= 'Z' && (track[1] == '+' || track[1] == '-');
             public bool Ring => track != null && (track.StartsWith("ring", StringComparison.Ordinal) || track.StartsWith("dogbone", StringComparison.Ordinal));
         }
 
