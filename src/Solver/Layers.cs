@@ -33,8 +33,8 @@ namespace RampSolver
         private static bool Through(Track t) => t.kind == Kind.Main || t.kind == Kind.Road && !t.level;
         /// <summary>A large roundabout between two highways.</summary>
         private static bool Between(Plan p) => p.tracks.Any(t => t.level) && p.tracks.Any(t => t.kind == Kind.Main && !First(t));
-        /// <summary>The second highway ends at the first. Its ramps cross the first one in its place.</summary>
-        private static bool Ends(Plan p) => !p.tracks.Any(t => t.level || t.kind == Kind.Road) && !p.meetings.Any(m => !m.same && m.a.kind == Kind.Main && m.b.kind == Kind.Main && First(m.a) != First(m.b));
+        /// <summary>The second highway ends at the first. Its ramps cross the first one in its place, or a part of it does and goes on as a ramp behind it.</summary>
+        private static bool Ends(Plan p) => p.mouths.Any(m => m.side == Side.On && m.host.kind == Kind.Main) || !p.tracks.Any(t => t.level || t.kind == Kind.Road) && !p.meetings.Any(m => !m.same && m.a.kind == Kind.Main && m.b.kind == Kind.Main && First(m.a) != First(m.b));
 
         /// <summary>Changes the ranks so that the first road is the upper one, or the lower one.</summary>
         internal static void Order(Plan p)

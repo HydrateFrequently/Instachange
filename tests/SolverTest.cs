@@ -334,7 +334,7 @@ internal static class SolverTest
                 }
             });
         }
-        // Where a highway ends, its right lane goes on as the ramp, and where it begins the ramp becomes its left lane. With traffic on the left it is the other way round.
+        // Where a highway ends, its left lane goes on as the ramp, and where it begins the ramp becomes its right lane. With traffic on the left it is the other way round.
         foreach (var r in kinds.Where(k => k.joins == "end")) foreach (int lanes in new[] { 1, 2, 3, 5 }) foreach (bool left in new[] { false, true })
         {
             var x = r; int each = lanes; bool l = left; work.Add(() =>
@@ -343,7 +343,7 @@ internal static class SolverTest
                 var q = Run(s, x); Check(q.Best != null, $"{what}: {q.Why}"); if (q.Best == null) return; var p = q.Best; p.Trim(); var c = new Pieces(p); if (l) c.Mirror(); OneSided(what, c); int found = 0;
                 foreach (var b in c.bits.Where(b => b.kind == Kind.Main && b.track[0] == 'B')) foreach (var o in c.bits.Where(o => o.kind == Kind.Ramp && (o.from == b.to && c.bits.Count(z => z.from == b.to) == 1 || o.to == b.from && c.bits.Count(z => z.to == b.from) == 1)))
                 {
-                    bool ends = o.from == b.to; var d = Borders(c, ends ? b.to : b.from); found++; double kept = d[ends != l ? 1 : 0], moved = d[ends != l ? 0 : 1], want = (each - 1) * 4 * (ends ? -1 : 1);
+                    bool ends = o.from == b.to; var d = Borders(c, ends ? b.to : b.from); found++; double kept = d[ends != l ? 0 : 1], moved = d[ends != l ? 1 : 0], want = (each - 1) * 4 * (ends ? -1 : 1);
                     Check(Math.Abs(kept) < 0.3 && Math.Abs(moved - want) < 0.3, $"{what}: the stem {(ends ? "ends" : "begins")} with {d[0]:0.0} m on the left and {d[1]:0.0} m on the right");
                 }
                 Check(found == 2, $"{what}: {found} places where the stem goes on as a ramp, not 2");
