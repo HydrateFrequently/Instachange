@@ -1,6 +1,7 @@
 {
   "since": "aed92e7",
   "new": [
-    { "what": "Cloverleaf with C-D roads", "types": ["Cloverleaf with C-D roads"] }
+    { "what": "Cloverleaf with C-D roads", "types": ["Cloverleaf with C-D roads"] },
+    { "what": "Raised land", "run": ["ditches"], "only": ["raised land"] }
   ]
 }
