@@ -5,7 +5,7 @@ Four steps, decided by the owner on 26 December 2026:
 1. **Outside the game.** Every change is tested with `tests/` before it goes into a build.
 2. **The owner plays.** No test starts by itself then.
 3. **Release candidate test**, in the game: only what is new or changed since the build that was installed before.
-4. **Before publishing test**, in the game: everything, and the main parts again without the traffic mods. Before every upload.
+4. **Before publishing test**, in the game: everything, and the main parts again with Traffic and Traffic Manager switched off. Before every upload.
 
 The rest of this page is about steps 3 and 4.
 
@@ -46,9 +46,9 @@ Without `GameTest` nothing of `src/Test/` is compiled, and **a build that others
 
 ## The two buttons
 
-A build with `GameTest` has one more switch on the mod's page in the game's options, **Developer tools**, off by default. It shows two buttons, each with the time it takes in its name: **Release candidate test**, which is off while nothing is listed as new, and **Before publishing test**. Both ask first. When a city is open it is saved under a new name ("... before test ..."), and when that fails nothing starts. The test runs on a new city, and at the end the game goes back to the main menu and says what came of it. After the test before publishing the next start of the game runs the second part by itself, without the mods from Paradox Mods. A file `selftest-folder.txt` beside `Instachange.dll` can name the folder for the results. The times come from the first run on the owner's computer, about 72 minutes for everything.
+A build with `GameTest` has one more switch on the mod's page in the game's options, **Developer tools**, off by default. It shows two buttons, each with the time it takes in its name: **Release candidate test**, which is off while nothing is listed as new, and **Before publishing test**. Both ask first. When a city is open it is saved under a new name ("... before test ..."), and when that fails nothing starts. The test runs on a new city, and at the end the game goes back to the main menu and says what came of it. For the part without the traffic mods, switch off Traffic and Traffic Manager in the playset, start the game again and press **Before publishing test** once more: with both gone it runs only the main groups. The message at the end of the long part says so. Nothing is left behind that changes the next start of the game. A file `selftest-folder.txt` beside `Instachange.dll` can name the folder for the results. The times come from the first run on the owner's computer, about 72 minutes for everything.
 
-An order, below, does the same without a hand, can run only a part, and can start the game again without the traffic mods.
+An order, below, does the same without a hand and can run only a part.
 
 ## An order
 
@@ -61,9 +61,7 @@ A file `selftest.json` beside `Instachange.dll`. The mod reads it in the main me
   "only": [],
   "results": "Z:\\home\\me\\instachange-tests",
   "mine": false,
-  "quit": true,
-  "options": "--disablePdxSdk --noSplash",
-  "next": { "name": "without them", "run": ["first"] }
+  "quit": true
 }
 ```
 
@@ -74,9 +72,8 @@ A file `selftest.json` beside `Instachange.dll`. The mod reads it in the main me
 | `results` | the folder for the results. Without it, or when it can't be written: `ModsData/Instachange/tests` in the game's user folder |
 | `mine` | waits until the player loads a city, in place of a new one on the map Plains. Only for the group `my city` |
 | `quit` | closes the game at the end |
-| `says` | goes back to the main menu at the end and shows a message, as after a button |
-| `next` | the order for the next start. It is written when this one ran to its end |
-| `options` | options for that next start, through the game's `runOnce.txt`. `--disablePdxSdk` starts without the mods from Paradox Mods, so without Traffic and Traffic Manager. Read from the game's code, not tried |
+
+Never start the game with `--disablePdxSdk`, also not through its `runOnce.txt`: the game itself then crashes while it starts, in its editor panels, before any mod is loaded (seen on 26 December 2026).
 
 The End key stops a test. What was found up to then is kept.
 

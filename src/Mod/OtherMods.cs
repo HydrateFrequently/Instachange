@@ -51,6 +51,9 @@ namespace Instachange
         /// <summary>The mod runs and is as expected.</summary>
         public bool On { get { Look(); return m_Types != null; } }
 
+        /// <summary>The mod is loaded, as expected or not. Can be asked at any time.</summary>
+        public bool There => AppDomain.CurrentDomain.GetAssemblies().Any(x => x.GetName().Name == m_Assembly);
+
         /// <summary>Only to be asked once a city is loaded: then all mods are there.</summary>
         private void Look()
         {
