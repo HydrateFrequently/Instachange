@@ -270,7 +270,7 @@ namespace RampSolver
                 if (m == null) return new KeyValuePair<V, double>(first ? p0 : p1, first ? h0 : h1); V p; double h;
                 if (first) plan.Start(m.host, s + u, m.side, out p, out h, t.lanes); else plan.Stop(m.host, s + u, m.side, out p, out h, t.lanes); return new KeyValuePair<V, double>(p, h);
             };
-            var r = new Pull(t.p, t.heading, t.Length, at) { start = u => end(a, sa, u, true), stop = u => end(b, sb, u, false), joinsOut = a != null && a.side != Side.On, joinsIn = b != null && b.side != Side.On, stub = plan.limits.stub, back = kBack, roomOut = Room(a), roomIn = Room(b) };
+            var r = new Pull(t.p, t.heading, t.Length, at) { start = u => end(a, sa, u, true), stop = u => end(b, sb, u, false), joinsOut = a != null && a.side != Side.On, joinsIn = b != null && b.side != Side.On, stub = plan.limits.stub, back = kBack, roomOut = Room(plan, a), roomIn = Room(plan, b) };
             r.least = Math.Min(turned > Math.PI ? Math.Max(kLoop, plan.limits.loop) : Math.Max(kRamp, plan.limits.ramp), r.Tightest * kTighter); r.back = a == null || b == null ? r.least : Math.Min(kBack, r.Back * kTighter); return r;
         }
 
@@ -283,12 +283,18 @@ namespace RampSolver
         }
 
         /// <summary>From where to where the end at this mouth may slide.</summary>
-        private static double[] Room(Mouth m)
+        private static double[] Room(Plan plan, Mouth m)
         {
             if (m == null) return new double[] { 0, 0 }; double back = kSlide, on = kSlide;
             // On a highway it stays on its side of the crossing. On another ramp it stays between the ends of that.
             if (m.host.Carries) { if (m.station > 0) back = Math.Min(back, m.station - kNear); else on = Math.Min(on, -m.station - kNear); }
             else { back = Math.Min(back, m.station - m.host.first - kNear); on = Math.Min(on, m.host.Last - m.station - kNear); }
+            // Traffic that joins just before an exit needs all the room it has there to change lanes. So an entry and the exit after it never come closer to each other.
+            foreach (var x in plan.mouths.Where(x => x.host == m.host && x.side == m.side && x.leaves != m.leaves))
+            {
+                double apart = x.station - m.station; bool after = apart > 0; if (after == m.leaves) continue;
+                double spare = Math.Max(0, Math.Abs(apart) - plan.limits.weave); if (after) on = Math.Min(on, spare); else back = Math.Min(back, spare);
+            }
             return new[] { -Math.Max(0, back), Math.Max(0, on) };
         }
     }

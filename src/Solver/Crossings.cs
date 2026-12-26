@@ -95,7 +95,7 @@ namespace RampSolver
             bool one = (roads & 1) != 0, two = (roads & 2) != 0; an = side(an, one); ax = side(ax, one); be = side(be, two); bw = side(bw, two); if (lefts == "LLLL") plan.weaves = roads != 3;
             var right = new[] { (an, be, -t), (be, ax, -u), (ax, bw, -t), (bw, an, -u) };
             var left = new[] { (an, bw, u), (bw, ax, t), (ax, be, u), (be, an, t) };
-            var made = new Track[4];
+            var made = new Track[4]; plan.later = true;
             for (int i = 0; i < 4; i++)
             {
                 var (from, to, turn) = left[i]; string n = "left" + (i + 1);
@@ -130,7 +130,8 @@ namespace RampSolver
                 }
                 if (made[i] == null) return why;
             }
-            plan.later = true;
+            // Pulled only now that all are there, because the end of one may not come closer to the next one.
+            foreach (var m in made) Pull.Apply(plan, m);
             for (int i = 0; i < 4; i++)
             {
                 var (from, to, turn) = right[i]; string n = "right" + (i + 1);
@@ -143,7 +144,7 @@ namespace RampSolver
                 // Both ends shared saves the most room. Where the shapes do not allow it, one end, or none, gets its own place on the highway.
                 string first = null; Func<List<Track>, Track> pick = others =>
                 {
-                    Track x = null; if (lefts.IndexOf('S') >= 0 && Math.PI - Math.Abs(turn) < kWide) x = Beside(plan, n, from, to, turn, k(Solver.One("outer_radius", n)), fa, fb, k("split"), others, least(Settings.kOuter), least(Settings.kOuterRun), lefts == "SSSS", out first); if (first != null) return null;
+                    Track x = null; if (lefts.IndexOf('S') >= 0 && Math.PI - Math.Abs(turn) < kWide) x = Beside(plan, n, from, to, turn, k(Solver.One("outer_radius", n)), fa, fb, k("split"), others, least(Settings.kOuter), least(Settings.kOuterRun), lefts == "SSSS" && !others.Any(o => o.without != null), out first); if (first != null) return null;
                     foreach (int way in new[] { 3, 2, 1, 0 })
                     {
                         if (x != null) break;
