@@ -52,13 +52,14 @@ Newer than the last test in the game, so all of it **not seen in the game**:
 
 ## Open in the solver
 
-- **Missing types:** the diverging diamond is only drawn. Windmill, hybrid, braided, diverging windmill, double trumpet and dogbone don't exist. See the next section.
+- **Missing types:** the diverging diamond is only drawn. Windmill, hybrid, braided, diverging windmill and double trumpet don't exist. See the next section.
 - Two parallel ramps can't share one two-way road, a trick the owner likes.
 - All loops of an interchange share one radius, and so do all flyovers. That is why the Full Y, the Pinavia and the T only work near a right angle.
 - It looks at random and finds a good answer, not the best. The result still depends on `seed`.
 - It doesn't go on from a near miss. Where legs join highways nearby, many types miss by 1 to 20 m.
 - `compact` doesn't lead to the smallest one: steeper roads are only tried when nothing else fits, or when `ramp_slope` and `highway_slope` are set higher.
 - Tunnels only for one of the two through roads, when `layers` asks for it. It doesn't see buildings or power lines.
+- **Avenues as through roads** (service interchanges only): the two directions part to 24 m and close again, which takes about 1.2 km of road without side streets. A crossing of two avenues that is there can't be replaced, streets with one lane each way and avenues with a tramway are refused, and the carriageways in between are highways without sidewalks.
 - Where a pair of one-way roads becomes a two-way highway, that place itself can't be replaced: an interchange on either side has to end before it.
 - An existing highway must be free of other junctions on the stretch that is replaced. One that ends here can only be joined at its open end.
 - An interchange that exists can't be replaced by another in one step.
@@ -68,7 +69,7 @@ What is open in the game is at the end of [game.md](game.md).
 ## Decisions for the owner
 
 1. **Which missing types should be built?** There is a [plan](https://claude.ai/artifact/UYA648dw7zFPSB4iY8gm6Q) (private to the owner). The SPUI came first; the owner put all others off until later. They will be built here or not at all. The plan's order:
-   1. the small ones: windmill, dogbone, two more partial cloverleafs;
+   1. the small ones: windmill, two more partial cloverleafs (the dogbone is built);
    2. diverging diamond;
    3. two ramps on one two-way road, then the double trumpet;
    4. wider angles for the Full Y, Pinavia, T and roundabouts;
@@ -138,7 +139,7 @@ The tool for players:
 
 ### What to look at first in the game
 
-- Does the tab stand after Intersections, with 22 tiles, and does it unlock with the highways?
+- Does the tab stand after Intersections, with 23 tiles, and does it unlock with the highways?
 - Does a city that was saved with the mod load without it? The tab and the tiles are prefabs.
 - Is the preview smooth while it follows the pointer? It is written again up to 20 times a second (`kStep` in `InterchangeTool`), with 100 roads or more.
 - Do the price, the warnings and the traffic lights of a single point interchange come out right?
@@ -148,6 +149,9 @@ The tool for players:
 - Does a highway in a tunnel come out as one, with the other road on the ground above it?
 - Do the interchanges at a road stand with each of its four sizes (`roadLanes`: 1 to 4 lanes in each direction)? The posts under a two-lane, six-lane and eight-lane road are read from the game's files and were never seen. From six lanes on, a partial cloverleaf A at 120 degrees and a B at 60 find no place for a pillar, and a single point on a slant goes below the highway or needs a wider gap.
 - When the game refuses a better plan, does the last one that it took come back (`Trials`)? A refused one shows for about five frames, at most once while the search goes on and twice at its end. When the game takes none, the tool looks again up to two times with other numbers. Every refusal stands in the log with its sizes: use those lines to teach the solver what the game refuses.
+- Where an avenue parts for an interchange (single point between two avenues, and an avenue over a two-lane highway): do the lanes run on straight, does the node stay without traffic lights, and does a crosswalk stand there? Does the new piece of avenue at each end look right, and can a road be drawn on from it?
+- Do the traffic rules come out as in [movements.md](movements.md)? With the Traffic mod, look at the right turns of a single point in its Lane Connector Tool, then at a diamond's junctions, and whether the lanes stay after saving and loading. With Traffic Manager, look at the phases of a diamond and the speed signs. Then once without both mods.
+- Does "Through road" in the small panel offer highway, two-lane highway and avenue, and does pointing at an avenue that is there choose it by itself?
 - Does the panel open in the simple view, and does every setting that a refusal speaks of show up there? `Sheet.Few` picks the simple settings of a type.
 - Does Shift + drag take a handle? The game may keep a click with Shift for itself, so `InterchangeTool.Drag` reads the mouse button directly then. Only that ramp may change: a loop or flyover that grows can still push the outer ramp around it, and where two ramps split they move together. In a turbine the outer ramps have hardly any room of their own.
 

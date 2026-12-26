@@ -4,7 +4,7 @@ Parametric interchange builder for Cities: Skylines II.
 
 **State:** the interchange solver, a first mod around it that answers other mods, and a tool for players with a tab in the road menu. The tool ran in the game for the first time on 25 December 2026. The mod [Subcontractor](https://github.com/HydrateFrequently/Subcontractor) will need Instachange from its version 0.5.0 on.
 
-The solver works out an interchange for one particular place. It bends one of 21 types to the angle, the curves and the land there, and answers with finished roads. It is plain C# without any game types.
+The solver works out an interchange for one particular place. It bends one of 22 types to the angle, the curves and the land there, and answers with finished roads. It is plain C# without any game types.
 
 | Where | What |
 |---|---|
@@ -18,6 +18,7 @@ The solver works out an interchange for one particular place. It bends one of 21
 | [docs/handover.md](docs/handover.md) | **start here:** what is done, what is left, and what the player tool should be |
 | [docs/solver.md](docs/solver.md) | how to use the solver: inputs, outputs, settings, tests |
 | [docs/game.md](docs/game.md) | what the game accepts and refuses, and how to preview, build and undo |
+| [docs/movements.md](docs/movements.md) | who may go where at each junction of each type, and what sets it |
 | [docs/interface.md](docs/interface.md) | what other mods call, and how one mod depends on another |
 
 ```

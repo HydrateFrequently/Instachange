@@ -55,7 +55,7 @@ namespace Instachange
             {
                 var made = m_EM.GetComponentData<Composition>(e).m_Edge;
                 if (made != Entity.Null && m_EM.HasComponent<NetCompositionData>(made)) s.width = m_EM.GetComponentData<NetCompositionData>(made).m_Width;
-                if (made != Entity.Null && s.type.highway && !s.type.oneway && m_EM.HasBuffer<NetCompositionLane>(made))
+                if (made != Entity.Null && s.type.road && !s.type.oneway && m_EM.HasBuffer<NetCompositionLane>(made))
                     foreach (var l in m_EM.GetBuffer<NetCompositionLane>(made, true))
                         if ((l.m_Flags & LaneFlags.Road) != 0 && (l.m_Flags & (LaneFlags.Master | LaneFlags.BicyclesOnly)) == 0) lanes.Add(new KeyValuePair<double, bool>(l.m_Position.x, (l.m_Flags & LaneFlags.Invert) != 0));
             }
