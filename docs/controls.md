@@ -2,11 +2,13 @@
 
 Every feature uses the same few gestures, colours and places for settings. A new feature picks from these lists and invents nothing of its own. "Owner" marks what the owner of this repository decided; "proposed" is Claude's and can still change.
 
+**The measure is the owner's first concept:** one leg swings from side to side, and every ramp reshapes itself live around it. Grab the road itself and everything follows. The map comes first; panels, keys and marks are for what a hand on the map can't do, and nobody should need them for a first interchange.
+
 ## Before you build anything that a player sees or touches
 
 Answer these in the pull request:
 
-1. Which gesture from the list does it use?
+1. Can the player do it by pulling the road itself? If not, which other gesture from the list does it use?
 2. Does it change all of a kind, or only one?
 3. Where does its setting live, and is it in Simple or Advanced?
 4. Which colour and which existing words does it use?
@@ -56,7 +58,7 @@ Shades come from the original game's UI, not from its mods.
 
 ## What changes, and what is remembered
 
-- **Workshop and map:** one setting changes and the others stay, unless "Auto change all" is ticked (owner). If it doesn't fit, the nearest shape shows in red, with the button "Let the others change" (proposed).
+- **Workshop and map:** one setting changes and the others stay, unless "Auto change all" is ticked (owner). What happens when it no longer fits is open; the owner has been asked.
 - **Small panel:** these settings work out a new design, so the sizes may change.
 - **All of a kind:** the value is kept for the next interchange.
 - **Only one ramp, road or end:** it belongs to this interchange, and the next one starts without it.
