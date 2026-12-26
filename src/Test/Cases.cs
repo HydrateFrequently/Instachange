@@ -459,7 +459,13 @@ namespace Instachange
             const string kRoad = "XL Road Divided"; if (!OtherMod.Medians.On) { m_To.Add("Median Controller is there", Results.kLook, "it is not, so this was not tried"); yield break; }
             yield return Find(false); yield return Empty(); yield return Put(New().Way(kRoad, m_Field, 0, -Out, Out, 0).roads); if (!m_Layer.Built) { m_To.Add("the test's own roads stand", Results.kLook, "the game refused them, so this case says nothing about the mod"); yield return Empty(); yield break; }
             yield return Frames(30); Func<List<Id>> all = () => Roads().Where(s => !s.owned && s.type.name == kRoad).Select(s => s.id).ToList(); Func<string> count = () => { var have = MedianKeeper.Painted(World); return $"{all().Count(have.Contains)} of {all().Count} roads"; }; Func<bool> whole = () => { var have = MedianKeeper.Painted(World); return all().Count > 0 && all().All(have.Contains); };
-            foreach (var id in all()) MedianKeeper.Paint(World, id); yield return Frames(10); if (!whole()) { m_To.Add("the medians have another surface", Results.kLook, count()); yield return Empty(); yield break; }
+            var not = all().Select(id => MedianKeeper.Paint(World, id)).Where(w => w != null).ToList(); yield return Frames(10);
+            if (!whole())
+            {
+                // Whether that mod can paint this type of road is its own affair. Its list is what has to be kept, so the case goes on with rows written there.
+                m_To.Add("the medians have another surface", Results.kLook, count() + (not.Count > 0 ? $", {not.Count} times: {string.Join("; ", not.Distinct().Take(3))}" : ", though it took them") + ". Written into its list instead, so only that is tried, not the look");
+                var have = MedianKeeper.Painted(World); MedianKeeper.Enter(World, all().Where(id => !have.Contains(id)).ToList()); yield return Frames(10); if (!m_To.Is("its list holds them", whole(), count())) { yield return Empty(); yield break; }
+            }
             yield return Pick("Diamond"); yield return Aim(m_Field); Answer("the game takes it", Told()); if (!m_Tool.Buildable) { yield return Empty(); yield break; }
             yield return Shot("before", m_Tool.Plan); m_Built = null; yield return Build(true); if (m_Built == null) { yield return Empty(); yield break; } yield return Frames(30); m_To.Is("the medians keep it", whole(), count()); yield return Shot("built", m_Built, 75);
             m_Tool.Set("undo", 1); yield return Until(() => m_Tool.Done(out _)?.StartsWith("UNDO", StringComparison.Ordinal) == true, 5); string said = m_Tool.Done(out _); m_To.Is("it is taken back", said == "UNDONE", said); yield return Frames(30); m_To.Is("and the medians still have it", whole(), count()); yield return Shot("taken back", m_Built); yield return Empty();

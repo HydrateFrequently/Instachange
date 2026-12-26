@@ -72,12 +72,29 @@ namespace Instachange
 
     internal sealed partial class MedianKeeper
     {
-        /// <summary>Gives the median of a road another surface, as a click with Median Controller does. False when it has none, or that surface already.</summary>
-        internal static bool Paint(World world, Id road)
+        private const System.Reflection.BindingFlags kAny = System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+
+        private static System.Collections.IList Found(World world, Id road) => (System.Collections.IList)Mod_.Type("system").GetMethod("GetSegmentAnchors", kAny).Invoke(world.GetExistingSystemManaged(Mod_.Type("system")), new object[] { Definitions.To(road) });
+
+        /// <summary>Gives the median of a road another surface, as a click with Median Controller does: grass, or else none. Null when that worked, else why that mod would not.</summary>
+        internal static string Paint(World world, Id road)
         {
-            const System.Reflection.BindingFlags kAny = System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance; var type = Mod_.Type("system"); var system = world.GetExistingSystemManaged(type);
-            var all = (System.Collections.IList)type.GetMethod("GetSegmentAnchors", kAny).Invoke(system, new object[] { Definitions.To(road) }); if (all.Count == 0) return false;
-            var edit = type.GetMethod("TryEditSegmentSurface", kAny); var choice = edit.GetParameters()[1].ParameterType; return (bool)edit.Invoke(system, new[] { all[0], Enum.ToObject(choice, 0) });
+            var type = Mod_.Type("system"); var system = world.GetExistingSystemManaged(type); if (system == null) return "its system is not there";
+            var waits = new[] { "m_WaitingForLoadSettle", "m_SuspendedForSave" }.Where(f => type.GetField(f, kAny)?.GetValue(system) is bool b && b).ToList(); if (type.GetField("m_GameReady", kAny)?.GetValue(system) is bool ready && !ready) waits.Add("not m_GameReady");
+            var all = Found(world, road); if (all.Count == 0) return "it finds no median" + (waits.Count > 0 ? ", " + string.Join(", ", waits) : ""); var edit = type.GetMethod("TryEditSegmentSurface", kAny); var choice = edit.GetParameters()[1].ParameterType;
+            foreach (var median in all) foreach (int surface in new[] { 0, 1 }) if ((bool)edit.Invoke(system, new[] { median, Enum.ToObject(choice, surface) })) return null;
+            return $"it finds {all.Count} and takes neither grass nor plain" + (waits.Count > 0 ? ", " + string.Join(", ", waits) : "") + string.Concat(all.Cast<object>().Select(m => FormattableString.Invariant($", {Of<float>(m, "Width"):0.0} m wide at {Of<float>(m, "Center"):0.0}")));
+        }
+
+        /// <summary>Writes a surface for each of these roads into that mod's own list and has it read that again, as after loading. It keeps such a row as long as the road is there, also when it can't show it.</summary>
+        internal static void Enter(World world, IEnumerable<Id> roads)
+        {
+            var city = Home(world); var rows = Mod_.Rows(world.EntityManager, "surfaces", city);
+            foreach (var id in roads)
+            {
+                var r = Mod_.New("surfaces", "Edge", Definitions.To(id), "Surface", 1); var all = Found(world, id); if (all.Count > 0) { OtherMod.Set(r, "Median", OtherMod.Get(all[0], "Data")); OtherMod.Set(r, "Median.End", false); } rows.Add(r);
+            }
+            Mod_.PutRows(world.EntityManager, "surfaces", city, rows); var system = world.GetExistingSystemManaged(Mod_.Type("system")); OtherMod.Set(system, "m_SegmentSurfacesLoaded", false); OtherMod.Set(system, "m_Dirty", true);
         }
 
         /// <summary>The roads that have a surface of that mod.</summary>
