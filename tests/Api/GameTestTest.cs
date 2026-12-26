@@ -60,6 +60,15 @@ internal static class GameTestTest
             Check(Results.Changed(of(60, 24, 60), of(60.3, 24, 60), null).Count == 0, "a rounding counts"); Check(Results.Changed(of(60, 24, 60), of(80, 24, 80), "loop_radius").Count == 0, "the changed one counts");
             Check(Results.Changed(of(60, 24, 60), of(60, 24, 80), "loop_radius@1").Count == 0, "one ramp alone counts"); var r = Results.Changed(of(60, 24, 60), of(80, 30, 80), "loop_radius"); Check(r.Count == 1 && r[0] == "gap 24 > 30", string.Join(", ", r));
         });
+        foreach (double pitch in new[] { 35.0, 55, 75 }) Test($"game test: the camera goes back for a bigger one, {pitch} degrees", () =>
+        {
+            double last = 0; foreach (double across in new[] { 300.0, 600, 1200, 1800 })
+            {
+                var all = new List<P>(); for (int i = 0; i < 24; i++) all.Add(new P(new V(3600 + across / 2 * Math.Sin(i * Math.PI / 12), -3300 + across / 2 * Math.Cos(i * Math.PI / 12)), 500 + i % 3 * 12));
+                var lens = new Lens { pitch = pitch, left = across > 1000 ? -0.44 : -0.92 }.Fit(all, 500); foreach (var p in all) { Check(lens.On(p, out double x, out double y), "it lies behind the camera"); Check(x >= lens.left && x <= lens.right && y >= lens.low && y <= lens.high, $"{across} m: a place at {x:0.00}, {y:0.00} of the screen"); }
+                Check(lens.zoom > last && lens.zoom < Lens.kFarthest, $"{across} m from {lens.zoom:0} m away, after {last:0}"); last = lens.zoom;
+            }
+        });
         Test("game test: order and results", () =>
         {
             var o = Order.Read("{\"name\":\"a\",\"run\":[\"types\"],\"only\":[\"stack\"],\"quit\":false,\"next\":{\"run\":[\"first\"]},\"options\":\"--x\"}"); Check(o.Wants("types Cloverstack") && !o.Wants("types Diamond") && !o.quit && !o.mine && (string)o.next["run"][0] == "first", "the order is read wrongly");

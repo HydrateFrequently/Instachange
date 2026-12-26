@@ -46,15 +46,15 @@ namespace Instachange
         /// <summary>Builds what is shown, compares what stands there then, and takes a picture. click: with a click on the map in place of the button.</summary>
         private IEnumerator Build(bool click, bool picture = true)
         {
-            var plan = m_Tool.Plan; var rules = m_Tool.Ruled; if (plan == null || !m_Tool.Buildable) yield break;
+            var plan = m_Tool.Plan; var rules = m_Tool.Ruled; if (plan == null || !m_Tool.Buildable || plan.Broken) yield break; // a plan that does not fit is shown, and not built
             if (click) m_Hand.Click(); else m_Tool.Set("build", 1); yield return Until(() => m_Tool.JustBuilt, 5); if (!m_To.Is("is built", m_Tool.JustBuilt, click ? "with a click" : "with the button")) yield break;
-            m_Hand.at = null; yield return Frames(10); yield return Until(() => !m_Rules.Busy, 25); yield return Frames(20); Compare(plan, rules, ""); if (picture) yield return Shot("built", plan.aim.at, Math.Max(250, plan.across * 0.9)); m_Built = plan; m_BuiltRules = rules;
+            m_Hand.at = null; yield return Frames(10); yield return Until(() => !m_Rules.Busy, 25); yield return Frames(20); Compare(plan, rules, ""); if (picture) yield return Shot("built", plan); m_Built = plan; m_BuiltRules = rules;
         }
         private Drawn m_Built; private Rules m_BuiltRules;
 
         private void Compare(Drawn plan, Rules rules, string when)
         {
-            var s = m_Rules.Look(plan, rules); m_To.Is("every node stands where it was planned" + when, s.found == s.nodes, $"{s.found} of {s.nodes}"); m_To.Is("every way through can be driven" + when, s.ways > 0 && s.driven == s.ways, $"{s.driven} of {s.ways}{(s.cut.Count > 0 ? ", not " + string.Join("; ", s.cut.Take(6)) : "")}");
+            var s = m_Rules.Look(plan, rules); m_To.Is("every node stands where it was planned" + when, s.found == s.nodes, $"{s.found} of {s.nodes}{(s.gone.Count > 0 ? ": " + string.Join("; ", s.gone.Take(6)) : "")}"); m_To.Is("every way through can be driven" + when, s.ways > 0 && s.driven == s.ways, $"{s.driven} of {s.ways}{(s.cut.Count > 0 ? ", not " + string.Join("; ", s.cut.Take(6)) : "")}");
             if (s.lights + s.dark > 0) m_To.Is("traffic lights are where they should be" + when, s.lit == s.lights && s.darkLit == 0, $"{s.lit} of {s.lights}, and {s.darkLit} too many"); if (rules == null) return;
             m_To.Is("every junction has the planned roads" + when, s.unmatched.Count == 0, s.unmatched.Count == 0 ? $"{s.matched}" : string.Join("; ", s.unmatched.Take(6))); m_To.Is("no wanted turn is missing" + when, s.missing.Count == 0, s.missing.Count == 0 ? null : string.Join("; ", s.missing.Take(8)));
             m_To.Add("no other turn is open" + when, s.extra.Count == 0 ? Results.kPass : Results.kLook, s.extra.Count == 0 ? null : $"{s.extra.Count}: " + string.Join("; ", s.extra.Take(8)));
@@ -65,15 +65,15 @@ namespace Instachange
 
         private IEnumerator First()
         {
-            yield return Find(false); yield return Pick("Diamond"); yield return Aim(m_Field); var told = Told(); Answer("the game takes a diamond", told); yield return Shot("preview", m_Field, 600); yield return Build(true); yield return Empty();
+            yield return Find(false); yield return Pick("Diamond"); yield return Aim(m_Field); var told = Told(); Answer("the game takes a diamond", told); yield return Shot("preview", m_Tool.Plan); yield return Build(true); yield return Empty();
             m_To.Is("the field is empty again", !Roads().Any(r => !m_Start.Contains(r.id) && !r.owned));
         }
 
         /// <summary>The panels in the game's own browser, and whether what they send arrives.</summary>
         private IEnumerator Panels()
         {
-            yield return Find(false); yield return Pick("Diamond"); yield return Aim(m_Field); yield return Shot("small panel", m_Field, 700); m_Tool.Set("workshop", 1); yield return Frames(5); yield return Rest(); yield return Shot("simple", m_Field, 700);
-            m_Tool.Set("advanced", 1); yield return Shot("advanced", m_Field, 700);
+            yield return Find(false); yield return Pick("Diamond"); yield return Aim(m_Field); yield return Shot("small panel", m_Tool.Plan); m_Tool.Set("workshop", 1); yield return Frames(5); yield return Rest(); yield return Shot("simple", m_Tool.Plan);
+            m_Tool.Set("advanced", 1); yield return Shot("advanced", m_Tool.Plan);
             double was = m_Tool.choice.angle, to = 80; if (!Script($"engine.trigger('instachange.set', 'angle', {to});")) { m_To.Add("a panel's setting arrives", Results.kLook, "a script could not be run in the panels"); yield break; }
             yield return Until(() => Math.Abs(m_Tool.choice.angle - to) < 0.01, 3); m_To.Is("a panel's setting arrives", Math.Abs(m_Tool.choice.angle - to) < 0.01, $"angle {was} to {m_Tool.choice.angle}"); yield return Rest(); m_Tool.Renew();
         }
@@ -96,7 +96,7 @@ namespace Instachange
 
         private IEnumerator Type(Catalog.Tile tile)
         {
-            yield return Find(false); yield return Pick(tile.type); yield return Aim(m_Field); var told = Told(); Answer("the game takes it", told); if (!m_Tool.Buildable) yield return Shot("refused", m_Field, Math.Max(300, (m_Tool.Plan?.across ?? 600) * 0.9)); yield return Build(true); yield return Empty();
+            yield return Find(false); yield return Pick(tile.type); yield return Aim(m_Field); var told = Told(); Answer("the game takes it", told); if (!m_Tool.Buildable) yield return Shot("refused", m_Tool.Plan); yield return Build(true); yield return Empty();
         }
 
         // ---- roads that are there ----
@@ -135,7 +135,7 @@ namespace Instachange
             yield return Find(hill); V at = hill ? m_Hill : m_Field; yield return Empty(); foreach (var l in roads()) { yield return Put(l.roads); if (m_Layer.Built) continue; m_To.Add("the test's own roads stand", Results.kLook, "the game refused them, so this case says nothing about the mod"); yield return Empty(); yield break; }
             yield return Pick(type); set?.Invoke(); yield return Aim(at); var told = Told(); var aim = m_Tool.Target;
             m_To.Is("the tool sees the roads that are there", aim != null && (!aim.Free || aim.star != null), aim == null ? "it points at nothing" : $"highway {(aim.highway != null ? "yes" : "no")}, second {(aim.second != null ? "yes" : "no")}, open ends {aim.legs.Count}");
-            yield return Shot("preview", at, Math.Max(300, (m_Tool.Plan?.across ?? 600) * 0.9)); Answer("the game takes it", told); yield return Build(true); yield return Empty();
+            yield return Shot("preview", m_Tool.Plan); Answer("the game takes it", told); yield return Build(true); yield return Empty();
         }
 
         // ---- shaping ----
@@ -150,7 +150,7 @@ namespace Instachange
         private IEnumerator Shape(string type, Func<double, IEnumerator> part)
         {
             yield return Find(false); yield return Empty(); yield return Pick(type); yield return Aim(m_Field); m_Tool.Set("workshop", 1); m_Tool.Set("advanced", 1); yield return Frames(3); yield return Rest();
-            if (m_Tool.Plan == null) { Answer("there is a plan to shape", Told()); yield break; } double view = Math.Max(300, m_Tool.Plan.across * 1.1); Turn(m_Field, view, 75); yield return Wait(1); yield return part(view);
+            if (m_Tool.Plan == null) { Answer("there is a plan to shape", Told()); yield break; } double view = Math.Max(300, m_Tool.Plan.across * 1.1); m_Angle = 75; Frame(m_Tool.Plan, 75); yield return Wait(1); yield return part(view);
         }
 
         /// <summary>One with other lanes and a point dragged, built with the button.</summary>
@@ -197,9 +197,9 @@ namespace Instachange
             if (m_Tool.Under == null || m_Tool.Under.Value.knob != h.knob) { m_To.Add(what, Results.kLook, m_Tool.Under == null ? "the pointer does not find it" : $"{m_Tool.Under.Value.knob} lies at the same place on the screen"); yield break; }
             m_Hand.held = true; m_Hand.Click(); yield return Until(() => m_Tool.Taken != null, 2); if (!m_To.Is(what + ": it is taken", m_Tool.Taken != null)) { m_Hand.held = false; yield break; }
             yield return Pull(h, way * by, what);
-            if (view > 0) yield return Shot(what + " held", m_Field, view, 75); m_Tool.Dragging(out string knob, out double to); m_Hand.held = false; yield return Frames(3); yield return Rest();
+            if (view > 0) yield return Shot(what + " held", m_Tool.Plan, 75); m_Tool.Dragging(out string knob, out double to); m_Hand.held = false; yield return Frames(3); yield return Rest();
             string name = alone || h.knob == Settings.kStub ? h.own ?? h.knob : knob; // The outer ramps go in or out together, each from its own distance.
-            if (h.knob == Settings.kOuter && h.own != null) Kept(what, h.own, to, before, alone ? null : Settings.kOuter); else Kept(what, name, to, before); if (view > 0) yield return Shot(what + " let go", m_Field, view, 75);
+            if (h.knob == Settings.kOuter && h.own != null) Kept(what, h.own, to, before, alone ? null : Settings.kOuter); else Kept(what, name, to, before); if (view > 0) yield return Shot(what + " let go", m_Tool.Plan, 75);
         }
 
         /// <summary>Moves the held pointer over about two seconds, and looks whether the interchange comes along meanwhile.</summary>
@@ -217,9 +217,9 @@ namespace Instachange
                 yield return Again(); var all = m_Tool.Handles.Where(x => x.bend != null).ToList(); if (all.Count == 0) { m_To.Add("ends to pull to the side", Results.kLook, "there are none"); yield break; } Lines(lines); var h = all[0]; string what = lines ? "an end pulled to the side, drawn as lines" : "an end pulled to the side";
                 m_Hand.at = m_Hand.over = h.at; yield return Frames(3); if (m_Tool.Under?.bend != h.bend) { m_To.Add(what, Results.kLook, "the pointer does not find it"); Lines(false); continue; }
                 m_Hand.held = true; m_Hand.Click(); yield return Until(() => m_Tool.Taken != null, 2); if (!m_To.Is(what + ": it is taken", m_Tool.Taken != null)) { m_Hand.held = false; Lines(false); yield break; }
-                yield return Pull(h, new V(h.way.z, -h.way.x) * 40, what); yield return Shot(what + " held", m_Field, view, 75); m_Hand.held = false; yield return Frames(3); yield return Rest(); Lines(false);
+                yield return Pull(h, new V(h.way.z, -h.way.x) * 40, what); yield return Shot(what + " held", m_Tool.Plan, 75); m_Hand.held = false; yield return Frames(3); yield return Rest(); Lines(false);
                 double here = m_Tool.choice.BendOf(h.Second, h.Behind), there = m_Tool.choice.BendOf(h.Second, !h.Behind); m_To.Is(what + ": only that side bends", here != 0 && there == 0, FormattableString.Invariant($"{here:0.00} and {there:0.00} in 1 / km")); bool fits = m_Tool.Buildable && !m_Tool.Plan.Broken; var told = Told();
-                m_To.Add(what + ", the answer", fits ? Results.kPass : Results.kLook, fits ? null : Why(told), told); if (!lines) yield return Shot(what + " let go", m_Field, view, 75);
+                m_To.Add(what + ", the answer", fits ? Results.kPass : Results.kLook, fits ? null : Why(told), told); if (!lines) yield return Shot(what + " let go", m_Tool.Plan, 75);
             }
         }
 
@@ -238,7 +238,7 @@ namespace Instachange
             {
                 yield return Again(); if (i >= m_Tool.Arrows.Count || Camera.main == null) yield break; var a = m_Tool.Arrows[i]; string what = $"arrow {(a.ramp != null ? a.ramp.Substring(a.ramp.IndexOf('@') + 1) : a.first ? "first road" : "second road")} {(a.up ? "up" : "down")}"; m_Hand.at = a.at; m_Hand.over = m_Tool.Spot(a, Camera.main); yield return Frames(3);
                 if (!m_Tool.OverArrow(out string text)) { m_To.Add(what, Results.kLook, "the pointer does not find it"); continue; } m_Hand.Click(); yield return Frames(3); yield return Rest(); var told = Told(); bool good = m_Tool.Plan != null && (a.ramp == null ? m_Tool.Plan.layers == a.to : m_Tool.Plan.levels.TryGetValue(a.ramp, out var l) && l[0] == a.to);
-                m_To.Is(what, good, good ? $"{text}, {(m_Tool.Buildable && !m_Tool.Plan.Broken ? "the game takes it" : "not taken: " + Why(told))}" : Why(told), told); if (good && pictures++ < 2) yield return Shot(what, m_Field, view, 35);
+                m_To.Is(what, good, good ? $"{text}, {(m_Tool.Buildable && !m_Tool.Plan.Broken ? "the game takes it" : "not taken: " + Why(told))}" : Why(told), told); if (good && pictures++ < 2) yield return Shot(what, m_Tool.Plan, 35);
             }
         }
 
@@ -246,7 +246,7 @@ namespace Instachange
         private IEnumerator Lights(string type, double view)
         {
             var recipe = Solver.Recipes.First(r => r.name == type); var none = new List<string>(); int n = 0, pictures = 0;
-            foreach (var row in Sheet.Of(recipe).Where(r => !r.toggle)) { n++; m_Tool.Set("point:" + row.name, 1); yield return Until(() => m_Tool.Lit(row.name) != null, 4); var lit = m_Tool.Lit(row.name); if (lit == null || lit.Count == 0) none.Add(row.name); else if (pictures++ < 2) yield return Shot("lit by " + row.name, m_Field, view, 75, 0.4f); m_Tool.Set("point:" + row.name, 0); }
+            foreach (var row in Sheet.Of(recipe).Where(r => !r.toggle)) { n++; m_Tool.Set("point:" + row.name, 1); yield return Until(() => m_Tool.Lit(row.name) != null, 4); var lit = m_Tool.Lit(row.name); if (lit == null || lit.Count == 0) none.Add(row.name); else if (pictures++ < 2) yield return Shot("lit by " + row.name, m_Tool.Plan, 75, 0.4f); m_Tool.Set("point:" + row.name, 0); }
             m_To.Is("settings light up what they change", none.Count < n, $"{n - none.Count} of {n}{(none.Count > 0 ? ", nothing for " + string.Join(", ", none) : "")}");
         }
 
@@ -273,7 +273,7 @@ namespace Instachange
             foreach (string name in new[] { "bend", "secondBend" })
             {
                 yield return Again(); if (m_Tool.Target == null || !(name == "bend" ? m_Tool.Target.TakesBend : m_Tool.Target.TakesSecondBend)) continue; m_Tool.Set(name, 0.8); yield return Frames(2); yield return Rest(); var told = Told();
-                m_To.Add($"{name} of 1,250 m", m_Tool.Buildable && !m_Tool.Plan.Broken ? Results.kPass : Results.kLook, m_Tool.Buildable && !m_Tool.Plan.Broken ? null : Why(told), told); yield return Shot(name, m_Field, view, 75);
+                m_To.Add($"{name} of 1,250 m", m_Tool.Buildable && !m_Tool.Plan.Broken ? Results.kPass : Results.kLook, m_Tool.Buildable && !m_Tool.Plan.Broken ? null : Why(told), told); yield return Shot(name, m_Tool.Plan, 75);
             }
         }
 
@@ -287,7 +287,7 @@ namespace Instachange
             yield return Frames(3); yield return Rest(); var told = Told(); var plan = m_Tool.Plan;
             if (plan != null && !plan.Broken) { m_To.Add("it does not fit", Results.kLook, "it fits all the same", told); yield return Empty(); yield break; }
             m_To.Is("the nearest plan is shown", plan != null, plan == null ? Why(told) : "it breaks " + string.Join(", ", plan.breaks), told); m_To.Is("the tool says why", m_Tool.Refused != null, m_Tool.Refused?.title); if (plan == null) yield break;
-            m_To.Add("the game marks what it refuses", m_Tool.Red() > 0 ? Results.kPass : Results.kLook, $"{m_Tool.Red()} roads red, {m_Tool.Marked().Count} icons"); yield return Shot("nearest", m_Field, Math.Max(300, plan.across), 60);
+            m_To.Add("the game marks what it refuses", m_Tool.Red() > 0 ? Results.kPass : Results.kLook, $"{m_Tool.Red()} roads red, {m_Tool.Marked().Count} icons"); yield return Shot("nearest", plan, 60);
             m_Tool.Set("workshop", 0); yield return Frames(3); yield return Rest();
             if (m_Tool.Plan?.Broken == true) { m_Hand.Click(); yield return Frames(10); m_To.Is("a click opens the workshop and builds nothing", m_Tool.Workshop && !m_Tool.JustBuilt); }
             m_Tool.Set("workshop", 1); yield return Frames(3); yield return Rest(); var handle = m_Tool.Handles.FirstOrDefault(); if (m_Tool.Handles.Count > 0) { yield return Drag(handle, 10, "dragging it all the same", false, 0); } yield return Empty();
@@ -299,13 +299,13 @@ namespace Instachange
         private IEnumerator Kinds(string type)
         {
             yield return Find(false); yield return Empty(); yield return Pick(type); yield return Aim(m_Field); m_Tool.Set("workshop", 1); yield return Frames(3); yield return Rest(); if (m_Tool.Plan == null) { Answer("there is a plan", Told()); yield break; }
-            double view = Math.Max(300, m_Tool.Plan.across * 1.1); Turn(m_Field, view, 75); yield return Wait(1); var tracks = m_Tool.Handles.Where(h => h.track != null && Choice.Becomes(m_Tool.Plan, h.track) != null).Select(h => h.track).Distinct().Take(3).ToList(); m_To.Add("ramps that can be of another kind", tracks.Count > 0 ? Results.kPass : Results.kLook, string.Join(", ", tracks));
+            double view = Math.Max(300, m_Tool.Plan.across * 1.1); m_Angle = 75; Frame(m_Tool.Plan, 75); yield return Wait(1); var tracks = m_Tool.Handles.Where(h => h.track != null && Choice.Becomes(m_Tool.Plan, h.track) != null).Select(h => h.track).Distinct().Take(3).ToList(); m_To.Add("ramps that can be of another kind", tracks.Count > 0 ? Results.kPass : Results.kLook, string.Join(", ", tracks));
             foreach (string track in tracks)
             {
                 var all = m_Tool.Handles.Where(x => x.track == track).ToList(); if (all.Count == 0) { m_To.Add(track, Results.kLook, "it has no point any more"); continue; } string was = m_Tool.Plan.type + " " + Mixed.Of(m_Tool.Plan.type, m_Tool.Plan.used), what = $"{track}, {Choice.Becomes(m_Tool.Plan, track)}"; var h = all[0];
                 m_Hand.at = m_Hand.over = h.at; m_Hand.other = true; yield return Frames(3); if (m_Tool.Under?.track != track) { m_Hand.other = false; m_To.Add(what, Results.kLook, "the pointer does not find it"); continue; }
                 m_Hand.held = true; m_Hand.Click(); yield return Until(() => m_Tool.Taken != null, 2); m_Hand.held = false; yield return Frames(3); m_Hand.other = false; yield return Rest(); string now = m_Tool.Plan == null ? null : m_Tool.Plan.type + " " + Mixed.Of(m_Tool.Plan.type, m_Tool.Plan.used); var told = Told();
-                m_To.Add(what, now != null && now != was && m_Tool.Buildable ? Results.kPass : Results.kLook, now == null ? Why(told) : now == was ? "it stayed as it was: " + (m_Tool.KindSaid ?? "nothing was said") : m_Tool.Buildable ? $"{was} > {now}" : Why(told), told); yield return Shot(track, m_Field, view, 75);
+                m_To.Add(what, now != null && now != was && m_Tool.Buildable ? Results.kPass : Results.kLook, now == null ? Why(told) : now == was ? "it stayed as it was: " + (m_Tool.KindSaid ?? "nothing was said") : m_Tool.Buildable ? $"{was} > {now}" : Why(told), told); yield return Shot(track, m_Tool.Plan, 75);
             }
             if (m_Tool.Buildable) yield return Build(false); yield return Empty();
         }
@@ -318,18 +318,18 @@ namespace Instachange
         private IEnumerator InDitch(string type, int layers, int place)
         {
             yield return Find(false); yield return Empty(); V at = m_Field + new V(place * m_Half / 2, 0); yield return Pick(type); yield return Aim(at); m_Tool.Set("workshop", 1); yield return Frames(3); yield return Rest(); if (m_Tool.Plan == null) { Answer("there is a plan", Told()); yield break; }
-            double view = Math.Max(300, m_Tool.Plan.across); Turn(at, view, 35); yield return Wait(1); var been = new HashSet<int> { m_Tool.Plan.layers }; var way = new List<int>(been);
+            double view = Math.Max(300, m_Tool.Plan.across); m_Angle = 35; Frame(m_Tool.Plan, 35); yield return Wait(1); var been = new HashSet<int> { m_Tool.Plan.layers }; var way = new List<int>(been);
             for (int i = 0; i < 6 && m_Tool.Plan != null && m_Tool.Plan.layers != layers; i++)
             {
                 var next = m_Tool.Arrows.Where(a => !been.Contains(a.to)).OrderBy(a => a.to == layers ? 0 : 1).ToList(); if (next.Count == 0 || Camera.main == null) break; var arrow = next[0]; been.Add(arrow.to); way.Add(arrow.to); m_Hand.at = arrow.at; m_Hand.over = m_Tool.Spot(arrow, Camera.main); yield return Frames(3);
                 if (!m_Tool.OverArrow(out _)) { m_To.Add($"arrow to {arrow.to}", Results.kLook, "the pointer does not find it"); continue; } m_Hand.Click(); yield return Frames(3); yield return Rest();
             }
             m_Hand.over = null; var told = Told(); if (!m_To.Is("the arrows lead to a ditch", m_Tool.Plan?.layers == layers, "by way of " + string.Join(", ", way), told)) { yield return Empty(); yield break; }
-            var ditch = m_Tool.Ditch; m_To.Is("the ditch is known", ditch != null); Answer("the game takes it", told); yield return Shot("preview", at, view, 35); if (!m_Tool.Buildable || ditch == null) { yield return Empty(); yield break; }
+            var ditch = m_Tool.Ditch; m_To.Is("the ditch is known", ditch != null); Answer("the game takes it", told); yield return Shot("preview", m_Tool.Plan, 35); if (!m_Tool.Buildable || ditch == null) { yield return Empty(); yield break; }
             // Where the road is deep down: how high the land is there before and after.
             var deep = ditch.roads.SelectMany(r => new[] { r.curve[0], r.curve[3] }).Select(p => new { p, before = Here.Ground(p.Flat) }).Where(x => x.before - x.p.y > 6).ToList(); yield return Build(false, false); yield return Wait(3);
             double off = deep.Count == 0 ? 1e9 : deep.Max(x => Math.Abs(Here.Ground(x.p.Flat) - x.p.y)); m_To.Is("the land is dug down to the road", off < 2.5, deep.Count == 0 ? "no part of it is deep" : FormattableString.Invariant($"{deep.Count} places, {deep.Max(x => x.before - x.p.y):0.0} m deep, at most {off:0.0} m beside the road's height"));
-            yield return Shot("built", at, view, 35); yield return Shot("built, near", at, 160, 20); yield return Empty();
+            yield return Shot("built", m_Built, 35); yield return Shot("built, near", at, 160, 20); yield return Empty();
         }
 
         // ---- spokes ----
@@ -345,7 +345,7 @@ namespace Instachange
         private IEnumerator Spoke(string type, int n)
         {
             yield return Find(false); yield return Empty(); yield return Pick(type); m_Tool.Set("spokes", n); if (m_Tool.choice.spokes != n) { m_To.Add("takes that many", Results.kPass, $"no, {m_Tool.choice.spokes} is the least"); yield break; }
-            yield return Aim(m_Field); var told = Told(); Answer("the game takes it", told); if (!m_Tool.Buildable) yield return Shot("refused", m_Field, Math.Max(300, (m_Tool.Plan?.across ?? 600) * 0.9)); yield return Build(true); yield return Empty();
+            yield return Aim(m_Field); var told = Told(); Answer("the game takes it", told); if (!m_Tool.Buildable) yield return Shot("refused", m_Tool.Plan); yield return Build(true); yield return Empty();
         }
 
         // ---- lanes, angles, hills: only the preview ----
@@ -366,12 +366,12 @@ namespace Instachange
 
         private IEnumerator Only(string type, Action set)
         {
-            yield return Find(false); yield return Pick(type); set(); yield return Aim(m_Field); var told = Told(); bool good = m_Tool.Buildable && !m_Tool.Plan.Broken; Answer("the game takes it", told); if (!good) yield return Shot("refused", m_Field, Math.Max(300, (m_Tool.Plan?.across ?? 600) * 0.9));
+            yield return Find(false); yield return Pick(type); set(); yield return Aim(m_Field); var told = Told(); bool good = m_Tool.Buildable && !m_Tool.Plan.Broken; Answer("the game takes it", told); if (!good) yield return Shot("refused", m_Tool.Plan);
         }
 
         private IEnumerator Hill(Catalog.Tile tile)
         {
-            yield return Find(true); yield return Pick(tile.type); yield return Aim(m_Hill); var told = Told(); bool good = m_Tool.Buildable && !m_Tool.Plan.Broken; m_To.Add("the game takes it", good ? Results.kPass : Results.kLook, good ? $"{told["across_m"]} m" : Why(told), told); yield return Shot("preview", m_Hill, Math.Max(300, (m_Tool.Plan?.across ?? 600) * 0.9), 35);
+            yield return Find(true); yield return Pick(tile.type); yield return Aim(m_Hill); var told = Told(); bool good = m_Tool.Buildable && !m_Tool.Plan.Broken; m_To.Add("the game takes it", good ? Results.kPass : Results.kLook, good ? $"{told["across_m"]} m" : Why(told), told); yield return Shot("preview", m_Tool.Plan, 35);
         }
 
         // ---- clean-up ----
@@ -382,7 +382,7 @@ namespace Instachange
             yield return Find(false); yield return Empty(); yield return Pick("Diamond"); m_Tool.Set("tidy", 0); m_Tool.Set("realistic", 0); yield return Aim(m_Field); var plan = m_Tool.Plan; if (plan == null || !m_Tool.Buildable) { Answer("the diamond stands", Told()); yield break; }
             var city = Here; var rules = Rules.Of(plan, n => city.Named(n, out _), city.Left); yield return Build(true, false); var before = m_Rules.Look(plan, rules); m_To.Is("without rules more turns are open", before.extra.Count > 0, $"{before.extra.Count}");
             yield return Pick(Catalog.Clean); Existing one = null; if (!all) { var ramp = Roads().Where(s => !m_Start.Contains(s.id) && s.type.name == "Highway Oneway - 1 lane").OrderBy(s => (s.curve.At(0.5).Flat - m_Field).Length).FirstOrDefault(); one = ramp == null ? null : Existing.At(new Streets(Here), ramp.id); if (!m_To.Is("it finds the interchange", one != null, one == null ? null : $"{one.junctions.Count} junctions")) yield break; }
-            yield return Sweep(one); if (m_Clean.Result != "CLEAN_DONE") yield break; yield return Frames(20); Compare(plan, rules, " after the clean-up"); yield return Shot("cleaned up", m_Field, 500); m_Hand = new Hand(); yield return Empty();
+            yield return Sweep(one); if (m_Clean.Result != "CLEAN_DONE") yield break; yield return Frames(20); Compare(plan, rules, " after the clean-up"); yield return Shot("cleaned up", plan); m_Hand = new Hand(); yield return Empty();
         }
 
         /// <summary>The clean-up from its question to its end.</summary>

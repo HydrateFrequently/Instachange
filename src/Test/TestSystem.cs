@@ -215,20 +215,33 @@ namespace Instachange
 
         private V m_Field, m_Hill; private double m_Half; private bool m_HasField, m_HasHill;
 
-        /// <summary>The flattest empty and dry place near the middle of the map, and one on a hill. The same on every run, because the map is.</summary>
+        /// <summary>An empty and dry place, the flattest of the map and then made flat, and one on a hill, well away from it. The same on every run, because the map is.</summary>
         private IEnumerator Find(bool hill)
         {
-            if (hill ? m_HasHill : m_HasField) yield break;
-            foreach (double half in hill ? new[] { 700.0 } : new[] { 1500.0, 1200, 900 })
+            const double kHill = 700; if (hill ? m_HasHill : m_HasField) yield break;
+            Func<V, double, bool> apart = (c, half) => { if (hill ? !m_HasField : !m_HasHill) return true; var d = c - (hill ? m_Field : m_Hill); return Math.Max(Math.Abs(d.x), Math.Abs(d.z)) > half + (hill ? m_Half : kHill) + 2 * kRim; };
+            foreach (double half in hill ? new[] { kHill } : new[] { 1500.0, 1200, 900 })
             {
                 double least = 1e9; V best = default; var city = Here; int n = 0;
-                foreach (var c in Enumerable.Range(0, 1369).Select(i => new V((i % 37 - 18) * 300, (i / 37 - 18) * 300)).Where(c => Math.Max(Math.Abs(c.x), Math.Abs(c.z)) + half < 6900).OrderBy(c => c.Length).ThenBy(c => c.x).ThenBy(c => c.z))
+                foreach (var c in Enumerable.Range(0, 1369).Select(i => new V((i % 37 - 18) * 300, (i / 37 - 18) * 300)).Where(c => Math.Max(Math.Abs(c.x), Math.Abs(c.z)) + half < 6900 && apart(c, half)).OrderBy(c => c.Length).ThenBy(c => c.x).ThenBy(c => c.z))
                 {
-                    if (++n % 4 == 0) { yield return null; city = Here; } double range = Range(city, c, half); if (range > 1e8) continue; double bad = hill ? Math.Abs(range - 60) : range; if (bad < least) { least = bad; best = c; } if (bad < (hill ? 8 : 22)) break;
+                    if (++n % 4 == 0) { yield return null; city = Here; } double range = Range(city, c, half); if (range > 1e8) continue; double bad = hill ? Math.Abs(range - 60) : range; if (bad < least) { least = bad; best = c; } if (bad < (hill ? 8 : 5)) break;
                 }
-                if (least > 1e8) continue; if (hill) { m_Hill = best; m_HasHill = true; } else { m_Field = best; m_Half = half; m_HasField = true; } Setup(hill ? "Hill" : "Field", FormattableString.Invariant($"{best.x:0}, {best.z:0}, {Range(city, best, half):0} m up and down")); yield break;
+                if (least > 1e8) continue; if (hill) { m_Hill = best; m_HasHill = true; } else { m_Field = best; m_Half = half; m_HasField = true; } Setup(hill ? "Hill" : "Field", FormattableString.Invariant($"{best.x:0}, {best.z:0}, {Range(city, best, half):0} m up and down")); if (!hill && !m_Order.mine) yield return Flatten(least); yield break;
             }
             throw new InvalidOperationException("no empty and dry place was found");
+        }
+
+        private const double kRim = 200;
+
+        /// <summary>Makes the field flat. On hilly land the game refuses roads for the land's sake, and that says nothing about the mod. Only in the test's own city.</summary>
+        private IEnumerator Flatten(double before)
+        {
+            var city = Here; var all = new List<double>(); for (double x = -m_Half; x <= m_Half; x += 100) for (double z = -m_Half; z <= m_Half; z += 100) all.Add(city.Ground(m_Field + new V(x, z))); all.Sort(); double level = all[all.Count / 2], full = m_Half + 60, end = full + kRim;
+            int changed = Digging.Change(World, m_Field - new V(end, end), m_Field + new V(end, end), (p, now) => { var d = p - m_Field; double out_ = Math.Max(Math.Abs(d.x), Math.Abs(d.z)), k = Math.Max(0, Math.Min(1, (out_ - full) / kRim)); k = k * k * (3 - 2 * k); return level + (now - level) * k; });
+            // The game reads the new heights back a few frames later.
+            yield return Until(() => Range(Here, m_Field, m_Half) < 2, 20); yield return Frames(30); double left = Range(Here, m_Field, m_Half); Setup("Field made flat", FormattableString.Invariant($"{changed} places changed, {left:0.0} m up and down is left"));
+            if (left > 25) Mod.log.Warn("Test: the field is still hilly, so what the game refuses for the slope says nothing about the mod");
         }
 
         /// <summary>How far the ground goes up and down there. Too much to use when there is water or a road.</summary>
@@ -243,14 +256,14 @@ namespace Instachange
         private IEnumerator Pick(Catalog.Tile tile)
         {
             var prefabs = World.GetOrCreateSystemManaged<PrefabSystem>(); if (!prefabs.TryGetPrefab(new PrefabID(nameof(InterchangePrefab), tile.Prefab), out var p)) throw new InvalidOperationException("no tile " + tile.Prefab);
-            m_Hand = new Hand(); m_Tool.hand = tile == Catalog.Clean ? null : m_Hand; if (!m_Tools.ActivatePrefabTool(p)) throw new InvalidOperationException("the game did not start the tool for " + tile.Prefab); yield return Frames(3); if (tile != Catalog.Clean) m_Tool.Renew();
+            m_Angle = 55; m_Framed = null; m_Hand = new Hand(); m_Tool.hand = tile == Catalog.Clean ? null : m_Hand; if (!m_Tools.ActivatePrefabTool(p)) throw new InvalidOperationException("the game did not start the tool for " + tile.Prefab); yield return Frames(3); if (tile != Catalog.Clean) m_Tool.Renew();
         }
         private IEnumerator Pick(string type) => Pick(Catalog.Tiles.First(t => t.type == type));
 
         private P Ground(V p) => new P(p, Here.Ground(p));
 
         /// <summary>Points at a place and waits for the answer. first: seconds until something was shown.</summary>
-        private IEnumerator Aim(V p) { m_Hand.over = null; m_Hand.at = Ground(p); yield return Frames(2); yield return Rest(); }
+        private IEnumerator Aim(V p) { if (!m_Order.mine && m_Framed == null) Turn(p, 900, m_Angle); m_Hand.over = null; m_Hand.at = Ground(p); yield return Frames(2); yield return Rest(); }
 
         private float m_First, m_Took;
         /// <summary>Waits until the tool has its answer, and it has stayed the same for some frames.</summary>
@@ -258,7 +271,7 @@ namespace Instachange
         {
             float from = Now; m_First = -1; int still = 0; Drawn last = null;
             while (Now - from < most) { yield return null; if (m_First < 0 && m_Tool.Shown) m_First = Now - from; still = m_Tool.Rests && m_Tool.Plan == last ? still + 1 : 0; last = m_Tool.Plan; if (still > 12) break; }
-            m_Took = Now - from;
+            m_Took = Now - from; if (!m_Order.mine && !m_Hand.held && m_Tool.Plan != null && (m_Tool.Plan != m_Framed || m_Angle != m_FramedAt)) { Frame(m_Tool.Plan, m_Angle); yield return Frames(3); }
         }
 
         /// <summary>What stands on the screen, as numbers.</summary>
@@ -284,9 +297,26 @@ namespace Instachange
             File.WriteAllBytes(Path.Combine(m_To.folder, file), done.Task.Result); m_To.Add("picture " + what, Results.kPass, file);
         }
 
+        /// <summary>A picture of this whole interchange, from as far away as its size needs.</summary>
+        private IEnumerator Shot(string what, Drawn plan, double angle = 55, float wait = 1.2f) { if (plan != null) Frame(plan, angle); return Shot(what, m_Field, 0, angle, wait); }
+
+        private Drawn m_Framed;
+        private double m_FramedAt;
+        /// <summary>How the camera looks down while a case runs.</summary>
+        private double m_Angle = 55;
+
+        /// <summary>Moves the camera so that the whole interchange is in sight beside the panels. New highways go on far beyond it and are cut off.</summary>
+        private void Frame(Drawn plan, double angle)
+        {
+            double reach = Math.Max(plan.across, Math.Max(plan.width, plan.depth)) / 2 * 1.05; var at = plan.aim.at; var all = plan.roads.SelectMany(x => new[] { x.curve[0], new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]).At(0.5), x.curve[3] }).Where(p => (p.Flat - at).Length <= reach).ToList();
+            if (m_Tool.Opened) all.AddRange(m_Tool.Handles.Select(h => h.at).Where(p => (p.Flat - at).Length <= 2 * reach)); if (all.Count == 0) all.Add(Ground(at)); var eye = Camera.main;
+            var lens = new Lens { pitch = angle, view = eye?.fieldOfView ?? 40, aspect = eye?.aspect ?? 16 / 9.0 }; if (m_Tool.Opened) lens.left = -0.44; lens.Fit(all, Ground(at).y); m_Framed = plan; m_FramedAt = angle; Turn(lens.pivot.Flat, lens.zoom, angle);
+        }
+
+        /// <summary>A zoom of 0 leaves the camera where it is.</summary>
         private void Turn(V at, double zoom, double angle)
         {
-            var cam = World.GetOrCreateSystemManaged<CameraUpdateSystem>().gamePlayController; if (cam == null) return; var p = Ground(at); cam.pivot = new Vector3((float)p.x, (float)p.y, (float)p.z); cam.angle = new float2(20f, (float)angle); cam.zoom = (float)zoom;
+            if (zoom <= 0) return; var cam = World.GetOrCreateSystemManaged<CameraUpdateSystem>().gamePlayController; if (cam == null) return; var p = Ground(at); cam.pivot = new Vector3((float)p.x, (float)p.y, (float)p.z); cam.angle = new float2(20f, (float)angle); cam.zoom = (float)zoom;
         }
 
         /// <summary>As Subcontractor's screenshots, which work in the game: the back buffer is upside down on Direct3D, and the JPEG needs rows from below.</summary>

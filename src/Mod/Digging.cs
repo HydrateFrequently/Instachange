@@ -57,25 +57,32 @@ namespace Instachange
     {
         public static void Dig(World world, Ditch ditch, double sides)
         {
-            var terrain = world.GetOrCreateSystemManaged<TerrainSystem>(); if (!(terrain.heightmap is RenderTexture map)) { Mod.log.Warn("Ditch: the game's land is not where it was, so the sides stay steep"); return; }
+            ditch.Area(sides, out var from, out var to); int lower = Change(world, from, to, (p, now) => Math.Min(now, ditch.Land(p, sides)));
+            if (lower > 0) Mod.log.Info($"Ditch: sides of {sides:0} degrees, {lower} places of the land are lower now"); else if (lower < 0) Mod.log.Warn("Ditch: the sides stay steep");
+        }
+
+        /// <summary>Gives the land in this area new heights, each from its place and its height now. How many places have changed, or -1 when the land can't be reached.</summary>
+        public static int Change(World world, V from, V to, Func<V, double, double> height)
+        {
+            var terrain = world.GetOrCreateSystemManaged<TerrainSystem>(); if (!(terrain.heightmap is RenderTexture map)) { Mod.log.Warn("Land: it is not where it was in the game"); return -1; }
             // One place of the map every 3.5 m. Its first one lies half of that inside the corner.
-            ditch.Area(sides, out var from, out var to); float2 per = new float2(map.width, map.height) / terrain.playableArea, off = terrain.playableOffset, range = terrain.heightScaleOffset;
-            int2 a = math.max(0, (int2)math.floor((new float2((float)from.x, (float)from.z) - off) * per)), b = math.min(new int2(map.width, map.height), (int2)math.ceil((new float2((float)to.x, (float)to.z) - off) * per)), n = b - a; if (math.any(n < 1)) return;
-            var read = AsyncGPUReadback.Request(map, 0, a.x, n.x, a.y, n.y, 0, 1); read.WaitForCompletion(); if (read.hasError) { Mod.log.Warn("Ditch: the land could not be read, so the sides stay steep"); return; }
-            var land = read.GetData<ushort>().ToArray(); int lower = 0; if (land.Length != n.x * n.y) { Mod.log.Warn($"Ditch: {land.Length} heights for {n.x} x {n.y} places, so the sides stay steep"); return; }
+            float2 per = new float2(map.width, map.height) / terrain.playableArea, off = terrain.playableOffset, range = terrain.heightScaleOffset;
+            int2 a = math.max(0, (int2)math.floor((new float2((float)from.x, (float)from.z) - off) * per)), b = math.min(new int2(map.width, map.height), (int2)math.ceil((new float2((float)to.x, (float)to.z) - off) * per)), n = b - a; if (math.any(n < 1)) return 0;
+            var read = AsyncGPUReadback.Request(map, 0, a.x, n.x, a.y, n.y, 0, 1); read.WaitForCompletion(); if (read.hasError) { Mod.log.Warn("Land: it could not be read"); return -1; }
+            var land = read.GetData<ushort>().ToArray(); int changed = 0; if (land.Length != n.x * n.y) { Mod.log.Warn($"Land: {land.Length} heights for {n.x} x {n.y} places"); return -1; }
             for (int z = 0; z < n.y; z++) for (int x = 0; x < n.x; x++)
             {
-                var at = (new float2(a.x + x, a.y + z) + 0.5f) / per + off; double most = ditch.Land(new V(at.x, at.y), sides); if (most > 1e8) continue;
-                int h = (int)Math.Round(math.clamp((most - range.y) / range.x, 0, 1) * 65535); if (h < land[x + z * n.x]) { land[x + z * n.x] = (ushort)h; lower++; }
+                var at = (new float2(a.x + x, a.y + z) + 0.5f) / per + off; int was = land[x + z * n.x]; double now = was / 65535.0 * range.x + range.y, then = height(new V(at.x, at.y), now); if (then == now) continue;
+                int h = (int)Math.Round(math.clamp((then - range.y) / range.x, 0, 1) * 65535); if (h != was) { land[x + z * n.x] = (ushort)h; changed++; }
             }
-            if (lower == 0) return; var part = new Texture2D(n.x, n.y, GraphicsFormat.R16_UNorm, TextureCreationFlags.None);
+            if (changed == 0) return 0; var part = new Texture2D(n.x, n.y, GraphicsFormat.R16_UNorm, TextureCreationFlags.None);
             try
             {
                 part.SetPixelData(land, 0); part.Apply(false); Graphics.CopyTexture(part, 0, 0, 0, 0, n.x, n.y, map, 0, 0, a.x, a.y);
                 // A brush that changes nothing: with it the game takes notice of the new heights, as after its own terrain tool.
                 float2 min = a / per + off, max = b / per + off; var middle = (min + max) / 2;
                 terrain.ApplyBrush(TerraformingType.Shift, new Bounds2(min, max), new Brush { m_Position = new float3(middle.x, 0f, middle.y), m_Size = math.cmax(max - min), m_Strength = 1f, m_Opacity = 1f }, Texture2D.blackTexture);
-                Mod.log.Info($"Ditch: sides of {sides:0} degrees, {lower} places of the land are lower now");
+                return changed;
             }
             finally { UnityEngine.Object.Destroy(part); }
         }

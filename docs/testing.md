@@ -2,7 +2,11 @@
 
 The tests in `tests/` run outside the game with a made-up city. Whether the game takes a plan, and whether the player's tool does what it should there, only the game can say. For that the mod can test itself: a script opens a new city, moves a pointer of its own through the player's tool, compares what comes of it with the plan, and takes pictures. Nobody has to touch the mouse.
 
-**Written on 26 December 2026. It compiles against the game; it has not run there yet.** Loading a city by script, the camera and the pictures are done as in `reference/src/Bench.cs`, which has.
+**Written on 26 December 2026. A first version has run in the game on that day**: loading a city, pointing, clicking, building, the panels and the pictures work. Three things came of it, and those have not run there yet:
+
+- The map has no field that is flat enough, so the test makes its own one flat (`TestSystem.Flatten`). On hilly land the game refuses roads for the land's sake, and that says nothing about the mod. The group `hill` has a place of its own.
+- Where two roads go on in one line the game makes no lanes in the node, because they would have no length. The lanes of the two roads meet at one path node there, and `RulesSystem.Ways` in `Peek.cs` reads that too.
+- The camera stands as far away as the size of each interchange needs, with all of it in the part of the screen that no panel covers (`Lens.cs`).
 
 ## The build
 
