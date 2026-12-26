@@ -240,8 +240,8 @@ namespace Instachange
             foreach (var e in ends.Where(e => e.Swings))
             {
                 double half = (e.at.Flat - aim.at).Length / 2; bool second = e.Second; P best = default(P); double near = 1e9;
-                foreach (var x in roads.Where(x => Pointed.Thing(x.track) is string t && (second ? t == "B" || t == "road" : t == "A"))) for (int i = 0; i <= 4; i++) { P p = new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]).At(i / 4.0); V v = p.Flat - aim.at; double off = Math.Abs(v.Length - half) + (v.Dot(e.at.Flat - aim.at) > 0 ? 0 : 1e6); if (off < near) { near = off; best = p; } }
-                if (near < 40) yield return new Handle { knob = kBend, track = second ? roads.Any(r => r.track.StartsWith("road", StringComparison.Ordinal)) ? "road" : "B+" : "A+", bend = e.bend, way = e.way, at = best, perMetre = 1 };
+                foreach (var x in roads.Where(x => Pointed.Thing(x.track) is string t && (second ? t == "B" || t == "road" : t == "A"))) for (int i = 0; i <= 4; i++) { P p = new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]).At(i / 4.0); V v = p.Flat - aim.at; double off = (v - (e.at.Flat - aim.at) * 0.5).Length; if (off < near) { near = off; best = p; } }
+                if (near < Math.Max(40, half * 0.5)) yield return new Handle { knob = kBend, track = second ? roads.Any(r => r.track.StartsWith("road", StringComparison.Ordinal)) ? "road" : "B+" : "A+", bend = e.bend, way = e.way, at = best, perMetre = 1 };
             }
         }
 
