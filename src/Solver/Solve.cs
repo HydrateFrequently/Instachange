@@ -106,7 +106,7 @@ namespace RampSolver
                 }
                 if (why != null) { string kind = Plain(why); r.refused.TryGetValue(first.TryGetValue(kind, out string f) ? f : why, out int c); if (f != null && Miss(why) < Miss(f)) r.refused.Remove(f); else if (f != null) why = f; first[kind] = why; r.refused[why] = c + 1; continue; }
                 // A post on a road is refused by the game: any plan without one is better, and the search goes on for it.
-                if (!recipe.drawn && b.plan.score < least) { int bad = b.plan.onRoads = OnRoads(b.plan); if (bad > 0) b.plan.score += kBad + bad; }
+                if (!recipe.drawn && b.plan.score < least) { var bits = Bits(b.plan); int bad = b.plan.onRoads = OnRoads(bits); if (bad > 0) b.plan.score += kBad + bad; if (recipe.name.StartsWith("Single point", StringComparison.Ordinal)) b.plan.score += kTight * Corners.Tight(bits.bits); }
                 for (int i = 0; i < knobs.Length; i++) b.plan.used[knobs[i].name] = Math.Round(at[i], 1);
                 foreach (var g in site.given) if (knobs.Any(k => g.Key.StartsWith(k.name + "@", StringComparison.Ordinal))) b.plan.used[g.Key] = Math.Round(g.Value[0], 1);
                 int place = good.FindIndex(x => x.Key > b.plan.score); good.Insert(place < 0 ? good.Count : place, new KeyValuePair<double, double[]>(b.plan.score, at));
@@ -150,8 +150,14 @@ namespace RampSolver
         /// <summary>Added to the score of a plan with a post on a road, more than any good one has.</summary>
         private const double kBad = 100;
 
-        /// <summary>How many posts would stand on a road. Cutting a plan moves some of its ends, so it is done with a copy, which is the plan in the mirror.</summary>
-        private static int OnRoads(Plan plan) { var copy = plan.Flipped(); Levels.Again(copy); return PostList.Of(new Pieces(copy)).Count(p => p.room < 0); }
+        /// <summary>What a piece counts that its joints take up whole: enough that a somewhat larger plan without one is better.</summary>
+        private const double kTight = 8;
+
+        /// <summary>The pieces of a plan. Cutting it moves some of its ends, so it is done with a copy: the mirror of its mirror, as in the mirror itself some cuts fall elsewhere.</summary>
+        private static Pieces Bits(Plan plan) { var copy = plan.Flipped().Flipped(); Levels.Again(copy); return new Pieces(copy); }
+
+        /// <summary>How many posts would stand on a road.</summary>
+        private static int OnRoads(Pieces bits) => PostList.Of(bits).Count(p => p.room < 0);
 
         /// <summary>By how many metres it did not fit, or 0. Of the same reason with other numbers the nearest miss is told: it says how much has to change.</summary>
         internal static double Miss(string why) { var m = System.Text.RegularExpressions.Regex.Match(why, @"(\d+) m too (short|little)"); return m.Success ? double.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) : 0; }
