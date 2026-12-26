@@ -59,10 +59,8 @@ namespace Instachange
         }
 
         public const double kSignWide = 13, kSignHigh = 7, kSignThick = 2.1, kSignDeep = 2.9;
-        /// <summary>How bright its faces are: towards the player, up, and the slopes that look to the left and to the right. The light comes from the left.</summary>
-        private const double kFront = 0.86, kUp = 1.18, kToLeft = 1.08, kToRight = 0.95;
-        /// <summary>So much of each layer, on the side of the player, belongs to the face towards the player.</summary>
-        private const double kEdge = 0.8;
+        /// <summary>The rim of a sign: narrower than that of the arrow, so that its bar has room for the fill.</summary>
+        private const double kSignRim = 0.5;
 
         /// <summary>What the sign beside an arrow shows: a ditch like \__/, raised land like the same upside down, or a tunnel like a square that is open at the bottom, as its mouth looks from the road.</summary>
         public enum Shape { Ditch, Raised, Tunnel }
@@ -70,28 +68,26 @@ namespace Instachange
         public const double kSquare = 9;
         public static double High(Shape shape) => shape == Shape.Tunnel ? kSquare : kSignHigh;
 
-        /// <summary>The sign beside an arrow: a bent bar with a square profile and sharp corners.</summary>
+        /// <summary>The sign beside an arrow: a bent bar with a square profile and sharp corners, with the rim and the fill of the arrow.</summary>
         public static List<Layer> Sign(Shape shape)
         {
-            var r = new List<Layer>(); bool ditch = shape == Shape.Ditch; double high = High(shape), foot = kSignWide / 4, lean = (kSignWide / 2 - foot) / kSignHigh, leg = kSignThick * Math.Sqrt(1 + lean * lean); int n = (int)Math.Round(0.8 * high / kStep);
+            var r = new List<Layer>(); double high = High(shape); int n = (int)Math.Round(high / kStep);
             for (int i = 0; i <= n; i++)
             {
-                double at = high * i / n;
-                if (shape == Shape.Tunnel)
-                {
-                    if (at >= high - kSignThick) Slab(r, 0, at, kSquare / 2, kUp); else foreach (int s in new[] { -1, 1 }) Slab(r, s * (kSquare - kSignThick) / 2, at, kSignThick / 2, s > 0 ? kToLeft : kToRight);
-                    continue;
-                }
-                // From the level part, which is at the bottom of a ditch and at the top of raised land. Two halves there, and two legs beyond it.
-                double from = ditch ? at : high - at, outer = foot + lean * from, inner = from <= kSignThick ? 0 : Math.Max(0, outer - leg), side = (outer + inner) / 2, half = (outer - inner) / 2;
-                bool top = i == n || ditch && from <= kSignThick; foreach (int s in new[] { -1, 1 }) Slab(r, s * side, at, half, top ? kUp : ditch == s > 0 ? kToLeft : kToRight);
+                // From the level part, which is at the bottom of a ditch and at the top of the others.
+                double at = high * i / n, from = shape == Shape.Ditch ? at : high - at, front = (kSignDeep - kFace) / 2;
+                Bar(r, shape, at, from, 0, 0, kSignDeep, kBack); Bar(r, shape, at, from, 0, front, kFace, kRimShade); Bar(r, shape, at, from, kSignRim, front, kFace, kFillFoot + (kFillTop - kFillFoot) * at / high);
             }
             return r;
         }
 
-        private static void Slab(List<Layer> to, double side, double at, double half, double shade)
+        /// <summary>One layer of a sign without so much all around its border: one bar in the level part, and one in each leg beyond it.</summary>
+        private static void Bar(List<Layer> to, Shape shape, double at, double from, double less, double near, double wide, double shade)
         {
-            to.Add(new Layer { side = side, along = at, half = half, wide = kSignDeep, shade = shade }); to.Add(new Layer { side = side, along = at, near = (kSignDeep - kEdge) / 2, half = half, wide = kEdge, shade = kFront });
+            double high = High(shape), foot = shape == Shape.Tunnel ? kSquare / 2 : kSignWide / 4, lean = shape == Shape.Tunnel ? 0 : (kSignWide / 2 - foot) / kSignHigh, slant = Math.Sqrt(1 + lean * lean); if (from < less - 1e-9 || from > high - less + 1e-9) return;
+            double outer = foot + lean * from - less * slant, inner = foot + lean * from - (kSignThick - less) * slant;
+            if (from <= kSignThick - less) { to.Add(new Layer { along = at, near = near, half = outer, wide = wide, shade = shade }); return; }
+            foreach (int s in new[] { -1, 1 }) to.Add(new Layer { side = s * (outer + inner) / 2, along = at, near = near, half = (outer - inner) / 2, wide = wide, shade = shade });
         }
 
         /// <summary>
