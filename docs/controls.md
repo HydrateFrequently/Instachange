@@ -70,4 +70,4 @@ Shades come from the original game's UI, not from its mods.
 - "Road end", not stub, leg or highway end.
 - "Instachange chooses", not "the solver chooses". Players don't know the solver.
 - One name for one thing, in panels, hints and tiles. Look through `Catalog` before adding a text.
-- "All Settings" is the large panel. The code calls it the workshop, but players never see that word.
+- "All Settings" is the large panel. The code calls it the workshop, but players should not see that word. Two hints in `Catalog` still use it (`ALL_SETTINGS_HINT`, `SIZE_HINT`) and are to change.
