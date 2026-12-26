@@ -16,7 +16,7 @@ internal static class Movements
     {
         foreach (var m in r.meetings.Where(m => m.arms.Count > 2))
         {
-            var p = d.nodes[m.node].at.Flat; yield return FormattableString.Invariant($"at {p.x:0}, {p.z:0}{(m.Junction ? " (junction)" : "")}{(d.lights.Contains(m.node) ? " with lights" : "")}");
+            var p = d.nodes[m.node].at.Flat; yield return FormattableString.Invariant($"at {p.x:0}, {p.z:0}{(m.Junction ? " (junction)" : "")}{(d.lights.Contains(m.node) ? " with lights" : m.calm ? " without lights" : "")}");
             for (int i = 0; i < m.arms.Count; i++)
             {
                 var a = m.arms[i]; if (!a.comes) continue; string to = string.Join(", ", Enumerable.Range(0, m.arms.Count).Where(j => m.may[i, j]).Select(j => Name(m, m.arms[j]) + Turn(Rules.Angle(a, m.arms[j]))));

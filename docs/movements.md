@@ -11,12 +11,32 @@ At a junction the game lets traffic go from every road into every other one, and
 
 Merges and splits of one-way roads stay as the game makes them.
 
+## The law behind it
+
+The owner asked for rules from real traffic law, the part that is more or less the same everywhere. The base is the two Vienna Conventions of 1968, on [road traffic](https://jus.uio.no/english/services/library/treaties/07/7-02/road-traffic-consolidated.html) (RT) and on [road signs and signals](https://likumi.lv/ta/en/starptautiskie-ligumi/id/718-convention-on-road-signs-and-signals) (RS). The British [Highway Code](https://www.gov.uk/guidance/the-highway-code/index) (HC) and the American [MUTCD](https://mutcd-dr.fhwa.dot.gov/pdfs/11th_Edition/Chapter2b.pdf), 11th edition, are the cross-check.
+
+| Rule | Source |
+|---|---|
+| Ramps give way to the highway; where a ramp brings its own lane nobody waits | RT 25(2); HC 259 |
+| Ramps give way where they meet a road | RS 10(2), sign B,1; MUTCD 2B.10: consider yield signs first |
+| No stop signs. They are for places with a poor view (MUTCD 2B.11), and a plan can't tell. American off-ramps often have one | RS 10(3) leaves it to the authorities |
+| Traffic on a roundabout goes first | HC 185; MUTCD 2B.10. RT has no rule of its own for it, so it takes the give-way signs of RS 10(2) at every entry |
+| No traffic lights where no ways cross, as at a roundabout | MUTCD 2B.06: the least control that is safe. **A choice, not law** |
+| Who turns across the oncoming traffic has a green light alone | RS 23. **Stricter than the law**, which also lets him wait for a gap |
+| People cross with the traffic that turns, which lets them go first | RT 16(2), 21 |
+| Right turns from the right lane, left turns from the left lane | RT 16(1) |
+| No turning round on highways | RT 25(1)(b) |
+| No turning round on the crossing road either | **Not law**: allowed there unless a sign forbids it (RS, sign C,12). The owner's pictures |
+| A ramp only leads where it is meant to, so not straight across from an off-ramp onto the on-ramp | **Not law**: none of these sources forbids it. The owner's pictures |
+| Lower speeds in bends | **Not law**: how ramps are usually signed |
+
 ## What sets it
 
 | | With | Without |
 |---|---|---|
 | Who may go where | the Traffic mod: lane by lane | the game's forbidden turns. They can't forbid everything: turning round only goes together with all turns across the other direction |
-| Who gives way | the Traffic mod: right of way, give way, stop | traffic lights where a ramp ends across a road |
+| Who gives way | the Traffic mod: right of way, give way | traffic lights where a ramp ends across a road |
+| No needless lights | the game's own setting, at roundabouts and where ramps only join | the same |
 | Light phases, slower bends | Traffic Manager | the game's own phases and speeds |
 
 Both mods are found by the names of their types (`src/Mod/OtherMods.cs`). When an update changes one, it is left alone and the log says so. Limits:
@@ -35,14 +55,14 @@ Traffic on the right, at a right angle, with the first highway from south to nor
 at 70, 0 (junction)
   from road east: road west (straight), on A+ (90 right); first; bans Left
   from road west: road east (straight), on A+ (90 left); first
-  from off A+: road east (90 right), road west (90 left); stop; bans Straight
+  from off A+: road east (90 right), road west (90 left); yield; bans Straight
   green: road east Right, Straight, road west Right, Straight; walk: off A+, on A+
   green: road west; walk: off A+, on A+
   green: off A+; walk: road east, road west, on A+
 at -70, 0 (junction)
   from road east: road west (straight), on A- (90 left); first
   from road west: road east (straight), on A- (90 right); first; bans Left
-  from off A-: road east (90 left), road west (90 right); stop; bans Straight
+  from off A-: road east (90 left), road west (90 right); yield; bans Straight
   green: road east Right, Straight, road west Right, Straight; walk: off A-, on A-
   green: road east; walk: off A-, on A-
   green: off A-; walk: road east, road west, on A-
@@ -51,47 +71,47 @@ at -70, 0 (junction)
 ### Double roundabout
 
 ```
-at 99, -0 (junction)
+at 99, -0 (junction) without lights
   from road in: ring A+ (90 right); yield; bans Left
   from ring A+: road in (90 right), ring A+ (straight); first
-at 41, -0 (junction)
+at 41, -0 (junction) without lights
   from road: ring A+ (90 right); yield; bans Left
   from ring A+: road (90 right), ring A+ (straight); first
-at -41, -0 (junction)
+at -41, -0 (junction) without lights
   from road: ring A- (90 right); yield; bans Left
   from ring A-: road (90 right), ring A- (straight); first
-at -99, -0 (junction)
+at -99, -0 (junction) without lights
   from road out: ring A- (90 right); yield; bans Left
   from ring A-: road out (90 right), ring A- (straight); first
-at 70, 29
+at 70, 29 without lights
   from ring A+: ring A+ (straight), on A+ (90 right)
-at 70, -29
+at 70, -29 without lights
   from ring A+: ring A+ (straight); first
   from off A+: ring A+ (90 right); yield
-at -70, 29
+at -70, 29 without lights
   from ring A-: ring A- (straight); first
   from off A-: ring A- (90 right); yield
-at -70, -29
+at -70, -29 without lights
   from ring A-: ring A- (straight), on A- (90 right)
 ```
 
 ### Dogbone
 
 ```
-at 175, -1 (junction)
+at 175, -1 (junction) without lights
   from dogbone: dogbone (straight), road in (89 right); first
   from road in: dogbone (91 right); yield; bans Left
-at 122, 52
+at 122, 52 without lights
   from dogbone: dogbone (straight), on A+ (56 right)
-at -119, 52
+at -119, 52 without lights
   from dogbone: dogbone (straight); first
   from off A-: dogbone (70 right); yield
-at -175, 1 (junction)
+at -175, 1 (junction) without lights
   from dogbone: dogbone (straight), road out (89 right); first
   from road out: dogbone (91 right); yield; bans Left
-at -124, -52
+at -124, -52 without lights
   from dogbone: dogbone (straight), on A- (56 right)
-at 122, -52
+at 122, -52 without lights
   from dogbone: dogbone (straight); first
   from off A+: dogbone (70 right); yield
 ```
@@ -102,7 +122,7 @@ at 122, -52
 at 70, 0 (junction)
   from road east: road west (straight); first; bans Left
   from road west: road east (straight); first; bans Left
-  from off A+: road east (90 right), road west (90 left); stop
+  from off A+: road east (90 right), road west (90 left); yield
 at -70, 0 (junction)
   from road east: road west (straight), on A- (90 left)
   from road west: road east (straight), on A- (90 right); bans Left
@@ -117,17 +137,17 @@ at -70, 0 (junction)
 at 150, 0 (junction)
   from road east: road west (straight), on A+ (90 right); first; bans Left
   from road west: road east (straight); first; bans Left
-  from off A+: road east (90 right), road west (90 left); stop; bans Straight
-at 67, 0 (junction)
+  from off A+: road east (90 right), road west (90 left); yield; bans Straight
+at 67, 0 (junction) without lights
   from road east: road west (straight); bans Left
   from road west: road east (straight), loop A+ (40 right); bans Left
-at -67, 0 (junction)
+at -67, 0 (junction) without lights
   from road east: road west (straight), loop A- (40 right); bans Left
   from road west: road east (straight); bans Left
 at -150, 0 (junction)
   from road east: road west (straight); first; bans Left
   from road west: road east (straight), on A- (90 right); first; bans Left
-  from off A-: road east (90 left), road west (90 right); stop; bans Straight
+  from off A-: road east (90 left), road west (90 right); yield; bans Straight
 ```
 
 ### Partial cloverleaf B
@@ -136,22 +156,22 @@ at -150, 0 (junction)
 at 150, 0 (junction)
   from road east: road west (straight), on A+ (90 right); first; bans Left
   from road west: road east (straight), on A+ (90 left); first
-  from off A+: road east (90 right); stop; bans Left, Straight
+  from off A+: road east (90 right); yield; bans Left, Straight
   green: road east Right, Straight, road west Right, Straight; walk: off A+, on A+
   green: road west; walk: off A+, on A+
   green: off A+; walk: road east, road west, on A+
-at 67, 0 (junction)
+at 67, 0 (junction) without lights
   from road east: road west (straight); first; bans Left
   from road west: road east (straight); first; bans Left
   from loop A+: road west (40 right); yield; bans Left
-at -67, 0 (junction)
+at -67, 0 (junction) without lights
   from road east: road west (straight); first; bans Left
   from road west: road east (straight); first; bans Left
   from loop A-: road east (40 right); yield; bans Left
 at -150, 0 (junction)
   from road east: road west (straight), on A- (90 left); first
   from road west: road east (straight), on A- (90 right); first; bans Left
-  from off A-: road west (90 right); stop; bans Left, Straight
+  from off A-: road west (90 right); yield; bans Left, Straight
   green: road east Right, Straight, road west Right, Straight; walk: off A-, on A-
   green: road east; walk: off A-, on A-
   green: off A-; walk: road east, road west, on A-
@@ -163,7 +183,7 @@ at -150, 0 (junction)
 at 190, 0 (junction)
   from road east: road west (straight); first; bans Left
   from road west: road east (straight); first; bans Left
-  from off A+: road east (90 right), road west (90 left); stop
+  from off A+: road east (90 right), road west (90 left); yield
 at 90, 0 (junction)
   from road east: road west (straight), loop A+ (140 left)
   from road west: road east (straight), loop A+ (40 right); bans Left
@@ -179,7 +199,7 @@ at -90, 0 (junction)
 at -190, 0 (junction)
   from road east: road west (straight); first; bans Left
   from road west: road east (straight); first; bans Left
-  from off A-: road east (90 left), road west (90 right); stop
+  from off A-: road east (90 left), road west (90 right); yield
 ```
 
 ### Folded diamond
@@ -204,7 +224,7 @@ at -90, 0 (junction)
 at -212, 0 (junction)
   from road east: road west (straight); first; bans Left
   from road west: road east (straight); first; bans Left
-  from off A-: road east (90 left), road west (90 right); stop
+  from off A-: road east (90 left), road west (90 right); yield
 ```
 
 ### Folded diamond, other side
@@ -213,7 +233,7 @@ at -212, 0 (junction)
 at 212, 0 (junction)
   from road east: road west (straight); first; bans Left
   from road west: road east (straight); first; bans Left
-  from off A+: road east (90 right), road west (90 left); stop
+  from off A+: road east (90 right), road west (90 left); yield
 at 90, 0 (junction)
   from road east: road west (straight), loop A+ (140 left)
   from road west: road east (straight), loop A+ (40 right); bans Left
@@ -235,7 +255,7 @@ at -212, 0 (junction)
 ### Single point (SPUI)
 
 ```
-at 76, 0 (junction)
+at 76, 0 (junction) without lights
   from road east: road west (straight), on right A+ (40 right); first; bans Left
   from road west: road east (straight); first; bans Left
   from off right A+: road east (40 right); yield; bans Left
@@ -247,7 +267,7 @@ at -0, 0 (junction) with lights
   green: road east; walk: off left A+, on left A+, off left A-
   green: road west; walk: off left A+, off left A-, on left A-
   green: off left A+, off left A-; walk: road east, road west, on left A+, on left A-
-at -76, 0 (junction)
+at -76, 0 (junction) without lights
   from road east: road west (straight); first; bans Left
   from road west: road east (straight), on right A- (40 right); first; bans Left
   from off right A-: road west (40 right); yield; bans Left
@@ -260,20 +280,20 @@ at -50, 60
 ### Roundabout, two levels
 
 ```
-at 73, -0 (junction)
+at 73, -0 (junction) without lights
   from road in: ring (90 right); yield; bans Left
   from ring: road in (90 right), ring (straight); first
-at -73, 0 (junction)
+at -73, 0 (junction) without lights
   from road out: ring (90 right); yield; bans Left
   from ring: road out (90 right), ring (straight); first
-at 36, 63
+at 36, 63 without lights
   from ring: ring (straight), on A+ (60 right)
-at -36, 63
+at -36, 63 without lights
   from ring: ring (straight); first
   from off A-: ring (60 right); yield
-at -36, -63
+at -36, -63 without lights
   from ring: ring (straight), on A- (60 right)
-at 36, -63
+at 36, -63 without lights
   from ring: ring (straight); first
   from off A+: ring (60 right); yield
 ```

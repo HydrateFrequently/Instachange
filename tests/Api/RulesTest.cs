@@ -39,6 +39,8 @@ internal static class RulesTest
                 }
             }
             Check(!lit || m.gives.All(g => g == Rules.Way.None), at + ": a sign at traffic lights"); Check(m.gives.All(g => g == Rules.Way.None) || m.gives.Contains(Rules.Way.First) && m.gives.Any(g => g > Rules.Way.First), at + ": signs without sense");
+            // Without traffic lights nothing may cross: a ring needs none anywhere, a junction with a ramp that turns across the road keeps those of the game.
+            bool ring = m.arms.Any(a => a.Ring), road = m.arms.Any(a => a.road >= 0 && !city.Type(d.roads[a.road].prefab).highway); if (k > 2 && ring && road) Check(m.calm, at + ": lights at a ring"); if (m.calm) Check(!lit && !m.lamps && m.phases == null && (ring || !Enumerable.Range(0, k).Any(i => Enumerable.Range(0, k).Any(j => m.may[i, j] && m.arms[i].Two != m.arms[j].Two && Rules.Angle(m.arms[i], m.arms[j]) * away > 27))), at + ": needs its lights");
             if (m.phases == null) continue; Check(m.phases.Count > 1 && m.phases.Count <= 16, at + ": phases"); for (int i = 0; i < k; i++) { Check(!m.arms[i].comes || m.phases.Any(p => p.go[i] == (Rules.Turn)7) || m.arms[i].Two && m.phases.Any(p => p.go[i] != 0), $"{at}: {m.arms[i].track} never gets green"); Check(m.phases.Any(p => p.walk[i]), $"{at}: nobody ever crosses {m.arms[i].track}"); }
             foreach (var p in m.phases) for (int i = 0; i < k; i++) for (int j = 0; j < k; j++) if (i != j && m.arms[i].Two && m.arms[j].Two && p.go[i] != 0 && p.go[j] != 0) Check(p.go[i] != (Rules.Turn)7 && p.go[j] != (Rules.Turn)7, at + ": both directions have green while one turns across the other");
         }
