@@ -119,7 +119,7 @@ Suggested by Claude, not decided by the owner:
 - The solver's reason in plain words when nothing fits, at the place it names.
 - The price, and a warning about buildings that would go, before the click.
 
-The main difficulty is speed. Simple types answer in tens of milliseconds, but a stack or turbine takes over half a second for one try and 10 to 20 seconds for a good search. A way to handle that:
+The main difficulty is speed. Simple types answer in tens of milliseconds. A stack or turbine took 10 to 20 seconds for a good search and takes one or two since 26 December 2026 (see [solver.md](solver.md), "How long it takes"). Not measured in the game yet. A way to handle that:
 
 1. While the mouse moves, solve only the chosen type, with few tries and small ranges around the last sizes. Drop a solve that is out of date through `stop`; it is only asked between tries.
 2. Show the last plan that fitted until the next one is ready.
