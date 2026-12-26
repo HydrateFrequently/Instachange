@@ -38,7 +38,7 @@ var roads = new Pieces(plan);      // roads.bits: one game road each; roads.node
 | `through` | railways and roads that pass through and stay: tracks of `Kind.Fixed` with their heights |
 | `inside`, `mustStayInside` | an outline for the ramps, and whether it is a rule or a wish |
 | `limits` | slopes, clearance, pillars and so on. `Settings.Set` changes them by name |
-| `given` | sizes that are fixed or limited to a range. `Settings.Set` fills it |
+| `given` | sizes that are fixed or limited to a range, or to a range with a value in the middle to stay near to (`Wishes` in `Solve.cs`: the distance counts for more than all else, and at the end `Back` takes each size back as far as it goes). `Settings.Set` fills it |
 | `spokes` | in place of `a` and `b` or `road`: three legs or more, see [below](#more-than-four-legs) |
 | `tries`, `seed` | how long to look, and where to begin. The same question with the same seed gives the same answer |
 
@@ -115,7 +115,7 @@ They follow chapter 7 of the [guide of Massachusetts](https://www.mass.gov/info-
 
 ## The settings
 
-`Settings.List(recipe)` names the sizes of a type with their usual range and meaning, and `Settings.List(null)` the general ones. A player UI can build its sliders from `recipe.knobs`. `Settings.Set` takes one number, or two for a range, and returns a sentence when a value is not allowed.
+`Settings.List(recipe)` names the sizes of a type with their usual range and meaning, and `Settings.List(null)` the general ones. A player UI can build its sliders from `recipe.knobs`. `Settings.Set` takes one number, two for a range, or three for a range with the value to stay near to in the middle, and returns a sentence when a value is not allowed.
 
 General settings, in metres, degrees and percent:
 
@@ -188,7 +188,7 @@ At 135 and at 90 the ramps change over from one shape to the other. Between thos
 
 A plan can also have a kind of its own for each ramp (`src/Solver/Mixed.cs`). The name of such a type says what it is: `Mixed crossing LFSF` has a letter for each left turn (L loop, F flyover, S sweep around the middle), and `Mixed diamond Da` one for each side of the highway (D plain ramps, a loop onto the highway, b loop off it, A and B the same with both plain ramps too). They are not in `Solver.Recipes`, so nothing tries or lists them unasked; `Solver.Find` makes one from its name. `Mixed.Next` tells what a ramp can become. Two loops side by side weave, so it only leads there where they weave already. Not every order of flyovers, sweeps and loops fits everywhere, mostly because of slopes or because an outer ramp would have to go too far out; `type=mixed` prints those without a plan at a right angle. In a mix the swing of the sweeps is called `sweep_swing`, so that flyovers keep theirs.
 
-The Turbine's `sweep_roundness` goes from 0 (each left turn a long oval loop) to 100 percent (nearly one circle around the middle), and `sweep_size` is the distance from the crossing to where the left turns cross the highways in every shape. `Crossings.Sweep` turns the two into a bend and the straights beside it. On exactly one circle each ramp would run along above the next one, with no room for pillars, so 100 stops a little before that. Unless a roundness is given, the search looks from 10 to 50 percent, where a Turbine is smallest: about 610 m wide at a right angle, 670 m on a slant. A rounder one needs more room, up to about 870 m. So the player's tool holds the other sizes when the slider moves, and lets them follow where they have no room, as with the arms of a Y. With a wish for the size of the whole, for the order of the two roads (`layers`) or for the level of one ramp, the settings marked `gives` are free over their whole range.
+The Turbine's `sweep_roundness` goes from 0 (each left turn a long oval loop) to 100 percent (nearly one circle around the middle), and `sweep_size` is the distance from the crossing to where the left turns cross the highways in every shape. `Crossings.Sweep` turns the two into a bend and the straights beside it. On exactly one circle each ramp would run along above the next one, with no room for pillars, so 100 stops a little before that. Unless a roundness is given, the search looks from 10 to 50 percent, where a Turbine is smallest: about 610 m wide at a right angle, 670 m on a slant. A rounder one needs more room, up to about 870 m. So the player's tool holds the other sizes when the slider moves, and lets them give way where they have no room, as with every setting. With a wish for the size of the whole, for the order of the two roads (`layers`) or for the level of one ramp, the settings marked `gives` are free over their whole range.
 
 The right turns of a Turbine split off beside the left turns and rejoin after one bend (`Crossings.Beside`). Between straight highways a plan without room for that is refused, because other sizes have it. Where a highway bends, or one ramp has a level of its own, they may go around the outside instead, which gets much wider. In the wide corners of a slant (more than 110 degrees) they may also run between the crossing and the left turns, as before.
 

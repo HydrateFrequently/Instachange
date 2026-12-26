@@ -48,7 +48,7 @@ namespace RampSolver
         /// <summary>Sets one thing. Null when done, otherwise what is wrong with it.</summary>
         public static string Set(Site site, string name, double[] v)
         {
-            if (v == null || v.Length < 1 || v.Length > 2 || v.Any(x => double.IsNaN(x) || double.IsInfinity(x))) return $"{name}: give one number, or two for a range";
+            if (v == null || v.Length < 1 || v.Length > 3 || v.Any(x => double.IsNaN(x) || double.IsInfinity(x))) return $"{name}: give one number, two for a range, or three for a range with the value to stay near in the middle";
             Array.Sort(v = v.ToArray());
             int at = name.IndexOf('@'); string whole = name; if (at >= 0) name = name.Substring(0, at); // the size of one ramp alone, see Solver.One
             if (at >= 0 && name == kStub)

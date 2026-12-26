@@ -105,7 +105,7 @@ namespace Instachange
         /// </summary>
         public void Drag(Drawn plan, Drawn.Handle h, bool one, double? to)
         {
-            Hold(plan, true, true); if (to == null) return;
+            Hold(plan, true, true); m_Rest = null; if (to == null) return;
             // The bend and the straights of a right turn that got wider by itself (see Ends.Split) belong together.
             if (one && h.own != null && m_Held != null && plan.ramps.TryGetValue(h.own.Replace("outer_radius@", "lead@"), out double straight)) m_Held[h.own.Replace("outer_radius@", "lead@")] = straight;
             // What is dragged goes along, also when it had a size of its own before.
@@ -114,7 +114,7 @@ namespace Instachange
             foreach (var x in plan.ramps) if (x.Key.StartsWith(Settings.kOuter + "@", StringComparison.Ordinal)) Fix(x.Key, x.Value + to.Value - h.value, kFine);
         }
         /// <summary>The same for a plan, with its bridges as well. one: for a change of one ramp alone.</summary>
-        public void Hold(Drawn plan, bool one = false, bool always = false) { Hold(plan.type, plan.used, one ? plan.ramps : null, always); if (m_Held == null) return; m_Swapped = plan.swapped; if (plan.tighter) m_Held[Settings.kTight] = 2; }
+        public void Hold(Drawn plan, bool one = false, bool always = false) { Hold(plan.type, plan.used, one ? plan.ramps : null, always); m_Steep = plan.steeper; if (m_Held == null) return; m_Swapped = plan.swapped; if (plan.tighter) m_Held[Settings.kTight] = 2; }
         private string[] m_Swapped;
         /// <summary>Sizes of one ramp alone, by names of Solver.One. They belong to the interchange that is being shaped, so the next one begins without them.</summary>
         private readonly Dictionary<string, double> m_Own = new Dictionary<string, double>();
@@ -194,7 +194,7 @@ namespace Instachange
             bool turbine = Solver.Find(plan.type).knobs.Any(k => k.name == "sweep_size") && !Solver.Find(plan.type).knobs.Any(k => k.name == "sweep_swing"); double? across = Across; Dictionary<string, double> set = null; if (was != null) m_Sizes.TryGetValue(was.name, out set); string mine = "@" + ramp.Replace(' ', '_');
             m_Next = new Queue<string>(names); m_Take = name =>
             {
-                m_Back(); if (!mixed) m_Tile = was; type = Solver.Find(name); IsMixed = true; m_Loose = false; Across = across;
+                m_Back(); Firm(); if (!mixed) m_Tile = was; type = Solver.Find(name); IsMixed = true; m_Loose = false; Across = across;
                 // The swing of a Turbine is that of its sweeps, which have their own name beside flyovers.
                 Func<string, string> now = n => n == "swing" && turbine ? "sweep_swing" : n; Func<string, bool> stays = n => Settings.Has(type, now(n));
                 m_HeldType = null; m_Held = held?.Where(x => stays(x.Key) && !x.Key.EndsWith(mine, StringComparison.Ordinal)).ToDictionary(x => now(x.Key), x => x.Value);
@@ -205,15 +205,15 @@ namespace Instachange
         }
         private Action<string> m_Take;
 
-        /// <summary>After a refusal: the same kind with the other sizes free, then the next kind. When all are refused everything is as it was, and the answer is false.</summary>
+        /// <summary>After a refusal: the same kind where the other sizes give way as far as they have to, then the next kind. When all are refused everything is as it was, and the answer is false.</summary>
         public bool SwitchOn()
         {
-            if (m_Next == null) return false; if (!m_Loose && Holds) { m_Loose = true; LetGo(); return true; }
+            if (m_Next == null) return false; if (!m_Loose && Holds) { m_Loose = true; m_Firm = m_Held; m_Step = kLast; m_Part = 1; m_Swapped = null; return true; }
             if (m_Next.Count > 0) { m_Take(m_Next.Dequeue()); return true; }
-            m_Back(); Settle(); return false;
+            m_Back(); Firm(); Settle(); return false;
         }
         /// <summary>The kind that is there now stays.</summary>
-        public void Settle() { m_Next = null; m_Back = null; m_Take = null; m_Loose = false; }
+        public void Settle() { m_Next = null; m_Back = null; m_Take = null; m_Loose = false; if (m_Firm != null) { m_Held = m_Firm; m_Swapped = m_FirmSwapped; } Firm(); }
 
         /// <summary>The text that says what a ramp becomes, or null when it has only one kind.</summary>
         public static string Becomes(Drawn plan, string ramp)
@@ -270,35 +270,57 @@ namespace Instachange
 
         // ---- sizes that give way ----
 
-        /// <summary>How far the held sizes may change, as a part of themselves, one step after the other. After the last one they are free.</summary>
-        private static readonly double[] s_Parts = { 0.2, 0.5 };
+        /// <summary>How far the held sizes may change, as a part of themselves, one step after the other. With 1 they may go anywhere.</summary>
+        private static readonly double[] s_Parts = { 0.2, 0.5, 1 };
+        private static readonly int kLast = s_Parts.Length;
         private int m_Step;
         private double m_Part;
         /// <summary>The sizes as they were held before they gave way, or null.</summary>
         private Dictionary<string, double> m_Firm;
-        private void Firm() { m_Step = 0; m_Part = 0; m_Firm = null; }
+        private string[] m_FirmSwapped;
+        /// <summary>The first step that found a plan, though one with steep slopes, or -1.</summary>
+        private int m_Fits = -1;
+        /// <summary>The plan that is held has steep slopes itself, so another one with them is no worse.</summary>
+        private bool m_Steep;
+        private void Firm() { m_Step = 0; m_Part = 0; m_Firm = null; m_FirmSwapped = null; m_Fits = -1; }
+        /// <summary>While sizes give way, nobody needs to see what comes nearest to a try on the way.</summary>
+        private bool Giving => m_Firm != null;
+        /// <summary>Sizes are held that have not tried to give way yet.</summary>
+        public bool CanGive => m_Step >= 0 && (m_Held != null || m_Firm != null);
+        /// <summary>The setting that was changed last, and the sizes before the others gave way for it: while the same one moves on they go back as soon as they can.</summary>
+        private string m_By;
+        private Dictionary<string, double> m_Rest;
+        private string[] m_RestSwapped;
+        /// <summary>For the last change other sizes had to give way.</summary>
+        public bool Gave => m_Rest != null;
+        /// <summary>Before each change, with the plan held: name says what is changed.</summary>
+        public void By(string name)
+        {
+            if (name == m_By && m_Rest != null && m_Held != null) { m_Held = new Dictionary<string, double>(m_Rest); m_Swapped = m_RestSwapped; } else m_Rest = null; m_By = name;
+        }
 
         /// <summary>
-        /// After an answer with held sizes: whether to ask again, because these let go now. When nothing fits with them all do. When a road only fits with steeper
-        /// slopes than usual they give way step by step, only as much as needed. What the player has set stays, and with slopes set by the player a steep road is
+        /// After an answer with held sizes: whether to ask again, because these let go now. When nothing fits with them, or a road only with steeper slopes than usual,
+        /// they give way step by step, only as much as needed: the solver stays as near to them as it can. What the player has set stays, and with slopes set by the player a steep road is
         /// what was asked for. When nothing helps, all is as it was at the end. plan: the best one, or null. said: why there is none.
         /// </summary>
         public bool Again(Drawn plan, string said)
         {
             if (m_Step < 0 || m_Held == null && m_Firm == null) return false;
-            if (plan == null && m_Firm == null) { if (!MoveOut(said)) LetGo(); return true; }
-            if (plan != null && (!plan.steeper || Caution.s_Slopes.Any(n => Fixed(n, out _)))) { if (m_Firm != null) Hold(plan, false, true); return false; }
-            if (m_Firm == null) m_Firm = m_Held;
-            if (m_Step < s_Parts.Length) { m_Part = s_Parts[m_Step++]; return true; }
-            if (m_Step == s_Parts.Length) { m_Step++; m_Held = null; m_Part = 0; return true; }
-            m_Held = m_Firm; Firm(); m_Step = -1; return true;
+            if (plan == null && m_Firm == null && MoveOut(said)) return true;
+            if (plan != null && (!plan.steeper || m_Steep || m_Step > kLast || Caution.s_Slopes.Any(n => Fixed(n, out _)))) { if (m_Firm != null) { m_Rest = m_Firm; m_RestSwapped = m_FirmSwapped; Hold(plan, false, true); } return false; }
+            if (plan != null && m_Fits < 0) m_Fits = m_Step; // steep, but better than nothing
+            if (m_Firm == null) { m_Firm = m_Held; m_FirmSwapped = m_Swapped; }
+            if (m_Step < kLast) { m_Part = s_Parts[m_Step++]; if (m_Part >= 1) m_Swapped = null; return true; }
+            if (m_Fits > 0 && m_Step == kLast) { m_Step = kLast + 1; m_Part = s_Parts[m_Fits - 1]; m_Swapped = m_Part >= 1 ? null : m_FirmSwapped; return true; }
+            m_Held = m_Firm; m_Swapped = m_FirmSwapped; Firm(); m_Step = -1; return true;
         }
 
-        /// <summary>A held size as the question has it: the number, or from where to where it may go.</summary>
+        /// <summary>A held size as the question has it: the number, or from where to where it may go, with the number to stay near to in the middle.</summary>
         private JToken Give(string name, double value)
         {
-            var k = m_Part <= 0 || name.IndexOf('@') >= 0 ? null : Solver.Find(type?.name ?? m_HeldType)?.At(between).knobs.FirstOrDefault(x => x.name == name); if (k == null || k.whole) return value;
-            double by = m_Part * Math.Max(Math.Abs(value), (k.to - k.from) / 4); return new JArray(Math.Max(Math.Min(value, k.least), value - by), Math.Min(Math.Max(value, k.to), value + by));
+            var k = m_Part <= 0 || name.IndexOf('@') >= 0 ? null : Solver.Find(type?.name ?? m_HeldType)?.At(between).knobs.FirstOrDefault(x => x.name == name); if (k == null || (k.whole || k.preset) && (m_Part < 1 || k.preset)) return value;
+            if (m_Part >= 1) return new JArray(Math.Min(value, k.least), value, Math.Max(value, k.to)); double by = m_Part * Math.Max(Math.Abs(value), (k.to - k.from) / 4); return new JArray(Math.Max(Math.Min(value, k.least), value - by), value, Math.Min(Math.Max(value, k.to), value + by));
         }
 
         public bool Held(string name, out double value) { value = 0; return m_Held != null && m_Held.TryGetValue(name, out value); }
@@ -438,7 +460,7 @@ namespace Instachange
         public JObject Ask(Aim aim, double seconds, int round = 0)
         {
             if (m_Here != null && !m_Here.Same(aim)) LetGo();
-            var q = new JObject { ["junction"] = Question.Word(aim.Joins(this)), ["seconds"] = seconds, ["nearest"] = round == 0 }; string name = type?.name ?? m_HeldType ?? m_OrderType; if (name != null) q["type"] = "=" + name;
+            var q = new JObject { ["junction"] = Question.Word(aim.Joins(this)), ["seconds"] = seconds, ["nearest"] = round == 0 && !Giving }; string name = type?.name ?? m_HeldType ?? m_OrderType; if (name != null) q["type"] = "=" + name;
             m_Star = aim.star != null; aim.Tell(q, this); if (flip) q["flip"] = true; if (m_Swapped != null) q["swapped"] = new JArray(m_Swapped);
             var s = new JObject { ["compact"] = Weight(compact), ["flow"] = Weight(flow), ["low"] = Weight(low), ["variant"] = variant + 1000 * round };
             if (Across != null) s[Settings.kSize] = Across.Value; if (Sheet.Tight) s[Settings.kTight] = 1;
@@ -461,7 +483,7 @@ namespace Instachange
 
         private static readonly System.Reflection.FieldInfo[] s_Fields = typeof(Choice).GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
         /// <summary>What is held or worked out for the plan that is shown: no change of the player's.</summary>
-        private static readonly HashSet<string> s_Own = new HashSet<string> { nameof(m_Held), nameof(m_HeldType), nameof(m_Swapped), nameof(m_Here), nameof(m_Before), nameof(m_After), nameof(m_Next), nameof(m_Back), nameof(m_Take), nameof(m_Loose), nameof(m_Step), nameof(m_Part), nameof(m_Firm), nameof(m_Star), nameof(between), nameof(left) };
+        private static readonly HashSet<string> s_Own = new HashSet<string> { nameof(m_Held), nameof(m_HeldType), nameof(m_Swapped), nameof(m_Here), nameof(m_Before), nameof(m_After), nameof(m_Next), nameof(m_Back), nameof(m_Take), nameof(m_Loose), nameof(m_Step), nameof(m_Part), nameof(m_Firm), nameof(m_By), nameof(m_Rest), nameof(m_RestSwapped), nameof(m_FirmSwapped), nameof(m_Fits), nameof(m_Steep), nameof(m_Star), nameof(between), nameof(left) };
 
         /// <summary>Notes everything as it is now. What it returns puts all of it back, as often as it is called. A new field needs nothing here, unless it is of a kind that Copy does not know: a test says so.</summary>
         public Action Keep()

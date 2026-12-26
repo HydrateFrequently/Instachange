@@ -207,7 +207,7 @@ namespace Instachange
         private void Kept(string what, string name, double to, Dictionary<string, double> before, string except = null)
         {
             var plan = m_Tool.Plan; bool fixed_ = m_Tool.choice.Fixed(name, out double got); m_To.Is(what + " is set", fixed_ && Math.Abs(got - to) <= Math.Max(1.1, Math.Abs(to) * 0.01), fixed_ ? FormattableString.Invariant($"{to:0.#}, and it is {got:0.#}") : "nothing was set"); if (plan == null) { m_To.Is(what + " shows a plan", false, Why(Told())); return; }
-            var changed = Results.Changed(before, plan.used, except ?? name); m_To.Is(what + " leaves the other sizes alone", changed.Count == 0, changed.Count == 0 ? null : string.Join(", ", changed.Take(6)));
+            var changed = Results.Changed(before, plan.used, except ?? name); bool gave = m_Tool.choice.Gave; m_To.Is(what + " leaves the other sizes alone, or they had to give way", changed.Count == 0 || gave, changed.Count == 0 ? null : (gave ? "they gave way: " : "") + string.Join(", ", changed.Take(6)));
             // Where it no longer fits the nearest plan is shown, and the game marks what it does not take.
             bool taken = m_Tool.Buildable && !plan.Broken; m_To.Add(what + ", the answer", taken ? Results.kPass : Results.kLook, taken ? "fits" : $"{(plan.Broken ? "breaks " + string.Join(", ", plan.breaks.Take(3)) : "refused")}, {m_Tool.Red()} roads red");
         }
@@ -361,6 +361,8 @@ namespace Instachange
                 yield return Again(); if (m_Tool.Plan == null || m_Tool.Plan.Broken) { m_To.Add("marks", Results.kLook, "none, because the interchange does not fit here"); yield break; } bool fresh = false; double[] marks = null; yield return Until(() => { marks = m_Tool.Marks(row.name, out fresh); return fresh; }, 40); if (!fresh || marks == null || m_Tool.Plan == null) { m_To.Add($"marks of {row.name}", Results.kLook, "they did not come in 40 s"); break; }
                 double to = marks[end]; string what = $"slider {row.name} at its {(end == 0 ? "lower" : "upper")} mark"; var before = new Dictionary<string, double>(m_Tool.Plan.used); m_Tool.Set("fix:" + row.name, to); yield return Frames(2); yield return Rest(); Kept(what, row.name, to, before);
                 bool fits = m_Tool.Plan != null && !m_Tool.Plan.Broken; m_To.Add(what + " fits", fits ? Results.kPass : Results.kLook, fits ? null : Why(Told()));
+                // Past the mark the others give way.
+                double past = (to + (end == 0 ? row.least : row.most)) / 2; if (Math.Abs(past - to) < row.step * 2) continue; what = $"slider {row.name} past its {(end == 0 ? "lower" : "upper")} mark"; m_Tool.Set("fix:" + row.name, past); yield return Frames(2); yield return Rest(); Kept(what, row.name, past, before);
             }
         }
 

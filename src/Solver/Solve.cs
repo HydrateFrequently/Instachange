@@ -133,7 +133,7 @@ namespace RampSolver
             if (wanted > 0) starts.AddRange(new[] { 0.0, 0.25, 0.5, 0.75, 1 }.Select(x => knobs.Select(k => k.whole || !k.Grows ? k.usual : k.from + (k.to - k.from) * x).ToArray()));
             // Among all the tight sizes those of real roads are only a corner, and a small plan often has just one or two bends that are tight.
             if (wanted > 0 && site.tighter) starts.AddRange(new[] { 0.0, 0.2, 0.4 }.Select(x => knobs.Select((k, i) => k.whole || !k.Grows ? k.usual : Math.Max(k.from, Math.Min(k.to, recipe.knobs[i].least + (recipe.knobs[i].to - recipe.knobs[i].least) * x))).ToArray()));
-            var search = new Search { site = site, inner = inner, recipe = recipe, knobs = knobs, starts = starts, random = new Tape(site.seed), wanted = wanted, ahead = ahead, slant = slant, slanted = slanted }; var good = search.good;
+            var search = new Search { site = site, inner = inner, recipe = recipe, knobs = knobs, starts = starts, random = new Tape(site.seed), wanted = wanted, ahead = ahead, slant = slant, slanted = slanted, wishes = Wishes(site, recipe, knobs) }; var good = search.good;
             int tries = knobs.All(k => k.from >= k.to) ? 1 : site.tries; // With everything given all are the same, except that the first also looks at who passes over whom. Later ones scored better in 9 of 882 cases, by less than 1 %.
             int now = 0; Func<int> end = () => (tries > 1 && r.Best != null && r.Best.onRoads > 0 ? 2 : 1) * tries;
             using (var tasks = tries > 1 ? new Ahead<Look>(search.Try) : null) for (int n = 0; n < end() && !(stop != null && stop()); n++)
@@ -142,16 +142,55 @@ namespace RampSolver
                 var b = tasks == null ? search.Try(at, flips) : tasks.Get(n, at, flips, search.After(n, now, Math.Min(end(), n + 1 + Ahead<Look>.Far))); string why = b.why;
                 if (b.fault != null && r.fault == null && !site.lenient) { r.fault = b.fault; broke?.Invoke(recipe.name, b.fault); } if (b.crash != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(b.crash).Throw();
                 if (why != null) { string kind = Plain(why); r.refused.TryGetValue(first.TryGetValue(kind, out string f) ? f : why, out int c); if (f != null && Miss(why) < Miss(f)) r.refused.Remove(f); else if (f != null) why = f; first[kind] = why; r.refused[why] = c + 1; continue; }
-                // A post on a road is refused by the game: any plan without one is better, and the search goes on for it.
-                if (!recipe.drawn && b.plan.score < search.least) { b.plan.onRoads = b.bad; if (b.bad > 0) b.plan.score += kBad + b.bad; if (b.corners != 0) b.plan.score += kTight * b.corners; }
-                for (int i = 0; i < knobs.Length; i++) b.plan.used[knobs[i].name] = at[i];
-                foreach (var x in b.plan.lies) b.plan.used[x.Key] = x.Value;
-                foreach (var g in site.given) if (knobs.Any(k => g.Key.StartsWith(k.name + "@", StringComparison.Ordinal))) b.plan.used[g.Key] = g.Value[0];
-                int place = good.FindIndex(x => x.Key > b.plan.score); good.Insert(place < 0 ? good.Count : place, new KeyValuePair<double, double[]>(b.plan.score, at));
-                if (b.plan.score < search.least) { Volatile.Write(ref search.least, b.plan.score); seen?.Invoke(b.plan); r.plans.Insert(0, b.plan); if (r.plans.Count > 5) r.plans.RemoveAt(5); }
+                Keep(search, r, at, b, seen);
             }
+            if (search.wishes != null && !site.lenient && r.Best != null) Back(search, r, seen, stop);
             return r;
         }
+
+        /// <summary>Takes in a try that fits. True when it is the best so far.</summary>
+        private static bool Keep(Search search, Answer r, double[] at, Look b, Action<Plan> seen)
+        {
+            var good = search.good; var knobs = search.knobs;
+            // A post on a road is refused by the game: any plan without one is better, and the search goes on for it.
+            if (!search.recipe.drawn && b.plan.score < search.least) { b.plan.onRoads = b.bad; if (b.bad > 0) b.plan.score += kBad + b.bad; if (b.corners != 0) b.plan.score += kTight * b.corners; }
+            for (int i = 0; i < knobs.Length; i++) b.plan.used[knobs[i].name] = at[i];
+            foreach (var x in b.plan.lies) b.plan.used[x.Key] = x.Value;
+            foreach (var g in search.site.given) if (knobs.Any(k => g.Key.StartsWith(k.name + "@", StringComparison.Ordinal))) b.plan.used[g.Key] = g.Value[0];
+            int place = good.FindIndex(x => x.Key > b.plan.score); good.Insert(place < 0 ? good.Count : place, new KeyValuePair<double, double[]>(b.plan.score, at));
+            if (b.plan.score >= search.least) return false;
+            Volatile.Write(ref search.least, b.plan.score); seen?.Invoke(b.plan); r.plans.Insert(0, b.plan); if (r.plans.Count > 5) r.plans.RemoveAt(5); return true;
+        }
+
+        /// <summary>For each size that should stay near a value: the value, and one over how far the size goes. Null without any.</summary>
+        private static KeyValuePair<double, double>[] Wishes(Site site, Recipe recipe, Knob[] knobs)
+        {
+            if (!site.given.Values.Any(g => g.Length == 3)) return null;
+            return knobs.Select(k => { var own = recipe.knobs.First(x => x.name == k.name); return site.given.TryGetValue(k.name, out var g) && g.Length == 3 && own.to > own.from ? new KeyValuePair<double, double>(g[1], 1 / (own.to - own.from)) : new KeyValuePair<double, double>(k.usual, 0); }).ToArray();
+        }
+
+        /// <summary>Takes the best plan back towards the values that were wished for, one size after the other, each as far as it goes. What the search moved without need is as before then.</summary>
+        private static void Back(Search search, Answer r, Action<Plan> seen, Func<bool> stop)
+        {
+            for (int round = 0; round < kBack; round++)
+            {
+                bool any = false;
+                foreach (int i in Enumerable.Range(0, search.knobs.Length).OrderByDescending(i => search.Away(search.good[0].Value, i)).ToList())
+                {
+                    double part = 1; var from = search.good[0].Value; if (search.Away(from, i) < kThere) continue;
+                    for (int n = 0; n < kHalves && !(stop != null && stop()); n++, part /= 2)
+                    {
+                        if (search.knobs[i].whole && n > 0) break; var at = from.ToArray(); at[i] = Math.Round(from[i] + (search.wishes[i].Key - from[i]) * part, 3); r.tried++;
+                        var b = search.Try(at, 0); if (b.crash != null || b.fault != null || b.why != null || !Keep(search, r, at, b, seen)) continue;
+                        any = true; from = at; if (part == 1) break;
+                    }
+                }
+                if (!any) return;
+            }
+        }
+        private const int kBack = 3, kHalves = 5;
+        /// <summary>So near a wish, as a part of how far the size goes, counts as there.</summary>
+        private const double kThere = 0.002;
 
         /// <summary>A search as far as it has come: what its tries need to know.</summary>
         private sealed class Search
@@ -165,6 +204,10 @@ namespace RampSolver
             public readonly List<KeyValuePair<double, double[]>> good = new List<KeyValuePair<double, double[]>>();
             public double least = 1e9, wanted, ahead, slant;
             public string slanted;
+            /// <summary>See Wishes.</summary>
+            public KeyValuePair<double, double>[] wishes;
+            /// <summary>How far a size is from its wish, as a part of how far it goes.</summary>
+            public double Away(double[] at, int i) => Math.Abs(at[i] - wishes[i].Key) * wishes[i].Value;
 
             /// <summary>The sizes of a try. First the usual values and those known to be good, then anywhere, and after that closer and closer around the best few so far, and at last around the best
             /// alone. A step changes only some of the values: with six or seven at once nearly every step from a good place leads to a worse one.</summary>
@@ -172,7 +215,9 @@ namespace RampSolver
             {
                 bool anywhere = good.Count == 0 || n < site.tries * kLook || n >= site.tries; double left = 1 - (double)n / site.tries; double[] at;
                 if (n > 0 && n <= starts.Count) at = starts[n - 1];
-                else if (anywhere) { at = new double[knobs.Length]; for (int i = 0; i < at.Length; i++) { var k = knobs[i]; at[i] = n == 0 ? k.usual : k.whole ? k.from + n % (int)(k.to - k.from + 1) : k.from + random.Next(ref place) * (k.to - k.from); } }
+                else if (anywhere) { at = new double[knobs.Length]; for (int i = 0; i < at.Length; i++) { var k = knobs[i]; at[i] = n == 0 ? k.usual : k.whole ? k.from + n % (int)(k.to - k.from + 1) : k.from + random.Next(ref place) * (k.to - k.from); }
+                    // Near to what was wished for at first, and further away with each try.
+                    if (wishes != null) { double far = Math.Min(1, (n + 1) / (site.tries * kLook)); for (int i = 0; i < at.Length; i++) if (wishes[i].Value > 0 && !knobs[i].whole) at[i] = wishes[i].Key + (at[i] - wishes[i].Key) * far; } }
                 else
                 {
                     var from = good[left < kLast ? 0 : random.Next(ref place, Math.Min(good.Count, kFew))].Value; double near = kNear * left + 0.03; at = from.ToArray(); int sure = random.Next(ref place, at.Length);
@@ -212,7 +257,7 @@ namespace RampSolver
                 try
                 {
                     // The size that was asked for is a wish. What comes nearest to it is best, and where it does not fit there is still a plan.
-                    l.plan.across = l.plan.Across(ahead); if (wanted > 0) l.plan.score += kSize * Math.Abs(Math.Log(l.plan.across / wanted));
+                    l.plan.across = l.plan.Across(ahead); if (wanted > 0) l.plan.score += kSize * Math.Abs(Math.Log(l.plan.across / wanted)); if (wishes != null) for (int i = 0; i < at.Length; i++) l.plan.score += kStay * Away(at, i);
                     if (!recipe.drawn && l.plan.score < Volatile.Read(ref least)) { var bits = Bits(l.plan); l.bad = OnRoads(bits); l.corners = site.tighter || recipe.name.StartsWith("Single point", StringComparison.Ordinal) || recipe.name == "Diverging diamond" ? Corners.Tight(bits.bits) : 0; if (site.tighter && bits.bits.Any(x => x.off > kBeside)) l.corners += kBad / kTight; }
                 }
                 catch (Exception e) { l.crash = e; }
@@ -228,6 +273,9 @@ namespace RampSolver
 
         /// <summary>Added to the score of a plan that is 2.7 times as large as was asked for. A tenth more or less then counts for more than all else.</summary>
         private const double kSize = 60;
+
+        /// <summary>What counts for a size that is as far as it goes from where it should stay. A few parts in a hundred then count for more than all else.</summary>
+        private const double kStay = 300;
 
         /// <summary>Of all tries: how many look anywhere, and how many at the end stay with the best. Then how far a step goes at first, how many of the values it changes, and between how many good places the search goes back and forth.</summary>
         private const double kLook = 1 / 3.0, kLast = 0.3, kNear = 0.35, kSome = 0.4;
@@ -246,11 +294,11 @@ namespace RampSolver
                 if (k.name == "road_over" && site.limits.layers > 0) { usual = Layers.FirstOver(site.limits.layers) ? 0 : 1; if (site.given.TryGetValue(k.name, out var o) && (o[0] > usual || o[o.Length - 1] < usual)) { why = $"road_over {o[0]:0} does not go with layers {site.limits.layers:0}: leave one of them out"; return null; } r.Add(new Knob(k.name, usual, usual, usual, k.about) { whole = true }); continue; }
                 if (site.given.TryGetValue(k.name, out var g))
                 {
-                    from = g[0]; to = g[g.Length - 1]; usual = (from + to) / 2;
+                    from = g[0]; to = g[g.Length - 1]; usual = g.Length == 3 ? g[1] : (from + to) / 2;
                     if (k.whole)
                     {
                         if (from < k.least || to > k.to || from != Math.Floor(from) || to != Math.Floor(to)) { why = FormattableString.Invariant($"{recipe.name} takes {k.name} from {k.least:0} to {k.to:0}, whole numbers: {k.about}"); return null; }
-                        usual = from;
+                        if (g.Length != 3) usual = from;
                     }
                     if (to < floor && site.lenient) floor = 0; if (to < floor) { why = FormattableString.Invariant($"{k.name} {to:0.#} is less than {rule} {floor:0.#}: raise the first or lower the second"); return null; }
                 }

@@ -19,6 +19,7 @@
     { "what": "Length of road ends", "run": ["shaping"], "only": ["diamond"] },
     { "what": "Points and arrows only where you point, roads that swing", "run": ["shaping"], "only": ["cloverleaf", "single point"] },
     { "what": "Road ends join other road ends", "run": ["joined ends"] },
+    { "what": "Other sizes give way", "run": ["shaping"], "only": ["trumpet", "turbine"] },
     { "what": "Undo", "run": ["undo"] },
     { "what": "Medians from Median Controller", "run": ["undo"], "only": ["medians"] },
     { "what": "Two-way highways and avenues stay one road", "run": ["roads there"], "only": ["two-way", "avenue"] },
