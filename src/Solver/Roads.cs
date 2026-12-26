@@ -160,6 +160,8 @@ namespace RampSolver
                 On(plan, a, plan.Add(Path.Lay(offLeft, fork, g, new[] { Turn(turn, r0) }, turn), rank), true); On(plan, b, plan.Add(Path.Lay(onLeft, centre + right * kAside, back, new[] { Turn(kPi - turn, r1) }, kPi - turn), rank), false);
                 var c = Path.Corners(offRight, new[] { L(fork, g), L(meet, along + kPi + kMeet) }, new[] { slipOff }, Math.Min(slipOff, 25), out why, plain: true); if (c == null) return why;
                 var d = Path.Corners(onRight, new[] { L(meet, along - kMeet), L(join, g) }, new[] { slipOn }, Math.Min(slipOn, 25), out why, plain: true); if (d == null) return why; c.loose = d.loose = 1.2;
+                // Where there is less room than the bend wants it comes out tighter. Then the smaller size is the honest one, and moving its slider does something.
+                plan.malus += 5 * (Math.Max(0, 1 - c.radius / slipOff) + Math.Max(0, 1 - d.radius / slipOn));
                 On(plan, a, plan.Add(c, rank), true); On(plan, b, plan.Add(d, rank), false);
                 plan.Join(fork, 30, off, offLeft, offRight); plan.Join(join, 30, on, onLeft, onRight); plan.Join(meet, 40, "road", offRight, onRight); all.Add(offLeft); all.Add(onLeft);
                 // Where the right turns meet the road nobody turns left, and in the middle nobody turns right: that would be against the traffic of a ramp.

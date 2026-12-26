@@ -24,6 +24,8 @@ internal sealed class FakeCity : ICity, IGame
         Add(new RoadType { name = "Medium Road", road = true, lanes = 4, width = 24, cost = 50, bridge = 80, sides = 0xffffffff });
         Add(new RoadType { name = "Medium Road Oneway", road = true, oneway = true, lanes = 2, width = 16, cost = 40, bridge = 80, sides = 0xffffffff });
         Add(new RoadType { name = "Small Road", road = true, lanes = 2, width = 16, cost = 30, bridge = 80, sides = 0xffffffff });
+        Add(new RoadType { name = "Large Road", road = true, lanes = 6, width = 32, cost = 70, bridge = 80, sides = 0xffffffff });
+        Add(new RoadType { name = "XL Road Divided", road = true, lanes = 8, width = 40, cost = 90, bridge = 80, sides = 0xffffffff });
         Add(new RoadType { name = "Train Track", lanes = 0, width = 8 });
     }
 

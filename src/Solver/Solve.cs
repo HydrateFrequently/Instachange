@@ -106,7 +106,7 @@ namespace RampSolver
                 }
                 if (why != null) { string kind = Plain(why); r.refused.TryGetValue(first.TryGetValue(kind, out string f) ? f : why, out int c); if (f != null && Miss(why) < Miss(f)) r.refused.Remove(f); else if (f != null) why = f; first[kind] = why; r.refused[why] = c + 1; continue; }
                 // A post on a road is refused by the game: any plan without one is better, and the search goes on for it.
-                if (!recipe.drawn && b.plan.score < least) { int bad = b.plan.onRoads = OnRoads(b.plan); if (bad > 0) b.plan.score += kBad + bad; }
+                if (!recipe.drawn && b.plan.score < least) { var bits = Bits(b.plan); int bad = b.plan.onRoads = OnRoads(bits); if (bad > 0) b.plan.score += kBad + bad; if (recipe.name.StartsWith("Single point", StringComparison.Ordinal)) b.plan.score += kTight * Corners.Tight(bits.bits); }
                 for (int i = 0; i < knobs.Length; i++) b.plan.used[knobs[i].name] = Math.Round(at[i], 1);
                 foreach (var g in site.given) if (knobs.Any(k => g.Key.StartsWith(k.name + "@", StringComparison.Ordinal))) b.plan.used[g.Key] = Math.Round(g.Value[0], 1);
                 int place = good.FindIndex(x => x.Key > b.plan.score); good.Insert(place < 0 ? good.Count : place, new KeyValuePair<double, double[]>(b.plan.score, at));
@@ -150,14 +150,23 @@ namespace RampSolver
         /// <summary>Added to the score of a plan with a post on a road, more than any good one has.</summary>
         private const double kBad = 100;
 
-        /// <summary>How many posts would stand on a road. Cutting a plan moves some of its ends, so it is done with a copy, which is the plan in the mirror.</summary>
-        private static int OnRoads(Plan plan) { var copy = plan.Flipped(); Levels.Again(copy); return PostList.Of(new Pieces(copy)).Count(p => p.room < 0); }
+        /// <summary>What a piece counts that its joints take up whole: enough that a somewhat larger plan without one is better.</summary>
+        private const double kTight = 8;
+
+        /// <summary>The pieces of a plan. Cutting it moves some of its ends, so it is done with a copy: the mirror of its mirror, as in the mirror itself some cuts fall elsewhere.</summary>
+        private static Pieces Bits(Plan plan) { var copy = plan.Flipped().Flipped(); Levels.Again(copy); return new Pieces(copy); }
+
+        /// <summary>How many posts would stand on a road.</summary>
+        private static int OnRoads(Pieces bits) => PostList.Of(bits).Count(p => p.room < 0);
 
         /// <summary>By how many metres it did not fit, or 0. Of the same reason with other numbers the nearest miss is told: it says how much has to change.</summary>
         internal static double Miss(string why) { var m = System.Text.RegularExpressions.Regex.Match(why, @"(\d+) m too (short|little)"); return m.Success ? double.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) : 0; }
 
         /// <summary>Reasons that only differ in their numbers count as one.</summary>
         private static string Plain(string why) => System.Text.RegularExpressions.Regex.Replace(why, @"\d+(\.\d+)?", "#");
+
+        /// <summary>What a joint counts that the game would most likely refuse: more than anything a good plan has.</summary>
+        private const double kSplit = 40;
 
         /// <summary>Checks a plan and gives it its score, or says what is wrong with it.</summary>
         public static string Judge(Site site, Recipe recipe, Plan p, int flips)
@@ -175,6 +184,8 @@ namespace RampSolver
             why = Stumps.Reached(p) ?? Spans(p); if (why != null) return why;
             // Rounding the heights where roads part can make a slope steeper than it was solved.
             foreach (var t in p.tracks) if (t.kind != Kind.Fixed && !t.level) for (int i = 1; i < t.Count; i++) if (Math.Abs(t.y[i] - t.y[i - 1]) > (p.Slope(t) + 0.015) * t.step) return FormattableString.Invariant($"too steep: {t.name} climbs {Math.Abs(t.y[i] - t.y[i - 1]) / t.step * 100:0.0}% at {t.p[i]}");
+            // Only where a road crosses: a turbine or stack can get hundreds of metres longer for it.
+            if (recipe.joins == "road") p.malus += kSplit * Levels.Splits(p);
             double outside = 0;
             if (site.inside != null)
                 foreach (var t in p.Ramps) for (int i = 0; i < t.Count; i++) if (!Inside(site.inside, t.p[i])) outside += t.step;

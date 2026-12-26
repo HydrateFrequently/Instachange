@@ -28,6 +28,8 @@ internal static class ApiTest
     private static string Problems(JObject r) => string.Join("\n", (r["problems"] ?? new JArray()).Select(p => p["code"] + ": " + p["text"]));
     internal static string Said(JObject r) => Problems(r) + string.Join("; ", r["refused"].Select(x => x["type"] + " (" + x["code"] + "): " + x["text"]));
 
+    private static Curved Curve(JToken road) { var c = road["curve"].Select(q => new P(new V((double)q[0], (double)q[2]), (double)q[1])).ToArray(); return new Curved(c[0], c[1], c[2], c[3]); }
+
     private static V Flat(JToken p) => new V((double)p[0], (double)p[2]);
 
     /// <summary>What has to be true of every plan: whole roads in the city that lead from every way in to every way out.</summary>
@@ -149,6 +151,38 @@ internal static class ApiTest
         foreach (bool left in new[] { false, true })
         {
             string side = left ? ", traffic on the left" : "";
+            Test("ramps at an existing highway on sloping land" + side, () =>
+            {
+                // The game cuts a road where it is about 4 m above the land. Right behind the joint with a highway that is there it refuses that.
+                foreach (double slope in new[] { 0.035, -0.035 }) foreach (string type in new[] { "Single point (SPUI)", "Diamond" }) foreach (int at in new[] { 11, 12, 13 })
+                {
+                    var city = new FakeCity { left = left, ground = v => 500 + slope * v.x + 1.5 * Math.Sin(v.x / 90 + v.z / 140) }; var h = city.Highway(new V(-1200, 0), new V(1200, 0));
+                    var r = Ask(city, $"{{'junction':'road_crosses','highway':'{h[0][at]}','second_heading_deg':0,'type':'{type}'}}"); Check((bool)r["ok"], $"{type}, {slope}: no plan. {Said(r)}"); if (!(bool)r["ok"]) continue;
+                    var roads = r["plans"][0]["roads"]; int joints = 0;
+                    foreach (bool end in new[] { false, true })
+                        foreach (var x in roads.Where(x => ((string)x["name"]).StartsWith(end ? "on" : "off")))
+                        {
+                            int k = (int)x[end ? "to" : "from"]; if (roads.Count(y => ((string)y["name"])[0] == 'A' && ((int)y["from"] == k || (int)y["to"] == k)) < 2) continue; joints++;
+                            var c = Curve(x); double length = c.Length; int n = 40; Func<double, double> high = t => { var q = c.At(end ? 1 - t : t); return q.y - city.ground(q.Flat); }; bool low = high(0) < 4; int cut = Enumerable.Range(1, n).FirstOrDefault(i => high(i / (double)n) < 4 != low);
+                            Check(cut == 0 || cut * length / n > 48, $"{type}, {slope}, {at}: {x["name"]} is cut {cut * length / n:0} m behind its joint");
+                        }
+                    Check(joints == 4, $"{type}: {joints} joints with the highway");
+                }
+            });
+
+            Test("single point, pieces long enough for their joints" + side, () =>
+            {
+                // The game cuts a road back at a joint until it is clear of the others. A ramp whose two joints take nearly all of it gets folded, which it refuses. In the test run of 25 December it took single points with 0.98 to 1.01.
+                foreach (string road in new[] { "Medium Road", "Large Road", "XL Road Divided" }) foreach (bool there in new[] { false, true }) foreach (int angle in new[] { 70, 75, 80, 85, 90, 95, 100, 105, 110 })
+                {
+                    var city = new FakeCity { left = left }; string id = there ? city.Highway(new V(-1200, 0), new V(1200, 0))[0][12].ToString() : null;
+                    var r = Ask(city, $"{{'junction':'road_crosses',{(there ? $"'highway':'{id}'" : "'at':[0,0],'heading_deg':90")},'second_heading_deg':{(90 + angle) % 360},'type':'Single point (SPUI)','crossing_road':'{road}'}}"); string what = $"{road}, there {there}, {angle}"; Check((bool)r["ok"], what + ": " + Said(r)); if (!(bool)r["ok"]) continue;
+                    var bits = r["plans"][0]["roads"].Select(x => { var c = Curve(x); return (name: (string)x["name"], bit: new Bit { from = (int)x["from"], to = (int)x["to"], width = city.Type((string)x["prefab"]).width, length = c.Length, a = c.a, b = c.b, c = c.c, d = c.d }); }).ToList();
+                    var at = new Dictionary<int, List<Bit>>(); foreach (var b in bits) foreach (int n in new[] { b.bit.from, b.bit.to }) { if (!at.ContainsKey(n)) at[n] = new List<Bit>(); at[n].Add(b.bit); }
+                    foreach (var b in bits.Where(b => b.name.StartsWith("o"))) { double taken = Corners.Taken(b.bit, at); Check(taken < 0.96, $"{what}: the joints take {taken * 100:0} % of the {b.bit.length:0} m of {b.name}"); }
+                }
+            });
+
             Test("existing highways" + side, () =>
             {
                 var city = new FakeCity { left = left }; var h = city.Highway(new V(2000, -1200), new V(2000, 1300), 30); string id = h[0][12].ToString();
@@ -196,6 +230,25 @@ internal static class ApiTest
                     foreach (var p in r["plans"]) foreach (var x in p["roads"]) { var c = x["curve"].Select(y => new P(Flat(y), (double)y[1])).ToArray(); var b = new Curved(c[0], c[1], c[2], c[3]); for (int i = 0; i <= 50; i++) { var at = b.At(i / 50.0); if (Math.Abs(at.z - 350) < 6) { over++; Check(Math.Abs(at.y - 500) > 10.5, $"{(planned ? "planned" : "a railway")}: {x["name"]} passes at {at.y - 500:0.0} m"); } } }
                     Check(over > 0, "nothing passes over it, so this shows nothing");
                 }
+            });
+
+            Test("two interchanges on one new highway" + side, () =>
+            {
+                // As build_network asks: the first one is planned, and the second one must not mind it where its own highway is cut away.
+                var city = new FakeCity { left = left }; var first = Ask(city, "{'junction':'road_crosses','at':[0,0],'heading_deg':0,'second_heading_deg':90,'type':'Diamond'}"); Whole(city, first, "the first"); if (!(bool)first["ok"]) return;
+                var there = first["plans"][0]["roads"].Select(x => (curve: Curve(x), width: city.Type((string)x["prefab"]).width)).ToList(); string planned = new JArray(first["plans"][0]["roads"].Select(x => new JObject { ["curve"] = x["curve"], ["width"] = city.Type((string)x["prefab"]).width })).ToString();
+                foreach (var x in new[] { (900, "road_crosses", 0, "Diamond"), (1100, "road_crosses", 0, null), (1100, "highway_ends", 90, "Trumpet"), (1500, "highway_ends", 90, null) })
+                {
+                    string what = $"{x.Item4 ?? "any"} {x.Item1} m on"; var r = Ask(city, $"{{'junction':'{x.Item2}','at':[0,{x.Item1}],'heading_deg':{x.Item3},'second_heading_deg':{x.Item3 + 90},{(x.Item4 == null ? "" : $"'type':'{x.Item4}',")}'planned':{planned}}}"); Whole(city, r, what);
+                    foreach (var p in r["plans"]) foreach (var y in p["roads"])
+                    {
+                        var c = Curve(y); double width = city.Type((string)y["prefab"]).width, least = 1e9;
+                        for (int i = 0; i <= 20; i++) { var at = c.At(i / 20.0); foreach (var o in there) for (int k = 0; k <= 20; k++) { var q = o.curve.At(k / 20.0); if ((q.Flat - at.Flat).Length < (width + o.width) / 2 - 1) least = Math.Min(least, Math.Abs(q.y - at.y)); } }
+                        Check(least > 10, $"{what}: {p["type"]}, {y["name"]} is {least:0.0} m from a road of the first");
+                    }
+                }
+                // Side by side they do share the highway, and that is told.
+                var near = Ask(city, $"{{'junction':'road_crosses','at':[0,400],'heading_deg':0,'second_heading_deg':90,'type':'Diamond','planned':{planned}}}"); Check(!(bool)near["ok"], "400 m on there is no room");
             });
         }
 
