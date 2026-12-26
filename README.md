@@ -18,6 +18,7 @@ The solver works out an interchange for one particular place. It bends one of 22
 | [docs/handover.md](docs/handover.md) | **start here:** what is done, what is left, and what the player tool should be |
 | [docs/solver.md](docs/solver.md) | how to use the solver: inputs, outputs, settings, tests |
 | [docs/game.md](docs/game.md) | what the game accepts and refuses, and how to preview, build and undo |
+| [docs/movements.md](docs/movements.md) | who may go where at each junction of each type, and what sets it |
 | [docs/interface.md](docs/interface.md) | what other mods call, and how one mod depends on another |
 
 ```

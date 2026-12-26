@@ -130,6 +130,7 @@ New since the SPUI, and **not seen in the game yet**.
 - The solver names the junctions (`Pieces.lights`) and the turns (`Bit.banTo`, `Bit.banFrom`). Setting them is the mod's part.
 - **Lights** are a road service of the game that is placed on a node after the roads stand. Subcontractor does that in the same undo step (`Lights()` in `SolveInterchange.cs`, `RoadServices.cs`). A city has them only once they are unlocked.
 - **Turn bans** are flags of the road's composition and go in with the road itself (`Bans()` in `SolveInterchange.cs`). Which side of the road they belong to depends on the end of the road, and is swapped where traffic keeps left. That swap is read from the code, not tried.
+- For the player's tool more turns are forbidden, and the Traffic and Traffic Manager mods are used when they are there: [movements.md](movements.md). Plans for other mods don't have these rules yet.
 - They only work at real intersections. At merges and roundabouts the game ignores them.
 - The game gives both directions of the road one shared green only when they line up within about 2.5 degrees. The solver keeps the road straight there.
 

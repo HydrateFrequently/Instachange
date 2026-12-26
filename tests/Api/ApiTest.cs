@@ -160,7 +160,8 @@ internal static class ApiTest
 
     private static int Main(string[] words)
     {
-        ToolTest.Run();
+        if (words.Length > 0 && words[0] == "movements") { RulesTest.Print(); return 0; }
+        ToolTest.Run(); RulesTest.Run();
         Test("describe", () =>
         {
             var all = JObject.Parse(Api.Describe(null)); Check(Api.Version == 1, "version"); Check(((JArray)all["types"]).Count == Solver.Recipes.Count(r => !r.drawn), "types"); Check(all["types"].All(t => (string)t["name"] != "Diverging diamond"), "a type that is only drawn");

@@ -54,8 +54,8 @@ namespace Instachange
         private V m_GhostAt;
         private double m_GhostTurn;
         private float m_GhostSince;
-        private Drawn m_Lit;
-        private int m_LitIn;
+        /// <summary>The traffic rules of the plan that is shown.</summary>
+        private Rules m_Rules;
 
         private float2? m_TurnFrom;
         private double m_TurnedFrom;
@@ -97,7 +97,7 @@ namespace Instachange
         protected override void OnStartRunning()
         {
             base.OnStartRunning(); applyAction.shouldBeEnabled = true; secondaryApplyAction.shouldBeEnabled = true;
-            if (m_City != MainThreadSystem.Number) { m_City = MainThreadSystem.Number; choice.left = new City(MainThreadSystem.Instance).Left; choice.angle = Math.Max(choice.LeastAngle, Math.Min(choice.MostAngle, choice.angle)); m_Workshop = false; m_Lit = null; }
+            if (m_City != MainThreadSystem.Number) { m_City = MainThreadSystem.Number; choice.left = new City(MainThreadSystem.Instance).Left; choice.angle = Math.Max(choice.LeastAngle, Math.Min(choice.MostAngle, choice.angle)); m_Workshop = false; }
             m_Aim = null; m_Pointer = null; m_BuiltAt = null; Forget();
         }
 
@@ -161,6 +161,8 @@ namespace Instachange
                 case "workshop": if (on == m_Workshop) return; m_Workshop = on; m_Dragged = null; m_Under = null; if (!on) { m_Pointer = null; choice.LetGo(); } return;
                 case "advanced": m_Advanced = on; return;
                 case "build": m_BuildNow = true; return;
+                // The same plan is shown again, now with or without the signs for turns that nobody should make.
+                case "tidy": choice.tidy = on; m_Preview = null; return; case "realistic": choice.realistic = on; return;
                 case "variant":
                     // With all types there are several plans for one question: go through those first.
                     if (choice.type == null && m_Which + (int)v >= 0 && m_Which + (int)v < m_Plans.Count) { m_Which += (int)v; return; }
@@ -208,7 +210,6 @@ namespace Instachange
 
         private JobHandle Step(JobHandle deps)
         {
-            Lights();
             bool panel = (m_ToolRaycastSystem.raycastFlags & RaycastFlags.UIDisable) != 0, over = !panel && (m_ToolRaycastSystem.raycastFlags & RaycastFlags.DebugDisable) == 0;
             // On its way to a panel the pointer passes over the map. What the panels show and set is for the place where it rested last.
             if (panel && !m_OnPanel && !m_Workshop && m_TurnFrom == null && m_Asked != null) { m_Aim = m_Asked; m_MovedAt = m_LookedAt = Now - kRest; if (m_Plans.Count == 0) m_Changed = true; }
@@ -226,7 +227,7 @@ namespace Instachange
             bool build = (m_BuildNow || pressed && !m_Workshop) && Shown && plan == m_Preview; m_BuildNow = false;
             if (build && GetAllowApply())
             {
-                applyMode = ApplyMode.Apply; m_BuiltAt = m_Aim.at; m_Lit = plan.lights.Count + plan.dark.Count > 0 ? plan : null; m_LitIn = 3; m_Seed++; Mod.log.Info($"Built: {plan.type}, {plan.roads.Count} roads, {plan.remove.Count} replaced");
+                applyMode = ApplyMode.Apply; m_BuiltAt = m_Aim.at; World.GetOrCreateSystemManaged<RulesSystem>().Add(plan, m_Rules, choice.realistic, choice.tidy); m_Seed++; Mod.log.Info($"Built: {plan.type}, {plan.roads.Count} roads, {plan.remove.Count} replaced");
                 m_Workshop = false; m_Preview = m_Ghost = null; m_Aim = null; Forget(); return DestroyDefinitions(m_Definitions, m_Barrier, deps);
             }
             if (plan == m_Preview && plan != null)
@@ -244,7 +245,8 @@ namespace Instachange
             }
             deps = Clear(deps);
             if (!Alive(plan)) { m_Changed = true; return deps; }
-            Definitions.Write(EntityManager, m_Barrier.CreateCommandBuffer(), new City(MainThreadSystem.Instance), plan, m_Seed, p => p); m_Preview = plan; m_Frames = 0; return deps;
+            var city = new City(MainThreadSystem.Instance); m_Rules = Rules.Of(plan, name => city.Named(name, out _), city.Left);
+            Definitions.Write(EntityManager, m_Barrier.CreateCommandBuffer(), city, plan, m_Seed, p => p, choice.tidy ? m_Rules : null); m_Preview = plan; m_Frames = 0; return deps;
         }
 
         private bool Alive(Drawn plan) { var city = new City(MainThreadSystem.Instance); return plan.remove.All(city.Alive) && plan.nodes.All(n => n.joins == null || city.Alive(n.joins.Value)); }
@@ -432,22 +434,5 @@ namespace Instachange
         }
 
         private bool Grown(Entity e) => EntityManager.HasComponent<PrefabRef>(e) && EntityManager.HasComponent<SpawnableBuildingData>(EntityManager.GetComponentData<PrefabRef>(e).m_Prefab);
-
-        // ---- traffic lights ----
-
-        /// <summary>Some frames after building, when the new junctions are there: gives traffic lights to those that need them, and takes them from those where the game puts them for nothing.</summary>
-        private void Lights()
-        {
-            if (m_Lit == null || --m_LitIn > 0) return; var plan = m_Lit; m_Lit = null; var city = new City(MainThreadSystem.Instance); int set = 0;
-            foreach (int i in plan.lights.Concat(plan.dark))
-            {
-                var at = plan.nodes[i].at; var r = new V(20, 20); var node = city.Near(at.Flat - r, at.Flat + r).SelectMany(s => new[] { s.start, s.end }).Distinct().Where(city.Alive).Select(city.Node).OrderBy(n => (n.at.Flat - at.Flat).Length + Math.Abs(n.at.y - at.y)).FirstOrDefault();
-                if (node == null || (node.at.Flat - at.Flat).Length > 2 || Math.Abs(node.at.y - at.y) > 2) continue;
-                var e = Definitions.To(node.id); var u = EntityManager.HasComponent<Upgraded>(e) ? EntityManager.GetComponentData<Upgraded>(e) : default; u.m_Flags.m_General |= plan.dark.Contains(i) ? CompositionFlags.General.RemoveTrafficLights : CompositionFlags.General.TrafficLights;
-                if (EntityManager.HasComponent<Upgraded>(e)) EntityManager.SetComponentData(e, u); else EntityManager.AddComponentData(e, u);
-                EntityManager.AddComponent<Updated>(e); foreach (var s in node.ends) EntityManager.AddComponent<Updated>(Definitions.To(s)); set++;
-            }
-            int all = plan.lights.Count + plan.dark.Count; if (set < all) Mod.log.Warn($"Traffic lights: {set} of {all} junctions set");
-        }
     }
 }
