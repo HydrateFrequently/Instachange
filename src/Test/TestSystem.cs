@@ -66,7 +66,7 @@ namespace Instachange
         protected override void OnUpdate()
         {
             float dt = UnityEngine.Time.unscaledDeltaTime; m_WorstFrame = Math.Max(m_WorstFrame, dt); m_FrameSum += dt; m_FrameCount++;
-            if (m_Order == null) { if (!m_Looked) Look(); return; }
+            if (m_Order == null) { if (s_Pressed) { s_Pressed = false; Ask(); } else if (!m_Looked) Look(); return; }
             if (m_Run.Count == 0) return;
             try
             {
@@ -92,9 +92,8 @@ namespace Instachange
             var gm = GameManager.instance; if (gm == null || gm.isGameLoading || gm.gameMode != GameMode.MainMenu) { m_Since = Now; return; } if (Now - m_Since < kMenu) return; m_Looked = true;
             try
             {
-                foreach (var asset in AssetDatabase.global.GetAssets<ExecutableAsset>()) if (asset.assembly == typeof(Mod).Assembly && !string.IsNullOrEmpty(asset.path)) { m_Beside = Path.GetDirectoryName(asset.path); break; }
-                string file = m_Beside == null ? null : Path.Combine(m_Beside, Order.kFile); if (file == null || !File.Exists(file)) { Mod.log.Info("Test build, no test asked for"); return; }
-                string text = File.ReadAllText(file); File.Delete(file); m_Order = Order.Read(text); Mod.log.Info("Test: " + m_Order.name);
+                m_Beside = Beside(); string file = m_Beside == null ? null : Path.Combine(m_Beside, Order.kFile); if (file == null || !File.Exists(file)) { Mod.log.Info("Test build, no test asked for"); return; }
+                string text = File.ReadAllText(file); File.Delete(file); m_Order = Order.Read(text); Running = true; Mod.log.Info("Test: " + m_Order.name);
             }
             catch (Exception e) { Mod.log.Error(e, "test, reading its order"); m_Order = null; return; }
             m_Run.Push(All());
@@ -134,7 +133,7 @@ namespace Instachange
         {
             m_Run.Clear(); m_CaseDepth = -1; LetGo(); m_Layer.Drop(); m_To?.Write(why + "."); Mod.log.Info($"Test: {why}. {m_To?.Line}");
             try { string log = Path.Combine(Colossal.PSI.Environment.EnvPath.kUserDataPath, "Logs", "Instachange.log"); if (m_To != null && File.Exists(log)) using (var from = new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)) using (var to = File.Create(Path.Combine(m_To.folder, "Instachange.log"))) from.CopyTo(to); } catch (IOException e) { Mod.log.Warn("Test, copying the log: " + e.Message); }
-            var order = m_Order; m_City = -1; World.GetOrCreateSystemManaged<AutoSaveSystem>().Enabled = true; bool ended = why.StartsWith("It ran", StringComparison.Ordinal);
+            var order = m_Order; bool open = m_City >= 0 && !m_Loading && m_City == MainThreadSystem.Number && MainThreadSystem.InCity; m_City = -1; World.GetOrCreateSystemManaged<AutoSaveSystem>().Enabled = true; bool ended = why.StartsWith("It ran", StringComparison.Ordinal);
             try
             {
                 if (ended && order.next != null)
@@ -145,6 +144,7 @@ namespace Instachange
                 }
             }
             catch (Exception e) { Mod.log.Error(e, "test, the next one"); }
+            if (order.button) { m_Order = null; Say(why, open); return; }
             if (ended && order.quit) GameManager.QuitGame();
         }
 

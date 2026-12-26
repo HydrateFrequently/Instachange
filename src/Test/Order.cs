@@ -28,6 +28,16 @@ namespace Instachange
         public JObject next;
         public string options;
 
+        /// <summary>Started with the button on the mod's page in the options. It asks first, and says at the end what came of it.</summary>
+        [JsonIgnore] public bool button;
+
+        /// <summary>What the button runs: everything on a new city, the most important first and the ditches last, because the land stays dug.</summary>
+        public static Order All(string results) => new Order
+        {
+            name = "started with the button", button = true, quit = false, results = results,
+            run = new List<string> { "first", "types", "roads there", "spokes", "does not fit", "clean-up", "saved", "shaping", "other kinds", "lanes", "hill", "angles", "ditches" }
+        };
+
         public static Order Read(string json) => JsonConvert.DeserializeObject<Order>(json) ?? throw new InvalidDataException("empty");
         public bool Wants(string what) => only.Count == 0 || only.Any(w => what.IndexOf(w, StringComparison.OrdinalIgnoreCase) >= 0);
     }

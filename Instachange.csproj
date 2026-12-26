@@ -19,15 +19,15 @@
   </PropertyGroup>
   <!-- With -p:GameTest=true the mod can test itself in the game, see docs/testing.md. Never for a build that others get. -->
   <PropertyGroup Condition="'$(GameTest)'=='true'"><DefineConstants>$(DefineConstants);GAMETEST</DefineConstants></PropertyGroup>
-  <ItemGroup Condition="'$(GameTest)'=='true'">
-    <Compile Include="src/Test/**/*.cs" />
-    <Reference Include="Cinemachine;cohtml.Net;Colossal.AssetPipeline;Colossal.PSI.Common;Colossal.UI;UnityEngine.ImageConversionModule;UnityEngine.ScreenCaptureModule"><Private>false</Private></Reference>
-  </ItemGroup>
   <ItemGroup>
     <Compile Include="src/**/*.cs" Exclude="src/Test/**/*.cs" />
     <Reference Include="Game;Colossal.Core;Colossal.Logging;Colossal.Mathematics;Colossal.Collections;Colossal.IO.AssetDatabase;Colossal.Localization;Colossal.UI.Binding;Newtonsoft.Json;netstandard;Unity.Burst;Unity.Collections;Unity.Entities;Unity.InputSystem;Unity.Mathematics;UnityEngine.CoreModule">
       <Private>false</Private>
     </Reference>
+  </ItemGroup>
+  <ItemGroup Condition="'$(GameTest)'=='true'">
+    <Compile Include="src/Test/**/*.cs" />
+    <Reference Include="Cinemachine;cohtml.Net;Colossal.AssetPipeline;Colossal.PSI.Common;Colossal.UI;UnityEngine.ImageConversionModule;UnityEngine.ScreenCaptureModule"><Private>false</Private></Reference>
   </ItemGroup>
   <ItemGroup>
     <!-- The panels. The game finds the .mjs beside the .dll, and the icons under coui://ui-mods/instachange/. -->

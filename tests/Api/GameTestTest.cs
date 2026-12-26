@@ -69,6 +69,7 @@ internal static class GameTestTest
                 Check(all.Contains("1 passed, 1 failed, 1 to look at. Done.") && all.Contains("types / Stack: stands: 3 of 4"), all); Check(File.ReadAllLines(Path.Combine(folder, "results.jsonl")).Length == 3, "a line is missing");
             }
             finally { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
+            var button = Order.All(null); Check(!button.quit && button.button && button.next == null && button.run[0] == "first" && button.run.Last() == "ditches" && button.run.Distinct().Count() == button.run.Count, "the order of the button");
             Check(Results.File_("Types / Single point (SPUI)") == "types-single-point-spui", Results.File_("Types / Single point (SPUI)"));
         });
     }

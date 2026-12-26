@@ -140,6 +140,8 @@ namespace Instachange
         /// <summary>For when the button of the question can't be pressed by a script.</summary>
         internal void Yes() { if (Now == Stage.Asking) m_Answer = 0; }
         internal System.Threading.Tasks.Task<bool> Keep(string name) => Save(name);
+        /// <summary>Saves the open city under a name that no other save has.</summary>
+        internal System.Threading.Tasks.Task<bool> KeepBeforeTest() => Save(SaveName("test"));
     }
 
     /// <summary>Puts roads into the test city, or takes them away, as the game's own tools do.</summary>

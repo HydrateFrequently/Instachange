@@ -102,10 +102,10 @@ namespace Instachange
         // ---- the save ----
 
         /// <summary>A name that no other save has, so it replaces nothing.</summary>
-        private string SaveName()
+        private string SaveName(string before = "clean-up")
         {
             string city = World.GetOrCreateSystemManaged<CityConfigurationSystem>().cityName; var plain = new StringBuilder(); foreach (char c in city ?? "") plain.Append(char.IsLetterOrDigit(c) || c == ' ' || c == '-' || c == '_' ? c : ' ');
-            string name = plain.ToString().Trim(); return $"{(name.Length == 0 ? "City" : name)} before clean-up {DateTime.Now:yyyy-MM-dd HH-mm-ss}";
+            string name = plain.ToString().Trim(); return $"{(name.Length == 0 ? "City" : name)} before {before} {DateTime.Now:yyyy-MM-dd HH-mm-ss}";
         }
 
         /// <summary>As the game's autosave does it, but as a normal save: the game deletes its oldest autosaves. The game's queue keeps it apart from any other save.</summary>

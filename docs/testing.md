@@ -12,6 +12,12 @@ dotnet build -c Release -p:GameTest=true -p:ManagedPath="<the game's Managed fol
 
 Without `GameTest` nothing of `src/Test/` is compiled, and **a build that others get never has it**. What stays in every build is `InterchangeTool.hand`, which is null there. With `GameTest` the mod still behaves as usual until there is an order.
 
+## The button
+
+A build with `GameTest` has one more switch on the mod's page in the game's options, **Developer tools**, off by default. It shows the button **Run the automatic test**. The button asks first. When a city is open it is saved under a new name ("... before test ..."), and when that fails nothing starts. Then all groups run on a new city, and at the end the game goes back to the main menu and says what came of it. A file `selftest-folder.txt` beside `Instachange.dll` can name the folder for the results.
+
+An order, below, does the same without a hand, can run only a part, and can start the game again without the traffic mods.
+
 ## An order
 
 A file `selftest.json` beside `Instachange.dll`. The mod reads it in the main menu and deletes it at once, so the next start of the game is a normal one.
