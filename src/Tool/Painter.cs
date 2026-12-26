@@ -45,7 +45,7 @@ namespace Instachange
         private const int kShort = 3;
 
         private sealed class Spot { public P p; public V along; public Chain on; public int i; }
-        private sealed class Chain { public Spot[] spots; public double[] far; public double half; public Side[][] sides; }
+        private sealed class Chain { public Spot[] spots; public double[] far; public double half; public Side[][] sides; public List<StreetPaint.Near> near; }
         /// <summary>What lies beside a lane. Where several do, the last of these counts.</summary>
         private enum What { Edge, Gap, Against, Lane, Inside, Crossing }
         private struct Side { public What what; public Chain other; public double gap; }
@@ -53,7 +53,7 @@ namespace Instachange
         /// <summary>left: traffic drives on the left. Then the yellow edge is the right one, because it is the one beside the traffic that comes the other way.</summary>
         public static List<Stroke> Paint(IEnumerable<LanePiece> lanes, Region region, bool left)
         {
-            var chains = Chains(lanes.Where(l => l.at.Length > 1).ToList()); var near = new Dictionary<long, List<Spot>>();
+            var pieces = lanes.Where(l => l.at.Length > 1).ToList(); var chains = Chains(pieces, StreetPaint.Nears(lanes as IList<LanePiece> ?? lanes.ToList(), region)); var near = new Dictionary<long, List<Spot>>();
             foreach (var s in chains.SelectMany(c => c.spots)) { long k = Key(s.p.Flat, 0, 0); if (!near.TryGetValue(k, out var l)) near[k] = l = new List<Spot>(); l.Add(s); }
             foreach (var c in chains) c.sides = new[] { -1, 1 }.Select(side => Smooth(c.spots.Select(s => Beside(s, side, near)).ToArray())).ToArray();
             var r = new List<Stroke>(); foreach (var c in chains) for (int side = 0; side < 2; side++) Lines(c, side, region, left, r); return r;
@@ -67,7 +67,7 @@ namespace Instachange
         private static V Right(V along) => new V(along.z, -along.x);
 
         /// <summary>Joins the pieces that run on into each other, so that dashes run on too. Where a lane splits, it goes on straight.</summary>
-        private static List<Chain> Chains(List<LanePiece> all)
+        private static List<Chain> Chains(List<LanePiece> all, Dictionary<LanePiece, StreetPaint.Near> nears)
         {
             var links = new List<KeyValuePair<double, int[]>>(); var starts = new Dictionary<long, List<int>>(); for (int i = 0; i < all.Count; i++) { long k = Key(all[i].at[0].Flat, 0, 0); if (!starts.TryGetValue(k, out var l)) starts[k] = l = new List<int>(); l.Add(i); }
             for (int i = 0; i < all.Count; i++)
@@ -84,7 +84,7 @@ namespace Instachange
             // Those with a beginning first, and then the ones that go round.
             foreach (int first in Enumerable.Range(0, all.Count).OrderBy(i => before[i] < 0 ? 0 : 1).ToList())
             {
-                if (done[first]) continue; var at = new List<P>(); for (int i = first; i >= 0 && !done[i]; i = next[i]) { done[i] = true; at.AddRange(at.Count == 0 ? all[i].at : all[i].at.Skip(1)); } var c = Even(at, all[first].width / 2); if (c != null) r.Add(c);
+                if (done[first]) continue; var at = new List<P>(); var near = new List<StreetPaint.Near>(); for (int i = first; i >= 0 && !done[i]; i = next[i]) { done[i] = true; if (nears.TryGetValue(all[i], out var s)) near.Add(s.After(at.Zip(at.Skip(1), (a, b) => (b.Flat - a.Flat).Length).Sum())); at.AddRange(at.Count == 0 ? all[i].at : all[i].at.Skip(1)); } var c = Even(at, all[first].width / 2); if (c != null) { c.near = near; r.Add(c); }
             }
             return r;
         }
@@ -147,8 +147,12 @@ namespace Instachange
                 {
                     // Near the place where one of the two joins or leaves the other, the dashes are short and wide.
                     var parts = Parts(sides, runs, s.other).Select(i => c.far[i]).ToList(); Func<double, bool> beside = x => parts.Any(q => Math.Abs(q - x) < kBeside);
-                    var cuts = new[] { from, until }.Concat(parts.SelectMany(q => new[] { q - kBeside, q + kBeside }).Where(q => q > from + 0.01 && q < until - 0.01)).OrderBy(q => q).ToList();
-                    for (int i = 0; i + 1 < cuts.Count; i++) Dashes(c, cuts[i], cuts[i + 1], beside((cuts[i] + cuts[i + 1]) / 2), region, to);
+                    var cuts = new[] { from, until }.Concat(parts.SelectMany(q => new[] { q - kBeside, q + kBeside }).Concat(c.near.SelectMany(q => new[] { q.from, q.end })).Where(q => q > from + 0.01 && q < until - 0.01)).OrderBy(q => q).ToList();
+                    for (int i = 0; i + 1 < cuts.Count; i++)
+                    {
+                        // Just before a junction the line is another one.
+                        double x = (cuts[i] + cuts[i + 1]) / 2; var near = c.near.FirstOrDefault(q => q.from < x && x < q.end); if (near == null) Dashes(c, cuts[i], cuts[i + 1], beside(x), region, to); else foreach (var m in near.Marks(cuts[i], cuts[i + 1])) Line(c, c.half, m[0], m[1], region.wide, false, Rule.Lane, to);
+                    }
                 }
                 else if (s.what == What.Against && !right) Line(c, -c.half + region.wide, from, until, region.wide, region.yellow, Rule.Middle, to); // each direction paints its own of the two
             }
