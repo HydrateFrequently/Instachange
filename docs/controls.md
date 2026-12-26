@@ -31,6 +31,7 @@ If this document has no answer, ask the owner before building. When a rule chang
 | Rest on a slider | shows on the map what it changes | nothing | owner |
 
 - No further keys without the owner's yes.
+- Only a free road end can be pulled. One that has snapped to a highway that is there stays where that highway is, and has no point (owner).
 - Every point and arrow says at the pointer what it does.
 - A Ctrl + click counts only while the pointer has not moved. A drag that has begun never switches a ramp's type.
 
