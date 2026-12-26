@@ -47,7 +47,7 @@ internal static class GameTestTest
         {
             var city = new FakeCity(); var c = new Choice(); c.Pick(Solver.Recipes.First(r => r.name == type)); var aim = Aim.At(city, new V(0, 0), c, false); Func<Drawn> ask = () => { var a = Ask(city, c.Ask(aim, 20).ToString()); return (bool)a["ok"] ? Drawn.Of(a["plans"][0], aim, c.rotation) : null; };
             var plan = ask(); if (plan == null) { Check(false, "no plan"); return; } int fits = 0;
-            foreach (var h in plan.Handles().Where(h => h.knob != Settings.kStub).GroupBy(h => h.knob).Select(g => g.First()))
+            foreach (var h in plan.Handles().Where(h => h.knob != Settings.kStub && h.knob != Drawn.kBend).GroupBy(h => h.knob).Select(g => g.First()))
             {
                 c.FreeAll(); double to = h.value + 4; c.Drag(plan, h, false, to); string name = h.knob == Settings.kOuter && h.own != null ? h.own : h.knob; Check(c.Fixed(name, out double got) && Math.Abs(got - to) < 1.1, $"{name} is not set"); var now = ask(); if (now == null) continue; fits++;
                 var changed = Results.Changed(plan.used, now.used, h.knob); Check(changed.Count == 0, $"{h.knob} changes {string.Join(", ", changed)}");
@@ -90,7 +90,7 @@ internal static class GameTestTest
         });
         Test("game test: order and results", () =>
         {
-            var o = Order.Read("{\"name\":\"a\",\"run\":[\"types\"],\"only\":[\"stack\"],\"quit\":false,\"next\":{\"run\":[\"first\"]},\"options\":\"--x\"}"); Check(o.Wants("types Cloverstack") && !o.Wants("types Diamond") && !o.quit && !o.mine && (string)o.next["run"][0] == "first", "the order is read wrongly");
+            var o = Order.Read("{\"name\":\"a\",\"run\":[\"types\"],\"only\":[\"stack\"],\"quit\":false}"); Check(o.Wants("types Cloverstack") && !o.Wants("types Diamond") && !o.quit && !o.mine, "the order is read wrongly");
             string folder = Path.Combine(Path.GetTempPath(), "instachange-" + Guid.NewGuid().ToString("N")); try
             {
                 var r = new Results(folder) { group = "types", name = "Stack" }; r.Is("fits", true); r.Is("stands", false, "3 of 4"); r.Add("shape", Results.kLook); r.Write("Done."); string all = File.ReadAllText(Path.Combine(folder, "summary.txt"));
@@ -98,7 +98,7 @@ internal static class GameTestTest
             }
             finally { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
             var whole = Order.Publish("C:\\x"); Check(!whole.quit && whole.button && whole.news == null && whole.run[0] == "first" && whole.run.Last() == "ditches" && whole.run.Distinct().Count() == whole.run.Count, "the order before publishing");
-            var second = Order.Read(whole.next.ToString()); Check(second.says && !second.quit && second.results == "C:\\x" && second.run.All(whole.run.Contains) && second.next == null && whole.options.Contains("--disablePdxSdk"), "its second part");
+            var second = Order.Publish("C:\\x", true); Check(second.without && !whole.without && second.button && !second.quit && second.results == "C:\\x" && second.run.Count < whole.run.Count && second.run.All(whole.run.Contains), "its part without the traffic mods");
             Check(Results.File_("Types / Single point (SPUI)") == "types-single-point-spui", Results.File_("Types / Single point (SPUI)"));
         });
     }

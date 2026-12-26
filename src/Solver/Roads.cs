@@ -214,7 +214,7 @@ namespace RampSolver
             // The loop: with the road for a bit, then to the right all the way round.
             // It meets the road at an angle that a junction can have.
             // On a bent highway that can leave about half a turn, which only fits with a detour of kilometres: then another angle.
-            var p = h.road.At(-start, out double along); double s = h.Beside(start) + (a ? -200 : 200); Track t = null; why = null;
+            var p = h.road.At(-start, out double along); double s = h.Beside(start) + (a ? -200 : 200); Track t = null; why = null; plan.later = true;
             foreach (double meet in new[] { 40.0, 55, 25, 70 })
             {
                 double way = along + (a ? -meet : meet) * kPi / 180; string no;
@@ -223,7 +223,7 @@ namespace RampSolver
                 if (t != null && t.Length > 8 * bend + 500) { no = $"{loop}: a detour of {t.Length:0} m"; Crossings.Drop(plan, t); t = null; }
                 if (t != null) break; why = why ?? no;
             }
-            if (t == null) return why;
+            plan.later = false; if (t == null) return why; Pull.Apply(plan, t);
             plan.Join(p, 38, "road", loop); return null;
         }
 
