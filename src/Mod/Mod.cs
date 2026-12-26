@@ -23,6 +23,7 @@ namespace Instachange
             updateSystem.UpdateAt<InterchangeTool>(SystemUpdatePhase.ToolUpdate);
             updateSystem.UpdateAt<CleanTool>(SystemUpdatePhase.ToolUpdate);
             updateSystem.UpdateAt<RulesSystem>(SystemUpdatePhase.ToolUpdate); // after the tool, and on when it is put away
+            updateSystem.UpdateAt<UndoSystem>(SystemUpdatePhase.ToolUpdate); // the same
             updateSystem.UpdateBefore<DitchSystem, Game.Tools.GenerateNodesSystem>(SystemUpdatePhase.Modification1); // the game has measured the heights by then, and builds nothing yet
             updateSystem.UpdateAfter<LandViewSystem, Game.Rendering.TerrainRenderSystem>(SystemUpdatePhase.Rendering); // the game has drawn the heights of the land by then, and not yet the land
             updateSystem.UpdateAt<CleanSystem>(SystemUpdatePhase.UIUpdate);
