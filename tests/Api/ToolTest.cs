@@ -480,15 +480,14 @@ internal static class ToolTest
                 Check(d.All(x => x.half > 0 && x.half <= Solid.kWide / 2 + 1e-9 && Math.Abs(x.near) + x.wide / 2 <= Solid.kDeep / 2 + 1e-9) && d.Max(x => x.half) > Solid.kWide / 2 - 0.1, "the arrow is too large or too small");
                 for (int i = 1; i < d.Count; i++) Check(d[i].along >= d[i - 1].along, "the lowest first"); foreach (var l in d.GroupBy(x => x.along)) Check(l.All(x => x.half <= l.First().half + 1e-9) && l.Count() <= 3, "a layer sticks out"); Check(d.Count < 300, $"{d.Count} shapes for one arrow");
             }
-            foreach (bool ditch in new[] { true, false })
+            foreach (Solid.Shape shape in Enum.GetValues(typeof(Solid.Shape)))
             {
-                var d = Solid.Sign(ditch); for (int i = 1; i < d.Count; i++) Check(d[i].along >= d[i - 1].along, "the lowest of the sign first"); Check(d.All(x => x.half > 0), "a round part in the sign");
-                Check(d.All(x => Math.Abs(x.side) + x.half <= Solid.kSignWide / 2 + 1e-9 && Math.Abs(x.near) + x.wide / 2 <= Solid.kSignDeep / 2 + 1e-9), "the sign is too large");
-                Check(d.Max(x => x.side + x.half) > Solid.kSignWide / 2 - 1e-9, "the sign is too narrow"); foreach (double y in new[] { 0, Solid.kSignHigh }) Check(d.Where(x => Math.Abs(x.along - y) < 1e-9).Any(x => Math.Abs(x.side) - x.half < 1e-9) == (y == 0 == ditch), "the level part is on the wrong side");
+                var d = Solid.Sign(shape); double wide = shape == Solid.Shape.Tunnel ? Solid.kSquare : Solid.kSignWide, high = Solid.High(shape); for (int i = 1; i < d.Count; i++) Check(d[i].along >= d[i - 1].along, "the lowest of the sign first");
+                Check(d.All(x => x.half > 0 && Math.Abs(x.side) + x.half <= wide / 2 + 1e-9 && Math.Abs(x.near) + x.wide / 2 <= Solid.kSignDeep / 2 + 1e-9), "the sign is too large"); Check(d.Max(x => x.side + x.half) > wide / 2 - 1e-9 && Math.Abs(d.Max(x => x.along) - high) < 1e-9, "the sign is too small");
+                Func<double, bool> level = y => d.Where(x => Math.Abs(x.along - y) < 1e-9).Any(x => Math.Abs(x.side) - x.half < 1e-9); Check(level(0) == (shape == Solid.Shape.Ditch) && level(high) == (shape != Solid.Shape.Ditch), $"{shape}: the level part is on the wrong side");
             }
             Check(Solid.Size(0) == 0 && Math.Abs(Solid.Size(0.6) - 1) < 1e-9 && Enumerable.Range(1, 60).Max(i => Solid.Size(i / 100.0)) > 1.4, "it jumps up and settles"); for (int i = 1; i < 500; i++) Check(Math.Abs(Solid.Size(i / 100.0) - Solid.Size((i - 1) / 100.0)) < 0.08 && (i < 60 || Math.Abs(Solid.Size(i / 100.0) - 1) < 0.05), $"it jerks at {i / 100.0} s");
-            Func<bool, double> foot = ditch => Solid.Sign(ditch).Where(x => x.along == 0).Max(x => Math.Abs(x.side) + x.half);
-            Check(foot(true) < foot(false), "a ditch is open at the top, a tunnel at the bottom"); Check(new[] { 1, 2, 3, 4 }.Select(x => string.Join(" ", Solid.Color(x))).Distinct().Count() == 4, "four colours");
+            Check(new[] { Layers.kInTunnel, Layers.kInDitch, Layers.kOnBridge }.Select(x => string.Join(" ", Solid.Color(x))).Distinct().Count() == 3 && Solid.Color(Layers.kInDitch).SequenceEqual(Solid.Color(Layers.kOnGround)), "blue, green and brown");
         });
 
         // Every ramp of every type that can have another kind, as with Ctrl and a click on its point. Only the type is changed by it, and the tile has its own type again afterwards.

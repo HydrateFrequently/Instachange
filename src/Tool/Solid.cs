@@ -64,15 +64,26 @@ namespace Instachange
         /// <summary>So much of each layer, on the side of the player, belongs to the face towards the player.</summary>
         private const double kEdge = 0.8;
 
-        /// <summary>The sign beside an arrow that leads below the ground, a bent bar with a square profile and sharp corners: a ditch is open at the top like \__/, and
-        /// a tunnel is the same upside down.</summary>
-        public static List<Layer> Sign(bool ditch)
+        /// <summary>What the sign beside an arrow shows: a ditch like \__/, raised land like the same upside down, or a tunnel like a square that is open at the bottom, as its mouth looks from the road.</summary>
+        public enum Shape { Ditch, Raised, Tunnel }
+        /// <summary>How wide and how high the square of a tunnel is.</summary>
+        public const double kSquare = 9;
+        public static double High(Shape shape) => shape == Shape.Tunnel ? kSquare : kSignHigh;
+
+        /// <summary>The sign beside an arrow: a bent bar with a square profile and sharp corners.</summary>
+        public static List<Layer> Sign(Shape shape)
         {
-            var r = new List<Layer>(); double foot = kSignWide / 4, lean = (kSignWide / 2 - foot) / kSignHigh, leg = kSignThick * Math.Sqrt(1 + lean * lean); int n = (int)Math.Round(0.8 * kSignHigh / kStep);
+            var r = new List<Layer>(); bool ditch = shape == Shape.Ditch; double high = High(shape), foot = kSignWide / 4, lean = (kSignWide / 2 - foot) / kSignHigh, leg = kSignThick * Math.Sqrt(1 + lean * lean); int n = (int)Math.Round(0.8 * high / kStep);
             for (int i = 0; i <= n; i++)
             {
-                // From the level part, which is at the bottom of a ditch and at the top of a tunnel. Two halves there, and two legs beyond it.
-                double at = kSignHigh * i / n, from = ditch ? at : kSignHigh - at, outer = foot + lean * from, inner = from <= kSignThick ? 0 : Math.Max(0, outer - leg), side = (outer + inner) / 2, half = (outer - inner) / 2;
+                double at = high * i / n;
+                if (shape == Shape.Tunnel)
+                {
+                    if (at >= high - kSignThick) Slab(r, 0, at, kSquare / 2, kUp); else foreach (int s in new[] { -1, 1 }) Slab(r, s * (kSquare - kSignThick) / 2, at, kSignThick / 2, s > 0 ? kToLeft : kToRight);
+                    continue;
+                }
+                // From the level part, which is at the bottom of a ditch and at the top of raised land. Two halves there, and two legs beyond it.
+                double from = ditch ? at : high - at, outer = foot + lean * from, inner = from <= kSignThick ? 0 : Math.Max(0, outer - leg), side = (outer + inner) / 2, half = (outer - inner) / 2;
                 bool top = i == n || ditch && from <= kSignThick; foreach (int s in new[] { -1, 1 }) Slab(r, s * side, at, half, top ? kUp : ditch == s > 0 ? kToLeft : kToRight);
             }
             return r;
@@ -85,8 +96,8 @@ namespace Instachange
 
         /// <summary>
         /// The colour of an arrow and its sign, by where the road lies after the click (see Layers.Level). All are from the stylesheet of the game's own UI (index.css, 1.7):
-        /// a bridge has the blue of titles (accentColorNormal), the ground the highlightGreen, a ditch the lighter brown of a bar that is low, and a tunnel the brown of the bars for negative values.
+        /// a bridge has the blue of titles (accentColorNormal), and a tunnel the brown of the bars for negative values, a little darker. Where the road lies on the land, also when that is dug away for it, it is the highlightGreen.
         /// </summary>
-        public static float[] Color(int level) { int c = level == Layers.kOnBridge ? 0x4bc3f1 : level == Layers.kOnGround ? 0x41d880 : level == Layers.kInDitch ? 0xd0924b : 0x986841; return new[] { (c >> 16) / 255f, (c >> 8 & 255) / 255f, (c & 255) / 255f }; }
+        public static float[] Color(int level) { int c = level == Layers.kOnBridge ? 0x4bc3f1 : level == Layers.kInTunnel ? 0x805737 : 0x41d880; return new[] { (c >> 16) / 255f, (c >> 8 & 255) / 255f, (c & 255) / 255f }; }
     }
 }

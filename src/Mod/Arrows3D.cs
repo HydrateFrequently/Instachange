@@ -47,7 +47,7 @@ namespace Instachange
             Stand(a, eye, out var foot, out var axis, out float size); float3 ahead = math.normalizesafe(new float3(axis.x, 0f, axis.z), new float3(0f, 0f, 1f));
             int level = a.Level; size *= (float)Solid.Size(Since(a)); if (hot) size *= 1.15f; if (size <= 0.01f) return; float3 side = Side(eye);
             b.DrawCircle(new Color(0.05f, 0.08f, 0.1f, 0.45f), foot - new float3(0f, 0.5f, 0f), 9f * size); Pile(b, a.up ? s_Up : s_Down, foot, axis, side, -ahead, size, level, hot);
-            if (level == Layers.kInTunnel || level == Layers.kInDitch) Pile(b, level == Layers.kInTunnel ? s_Tunnel : s_Ditch, foot + side * ((a.up ? -kBeside : kBeside) * size) + axis * ((float)(Solid.kLength - Solid.kSignHigh) / 2 * size), axis, side, -ahead, size, level, hot);
+            if (level == Layers.kInTunnel || level == Layers.kInDitch) Pile(b, level == Layers.kInTunnel ? s_Tunnel : s_Ditch, foot + side * ((a.up ? -kBeside : kBeside) * size) + axis * ((float)(Solid.kLength - Solid.High(level == Layers.kInTunnel ? Solid.Shape.Tunnel : Solid.Shape.Ditch)) / 2 * size), axis, side, -ahead, size, level, hot);
         }
 
         private struct Shown { public float from, last; }
@@ -62,7 +62,7 @@ namespace Instachange
             s.last = now; s_Shown[key] = s; return now - s.from;
         }
 
-        private static readonly List<Solid.Layer> s_Up = Solid.Arrow(true), s_Down = Solid.Arrow(false), s_Tunnel = Solid.Sign(false), s_Ditch = Solid.Sign(true);
+        private static readonly List<Solid.Layer> s_Up = Solid.Arrow(true), s_Down = Solid.Arrow(false), s_Tunnel = Solid.Sign(Solid.Shape.Tunnel), s_Ditch = Solid.Sign(Solid.Shape.Ditch);
 
         private static void Pile(OverlayRenderSystem.Buffer b, List<Solid.Layer> layers, float3 foot, float3 axis, float3 side, float3 near, float size, int level, bool hot)
         {
