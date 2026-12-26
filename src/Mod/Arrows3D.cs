@@ -28,6 +28,9 @@ namespace Instachange
             foot = at + Side(eye) * ((a.up ? -kApart : kApart) * size) + new float3(0f, kLift, 0f);
         }
 
+        /// <summary>The middle of an arrow as it stands for this eye.</summary>
+        public static float3 Middle(Drawn.Arrow a, Camera eye) { Stand(a, eye, out var foot, out var axis, out float size); return foot + axis * (float)(Solid.kLength * size / 2); }
+
         /// <summary>How far the pointer is from an arrow, in pixels of the screen.</summary>
         public static double Far(Drawn.Arrow a, Camera eye, float2 pointer)
         {
