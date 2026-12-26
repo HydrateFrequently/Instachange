@@ -23,8 +23,8 @@ namespace Instachange
             public Id Other => end ? road.start : road.end;
         }
 
-        /// <summary>A highway is longer than this from where it begins to where it ends in another. A ring is not.</summary>
-        private const double kLong = 1500, kRing = 1500, kTurnsRing = 720;
+        /// <summary>A highway is longer than this from where it begins to where it ends in another. A ring is not. The way around on the outside of a narrow Y can be longer, but has one lane.</summary>
+        private const double kLong = 1500, kLongOne = 2500, kRing = 1500, kTurnsRing = 720;
         private const int kPieces = 80;
 
         private readonly ICity m_City;
@@ -115,7 +115,7 @@ namespace Instachange
             {
                 bool highway = on.Any(x => x.type.highway); double length = on.Sum(Length);
                 bool meets = ends.Any(n => Arms(n).Any(a => !had.Contains(a.road.id) && (highway || a.road.type.highway)));
-                kind = meets && length < kLong ? Kind.Ramp : highway ? Kind.Highway : Kind.Street;
+                kind = meets && length < (on.All(x => x.type.lanes == 1) ? kLongOne : kLong) ? Kind.Ramp : highway ? Kind.Highway : Kind.Street;
             }
             number = on.Min(x => x.id.index); foreach (var x in on) m_Kinds[x.id] = Tuple.Create(kind, number); return kind;
         }
@@ -140,7 +140,7 @@ namespace Instachange
     internal sealed class Existing
     {
         /// <summary>How far a road and a highway are followed to the next ramp, and how many pieces one interchange may have at most.</summary>
-        private const double kNext = 500, kNextOnHighway = 1000;
+        private const double kNext = 500, kNextOnHighway = 1300;
         private const int kMost = 1200;
 
         /// <summary>Its roads as a plan, whose names say what each of them is.</summary>

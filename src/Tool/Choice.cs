@@ -119,7 +119,7 @@ namespace Instachange
         private double Between { get { var k = type.knobs.FirstOrDefault(x => x.name == Ends.kArms); if (k == null) return 90; if (!Fixed(k.name, out double arms) && !Held(k.name, out arms)) arms = k.usual; return arms / 2 - 10; } }
 
         /// <summary>The sharpest bends offered. With 2, a radius of 500 m, a road already turns by more than a right angle inside the interchange. Flyovers and the ring of a Pinavia need wider ones.</summary>
-        private static readonly Dictionary<string, double> s_Bends = new Dictionary<string, double> { { "Pinavia", 1 }, { "Evenly split Y", 0.6 }, { "Narrow Y", 0.6 }, { "Stack", 1.4 }, { "Cloverstack", 1.4 }, { "Three flyovers and a loop", 1.4 } };
+        private static readonly Dictionary<string, double> s_Bends = new Dictionary<string, double> { { "Pinavia", 1 }, { "Evenly split Y", 0.4 }, { "Narrow Y", 0.4 }, { "Stack", 1.4 }, { "Cloverstack", 1.4 }, { "Three flyovers and a loop", 1.4 } };
         public double MostBend => type != null && s_Bends.TryGetValue(type.name, out double most) ? most : 2;
         /// <summary>Sets one of the two bends. Nearly straight counts as straight, so that the slider finds its middle.</summary>
         public void Bend(bool second, double to) { Bend(second, false, to); Bend(second, true, to); }
@@ -226,12 +226,12 @@ namespace Instachange
             return r;
         }
 
-        /// <summary>The settings that only a narrow Y has a use for.</summary>
-        private const string kOutside = "outside", kAround = "around_radius";
-        /// <summary>Whether a setting changes anything here. arms: the angle between the arms, as it was set or came out.</summary>
+        /// <summary>Whether a setting changes anything here. arms: the angle between the arms, as it was set or came out, or 0 for a type without.</summary>
         public static bool Counts(string name, Aim aim, double arms)
         {
-            bool free = aim == null || aim.TakesArms; return name == Ends.kArms ? free : name != kOutside && name != kAround || free && arms < Ends.kNarrow;
+            // On a highway that is there it is always the T.
+            if (arms <= 0) return true; if (aim != null && !aim.TakesArms) { if (name == Ends.kArms) return false; arms = 180; }
+            return name == "outside" || name == "around_radius" ? arms < Ends.kNarrow : name != "swing" && name != "lead" || arms < Ends.kNarrow || arms >= Ends.kThrough;
         }
 
         /// <summary>From where to where the slider for the whole interchange goes: what each type can be at a right angle, or somewhat less at the large end where it could go on for kilometres.</summary>
@@ -239,7 +239,7 @@ namespace Instachange
         {
             { "Cloverleaf", new double[] { 780, 2000 } }, { "Cloverstack", new double[] { 680, 2000 } }, { "Three flyovers and a loop", new double[] { 890, 2000 } }, { "Stack", new double[] { 870, 1400 } },
             { "Turbine", new double[] { 540, 2000 } }, { "Pinavia", new double[] { 1000, 1650 } }, { "Roundabout, three levels", new double[] { 480, 840 } }, { "Roundabout, two levels", new double[] { 700, 780 } },
-            { "Trumpet", new double[] { 380, 1500 } }, { "Trumpet, other way round", new double[] { 380, 1500 } }, { "Semi-directional T", new double[] { 480, 1800 } }, { "Full Y", new double[] { 290, 740 } },
+            { "Trumpet", new double[] { 380, 1500 } }, { "Trumpet, other way round", new double[] { 380, 1500 } }, { "Semi-directional T", new double[] { 480, 1800 } }, { "Full Y", new double[] { 290, 740 } }, { "Evenly split Y", new double[] { 330, 780 } }, { "Narrow Y", new double[] { 700, 1700 } },
             { "Diamond", new double[] { 460, 1040 } }, { "Double roundabout", new double[] { 490, 1040 } }, { "Dogbone", new double[] { 470, 1040 } }, { "Half diamond", new double[] { 230, 520 } }, { "Single point (SPUI)", new double[] { 320, 810 } },
             { "Folded diamond", new double[] { 370, 580 } }, { "Folded diamond, other side", new double[] { 370, 580 } }, { "Partial cloverleaf A", new double[] { 740, 1080 } },
             { "Partial cloverleaf A, two ramps a side", new double[] { 740, 1080 } }, { "Partial cloverleaf B", new double[] { 740, 1080 } }

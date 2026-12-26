@@ -326,7 +326,7 @@ internal static class ToolTest
                 double all = p.roads.Sum(r => Long(r.curve));
                 foreach (var row in Sheet.Of(recipe))
                 {
-                    var from = p.used.TryGetValue(row.name, out double now) ? row.From(now) : row; var l = Solving.Beside(c.AskAs(a, p.type, p.used).ToString(), from, default).Result.Select(x => Drawn.Of(x, a, 0).roads).ToList(); asked++;
+                    if (!Sheet.Counts(row.name, a, p.used.TryGetValue(Ends.kArms, out double arms) ? arms : 0)) continue; var from = p.used.TryGetValue(row.name, out double now) ? row.From(now) : row; var l = Solving.Beside(c.AskAs(a, p.type, p.used).ToString(), from, default).Result.Select(x => Drawn.Of(x, a, 0).roads).ToList(); asked++;
                     Check(l.Count > 0, $"{recipe.name}: the plan does not come back for {row.name}"); if (l.Count == 0) continue; if (asked == 1) { double far = p.roads.Select(r => r.track).Where(t => t.Length > 2).Distinct().Max(t => l[0].Any(r => r.track == t) ? p.roads.Where(r => r.track == t).Max(r => { var o = new Curved(r.curve[0], r.curve[1], r.curve[2], r.curve[3]); return new[] { 0, 0.25, 0.5, 0.75, 1 }.Max(x => Near(o.At(x), l[0], t)); }) : 999); Check(far < 3, $"{recipe.name}: another plan came back, {far:0.0} m away"); }
                     var by = Touched.By(p.roads, l[0], l.Skip(1).ToList()); bool about = by.Count == 0 || Touched.Only(row.name); if (about) by = Touched.About(row.name, p.roads, a.ground); double part1 = by.Sum(Long) / all; Check(part1 <= 0.91 || about, $"{recipe.name}: {row.name} lights up {part1:P0}");
                     if (row.section == "shape" && !row.toggle && l.Count > 1 && row.name != "around" && row.name != "split") Check(by.Count > 0, $"{recipe.name}: {row.name} lights up nothing"); line += $" {row.name}{(about ? "*" : "")} {part1 * 100:0}";
@@ -380,7 +380,7 @@ internal static class ToolTest
             foreach (var recipe in Solver.Recipes.Where(r => !r.drawn))
             {
                 var land = new FakeCity(); var c = Pick(recipe.name); var a = Aim.At(land, new V(), c); var p = Plan(land, c, a, recipe.name, recipe.name != "Half diamond"); if (p == null) continue; int done = 0, all = 0;
-                var names = p.roads.Select(r => r.track).Distinct().ToList();
+                var names = p.roads.Select(r => r.track).Where(n => !n.EndsWith(" on", StringComparison.Ordinal)).Distinct().ToList(); // the highways end where their ramps do
                 foreach (var h in p.Handles().Where(h => h.own != null && h.knob != Settings.kStub)) // the ends of the roads have a test of their own
                 {
                     all++; string ramp = h.own.Substring(h.own.IndexOf('@') + 1).Replace('_', ' '); Check(names.Contains(ramp), $"{recipe.name}: {h.own} is for no ramp"); Drawn d = null; double to = 0;
@@ -502,6 +502,7 @@ internal static class ToolTest
                 if (at == 3) city.Highway(new V(0, -2500), new V(0, 2500), height: v => 500 + 11 * Math.Max(0, Math.Min(1, (450 - Math.Abs(v.z)) / 300))); string what = t + (at == 1 ? ", on a highway" : at == 2 ? ", on the left" : at == 3 ? ", two highways" : "");
                 var c = Pick(t); c.left = city.left; var a = Aim.At(city, new V(0, at == 1 || at == 3 ? 10 : 0), c); var r = Ask(city, c.Ask(a, 4).ToString()); if (!(bool)r["ok"]) { Check(at != 0, what + ": " + Said(r)); continue; }
                 var p = Drawn.Of(r["plans"][0], a, 0); var seen = new HashSet<int> { p.layers }; var next = new Queue<int>(seen); if (c.type.layers.Length == 0) { Check(p.Arrows(p.layers).Count == 0, what + ": arrows, and no order to choose"); continue; }
+                if (c.type.named && at != 1) { Check(p.layers == 0 && p.Arrows(0).Count == 0, what + ": an order, and no highway runs through"); continue; }
                 Check(p.layers != 0, what + ": no order");
                 while (next.Count > 0)
                 {
@@ -678,7 +679,8 @@ internal static class ToolTest
                 double got = bent(second), other = bent(!second); Check(Math.Abs(Math.Abs(got) - Math.Abs(want)) < 0.15 * Math.Abs(want) + 0.05, $"{what}: came out as {got:0.00}"); Check(Math.Abs(other) < 0.1, $"{what}: the other road bends by {other:0.00}");
                 // Seen from the crossing along its direction on the compass, the road leaves a straight line to the right, or to the left, and so does its other half.
                 double way = (90 - (second ? c.rotation + c.angle : c.rotation)) * Math.PI / 180; V ahead = V.Along(way); var road = p.roads.Where(r => second ? r.track[0] == 'B' || r.track.StartsWith("road", StringComparison.Ordinal) : r.track[0] == 'A').SelectMany(r => new[] { r.curve[0].Flat, r.curve[3].Flat }).Where(v => Math.Abs(v.Dot(ahead)) > 100).ToList();
-                Check(road.Count > 0 && Math.Sign(road.Average(v => v.Dot(V.Right(way)))) == Math.Sign(want), what + ": the wrong way");
+                double aside = type.named && !second ? p.ends.Where(e => e.own.IndexOf("@A", StringComparison.Ordinal) > 0).Average(e => (e.at.Flat - a.at).Dot(V.Right(Math.Atan2(e.way.z, e.way.x))) * (e.Behind ? -1 : 1)) : road.Average(v => v.Dot(V.Right(way)));
+                Check(road.Count > 0 && Math.Sign(aside) == Math.Sign(want), what + ": the wrong way");
             }
         });
 

@@ -144,8 +144,8 @@ namespace Instachange
             {
                 var at = g.Select(e => { var t = plan.tracks.First(x => x.name == e.Item2); int i = e.Item3 > 0 ? t.Count - 1 : 0; return new P(place.left ? new V(-t.p[i].x, t.p[i].z) : t.p[i], t.y[i]); }).ToList();
                 // Which way the road leaves the crossing towards this end, and the entry of the question that bends that side.
-                bool second = g.Key[0] != 'A'; var line = second ? place.site.road ?? place.site.b?.middle : place.site.a.middle; var middle = line.At(0, out double way); var there = new V(at.Average(p => p.x), at.Average(p => p.z)); if (place.left) { way = Math.PI - way; middle = new V(-middle.x, middle.z); }
-                bool behind = (there - middle).Dot(V.Along(way)) < 0; if (behind) way += Math.PI;
+                bool second = g.Key[0] != 'A'; var line = second ? place.site.road ?? place.site.b?.middle : place.site.a.middle; var middle = line.At(0, out double way); double arm = second ? 0 : plan.bow / 2; var there = new V(at.Average(p => p.x), at.Average(p => p.z)); if (place.left) { way = Math.PI - way; arm = -arm; middle = new V(-middle.x, middle.z); }
+                bool behind = (there - middle).Dot(V.Along(way)) < 0; way += behind ? Math.PI - arm : arm;
                 return new JObject { ["setting"] = Settings.kStub + "@" + g.Key, ["bend"] = (second ? "second_" : "") + (behind && !place.site.ends || behind && !second ? "bend_behind_radius" : "bend_radius"), ["heading_deg"] = Math.Round(((90 - way * 180 / Math.PI) % 360 + 360) % 360, 2), ["at"] = At(world(new P(new V(at.Average(p => p.x), at.Average(p => p.z)), at.Average(p => p.y)))), ["length_m"] = Math.Round(plan.stubs.TryGetValue(g.Key, out double own1) ? own1 : plan.limits.leg, 1) };
             }));
             int order = Layers.Of(plan); var size = plan.Size; var count = new Dictionary<string, int>();

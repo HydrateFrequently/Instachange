@@ -161,9 +161,10 @@ namespace Instachange
                 int up = Layers.Step(now, first, true, can), down = Layers.Step(now, first, false, can); if (up == 0 && down == 0) continue;
                 var line = roads.Where(x => first ? x.track[0] == 'A' && x.track.Length == 2 : x.track[0] == 'B' && x.track.Length == 2 || x.track.StartsWith("road", StringComparison.Ordinal)).SelectMany(x => { var c = new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]); int n = 1 + (int)(Long(x) / 5); return Enumerable.Range(0, n + 1).Select(i => new { x.track, at = c.At(i / (double)n) }); }).ToList();
                 double best = -1e9; P spot = default(P);
-                foreach (var a in line)
+                // Where a highway ends further out, beside that end.
+                foreach (double most in new[] { 180.0, 500 }) if (best < -1e8) foreach (var a in line)
                 {
-                    double far = (a.at.Flat - aim.at).Length; if (far < 60 || far > 180) continue;
+                    double far = (a.at.Flat - aim.at).Length; if (far < 60 || far > most) continue;
                     // In the middle between the two directions.
                     var p = a.at; var other = line.Where(o => o.track != a.track && (o.at.Flat - a.at.Flat).Length < 60).OrderBy(o => (o.at.Flat - a.at.Flat).Length).FirstOrDefault(); if (other != null && !a.track.StartsWith("road", StringComparison.Ordinal)) p = new P((p.Flat + other.at.Flat) * 0.5, Math.Max(p.y, other.at.y));
                     double room = Math.Min(60, taken.Select(t => (t - p.Flat).Length).DefaultIfEmpty(60).Min()) - 0.2 * far; if (room > best) { best = room; spot = p; }

@@ -98,6 +98,8 @@ namespace RampSolver
         /// <summary>Where carriageways run into a highway with both directions on one road. Known once the plan is trimmed.</summary>
         public readonly List<Narrow> narrows = new List<Narrow>();
 
+        /// <summary>By how much the first highway turns to the left from its beginning to its end where it is laid as the arms of a Y, half of it on each side of the crossing.</summary>
+        public double bow;
         /// <summary>The highways as they were asked for, with the gaps where their legs end.</summary>
         public readonly List<Highway> legs = new List<Highway>();
 
