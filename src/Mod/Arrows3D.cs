@@ -1,0 +1,66 @@
+using System;
+using System.Collections.Generic;
+using Colossal.Mathematics;
+using Game.Rendering;
+using RampSolver;
+using Unity.Mathematics;
+using UnityEngine;
+
+namespace Instachange
+{
+    /// <summary>
+    /// Draws the arrows that take a road up or down, and finds the one under the pointer. They stand upright, and lean away from the eye by as much as it
+    /// looks down, so that they are arrows from straight above too.
+    /// </summary>
+    internal static class Arrows3D
+    {
+        /// <summary>Metres from the middle of the place to each of the two, as the player sees it: up on the left, down on the right.</summary>
+        private const float kApart = 8.5f;
+        /// <summary>Metres from an arrow to the sign beside it.</summary>
+        private const float kBeside = 15.5f;
+        /// <summary>From here on, in metres from the eye, they grow with the distance, up to so many times.</summary>
+        private const float kFar = 450f, kMost = 2.5f, kLift = 1.5f;
+
+        private static void Stand(Drawn.Arrow a, Camera eye, out float3 foot, out float3 axis, out float size)
+        {
+            float3 up = eye.transform.up, at = Definitions.To(a.at), from = eye.transform.position;
+            size = math.clamp(math.distance(at, from) / kFar, 1f, kMost); axis = math.normalize(up + new float3(0f, 0.25f, 0f));
+            foot = at + Side(eye) * ((a.up ? -kApart : kApart) * size) + new float3(0f, kLift, 0f);
+        }
+
+        /// <summary>How far the pointer is from an arrow, in pixels of the screen.</summary>
+        public static double Far(Drawn.Arrow a, Camera eye, float2 pointer)
+        {
+            Stand(a, eye, out var foot, out var axis, out float size); double best = 1e9;
+            for (int i = 0; i <= 4; i++) { var s = eye.WorldToScreenPoint(foot + axis * (float)(Solid.kLength * size * i / 4)); if (s.z > 0f) best = Math.Min(best, math.distance(new float2(s.x, s.y), pointer)); }
+            return best;
+        }
+
+        public static void Draw(OverlayRenderSystem.Buffer b, Drawn.Arrow a, Camera eye, bool hot)
+        {
+            Stand(a, eye, out var foot, out var axis, out float size); float3 right = eye.transform.right, ahead = math.normalizesafe(new float3(axis.x, 0f, axis.z), new float3(0f, 0f, 1f)), light = math.normalize(-0.6f * right - 0.8f * ahead); light.y = 0f;
+            int level = Layers.Level(a.to, a.first); if (hot) size *= 1.15f; float3 side = Side(eye);
+            b.DrawCircle(new Color(0.05f, 0.08f, 0.1f, 0.45f), foot - new float3(0f, 0.5f, 0f), 9f * size); Pile(b, a.up ? s_Up : s_Down, foot, axis, side, light, size, level, hot);
+            if (level == 1) Pile(b, s_Tunnel, foot + side * ((a.up ? -kBeside : kBeside) * size) + axis * ((float)(Solid.kLength - Solid.kSignHigh) / 2 * size), axis, side, light, size, level, hot);
+        }
+
+        private static readonly List<Solid.Layer> s_Up = Solid.Arrow(true), s_Down = Solid.Arrow(false), s_Tunnel = Solid.Sign(false);
+
+        private static void Pile(OverlayRenderSystem.Buffer b, List<Solid.Layer> layers, float3 foot, float3 axis, float3 side, float3 light, float size, int level, bool hot)
+        {
+            var c = Solid.Color(level); float more = hot ? 0.35f : 0f, lift = 0f;
+            foreach (var l in layers)
+            {
+                // Each a hair above the one before, so that none of them flicker where they lie at the same height.
+                lift += 0.002f; float shade = (float)l.shade; var color = new Color(Tone(c[0], more, shade), Tone(c[1], more, shade), Tone(c[2], more, shade), 1f);
+                var at = foot + (side * (float)l.side + axis * (float)l.along + light * (float)l.light) * size + new float3(0f, lift, 0f); float wide = (float)l.wide * size;
+                if (l.half <= 0) b.DrawCircle(color, at, wide); else b.DrawLine(color, color, 0f, 0, new Line3.Segment(at - side * ((float)l.half * size), at + side * ((float)l.half * size)), wide, new float2(1f, 1f));
+            }
+        }
+
+        private static float Tone(float v, float more, float shade) => Mathf.Clamp01(Mathf.Lerp(v, 1f, more) * shade);
+
+        /// <summary>To the right as the player sees it, along the ground.</summary>
+        private static float3 Side(Camera eye) { float3 right = eye.transform.right; return math.normalizesafe(new float3(right.x, 0f, right.z), new float3(1f, 0f, 0f)); }
+    }
+}

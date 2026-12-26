@@ -410,6 +410,17 @@ internal static class ToolTest
             }
         });
 
+        Test("tool: solid arrows", () =>
+        {
+            foreach (bool up in new[] { true, false })
+            {
+                var d = Solid.Arrow(up); Check(Math.Abs(d[0].along) < 1e-9 && Math.Abs(d[d.Count - 1].along - Solid.kLength) < 1e-9, "from the foot to the top"); double widest = d.OrderByDescending(x => x.wide).First().along; Check(widest > Solid.kLength / 2 == up || Math.Abs(widest - Solid.kLength / 2) < 1, $"the head is {widest:0.0} m up");
+                for (int i = 1; i < d.Count; i++) Check(d[i].along >= d[i - 1].along, "the lowest first"); foreach (var l in d.GroupBy(x => x.along)) { double most = l.First().wide; Check(l.All(x => Math.Abs(x.light) + x.wide / 2 <= most / 2 + 1e-9), "a disc sticks out"); }
+            }
+            Func<bool, double> foot = ditch => { var s = Solid.Sign(ditch).Where(x => x.half == 0).ToList(); double y = s.Min(x => x.along); return s.Where(x => x.along < y + 0.01).Max(x => Math.Abs(x.side)); };
+            Check(foot(true) < foot(false), "a ditch is open at the top, a tunnel at the bottom"); Check(new[] { 1, 2, 3 }.Select(x => string.Join(" ", Solid.Color(x))).Distinct().Count() == 3, "three colours");
+        });
+
         Test("tool: arrows", () =>
         {
             // From each order a road goes up or down by one, and back again.

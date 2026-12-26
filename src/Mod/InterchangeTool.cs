@@ -455,18 +455,10 @@ namespace Instachange
             var mouse = Pointer(eye); float best = kGrab * Screen.height / 1080f;
             foreach (var a in m_Arrows)
             {
-                var s = eye.WorldToScreenPoint(Spot(a, eye, out _)); if (s.z <= 0) continue;
-                float d = math.distance(new float2(s.x, s.y), new float2(mouse.x, mouse.y)); if (d < best) { best = d; m_Over = a; }
+                double d = Arrows3D.Far(a, eye, new float2(mouse.x, mouse.y)); if (d < best) { best = (float)d; m_Over = a; }
             }
             if (!pressed || m_Over == null) return false;
             m_Relax = false; Hold(); choice.Order(m_Over.Value.to, plan.type); m_Relax = choice.Holds; m_Over = null; Change(); m_MovedAt -= kRest; return true;
-        }
-
-        /// <summary>Where an arrow stands: as the player sees it, the one for up above the one for down.</summary>
-        private static float3 Spot(Drawn.Arrow a, Camera eye, out float3 way)
-        {
-            float3 v = eye.transform.up; if (v.x * v.x + v.z * v.z < 0.01f) v = eye.transform.forward; way = math.normalizesafe(new float3(v.x, 0f, v.z), new float3(0f, 0f, 1f)) * (a.up ? 1f : -1f);
-            return Definitions.To(a.at) + new float3(0f, 1f, 0f) + way * 9f;
         }
 
         /// <summary>The size while a handle is dragged: away from the middle makes it larger, in steps of 0.1 m.</summary>
@@ -502,13 +494,9 @@ namespace Instachange
                     b.DrawDashedLine(first || choice.Joins != "road" ? s_Line : s_Road, new Colossal.Mathematics.Line3.Segment(first || choice.Joins != "end" ? ground - d : ground, ground + d), 4f, 12f, 8f);
                 }
             }
-            DrawTouched(b); var eye = Camera.main;
-            if (m_Workshop && Fresh && m_Dragged == null && eye != null) foreach (var a in m_Arrows)
-            {
-                bool hot = m_Over != null && m_Over.Value.first == a.first && m_Over.Value.up == a.up; var at = Spot(a, eye, out var way); var side = new float3(way.z, 0f, -way.x); var color = hot ? s_Hot : s_Handle;
-                b.DrawCircle(color, new Color(0.1f, 0.15f, 0.2f, 0.6f), 1f, 0, new float2(0f, 1f), at, 15f); at.y += 0.3f;
-                foreach (float s in new[] { -1f, 1f }) b.DrawLine(color, color, 0f, 0, new Colossal.Mathematics.Line3.Segment(at + way * 2.5f, at - way * 1.8f + side * (4f * s)), 1.8f, new float2(1f, 1f));
-            }
+            DrawTouched(b);
+            var eye = Camera.main;
+            if (m_Workshop && Fresh && m_Dragged == null && eye != null) foreach (var a in m_Arrows.OrderByDescending(a => math.distance(Definitions.To(a.at), eye.transform.position))) Arrows3D.Draw(b, a, eye, m_Over != null && m_Over.Value.first == a.first && m_Over.Value.up == a.up);
             if (!m_Workshop || m_HandlesOf == null || !Fresh) return;
             var held = m_Dragged ?? m_Under; Drawn.Handle? mine = null;
             // On the newest plan the point that is dragged is the one of the same ramp, or else the nearest for the same size.
