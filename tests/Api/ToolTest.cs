@@ -476,8 +476,9 @@ internal static class ToolTest
         {
             foreach (bool up in new[] { true, false })
             {
-                var d = Solid.Arrow(up); Check(Math.Abs(d[0].along) < 1e-9 && Math.Abs(d[d.Count - 1].along - Solid.kLength) < 1e-9, "from the foot to the top"); double widest = d.OrderByDescending(x => x.wide).First().along; Check(widest > Solid.kLength / 2 == up || Math.Abs(widest - Solid.kLength / 2) < 1, $"the head is {widest:0.0} m up");
-                for (int i = 1; i < d.Count; i++) Check(d[i].along >= d[i - 1].along, "the lowest first"); foreach (var l in d.GroupBy(x => x.along)) { double most = l.First().wide; Check(l.All(x => Math.Abs(x.light) + x.wide / 2 <= most / 2 + 1e-9), "a disc sticks out"); }
+                var d = Solid.Arrow(up); Check(Math.Abs(d[0].along) < 1e-9 && Math.Abs(d[d.Count - 1].along - Solid.kLength) < 1e-9, "from the foot to the top"); double widest = d.OrderByDescending(x => x.half).First().along; Check(widest > Solid.kLength / 2 == up, $"the head is {widest:0.0} m up");
+                Check(d.All(x => x.half > 0 && x.half <= Solid.kWide / 2 + 1e-9 && Math.Abs(x.near) + x.wide / 2 <= Solid.kDeep / 2 + 1e-9) && d.Max(x => x.half) > Solid.kWide / 2 - 0.1, "the arrow is too large or too small");
+                for (int i = 1; i < d.Count; i++) Check(d[i].along >= d[i - 1].along, "the lowest first"); foreach (var l in d.GroupBy(x => x.along)) Check(l.All(x => x.half <= l.First().half + 1e-9) && l.Count() <= 3, "a layer sticks out"); Check(d.Count < 300, $"{d.Count} shapes for one arrow");
             }
             foreach (bool ditch in new[] { true, false })
             {
@@ -485,6 +486,7 @@ internal static class ToolTest
                 Check(d.All(x => Math.Abs(x.side) + x.half <= Solid.kSignWide / 2 + 1e-9 && Math.Abs(x.near) + x.wide / 2 <= Solid.kSignDeep / 2 + 1e-9), "the sign is too large");
                 Check(d.Max(x => x.side + x.half) > Solid.kSignWide / 2 - 1e-9, "the sign is too narrow"); foreach (double y in new[] { 0, Solid.kSignHigh }) Check(d.Where(x => Math.Abs(x.along - y) < 1e-9).Any(x => Math.Abs(x.side) - x.half < 1e-9) == (y == 0 == ditch), "the level part is on the wrong side");
             }
+            Check(Solid.Size(0) == 0 && Math.Abs(Solid.Size(0.6) - 1) < 1e-9 && Enumerable.Range(1, 60).Max(i => Solid.Size(i / 100.0)) > 1.4, "it jumps up and settles"); for (int i = 1; i < 500; i++) Check(Math.Abs(Solid.Size(i / 100.0) - Solid.Size((i - 1) / 100.0)) < 0.08 && (i < 60 || Math.Abs(Solid.Size(i / 100.0) - 1) < 0.05), $"it jerks at {i / 100.0} s");
             Func<bool, double> foot = ditch => Solid.Sign(ditch).Where(x => x.along == 0).Max(x => Math.Abs(x.side) + x.half);
             Check(foot(true) < foot(false), "a ditch is open at the top, a tunnel at the bottom"); Check(new[] { 1, 2, 3, 4 }.Select(x => string.Join(" ", Solid.Color(x))).Distinct().Count() == 4, "four colours");
         });
