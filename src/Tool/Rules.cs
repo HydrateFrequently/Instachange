@@ -12,6 +12,9 @@ namespace Instachange
     /// </summary>
     internal sealed class Rules
     {
+        /// <summary>How the names of roads begin that are no ramps. The last two are only in a city that is there (see Existing).</summary>
+        private static readonly string[] s_Through = { "road", "highway", "street" };
+
         /// <summary>A road where it meets a node.</summary>
         public sealed class Arm
         {
@@ -26,7 +29,7 @@ namespace Instachange
             /// <summary>Its lanes in one direction.</summary>
             public int lanes;
             public bool Two => comes && goes;
-            public bool Ramp => track != null && !Main && !Ring && !track.StartsWith("road", StringComparison.Ordinal);
+            public bool Ramp => track != null && !Main && !Ring && !s_Through.Any(n => track.StartsWith(n, StringComparison.Ordinal));
             public bool Main => track != null && track.Length > 1 && (track[0] == 'A' || track[0] == 'B') && (track[1] == '+' || track[1] == '-');
             public bool Ring => track != null && (track.StartsWith("ring", StringComparison.Ordinal) || track.StartsWith("dogbone", StringComparison.Ordinal));
         }
@@ -73,12 +76,13 @@ namespace Instachange
 
         private readonly bool m_Left;
         private readonly Drawn m_Plan;
+        private Func<int, bool> m_There;
         private Turn Near => m_Left ? Turn.Left : Turn.Right;
 
-        /// <summary>Everything for a plan. type: the road types by name; left: traffic keeps left.</summary>
-        public static Rules Of(Drawn plan, Func<string, RoadType> type, bool left)
+        /// <summary>Everything for a plan. type: the road types by name; left: traffic keeps left. there: for roads that are there already, which nodes get rules; the others only lead on.</summary>
+        public static Rules Of(Drawn plan, Func<string, RoadType> type, bool left, Func<int, bool> there = null)
         {
-            var r = new Rules(plan, left); var types = plan.roads.Select(x => type(x.prefab)).ToList(); r.Meet(types); r.Mean(); r.Forbid(); r.GiveWay(); r.Light(); r.Calm(types); r.Speed(types); return r;
+            var r = new Rules(plan, left) { m_There = there }; var types = plan.roads.Select(x => type(x.prefab)).ToList(); r.Meet(types); r.Mean(); if (there != null) r.meetings.RemoveAll(m => !there(m.node)); r.Forbid(); r.GiveWay(); r.Light(); r.Calm(types); r.Speed(types); return r;
         }
 
         private Rules(Drawn plan, bool left) { m_Plan = plan; m_Left = left; }
@@ -120,15 +124,26 @@ namespace Instachange
         {
             foreach (var m in meetings)
                 for (int i = 0; i < m.arms.Count; i++) for (int j = 0; j < m.arms.Count; j++) { var a = m.arms[i]; var b = m.arms[j]; m.may[i, j] = a.comes && b.goes && i != j && !(a.Main && b.Main && a.track != b.track); }
-            foreach (var m in meetings.Where(m => m.Junction)) Each(m, (i, j) => { if (m.arms[i].Ramp && m.arms[j].Ramp && m.arms.Any(a => a.Two) && Others(m, i, j)) m.may[i, j] = false; });
-            var need = Reached();
-            var spare = new List<Tuple<double, Meeting, int, int>>();
-            foreach (var m in meetings.Where(m => m.Junction)) Each(m, (i, j) =>
+            var need = m_There == null ? null : Reached(); var spare = new List<Tuple<double, Meeting, int, int>>();
+            foreach (var m in meetings.Where(m => m.Junction && m.arms.Any(a => a.Two) && (m_There == null || m_There(m.node)))) Each(m, (i, j) =>
+            {
+                Arm a = m.arms[i], b = m.arms[j]; if (a.Two || b.Two || !(a.Ramp && b.Ramp) && (m_There == null || a.Ring || b.Ring || Math.Abs(Angle(a, b)) < 150)) return;
+                // A plan has a better way for everybody. In a city it may be the only one from a highway to another, but nobody turns round for that.
+                if (m_There == null || Math.Abs(Angle(a, b)) >= 150) { if (Others(m, i, j)) m.may[i, j] = false; } else spare.Add(Tuple.Create(Math.Abs(Angle(a, b)), m, i, j));
+            });
+            Drop(spare, need); need = need ?? Reached(); spare.Clear();
+            foreach (var m in meetings.Where(m => m.Junction && (m_There == null || m_There(m.node)))) Each(m, (i, j) =>
             {
                 Arm a = m.arms[i], b = m.arms[j]; if (!(a.Ramp && b.Two || a.Two && b.Ramp)) return;
                 double turn = Angle(a, b); spare.Add(Tuple.Create(Math.Round(Math.Abs(turn) / 10) * 10 + (turn > 0 == !m_Left ? 1 : 0), m, i, j)); // of two alike the one across the other direction goes
             });
-            foreach (var s in spare.OrderByDescending(s => s.Item1)) { s.Item2.may[s.Item3, s.Item4] = false; if (!need.IsSubsetOf(Reached())) s.Item2.may[s.Item3, s.Item4] = true; }
+            Drop(spare, need);
+        }
+
+        /// <summary>Takes these ways out, the first number first, except those without which somebody no longer gets where they got before.</summary>
+        private void Drop(List<Tuple<double, Meeting, int, int>> ways, HashSet<string> need)
+        {
+            foreach (var s in ways.OrderByDescending(s => s.Item1)) { if (m_There != null && !Others(s.Item2, s.Item3, s.Item4)) continue; s.Item2.may[s.Item3, s.Item4] = false; if (!need.IsSubsetOf(Reached())) s.Item2.may[s.Item3, s.Item4] = true; }
         }
 
         private static void Each(Meeting m, Action<int, int> f) { for (int i = 0; i < m.arms.Count; i++) for (int j = 0; j < m.arms.Count; j++) if (m.may[i, j]) f(i, j); }
@@ -145,7 +160,7 @@ namespace Instachange
                 while (next.Count > 0)
                 {
                     var t = next.Dequeue(); var road = m_Plan.roads[t.Item1]; var m = at[t.Item2 ? road.to : road.from]; int i = m.arms.FindIndex(a => a.road == t.Item1 && a.starts != t.Item2);
-                    if (end(m)) { if (m != from && !Back(first.track, road.track)) r.Add($"{from.node} {first.track} > {m.node} {road.track}"); continue; }
+                    if (end(m)) { if (m != from && !(m_There == null ? Back(first.track, road.track) : Home(first, m.arms[i]))) r.Add($"{from.node} {first.track} > {m.node} {road.track}"); continue; }
                     for (int j = 0; j < m.arms.Count; j++) if (m.may[i, j]) go(m.arms[j]);
                 }
             }
@@ -153,6 +168,13 @@ namespace Instachange
         }
 
         private static bool Back(string a, string b) => a.Length > 1 && b.Length > 1 && a[0] == b[0] && (a[1] == '+' && b[1] == '-' || a[1] == '-' && b[1] == '+');
+
+        /// <summary>The same without names: one leaves beside where one came in, in the opposite direction.</summary>
+        private bool Home(Arm from, Arm to)
+        {
+            V a = m_Plan.nodes[from.starts ? m_Plan.roads[from.road].from : m_Plan.roads[from.road].to].at.Flat, b = m_Plan.nodes[to.starts ? m_Plan.roads[to.road].from : m_Plan.roads[to.road].to].at.Flat, d = b - a;
+            return from.way.Dot(to.way) > 0.7 && Math.Abs(d.Dot(from.way)) < 400 && Math.Abs(d.Cross(from.way)) < 100;
+        }
 
         // ---- in the game's own terms ----
 
@@ -192,6 +214,7 @@ namespace Instachange
                 var through = m.arms.Where(a => a.comes && m.arms.Any(b => b != a && b.goes && b.track == a.track)).ToList(); if (through.Count == 0 || through.Select(a => a.track).Distinct().Count() > 1) continue; string track = through[0].track;
                 var comes = m.arms.Where(a => a.comes && a.track != track).ToList(); if (comes.Count == 0) continue; bool two = through.Any(a => a.Two), ring = through[0].Ring;
                 if (!two && !ring && m.arms.Where(a => a.goes).Sum(a => a.lanes) >= m.arms.Where(a => a.comes).Sum(a => a.lanes)) continue;
+                if (m_There != null && !two && through[0].Ramp && comes.All(a => a.lanes >= through[0].lanes)) continue; // two ramps alike become one, and which of them runs on is only a guess
                 foreach (var a in comes) { bool steep = two && Math.Abs(a.way.Dot(through[0].way)) < kSteep; m.gives[m.arms.IndexOf(a)] = Way.Yield; m.lamps |= steep; }
                 foreach (var a in through) m.gives[m.arms.IndexOf(a)] = Way.First;
             }

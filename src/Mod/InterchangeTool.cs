@@ -81,7 +81,7 @@ namespace Instachange
 
         public override bool TrySetPrefab(PrefabBase prefab)
         {
-            if (!(prefab is InterchangePrefab p) || p.tile == null) return false;
+            if (!(prefab is InterchangePrefab p) || p.tile == null || p.tile == Catalog.Clean) return false;
             if (p == m_Prefab) return true;
             m_Prefab = p; choice.Pick(p.tile.Recipe); Forget(); m_ToolSystem.EventPrefabChanged?.Invoke(p); return true;
         }

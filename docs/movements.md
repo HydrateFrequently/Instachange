@@ -45,6 +45,17 @@ Both mods are found by the names of their types (`src/Mod/OtherMods.cs`). When a
 - A road that the player later joins to a junction with phases from Instachange has no green light until the player gives it one in Traffic Manager.
 - Turning round at a road's end further out, and round a roundabout, stays possible.
 
+## Interchanges that are there already
+
+The tile "Clean up traffic rules" gives the same rules to interchanges that are in the city, whoever built them. **Not seen in the game yet.** The owner asked for it, with a warning and a save before anything changes.
+
+- **The order** (`src/Mod/CleanSystem.cs`): a warning with the number of junctions, then a normal save under a new name with the date, then the changes. When the save fails nothing changes. It is no autosave of the game, because the game deletes the oldest of those.
+- **One interchange** by a click on one of its roads, **or the whole city** by the button in the small panel.
+- **How it finds them** (`src/Tool/Existing.cs`): from the road that was clicked it follows ramps without limit, a highway for 1,000 m and a road for 500 m to the next ramp, and so on from junction to junction, up to 1,200 pieces of road at a time. A ramp is a road with one direction that leaves or joins a highway. A highway without a ramp that is shorter than 1,500 m between two others counts as a ramp too, which changes little. A ring is a round of one-way roads in gentle bends.
+- **What stays as it is**: junctions of ordinary streets, the game's own roundabouts, level crossings, and every junction where somebody has set turn bans, traffic lights, lane connections, a right of way or a group of lights. Interchanges that Instachange built with its rules are among those.
+- A way from ramp to ramp across a road stays when it is the only one from a highway to another.
+- The tests put every type into a city without its plan, and compare the rules at each junction with those of the plan.
+
 ## The junctions
 
 Traffic on the right, at a right angle, with the first highway from south to north. Places are metres to the east and north of the middle. This is what `tests/api.sh movements` prints for junctions with a road and for roundabouts.

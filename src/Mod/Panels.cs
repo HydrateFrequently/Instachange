@@ -16,19 +16,21 @@ namespace Instachange
     {
         private const string kGroup = "instachange";
         private InterchangeTool m_Tool;
+        private CleanTool m_Clean;
         private ValueBinding<string> m_State;
         private int m_Frame;
 
         protected override void OnCreate()
         {
-            base.OnCreate(); m_Tool = World.GetOrCreateSystemManaged<InterchangeTool>();
+            base.OnCreate(); m_Tool = World.GetOrCreateSystemManaged<InterchangeTool>(); m_Clean = World.GetOrCreateSystemManaged<CleanTool>();
             AddBinding(m_State = new ValueBinding<string>(kGroup, "state", "{}"));
-            AddBinding(new TriggerBinding<string, double>(kGroup, "set", (name, value) => { if (m_Tool.Active) { m_Tool.Set(name, value); m_Frame = 0; } }));
+            AddBinding(new TriggerBinding<string, double>(kGroup, "set", (name, value) => { if (m_Tool.Active) { m_Tool.Set(name, value); m_Frame = 0; } else if (m_Clean.Active) { m_Clean.Set(name, value); m_Frame = 0; } }));
         }
 
         protected override void OnUpdate()
         {
             base.OnUpdate();
+            if (m_Clean.Active) { if (m_Frame++ % 4 == 0) m_State.Update(m_Clean.State()); return; }
             if (!m_Tool.Active) { if (m_State.value != "{}") m_State.Update("{}"); m_Frame = 0; return; }
             if (m_Frame++ % 4 == 0) m_State.Update(State());
         }
@@ -66,15 +68,20 @@ namespace Instachange
     public partial class InterchangeTooltips : TooltipSystemBase
     {
         private InterchangeTool m_Tool;
+        private CleanTool m_Clean;
         private readonly StringTooltip m_Main = new StringTooltip { path = "instachange" }, m_Note = new StringTooltip { path = "instachangeNote", color = TooltipColor.Warning }, m_Size = new StringTooltip { path = "instachangeSize" };
 
-        protected override void OnCreate() { base.OnCreate(); m_Tool = World.GetOrCreateSystemManaged<InterchangeTool>(); }
+        protected override void OnCreate() { base.OnCreate(); m_Tool = World.GetOrCreateSystemManaged<InterchangeTool>(); m_Clean = World.GetOrCreateSystemManaged<CleanTool>(); }
 
         private static LocalizedString Say(string id) => LocalizedString.Id($"{Catalog.kText}[{id}]");
         private static LocalizedString Say(string id, int n) => new LocalizedString($"{Catalog.kText}[{id}]", null, new Dictionary<string, ILocElement> { ["N"] = LocalizedString.Value(n.ToString()) });
 
         protected override void OnUpdate()
         {
+            if (m_Clean.Active)
+            {
+                if (m_Clean.OnPanel) return; string says = m_Clean.Says(out int n); m_Main.color = TooltipColor.Info; m_Main.icon = says == "CLEAN_READY" ? "Media/Mouse/LMB.svg" : null; m_Main.value = Say(says, n); AddMouseTooltip(m_Main); return;
+            }
             var t = m_Tool; if (!t.Active) return;
             if (t.Dragging(out string knob, out double value))
             {

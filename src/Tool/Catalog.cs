@@ -13,12 +13,17 @@ namespace Instachange
             /// <summary>Name of the solver's type, or null for the one that finds the best.</summary>
             public string type;
             public string title, text, icon;
+            /// <summary>For a tile that is no interchange.</summary>
+            public string name;
             /// <summary>Name of the game's prefab object. It stays the same when titles change.</summary>
-            public string Prefab => "Instachange " + (type ?? "Best fit");
+            public string Prefab => "Instachange " + (name ?? type ?? "Best fit");
             public Recipe Recipe => type == null ? null : Solver.Recipes.First(r => r.name == type);
         }
 
         private static Tile T(string type, string icon, string title, string text) => new Tile { type = type, icon = icon, title = title, text = text };
+
+        /// <summary>The tile behind the interchanges: it cleans up the traffic rules of those that are there.</summary>
+        public static readonly Tile Clean = new Tile { name = "Clean up", icon = "clean-up", title = "Clean up traffic rules", text = "Gives an interchange that is in the city already the rules of a new one: every ramp only leads where it is meant to, and ramps give way. The city is saved first." };
 
         public static readonly IReadOnlyList<Tile> Tiles = new[]
         {
@@ -129,6 +134,14 @@ namespace Instachange
             "outside", "Too close to the edge", "in_the_way", "Something is in the way", "no_fit", "Does not fit here", "too_high", "Higher than you allow", "fault", "Something went wrong. The log says what.",
             "TO_BRIDGE", "Click to raise this road onto a bridge over the other one", "TO_TUNNEL", "Click to put this road in a tunnel under the other one", "TO_GROUND_UNDER", "Click to put this road on the ground, with the other one on a bridge over it", "TO_GROUND_OVER", "Click to put this road on the ground, with the other one in a tunnel under it",
             "order", "The roads do not fit in this order", "DO_order", "The ramps have no room for it here. Click an arrow to try another order, or allow steeper ramps.",
+            "CLEAN", "Clean up traffic rules", "CLEAN_YES", "Save and clean up", "CANCEL", "Cancel",
+            "CLEAN_WARN", "This changes the traffic rules and lane connections of {N} junctions of this interchange. Junctions where you have set rules yourself stay as they are.\n\nThe city is saved under a new name first. To undo the clean-up, load that save.",
+            "CLEAN_WARN_CITY", "This changes the traffic rules and lane connections of {N} junctions at {M} interchanges, in the whole city. Junctions where you have set rules yourself stay as they are.\n\nThe city is saved under a new name first. To undo the clean-up, load that save.",
+            "CLEAN_POINT", "Point at a ramp of an interchange", "CLEAN_READY", "Click to clean up {N} junctions", "CLEAN_NOTHING", "No ramps near this road",
+            "CLEAN_CITY", "Whole city", "CLEAN_CITY_HINT", "Clean up every interchange of the city. You are asked first, and the city is saved before anything changes.",
+            "CLEAN_LOOKING", "Looking for interchanges", "CLEAN_ASKING", "Waiting for your answer", "CLEAN_SAVING", "Saving the city first", "CLEAN_WORKING", "Cleaning up",
+            "CLEAN_DONE", "{N} junctions cleaned up", "CLEAN_KEPT", "{N} had rules already and stay as they are", "CLEAN_MISSED", "{N} could not be read and stay as they are",
+            "CLEAN_RIGHT", "Every junction is right already", "CLEAN_NONE", "No interchange found", "CLEAN_CANCELLED", "Nothing was changed", "CLEAN_UNSAVED", "The city could not be saved, so nothing was changed", "CLEAN_OFF", "Turn on at least one of the two traffic rules",
             "PAST", "The red lines show the last one that fitted.",
             "DO_HIGH", "A road has to rise {A} m here, and you allow {B} m. Raise “Highest road”, or lower “Height between roads”.",
             "DO_TIGHT", "“{A}” is tighter than “{B}” allows. Raise the first or lower the second.",
@@ -153,7 +166,7 @@ namespace Instachange
         public static Dictionary<string, string> Texts()
         {
             var r = new Dictionary<string, string> { [$"SubServices.NAME[{kCategory}]"] = "Instachange", [$"Assets.SUB_SERVICE_DESCRIPTION[{kCategory}]"] = "Interchanges that are worked out for the place where you build them." };
-            foreach (var t in Tiles) { r[$"Assets.NAME[{t.Prefab}]"] = t.title; r[$"Assets.DESCRIPTION[{t.Prefab}]"] = t.text; }
+            foreach (var t in Tiles.Append(Clean)) { r[$"Assets.NAME[{t.Prefab}]"] = t.title; r[$"Assets.DESCRIPTION[{t.Prefab}]"] = t.text; }
             for (int i = 0; i < s_Settings.Length; i += 3) { r[$"{kSetting}[{s_Settings[i]}]"] = s_Settings[i + 1]; r[$"{kAbout}[{s_Settings[i]}]"] = s_Settings[i + 2]; }
             for (int i = 0; i < s_Texts.Length; i += 2) r[$"{kText}[{s_Texts[i]}]"] = s_Texts[i + 1];
             return r;

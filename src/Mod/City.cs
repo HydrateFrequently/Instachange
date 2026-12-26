@@ -64,7 +64,7 @@ namespace Instachange
 
         public Node Node(Id id)
         {
-            var e = E(id); var n = new Node { id = id, at = At(m_EM.GetComponentData<GameNode>(e).m_Position), border = m_EM.HasComponent<Game.Net.OutsideConnection>(e) };
+            var e = E(id); var n = new Node { id = id, at = At(m_EM.GetComponentData<GameNode>(e).m_Position), border = m_EM.HasComponent<Game.Net.OutsideConnection>(e), roundabout = m_EM.HasComponent<Roundabout>(e) };
             if (m_EM.HasBuffer<ConnectedEdge>(e))
                 foreach (var c in m_EM.GetBuffer<ConnectedEdge>(e, true))
                 {
