@@ -219,6 +219,11 @@ New since the SPUI, and **not seen in the game yet**.
 - Some built highway bends are tight: 104 m on a Pinavia, with a kink of 15 degrees, and 162 m on a cloverstack at 75 degrees. The kink may only be the test taking the branch of a joint for one; that was changed in the test since.
 - On the test hill a Pinavia lacked 80 m to come down.
 
+**Lanes that lead nowhere, from the test in the game of 26 December 2026 and the game's code:**
+
+- Where two roads go on in one line the game has no lanes in the node. It joins the roads' own lanes there, and only at nodes marked `Updated` (`LaneReferencesSystem`, `FixSkippedLanesJob`). So whoever marks a road has to mark **both its end nodes** too. `RulesSystem` marked only the junction and its roads, and at the other ends of those roads the way was cut. That is changed, and not seen in the game yet.
+- The game takes out a node where the same road goes on straight, or moves it (`NodeReductionSystem`). So an interchange on a highway that was there has fewer nodes than its plan.
+
 **Found outside the game:**
 
 - Hills of 130 m have no solution for nearly every type, and some types fail at 70 m.

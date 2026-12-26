@@ -69,7 +69,14 @@ namespace Instachange
         }
 
         private void Renew(Entity e) => EntityManager.AddComponent<Updated>(e);
-        private void Renew(Entity node, IEnumerable<Entity> edges) { Renew(node); foreach (var e in edges) Renew(e); }
+        /// <summary>
+        /// With the nodes at the other ends of the roads. Where two roads go on in one line the game has no lanes in the node: it joins the roads' own lanes there, and does that only for nodes
+        /// that are marked (LaneReferencesSystem, FixSkippedLanesJob). Without the mark a road made anew leads nowhere at its other end.
+        /// </summary>
+        private void Renew(Entity node, IEnumerable<Entity> edges)
+        {
+            Renew(node); foreach (var e in edges.ToList()) { Renew(e); if (!EntityManager.HasComponent<Edge>(e)) continue; var ends = EntityManager.GetComponentData<Edge>(e); Renew(ends.m_Start); Renew(ends.m_End); }
+        }
 
         // ---- where the plan's roads are now ----
 

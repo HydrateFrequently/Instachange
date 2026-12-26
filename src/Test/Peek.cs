@@ -94,29 +94,62 @@ namespace Instachange
             public readonly List<string> cut = new List<string>();
             /// <summary>The nodes that are not where they were planned, and how far off the nearest one is.</summary>
             public readonly List<string> gone = new List<string>();
+            /// <summary>Nodes that the game took out because the same road goes on there in one line (NodeReductionSystem).</summary>
+            public int joined;
+            /// <summary>Wanted ways that are there only by lanes the game calls unsafe. Cars take them, but no lights or signs are made for them.</summary>
+            public readonly List<string> rare = new List<string>();
+            /// <summary>All lanes of some junctions where a way is not as planned, for whoever looks for the reason.</summary>
+            public readonly List<string> lanes = new List<string>();
         }
 
         /// <summary>Compares what stands in the city with the plan that was built: its nodes, who may go where at each junction, and whether every end is reached.</summary>
         internal Seen Look(Drawn plan, Rules rules)
         {
             var city = new City(MainThreadSystem.Instance); var r = new Seen { nodes = plan.nodes.Count }; Func<int, Entity> at = i => { var n = Find(city, plan.nodes[i].at); return n == null ? Entity.Null : Definitions.To(n.id); };
-            for (int i = 0; i < plan.nodes.Count; i++) if (at(i) != Entity.Null) r.found++; else r.gone.Add($"node {i}, " + Nearest(city, plan.nodes[i].at));
+            for (int i = 0; i < plan.nodes.Count; i++) if (at(i) != Entity.Null) r.found++; else if (OnRoad(city, plan, i) != null) { r.found++; r.joined++; } else r.gone.Add($"node {i}, " + Nearest(city, plan.nodes[i].at));
             Func<int, bool> lit = i => { var e = at(i); return e != Entity.Null && EntityManager.HasComponent<TrafficLights>(e); };
             r.lights = plan.lights.Count; r.lit = plan.lights.Count(lit); r.dark = plan.dark.Count; r.darkLit = plan.dark.Count(lit); if (rules == null) return r;
             foreach (var m in rules.meetings.Where(m => m.arms.Count > 1))
             {
                 var node = Find(city, plan.nodes[m.node].at); var there = node == null ? null : Match(city, plan, m, node); string name = $"node {m.node}"; r.junctions++;
+                if (node == null && m.arms.Count == 2 && OnRoad(city, plan, m.node) != null) { r.matched++; continue; } // one road now, so every way through is there
                 if (there == null) { r.unmatched.Add(name + (node == null ? " is not there" : $" has {node.ends.Count} roads for {m.arms.Count}")); continue; }
                 r.matched++; var e = Definitions.To(node.id); if (OtherMod.Traffic.On && OtherMod.Traffic.Has(EntityManager, "has_connections", e)) r.connected++; if (OtherMod.Manager.On && OtherMod.Manager.Has(EntityManager, "member", e)) r.groups++;
                 if (OtherMod.Traffic.On && there.Any(t => OtherMod.Traffic.Has(EntityManager, "has_priorities", t.edge))) r.priorities++;
-                var open = Ways(e, there);
+                var open = Ways(e, there); var all = Ways(e, there, true); int wrong = r.missing.Count + r.extra.Count + r.rare.Count;
                 for (int i = 0; i < there.Count; i++) for (int k = 0; k < there.Count; k++)
                 {
                     int a = there[i].arm, b = there[k].arm; if (i == k || a < 0 || b < 0) continue; bool may = m.may[a, b], can = open.Contains(Tuple.Create(i, k)); if (may == can) continue;
-                    (may ? r.missing : r.extra).Add($"{name}: {m.arms[a].track} > {m.arms[b].track}");
+                    (!may ? r.extra : all.Contains(Tuple.Create(i, k)) ? r.rare : r.missing).Add($"{name}: {m.arms[a].track} > {m.arms[b].track}");
                 }
+                if (r.missing.Count + r.extra.Count + r.rare.Count > wrong && r.lanes.Count < 4) r.lanes.Add(name + ": " + Lanes(e, there, m));
             }
-            Drive(city, plan, r); return r;
+            Drive(city, plan, rules, r); return r;
+        }
+
+        /// <summary>The road on which this node of the plan lies when the game made one of the two that met there. Null when there is none, or it does not go the plan's way.</summary>
+        private static Segment OnRoad(City city, Drawn plan, int node)
+        {
+            var at = plan.nodes[node].at; var r = new V(4, 4); Drawn.Road road = plan.roads.FirstOrDefault(x => x.from == node || x.to == node); if (road == null) return null; bool starts = road.from == node; var way = new Curved(road.curve[0], road.curve[1], road.curve[2], road.curve[3]).Along(starts ? 0 : 1);
+            foreach (var s in city.Near(at.Flat - r, at.Flat + r))
+            {
+                if (s.type.name != road.prefab || s.curve.Distance(at.Flat, out double t) > 1.5 || t <= 0.001 || t >= 0.999 || Math.Abs(s.curve.At(t).y - at.y) > 2) continue; var along = s.curve.Along(t); double dot = (along.x * way.x + along.z * way.z) / Math.Max(1e-6, along.Length * way.Length);
+                if ((s.type.oneway ? dot : Math.Abs(dot)) > 0.98) return s;
+            }
+            return null;
+        }
+
+        /// <summary>The lanes of a junction in words: from which lane of which road to which other, and what the game calls them.</summary>
+        private string Lanes(Entity node, List<There> there, Rules.Meeting m)
+        {
+            var edges = EntityManager.GetBuffer<ConnectedEdge>(node, true); var r = new List<string>(); Func<PathNode, string> name = p => { var e = Owner(edges, p); int i = there.FindIndex(t => t.edge == e); return (i < 0 ? "?" : there[i].arm < 0 ? $"old {i}" : $"{m.arms[there[i].arm].track} [{i}]") + $" {p.GetLaneIndex()}"; };
+            if (EntityManager.HasBuffer<SubLane>(node)) foreach (var s in EntityManager.GetBuffer<SubLane>(node, true))
+            {
+                if ((s.m_PathMethods & Game.Pathfind.PathMethod.Road) == 0 || !EntityManager.HasComponent<Lane>(s.m_SubLane) || !EntityManager.HasComponent<CarLane>(s.m_SubLane)) continue; var lane = EntityManager.GetComponentData<Lane>(s.m_SubLane); var f = EntityManager.GetComponentData<CarLane>(s.m_SubLane).m_Flags;
+                r.Add($"{name(lane.m_StartNode)} > {name(lane.m_EndNode)}{(EntityManager.HasComponent<MasterLane>(s.m_SubLane) ? " all" : "")}{((f & CarLaneFlags.Unsafe) != 0 ? " unsafe" : "")}{((f & CarLaneFlags.Forbidden) != 0 ? " forbidden" : "")}");
+            }
+            if (OtherMod.Traffic.On && OtherMod.Traffic.Has(EntityManager, "has_connections", node)) r.Add("set in Traffic: " + string.Join(", ", OtherMod.Traffic.Rows(EntityManager, "connections", node).Select(o => { int i = there.FindIndex(t => t.edge == (Entity)OtherMod.Get(o, "edgeEntity")); return $"[{i}] {OtherMod.Get(o, "laneIndex")}"; })));
+            return string.Join("; ", r);
         }
 
         private static string Nearest(City city, P at)
@@ -129,9 +162,10 @@ namespace Instachange
         /// From which of these roads a lane leads to which other one. Where two roads go on in one line the game leaves out the lanes of the node, because they would have no length:
         /// there the lanes of the roads themselves end and begin at the same path node (LaneSystem, m_SkipLaneQueue, and LaneReferencesSystem).
         /// </summary>
-        private HashSet<Tuple<int, int>> Ways(Entity node, List<There> there)
+        /// <param name="rare">Also by lanes that the game calls unsafe. Cars take those too: only the ones it calls forbidden cost them much more (PathUtils, m_ForbiddenCost).</param>
+        private HashSet<Tuple<int, int>> Ways(Entity node, List<There> there, bool rare = false)
         {
-            const CarLaneFlags kNot = CarLaneFlags.Forbidden | CarLaneFlags.Unsafe; var r = new HashSet<Tuple<int, int>>(); var ins = new Dictionary<PathNode, HashSet<int>>(); var outs = new Dictionary<PathNode, HashSet<int>>();
+            var kNot = rare ? CarLaneFlags.Forbidden : CarLaneFlags.Forbidden | CarLaneFlags.Unsafe; var r = new HashSet<Tuple<int, int>>(); var ins = new Dictionary<PathNode, HashSet<int>>(); var outs = new Dictionary<PathNode, HashSet<int>>();
             Action<Dictionary<PathNode, HashSet<int>>, PathNode, int> put = (to, at, i) => { at = at.StripCurvePos(); if (!to.TryGetValue(at, out var set)) to[at] = set = new HashSet<int>(); set.Add(i); };
             for (int i = 0; i < there.Count; i++)
             {
@@ -157,23 +191,31 @@ namespace Instachange
         /// Follows the lanes from each end where traffic comes in. From there one has to get to all ends that the plan leads to; which those are is read from the plan's own roads,
         /// so a half diamond is no fault.
         /// </summary>
-        private void Drive(City city, Drawn plan, Seen r)
+        private void Drive(City city, Drawn plan, Rules rules, Seen r)
         {
             // The plan: from node to node, whoever may go there.
             int n = plan.nodes.Count; var outs = new List<int>[n]; for (int i = 0; i < n; i++) outs[i] = new List<int>(); var known = plan.roads.Select(x => x.prefab).Distinct().ToDictionary(x => x, x => city.Named(x, out _)); var count = new int[n];
             foreach (var x in plan.roads) { count[x.from]++; count[x.to]++; outs[x.from].Add(x.to); if (known[x.prefab]?.oneway == false) outs[x.to].Add(x.from); }
-            var ends = Enumerable.Range(0, n).Where(i => count[i] == 1).ToList(); var nodes = ends.ToDictionary(i => i, i => Find(city, plan.nodes[i].at)); var isEnd = new Dictionary<Id, int>(); foreach (var x in nodes) if (x.Value != null) isEnd[x.Value.id] = x.Key;
+            var ends = Enumerable.Range(0, n).Where(i => count[i] == 1).ToList(); if (ends.Count == 0 && rules != null) ends = rules.meetings.Where(m => m.arms.Any(a => a.road < 0)).Select(m => m.node).Distinct().ToList(); // both directions begin at one node of a road that was there
+            var nodes = ends.ToDictionary(i => i, i => Find(city, plan.nodes[i].at)); var isEnd = new Dictionary<Id, int>(); foreach (var x in nodes) if (x.Value != null) isEnd[x.Value.id] = x.Key;
+            // Where the end of the interchange lies on a road that the game made one with the old one, that road is the end.
+            var roads = ends.Where(i => nodes[i] == null).Select(i => new { i, s = OnRoad(city, plan, i) }).Where(x => x.s != null).ToDictionary(x => x.i, x => x.s); var isRoad = roads.ToLookup(x => x.Value.id, x => x.Key);
             foreach (int from in ends)
             {
                 if (outs[from].Count == 0) continue; var meant = new HashSet<int> { from }; var next = new Queue<int>(meant); while (next.Count > 0) foreach (int k in outs[next.Dequeue()]) if (meant.Add(k)) next.Enqueue(k);
-                var to = ends.Where(k => k != from && meant.Contains(k) && plan.roads.Any(x => x.to == k || known[x.prefab]?.oneway == false && x.from == k)).ToList(); r.ways += to.Count; if (nodes[from] == null) { r.cut.Add($"end {from} is not there"); continue; }
+                var to = ends.Where(k => k != from && meant.Contains(k) && plan.roads.Any(x => x.to == k || known[x.prefab]?.oneway == false && x.from == k)).ToList(); r.ways += to.Count; if (nodes[from] == null && !roads.ContainsKey(from)) { r.cut.Add($"end {from} is not there"); continue; }
                 var had = new HashSet<Tuple<Id, bool>>(); var walk = new Queue<Tuple<Id, bool>>(); var reached = new HashSet<int>(); // a road, and whether it is driven to its end
-                foreach (var id in nodes[from].ends) { var s = city.Segment(id); if (s == null || !plan.roads.Any(x => (x.from == from || x.to == from) && x.prefab == s.type.name)) continue; bool ahead = s.start.Equals(nodes[from].id); if ((ahead || !s.type.oneway) && had.Add(Tuple.Create(id, ahead))) walk.Enqueue(Tuple.Create(id, ahead)); }
+                if (nodes[from] == null)
+                {
+                    var s = roads[from]; var x = plan.roads.First(y => y.from == from || y.to == from); var way = new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]).Along(x.from == from ? 0 : 1); if (x.to == from) way = way * -1; s.curve.Distance(plan.nodes[from].at.Flat, out double t); var along = s.curve.Along(t); // into the interchange
+                    bool ahead = along.x * way.x + along.z * way.z > 0; if ((ahead || !s.type.oneway) && had.Add(Tuple.Create(s.id, ahead))) walk.Enqueue(Tuple.Create(s.id, ahead));
+                }
+                else foreach (var id in nodes[from].ends) { var s = city.Segment(id); if (s == null || !plan.roads.Any(x => (x.from == from || x.to == from) && x.prefab == s.type.name)) continue; bool ahead = s.start.Equals(nodes[from].id); if ((ahead || !s.type.oneway) && had.Add(Tuple.Create(id, ahead))) walk.Enqueue(Tuple.Create(id, ahead)); }
                 while (walk.Count > 0 && had.Count < 4000)
                 {
-                    var t = walk.Dequeue(); var s = city.Segment(t.Item1); if (s == null) continue; var node = city.Node(t.Item2 ? s.end : s.start); if (isEnd.TryGetValue(node.id, out int end)) { reached.Add(end); continue; }
+                    var t = walk.Dequeue(); var s = city.Segment(t.Item1); if (s == null) continue; foreach (int on in isRoad[t.Item1]) if (on != from) reached.Add(on); var node = city.Node(t.Item2 ? s.end : s.start); if (isEnd.TryGetValue(node.id, out int end)) { reached.Add(end); continue; }
                     var there = node.ends.Select(id => new There { edge = Definitions.To(id) }).ToList(); int i = there.FindIndex(x => x.edge == Definitions.To(t.Item1));
-                    foreach (var w in Ways(Definitions.To(node.id), there)) if (w.Item1 == i && w.Item2 != i) { var o = city.Segment(node.ends[w.Item2]); if (o == null) continue; var go = Tuple.Create(o.id, o.start.Equals(node.id)); if (had.Add(go)) walk.Enqueue(go); }
+                    foreach (var w in Ways(Definitions.To(node.id), there, true)) if (w.Item1 == i && w.Item2 != i) { var o = city.Segment(node.ends[w.Item2]); if (o == null) continue; var go = Tuple.Create(o.id, o.start.Equals(node.id)); if (had.Add(go)) walk.Enqueue(go); }
                 }
                 r.driven += to.Count(reached.Contains); foreach (int k in to) if (!reached.Contains(k)) r.cut.Add($"{plan.roads.First(x => x.from == from || x.to == from).track} > {plan.roads.First(x => x.from == k || x.to == k).track}");
             }

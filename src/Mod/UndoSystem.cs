@@ -178,7 +178,7 @@ namespace Instachange
 
         private void Renew(Entity e)
         {
-            EntityManager.AddComponent<Updated>(e); if (!EntityManager.HasComponent<Edge>(e)) { if (EntityManager.HasBuffer<ConnectedEdge>(e)) foreach (var c in EntityManager.GetBuffer<ConnectedEdge>(e, true).AsNativeArray().ToArray()) if (Alive(c.m_Edge)) EntityManager.AddComponent<Updated>(c.m_Edge); return; }
+            EntityManager.AddComponent<Updated>(e); if (!EntityManager.HasComponent<Edge>(e)) { if (EntityManager.HasBuffer<ConnectedEdge>(e)) foreach (var c in EntityManager.GetBuffer<ConnectedEdge>(e, true).AsNativeArray().ToArray()) if (Alive(c.m_Edge) && EntityManager.HasComponent<Edge>(c.m_Edge)) Renew(c.m_Edge); return; } // their other ends too, see RulesSystem.Renew
             var ends = EntityManager.GetComponentData<Edge>(e); EntityManager.AddComponent<Updated>(ends.m_Start); EntityManager.AddComponent<Updated>(ends.m_End);
         }
 
