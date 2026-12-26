@@ -126,7 +126,7 @@ namespace Instachange
         /// <summary>The plan whose values the panel shows: until a question has its answer, the one before.</summary>
         internal Drawn Last => Plan ?? m_Old;
         /// <summary>How far a setting can go while the others stay, or null.</summary>
-        internal double[] Marks(string name, out bool fresh) { fresh = false; return m_Workshop && !choice.auto ? m_Planner.Marks(name, out fresh) : null; }
+        internal double[] Marks(string name, out bool fresh) { fresh = false; return m_Workshop ? m_Planner.Marks(name, out fresh) : null; }
         internal bool Searching => m_Planner.Busy || m_Aim != null && !Fresh;
         internal bool Active => m_ToolSystem.activeTool == this;
         internal Aim Target => m_Aim;
@@ -329,7 +329,7 @@ namespace Instachange
         /// <summary>Once a plan stands, looks how far each setting can go from there.</summary>
         private void Mark(Drawn plan)
         {
-            if (plan == null || plan.Broken || plan == m_Marked || !m_Workshop || choice.auto || m_Planner.Busy || !m_Trials.Settled) return; m_Marked = plan; var rows = new List<Row>();
+            if (plan == null || plan.Broken || plan == m_Marked || !m_Workshop || m_Planner.Busy || !m_Trials.Settled) return; m_Marked = plan; var rows = new List<Row>();
             var recipe = Solver.Recipes.FirstOrDefault(r => r.name == plan.type); if (recipe == null) return;
             foreach (var r in Sheet.Of(recipe))
             {
