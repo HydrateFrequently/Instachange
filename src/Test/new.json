@@ -24,6 +24,7 @@
     { "what": "Medians from Median Controller", "run": ["undo"], "only": ["medians"] },
     { "what": "Two-way highways and avenues stay one road", "run": ["roads there"], "only": ["two-way", "avenue"] },
     { "what": "Tight bends", "run": ["tight"] },
+    { "what": "Road paint is off by itself", "run": ["paint"], "only": ["switched off"] },
     { "what": "Trials for painted roads", "run": ["paint"] },
     { "what": "Trials for arrows and letters", "run": ["paint"], "only": ["arrows", "word"] }
   ]

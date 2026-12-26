@@ -8,7 +8,7 @@ Lanes, stripes, arrows and words as on real roads, worked out by the mod and kep
 
 - **When:** a road that gets another look is marked `Updated` early in the next frame, 24 roads a frame. The game makes its lanes and lines anew, and right after that (Modification5) ours are added, its lines get length 0 and its arrows are hidden. It is the same when the game remakes a road for another reason.
 - **Saving:** before the city is written, our pieces count as `Deleted`, which the game does not save, moved lanes go back to the game's places, and the mark on hidden arrows comes off. Right after, all comes back. So a city that is opened without the mod has the game's own look.
-- **Off:** the switch gives all roads back to the game.
+- **Off:** as it comes. Nothing of ours is on any road then; only the line types and the city's region are there. Switching it off gives all roads back to the game.
 - **Junctions beside moved lanes:** where only a junction is made anew, the game bends its ways to the lanes of the roads as they lie (`LaneSystem.GetNodeConnectPositions`). `RoadPaintBeforeSystem` puts those lanes at the game's places before, and `RoadPaintSystem` moves them again after. Else each junction would come out a little different every time, and be worked out again and again.
 - **What counts as a change:** other places of lanes, by more than 5 cm (`ReadRoad.Like`). Other lane entities or other numbers of their ends do not: where two roads go on in one line the game joins their lanes at a point that it numbers in the order in which it reads the roads, and that order depends on which of them are made anew. Seen in the game on 2026-12-26 at ramps with two lanes: each new look led to the next. So a look names a moved lane by the place that the game gives it, and `RoadPaintSystem` finds it there.
 - **Taking pieces off:** `Deleted` may be added only up to `RoadPaintSystem` in Modification5. Later in the frame the game would destroy the pieces but keep them in its search tree, and could crash when it draws from that. So `Fail` only marks the roads, and the pieces go in the next frames. For the same reason `AfterSave` always takes the mark off, whatever went wrong.
@@ -224,7 +224,7 @@ Use: `Hide(road)`, `Show(road)`, `ShowAll()` at any time, for roads and for junc
 
 ## What the player sets
 
-The mod's page in the game's options has two lines: a switch **Realistic road paint** (on at first) and a list **Road paint region**. `PaintChoice.kReady` set to false takes both off the page and leaves cities untouched.
+The mod's page in the game's options has two lines: a switch **Road paint (experimental)**, off at first since 0.2.0 by the owner's wish, and a list **Road paint region**. `PaintChoice.kReady` set to false takes both off the page and leaves cities untouched.
 
 - The rest of the mod asks only `PaintChoice`: `On`, `Region`, and `Changes`, a number that goes up when one of the two becomes another. A painter compares `Changes` with the last one it saw. Opening a city does not always raise it: a city that was just opened has to be painted anyway.
 - `src/Tool/PaintPick.cs` decides which region counts. With a city open, the list changes that city. Without one, it sets what new cities start with. A city that has no region yet gets that start when it is opened, and is saved with it.

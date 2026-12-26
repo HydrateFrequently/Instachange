@@ -21,6 +21,9 @@ namespace Instachange
         private bool m_On;
         private int m_Start = kFirst;
 
+        /// <summary>The region for new cities, as it was set.</summary>
+        public int Start => m_Start;
+
         /// <summary>While the feature isn't ready it is off, whatever is set.</summary>
         public PaintPick(bool ready) { m_Ready = ready; }
 

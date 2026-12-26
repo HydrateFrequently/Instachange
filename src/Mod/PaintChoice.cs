@@ -20,6 +20,7 @@ namespace Instachange
 
         /// <summary>For the page in the options.</summary>
         internal static void Set(bool on, int start) => s_Pick.Set(on, start);
+        internal static int Start => s_Pick.Start;
         internal static bool Pick(int number) => s_Pick.Pick(number);
 
         /// <summary>For the system that keeps the region with the city.</summary>

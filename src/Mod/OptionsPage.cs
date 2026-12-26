@@ -41,9 +41,9 @@ namespace Instachange
         public bool TightBends { get; set; }
         internal static bool Tight => s_Page != null && s_Page.TightBends;
 
-        // The game saves only what differs from a new page, so a value that isn't false or 0 needs its default here too, and not only in SetDefaults.
+        /// <summary>Experimental, so it is off until the player wants it. The game saves only what differs from a new page: a value that isn't false or 0 needs its default at the property too, and not only in SetDefaults.</summary>
         [SettingsUIHideByCondition(typeof(PaintChoice), nameof(PaintChoice.Ready), true)]
-        public bool RoadPaint { get; set; } = true;
+        public bool RoadPaint { get; set; }
 
         /// <summary>That of the open city, or else the one for new cities. The game asks for it in each frame while the page is open.</summary>
         [Exclude, SettingsUIDropdown(typeof(OptionsPage), nameof(Regions)), SettingsUIHideByCondition(typeof(PaintChoice), nameof(PaintChoice.Ready), true)]
@@ -58,7 +58,7 @@ namespace Instachange
         /// <summary>The game calls this after each change on the page.</summary>
         public override void Apply() { base.Apply(); PaintChoice.Set(RoadPaint, NewCityRegion); }
 
-        public override void SetDefaults() { PerformanceRendering = TightBends = false; RoadPaint = true; NewCityRegion = PaintPick.kFirst; MoreDefaults(); }
+        public override void SetDefaults() { PerformanceRendering = TightBends = RoadPaint = false; NewCityRegion = PaintPick.kFirst; MoreDefaults(); }
 
         /// <summary>What a build with GameTest has more on the page: src/Test/Developer.cs.</summary>
         partial void MoreDefaults();

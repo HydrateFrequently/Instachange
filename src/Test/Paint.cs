@@ -20,7 +20,7 @@ namespace Instachange
     {
         private IEnumerable<KeyValuePair<string, Script_>> Paints() => new[]
         {
-            C("all lines of the game", Sheet_), C("day, night, rain and snow", Weather), C("on a bridge", OnBridge), C("a lane moved", LaneMoved), C("our lines in place of the game's", InPlace), C("5,000 pieces", Many), C("the game's arrows hidden", ArrowsHidden), C("a word of short pieces", Word), C("the whole paint", Whole)
+            C("all lines of the game", Sheet_), C("day, night, rain and snow", Weather), C("on a bridge", OnBridge), C("a lane moved", LaneMoved), C("our lines in place of the game's", InPlace), C("5,000 pieces", Many), C("the game's arrows hidden", ArrowsHidden), C("a word of short pieces", Word), C("switched off as it comes", SwitchedOff), C("the whole paint", Whole)
         };
 
         private PaintSystem Paint_ => World.GetOrCreateSystemManaged<PaintSystem>();
@@ -105,7 +105,7 @@ namespace Instachange
         /// <summary>The game has its own time and weather again, and nothing is painted on what comes next.</summary>
         private void Natural()
         {
-            RoadPaintSystem.Rest = false; if (m_WasRegion != 0) { PaintChoice.Pick(m_WasRegion); m_WasRegion = 0; }
+            RoadPaintSystem.Rest = false; if (m_WasOn.HasValue) { PaintChoice.Set(m_WasOn.Value, PaintChoice.Start); m_WasOn = null; } if (m_WasRegion != 0) { PaintChoice.Pick(m_WasRegion); m_WasRegion = 0; }
             if (!Paint_.Enabled) return; Paint_.On(false); World.GetOrCreateSystemManaged<PlanetarySystem>().overrideTime = false; var c = World.GetOrCreateSystemManaged<ClimateSystem>(); c.precipitation.overrideState = c.cloudiness.overrideState = c.temperature.overrideState = false;
         }
         private IEnumerator Lets(float seconds) { var time = World.GetOrCreateSystemManaged<SimulationSystem>(); time.selectedSpeed = 3; yield return Wait(seconds); time.selectedSpeed = 0; yield return Frames(5); }
@@ -252,6 +252,9 @@ namespace Instachange
         // ---- everything together ----
 
         private int m_WasRegion;
+        /// <summary>What the player had, while a test has the switch.</summary>
+        private bool? m_WasOn;
+        private void Switch(bool on) { m_WasOn = m_WasOn ?? PaintChoice.On; PaintChoice.Set(on, PaintChoice.Start); }
 
         /// <summary>From close by and in the direction of the traffic: where a ramp leaves the highway, the lane before that with its words, and where one joins. And a junction of the road.</summary>
         private IEnumerator Close(string name, Drawn plan)
@@ -271,15 +274,25 @@ namespace Instachange
             System.IO.File.WriteAllText(System.IO.Path.Combine(m_To.folder, "lanes-read.json"), all.ToString(Newtonsoft.Json.Formatting.None)); m_To.Add("the lanes around were written down", Results.kPass, $"{all.Count} roads, lanes-read.json");
         }
 
-        /// <summary>What players get: an interchange is built, and painted by itself in the look of each region. Then as it is saved, and given back to the game.</summary>
+        /// <summary>What players get who never touched the switch: the game's own roads, with nothing of ours on them.</summary>
+        private IEnumerator SwitchedOff()
+        {
+            m_To.Add("the switch is off by itself", PaintChoice.On ? Results.kLook : Results.kPass, PaintChoice.On ? "it was switched on by hand on the page in the options" : null); Switch(false); Calm(); yield return Find(false); yield return Empty(); var layer = World.GetOrCreateSystemManaged<RoadPaintSystem>(); var arrows = World.GetOrCreateSystemManaged<GameArrowsSystem>();
+            yield return Pick("Partial cloverleaf A"); yield return Aim(m_Field); if (m_Tool.Plan == null || !m_Tool.Buildable) { Answer("the game takes it", Told()); Natural(); yield break; } var plan = m_Tool.Plan; yield return Build(true, false); yield return Frames(120);
+            m_To.Is("no road is painted and no lane is moved", layer.Roads == 0 && layer.Pieces == 0 && layer.MovedLanes == 0 && Paint_.Count() == 0, $"{layer.Roads} roads, {layer.Pieces} and {Paint_.Count()} pieces, {layer.MovedLanes} lanes");
+            var roads = Roads().Where(r => !r.owned).Select(r => Definitions.To(r.id)).ToList(); int all = 0, drawn = 0; foreach (var road in roads) { all += arrows.On(road, out int n).Count; drawn += n; } m_To.Is("the game's arrows are all drawn", all == drawn, $"{drawn} of {all}");
+            yield return Shot("never switched on", plan, 60); yield return Close("never switched on", plan); Natural(); yield return Empty();
+        }
+
+        /// <summary>With the switch on: an interchange is built, and painted by itself in the look of each region. Then as it is saved, and given back to the game.</summary>
         private IEnumerator Whole()
         {
-            Calm(); yield return Find(false); yield return Empty(); var layer = World.GetOrCreateSystemManaged<RoadPaintSystem>(); var painter = World.GetOrCreateSystemManaged<RoadPainter>(); if (!PaintChoice.On) { m_To.Add("road paint is switched on", Results.kLook, "it is off on the page in the options, so there is nothing to see"); yield break; }
+            Calm(); yield return Find(false); yield return Empty(); var layer = World.GetOrCreateSystemManaged<RoadPaintSystem>(); var painter = World.GetOrCreateSystemManaged<RoadPainter>(); Switch(true); yield return Frames(5);
             yield return Until(() => painter.Idle, 30); int before = layer.Pieces; yield return Pick("Partial cloverleaf A"); yield return Aim(m_Field); if (m_Tool.Plan == null || !m_Tool.Buildable) { Answer("the game takes it", Told()); yield break; } var plan = m_Tool.Plan; yield return Build(true, false); float from = Now; yield return Frames(30); yield return Until(() => painter.Idle, 60);
             m_To.Is("it is painted by itself", !layer.Failed && layer.Pieces > before, FormattableString.Invariant($"{layer.Pieces - before} pieces on {layer.Roads} roads after {Now - from:0.0} s")); if (layer.Failed) { m_To.Is("the log says why", false, "look for Road paint in Instachange.log"); yield return Shot("the game's lines", plan); yield return Empty(); yield break; }
             Keep(painter); m_WasRegion = PaintPick.Number(PaintChoice.Region); foreach (var g in Region.All) { PaintChoice.Pick(PaintPick.Number(g)); yield return Frames(10); yield return Until(() => painter.Idle, 60); yield return Frames(60); m_To.Is(g.name + " is painted", !layer.Failed && layer.Pieces > 0, $"{layer.Pieces} pieces in the city"); yield return Shot(g.name, plan, 60); yield return Close(g.name, plan); }
             int all = Paint_.Count(), moved = layer.MovedLanes; layer.BeforeSave(); int left = layer.LeftOut; layer.AfterSave(); yield return Frames(20); m_To.Is("saving leaves all pieces out and brings them back", left == all && all > 0 && Paint_.Count() == all && !layer.Failed, $"{left} of {all}, then {Paint_.Count()}"); m_To.Is("and the moved lanes too", layer.MovedLanes == moved, $"{layer.MovedLanes} of {moved}");
-            RoadPaintSystem.Rest = true; yield return Frames(120); m_To.Is("off, no road is painted and no lane is moved", Paint_.Count() == 0 && layer.MovedLanes == 0, $"{Paint_.Count()} pieces, {layer.MovedLanes} lanes"); yield return Shot("off", plan, 60); yield return Close("off", plan); Natural(); yield return Empty();
+            Switch(false); yield return Frames(120); m_To.Is("off, no road is painted and no lane is moved", Paint_.Count() == 0 && layer.MovedLanes == 0, $"{Paint_.Count()} pieces, {layer.MovedLanes} lanes"); yield return Shot("off", plan, 60); yield return Close("off", plan); Natural(); yield return Empty();
         }
     }
 }
