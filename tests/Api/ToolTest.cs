@@ -304,7 +304,7 @@ internal static class ToolTest
             {
                 var land = new FakeCity(); var c = Pick(recipe.name); var a = Aim.At(land, new V(), c); var p = Plan(land, c, a, recipe.name, recipe.name != "Half diamond"); if (p == null) continue; int done = 0, all = 0;
                 var names = p.roads.Select(r => r.track).Distinct().ToList();
-                foreach (var h in p.Handles().Where(h => h.own != null))
+                foreach (var h in p.Handles().Where(h => h.own != null && h.knob != Settings.kStub)) // the ends of the roads have a test of their own
                 {
                     all++; string ramp = h.own.Substring(h.own.IndexOf('@') + 1).Replace('_', ' '); Check(names.Contains(ramp), $"{recipe.name}: {h.own} is for no ramp"); Drawn d = null; double to = 0;
                     foreach (double by in new[] { 1.1, 0.9, 1.04, 0.96 })
@@ -327,6 +327,27 @@ internal static class ToolTest
               c.auto = true; c.Hold("Cloverleaf", held, ramps); c.Fix("loop_radius@left2", 88); var q = c.Ask(new Aim(), 5)["settings"]; Check((double)q["loop_radius@left2"] == 88 && (double)q["loop_radius"] == 80 && (double)q["outer_distance@right1"] == 230 && q["reach@off_A+"] == null, "one loop alone in the question");
               c.Hold("Cloverleaf", held); c.Fix("loop_radius", 70); q = c.Ask(new Aim(), 5)["settings"]; Check((double)q["loop_radius@left2"] == 88 && (double)q["loop_radius"] == 70 && q["outer_distance@right1"] == null, "a loop of its own while all change");
               Check(!c.Fix("ring_radius@left2", 88), "took a size of another type"); c.Free("loop_radius"); Check(!c.Fixed("loop_radius@left2", out _) && !c.AnyFixed, "still its own after all were let go"); c.Fix("loop_radius@left2", 88); c.ForgetOwn(); Check(!c.AnyFixed, "the next one has it too"); }
+        });
+
+        Test("tool: dogbone", () =>
+        {
+            foreach (bool left in new[] { false, true }) foreach (string name in new[] { "Double roundabout", "Dogbone" })
+            {
+                string what = name + (left ? ", left" : ""); var land = new FakeCity { left = left }; var c = Pick(name); c.left = left; var a = Aim.At(land, new V(), c); double start = name == "Dogbone" ? 100 : 0;
+                var r = Ask(land, c.Ask(a, 5).ToString()); Check((bool)r["ok"], $"{what}: {r["error"]}"); if (!(bool)r["ok"]) continue; var d = Drawn.Of(r["plans"][0], a, 0);
+                Check(d.used["dogbone"] == start && Sheet.Few(c.type).Contains("dogbone"), $"{what}: begins at {d.used["dogbone"]}"); Check(d.Handles().Any(h => h.knob == "ring_radius"), $"{what}: the ends can't be dragged");
+                // Through every shape and back, as with the slider: only the ends move out, and only where they have to.
+                foreach (double v in new[] { 1.0, 30, 60, 100, 60, 1, 0 })
+                {
+                    var before = d; c.Hold(d.type, d.used); Check(c.Fix("dogbone", v), $"{what}: not taken"); string said = null; d = null;
+                    for (int i = 0; i < 4 && d == null; i++) { r = Ask(land, c.Ask(a, 5).ToString()); if ((bool)r["ok"]) d = Drawn.Of(r["plans"][0], a, 0); else { said = string.Join(" ", (r["refused"] ?? new Newtonsoft.Json.Linq.JArray()).Select(x => (string)x["text"])); if (!c.MoveOut(said)) break; } }
+                    Check(d != null, $"{what}, {v}: {said}"); if (d == null) return; Check(d.roads.Any(x => x.track == "dogbone") == v > 0, $"{what}, {v}: other roads than asked for");
+                    foreach (var u in before.used) if (u.Key != "dogbone") { double by = d.used[u.Key] - u.Value; Check(u.Key == "road_distance" ? by > -0.06 && by < 26 : Math.Abs(by) < 0.06, $"{what}, {v}: {u.Key} moves by {by:0.0}"); }
+                    if (v == 60) Console.WriteLine($"       {what}: {string.Join(", ", d.used.Select(u => $"{u.Key} {u.Value}"))}");
+                }
+                c.Fix("dogbone", 50); c.Hold(d.type, new Dictionary<string, double> { ["road_distance"] = 80 }); Check(!c.MoveOut("too steep") && c.MoveOut("x: road_distance has to be at least 90 m with") && c.Held("road_distance", out double far) && far == 91, $"{what}: moved to another place"); c.Fix("road_distance", 80); Check(!c.MoveOut("road_distance has to be at least 95 m"), $"{what}: moved what the player has set");
+                c.Pick(Solver.Recipes.First(x => x.name == "Diamond")); c.Pick(Solver.Recipes.First(x => x.name == name)); Check(!c.Fixed("dogbone", out _) && c.Fixed("road_distance", out _), $"{what}: its tile no longer shows what it builds");
+            }
         });
 
         Test("tool: arrows", () =>

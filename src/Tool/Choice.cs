@@ -110,7 +110,11 @@ namespace Instachange
             to = double.IsNaN(to) || Math.Abs(to) < 0.1 ? 0 : Math.Round(Math.Max(-MostBend, Math.Min(MostBend, to)), 2); if (second) secondBend = to; else bend = to;
         }
 
-        public void Pick(Recipe recipe) { LetGo(); ForgetOwn(); type = recipe; variant = 1; angle = Math.Max(LeastAngle, Math.Min(MostAngle, angle)); Bend(false, bend); Bend(true, secondBend); }
+        public void Pick(Recipe recipe)
+        {
+            LetGo(); ForgetOwn(); type = recipe; if (type != null) foreach (var k in type.knobs.Where(k => k.preset)) Free(k.name); // a tile always begins as what its picture shows
+            variant = 1; angle = Math.Max(LeastAngle, Math.Min(MostAngle, angle)); Bend(false, bend); Bend(true, secondBend);
+        }
 
         private Dictionary<string, double> Of(string name)
         {
@@ -127,6 +131,15 @@ namespace Instachange
             int one = name.IndexOf('@'); var row = Sheet.Find(type, one < 0 ? name : name.Substring(0, one)); if (row == null || double.IsNaN(value) || double.IsInfinity(value)) return false;
             value = Math.Round(Math.Round(Math.Max(row.least, Math.Min(row.most, value)) / row.step) * row.step, 3); if (one >= 0 || name == Settings.kOuter) { m_Own[name] = value; return true; }
             if (name == kOver) Order(0, null); Of(name)[name] = value; return true;
+        }
+        /// <summary>
+        /// A dogbone needs its ends further apart than two roundabouts, the more the gentler it bends. Where a held distance is refused for that, it becomes the least
+        /// one that the refusal names, and nothing else moves. False when the refusal is about something else, or the player has set the distance.
+        /// </summary>
+        public bool MoveOut(string said)
+        {
+            const string kName = "road_distance"; var m = System.Text.RegularExpressions.Regex.Match(said ?? "", kName + @" has to be at least (\d+) m"); if (!m.Success || Fixed(kName, out _) || !Held(kName, out double now)) return false;
+            double to = double.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) + 1; if (to <= now) return false; m_Held[kName] = to; return true; // it is told in whole metres
         }
         public void Free(string name)
         {
@@ -179,7 +192,7 @@ namespace Instachange
         private static readonly Dictionary<string, Row> s_General = Generals();
 
         /// <summary>The sizes that change most of what one sees, the most telling first.</summary>
-        private static readonly string[] s_Main = { "loop_radius", "sweep_radius", "flyover_radius", "left_radius", "ring_size", "ring_roundness", "ring_radius", "end_radius", "neck_radius", "turn_radius", "road_distance", "reach", "entry_radius", "loop_stretch", "flyover_lead", "sweep_lead", "slip_radius", "spread", "outer_radius" };
+        private static readonly string[] s_Main = { "loop_radius", "sweep_radius", "flyover_radius", "left_radius", "ring_size", "ring_roundness", "dogbone", "ring_radius", "turn_radius", "road_distance", "reach", "entry_radius", "loop_stretch", "flyover_lead", "sweep_lead", "slip_radius", "spread", "outer_radius" };
 
         /// <summary>
         /// The few settings of the simple view: up to three sizes and the highest road. Where two highways cross, the outer ramps go around the others,
