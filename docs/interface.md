@@ -67,6 +67,7 @@ JSON. `junction`, a place and the directions of new roads are needed. The names 
 | `settings` | name to number, or to `[from, to]`. `leg_length` (metres) and `leg_to_ground` (0 or 1) say how far new highways stand out, see docs/solver.md | |
 | `prefab`, `second_prefab` | one-way highway types for new highways. An existing highway keeps its own, unless both its directions are one road: then this is the type of the two carriageways that it gets. For `road_crosses` a new one may also be [a two-way road](#avenues-and-new-two-way-roads) | for such a highway one with its lanes in each direction, at least 2; otherwise that of the legs, otherwise `Highway Oneway - 3 lanes`; the second then takes the type of the first |
 | `crossing_road` | two-way road type, for `road_crosses`. The game's own, by lanes in each direction: `Small Road` 1, `Medium Road` 2, `Large Road` 3, `XL Road Divided` 4 | `Medium Road` |
+| `existing_road` | id of a normal road that [crosses `highway` already](#a-road-that-crosses-already), for `road_crosses`. The interchange takes the place of that crossing | |
 | `ring_road` | one-way road type of roundabouts | a street at a road, a highway between highways |
 | `carriageway_gap` | metres between the middles of the two directions, 8 to 80 | that of `highway`; otherwise the average of the legs' gaps, at most 40; otherwise 24. Never less than the road is wide |
 | `legs` | only for new highways: a list of `{"highway": id}`, the open end of a highway that the leg runs into, or `{"heading_deg", "gap"}`, with a gap from the width of the road to 100 m. A highway that ends more than 1,300 m away is not joined; the leg only has to stop before it | |
@@ -171,6 +172,25 @@ Only for `road_crosses`: the through road need not be a highway. **New since 0.1
 - **`no_lights`** in a plan: numbers in `nodes` where both directions meet one road. Where that is an avenue, the game would put traffic lights there by itself, though nothing crosses. The mod's own tool stops them with `RemoveTrafficLights` in the node's `Upgraded`. A caller that doesn't know the list still gets a road that works, with needless lights.
 - The through road needs a free stretch of about 1.2 km with the usual settings. A crossing of two avenues that is there can't be replaced.
 - Anything else is refused with the code `place` or `question`: streets with one lane each way, and avenues with a tramway.
+
+### A road that crosses already
+
+Only for `road_crosses`, with `highway`. **New since 0.1.0.**
+
+- `existing_road` is the id of a piece of a normal two-way road, as near to the crossing as you know it. It crosses the highway on the same level, with a node at each carriageway, or on a bridge.
+- The crossing decides the place, the direction and the type of the road. `t` and `second_heading_deg` aren't needed and don't count, and `crossing_road` can't be given with it.
+- The old road and highway are in `remove` from node to node, with everything at the old junction, and the new road `joins` the nodes of the old one on both sides. Without this name the highway counts as ending at that junction, and mostly nothing fits.
+- The road has to be back on its height before it meets its next street: mostly 200 to 350 m from the crossing, about 100 m for a single point that lies under the highway. Otherwise the type is refused with the code `too_short` and `missing_m`.
+- Where the road ends loosely, all of it goes, and the new one may be longer.
+- It is refused with the code `place` when it has a tramway or other lanes in one direction than in the other, when it only ends at the highway, or when it crosses at less than 45 degrees.
+
+### Highways that cross on one level already
+
+For `highway_crosses` with `highway` and `second_highway`. **New since 0.1.0**, and without a new name in the question: before, both highways counted as ending at their junction.
+
+- Two highways that share the nodes of one junction run straight on through it, and the interchange takes its place. The old pieces of both are in `remove`, with everything at the junction.
+- Any other junction on the way still ends the free stretch.
+- Where both directions of a highway end loosely, all of the old one on that side goes, and the new one may be longer. Its two directions then end side by side and `join` nothing there. So a short cross is enough to show where the interchange goes. This isn't done for a highway with both directions on one road: it needs its full length.
 
 ### Details that the code decides
 

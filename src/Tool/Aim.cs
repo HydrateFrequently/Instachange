@@ -52,7 +52,8 @@ namespace Instachange
                 if (one != null)
                 {
                     a.highway = one.mine.edge.id; a.m_Both = one.Both; a.t = one.mine.t; a.at = one.centre; a.ground = city.Ground(a.at); a.m_Way = Compass(one.dir);
-                    if (choice.Joins == "cross") { var two = Highways(city, one.centre, kCrossing).Select(x => Line(city, x.Key, x.Value)).FirstOrDefault(m => m != null && Math.Abs(m.dir.Dot(one.dir)) < 0.6); a.second = two?.mine.edge.id; a.m_SecondBoth = two != null && two.Both; }
+                    Mainline two = null; if (choice.Joins == "cross") { two = Highways(city, one.centre, kCrossing).Select(x => Line(city, x.Key, x.Value)).FirstOrDefault(m => m != null && Math.Abs(m.dir.Dot(one.dir)) < 0.6); a.second = two?.mine.edge.id; a.m_SecondBoth = two != null && two.Both; }
+                    if (a.second != null) a.Order(one, two);
                     if (!avenue && (a.second == null || a.m_Both || a.m_SecondBoth)) a.prefab = Prefab(city, choice.lanes);
                     return a;
                 }
@@ -61,6 +62,13 @@ namespace Instachange
             if (choice.Joins == "road" && choice.through != Through.Highway) { a.prefab = Single(city, choice); if (a.prefab != null) return a; }
             if (a.legs.Count == 0) a.prefab = Prefab(city, choice.lanes);
             return a;
+        }
+
+        /// <summary>At a crossing of two highways the place is the crossing, and which one is the first must not depend on the pointer: it would turn the order of the roads round while the player sets it.</summary>
+        private void Order(Mainline one, Mainline two)
+        {
+            double cross = one.dir.Cross(two.dir); if (Math.Abs(cross) > 0.1) at = one.centre + one.dir * ((two.centre - one.centre).Cross(two.dir) / cross);
+            if (Compass(two.dir) % 180 >= Compass(one.dir) % 180) return; second = one.mine.edge.id; highway = two.mine.edge.id; t = two.mine.t; m_SecondBoth = one.Both; m_Both = two.Both; m_Way = Compass(two.dir);
         }
 
         /// <summary>
@@ -215,8 +223,8 @@ namespace Instachange
         public bool Same(Aim o)
         {
             if (o != null && crossing != null && o.crossing != null) return (at - o.at).Length < 5 && prefab == o.prefab; // the same crossing can be found from any road at it
+            if (o != null && second != null && o.second != null) return (at - o.at).Length < 15 && prefab == o.prefab;
             if (o == null || !Equals(crossing, o.crossing) || !Equals(highway, o.highway) || !Equals(second, o.second) || prefab != o.prefab || road != o.road || !legs.SequenceEqual(o.legs)) return false;
-            if (second != null) return true; // the crossing says where
             return (at - o.at).Length < 2;
         }
     }
