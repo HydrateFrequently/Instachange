@@ -97,7 +97,7 @@ function Quick() {
     const { t } = texts, row = n => s.rows.find(r => r.name === n), sides = s.place === "highway" || s.place === "ends", turns = v => () => set("rotation", s.rotation + v);
     return h(Fragment, null,
         h(Line, { title: t("SNAP") }, toggle(texts, s, "snapRoads", "Media/Tools/Snap Options/ExistingGeometry.svg", "SNAP_ROADS"), toggle(texts, s, "snapEnds", icon("ends"), "SNAP_ENDS")),
-        s.joins === "road" && s.place !== "highway" && h(Line, { title: t("THROUGH") }, [[icon("through-highway"), t("THROUGH_HIGHWAY")], [icon("through-single"), t("THROUGH_SINGLE")], [icon("through-avenue"), t("THROUGH_AVENUE")]].map(([src, tooltip], i) =>
+        s.joins === "road" && s.place !== "highway" && s.place !== "crossing" && h(Line, { title: t("THROUGH") }, [[icon("through-highway"), t("THROUGH_HIGHWAY")], [icon("through-single"), t("THROUGH_SINGLE")], [icon("through-avenue"), t("THROUGH_AVENUE")]].map(([src, tooltip], i) =>
             h(ToolButton, { key: i, src, selected: s.through === i, tooltip, onSelect: () => set("through", i) }))),
         h(Line, { title: t("PREFER") }, toggle(texts, s, "compact", icon("compact")), toggle(texts, s, "flow", icon("flow")), toggle(texts, s, "low", icon("low"))),
         h(Line, { title: t("TRAFFIC") }, toggle(texts, s, "tidy", icon("tidy"), "TIDY_HINT"), toggle(texts, s, "realistic", icon("realistic"), "REALISTIC_HINT")),

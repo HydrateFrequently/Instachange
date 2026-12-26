@@ -12,12 +12,14 @@ namespace Instachange
     internal sealed class Aim
     {
         /// <summary>How near the pointer has to be to a highway, how near a second one to that place, and where open ends are looked for.</summary>
-        private const double kNear = 45, kAvenue = 20, kCrossing = 90, kFrom = 150, kTo = 700;
+        private const double kNear = 45, kAvenue = 20, kCrossing = 90, kFrom = 150, kTo = 700, kAlong = 150;
 
         public V at;
         /// <summary>Height of the ground there.</summary>
         public double ground;
         public Id? highway, second;
+        /// <summary>A normal road that crosses the highway already, on the same level or on a bridge. The interchange takes the place of that crossing.</summary>
+        public Id? crossing;
         public double t = 0.5;
         /// <summary>The direction of the highway that is there.</summary>
         private double m_Way;
@@ -34,9 +36,13 @@ namespace Instachange
         /// <summary>On free land and joined to nothing: then a plan can be moved along with the pointer.</summary>
         public bool Free => highway == null && legs.Count == 0;
 
+        /// <summary>What meets here. The tile that takes the best type asks for that of a road where one crosses the highway.</summary>
+        public string Joins(Choice c) => crossing != null ? "road" : c.Joins;
+
         /// <summary>quick: without looking for open ends, which reads a large piece of the city.</summary>
         public static Aim At(ICity city, V p, Choice choice, bool quick = false)
         {
+            var over = choice.snapRoads && (choice.type == null || choice.Joins == "road") ? Crossed(city, p, choice) : null; if (over != null) return over;
             var a = new Aim { at = p, ground = city.Ground(p) }; if (choice.Joins == "road") a.Road(city, choice.roadLanes);
             if (choice.snapRoads)
             {
@@ -55,6 +61,39 @@ namespace Instachange
             if (choice.Joins == "road" && choice.through != Through.Highway) { a.prefab = Single(city, choice); if (a.prefab != null) return a; }
             if (a.legs.Count == 0) a.prefab = Prefab(city, choice.lanes);
             return a;
+        }
+
+        /// <summary>
+        /// The place where a normal road crosses a highway already, for a pointer on that road not far from there, or on the highway beside it. Null when there is none,
+        /// or when two highways cross and the pointer is not on the road.
+        /// </summary>
+        private static Aim Crossed(ICity city, V p, Choice choice)
+        {
+            // Mostly the pointer is on neither, and then the city is only read right around it.
+            var on = Highways(city, p, kAvenue, Street.Suits).Select(x => x.Key.id).ToList(); bool fast = Highways(city, p, kNear).Count > 0; if (on.Count == 0 && !fast) return null;
+            var far = new V(kAlong, kAlong); var all = city.Near(p - far, p + far); var highways = all.Where(Fast).ToList(); if (highways.Count == 0) return null;
+            var found = new List<Tuple<double, Segment, Segment, double>>();
+            foreach (var s in all.Where(Street.Suits)) foreach (var h in highways) if (Meet(s, h, out V at, out double t)) { double d = (at - p).Length; if (d <= (on.Count > 0 ? kAlong : kCrossing)) found.Add(Tuple.Create(d, s, h, t)); }
+            foreach (var f in found.OrderBy(f => f.Item1))
+            {
+                var line = Line(city, f.Item3, f.Item4); if (line == null) continue; Street street; try { street = new Street(city, f.Item2.id, line, "", Place.kReach); } catch (Refusal) { continue; }
+                bool mine = on.Any(street.old.edges.Contains); if (!mine && (!fast || f.Item1 > kCrossing)) continue;
+                // Two highways that cross beside it are the better place for the best type, unless the road itself is pointed at.
+                if (!mine && choice.type == null && Highways(city, line.centre, kCrossing).Select(x => Line(city, x.Key, x.Value)).Any(m => m != null && Math.Abs(m.dir.Dot(line.dir)) < 0.6)) return null;
+                return new Aim { at = street.at, ground = city.Ground(street.at), highway = f.Item3.id, t = f.Item4, crossing = f.Item2.id, m_Both = line.Both, m_Way = Compass(line.dir), prefab = line.Both ? Prefab(city, choice.lanes) : null };
+            }
+            return null;
+        }
+
+        /// <summary>Whether a road and a highway cross, and where: at a node that they share, or one above the other. t: the place on the highway.</summary>
+        private static bool Meet(Segment road, Segment highway, out V at, out double t)
+        {
+            foreach (bool first in new[] { true, false }) { var n = first ? highway.start : highway.end; if (!n.Equals(road.start) && !n.Equals(road.end)) continue; t = first ? 0 : 1; at = highway.curve.At(t).Flat; return true; }
+            const int k = 12; at = default; t = 0; double lo = 1e9, hi = -1e9, left = 1e9, right = -1e9; var a = Enumerable.Range(0, k + 1).Select(i => road.curve.At(i / (double)k).Flat).ToArray();
+            foreach (var v in a) { lo = Math.Min(lo, v.z); hi = Math.Max(hi, v.z); left = Math.Min(left, v.x); right = Math.Max(right, v.x); }
+            var h = highway.curve; var c = new[] { h.a, h.b, h.c, h.d }; if (c.Max(q => q.x) < left || c.Min(q => q.x) > right || c.Max(q => q.z) < lo || c.Min(q => q.z) > hi) return false;
+            var b = Enumerable.Range(0, k + 1).Select(i => h.At(i / (double)k).Flat).ToArray(); for (int i = 1; i <= k; i++) for (int j = 1; j <= k; j++) if (Street.Cross(a[i - 1], a[i], b[j - 1], b[j], out at)) { h.Distance(at, out t); return true; }
+            return false;
         }
 
         /// <summary>A highway, and no ramp: with one lane in one direction it is one.</summary>
@@ -134,7 +173,7 @@ namespace Instachange
         public static double Compass(V way) => Choice.Turn(90 - Math.Atan2(way.z, way.x) * 180 / Math.PI);
 
         /// <summary>Whether the player's angle and lanes count here, or the highways that are there have both already.</summary>
-        public bool TakesAngle => second == null && secondHeading == null;
+        public bool TakesAngle => second == null && crossing == null && secondHeading == null;
         /// <summary>Whether the first road and the second one can bend: only new ones that do not run into an open end.</summary>
         public bool TakesBend => Free;
         public bool TakesSecondBend => TakesAngle;
@@ -150,6 +189,7 @@ namespace Instachange
             {
                 q["highway"] = highway.Value.ToString(); q["t"] = Math.Round(t, 4);
                 if (prefab != null && m_Both) q["prefab"] = prefab; if (prefab != null && m_SecondBoth) q["second_prefab"] = prefab;
+                if (crossing != null) { q["existing_road"] = crossing.Value.ToString(); return; }
                 if (second != null) { q["second_highway"] = second.Value.ToString(); return; }
                 // Which way the traffic runs on the carriageway that is nearer must not matter, so the angle counts from the half of the compass that begins in the north.
                 along = m_Way; if (along >= 180) along -= 180;
@@ -169,7 +209,8 @@ namespace Instachange
         /// <summary>The same place, as far as a plan for it is concerned.</summary>
         public bool Same(Aim o)
         {
-            if (o == null || !Equals(highway, o.highway) || !Equals(second, o.second) || prefab != o.prefab || road != o.road || !legs.SequenceEqual(o.legs)) return false;
+            if (o != null && crossing != null && o.crossing != null) return (at - o.at).Length < 5 && prefab == o.prefab; // the same crossing can be found from any road at it
+            if (o == null || !Equals(crossing, o.crossing) || !Equals(highway, o.highway) || !Equals(second, o.second) || prefab != o.prefab || road != o.road || !legs.SequenceEqual(o.legs)) return false;
             if (second != null) return true; // the crossing says where
             return (at - o.at).Length < 2;
         }

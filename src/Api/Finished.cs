@@ -36,6 +36,8 @@ namespace Instachange
                 var o = place.old.Where(x => { x.line.At(x.line.Nearest(at), out double g); return (x.Both ? Math.Abs(Math.Cos(g - h)) : Math.Cos(g - h)) > 0.5; }).OrderBy(x => (x.line.At(x.line.Nearest(at), out _) - at).Length).FirstOrDefault();
                 if (o != null) own[t.name] = o;
             }
+            // The same for the road that crosses it, whose parts before and behind roundabouts are tracks of their own.
+            var street = place.street?.old; if (street != null) foreach (var t in plan.tracks.Where(t => t.kind == Kind.Road && t.floor != null)) own[t.name] = street;
             // On a highway with both directions on one road a carriageway runs along the line of it or against it, and joins the middle of its own lanes.
             Func<Track, Old, bool> along = (t, o) => { var at = t.At(t.first + t.Length / 2, out double h); o.line.At(o.line.Nearest(at), out double g); return Math.Cos(g - h) > 0; };
             Func<Track, int> into = t => own.TryGetValue(t.name, out var o) && o.Both ? along(t, o) ? o.ahead : o.back : 0;
@@ -82,7 +84,7 @@ namespace Instachange
                 var type = b.kind == Kind.Main ? place.Highway(second, b.lanes) ?? same : b.ring ? place.ring : b.kind == Kind.Ramp ? place.Ramp(b.lanes) ?? place.ramp : place.road != null && b.twoWay ? place.road : place.ring;
                 if (type == null) return "this city has no one-way road unlocked for the roundabout";
                 var x = new Road { bit = b, type = type, a = world(b.a), b = world(b.b), c = world(b.c), d = world(b.d) }; roads.Add(x);
-                if (b.kind != Kind.Main) continue;
+                if (b.kind != Kind.Main && !(street != null && b.twoWay)) continue;
                 foreach (bool start in new[] { true, false })
                 {
                     int node = start ? b.from : b.to; if (cut.bits.Count(o => o.from == node || o.to == node) > 1) continue; // only the ends of what is new
@@ -107,6 +109,12 @@ namespace Instachange
             var remove = new List<Id>();
             foreach (var o in own.Values.Distinct())
             {
+                if (o == street)
+                {
+                    // Past a loose end the new road goes on by itself, and all of the old one makes way.
+                    if (!used.TryGetValue(o, out var met2)) met2 = new List<int>(); int end = o.nodes.Count - 1, a = met2.Where(i => i < place.street.middle).DefaultIfEmpty(place.street.looseFirst ? 0 : -1).Min(), b = met2.Where(i => i >= place.street.middle).DefaultIfEmpty(place.street.looseLast ? end : -1).Max();
+                    if (a < 0 || b < 0) return "the road that crosses the highway is not free for long enough on both sides of it"; for (int i = a; i < b; i++) remove.Add(o.edges[i]); continue;
+                }
                 if (!used.TryGetValue(o, out var at) || at.Count < 2 || o.Both && (at.Count != 4 || at.Distinct().Count() != 2)) return "the highway is not free for long enough on both sides of the middle, or its two directions do not run side by side";
                 for (int i = at.Min(); i < at.Max(); i++) remove.Add(o.edges[i]);
             }
