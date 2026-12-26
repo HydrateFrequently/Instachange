@@ -27,4 +27,14 @@ Roads more than 2.5 m apart in height have nothing to do with each other. Dashes
 - **Japan**: Chubu design manual; one stripe every 2.07 m was measured near Kyoto and fits it.
 - **China**: GB 5768.3 and GB 51038-2015, in parts.
 
+### Colours
+
+Lane lines, stripes and the edge away from the median are white everywhere. The edge on the median side:
+
+- **USA**: yellow (MUTCD 3B.09; also seen in a photo).
+- **China**: yellow since May 2026 (GB 5768.3-2025). It was white before, and many roads still have that.
+- **England**: white (Traffic Signs Manual, chapter 5; Highway Code, rule 130 for the stripes). No photo checked.
+- **Germany**: white (StVO § 39; aerial pictures). Yellow is only for road works.
+- **Japan**: white (photo and aerial pictures). Yellow lines where changing lanes is forbidden are not painted.
+
 Still to come: arrows, words such as EXIT, the soft curve of a lane where a ramp leaves, and the settings: one switch, and the region as a drop-down list.
