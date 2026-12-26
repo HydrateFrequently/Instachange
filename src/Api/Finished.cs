@@ -109,11 +109,11 @@ namespace Instachange
             var remove = new List<Id>();
             foreach (var o in own.Values.Distinct())
             {
-                if (o == street)
+                if (o == street || o.looseFirst || o.looseLast)
                 {
-                    // Past a loose end the new road goes on by itself, and all of the old one makes way.
-                    if (!used.TryGetValue(o, out var met2)) met2 = new List<int>(); int end = o.nodes.Count - 1, a = met2.Where(i => i < place.street.middle).DefaultIfEmpty(place.street.looseFirst ? 0 : -1).Min(), b = met2.Where(i => i >= place.street.middle).DefaultIfEmpty(place.street.looseLast ? end : -1).Max();
-                    if (a < 0 || b < 0) return "the road that crosses the highway is not free for long enough on both sides of it"; for (int i = a; i < b; i++) remove.Add(o.edges[i]); continue;
+                    // Past a loose end what is new goes on by itself, and all of the old one makes way.
+                    if (!used.TryGetValue(o, out var met2)) met2 = new List<int>(); int end = o.nodes.Count - 1, a = met2.Where(i => i < o.middle).DefaultIfEmpty(o.looseFirst ? 0 : -1).Min(), b = met2.Where(i => i >= o.middle).DefaultIfEmpty(o.looseLast ? end : -1).Max();
+                    if (a < 0 || b < 0) return o == street ? "the road that crosses the highway is not free for long enough on both sides of it" : "the highway is not free for long enough on both sides of the middle"; for (int i = a; i < b; i++) remove.Add(o.edges[i]); continue;
                 }
                 if (!used.TryGetValue(o, out var at) || at.Count < 2 || o.Both && (at.Count != 4 || at.Distinct().Count() != 2)) return "the highway is not free for long enough on both sides of the middle, or its two directions do not run side by side";
                 for (int i = at.Min(); i < at.Max(); i++) remove.Add(o.edges[i]);

@@ -172,6 +172,14 @@ Only for `road_crosses`, with `highway`. **New since 0.1.0.**
 - Where the road ends loosely, all of it goes, and the new one may be longer.
 - It is refused with the code `place` when it has a tramway or other lanes in one direction than in the other, when it only ends at the highway, or when it crosses at less than 45 degrees.
 
+### Highways that cross on one level already
+
+For `highway_crosses` with `highway` and `second_highway`. **New since 0.1.0**, and without a new name in the question: before, both highways counted as ending at their junction.
+
+- Two highways that share the nodes of one junction run straight on through it, and the interchange takes its place. The old pieces of both are in `remove`, with everything at the junction.
+- Any other junction on the way still ends the free stretch.
+- Where both directions of a highway end loosely, all of the old one on that side goes, and the new one may be longer. Its two directions then end side by side and `join` nothing there. So a short cross is enough to show where the interchange goes. This isn't done for a highway with both directions on one road: it needs its full length.
+
 ### Details that the code decides
 
 - **`better`** hears at most about three times a second, with the best plan at that moment.

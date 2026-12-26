@@ -37,8 +37,8 @@ namespace RampSolver
             return r;
         }
         /// <summary>The stem comes from the same side as before: only then is the way in the way out.</summary>
-        private static Highway Flip(Highway h) { var m = h.middle.Flipped(h.middle.name); return new Highway { middle = Turned(m), lanes = h.lanes, gap = h.gap, stays = h.stays }; }
-        internal static Highway Turned(Highway h) => new Highway { middle = Turned(h.middle), lanes = h.lanes, gap = h.gap, stays = h.stays };
+        private static Highway Flip(Highway h) { var m = h.middle.Flipped(h.middle.name); return new Highway { middle = Turned(m), lanes = h.lanes, gap = h.gap, stays = h.stays, loose = h.loose }; }
+        internal static Highway Turned(Highway h) => new Highway { middle = Turned(h.middle), lanes = h.lanes, gap = h.gap, stays = h.stays, loose = h.loose };
         /// <summary>The same line driven the other way.</summary>
         internal static Track Turned(Track t) { var r = t.Beside(t.name, 0, true); r.radius = t.radius; r.begin = -t.end; r.end = -t.begin; if (t.floor != null) r.floor = Enumerable.Reverse(t.floor).ToArray(); return r; }
 
