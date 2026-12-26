@@ -184,8 +184,10 @@ namespace Instachange
             "DO_question", "Reset the settings.",
         };
 
-        /// <summary>The line on the mod's page in the game's options.</summary>
+        /// <summary>The lines on the mod's page in the game's options.</summary>
         public const string kLines = "Performance rendering", kLinesAbout = "Draws thick lines instead of the full preview while you drag. Faster in large cities.";
+        public const string kPaint = "Realistic road paint", kPaintAbout = "Lane lines like on real motorways. Off: the game's own lines, on all roads.";
+        public const string kRegion = "Road paint region", kRegionAbout = "How roads are painted. Saved with the city. In the main menu: for new cities.";
 
         public const string kCategory = "Instachange Interchanges", kText = "Instachange.TEXT", kSetting = "Instachange.SETTING", kAbout = "Instachange.ABOUT";
 
