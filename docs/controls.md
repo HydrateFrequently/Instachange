@@ -73,3 +73,7 @@ Shades come from the original game's UI, not from its mods.
 - "Instachange chooses", not "the solver chooses". Players don't know the solver.
 - One name for one thing, in panels, hints and tiles. Look through `Catalog` before adding a text.
 - "All Settings" is the large panel. The code calls it the workshop, but players should not see that word. Two hints in `Catalog` still use it (`ALL_SETTINGS_HINT`, `SIZE_HINT`) and are to change.
+
+## Open questions for the owner
+
+- **Swing, bend and unsnap at one point:** pulling a road end sideways can't mean all three. Proposed: the end point only says where the leg goes (length, swing, and a firm pull unsnaps it), and a second point in the middle of the leg bends it, also while it is snapped. A snapped leg meets the other road in line, so it becomes an S where one curve isn't enough. A highway that runs through keeps the bend at its end. The owner wants to look at this after the first play test. Don't build either before that.
