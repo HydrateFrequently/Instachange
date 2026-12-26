@@ -36,10 +36,10 @@ namespace RampSolver
         public static bool Open(Plan p) => p.limits.layers >= kFirstDitch;
         public static bool FirstOver(double layers) => layers == kFirstOver || layers == kSecondTunnel || layers == kSecondDitch;
 
-        private static bool First(Track t) => t.kind == Kind.Main && t.name[0] == 'A';
+        private static bool First(Track t) => t.kind == Kind.Main && t.name[0] == 'A' || t.collector && t.name[Collector.kName.Length] == 'A';
         /// <summary>A leg of a star that ends at the ring.</summary>
         private static bool Star(Track t) => t.kind == Kind.Main && t.name[0] > 'B';
-        private static bool Through(Track t) => t.kind == Kind.Main || t.kind == Kind.Road && !t.level;
+        private static bool Through(Track t) => t.kind == Kind.Main || t.collector || t.kind == Kind.Road && !t.level;
         /// <summary>A large roundabout between two highways.</summary>
         private static bool Between(Plan p) => p.tracks.Any(t => t.level) && p.tracks.Any(t => t.kind == Kind.Main && !First(t));
         /// <summary>The second highway ends at the first. Its ramps cross the first one in its place, or a part of it does and goes on as a ramp behind it.</summary>
@@ -72,7 +72,7 @@ namespace RampSolver
         private static bool Core(Plan p, Track low, Track up)
         {
             if (low.kind == Kind.Fixed || up.kind == Kind.Fixed) return false; bool first = !FirstOver(p.limits.layers);
-            if (first) return First(low) && !First(up) && (Between(p) ? up.level : up.kind != Kind.Ramp || Ends(p)) || low.kind == Kind.Ramp && Through(up) && !First(up) && !Between(p);
+            if (first) return First(low) && !First(up) && (Between(p) ? up.level : up.kind != Kind.Ramp || up.collector || Ends(p)) || low.kind == Kind.Ramp && Through(up) && !First(up) && !Between(p);
             return First(up) && !First(low) && !Between(p) || Between(p) && up.level && low.kind == Kind.Main && !First(low);
         }
 
@@ -88,7 +88,7 @@ namespace RampSolver
             foreach (var m in p.meetings)
             {
                 if (m.same || !Core(p, m)) continue; if (Through(m.Over)) { double up = (m.aOver ? m.ia : m.ib).Min(i => m.Over.y[i] - p.Ground(m.Over, i)); if (up > kLow && !Between(p)) return FormattableString.Invariant($"too steep to fit: {m.Over.name} would be {up:0} m above the ground at {m.at}, and it was asked to stay on it"); }
-                var t = m.Under; if (t.kind == Kind.Ramp && !Ends(p)) continue; // it may pass under a low bridge
+                var t = m.Under; if (t.kind == Kind.Ramp && !t.collector && !Ends(p)) continue; // it may pass under a low bridge
                 if (Open(p)) { double least = (m.aOver ? m.ib : m.ia).Max(i => t.y[i] - p.Ground(t, i)); if (least > -kDitch) return FormattableString.Invariant($"too steep to fit: {t.name} is {Math.Max(0, -least):0} m deep under {m.Over.name} at {m.at}, and a ditch has to be {kDitch:0} m deep"); continue; }
                 // With the nodes that stand in the tunnel beside the upper road.
                 // Where the road ends so close behind that no node fits between, its end has to be in the tunnel too.
@@ -185,6 +185,7 @@ namespace RampSolver
                     }
                     if (m.a.kind == Kind.Fixed || m.b.kind == Kind.Fixed || Stays(p, m.a) || Stays(p, m.b)) continue; double[] ya = deep[m.a], yb = deep[m.b];
                     for (int k = 0; k < m.ia.Length; k++) { double h = Math.Min(ya[m.ia[k]], yb[m.ib[k]]); moved = Math.Max(moved, Math.Max(Down(ya, m.ia[k], h), Down(yb, m.ib[k], h))); }
+                    if (m.aside) continue;
                     int[] ra = Levels.Stretch(p, m, m.a, m.b, m.ia), rb = Levels.Stretch(p, m, m.b, m.a, m.ib); double lo = 1e9, hi = -1e9;
                     foreach (var r in new[] { Tuple.Create(m.a, ra), Tuple.Create(m.b, rb) }) for (int i = r.Item2[0]; i <= r.Item2[1]; i++) { double v = at(r.Item1, i); lo = Math.Min(lo, v); hi = Math.Max(hi, v); }
                     double cutting = p.Uneven ? 5.8 : 5.3, tunnel = p.Uneven ? 13.3 : 12.6; if (lo > -1 || hi <= -cutting + 0.25 && lo > -11.3 || hi <= -tunnel + 0.1) continue;
@@ -244,12 +245,14 @@ namespace RampSolver
         /// (NetCompositionHelpers.GetElevationFlags). A lower one counts as a road on the ground, and that overlaps every road below that is no tunnel, however deep.
         /// </summary>
         private const double kBridge = 9;
+        /// <summary>So much more on land that is not even: there the finished pieces and their borders differ a little from the line that the heights were worked out for.</summary>
+        private const double kRough = 0.3;
 
         /// <summary>How high above the land the upper road has to be, because the lower one lies in an open cutting there: the game can't lead a road on the ground over that. Null when it need not.</summary>
         internal static double? Bridge(Plan p, Track low, int from, int to)
         {
             if (low.kind == Kind.Fixed || Open(p)) return null; double lo = 1e9, hi = -1e9; for (int i = from; i <= to; i++) { double v = low.y[i] - p.Ground(low, i); lo = Math.Min(lo, v); hi = Math.Max(hi, v); }
-            return lo < -2 && hi > -kTunnel ? kBridge : (double?)null;
+            return lo < -2 && hi > -kTunnel ? kBridge + (p.Uneven ? kRough : 0) : (double?)null;
         }
 
         /// <summary>A pillar above a tunnel stands on the ground: the road below is not in its way. With half a metre to spare, because the finished pieces differ a little.</summary>

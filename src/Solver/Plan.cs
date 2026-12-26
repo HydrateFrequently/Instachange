@@ -97,6 +97,8 @@ namespace RampSolver
         public double malus;
         /// <summary>The highways should stay on the ground: each metre that they are lifted counts.</summary>
         public bool low;
+        /// <summary>Whether traffic weaves on a highway, where that depends on the sizes. Null: as it is for the type.</summary>
+        public bool? weaves;
         /// <summary>A roundabout with a highway above it and one below.</summary>
         internal bool three;
 
@@ -201,7 +203,7 @@ namespace RampSolver
                 foreach (var m in mouths)
                 {
                     if (m.host != t || m.side == Side.On || m.mate != null && m.leaves) continue;
-                    double far = t.kind == Kind.Ramp ? 1e6 : m.mate != null ? m.extra : (m.extra < 0 ? limits.extra : m.extra) + Pieces.kShortest / 2;
+                    double far = !t.Carries ? 1e6 : m.mate != null ? m.extra : (m.extra < 0 ? Extra(m) : m.extra) + Pieces.kShortest / 2;
                     if (m.leaves ? s > m.station || s < m.station - far : s < m.station || s > m.station + far) continue;
                     int more = Math.Min(Lanes(m.ramp, m.leaves ? m.ramp.first + 1 : m.ramp.Last - 1, out _, most, deep + 1), most - n); if (more <= 0) continue;
                     n += more; right += (m.side == Side.Left ? -1 : 1) * more * limits.lane / 2;
@@ -216,7 +218,7 @@ namespace RampSolver
         public void Mate()
         {
             foreach (var m in mouths) m.mate = null;
-            foreach (var g in mouths.Where(m => m.side != Side.On && m.host.kind == Kind.Main).GroupBy(m => Tuple.Create(m.host, m.side)))
+            foreach (var g in mouths.Where(m => m.side != Side.On && (m.host.kind == Kind.Main || m.host.collector)).GroupBy(m => Tuple.Create(m.host, m.side)))
             {
                 var l = g.OrderBy(m => m.station).ToList();
                 for (int i = 1; i < l.Count; i++)
@@ -227,11 +229,16 @@ namespace RampSolver
             }
         }
 
+        /// <summary>Traffic is slower beside the highway than on it: there an extra lane is no longer than this.</summary>
+        private const double kExtraBeside = 80;
+        /// <summary>The usual length of the extra lane at a ramp.</summary>
+        internal double Extra(Mouth m) => m.host.collector ? Math.Min(limits.extra, kExtraBeside) : limits.extra;
+
         /// <summary>How far behind a joint its two roads have to stay in one piece.</summary>
         public double Beside(Mouth m) => limits.Beside(Lanes(m.ramp, m.leaves ? m.ramp.first + 1 : m.ramp.Last - 1, out _, 5), m.host.lanes);
 
         /// <summary>From the middle of a road to the middle of a ramp's lane beside it, once the extra lane has become the ramp.</summary>
-        public double Aside(Track host, int lanes = 1) => host.kind == Kind.Ramp ? limits.lane : (host.lanes + lanes) * limits.lane / 2;
+        public double Aside(Track host, int lanes = 1) => !host.Carries ? limits.lane : (host.lanes + lanes) * limits.lane / 2;
 
         /// <summary>
         /// How far to the right of the middle of a highway a ramp goes on from its end, or comes in at its beginning. Lanes end, or begin,
@@ -243,13 +250,13 @@ namespace RampSolver
         /// <summary>The plan is flipped when it is done: what leaves a road now joins it then.</summary>
         internal bool turned;
 
-        private void Start(Track host, double s, Side side, out V at, out double heading, int lanes = 1)
+        internal void Start(Track host, double s, Side side, out V at, out double heading, int lanes = 1)
         {
             at = host.Beside(s, side == Side.On ? Over(host, true, lanes) : side == Side.Left ? -Aside(host, lanes) : Aside(host, lanes), out double h);
             heading = h + (side == Side.On ? 0 : side == Side.Left ? limits.stubAngle : -limits.stubAngle);
         }
 
-        private void Stop(Track host, double s, Side side, out V at, out double heading, int lanes = 1)
+        internal void Stop(Track host, double s, Side side, out V at, out double heading, int lanes = 1)
         {
             at = host.Beside(s, side == Side.On ? Over(host, false, lanes) : side == Side.Left ? -Aside(host, lanes) : Aside(host, lanes), out double h);
             heading = h + (side == Side.On ? 0 : side == Side.Left ? -limits.stubAngle : limits.stubAngle);
@@ -329,10 +336,14 @@ namespace RampSolver
 
         private Track Placed(Track t, Track a, double sa, Track b, double sb, double rank, Side outOn, Side inOn)
         {
-            Add(t, rank);
+            Add(t, rank); Attach(t, a, sa, b, sb, outOn, inOn); return t;
+        }
+
+        /// <summary>Notes where a ramp leaves one road and joins another.</summary>
+        internal void Attach(Track t, Track a, double sa, Track b, double sb, Side outOn = Side.Right, Side inOn = Side.Right)
+        {
             if (a != null) { mouths.Add(new Mouth { ramp = t, host = a, station = sa, leaves = true, side = outOn }); Join(t.p[0], 30, t.name, a.name); }
             if (b != null) { mouths.Add(new Mouth { ramp = t, host = b, station = sb, side = inOn }); Join(t.p[t.Count - 1], 30, t.name, b.name); }
-            return t;
         }
 
         public Mouth Out(Track ramp) => mouths.FirstOrDefault(m => m.ramp == ramp && m.leaves);

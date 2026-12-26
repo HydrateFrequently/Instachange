@@ -76,7 +76,7 @@ namespace RampSolver
             // Where a lane more begins or ends.
             foreach (var m in plan.mouths)
             {
-                if (m.side == Side.On || m.host.kind == Kind.Ramp) continue;
+                if (m.side == Side.On || !m.host.Carries) continue;
                 double s = m.station + (m.leaves ? -1 : 1) * m.extra;
                 if (s > m.host.first + kShortest && s < m.host.Last - kShortest && !m_Stops[m.host].Any(x => Math.Abs(x.s - s) < kShortest)) Put(m.host, s, Node());
             }
@@ -102,8 +102,8 @@ namespace RampSolver
         /// <summary>The node where an extra lane begins or ends has a pillar too. Where one cannot stand there, the lane is made a little shorter or longer.</summary>
         private static void Slide(Plan plan)
         {
-            foreach (var m in plan.mouths) m.extra = plan.limits.extra; plan.Mate();
-            foreach (var g in plan.mouths.Where(m => m.side != Side.On && m.host.kind != Kind.Ramp && m.host.kind != Kind.Fixed).GroupBy(m => m.host).OrderBy(g => g.Key.y.Max()))
+            foreach (var m in plan.mouths) m.extra = plan.Extra(m); plan.Mate();
+            foreach (var g in plan.mouths.Where(m => m.side != Side.On && m.host.Carries && m.host.kind != Kind.Fixed).GroupBy(m => m.host).OrderBy(g => g.Key.y.Max()))
             {
                 var t = g.Key; bool[] free = Solver.Free(plan, t, false), wide = Solver.Free(plan, t, true); var rise = Layers.Rise(plan, t);
                 foreach (var m in g.Where(m => m.mate == null))

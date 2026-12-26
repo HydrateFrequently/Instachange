@@ -25,6 +25,8 @@ namespace Instachange
 
         /// <summary>A highway is longer than this from where it begins to where it ends in another. A ring is not. The way around on the outside of a narrow Y can be longer, but has one lane.</summary>
         private const double kLong = 1500, kLongOne = 2500, kRing = 1500, kTurnsRing = 720;
+        /// <summary>A road beside a highway, for traffic that leaves and comes in, can be longer: it ends in the highway in which it begins. So much further that highway may be at most.</summary>
+        private const double kLongBeside = 4000, kFurther = 1.2;
         private const int kPieces = 80;
 
         private readonly ICity m_City;
@@ -115,11 +117,23 @@ namespace Instachange
             {
                 bool highway = on.Any(x => x.type.highway); double length = on.Sum(Length);
                 bool meets = ends.Any(n => Arms(n).Any(a => !had.Contains(a.road.id) && (highway || a.road.type.highway)));
-                kind = meets && length < (on.All(x => x.type.lanes == 1) ? kLongOne : kLong) ? Kind.Ramp : highway ? Kind.Highway : Kind.Street;
+                kind = meets && length < (on.All(x => x.type.lanes == 1) ? kLongOne : kLong) || length < kLongBeside && Beside(ends, had, length * kFurther) ? Kind.Ramp : highway ? Kind.Highway : Kind.Street;
             }
             number = on.Min(x => x.id.index); foreach (var x in on) m_Kinds[x.id] = Tuple.Create(kind, number); return kind;
         }
         public Kind Of(Segment s) => Of(s, out _);
+
+        /// <summary>Whether another highway runs from where a road begins to where it ends. ends: those two places. own: its pieces. most: how long the highway is at most.</summary>
+        private bool Beside(List<Id> ends, HashSet<Id> own, double most)
+        {
+            if (ends.Count < 2) return false;
+            foreach (var a in Arms(ends[0]))
+            {
+                if (a.end || !a.road.type.highway || !a.road.type.oneway || own.Contains(a.road.id)) continue; var at = a.road;
+                for (double left = most; at != null && !own.Contains(at.id) && (left -= Length(at)) > 0; at = On(at, at.end)) if (at.end.Equals(ends[1])) return true;
+            }
+            return false;
+        }
 
         /// <summary>
         /// Whether a node is a junction of an interchange that gets rules: where ramps, a ring or one side of a highway meet something. Left out are the game's own roundabouts, which are

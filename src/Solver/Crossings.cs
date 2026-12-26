@@ -44,8 +44,13 @@ namespace RampSolver
             yield return New("Turbine", "four ramps that sweep around the middle, on few levels", new[] { "SSSS" }, s_Outer, s_Sweep, s_SweepLead,
                 s_SweepSwing, s_SwingR, s_Split, s_Share);
             yield return New("Three flyovers and a loop", "for a corner with less room", new[] { "LFFF", "FLFF", "FFLF", "FFFL" }, s_Loop, s_Stretch, s_Outer, s_Fly, s_Lead, s_Swing, s_SwingR, s_Split, s_Share);
-            var leaf = New("Cloverleaf", "four loops, traffic weaves between them", new[] { "LLLL" }, s_Loop, s_Stretch, s_Outer);
+            // One interchange with two presets: with and without the roads beside the highways.
+            var beside = new[] { Collector.Roads, Collector.Lanes, Collector.Gap, Collector.Lead };
+            var leaf = New("Cloverleaf", "four loops, traffic weaves between them", new[] { "LLLL" }, new[] { s_Loop, s_Stretch, s_Outer }.Concat(beside).ToArray());
             leaf.weaves = true;
+            yield return leaf;
+            leaf = New("Cloverleaf with C-D roads", "four loops, and traffic weaves on roads of its own beside the highways", new[] { "LLLL" }, new[] { s_Loop, s_Stretch, s_Outer }.Concat(beside.Select(k => k.name == Collector.kRoads ? new Knob(k.name, k.from, 3, k.to, k.about) { whole = true, hard = true, preset = true } : k)).ToArray());
+            leaf.named = true;
             yield return leaf;
         }
 
@@ -70,10 +75,10 @@ namespace RampSolver
         private static Recipe New(string name, string about, string[] lefts, params Knob[] knobs)
         {
             Lefts[name] = lefts; if (lefts.Length > 1) knobs = knobs.Concat(new[] { new Knob("corners", 0, 0, lefts.Length - 1, "which corners the loops are in, counted from 0") { whole = true } }).ToArray();
-            return new Recipe { name = name, about = about, joins = "cross", knobs = knobs, build = (s, k) => Build(name, s, k, lefts[lefts.Length > 1 ? (int)k("corners") : 0]) };
+            return new Recipe { name = name, about = about, joins = "cross", knobs = knobs, build = (s, k) => Build(name, s, k, lefts[lefts.Length > 1 ? (int)k("corners") : 0], roads: knobs.Any(x => x.name == Collector.kRoads) ? (int)k(Collector.kRoads) : 0) };
         }
 
-        internal static Built Build(string name, Site site, Func<string, double> k, string lefts, string sweepSwing = "swing")
+        internal static Built Build(string name, Site site, Func<string, double> k, string lefts, string sweepSwing = "swing", int roads = 0)
         {
             var plan = site.Begin(name);
             var b = site.b; double t = site.Angle;
@@ -81,6 +86,10 @@ namespace RampSolver
             Track[] A = site.Carriageways(site.a, plan, 0), B = site.Carriageways(b, plan, 1);
             double u = Math.PI - t, deg = Math.PI / 180; string why;
             Track an = A[0], ax = A[1], be = B[0], bw = B[1];
+            var beside = new List<(Track road, Track host)>(); int lanes = roads > 0 ? (int)k("cd_lanes") : 0;
+            Func<Track, bool, Track> side = (host, has) => { if (!has) return host; var r = Collector.Begin(plan, host, lanes, k); beside.Add((r, host)); return r; };
+            // Turned round it is still the second highway.
+            bool one = (roads & 1) != 0, two = (roads & 2) != 0; an = side(an, one); ax = side(ax, one); be = side(be, two); bw = side(bw, two); if (lefts == "LLLL") plan.weaves = roads != 3;
             var right = new[] { (an, be, -t), (be, ax, -u), (ax, bw, -t), (bw, an, -u) };
             var left = new[] { (an, bw, u), (bw, ax, t), (ax, be, u), (be, an, t) };
             var made = new Track[4];
@@ -92,6 +101,8 @@ namespace RampSolver
                     double r = k(Solver.One("loop_radius", n));
                     made[i] = plan.Fit(n, from, to, turn - 2 * Math.PI, Loop(r, k("loop_stretch"), turn - 2 * Math.PI), r * 1.3 + 20, -r * 1.3 - 20, 0.5, out why);
                     if (made[i] != null && !(plan.Out(made[i]).station > 0 && plan.In(made[i]).station < 0)) return $"{n}: the loop does not fit in its corner";
+                    // At a slant the loop would part from the road beside its highway right where the other one crosses: no room there for a node, a pillar or the mouth of a tunnel.
+                    if (made[i] != null && from.collector && to.collector && Math.Min(Off(to, made[i].p[0]), Off(from, made[i].p[made[i].Count - 1])) < (from.width + to.width) / 4 + plan.limits.lane + kBridge) return $"{n}: the loop begins right beside the crossing";
                 }
                 else
                 {
@@ -136,11 +147,17 @@ namespace RampSolver
                 }
                 if (r == null) return first;
             }
-            for (int i = 0; i < 4; i++) { plan.ways.Add($"{right[i].Item1.name} to {right[i].Item2.name}"); plan.ways.Add($"{left[i].Item1.name} to {left[i].Item2.name}"); }
+            foreach (var x in beside) { string no = Collector.Finish(plan, x.road, x.host, k); if (no != null) return no; }
+            Func<Track, string> of = x => x.collector ? x.name.Substring(Collector.kName.Length) : x.name;
+            for (int i = 0; i < 4; i++) { plan.ways.Add($"{of(right[i].Item1)} to {of(right[i].Item2)}"); plan.ways.Add($"{of(left[i].Item1)} to {of(left[i].Item2)}"); }
             return plan;
         }
 
         internal static Part[] Loop(double r, double stretch, double turn) => stretch < 5 ? new[] { Part.Rest(r) } : new[] { Part.Bend(turn / 2, r), Part.Straight(stretch), Part.Rest(r) };
+
+        /// <summary>So far from the border of the road that crosses begins a loop between two roads beside highways.</summary>
+        private const double kBridge = 15;
+        private static double Off(Track t, V at) => (t.At(t.Nearest(at), out _) - at).Length;
 
         /// <summary>How soon after leaving the highway a ramp can split, for an outer ramp that is asked to run further out.</summary>
         private const double kSplit = 60;
@@ -209,7 +226,7 @@ namespace RampSolver
         /// <summary>Its own exit and entry are far enough from the others on the highway, the exit before every entry and the entry after every exit.</summary>
         private static bool Apart(Plan plan, Track t)
         {
-            foreach (var m in plan.mouths) if (m.ramp == t && m.host.kind == Kind.Main) foreach (var o in plan.mouths) if (o != m && o.host == m.host && o.side == m.side && (Math.Abs(o.station - m.station) < (o.leaves == m.leaves ? 120 : 20) || o.leaves != m.leaves && o.station < m.station == m.leaves)) return false;
+            foreach (var m in plan.mouths) if (m.ramp == t && (m.host.kind == Kind.Main || m.host.collector)) foreach (var o in plan.mouths) if (o != m && o.host == m.host && o.side == m.side && (Math.Abs(o.station - m.station) < (o.leaves == m.leaves ? 120 : 20) || o.leaves != m.leaves && o.station < m.station == m.leaves)) return false;
             return true;
         }
 

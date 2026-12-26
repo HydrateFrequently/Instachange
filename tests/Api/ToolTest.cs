@@ -334,7 +334,7 @@ internal static class ToolTest
                 double all = p.roads.Sum(r => Long(r.curve));
                 foreach (var row in Sheet.Of(recipe))
                 {
-                    if (!Sheet.Counts(row.name, a, p.used.TryGetValue(Ends.kArms, out double arms) ? arms : 0)) continue; var from = p.used.TryGetValue(row.name, out double now) ? row.From(now) : row; var l = Solving.Beside(c.AskAs(a, p).ToString(), from, default).Result.Select(x => Drawn.Of(x, a, 0).roads).ToList(); asked++;
+                    if (!Sheet.Counts(row.name, a, p.used.TryGetValue(Ends.kArms, out double arms) ? arms : 0, p.used.TryGetValue(Collector.kRoads, out double beside) ? beside : 0)) continue; var from = p.used.TryGetValue(row.name, out double now) ? row.From(now) : row; var l = Solving.Beside(c.AskAs(a, p).ToString(), from, default).Result.Select(x => Drawn.Of(x, a, 0).roads).ToList(); asked++;
                     Check(l.Count > 0, $"{recipe.name}: the plan does not come back for {row.name}"); if (l.Count == 0) continue; if (asked == 1) { double far = p.roads.Select(r => r.track).Where(t => t.Length > 2).Distinct().Max(t => l[0].Any(r => r.track == t) ? p.roads.Where(r => r.track == t).Max(r => { var o = new Curved(r.curve[0], r.curve[1], r.curve[2], r.curve[3]); return new[] { 0, 0.25, 0.5, 0.75, 1 }.Max(x => Near(o.At(x), l[0], t)); }) : 999); Check(far < 3, $"{recipe.name}: another plan came back, {far:0.0} m away"); }
                     var by = Touched.By(p.roads, l[0], l.Skip(1).ToList()); bool about = by.Count == 0 || Touched.Only(row.name); if (about) by = Touched.About(row.name, p.roads, a.ground); double part1 = by.Sum(Long) / all; Check(part1 <= 0.91 || about, $"{recipe.name}: {row.name} lights up {part1:P0}");
                     if (row.section == "shape" && !row.toggle && l.Count > 1 && row.name != "around" && row.name != "split" && row.name != "dogbone") /* hardly moves anything with wide ends */ Check(by.Count > 0, $"{recipe.name}: {row.name} lights up nothing"); line += $" {row.name}{(about ? "*" : "")} {part1 * 100:0}";
@@ -402,7 +402,7 @@ internal static class ToolTest
                         break;
                     }
                     if (d == null) { Console.WriteLine($"       {recipe.name}: {h.own} has no room for another size"); continue; }
-                    done++; var moved = names.Where(n => n.Length > 2).ToDictionary(n => n, n => Off(p, d, n)); double own = moved[ramp]; Check(own > 0.15, /* a small turn hardly shows its bend */ $"{recipe.name}: {h.own} does not change its ramp, {h.value} {to} {own:0.0}"); foreach (var n in names) if (n == ramp || !moved.TryGetValue(n, out double far) || far < 0.5) moved.Remove(n);
+                    done++; var moved = names.Where(n => n.Length > 2).ToDictionary(n => n, n => Off(p, d, n)); double own = moved[ramp]; Check(own > 0.15, /* a small turn hardly shows its bend */ $"{recipe.name}: {h.own} does not change its ramp, {h.value} {to} {own:0.0}"); foreach (var n in names) if (n == ramp || n.StartsWith(Collector.kName, StringComparison.Ordinal) /* as long as its ramps need */ || !moved.TryGetValue(n, out double far) || far < 0.5) moved.Remove(n);
                     // Outer ramps make way for what grows inside them, and the parts of one exit belong together. Nothing else moves; where two ramps split, a few metres count as one place.
                     foreach (var m in moved.Where(m => m.Value > 3 && !m.Key.StartsWith("right", StringComparison.Ordinal) && !(recipe.name.StartsWith("Single", StringComparison.Ordinal) && m.Key.Split(' ').Last() == ramp.Split(' ').Last()))) Check(false, $"{recipe.name}: {h.own} also moves {m.Key} by {m.Value:0.0} m");
                     Check(moved.Count(m => m.Value > 3) <= (h.knob == Settings.kOuter ? 0 : ramp.StartsWith("left", StringComparison.Ordinal) ? recipe.name == "Cloverleaf" ? 1 : 3 : 2), $"{recipe.name}: {h.own} also moves {string.Join(", ", moved.Select(m => $"{m.Key} {m.Value:0.0} m"))}");
@@ -545,7 +545,7 @@ internal static class ToolTest
                 if (at == 3) city.Highway(new V(0, -2500), new V(0, 2500), height: v => 500 + 11 * Math.Max(0, Math.Min(1, (450 - Math.Abs(v.z)) / 300))); string what = t + (at == 1 ? ", on a highway" : at == 2 ? ", on the left" : at == 3 ? ", two highways" : "");
                 var c = Pick(t); c.left = city.left; var a = Aim.At(city, new V(0, at == 1 || at == 3 ? 10 : 0), c); var r = Ask(city, c.Ask(a, 4).ToString()); if (!(bool)r["ok"]) { Check(at != 0, what + ": " + Said(r)); continue; }
                 var p = Drawn.Of(r["plans"][0], a, 0); var seen = new HashSet<int> { p.layers }; var next = new Queue<int>(seen); if (c.type.layers.Length == 0) { Check(p.Arrows(p.layers).Count == 0, what + ": arrows, and no order to choose"); continue; }
-                if (c.type.named && at != 1) { Check(p.layers == 0 && p.Arrows(0).Count == 0, what + ": an order, and no highway runs through"); continue; }
+                if (c.type.named && c.type.joins == "end" && at != 1) { Check(p.layers == 0 && p.Arrows(0).Count == 0, what + ": an order, and no highway runs through"); continue; }
                 Check(p.layers != 0, what + ": no order");
                 while (next.Count > 0)
                 {
