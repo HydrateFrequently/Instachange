@@ -324,7 +324,7 @@ namespace RampSolver
             for (int k = 0; k < ends.Count; k++) { var l = through[k].Count > 1 ? through[k] : ends[k].Concat(through[k]).ToList(); nodes.Add(new P(new V(l.Average(p => p.x), l.Average(p => p.z)), l.Average(p => p.y))); }
             // A ramp that ends at a normal road ends in its middle.
             Func<Bit, P, bool> beside = (b, p) => m_Plan.joints.Any(j => j.beside && Array.IndexOf(j.names, b.track) >= 0 && (j.at - p.Flat).Length < j.reach);
-            foreach (var b in bits) if (b.kind == Kind.Ramp) { if (through[b.from].Count > 1 && !beside(b, b.a)) b.a = nodes[b.from]; if (through[b.to].Count > 1 && !beside(b, b.d)) b.d = nodes[b.to]; }
+            foreach (var b in bits) if (b.kind == Kind.Ramp || b.kind == Kind.Main) { if (through[b.from].Count > 1 && !beside(b, b.a)) b.a = nodes[b.from]; if (through[b.to].Count > 1 && !beside(b, b.d)) b.d = nodes[b.to]; }
         }
 
         /// <summary>For traffic on the left: everything back out of the mirror.</summary>

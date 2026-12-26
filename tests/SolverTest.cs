@@ -26,6 +26,17 @@ internal static class SolverTest
         return s;
     }
 
+    /// <summary>
+    /// A star of straight legs in directions counted in degrees from the first: h is a new highway, r a new road. A first highway runs through at 0 and 180,
+    /// with three levels the second one at 90 and 270, unless it is a Pinavia.
+    /// </summary>
+    private static Site Star(Recipe r, string legs, int tries, double turn = 0)
+    {
+        double deg = Math.PI / 180; var s = new Site { tries = tries }; int n = 0;
+        if (r.name != "Pinavia") { s.a = Highway.Bent("A", new V(), turn, 0); s.spokes.AddRange(Spoke.Of(s.a, 1, n)); n += 2; if (r.joins == "cross") { s.b = Highway.Bent("B", new V(), turn + 90 * deg); s.spokes.AddRange(Spoke.Of(s.b, 2, n)); n += 2; } }
+        foreach (string w in legs.Split(' ')) s.spokes.Add(Spoke.New(n++, turn + double.Parse(w.Substring(1)) * deg, 0, w[0] == 'r' ? 16 : 0)); return s;
+    }
+
     /// <summary>As the mod asks: when nothing fits, once more with steeper roads.</summary>
     private static Answer Run(Site s, Recipe r) { var q = Solver.Run(s, r); var steep = q.Best == null ? s.Steeper() : null; return steep == null ? q : Solver.Run(steep, r); }
 
@@ -429,16 +440,27 @@ internal static class SolverTest
         // On a gentle slope, about 3 %, the road that an arrow puts on the ground lies there. In the game it stood 6 m high, because all its joints had become bridges (2026-12-26).
         foreach (string name in new[] { "Single point (SPUI)", "Diamond", "Partial cloverleaf A", "Double roundabout" }) foreach (int order in new[] { 2, 3 }) foreach (int side in new[] { 1, -1 })
         {
-            var r = kinds.First(x => x.name == name); int layers = order, way = side; work.Add(() =>
+            var r = Solver.Recipes.First(x => x.name == name); int layers = order, way = side; work.Add(() =>
             {
                 string what = $"{r.name}, layers {layers}, a slope {way}"; var s = Place(r, 90, 0, 40); s.limits.layers = layers; s.land = v => way * 0.025 * (v.z + 0.6 * v.x) + Math.Sin(v.x / 170) * Math.Cos(v.z / 210); var p = Run(s, r).Best; Check(p != null, what + ": nothing fits"); if (p == null) return;
                 double up = p.tracks.Where(t => t.name.StartsWith("road")).Max(t => Enumerable.Range(0, t.Count).Where(i => t.p[i].Length < 300).Max(i => t.y[i] - p.Ground(t, i))); Check(up < 2, $"{what}: the road is {up:0.0} m high"); Sound(what, p);
             });
         }
-        if (args.Contains("roads")) work = work.Skip(wide).ToList(); else if (args.Contains("layers")) work = work.Skip(ordered).Take(wide - ordered).ToList();
+        var stars = new List<Action>();
+        foreach (var x in kinds.Where(x => x.spokes > 0)) foreach (string legs in x.name == "Pinavia" ? new[] { "h0 h120 h240", "h0 h90 h180 h270", "h0 h72 h144 h216 h288", "h0 h60 h120 h180 h240 h300", "h0 h100 h190 h280", "h0 h80 h150 h210 h290" }
+            : x.joins == "road" ? new[] { "r90", "h90", "r60", "r90 r270", "r70 r250", "h90 h270", "r60 r120 r270", "h60 r120 h270", "r60 r120 r240 r300", "h60 h120 h240 h300", "r45 r90 r135 r270" } : new[] { "r45", "h45", "r45 r225", "h45 h225", "r45 r135 r225 r315" }) foreach (int at in new[] { 0, 1, 2 })
+        {
+            var r = x; string star = legs; int kind = at; stars.Add(() =>
+            {
+                string what = $"{r.name}, spokes {star}, {kind}"; var s = Star(r, star, 40, kind * 0.4); if (kind == 1) s.land = v => 7 * (Math.Sin(v.x / 310) * Math.Cos(v.z / 360 + 1) + Math.Sin((v.x + v.z) / 430 + 2)); if (kind == 2) s = Case.Read(Case.Write(s.Mirrored(), ""), out _);
+                var q = Run(s, r); Check(q.Best != null, $"{what}: {q.Why}"); if (q.Best == null) return; var p = q.Best; Sound(what, p); Under(what, p); p.Trim(); Cut(what, r, p); int ends = s.spokes.Count, m = p.ways.Count; Check(m == ends * (ends - 1) - (r.name == "Pinavia" ? 0 : r.joins == "cross" ? 4 : 2), $"{what}: {m} directions for {ends} legs");
+            });
+        }
+        if (args.Contains("stars")) work = stars; else if (args.Contains("roads")) work = work.Skip(wide).ToList(); else if (args.Contains("layers")) work = work.Skip(ordered).Take(wide - ordered).ToList();
         if (args.Contains("stumps")) work = work.Skip(hilly - 33).Take(33).ToList();
         if (args.Contains("slopes")) work = work.Skip(hilly).Skip(Solver.Recipes.Count(x => !x.drawn) * 10).Take(21).ToList();
         if (args.Contains("hills")) work = work.Skip(hilly).Take(ordered - hilly).ToList(); if (args.Contains("place")) work = work.Skip(hilly).Take(Solver.Recipes.Count(x => !x.drawn)).ToList();
+        if (args.All(a => a.StartsWith("type=") || a.Contains("/"))) work.AddRange(stars);
         int n = 0; string part = args.FirstOrDefault(a => a.Contains("/")); if (part != null) { var f = part.Split('/'); int of = int.Parse(f[1]), which = int.Parse(f[0]); work = work.Where((x, i) => i % of == which).ToList(); }
         Parallel.ForEach(work, new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount }, w => { try { w(); } catch (Exception e) { Check(false, e.ToString()); } Interlocked.Increment(ref n); });
         foreach (string x in slow) Console.WriteLine("slow: " + x);
