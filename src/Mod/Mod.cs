@@ -29,6 +29,7 @@ namespace Instachange
             updateSystem.UpdateAt<CleanSystem>(SystemUpdatePhase.UIUpdate);
             updateSystem.UpdateAt<PanelSystem>(SystemUpdatePhase.UIUpdate);
             updateSystem.UpdateAt<InterchangeTooltips>(SystemUpdatePhase.UITooltip);
+            PaintChoice.Register(updateSystem);
 #if GAMETEST
             updateSystem.UpdateAt<LayTool>(SystemUpdatePhase.ToolUpdate);
             updateSystem.UpdateAt<TestSystem>(SystemUpdatePhase.UIUpdate);

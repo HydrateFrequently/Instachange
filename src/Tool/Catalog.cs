@@ -187,7 +187,10 @@ namespace Instachange
 
         /// <summary>The switch in the game's options that lets sizes go below those of real roads.</summary>
         public const string kTight = "Allow tight bends", kTightAbout = "Lets you shrink interchanges below realistic sizes.";
+        /// <summary>The lines on the mod's page in the game's options.</summary>
         public const string kLines = "Performance rendering", kLinesAbout = "Draws thick lines instead of the full preview while you drag. Faster in large cities.";
+        public const string kPaint = "Realistic road paint", kPaintAbout = "Lane lines like on real motorways. Off: the game's own lines, on all roads.";
+        public const string kRegion = "Road paint region", kRegionAbout = "How roads are painted. Saved with the city. In the main menu: for new cities.";
 
         /// <summary>The key, on the same page.</summary>
         public const string kFreeze = "Freeze or unfreeze", kFreezeAbout = "Keeps the interchange in place, or lets it follow the pointer again.";
