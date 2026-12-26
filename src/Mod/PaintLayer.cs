@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Colossal.Mathematics;
 using Unity.Entities;
+using Unity.Mathematics;
 
 namespace Instachange
 {
@@ -13,6 +14,10 @@ namespace Instachange
         public readonly List<Piece> pieces = new List<Piece>();
         /// <summary>The game's own lines on it are not drawn.</summary>
         public bool hide;
+        /// <summary>Nor are its arrows. They stay where the paint has none of its own instead.</summary>
+        public bool arrows = true;
+        /// <summary>Where our arrows and words lie. The game's speed numbers are not drawn there.</summary>
+        public readonly List<float3> signs = new List<float3>();
         /// <summary>Lanes that lie elsewhere than the game puts them: from where, and to where. By place, because the game can make other lanes of a junction each time it makes the junction anew.</summary>
         public readonly List<KeyValuePair<Bezier4x3, Bezier4x3>> lanes = new List<KeyValuePair<Bezier4x3, Bezier4x3>>();
     }

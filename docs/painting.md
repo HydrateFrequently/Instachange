@@ -1,6 +1,6 @@
 # Painted roads
 
-Lanes, stripes, arrows and words as on real roads, worked out by the mod and kept up to date by itself. Written from the game's code, 1.7. It ran in the game for the first time on 2026-12-26; the group `paint` of the [test in the game](testing.md) shows what the game makes of it.
+Lanes, stripes, arrows and words as on real roads, worked out by the mod and kept up to date by itself. Written from the game's code, 1.7. It ran in the game for the first time on 2026-12-26; the group `paint` of the [test in the game](testing.md) shows what the game makes of it. Seen there that evening: lines, arrows and words lie where they should, stretched lines are drawn right, and paint and moved lanes come back after saving. Where a guess below speaks of these, it has held.
 
 `LaneReader` reads the lanes, `Easing` moves some a little, `PaintWork` works out the paint (`Painter` lines and stripes, `StreetPaint` junctions, `Signs` arrows and words), `LineTypes` finds the line of the game for each stroke, and `RoadPaintSystem` puts it into the game.
 
@@ -16,7 +16,7 @@ Lanes, stripes, arrows and words as on real roads, worked out by the mod and kep
 
 ## From the city to the paint
 
-`LaneReader` reads the lanes, `Repaint` (no game types, tested) decides what is worked out again, `RoadPainter` runs it all. Read from the game's code 1.7; **not seen in the game yet.**
+`LaneReader` reads the lanes, `Repaint` (no game types, tested) decides what is worked out again, `RoadPainter` runs it all. Read from the game's code 1.7.
 
 **What is read.** Of each road and junction the lanes for cars: single ones and the members of a group, not the master of a group, and no lanes for trams alone, bicycles, people, parking, runways, ways into buildings, forbidden ways and U-turns. Bus lanes and lanes shared with trams are car lanes. The curve of a lane already runs with its traffic. Two lanes follow each other when the one ends at the same point of the game's network (`PathNode`) as the other begins; places are not compared. A way that the game marks as unsafe counts only where a lane has no better one. "Stops" are traffic lights, stop signs and level crossings; "gives way" counts only where another lane is really crossed. Both come from the ways through the junction, because the marks on the road's own lanes can be old when only the junction was made anew.
 
@@ -176,7 +176,7 @@ Read in the game's code, 1.7. *Guess* means that the code does not say it: it li
 - The game's lines are lane kinds with `SecondaryLaneData`, and the mesh is a decal. The code holds no list of them, so the mod looks once at the picture of each and measures: how wide the paint is, one line or two, gaps, white or yellow. *Guess:* that the picture can be read while the game runs, that it lies with its height along the road, and that paint is where it is opaque. If it can't be read, the mesh gives the width, and the names decide the colour; the log says how many were read.
 - `Find` gives the nearest line without gaps and how far off it is; `For` only the line. If there is no yellow one it gives a white one. `Entity.Null` only when there is no line at all.
 - **Drawn width:** the size of the mesh, times the stretch of the lane. A stretch exists only for lanes with `NodeLane`: 1 + `m_WidthOffset` / width of the kind. The width of the game's line kinds is 0, and then nothing is stretched. `NetLaneGeometryData.m_Size` only decides from how far it is seen. *Guess:* that the shader of lines stretches with it; the box around it does for certain.
-- **Our own kinds:** 12 widths from 0.10 to 0.60 m, white and yellow: the same mesh and picture as a line of the game, counted as 1 m wide, so that each piece can be stretched. No new mesh, picture or material. Whoever makes a piece has to call `Fit` for it right after.
+- **Our own kinds:** 12 widths from 0.10 to 0.60 m, white and yellow: the same mesh and picture as a line of the game, counted as 1 m wide, so that each piece can be stretched. Strokes of 0.35 m and more take these first: the game's own line of 0.5 m looked grey and worn. No new mesh, picture or material. Whoever makes a piece has to call `Fit` for it right after.
 - **Colour:** a piece can only have its own colour when its mesh has `ColorProperties`. We don't add that: *guess*, the shader of lines would not know it. So yellow comes from a yellow line of the game.
 - **Saved cities:** a prefab goes into a save when something in the city is made of it, or when it can be unlocked and is. Ours can't be locked, and pieces marked as deleted are left out of both lists. So nothing of ours is saved, if the pieces are marked before saving.
 
@@ -203,6 +203,8 @@ They are not lanes. A road has places for objects; `SecondaryObjectSystem` puts 
 | `Overridden` | the game's own mark for objects that are there and not drawn. **Used.** It would be saved, so it is taken off before saving and put back after |
 
 The game's `OverrideSystem` looks at that mark anew when something near changes (Modification5), and would take it off. So `GameArrowsSystem` puts it back in ModificationEnd, and does the same to the game's search tree as the game does. Showing them again has to come before the game's `Game.Objects.SearchSystem`, so a second small system does that.
+
+A street where the paint has no arrow of its own keeps the game's: in the first test, the streets before a junction had lost theirs and got none of ours. The reason isn't found yet; the test now writes the lanes it read into `lanes-read.json`. Painted speed numbers within 2.5 m of a stroke of our arrows or words are hidden the same way.
 
 Use: `Hide(road)`, `Show(road)`, `ShowAll()` at any time, for roads and for junctions; `BeforeSave()` and `AfterSave()` around saving. While a player holds a road tool over a road, the game draws a copy of it with its arrows. 
 

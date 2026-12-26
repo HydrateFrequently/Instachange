@@ -150,6 +150,8 @@ namespace Instachange
     {
         internal struct Line { public P[] curve; public double wide; public bool yellow; public Rule rule; }
         public int road; public long asked;
+        /// <summary>A road, and no highway, ramp or junction.</summary>
+        public bool street;
         public readonly List<Line> lines = new List<Line>();
         /// <summary>Lanes that lie elsewhere now: where the game puts them, and where they are to be.</summary>
         public readonly List<KeyValuePair<P[], P[]>> moved = new List<KeyValuePair<P[], P[]>>();
@@ -178,7 +180,7 @@ namespace Instachange
         /// <summary>The paint of the wanted roads, which are among these. ease: also move lanes softly.</summary>
         public static List<Painted> Of(IEnumerable<ReadRoad> roads, IDictionary<int, long> wanted, bool left, bool ease, Func<IList<LanePiece>, List<Stroke>> paint)
         {
-            var known = roads.ToDictionary(r => r.road); var pieces = Pieces(known.Values, out var of); var r = new Dictionary<int, Painted>(); foreach (var w in wanted) if (known.TryGetValue(w.Key, out var k) && k.role == Role.Painted) r[w.Key] = new Painted { road = w.Key, asked = w.Value };
+            var known = roads.ToDictionary(r => r.road); var pieces = Pieces(known.Values, out var of); var r = new Dictionary<int, Painted>(); foreach (var w in wanted) if (known.TryGetValue(w.Key, out var k) && k.role == Role.Painted) r[w.Key] = new Painted { road = w.Key, asked = w.Value, street = k.lanes.All(l => !l.node && !l.highway) };
             if (ease)
             {
                 var by = Easing.Of(pieces, left);
