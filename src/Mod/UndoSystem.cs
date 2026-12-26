@@ -83,17 +83,32 @@ namespace Instachange
         /// <summary>Notes everything right before the game builds what it shows. zoned: how many zoned buildings that takes away.</summary>
         internal Entry Note(Drawn plan, City city, int zoned)
         {
-            var roads = plan.remove.Select(Definitions.To).Where(EntityManager.HasComponent<Edge>).Select(Of).ToList(); var points = plan.roads.SelectMany(r => r.curve).Concat(roads.SelectMany(r => new[] { r.road.curve.a, r.road.curve.b, r.road.curve.c, r.road.curve.d })).ToList();
+            var gone = new HashSet<Id>(plan.remove); var drawn = Changed(gone, out var also); gone.UnionWith(also.Select(e => new Id(e.Index, e.Version)));
+            var roads = plan.remove.Select(Definitions.To).Where(EntityManager.HasComponent<Edge>).Concat(also).Select(Of).ToList(); var points = plan.roads.SelectMany(r => r.curve).Concat(roads.SelectMany(r => new[] { r.road.curve.a, r.road.curve.b, r.road.curve.c, r.road.curve.d })).ToList();
             var n = new Entry { plan = plan, city = MainThreadSystem.Number, zoned = zoned, roads = roads, paid = Cost(), from = new V(points.Min(p => p.x) - 80, points.Min(p => p.z) - 80), to = new V(points.Max(p => p.x) + 80, points.Max(p => p.z) + 80) };
-            var gone = new HashSet<Id>(plan.remove); var nodes = plan.nodes.Where(x => x.joins != null && city.Alive(x.joins.Value)).Select(x => city.Node(x.joins.Value)).ToList(); n.ends = nodes.Select(x => x.at).ToList();
+            var nodes = plan.nodes.Where(x => x.joins != null && city.Alive(x.joins.Value)).Select(x => city.Node(x.joins.Value)).ToList(); n.ends = nodes.Select(x => x.at).ToList();
             var there = nodes.SelectMany(x => x.ends.Where(e => !gone.Contains(e)).Concat(new[] { x.id })).Distinct().Select(Definitions.To).ToList(); n.stayed = there.Select(e => new KeyValuePair<Entity, CompositionFlags>(e, Flags(e))).ToList(); n.signed = new HashSet<Entity>(there.Where(Signed));
-            n.medians = MedianKeeper.Note(World, plan.remove, nodes.Select(x => x.id), city); n.zones = Zones(n); n.made = new List<Entity>();
+            n.medians = MedianKeeper.Note(World, gone, nodes.Select(x => x.id), city); n.zones = Zones(n); n.made = drawn;
+            m_All.Add(n); if (m_All.Count > kMost) m_All.RemoveAt(0); return n;
+        }
+
+        /// <summary>
+        /// The new roads that the game is about to make. also: roads that the plan leaves alone and the game changes all the same. Where a new road goes on in one line with an old one of
+        /// the same type it joins the two: the new one gets longer and the old one goes, or, when that would be too long, their node moves (NodeReductionSystem). Those have to come back too.
+        /// </summary>
+        private List<Entity> Changed(HashSet<Id> gone, out List<Entity> also)
+        {
+            const float kMoved = 0.5f; var made = new List<Entity>(); also = new List<Entity>();
             using (var all = m_Temps.ToEntityArray(Allocator.Temp)) foreach (var e in all)
             {
-                if (!EntityManager.HasComponent<Edge>(e) || EntityManager.HasComponent<Owner>(e) || EntityManager.HasComponent<Deleted>(e)) continue; var t = EntityManager.GetComponentData<Temp>(e);
-                if ((t.m_Flags & TempFlags.Create) != 0 && (t.m_Flags & (TempFlags.Delete | TempFlags.Cancel)) == 0) n.made.Add(e);
+                if (!EntityManager.HasComponent<Edge>(e) || EntityManager.HasComponent<Owner>(e) || EntityManager.HasComponent<Deleted>(e)) continue; var t = EntityManager.GetComponentData<Temp>(e); if ((t.m_Flags & TempFlags.Cancel) != 0) continue; bool goes = (t.m_Flags & TempFlags.Delete) != 0;
+                if ((t.m_Flags & TempFlags.Create) != 0 && !goes) { made.Add(e); continue; }
+                var was = t.m_Original; if (!Alive(was) || !EntityManager.HasComponent<Edge>(was) || EntityManager.HasComponent<Owner>(was) || gone.Contains(new Id(was.Index, was.Version)) || also.Contains(was)) continue;
+                if (!EntityManager.HasComponent<Curve>(e) || !EntityManager.HasComponent<Road>(was) && !EntityManager.HasComponent<TrainTrack>(was) && !EntityManager.HasComponent<TramTrack>(was) && !EntityManager.HasComponent<SubwayTrack>(was)) continue;
+                var a = EntityManager.GetComponentData<Curve>(e).m_Bezier; var b = EntityManager.GetComponentData<Curve>(was).m_Bezier; bool moved = math.distance(a.a, b.a) > kMoved || math.distance(a.d, b.d) > kMoved; if (!goes && !moved) continue;
+                also.Add(was); if (!goes) made.Add(was); // it stays, and Settle reads where it runs then
             }
-            m_All.Add(n); if (m_All.Count > kMost) m_All.RemoveAt(0); return n;
+            return made;
         }
 
         /// <summary>What the game takes from the city's money when it builds what it shows now: see ToolApplySystem. It can be less than nothing.</summary>

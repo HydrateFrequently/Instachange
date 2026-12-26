@@ -326,6 +326,9 @@ namespace Instachange
         private string m_Said;
         private int m_Lost;
 
+        /// <summary>The game refuses the way back and still shows why. For the test mode.</summary>
+        partial void NotBack();
+
         /// <summary>Asks the game for the city as it was, and builds that as soon as the game has worked it out. All of it or nothing.</summary>
         private JobHandle TakeBack(JobHandle deps)
         {
@@ -336,7 +339,7 @@ namespace Instachange
                 Laid = back; m_Frames = 0; return deps;
             }
             applyMode = ApplyMode.None; if (++m_Frames < 6) return deps;
-            if (!GetAllowApply()) { Mod.log.Warn($"Undo: the game refuses it, so {one.plan.type} stays"); end("UNDO_NOT"); return Clear(deps); }
+            if (!GetAllowApply()) { NotBack(); Mod.log.Warn($"Undo: the game refuses it, so {one.plan.type} stays"); end("UNDO_NOT"); return Clear(deps); }
             m_Undo.Taken(one, Laid); applyMode = ApplyMode.Apply; m_Seed++; end("UNDONE"); return DestroyDefinitions(m_Definitions, m_Barrier, deps);
         }
 

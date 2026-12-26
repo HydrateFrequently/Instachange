@@ -65,7 +65,7 @@ The player's tool has an undo of its own, one button for both cases. **Written o
 - Removal and old roads are one step, shown to the game first. When the game refuses it, everything stays, and the panel says so. The old roads have no `SubElevation`, so they are free. `DitchSystem` gives them the heights above the land that they had, so a bridge is a bridge again.
 - The money comes out even: the game's own refund and what is added make up what was paid.
 - Six frames later come the settings at the nodes that stayed, trees, and zones. Land that somebody has changed since stays.
-- `NodeReductionSystem` is off while the tool is in use, as in Subcontractor.
+- `NodeReductionSystem` is off while the tool is in use, as in Subcontractor. All the same, in the test of 26 December 2026 the game joined new highway with the old one next to it, or moved their node. Undo then took the whole long road away, and the old neighbour, which the plan had not replaced, was never noted: that left a hole. So the note now also takes in old roads that the game itself takes away or moves (`UndoSystem.Changed`). **The fix has not been seen in the game yet.**
 
 What doesn't come back: demolished buildings, rules that the player had set on the old roads with Traffic or Traffic Manager, and stops and lines on them. There is no redo.
 
@@ -122,6 +122,7 @@ The last test run in the game was on 25 December 2026 with Subcontractor 2d8be0f
 - The game cuts a road where it is 4 m above the ground. A joint near that height can fold, which is the likely cause of the refusals on hills. Since 89eb3aa joints on bridges start at least 5 m up, 5.5 m on uneven land. **Not proven, and not seen in the game.**
 - A highway that is there already can't be lifted, so its joints were left out of that until 26 December 2026. A ramp that climbed too soon was then cut 8 to 50 m behind its joint. In the owner's recording of that day, a single point interchange on a curved highway is refused at such joints, with "Invalid shape" and "Overlapping items". Where a road crosses a highway, `Levels.Splits` now counts them and the plan scores worse for each, so the solver takes another where there is one. That this was the cause is **likely, not proven**: the sizes of the refused plans are not known.
 - A piece also has to be longer than what its two joints cut off. The right and left turns of a single point interchange were as short as 25 m with 23 of them cut off, and six-lane roads cut off more than four-lane ones. Since 26 December 2026 `Corners.Tight` makes such plans score worse, and `Pieces.Halve` cuts a ramp of two pieces where the joints take the same part of both. **Not seen in the game yet.** The owner's recording shows right turns refused with "Invalid shape" where the road is met, which fits this. Worked out again with the sizes of the test run of 25 December 2026, the game took single points with four-lane roads where the joints take 98 to 101 % by the measure of `Corners.Taken`, which is stricter than the game. Six lanes gave up to 103 % and eight up to 106 % before, and now they stay below 96 %.
+- **Open:** the test of 26 December 2026 on flat land refused single points with a road of eight lanes on the ground (at the end of the ramps for right turns), and a diamond and a single point whose highway is an avenue on the ground (8 to 11 m beside its middle, where the ramps join at 15 degrees). The same joints on a bridge were taken, also with the single point on an avenue. `Corners.Taken` finds nothing wrong with them. The test now writes down the roads at each refused place.
 - One refused plan (turbine at 60 degrees) had folded joints 20 m up. Unexplained.
 - Joints of 4 and 6 degrees were refused at first, and only a later plan of the solver passed. From 8 degrees on they pass.
 
@@ -170,6 +171,7 @@ Read from the code of 1.7 on 26 December 2026, **not seen in the game**.
 Read from the game's code (`LaneSystem`, `NetUtils.IsTurn`), not seen in the game.
 
 - A ramp that comes in at 15 degrees is almost a U-turn for the other direction, and the game counts it as a left turn, or a right turn where traffic keeps left. The game offers such turns, so the plan forbids that side for the highway and for the ramp (`Rules.Against`, `Rules.Forbid`).
+- From 139 degrees on a turn counts as turning round. A loop that meets a road at 40 degrees asks one direction for a turn of 140. Without a lane of its own for it the game marks that way as unsafe, and `Rules.Tidy` took it away beside other traffic. Since 26 December 2026 it stays when no other lane leads there, and counts as a usual way.
 - The ramps end on the outer lane, so for traffic on its own side the way on and off is no turn.
 
 ### Where two one-way roads become a two-way highway
