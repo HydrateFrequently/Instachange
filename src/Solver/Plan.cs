@@ -91,6 +91,10 @@ namespace RampSolver
         public readonly Dictionary<string, double> stubs = new Dictionary<string, double>();
         /// <summary>The ends of the highways and the road that belong to nothing else, known once the plan is trimmed: the name of its stub, the track, and 1 for its end or -1 for its beginning.</summary>
         public readonly List<Tuple<string, string, int>> tips = new List<Tuple<string, string, int>>();
+        /// <summary>The same for the ends that run into a road which is there, each with the id of its Stump.</summary>
+        public readonly List<KeyValuePair<Tuple<string, string, int>, string>> snapped = new List<KeyValuePair<Tuple<string, string, int>, string>>();
+        /// <summary>See Site.roadEnds.</summary>
+        public readonly List<Stump> roadEnds = new List<Stump>();
         /// <summary>The name of an end, one for both directions of a highway: "A_ahead" is where the traffic of A+ leaves and that of A- comes in.</summary>
         public string Stub(Track t, int end) { bool two = t.kind == Kind.Main && t.name.Length > 1; return (two ? t.name.Substring(0, 1) : t.name.Replace(' ', '_')) + ((end > 0) == !(two && t.name[1] == '-') != mirror ? "_ahead" : "_behind"); }
         /// <summary>It is a mirror image (Site.flipped), in which all tracks run the other way. The names of its ends stay with them, as those of its ramps do.</summary>
@@ -470,7 +474,7 @@ namespace RampSolver
                 double from = lo, to = hi, before = 0, after = 0; int first = one, last = one;
                 for (int end = -1; end <= 1; end += 2)
                 {
-                    var stump = stays ? null : Stumps.At(this, t, end);
+                    var stump = stays ? null : Stumps.At(this, t, end); if (stump != null) snapped.Add(new KeyValuePair<Tuple<string, string, int>, string>(Tuple.Create(Stub(t, end), t.name, end), stump.stump.id));
                     if (stump != null && stump.stump.One)
                     {
                         double over = stump.Aside(t), far = Narrow.Over(limits, over);
@@ -568,7 +572,7 @@ namespace RampSolver
             foreach (var j in joints) r.joints.Add(new Joint { at = new V(-j.at.x, j.at.z), reach = j.reach, beside = j.beside, names = j.names.Select(Other).ToArray() });
             foreach (var m in mouths) r.mouths.Add(new Mouth { ramp = to[m.ramp], host = to[m.host], station = -m.station, leaves = !m.leaves, side = m.side, lanes = m.lanes });
             foreach (var x in bent) r.bent[Other(x.Key)] = x.Value; foreach (var x in stubs) r.stubs[x.Key] = x.Value; foreach (var x in stack) r.stack[x.Key] = x.Value; foreach (var x in pulled) r.pulled[Other(x.Key)] = x.Value.Flipped(); foreach (string x in can) r.can.Add(Other(x)); r.faults = faults?.ToList(); r.swapped.AddRange(swapped);
-            foreach (var x in ramps) r.ramps[x.Key] = x.Value; foreach (var x in lies) r.lies[x.Key] = x.Value; r.malus = malus; r.low = low; r.weaves = weaves; r.three = three; r.bow = bow; r.mirror = mirror; r.legs.AddRange(legs.Select(Site.Turned)); r.locked.UnionWith(locked);
+            foreach (var x in ramps) r.ramps[x.Key] = x.Value; foreach (var x in lies) r.lies[x.Key] = x.Value; r.malus = malus; r.low = low; r.weaves = weaves; r.three = three; r.bow = bow; r.mirror = mirror; r.legs.AddRange(legs.Select(Site.Turned)); r.roadEnds.AddRange(roadEnds.Select(s => s.Mirrored())); r.locked.UnionWith(locked);
             foreach (var v in lights) r.lights.Add(new V(-v.x, v.z));
             // Who may not turn left where the exit ends may not where the entry begins: in the mirror the one is the other.
             foreach (var x in bans) r.bans.Add(new Ban { track = x.track.StartsWith("off ", StringComparison.Ordinal) ? "on " + x.track.Substring(4) : x.track.StartsWith("on ", StringComparison.Ordinal) ? "off " + x.track.Substring(3) : x.track, at = new V(-x.at.x, x.at.z), turns = x.turns, heading = Math.PI - x.heading });

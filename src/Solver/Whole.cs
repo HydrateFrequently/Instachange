@@ -115,7 +115,9 @@ namespace RampSolver
                 if (t.floor != null) r.floor = r.y.ToArray();
                 foreach (var m in plan.mouths) if (m.host == t || m.host == o) { m.station = r.Nearest(m.host.At(m.station, out _)); m.against = m.host == o; m.host = r; }
                 foreach (var j in plan.joints) if (Array.IndexOf(j.names, t.name) >= 0 || Array.IndexOf(j.names, o.name) >= 0) j.names = j.names.Where(n => n != t.name && n != o.name).Concat(new[] { r.name }).ToArray();
-                for (int i = 0; i < plan.tips.Count; i++) { var x = plan.tips[i]; if (x.Item2 == t.name) plan.tips[i] = Tuple.Create(x.Item1, r.name, x.Item3); else if (x.Item2 == o.name) plan.tips[i] = Tuple.Create(x.Item1, r.name, -x.Item3); }
+                Func<Tuple<string, string, int>, Tuple<string, string, int>> tip = x => x.Item2 == t.name ? Tuple.Create(x.Item1, r.name, x.Item3) : x.Item2 == o.name ? Tuple.Create(x.Item1, r.name, -x.Item3) : x;
+                for (int i = 0; i < plan.tips.Count; i++) plan.tips[i] = tip(plan.tips[i]);
+                for (int i = 0; i < plan.snapped.Count; i++) plan.snapped[i] = new KeyValuePair<Tuple<string, string, int>, string>(tip(plan.snapped[i].Key), plan.snapped[i].Value);
                 plan.ranks[r.name] = plan.ranks[t.name]; plan.tracks[plan.tracks.IndexOf(t)] = r; plan.tracks.Remove(o);
             }
             if (any) Levels.Again(plan);

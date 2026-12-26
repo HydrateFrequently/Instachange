@@ -91,7 +91,7 @@ namespace Instachange
                 var type = b.kind == Kind.Main && b.twoWay ? place.Both(b.track) : b.kind == Kind.Main ? place.Highway(b.track, b.lanes) : b.ring ? place.ring : b.kind == Kind.Ramp ? place.Ramp(b.lanes) ?? place.ramp : place.road != null && b.twoWay ? place.Road(b.track) : place.ring;
                 if (type == null) return "this city has no one-way road unlocked for the roundabout";
                 var x = new Road { bit = b, type = type, a = world(b.a), b = world(b.b), c = world(b.c), d = world(b.d) }; roads.Add(x);
-                if (b.kind != Kind.Main && !(b.twoWay && own.ContainsKey(b.track))) continue;
+                if (b.kind != Kind.Main && !(b.twoWay && (own.ContainsKey(b.track) || place.site.roadEnds.Count > 0))) continue;
                 foreach (bool start in new[] { true, false })
                 {
                     int node = start ? b.from : b.to; if (cut.bits.Count(o => o.from == node || o.to == node) > 1) continue; // only the ends of what is new
@@ -109,10 +109,10 @@ namespace Instachange
                     }
                     else
                         // Traffic leaves the interchange where a new road ends, and comes in where one begins.
-                        foreach (var m in place.meets) if (b.twoWay && b.kind == Kind.Main ? (m.at.Flat - (start ? x.a : x.d).Flat).Length <= 6 : m.leaves != start && (m.end.Flat - (start ? x.a : x.d).Flat).Length <= 6) { met += b.twoWay ? 2 : 1; join(x, start, m.node, m.at, b.twoWay ? m.at : m.end); break; }
+                        foreach (var m in place.meets) if (m.road == (b.kind != Kind.Main) && (b.twoWay && !m.road ? (m.at.Flat - (start ? x.a : x.d).Flat).Length <= 6 : (m.road || m.leaves != start) && (m.end.Flat - (start ? x.a : x.d).Flat).Length <= 6)) { met += b.twoWay && !m.road ? 2 : 1; join(x, start, m.node, m.at, b.twoWay && !m.road ? m.at : m.end); break; }
                 }
             }
-            if (met < place.meets.Count) { string no = "a leg does not end at the highway that it should run into: " + string.Join(", ", place.meets.Select(m => m.highway).Distinct()); if (!Apart(plan, no)) return no; }
+            if (met < place.meets.Count) { string no = "a leg does not end at the road that it should run into: " + string.Join(", ", place.meets.Select(m => m.highway).Distinct()); if (!Apart(plan, no)) return no; }
             var remove = new List<Id>();
             foreach (var o in own.Values.Distinct())
             {
@@ -148,7 +148,7 @@ namespace Instachange
             for (int n = 0; n < cut.nodes.Count; n++) { var at = cut.bits.Where(b => b.from == n || b.to == n).ToList(); if (at.Any(b => b.street) && at.Any(b => b.kind == Kind.Ramp) && !dark.Contains(number[n])) dark.Add(number[n]); }
 
             // Both directions of a highway share an end.
-            var ends = new JArray(plan.tips.GroupBy(e => e.Item1).Select(g =>
+            Func<IGrouping<string, Tuple<string, string, int>>, JObject> endOf = g =>
             {
                 var at = g.Select(e => { var t = plan.tracks.First(x => x.name == e.Item2); int i = e.Item3 > 0 ? t.Count - 1 : 0; return new P(place.left ? new V(-t.p[i].x, t.p[i].z) : t.p[i], t.y[i]); }).ToList();
                 if (place.joins == "star")
@@ -160,7 +160,14 @@ namespace Instachange
                 bool second = g.Key[0] != 'A'; var line = second ? place.site.road ?? place.site.b?.middle : place.site.a.middle; var middle = line.At(0, out double way); double arm = second ? 0 : plan.bow / 2; var there = new V(at.Average(p => p.x), at.Average(p => p.z)); if (place.left) { way = Math.PI - way; arm = -arm; middle = new V(-middle.x, middle.z); }
                 bool behind = (there - middle).Dot(V.Along(way)) < 0; way += behind ? Math.PI - arm : arm;
                 return new JObject { ["setting"] = Settings.kStub + "@" + g.Key, ["bend"] = (second ? "second_" : "") + (behind && !place.site.ends || behind && !second ? "bend_behind_radius" : "bend_radius"), ["heading_deg"] = Math.Round(((90 - way * 180 / Math.PI) % 360 + 360) % 360, 2), ["at"] = At(world(new P(new V(at.Average(p => p.x), at.Average(p => p.z)), at.Average(p => p.y)))), ["length_m"] = Math.Round(plan.stubs.TryGetValue(g.Key, out double own1) ? own1 : plan.limits.leg, 1) };
-            }));
+            };
+            var ends = new JArray(plan.tips.GroupBy(e => e.Item1).Select(endOf));
+            // The same for those that run into a road which is there: where they meet it, and which one that is.
+            var snapped = new JArray(plan.snapped.GroupBy(e => e.Key.Item1).Select(g =>
+            {
+                string id = g.First().Value; var o = endOf(g.Select(e => e.Key).GroupBy(e => e.Item1).First()); var at = place.meets.Where(m => m.highway.ToString() == id).Select(m => m.at).ToList(); if (at.Count == 0) return null;
+                o["at"] = At(new P(new V(at.Average(p => p.x), at.Average(p => p.z)), at.Average(p => p.y))); o["joins"] = id; var both = place.meets.First(m => m.highway.ToString() == id).both; if (both != null) o["two_way"] = both.name; return o;
+            }).Where(o => o != null));
             int order = Layers.Of(plan); var size = plan.Size; var count = new Dictionary<string, int>();
             json = new JObject
             {
@@ -181,7 +188,7 @@ namespace Instachange
                 {
                     ["prefab"] = x.Item4.name, ["from"] = number[x.Item1], ["to"] = number[x.Item2], ["curve"] = new JArray(x.Item3.Select(At)), ["flags"] = new JObject { ["general"] = 0, ["left"] = 0, ["right"] = 0 }, ["name"] = FormattableString.Invariant($"stub {i + 1}\t1/1")
                 }))),
-                ["remove"] = new JArray(remove.Select(e => e.ToString())), ["lights"] = new JArray(cut.lights.Select(n => number[n]).Distinct()), ["no_lights"] = new JArray(dark), ["ends"] = ends,
+                ["remove"] = new JArray(remove.Select(e => e.ToString())), ["lights"] = new JArray(cut.lights.Select(n => number[n]).Distinct()), ["no_lights"] = new JArray(dark), ["ends"] = ends, ["joined_ends"] = snapped,
                 ["lanes"] = new JArray(plan.mouths.Where(m => m.host.kind == Kind.Main && !m.host.collector && m.side != Side.On && m.mate == null && m.extra > 0).Select(m =>
                 {
                     // Where the extra lane of the highway for this ramp begins, or ends, and which way it gets longer.

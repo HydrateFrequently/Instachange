@@ -1,0 +1,112 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using RampSolver;
+
+namespace Instachange
+{
+    /// <summary>
+    /// The end of a road while the player drags it. Close to the open end of another road it joins that one, if both are the same kind of road and a leg can bend into it. It stays there until it is
+    /// pulled further away than it had to come, in any direction, so small moves do nothing. See docs/controls.md.
+    /// </summary>
+    internal sealed class Snap
+    {
+        /// <summary>So near the end has to come to another one, and so far it has to be pulled to come loose, in metres.</summary>
+        public const double kSnap = 40, kLoose = 80;
+        /// <summary>Further out no leg reaches: see Place.kMeet. And the most that the two roads may lie at an angle, as its cosine.</summary>
+        private const double kFar = 1290, kAngle = 0.76;
+        /// <summary>The two directions of a highway end so far beside each other at most, and one so much further on.</summary>
+        private const double kBeside = 70, kAhead = 25;
+
+        private readonly Choice m_Choice;
+        private readonly Drawn m_Plan;
+        private readonly Drawn.Handle m_Handle;
+        private readonly Aim m_First;
+        private readonly Action m_Back;
+        /// <summary>How the two roads lay when it was taken.</summary>
+        private readonly double m_Rotation, m_Angle;
+
+        /// <summary>The end that it is joined to now, or null.</summary>
+        public Aim.Link Link { get; private set; }
+        /// <summary>The text that says why it does not join the end that it is close to, or null.</summary>
+        public string No { get; private set; }
+        /// <summary>It was joined when it was taken, and has come loose.</summary>
+        public bool Loosened { get; private set; }
+        /// <summary>It is joined to something else than when it was taken.</summary>
+        public bool Changed => Loosened || Link != null && m_Handle.joins == null;
+
+        /// <summary>plan: what is shown, and aim: the place, both when the end was taken.</summary>
+        public Snap(Choice choice, Drawn plan, Drawn.Handle handle, Aim aim)
+        {
+            // Where nothing fitted with an end joined, the plan before that is shown, and there it is free.
+            m_Choice = choice; m_Plan = plan; m_Handle = handle; m_First = handle.joins == null && aim.links.Any(l => l.end == handle.End) ? aim.Without(handle.End) : aim; m_Back = choice.Keep(); aim.Own(plan, choice); m_Rotation = choice.rotation; m_Angle = choice.angle; m_Back();
+            if (handle.joins != null) Link = aim.links.FirstOrDefault(l => l.end == handle.End) ?? new Aim.Link { id = handle.joins.Value, end = handle.End, at = handle.at.Flat };
+        }
+
+        /// <summary>Whether this end can join others: only one of a new road at a crossing of two, and not the arm of a Y, which would become a T.</summary>
+        private bool Takes => m_Choice.snapEnds && m_Handle.knob == Settings.kStub && !m_Handle.turns && m_First.star == null && m_First.second == null && m_First.crossing == null && !m_Choice.Many(m_First) && !(m_Handle.First && (m_First.highway != null || m_Plan.used.TryGetValue(Ends.kArms, out double arms) && arms < 179.5));
+
+        /// <summary>The end was pulled to this place.</summary>
+        public void To(ICity city, V to)
+        {
+            No = null; if (Link != null && (to - Link.at).Length < kLoose) return;
+            if (Link != null && m_Handle.joins != null) Loosened = true; Link = null; if (!Takes || (to - m_First.at).Length > kFar) return;
+            var best = Nearest(city, to, out string no); No = no; if (best == null) return;
+            Put(best); double way = Way(); No = Math.Cos(way - best.on) < kAngle || !Stumps.Bends(m_First.at, way, best.at, best.on, best.road) ? "SNAP_SHARP" : null; if (No == null) Link = best;
+        }
+
+        /// <summary>Sets the choice to how it was when the end was taken, except for what is joined now, and gives the place for the question. How long the end is and how far it swings while it is free is not set here.</summary>
+        public Aim Put() => Put(Link);
+
+        private Aim Put(Aim.Link link)
+        {
+            m_Back(); if (link == null && !Loosened || link != null && m_Handle.joins != null && !Loosened) return m_First;
+            var a = m_First.Own(m_Plan, m_Choice).Without(m_Handle.End); if (link == null) return a; Swing(link.at); return a.With(link);
+        }
+
+        /// <summary>The road swings so that its end points at a place, as far as its type allows. Not when its other end is joined.</summary>
+        public void Swing(V to)
+        {
+            if (Still) return; V now = to - m_First.at; double turn = Math.Atan2(now.x * m_Handle.way.z - now.z * m_Handle.way.x, now.Dot(m_Handle.way)) * 180 / Math.PI;
+            // A road that bends does not leave the crossing in the direction of its end, so there it counts from that.
+            if (m_Handle.joins == null) m_Plan.Swing(m_Handle, to, out turn, true); m_Choice.Swing(!m_Handle.First, m_Rotation, m_Angle, turn);
+        }
+        private bool Still => m_Plan.snapped.Any(s => s.End != m_Handle.End && s.End[0] == m_Handle.End[0]);
+
+        /// <summary>The direction in which the leg leaves the crossing with the choice as it is now.</summary>
+        private double Way() => Math.Atan2(m_Handle.way.z, m_Handle.way.x) - (m_Choice.rotation - m_Rotation + (m_Handle.First ? 0 : m_Choice.angle - m_Angle)) * Math.PI / 180;
+
+        // ---- the ends that are there ----
+
+        private struct Open { public Segment road; public bool start; public V at, on; }
+
+        /// <summary>The open end nearest to a place that a road of this kind can join, or null and the text that says why not.</summary>
+        private Aim.Link Nearest(ICity city, V p, out string no)
+        {
+            no = null; bool road = m_Choice.Joins == "road" && !m_Handle.First, avenue = m_Handle.First && m_Choice.OnAvenue(m_First); var far = new V(kSnap + kBeside, kSnap + kBeside); var all = new List<Open>(); var taken = m_First.links.Where(l => l.end != m_Handle.End).Select(l => l.at).Concat(m_Plan.snapped.Where(s => s.End != m_Handle.End).Select(s => s.at.Flat)).ToList();
+            foreach (var s in city.Near(p - far, p + far))
+            {
+                if (s.owned || !s.type.road) continue;
+                foreach (bool start in new[] { true, false }) { var n = city.Node(start ? s.start : s.end); if (n.border || n.ends.Count != 1) continue; all.Add(new Open { road = s, start = start, at = n.at.Flat, on = s.curve.Along(start ? 0 : 1) * (start ? 1 : -1) }); }
+            }
+            Aim.Link best = null; double near = kSnap; string why = null; double other = kSnap;
+            foreach (var e in all)
+            {
+                V at = e.at; string wrong = null; double d = (e.at - p).Length;
+                if (road ? !Street.Goes(e.road) : avenue ? !Aim.Avenue(e.road) : !Aim.Fast(e.road)) wrong = "SNAP_KIND";
+                else if (!road && e.road.type.oneway)
+                {
+                    // The other direction ends beside it.
+                    var twin = all.Where(o => o.start != e.start && o.road.type.oneway && Aim.Fast(o.road) && o.on.Dot(e.on) > 0.94 && (o.at - e.at).Length < kBeside && Math.Abs((o.at - e.at).Dot(e.on)) < kAhead && Right(e, o, city.Left)).OrderBy(o => (o.at - e.at).Length).Select(o => (Open?)o).FirstOrDefault();
+                    if (twin == null || Aim.Line(city, e.road, 0.5) == null) wrong = "SNAP_ONE_WAY"; else { at = (e.at + twin.Value.at) * 0.5; d = Math.Min(d, (at - p).Length); }
+                }
+                if (taken.Any(t => (t - at).Length < kBeside / 2)) continue; if (wrong != null) { if (d < other) { other = d; why = wrong; } continue; }
+                if (d >= near) continue; near = d; best = new Aim.Link { id = e.road.id, end = m_Handle.End, at = at, on = Math.Atan2(e.on.z, e.on.x), road = road, avenue = avenue };
+            }
+            if (best == null) no = why; return best;
+        }
+
+        /// <summary>Traffic that leaves the interchange, where a road starts, keeps to its side of the other one.</summary>
+        private static bool Right(Open a, Open b, bool left) { V away = a.start ? a.at : b.at, back = a.start ? b.at : a.at; return (away - back).Dot(V.Right(Math.Atan2(a.on.z, a.on.x))) > 0 != left; }
+    }
+}
