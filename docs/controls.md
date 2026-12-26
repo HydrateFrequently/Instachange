@@ -59,7 +59,7 @@ Shades come from the original game's UI, not from its mods.
 
 ## What changes, and what is remembered
 
-- **Workshop and map:** one setting changes and the others stay, unless "Auto change all" is ticked (owner). What happens when it no longer fits is open; the owner has been asked.
+- **Workshop and map:** one setting changes and the others stay, unless "Auto change all" is ticked (owner). When it no longer fits, the others give way, only as much as needed and without a jump. What the player has set stays (owner; not built yet: today arrows and bends let all others go once, and size sliders refuse). Only when that isn't enough does the nearest shape show in red.
 - **Small panel:** these settings work out a new design, so the sizes may change.
 - **All of a kind:** the value is kept for the next interchange.
 - **Only one ramp, road or end:** it belongs to this interchange, and the next one starts without it.
