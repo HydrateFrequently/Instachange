@@ -6,8 +6,8 @@ using RampSolver;
 namespace Instachange
 {
     /// <summary>
-    /// Which points are on the map. At rest only the ends of the roads have some. What the pointer is at lights up, a ramp, a loop, a ring or a road, and shows its own points.
-    /// So a small interchange isn't covered by them. The arrows don't depend on the pointer: they always show, each at its place (Steady).
+    /// Which points are on the map. At rest only the ends of the roads have some. Every ramp, loop, ring or road near the pointer shows its points, and the point that a click takes lights up.
+    /// So the map stays clean. The arrows don't depend on the pointer: they always show, each at its place (Steady).
     /// </summary>
     internal static class Pointed
     {
@@ -33,21 +33,37 @@ namespace Instachange
         private const double kHalf = 6, kHighway = 18;
 
         /// <summary>
-        /// Which road the pointer is at, or null. see: where a place is on a screen 1080 high, and how many pixels a metre has there, or 0 behind the eye. own: how far the pointer is from the road lit.
+        /// Which road is right under the pointer, or null. see: where a place is on a screen 1080 high, and how many pixels a metre has there, or 0 behind the eye. far: how far the pointer is from the edge of each road.
         /// </summary>
-        public static Spot? Under(List<Spot> spots, Func<P, KeyValuePair<V, double>> see, V pointer, string lit, out double own)
+        public static Spot? Under(List<Spot> spots, Func<P, KeyValuePair<V, double>> see, V pointer, Dictionary<string, double> far)
         {
-            double best = 1e9; own = 1e9; Spot at = default(Spot);
+            double best = 1e9; Spot at = default(Spot); far.Clear();
             foreach (var x in spots)
             {
-                var s = see(x.at); if (s.Value <= 0) continue; double d = (s.Key - pointer).Length; if (x.thing == lit) own = Math.Min(own, d);
+                var s = see(x.at); if (s.Value <= 0) continue; double d = (s.Key - pointer).Length - (x.thing.Length == 1 ? kHighway : kHalf) * s.Value; if (!far.TryGetValue(x.thing, out double was) || d < was) far[x.thing] = d;
                 // Of two roads one above the other: the upper one.
-                d -= (x.thing.Length == 1 ? kHighway : kHalf) * s.Value; if (d < best - 0.01 || d < 0 && best < 0 && x.at.y > at.at.y + 3) { best = d; at = x; }
+                if (d < best - 0.01 || d < 0 && best < 0 && x.at.y > at.at.y + 3) { best = d; at = x; }
             }
             return best < kAt ? at : (Spot?)null;
         }
 
-        /// <summary>lit: what the pointer is at, or null.</summary>
+        /// <summary>A point on the screen, and how large it is there.</summary>
+        public struct Mark { public Drawn.Handle point; public V at; public double half; }
+
+        /// <summary>
+        /// The point that a click takes: the nearest one, whichever road it is on. on: the road under the pointer, if that can be pulled itself, or null. It comes before a point of another road that the pointer isn't on.
+        /// </summary>
+        public static Drawn.Handle? Take(IEnumerable<Mark> marks, V pointer, string on)
+        {
+            double best = kTakes; Mark? r = null; foreach (var m in marks) { double d = (m.at - pointer).Length; if (d < best) { best = d; r = m; } }
+            return r == null || on != null && Thing(r.Value.point.track) != on && best > r.Value.half + kRim ? (Drawn.Handle?)null : r.Value.point;
+        }
+        /// <summary>From so many pixels a point can be taken, and so far around it still counts as on it.</summary>
+        private const double kTakes = 22, kRim = 4;
+        /// <summary>Half of how wide a point is, in metres.</summary>
+        public const double kPoint = 7;
+
+        /// <summary>Whether a point shows for this road, or null: at rest.</summary>
         public static bool Shows(Drawn.Handle h, string lit) => h.knob == Settings.kStub || lit != null && (Thing(h.track) == lit || h.knob == Drawn.kJunction && (lit == "road" || (lit.StartsWith("off", StringComparison.Ordinal) || lit.StartsWith("on", StringComparison.Ordinal)) && lit.EndsWith(h.track.Substring(h.track.Length - 3), StringComparison.Ordinal)));
         /// <summary>Whether an arrow is for this road or ramp.</summary>
         public static bool Of(Drawn.Arrow a, string thing) => thing != null && (a.ramp != null ? Solver.One(Stack.kLevel, thing) == a.ramp : a.first ? thing == "A" : thing == "B" || thing == "road");

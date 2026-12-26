@@ -60,18 +60,18 @@ namespace Instachange
 
         /// <summary>Metres from the middle of a place to each of its two arrows, as the player sees it: up on the left, down on the right. So wide are both together.</summary>
         public const double kApart = 9.5, kPair = 2 * kApart + kWide;
-        /// <summary>Half of the measures above is how large they are from close up: the owner's wish, now that all of them always show. Those of a single ramp are smaller still, because there can be many.</summary>
-        private const double kClose = 0.5, kRamp = 0.7;
-        /// <summary>From so many metres on they grow with the distance, a little faster than they would shrink on the screen, up to so many times.</summary>
-        private const double kFar = 450, kFaster = 1.2, kMost = 6;
-        /// <summary>They never grow into their neighbours: a pair takes so much of the way to the next one. The rest is for looking from the side.</summary>
-        private const double kShare = 0.75;
+        /// <summary>
+        /// How large they are, on one smooth curve that the owner chose from a graph: on the screen they shrink with the distance, fast at first and then less and less. This many times the measures above
+        /// at kNear metres from the eye, and with x = ln(distance / kNear) they grow there by kGrows and kMore per x and x * x. At kGrows = 0 and kMore = 0 they would shrink as fast as the roads.
+        /// </summary>
+        private const double kNear = 165, kSize = 0.418, kGrows = 0.196, kMore = 0.0531;
+        /// <summary>Those of a single ramp are smaller, because there can be many.</summary>
+        private const double kRamp = 0.7;
 
-        /// <summary>How many times the measures above an arrow is. away: from the eye. room: to the next place with arrows. Both in metres.</summary>
+        /// <summary>How many times the measures above an arrow is. away: from the eye. room: to the next place with arrows, which it never grows into. Both in metres.</summary>
         public static double Scale(double away, bool ramp, double room)
         {
-            double least = kClose * (ramp ? kRamp : 1), grown = least * Math.Min(kMost, Math.Pow(Math.Max(1, away / kFar), kFaster));
-            return Math.Min(grown, Math.Max(least, room * kShare / kPair));
+            double x = Math.Log(Math.Max(1, away) / kNear), size = kSize * Math.Exp(kGrows * x + kMore * x * x) * (ramp ? kRamp : 1); return Math.Min(size, Math.Max(kSize * kRamp, room / kPair));
         }
 
         public const double kSignWide = 13, kSignHigh = 7, kSignThick = 2.1, kSignDeep = 2.9;

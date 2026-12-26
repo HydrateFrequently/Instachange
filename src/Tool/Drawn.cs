@@ -233,7 +233,7 @@ namespace Instachange
         /// <summary>Where the sizes of the plan can be dragged: one place on each ramp, one on each piece of a ring, and one at the end of each road.</summary>
         public List<Handle> Handles()
         {
-            var r = new List<Handle>(); var tracks = roads.GroupBy(x => x.track).ToDictionary(g => g.Key, g => g.ToList());
+            var r = new List<Handle>(); var tracks = roads.GroupBy(x => x.track).ToDictionary(g => g.Key, g => g.ToList()); var other = new Dictionary<int, Func<double, P?>>();
             foreach (var u in used)
             {
                 if (!s_On.TryGetValue(u.Key, out var starts)) continue;
@@ -245,15 +245,30 @@ namespace Instachange
                         var h = On(u.Key, u.Value, t); h.track = t[0].track; if (!u.Key.StartsWith("ring", StringComparison.Ordinal) && t[0].track != "loop") { h.own = Solver.One(u.Key, t[0].track); if (used.TryGetValue(h.own, out double alone)) h.value = alone; if (ramps.TryGetValue(h.own, out alone)) h.value = alone; }
                         // An outer ramp that goes around others is moved by where it runs: its bend follows from that.
                         if (u.Key == "outer_radius" && ramps.TryGetValue(Solver.One(Settings.kOuter, t[0].track), out double way)) { h.knob = Settings.kOuter; h.own = Solver.One(Settings.kOuter, t[0].track); h.value = way; }
-                        r.Add(h);
+                        if (h.knob != "reach" && u.Key != Collector.Lead.name && u.Key != Collector.Gap.name) other[r.Count] = by => Along(t, Long(t) / 2 + by); r.Add(h);
                     }
                     if (u.Key == "loop_radius") break; // "left" is for the types whose loops have no name of their own
                 }
             }
             // Where a ramp is held.
             foreach (var u in pulls) if (Math.Abs(u.Value.came) > 0.5 && tracks.TryGetValue(u.Key, out var held)) r.Add(new Handle { knob = RampSolver.Pull.kAside, own = Solver.One(RampSolver.Pull.kAside, u.Key), track = u.Key, value = u.Value.aside, perMetre = 1, at = new P(u.Value.place, held.SelectMany(x => { var c = new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]); return Enumerable.Range(0, 9).Select(i => c.At(i / 8.0)); }).OrderBy(q => (q.Flat - u.Value.place).Length).First().y) });
-            r.AddRange(Junctions(tracks)); r.AddRange(lanes); r.AddRange(Bends()); r.AddRange(ends); r.AddRange(snapped); return r;
+            r.AddRange(Junctions(tracks)); r.AddRange(lanes); foreach (var b in Bends(0)) { string bend = b.bend, track = b.track; other[r.Count] = by => Bends(by).Where(x => x.bend == bend && x.track == track).Select(x => (P?)x.at).FirstOrDefault(); r.Add(b); } r.AddRange(ends); r.AddRange(snapped);
+            // No point lies on another one: then the one that can stand elsewhere goes along its road.
+            foreach (var x in other)
+            {
+                Func<P, double> free = at => r.Where((_, i) => i != x.Key).Select(o => (o.at.Flat - at.Flat).Length).DefaultIfEmpty(1e9).Min(); double now = free(r[x.Key].at); if (now >= kClear) continue;
+                foreach (double by in s_Aside) if (x.Value(by) is P at && free(at) is double room && room > now + 1) { now = room; var h = r[x.Key]; h.at = at; r[x.Key] = h; if (room >= kClear) break; }
+            }
+            return r;
         }
+
+        /// <summary>So many metres are between two points, which are 14 m wide. A point that is nearer to another one tries so many metres along its road.</summary>
+        private const double kClear = 24;
+        private static readonly double[] s_Aside = { 12, -12, 18, -18, 24, -24, 32, -32, 40, -40 };
+
+        private static double Long(List<Road> track) => track.Sum(x => Long(x));
+        /// <summary>So many metres along a ramp, or null beyond its ends.</summary>
+        private static P? Along(List<Road> track, double way) { if (way < 0) return null; foreach (var x in track) { double l = Long(x); if (way <= l) return new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]).At(l > 0 ? way / l : 0); way -= l; } return null; }
 
         internal const string kLane = "extra_lane", kEntry = "entry_lane", kJunction = "road_distance", kBend = "bend";
 
@@ -269,13 +284,14 @@ namespace Instachange
         }
 
         /// <summary>Halfway out on each side of a road that can bend. Its end swings the road, this one bends that side.</summary>
-        private IEnumerable<Handle> Bends()
+        /// <param name="by">So many metres further out than halfway.</param>
+        private IEnumerable<Handle> Bends(double by)
         {
             Func<string, string> line = name => roads.Any(r => r.track == name + "+-") ? name + "+-" : name + "+";
             foreach (var e in ends.Where(e => e.bend != null))
             {
                 double half = (e.at.Flat - aim.at).Length / 2; bool second = e.Second; P best = default(P); double near = 1e9;
-                foreach (var x in roads.Where(x => Pointed.Thing(x.track) is string t && (second ? t == "B" || t == "road" : t == "A"))) for (int i = 0; i <= 4; i++) { P p = new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]).At(i / 4.0); V v = p.Flat - aim.at; double off = (v - (e.at.Flat - aim.at) * 0.5).Length; if (off < near) { near = off; best = p; } }
+                foreach (var x in roads.Where(x => Pointed.Thing(x.track) is string t && (second ? t == "B" || t == "road" : t == "A"))) for (int i = 0, n = by == 0 ? 4 : Math.Max(4, (int)(Long(x) / 4)); i <= n; i++) { P p = new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]).At(i / (double)n); V v = p.Flat - aim.at; double off = (v - (e.at.Flat - aim.at) * (0.5 + by / 2 / Math.Max(1, half))).Length; if (off < near) { near = off; best = p; } }
                 if (near < Math.Max(40, half * 0.5)) yield return new Handle { knob = kBend, track = second ? roads.Any(r => r.track.StartsWith("road", StringComparison.Ordinal)) ? "road" : line("B") : line("A"), bend = e.bend, way = e.way, at = best, perMetre = 1 };
             }
         }

@@ -351,6 +351,40 @@ internal static class ToolTest
                 }
             }
         });
+        Test("tool: arrows shrink on one smooth curve", () =>
+        {
+            // How wide an arrow is on the owner's screen, in pixels: that screen is 1440 high, and there 0.5 times its measures were 40 pixels at 450 m.
+            Func<double, double> wide = away => Solid.Scale(away, false, 1e9) / away * 40 * 450 / 0.5; foreach (var x in new[] { new[] { 165, 91.2 }, new[] { 450.0, 43 }, new[] { 1200.0, 23 }, new[] { 3800, 12.5 } }) Check(Math.Abs(wide(x[0]) / x[1] - 1) < 0.03, FormattableString.Invariant($"at {x[0]} m it is {wide(x[0]):0.0} pixels wide, not {x[1]}"));
+            const double kStep = 1.02; Func<double, double> falls = away => Math.Log(wide(away) / wide(away * kStep)) / Math.Log(kStep);
+            for (double away = 20; away < 12000; away *= kStep)
+            {
+                Check(wide(away * kStep) < wide(away), FormattableString.Invariant($"at {away:0} m it gets larger on the screen")); Check(falls(away) > 0.3 && falls(away) < 1.1, FormattableString.Invariant($"at {away:0} m it falls with the power {falls(away):0.00}")); Check(falls(away) - falls(away * kStep) > 0 && falls(away) - falls(away * kStep) < 0.01, FormattableString.Invariant($"there is a kink at {away:0} m"));
+                Check(Math.Abs(Solid.Scale(away, true, 1e9) / Solid.Scale(away, false, 1e9) - 0.7) < 1e-9, "those of ramps follow another curve"); foreach (double room in new[] { 26.0, 60 }) Check(Solid.Scale(away, true, room) * Solid.kPair <= room + 1e-9, "two pairs touch");
+            }
+        });
+        Test("tool: points lie apart", () =>
+        {
+            foreach (bool tight in new[] { false, true }) foreach (var recipe in Solver.Recipes.Where(r => !r.drawn)) foreach (double part in new[] { 0, 0.3, 1 })
+            {
+                Sheet.Tight = tight; try
+                {
+                    var city = new FakeCity(); var c = new Choice(); c.Pick(recipe); c.Across = c.Ends[0] + (c.Ends[1] - c.Ends[0]) * part; var aim = Aim.At(city, new V(), c, false); var r = Ask(city, c.Ask(aim, 8).ToString()); if (!(bool)r["ok"]) continue; var d = Drawn.Of(r["plans"][0], aim, c.rotation); var h = d.Handles();
+                    for (int i = 0; i < h.Count; i++) for (int j = 0; j < i; j++) Check((h[i].at.Flat - h[j].at.Flat).Length > 15, $"{recipe.name}, {d.across:0} m: {h[i].knob} on {h[i].track} and {h[j].knob} on {h[j].track} are {(h[i].at.Flat - h[j].at.Flat).Length:0.0} m apart");
+                }
+                finally { Sheet.Tight = false; }
+            }
+        });
+        Test("tool: texts beside the pointer cover no point", () =>
+        {
+            var random = new Random(5); int free = 0, none = 0;
+            for (int n = 0; n < 4000; n++)
+            {
+                var a = new Aside(); V p = new V(random.NextDouble() * 1920, random.NextDouble() * 1080); double wide = random.Next(2) == 0 ? 85 : 300, high = 27 * random.Next(1, 4); var points = Enumerable.Range(0, random.Next(1, 6)).Select(_ => p + new V(random.NextDouble() * 200 - 100, random.NextDouble() * 200 - 100)).ToList();
+                Func<bool, bool, int> covered = (left, above) => { double x0 = left ? p.x - wide : p.x, y1 = above ? p.z + Aside.kAbove + high : p.z - Aside.kBelow; if (x0 < 0 || x0 + wide > 1920 || y1 - high < 0 || y1 > 1080) return 1000; return points.Count(q => q.x > x0 - 12 && q.x < x0 + wide + 12 && q.z > y1 - high - 12 && q.z < y1 + 12); };
+                var c = a.Of(p, wide, high, points, 1920); int least = new[] { covered(false, false), covered(true, false), covered(false, true), covered(true, true) }.Min(); if (least < 1000) Check(covered(c.left, c.above) == least, $"{covered(c.left, c.above)} points are covered, and {least} would do"); if (least == 0) free++; else none++; if (covered(false, false) == 0 && points.All(q => q.z > p.z)) Check(!c.left && !c.above, "it leaves the game's own place");
+            }
+            Check(free > 2000, "too little was tried"); Console.WriteLine($"  {free} times a side was free, {none} times none");
+        });
         Test("tool: points only where the pointer is", () =>
         {
             foreach (string type in new[] { "Single point (SPUI)", "Cloverleaf", "Turbine", "Roundabout, two levels" })
@@ -435,7 +469,7 @@ internal static class ToolTest
         {
             Test("tool: the way to arrows and points, " + type, () =>
             {
-                var city = new FakeCity(); var c = Pick(type); var a = Aim.At(city, new V(), c); var d = Plan(city, c, a, type); if (d == null) return; var random = new Random(7); int ways = 0, across = 0, other = 0, clicks = 0, covered = 0;
+                var city = new FakeCity(); var c = Pick(type); var a = Aim.At(city, new V(), c); var d = Plan(city, c, a, type); if (d == null) return; var random = new Random(7); int ways = 0, across = 0, small = 0, clicks = 0, covered = 0;
                 foreach (double away in new[] { 250.0, 700 }) foreach (double down in new[] { 30.0, 70 }) foreach (double turn in new[] { 0.0, 35, 215 })
                 {
                     string view = $"{type}, {away} m away, {down} degrees down, {turn} round"; var m = new Mouse(d, c, away, down, turn); m.Fresh(); var stood = m.arrows.ToList(); Func<bool> still = () => m.arrows.Count == stood.Count && m.arrows.Zip(stood, (x, y) => x.Same(y) && x.at.Flat.Equals(y.at.Flat) && x.at.y == y.at.y && x.room == y.room).All(x => x);
@@ -450,22 +484,28 @@ internal static class ToolTest
                         m.Fresh(); var starts = m.spots.Where(x => x.thing == road && m.Inside(m.See(x.at).Key) && m.See(x.at).Value > 0).ToList(); if (starts.Count == 0) continue; var mine = m.Points.Where(h => h.knob != Settings.kStub && Pointed.Shows(h, road)).ToList(); Func<V> start = () => m.See(starts[random.Next(starts.Count)].at).Key; Action<V> rest = p => { m.Fresh(); for (int i = 0; i < 20; i++) m.To(p); };
                         foreach (var point in mine) for (int k = 0; k < 2; k++) foreach (double speed in new[] { 60.0, 500, 4000 })
                         {
-                            V from = start(), to = m.See(point.at).Key; if (!m.Inside(to) || m.Road(from, null) != road) continue; rest(from); if (m.lit != road) continue; // a road above it, or an arrow
+                            V from = start(), to = m.See(point.at).Key; if (!m.Inside(to) || m.Road(from) != road) continue; rest(from); if (m.over != null) continue; Check(m.shown.Contains(road), $"{view}, {road}: its points don't show"); Func<bool> there = () => m.marks.Any(x => x.point.at.Equals(point.at) && x.point.knob == point.knob);
                             // A hand is not a ruler: the way swings to one side, and shakes a little.
                             double length = (to - from).Length, bow = (random.NextDouble() - 0.5) * 0.3 * length; int n = Math.Max(1, (int)(length / speed * 60)); V side = new V(-(to - from).z, (to - from).x) * (1 / Math.Max(1, length)); string lost = null; bool crossed = false;
-                            for (int i = 1; i <= n && lost == null; i++) { double t = i / (double)n; var p = from + (to - from) * t + side * (Math.Sin(t * Math.PI) * bow + (i < n ? (random.NextDouble() - 0.5) * 2 : 0)); string on = m.Road(p, road); crossed |= on != null && on != road; m.To(p); if (m.lit != road) lost = $"at {t * 100:0} % of the way it is at {m.lit ?? "nothing"}"; }
+                            for (int i = 1; i <= n && lost == null; i++) { double t = i / (double)n; var p = from + (to - from) * t + side * (Math.Sin(t * Math.PI) * bow + (i < n ? (random.NextDouble() - 0.5) * 2 : 0)); string on = m.Road(p); crossed |= on != null && on != road; m.To(p); if (!there()) lost = $"gone at {t * 100:0} % of the way"; }
+                            // At the end the click takes it. One that lies before it, seen from the side, may be the nearest too.
+                            if (lost == null && m.over == null && (m.under == null || (m.See(m.under.Value.at).Key - to).Length > 1)) lost = "a click takes " + (m.under?.knob ?? "nothing");
                             ways++; if (crossed) across++; Check(lost == null, FormattableString.Invariant($"{view}, {road}, to the point for {point.knob}, {speed} pixels a second from {from.x:0} {from.z:0} to {to.x:0} {to.z:0}: {lost}"));
                         }
-                        // Going somewhere else, another road takes over soon, and over empty land the points hide soon.
-                        foreach (var x in m.spots.Where(x => x.thing != road).GroupBy(x => x.thing).Select(g => g.ElementAt(random.Next(g.Count()))))
+                        // A small move: from a point to one near it, whichever road that is on, and back. Both show all the time, and at once the nearest is taken.
+                        foreach (var h in mine) foreach (var near in m.Points.Where(x => !x.at.Equals(h.at)))
                         {
-                            V from = start(), to = m.See(x.at).Key; if (!m.Inside(to) || m.Road(from, null) != road || m.Road(to, null) != x.thing || (to - from).Length < 90 || mine.Any(h => (m.See(h.at).Key - to).Length < 30)) continue; rest(from); if (m.lit != road) continue;
-                            for (int i = 1; i <= 12; i++) m.To(from + (to - from) * (i / 12.0)); int wait = 0; while (m.lit != x.thing && wait < 60 && m.over == null) { m.To(to); wait++; } if (m.over != null || m.under != null) continue; other++; Check(wait < 30, $"{view}, {road} to {x.thing}: it takes over after {wait / 60.0:0.00} s, from {from.x:0} {from.z:0} to {to.x:0} {to.z:0}, now {m.lit}, right there {m.Road(to, m.lit)}");
+                            V a1 = m.See(h.at).Key, b1 = m.See(near.at).Key; double gap = (a1 - b1).Length; if (gap > 40 || gap < 1 || !m.Inside(a1) || !m.Inside(b1)) continue; rest(a1); if (m.over != null) continue; small++;
+                            foreach (double t in new[] { 0, 0.2, 0.4, 0.6, 0.8, 1, 0.8, 0.6, 0.4, 0.2, 0 })
+                            {
+                                V p = a1 + (b1 - a1) * t; m.To(p); if (m.over != null) continue; bool both = m.marks.Any(x => x.point.at.Equals(h.at)) && m.marks.Any(x => x.point.at.Equals(near.at)); Check(both, $"{view}: {h.knob} on {h.track} and {near.knob} on {near.track} are {gap:0} pixels apart, and one doesn't show at {t}");
+                                if (m.under != null) Check(m.marks.All(x => (x.at - p).Length > (m.See(m.under.Value.at).Key - p).Length - 1e-6), $"{view}: between {h.knob} on {h.track} and {near.knob} on {near.track} a click at {t} doesn't take the nearest"); else Check(t > 0.1 && t < 0.9, $"{view}: on {h.knob} or {near.knob} a click takes nothing");
+                            }
                         }
-                        rest(start()); for (int i = 0; i < 60; i++) m.To(new V(-9e5, 9e5)); Check(m.lit == null, $"{view}, {road}: its points stay on the map");
+                        rest(start()); for (int i = 0; i < 60; i++) m.To(new V(-9e5, 9e5)); Check(m.shown.Count == 0, $"{view}, {road}: its points stay on the map");
                     }
                 }
-                Console.WriteLine($"  {type}: {clicks} ways to an arrow, {covered} arrows behind others; {ways} ways to a point, {across} of them across other roads; {other} to other roads"); Check(clicks > 100 && ways > 200 && across > 20 && other > 50, type + ": too little was tried");
+                Console.WriteLine($"  {type}: {clicks} ways to an arrow, {covered} arrows behind others; {ways} ways to a point, {across} of them across other roads; {small} small moves between two points"); Check(clicks > 100 && ways > 200 && across > 20, type + ": too little was tried");
             });
             Test("tool: arrows stand still, " + type, () =>
             {

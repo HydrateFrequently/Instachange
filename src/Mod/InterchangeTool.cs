@@ -27,7 +27,7 @@ namespace Instachange
     public partial class InterchangeTool : ToolBaseSystem
     {
         /// <summary>How long the pointer has to rest, how often the preview follows it, how long to look, how far it has to go after building, how near it has to be to a handle, on the screen.</summary>
-        private const float kRest = 0.2f, kStep = 0.05f, kAway = 40f, kGrab = 22f;
+        private const float kRest = 0.2f, kStep = 0.05f, kAway = 40f;
         private const double kSeconds = 8;
 
         private InterchangePrefab m_Prefab;
@@ -555,17 +555,12 @@ namespace Instachange
             var plan = Shaped; if (plan != m_HandlesOf) { m_HandlesOf = plan; m_Handles = plan?.Handles() ?? new List<Drawn.Handle>(); }
             Stand(plan); var on = Light(plan, p); if (Click(pressed)) return false;
             m_Under = null; var eye = Camera.main; if (eye == null || plan == null || m_Near != null) return pressed;
-            var mouse = Pointer(eye); float best = kGrab * Screen.height / 1080f;
-            foreach (var h in m_Handles) if (Pointed.Shows(h, m_Lit))
-            {
-                var s = eye.WorldToScreenPoint(Definitions.To(h.at)); if (s.z <= 0) continue;
-                float d = math.distance(new float2(s.x, s.y), new float2(mouse.x, mouse.y)); if (d < best) { best = d; m_Under = h; }
-            }
+            m_Under = Pointed.Take(m_Marks, m_Pointing, on != null && plan.can.Contains(on.Value.thing) ? on.Value.thing : null); if (m_Under?.track != null) m_Lit = Pointed.Thing(m_Under.Value.track);
             // The ramp itself can be taken anywhere.
             if (m_Under == null && on is Pointed.Spot spot && plan.can.Contains(spot.thing)) m_Under = new Drawn.Handle { knob = Pull.kAside, own = Solver.One(Pull.kAside, spot.thing), track = spot.thing, at = spot.at, perMetre = 1 };
             if (m_Under == null || p == null || !pressed && !((m_Alone || m_Slow) && button != null && button.wasPressedThisFrame)) return pressed;
             m_Pointer = p; m_DragFrom = (p.Value - plan.aim.at).Length; m_Hand = m_HandAt = p.Value; m_DragPlan = m_Live = plan; m_LiveFor = null; m_LiveAt = 0; m_Relax = m_Bending = m_Longer = m_None = false;
-            var taken = m_Under.Value; m_Pulled = p.Value; m_BendFrom = m_BendNow = m_GoodBend = taken.knob != Drawn.kBend ? 0 : choice.BendOf(taken.Second, taken.Behind); m_RotationWas = choice.rotation; m_AngleWas = choice.angle; if (taken.turns) { m_Spoke = choice.SpokeAt(Aim.Compass(taken.way) - m_Aim.First(choice)); m_SpokeFrom = choice.SpokeTurn(m_Spoke); } m_Snap = taken.knob == Settings.kStub ? new Snap(choice, plan, taken, m_Aim) : null; { var kept = choice.Keep(); var was = m_Aim; m_GoodEnd = m_AskedEnd = () => { kept(); m_Aim = was; }; } m_GoodSize = taken.value; m_GoodBy = m_AskedBy = new V(); m_Dragged = m_Under; m_DragTrack = taken.track; choice.By("drag"); m_Click = m_Slow && taken.track != null; m_ClickAt = new float2(mouse.x, mouse.y); choice.Settle(); Begin("drag", plan); return false;
+            var taken = m_Under.Value; m_Pulled = p.Value; m_BendFrom = m_BendNow = m_GoodBend = taken.knob != Drawn.kBend ? 0 : choice.BendOf(taken.Second, taken.Behind); m_RotationWas = choice.rotation; m_AngleWas = choice.angle; if (taken.turns) { m_Spoke = choice.SpokeAt(Aim.Compass(taken.way) - m_Aim.First(choice)); m_SpokeFrom = choice.SpokeTurn(m_Spoke); } m_Snap = taken.knob == Settings.kStub ? new Snap(choice, plan, taken, m_Aim) : null; { var kept = choice.Keep(); var was = m_Aim; m_GoodEnd = m_AskedEnd = () => { kept(); m_Aim = was; }; } m_GoodSize = taken.value; m_GoodBy = m_AskedBy = new V(); m_Dragged = m_Under; m_DragTrack = taken.track; choice.By("drag"); m_Click = m_Slow && taken.track != null; m_ClickAt = Pointer(eye); choice.Settle(); Begin("drag", plan); return false;
         }
 
         /// <summary>Ctrl was held when a point on a ramp was pressed, and the pointer has not moved since: when it is let go now the ramp gets another kind.</summary>
@@ -670,8 +665,15 @@ namespace Instachange
 
         // ---- what the pointer is at ----
 
-        /// <summary>The ramp, loop, ring or road that the pointer is at, as in Pointed: only its points show.</summary>
+        /// <summary>The ramp, loop, ring or road that the pointer is at, as in Pointed, or null.</summary>
         private string m_Lit;
+        /// <summary>All that show their points: those near it too.</summary>
+        private HashSet<string> m_Shown = new HashSet<string>();
+        private readonly Dictionary<string, double> m_Far = new Dictionary<string, double>();
+        /// <summary>The points that show, on a screen 1080 high, and where the pointer is there.</summary>
+        private readonly List<Pointed.Mark> m_Marks = new List<Pointed.Mark>();
+        private V m_Pointing;
+        private bool Shows(Drawn.Handle h) => Pointed.Shows(h, null) || m_Shown.Any(t => Pointed.Shows(h, t));
         /// <summary>The arrow nearest to the pointer, a grey one too, how far that is, and how far from its edge, in pixels of a screen 1080 high.</summary>
         private Drawn.Arrow? m_Near; private double m_NearFar = 1e9, m_NearEdge = 1e9;
         /// <summary>When the pointer was last on the ground. The game can lose it for a moment while it draws a new plan.</summary>
@@ -687,22 +689,23 @@ namespace Instachange
             var eye = Camera.main; m_Near = null; m_NearFar = m_NearEdge = 1e9; float scale = Screen.height / 1080f; float2 mouse = default(float2);
             if (eye != null && plan != null)
             {
-                mouse = Pointer(eye); foreach (var a in m_Arrows) { double d = Arrows3D.Far(a, eye, mouse, out double half) / scale; if (d < m_NearFar) { m_NearFar = d; m_NearEdge = Math.Max(0, d - half / scale); m_Near = a; } }
+                mouse = Pointer(eye); m_Pointing = new V(mouse.x / scale, mouse.y / scale); foreach (var a in m_Arrows) { double d = Arrows3D.Far(a, eye, mouse, out double half) / scale; if (d < m_NearFar) { m_NearFar = d; m_NearEdge = Math.Max(0, d - half / scale); m_Near = a; } }
                 m_Steady.Hold(m_Near, m_NearFar);
             }
-            if (p != null) m_HitAt = Now; else if (m_Lit != null && Now - m_HitAt < kBlink) return null;
-            if (eye == null || plan == null || p == null) { m_Lit = null; return null; }
+            if (p != null) m_HitAt = Now; else if (Now - m_HitAt < kBlink) return null;
+            if (eye == null || plan == null || p == null) { m_Lit = null; m_Shown.Clear(); m_Marks.Clear(); return null; }
             float wide = 540f / math.tan(math.radians(eye.fieldOfView) / 2f); var pointer = new V(mouse.x / scale, mouse.y / scale);
             Func<P, KeyValuePair<V, double>> see = at => { var s = eye.WorldToScreenPoint(Definitions.To(at)); return new KeyValuePair<V, double>(new V(s.x / scale, s.y / scale), s.z > 0 ? wide / s.z : 0); };
-            // On an arrow, a grey one too, or on a point, it is not at the road behind it.
-            var aims = new List<V>(); double point = 1e9; foreach (var h in m_Handles) if (Pointed.Shows(h, m_Lit)) { var s = see(h.at); if (s.Value <= 0) continue; point = Math.Min(point, (s.Key - pointer).Length); if (h.knob != Settings.kStub) aims.Add(s.Key); }
-            // Beside an arrow a point that is nearer comes first.
-            if (m_NearFar >= Steady.kNear || point < m_NearEdge) m_Near = null;
-            var on = Pointed.Under(m_Spots, see, pointer, m_Lit, out double own); m_Lit = m_Steady.Light(m_Lit, on?.thing, own, m_Near != null, pointer, aims, Now);
-            return on != null && on.Value.thing == m_Lit && point >= Steady.kNear && m_Near == null ? on : null;
+            var on = Pointed.Under(m_Spots, see, pointer, m_Far); Func<string, IEnumerable<V>> aims = road => m_Handles.Where(h => h.knob != Settings.kStub && Pointed.Shows(h, road)).Select(h => see(h.at)).Where(x => x.Value > 0).Select(x => x.Key);
+            m_Shown = m_Steady.Show(m_Far, on?.thing, m_NearFar < Steady.kNear, pointer, aims, Now); m_Marks.Clear(); foreach (var h in m_Handles) { var x = see(h.at); if (x.Value > 0 && (Shows(h) || (x.Key - pointer).Length < Steady.kShows)) m_Marks.Add(new Pointed.Mark { point = h, at = x.Key, half = Pointed.kPoint * x.Value }); }
+            // On an arrow, a grey one too, it is not at the road or point behind it. Beside one a point that is nearer comes first.
+            if (m_NearFar >= Steady.kNear || m_Marks.Any(x => (x.at - pointer).Length < m_NearEdge)) m_Near = null;
+            if (m_Near != null) on = null; m_Lit = on?.thing; return on;
         }
         private static float Far(Camera eye, P at, float2 mouse) { var s = eye.WorldToScreenPoint(Definitions.To(at)); return s.z <= 0 ? 1e9f : math.distance(new float2(s.x, s.y), mouse); }
 
+        /// <summary>The points that show while nothing is dragged, for the texts beside the pointer: they must not cover one. On a screen 1080 high, from its lower edge.</summary>
+        internal IEnumerable<V> InSight => m_Placed && m_Dragged == null ? m_Marks.Select(x => x.at) : Enumerable.Empty<V>();
         /// <summary>Where the pointer is on the screen.</summary>
         private float2 Pointer(Camera eye) { var p = hand?.On is P on ? eye.WorldToScreenPoint(Definitions.To(on)) : InputManager.instance.mousePosition; return new float2(p.x, p.y); }
 
@@ -780,7 +783,7 @@ namespace Instachange
             // On the newest plan the point that is dragged is the one of the same ramp, or else the nearest for the same size.
             if (held != null) foreach (var h in m_Handles.Where(h => h.knob == held.Value.knob && h.own == held.Value.own)) if (mine == null || (h.at.Flat - held.Value.at.Flat).Length < (mine.Value.at.Flat - held.Value.at.Flat).Length) mine = h;
             Shine(b); if (m_Dragged != null && OverRamp && m_Alone) { V by = m_Hand - m_Pulled; Point(b, new P(m_Dragged.Value.at.Flat + by, m_Dragged.Value.at.y), s_Hot); return; }
-            foreach (var h in m_Handles) if (m_Dragged == null ? Pointed.Shows(h, m_Lit) : mine != null && mine.Value.at.Flat.Equals(h.at.Flat))
+            foreach (var h in m_Handles) if (m_Dragged == null ? m_Marks.Any(x => x.point.at.Equals(h.at)) || Pointed.Shows(h, null) : mine != null && mine.Value.at.Flat.Equals(h.at.Flat))
             {
                 bool own = mine != null && mine.Value.at.Flat.Equals(h.at.Flat), hot = own || held != null && held.Value.knob == h.knob && !Alone && (h.own == null || !choice.Fixed(h.own, out _)); var at = Definitions.To(h.at) + new float3(0, 1f, 0);
                 b.DrawCircle(new Color(0.1f, 0.15f, 0.2f, 0.9f), hot ? s_Hot : s_Handle, 1.5f, 0, new float2(0f, 1f), at, 14f);

@@ -2,12 +2,15 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Colossal.UI.Binding;
+using Game.Input;
 using Game.Prefabs;
 using Game.UI;
 using Game.UI.Localization;
 using Game.UI.Tooltip;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using RampSolver;
+using Unity.Mathematics;
 
 namespace Instachange
 {
@@ -84,7 +87,20 @@ namespace Instachange
         private static LocalizedString Say(string id, int n) => new LocalizedString($"{Catalog.kText}[{id}]", null, new Dictionary<string, ILocElement> { ["N"] = LocalizedString.Value(n.ToString()) });
 
         private string m_Wrong;
-        protected override void OnUpdate() { try { Tell(); } catch (Exception e) { if (m_Wrong != e.Message) { m_Wrong = e.Message; Mod.log.Error(e, "tooltip"); } } }
+        private TooltipUISystem m_All; private readonly Aside m_Aside = new Aside();
+        private readonly TooltipGroup m_Beside = new TooltipGroup { path = "instachangeBeside" };
+        /// <summary>The game puts all texts below the pointer, to the right. Where a point to drag is there, they go to another side: the price too, which was added before.</summary>
+        private void Move()
+        {
+            if (!m_Tool.Active || !InputManager.instance.mouseOnScreen) return; var points = m_Tool.InSight.ToList(); m_All = m_All ?? World.GetOrCreateSystemManaged<TooltipUISystem>(); var texts = m_All.mouseGroup.children; if (points.Count == 0 || texts.Count == 0) return;
+            var mouse = InputManager.instance.mousePosition; double scale = UnityEngine.Screen.height / 1080.0; var c = m_Aside.Of(new V(mouse.x / scale, mouse.y / scale), texts.Any(x => x is StringTooltip) ? kWide : kPrice, kRow * texts.Count, points, UnityEngine.Screen.width / scale); if (!c.left && !c.above) return;
+            m_Beside.children = texts.ToList(); texts.Clear(); m_Beside.horizontalAlignment = c.left ? TooltipGroup.Alignment.End : TooltipGroup.Alignment.Start; m_Beside.verticalAlignment = c.above ? TooltipGroup.Alignment.End : TooltipGroup.Alignment.Start;
+            m_Beside.position = math.round(new float2(mouse.x + (float)((c.left ? -Aside.kSide : c.above ? Aside.kSide : 0) * scale), UnityEngine.Screen.height - mouse.y + (float)((c.above ? -Aside.kAbove : Aside.kBelow) * scale))); AddGroup(m_Beside);
+        }
+        /// <summary>About how large they are, measured on the owner's recording: a line with a sentence, one with the price, and how high a line is.</summary>
+        private const double kWide = 300, kPrice = 85, kRow = 27;
+
+        protected override void OnUpdate() { try { Tell(); Move(); } catch (Exception e) { if (m_Wrong != e.Message) { m_Wrong = e.Message; Mod.log.Error(e, "tooltip"); } } }
 
         private void Tell()
         {

@@ -45,7 +45,10 @@ internal sealed class Mouse
     public V Middle(Drawn.Arrow a) => On(a, 0.5);
     private double Far(Drawn.Arrow a, V p) => Enumerable.Range(0, 7).Min(i => (On(a, i / 6.0) - p).Length);
 
-    public string Road(V p, string was) => Pointed.Under(spots, See, p, was, out _)?.thing;
+    private readonly Dictionary<string, double> m_Far = new Dictionary<string, double>();
+    public string Road(V p) => Pointed.Under(spots, See, p, m_Far)?.thing;
+    /// <summary>The roads that show their points, and those points.</summary>
+    public HashSet<string> shown = new HashSet<string>(); public List<Pointed.Mark> marks = new List<Pointed.Mark>();
 
     /// <summary>The arrow that a click takes now, a grey one too, or null.</summary>
     public Drawn.Arrow? over;
@@ -56,9 +59,11 @@ internal sealed class Mouse
     public void To(V p)
     {
         m_Now += 1 / 60f; Stand(); over = null; double best = 1e9, edge = 1e9; foreach (var a in arrows) { double d = Far(a, p); if (d < best) { best = d; edge = Math.Max(0, d - (On(a, 0, Solid.kWide / 2) - On(a, 0)).Length); over = a; } }
-        steady.Hold(over, best); var aims = new List<V>(); double point = 1e9; under = null; foreach (var h in m_Points) if (Pointed.Shows(h, lit)) { var s = See(h.at); if (s.Value <= 0) continue; double d = (s.Key - p).Length; if (d < point) { point = d; under = h; } if (h.knob != Settings.kStub) aims.Add(s.Key); }
-        if (best >= Steady.kNear || point < edge) over = null; if (over != null || point >= Steady.kNear) under = null;
-        var on = Pointed.Under(spots, See, p, lit, out double own); lit = steady.Light(lit, on?.thing, own, over != null, p, aims, m_Now);
+        steady.Hold(over, best); string on = Road(p); bool arrow = best < Steady.kNear;
+        shown = steady.Show(m_Far, on, arrow, p, road => m_Points.Where(h => h.knob != Settings.kStub && Pointed.Shows(h, road)).Select(h => See(h.at)).Where(x => x.Value > 0).Select(x => x.Key), m_Now);
+        marks = m_Points.Select(h => new { h, at = See(h.at) }).Where(x => x.at.Value > 0 && (Pointed.Shows(x.h, null) || shown.Any(t => Pointed.Shows(x.h, t)) || (x.at.Key - p).Length < Steady.kShows)).Select(x => new Pointed.Mark { point = x.h, at = x.at.Key, half = Pointed.kPoint * x.at.Value }).ToList();
+        if (!arrow || marks.Any(x => (x.at - p).Length < edge)) over = null; if (over != null) on = null; lit = on;
+        under = over != null ? null : Pointed.Take(marks, p, on != null && m_Plan.can.Contains(on) ? on : null); if (under?.track != null) lit = Pointed.Thing(under.Value.track);
     }
 
     /// <summary>What an arrow covers on the screen: from left to right, and from its foot to its top.</summary>
