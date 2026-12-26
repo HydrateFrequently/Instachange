@@ -2,6 +2,7 @@
   "since": "aed92e7",
   "new": [
     { "what": "Cloverleaf with C-D roads", "types": ["Cloverleaf with C-D roads"] },
+    { "what": "Loop shape of the Turbine", "run": ["shaping"], "only": ["turbine"] },
     { "what": "Raised land", "run": ["ditches"], "only": ["raised land"] }
   ]
 }

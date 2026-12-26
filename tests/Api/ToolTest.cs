@@ -265,9 +265,10 @@ internal static class ToolTest
 
         Test("tool: settings", () =>
         {
-            var c = Pick("Turbine"); Check(c.Fix("sweep_radius", 1e6) && c.Fixed("sweep_radius", out double v) && v == 260, "not held within its range"); Check(!c.Fix("ring_size", 300), "took a size of another type");
-            c.Fix("max_height", 28.4); Check(c.Fixed("max_height", out v) && v == 28, "not rounded"); c.Pick(Solver.Recipes.First(r => r.name == "Stack")); Check(!c.Fixed("sweep_radius", out _) && c.Fixed("max_height", out _), "what stays with another type");
-            c.Pick(Solver.Recipes.First(r => r.name == "Turbine")); Check(c.Fixed("sweep_radius", out _), "a type forgets its sizes"); var q = c.Ask(new Aim(), 5); Check((double)q["settings"]["sweep_radius"] == 260 && (double)q["settings"]["max_height"] == 28, "not in the question"); c.FreeAll(); Check(!c.AnyFixed, "still fixed");
+            var c = Pick("Turbine"); Check(c.Fix("sweep_size", 1e6) && c.Fixed("sweep_size", out double v) && v == 400, "not held within its range"); Check(!c.Fix("ring_size", 300), "took a size of another type");
+            c.Fix("max_height", 28.4); Check(c.Fixed("max_height", out v) && v == 28, "not rounded"); c.Pick(Solver.Recipes.First(r => r.name == "Stack")); Check(!c.Fixed("sweep_size", out _) && c.Fixed("max_height", out _), "what stays with another type");
+            c.Pick(Solver.Recipes.First(r => r.name == "Turbine")); Check(c.Fixed("sweep_size", out _), "a type forgets its sizes"); var q = c.Ask(new Aim(), 5); Check((double)q["settings"]["sweep_size"] == 400 && (double)q["settings"]["max_height"] == 28, "not in the question"); c.FreeAll(); Check(!c.AnyFixed, "still fixed");
+            c.Pick(Solver.Recipes.First(r => r.name == "Turbine")); Check(c.Fix("sweep_roundness", 80), "no roundness"); c.Pick(Solver.Recipes.First(r => r.name == "Stack")); c.Pick(Solver.Recipes.First(r => r.name == "Turbine")); Check(c.Fixed("sweep_roundness", out v) && v == 80, "the tile forgets how round it was"); Check(Sheet.Few(c.type).Contains("sweep_roundness"), "roundness is not in the simple view"); c.FreeAll();
             c.angle = 60; c.Pick(Solver.Recipes.First(r => r.name == "Full Y")); Check(c.angle == 75, "an angle that the type cannot have"); c.compact = c.flow = c.low = false; Check((double)c.Ask(new Aim(), 5)["settings"]["flow"] == 1, "nothing preferred");
         });
 
@@ -553,7 +554,7 @@ internal static class ToolTest
                     did++; c.Settle(); string now = Mixed.Of(d.type, d.used); Check(now != null && now != kinds && d.type == c.type.name, $"{name}: {ramp} gives {d.type}"); Check(c.Ask(a, 5)["type"].ToString() == "=" + d.type, "another type in the next question");
                     // The others are of the same kind as before, and with the sizes held they hardly move. Outer ramps go around what is there.
                     if (kinds.Length == 4) for (int i = 0; i < 4; i++) Check((now[i] != kinds[i]) == (ramp == "left" + (i + 1)), $"{name}: {ramp} from {kinds} to {now}");
-                    foreach (var h in d.Handles().Where(h => h.track != null && h.track.StartsWith("left", StringComparison.Ordinal))) Check(h.knob == (now[h.track[4] - '1'] == 'L' ? "loop_radius" : now[h.track[4] - '1'] == 'F' ? "flyover_radius" : "sweep_radius"), $"{name}: {h.track} of {now} has {h.knob}");
+                    foreach (var h in d.Handles().Where(h => h.track != null && h.track.StartsWith("left", StringComparison.Ordinal))) Check(h.knob == (now[h.track[4] - '1'] == 'L' ? "loop_radius" : now[h.track[4] - '1'] == 'F' ? "flyover_radius" : "sweep_size"), $"{name}: {h.track} of {now} has {h.knob}");
                     string away = string.Join(", ", p.roads.Select(x => x.track).Distinct().Where(t => t != ramp && t.Length > 2 && !t.StartsWith("right", StringComparison.Ordinal) && d.roads.Any(x => x.track == t)).Select(t => new { t, by = Off(p, d, t) }).Where(x => x.by > 3).Select(x => $"{x.t} {x.by:0} m"));
                     Console.WriteLine($"       {name}, {ramp}: {kinds} to {now}, {asked} questions, {w.Elapsed.TotalSeconds:0.0} s{(loose ? ", other sizes free" : "")}{(away == "" ? "" : ", moves " + away)}");
                     if (kinds.Length == 4) Check(away == "" && !loose, $"{name}: {ramp} to {now} also moves {away}");

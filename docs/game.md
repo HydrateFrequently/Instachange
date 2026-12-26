@@ -177,6 +177,6 @@ New since the SPUI, and **not seen in the game yet**.
 **Found outside the game:**
 
 - Hills of 130 m have no solution for nearly every type, and some types fail at 70 m.
-- A turbine with `sweep_radius` 110 has four pillars only 2.2 to 2.5 m from a road.
+- A turbine whose left turns bend with 110 m (then `sweep_radius` 110) had four pillars only 2.2 to 2.5 m from a road.
 
 **Only tested outside the game:** railways passing through, staying inside an area, and traffic on the left.
