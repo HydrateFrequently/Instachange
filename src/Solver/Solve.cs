@@ -228,7 +228,7 @@ namespace RampSolver
         private static Pieces Bits(Plan plan) { var copy = plan.Flipped().Flipped(); Levels.Again(copy); return new Pieces(copy); }
 
         /// <summary>How many posts would stand on a road.</summary>
-        private static int OnRoads(Pieces bits) => PostList.Of(bits).Count(p => p.room < 0);
+        private static int OnRoads(Pieces bits) { int n = 0; foreach (var p in PostList.Of(bits, 0)) if (p.room < 0) n++; return n; }
 
         /// <summary>By how many metres it did not fit, or 0. Of the same reason with other numbers the nearest miss is told: it says how much has to change.</summary>
         internal static double Miss(string why) { var m = System.Text.RegularExpressions.Regex.Match(why, @"(\d+) m too (short|little)"); return m.Success ? double.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) : 0; }
@@ -303,9 +303,12 @@ namespace RampSolver
         /// For each place of a track whether its posts can stand there: not on a road below, with its extra lanes, and not right beside it.
         /// wide: with some room to spare.
         /// </summary>
-        public static bool[] Free(Plan p, Track up, bool wide)
+        public static bool[] Free(Plan p, Track up, bool wide) { var free = Free(p, up, out var more); return wide ? more : free; }
+
+        /// <summary>Both at once: wide is the one with room to spare.</summary>
+        internal static bool[] Free(Plan p, Track up, out bool[] wide)
         {
-            var free = Enumerable.Repeat(true, up.Count).ToArray(); var posts = new V[up.Count][];
+            var free = new bool[up.Count]; wide = new bool[up.Count]; for (int i = 0; i < free.Length; i++) free[i] = wide[i] = true; var posts = new V[up.Count][];
             foreach (var m in p.meetings)
             {
                 if (m.same || m.Over != up) continue;
@@ -315,8 +318,16 @@ namespace RampSolver
                 {
                     if (Layers.Covered(p, low, j)) continue;
                     double right = 0; int lanes = low.kind == Kind.Fixed ? low.lanes : p.Lanes(low, low.Station(j), out right, 5);
-                    double near = low.width / 2 + p.limits.pillar + (wide ? 2 : 0) + Math.Max(0, lanes - low.lanes) * p.limits.lane / 2; var at = right == 0 ? low.p[j] : low.Beside(low.Station(j), right, out _);
-                    for (int i = a; i <= b; i++) if (free[i]) foreach (var q in posts[i] ?? (posts[i] = Posts(p, up, i))) if ((at - q).Length < near) { free[i] = false; break; }
+                    double bare = low.width / 2 + p.limits.pillar, add = Math.Max(0, lanes - low.lanes) * p.limits.lane / 2, near = bare + 0 + add, far = bare + 2 + add, sure = far * far * (1 + 1e-9); var at = right == 0 ? low.p[j] : low.Beside(low.Station(j), right, out _);
+                    for (int i = a; i <= b; i++)
+                    {
+                        if (!free[i]) continue; // nor is there room to spare
+                        foreach (var q in posts[i] ?? (posts[i] = Posts(p, up, i)))
+                        {
+                            double x = at.x - q.x, z = at.z - q.z, d = x * x + z * z; if (d > sure) continue;
+                            d = Math.Sqrt(d); if (d < far) wide[i] = false; if (d < near) { free[i] = false; break; }
+                        }
+                    }
                 }
             }
             return free;
@@ -325,11 +336,13 @@ namespace RampSolver
         /// <summary>Where the posts of a pillar stand at a place. Where a lane begins or ends the game may take those of either side: all of them.</summary>
         internal static V[] Posts(Plan p, Track up, int i)
         {
-            var r = new List<V>();
-            foreach (int side in new[] { -1, 1 })
+            double s = up.Station(i), back, on, off0 = p.limits.Post(up, p.Lanes(up, s + -1 * 2, out back, 5)), off1 = p.limits.Post(up, p.Lanes(up, s + 1 * 2, out on, 5)); V at = up.p[i], side = V.Right(up.heading[i]);
+            if (off0 == off1 && back == on) return off0 == 0 ? new[] { at + side * back } : new[] { at + side * (back - off0), at + side * (back + off0) };
+            var r = new List<V>(4); if (off0 == 0) r.Add(at + side * back); else { r.Add(at + side * (back - off0)); r.Add(at + side * (back + off0)); }
+            for (int k = off1 == 0 ? 0 : -1; k <= 1; k += 2)
             {
-                double s = up.Station(i), right; int lanes = p.Lanes(up, s + side * 2, out right, 5); double off = p.limits.Post(up, lanes);
-                foreach (double x in off == 0 ? new[] { right } : new[] { right - off, right + off }) { var q = up.p[i] + V.Right(up.heading[i]) * x; if (r.All(z => (z - q).Length > 0.1)) r.Add(q); }
+                var q = at + side * (on + k * off1); bool other = true; foreach (var z in r) if (!((z - q).Length > 0.1)) { other = false; break; }
+                if (other) r.Add(q);
             }
             return r.ToArray();
         }

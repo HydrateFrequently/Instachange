@@ -32,12 +32,14 @@ namespace RampSolver
         /// <summary>In how many equal pieces the game cuts a bridge of this length.</summary>
         public static int Cuts(double length, double bridge) => Math.Max(1, (int)Math.Ceiling((length - kSlack) / bridge));
 
-        public static List<Post> Of(Pieces cut)
+        public static List<Post> Of(Pieces cut) => Of(cut, 99);
+
+        /// <summary>The same, looking for roads only up to so far from a post. With 0 only the posts that stand on a road get one, which is much faster.</summary>
+        internal static List<Post> Of(Pieces cut, double far)
         {
             var plan = cut.plan; var r = new List<Post>(); var ends = new Dictionary<int, List<Tuple<Bit, bool>>>();
             foreach (var b in cut.bits)
                 foreach (bool start in new[] { true, false }) { int n = start ? b.from : b.to; if (!ends.TryGetValue(n, out var l)) ends[n] = l = new List<Tuple<Bit, bool>>(); l.Add(Tuple.Create(b, start)); }
-            var lines = cut.bits.Select(b => Enumerable.Range(0, (int)Math.Ceiling(b.length / 3) + 1).Select(i => { double t = i / Math.Ceiling(b.length / 3); return new P(b.At(t), b.Height(t)); }).ToArray()).ToList();
             foreach (var e in ends)
             {
                 var node = cut.nodes[e.Key]; if (e.Value.Max(x => Layers.Rise(plan, node.Flat, node.y, x.Item2 ? x.Item1.b.Flat - x.Item1.a.Flat : x.Item1.d.Flat - x.Item1.c.Flat, x.Item1.width / 2)) <= Pieces.kHigh) continue; int first = r.Count;
@@ -50,7 +52,7 @@ namespace RampSolver
             }
             foreach (var b in cut.bits)
             {
-                int n = Cuts(b.Run(), plan.limits.bridge); if (n < 2) continue; double run = b.Run(), gone = 0, high = 0; for (int i = 0; i <= 8; i++) high = Math.Max(high, Layers.Rise(plan, b, i / 8.0));
+                double run = b.Run(); int n = Cuts(run, plan.limits.bridge); if (n < 2) continue; double gone = 0, high = 0; for (int i = 0; i <= 8; i++) high = Math.Max(high, Layers.Rise(plan, b, i / 8.0));
                 if (high <= Pieces.kHigh) continue; V was = b.a.Flat; int next = 1;
                 for (int i = 1; i <= 200 && next < n; i++)
                 {
@@ -59,16 +61,36 @@ namespace RampSolver
                     if (Layers.Rise(plan, q, y, way, b.width / 2) > Pieces.kHigh) Add(r, plan, b, new P(q, y), Math.Atan2(way.z, way.x), true, r.Count);
                 }
             }
+            if (r.Count == 0) return r; bool tunnels = Layers.Digs(plan) && !Layers.Open(plan); var lines = new P[cut.bits.Count][]; var box = new double[cut.bits.Count * 5];
+            for (int j = 0; j < lines.Length; j++)
+            {
+                // A curve lies between its four points. With a little more, for rounding.
+                var b = cut.bits[j]; int k = j * 5; const double kMore = 1e-3;
+                box[k] = Math.Min(Math.Min(b.a.x, b.b.x), Math.Min(b.c.x, b.d.x)) - kMore; box[k + 1] = Math.Max(Math.Max(b.a.x, b.b.x), Math.Max(b.c.x, b.d.x)) + kMore;
+                box[k + 2] = Math.Min(Math.Min(b.a.z, b.b.z), Math.Min(b.c.z, b.d.z)) - kMore; box[k + 3] = Math.Max(Math.Max(b.a.z, b.b.z), Math.Max(b.c.z, b.d.z)) + kMore; box[k + 4] = Math.Min(Math.Min(b.a.y, b.b.y), Math.Min(b.c.y, b.d.y)) - kMore;
+            }
             foreach (var p in r)
-                for (int j = 0; j < cut.bits.Count; j++)
+            {
+                double x = p.at.x, z = p.at.z, top = p.at.y - 4; p.room = far;
+                for (int j = 0; j < lines.Length; j++)
                 {
-                    var b = cut.bits[j]; double half = b.width / 2 + kPost;
-                    foreach (var q in lines[j])
+                    int k = j * 5; if (box[k + 4] > top) continue; var b = cut.bits[j]; double half = b.width / 2 + kPost, reach = p.room + half; if (reach <= 0) continue;
+                    double dx = x < box[k] ? box[k] - x : x > box[k + 1] ? x - box[k + 1] : 0, dz = z < box[k + 2] ? box[k + 2] - z : z > box[k + 3] ? z - box[k + 3] : 0, most = reach * reach * (1 + 1e-9); if (dx * dx + dz * dz > most) continue;
+                    foreach (var q in lines[j] ?? (lines[j] = Line(b)))
                     {
-                        if (q.y > p.at.y - 4) continue; double room = (q.Flat - p.at.Flat).Length - half; if (room >= p.room || Layers.Digs(plan) && !Layers.Open(plan) && q.y - plan.Ground(q.Flat) <= -Layers.kTunnel) continue;
-                        p.room = room; p.on = b.track; p.low = q.y - plan.Ground(q.Flat);
+                        if (q.y > top) continue; dx = q.x - x; dz = q.z - z; double d = dx * dx + dz * dz; if (d > most) continue;
+                        double room = Math.Sqrt(d) - half; if (room >= p.room || tunnels && q.y - plan.Ground(q.Flat) <= -Layers.kTunnel) continue;
+                        p.room = room; p.on = b.track; p.low = q.y - plan.Ground(q.Flat); reach = room + half; most = reach * reach * (1 + 1e-9);
                     }
                 }
+            }
+            return r;
+        }
+
+        /// <summary>The places of a piece, 3 m from each other.</summary>
+        private static P[] Line(Bit b)
+        {
+            double n = Math.Ceiling(b.length / 3); var r = new P[(int)n + 1]; for (int i = 0; i < r.Length; i++) { double t = i / n; r[i] = new P(b.At(t), b.Height(t)); }
             return r;
         }
 
