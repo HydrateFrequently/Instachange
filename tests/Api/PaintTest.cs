@@ -15,7 +15,7 @@ internal static class PaintTest
     private static double Long(Stroke s) => s.at.Zip(s.at.Skip(1), (a, b) => (b.Flat - a.Flat).Length).Sum();
     private static List<Stroke> Of(List<Stroke> all, Rule rule) => all.Where(s => s.rule == rule).ToList();
 
-    private static Drawn Plan(FakeCity city, string type)
+    internal static Drawn Plan(FakeCity city, string type)
     {
         var c = new Choice(); c.Pick(Solver.Recipes.First(r => r.name == type)); Solving.game = city; var aim = Aim.At(city, new V(0, 0), c); var r = JObject.Parse(Api.Solve(c.Ask(aim, 20).ToString(), null, default).Result);
         return ((JArray)r["plans"]).Count == 0 ? null : Drawn.Of(r["plans"][0], aim, 0);
