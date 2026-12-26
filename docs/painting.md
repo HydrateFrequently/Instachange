@@ -22,6 +22,8 @@ Lanes, stripes, arrows and words as on real roads, worked out by the mod and kep
 
 **Which roads** (`Which`, the only place): highways and ramps, all junctions where one of them ends, and the other roads that end at such a junction, up to their next junction. That next junction is read but not painted. Bridges and tunnels are the same to it.
 
+**A trap.** The game copies the marks of the ways through a junction to the lanes that lead there. At the end of a two-way road that is "turns round", so only ways through a junction may be left out for it: until 2026-12-26 the lane was left out too, and the road there was painted as if it had one lane less.
+
 **When.** The game marks what it makes anew with `Updated` and takes that off at the end of the frame. `LaneSystem` makes the lanes of all marked roads and junctions anew, whoever marked them, so other mods that remake a junction are seen too. The ends of the neighbours' lanes can change with it, so those are read again as well. Nothing more happens when the lanes are the same as before, which is so for most marks in a growing city. Otherwise the roads around are worked out again: those that hang together with the change, from one that touches to the next, up to 460 m in a straight line (300 m for the short dashes of `Painter`, the rest for softly moved lanes; the rest is a guess).
 
 **How.** Reading takes at most about 2 ms of a frame, handing over 1.5 ms. Everything else runs on another thread, one portion of up to 40 roads at a time with all the roads around them, the newest change first. A result for a road that has changed again since is dropped, and one that looks the same as before is not handed over. After loading, all highways are found first; painting begins when all are read.
