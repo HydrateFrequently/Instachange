@@ -30,8 +30,8 @@ namespace Instachange
     {
         /// <summary>From the game's number for a speed to km/h on its signs, as in RulesSystem.</summary>
         private const double kShown = 1.8;
-        /// <summary>Ways that nobody shall take, ways in and out of buildings beside the road, runways, and turning round: none of them has paint of its own.</summary>
-        private const CarLaneFlags kNone = CarLaneFlags.Forbidden | CarLaneFlags.SideConnection | CarLaneFlags.Runway | CarLaneFlags.UTurnLeft | CarLaneFlags.UTurnRight;
+        /// <summary>Ways that nobody shall take, ways in and out of buildings beside the road, and runways: none of them has paint of its own. Nor has a way through a junction that only turns round.</summary>
+        private const CarLaneFlags kNone = CarLaneFlags.Forbidden | CarLaneFlags.SideConnection | CarLaneFlags.Runway, kRound = CarLaneFlags.UTurnLeft | CarLaneFlags.UTurnRight;
 
         private readonly EntityManager m_EM;
         private readonly ILanePlaces m_Places;
@@ -83,7 +83,7 @@ namespace Instachange
         private ReadLane Lane(Entity e)
         {
             if (!There(e) || !m_EM.HasComponent<CarLane>(e) || m_EM.HasComponent<SecondaryLane>(e) || m_EM.HasComponent<MasterLane>(e)) return null; bool node = m_EM.HasComponent<NodeLane>(e); if (!node && !m_EM.HasComponent<EdgeLane>(e)) return null;
-            var car = m_EM.GetComponentData<CarLane>(e); if ((car.m_Flags & kNone) != 0) return null; var prefab = m_EM.GetComponentData<PrefabRef>(e).m_Prefab;
+            var car = m_EM.GetComponentData<CarLane>(e); if ((car.m_Flags & (node ? kNone | kRound : kNone)) != 0) return null; /* the game also marks the lane of a road that leads to such a way (LaneOverlapSystem), as at every end of a two-way road, and that one is a lane like others */ var prefab = m_EM.GetComponentData<PrefabRef>(e).m_Prefab;
             if (!m_EM.HasComponent<CarLaneData>(prefab) || (m_EM.GetComponentData<CarLaneData>(prefab).m_RoadTypes & Game.Net.RoadTypes.Car) == 0) return null;
             var c = m_EM.GetComponentData<Curve>(e).m_Bezier; if (m_Places != null) c = m_Places.Own(e, c); float width = m_EM.GetComponentData<NetLaneData>(prefab).m_Width; if (node) width += math.csum(m_EM.GetComponentData<NodeLane>(e).m_WidthOffset) / 2;
             var ends = m_EM.GetComponentData<Lane>(e);

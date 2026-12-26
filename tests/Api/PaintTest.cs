@@ -119,6 +119,14 @@ internal static class PaintTest
                 Check(v.Max(s => s.at.Max(p => ramp(p.z) - 4)) < 4.8, name + ": stripes where there is no road any more");
             }
         });
+        Test("paint: a two-way road that ends", () =>
+        {
+            // Two lanes one way and one the other, up to where the road ends. All that the game has there is turning round, which is not read.
+            foreach (var g in Region.All)
+            {
+                var all = PaintWork.Of(new[] { Lane(0, 150, z => 0), Lane(0, 150, z => kWide), Lane(150, 0, z => -kWide) }, g, false, true); var e = Of(all, Rule.Edge); Check(e.Count == 2 && e.All(s => !s.yellow && Math.Abs(Long(s) - 150) < 1), g.name + ": not one white line at each side"); Check(Of(all, Rule.Lane).Count > 5 && Of(all, Rule.Middle).Count > 0, g.name + ": no lines between the lanes"); Check(Of(all, Rule.Arrow).Count == 0, g.name + ": arrows for a lane that ends, where the whole road does");
+            }
+        });
         Test("paint: roads on two levels", () =>
         {
             var g = Region.All[0]; var one = Painter.Paint(new[] { Lane(0, 100, z => 0) }, g, false).Count; var two = Painter.Paint(new[] { Lane(0, 100, z => 0), Lane(0, 100, z => 1, 6) }, g, false).Count; Check(two == 2 * one, "a road over another changes its paint"); Check(Painter.Paint(new[] { Lane(0, 100, z => 0), Lane(0, 100, z => 0.5) }, g, false).Count == 2, "a line runs through a lane");
