@@ -156,8 +156,8 @@ namespace Instachange
             foreach (var s in ways.OrderByDescending(s => s.Item1)) { if (m_There != null && !Others(s.Item2, s.Item3, s.Item4)) continue; s.Item2.may[s.Item3, s.Item4] = false; if (!need.IsSubsetOf(Reached())) s.Item2.may[s.Item3, s.Item4] = true; }
         }
 
-        /// <summary>Between a ramp and the other direction of a highway that is one road. Nobody turns there, also where the plan leaves no other way to go.</summary>
-        internal static bool Against(Arm a, Arm b) => (a.Main && a.Two && b.Ramp || a.Ramp && b.Main && b.Two) && Math.Abs(Angle(a, b)) > 90;
+        /// <summary>Between a ramp and the other direction of a road that has both: that is turning round, and nobody does it there, also where there is no other way to go. On a highway of a plan any turn against the traffic counts.</summary>
+        internal static bool Against(Arm a, Arm b) => (a.Two && b.Ramp && !b.Two || a.Ramp && !a.Two && b.Two) && Math.Abs(Angle(a, b)) > (a.Main || b.Main ? 90 : 150);
 
         private static void Each(Meeting m, Action<int, int> f) { for (int i = 0; i < m.arms.Count; i++) for (int j = 0; j < m.arms.Count; j++) if (m.may[i, j]) f(i, j); }
         /// <summary>Whether traffic from arm i can go anywhere else than to arm j, and arm j is reached from elsewhere.</summary>
