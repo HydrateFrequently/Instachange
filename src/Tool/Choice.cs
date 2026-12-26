@@ -105,6 +105,21 @@ namespace Instachange
         private readonly Dictionary<string, double> m_Own = new Dictionary<string, double>();
         public void ForgetOwn() { m_Own.Clear(); Order(0, null); if (IsMixed) type = m_Tile; IsMixed = false; Settle(); }
 
+        /// <summary>
+        /// While the end of a road is dragged it can join another road and come loose again. Each time all begins from how it was, so that nothing stays of a length or a turn on the way.
+        /// The result puts everything back that dragging an end can change, as often as it is called.
+        /// </summary>
+        public Action Kept()
+        {
+            var general = new Dictionary<string, double>(m_General); var own = new Dictionary<string, double>(m_Own); var bends = (double[])m_Bends.Clone(); double turned = rotation, apart = angle; int many = m_Spokes, wide = lanes; var turns = m_Turns; var here = m_Here;
+            var held = m_Held == null ? null : new Dictionary<string, double>(m_Held); string of = m_HeldType; var swapped = m_Swapped;
+            return () =>
+            {
+                m_General.Clear(); foreach (var x in general) m_General[x.Key] = x.Value; m_Own.Clear(); foreach (var x in own) m_Own[x.Key] = x.Value; bends.CopyTo(m_Bends, 0); rotation = turned; angle = apart; m_Spokes = many; lanes = wide; m_Turns = turns;
+                m_Here = here; m_Held = held == null ? null : new Dictionary<string, double>(held); m_HeldType = of; m_Swapped = swapped;
+            };
+        }
+
         // ---- the mirror image ----
 
         /// <summary>The interchange as its mirror image (see RampSolver.Site.flipped). It stays for the next one, as the rotation does.</summary>

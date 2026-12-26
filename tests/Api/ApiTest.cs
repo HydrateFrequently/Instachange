@@ -506,7 +506,9 @@ string text = (string)r["case"]; Check(text == null || Case.Write(Case.Read(text
             if ((bool)r["ok"]) for (int i = 0; i < 2; i++) Check(Math.Abs((int)p["size_m"][i] - (int)r["plans"][0]["size_m"][i]) <= 2, $"{p["size_m"]} became {r["plans"][0]["size_m"]}");
         });
 
-        foreach (var t in s_Tests.Where(t => words.Length == 0 || words.Any(w => t.Key.Contains(w))))
+        // "3/40" is every fortieth test from the fourth on, for several processes side by side.
+        var share = words.Select(w => System.Text.RegularExpressions.Regex.Match(w, @"^(\d+)/(\d+)$")).FirstOrDefault(m => m.Success); words = words.Where(w => share == null || w != share.Value).ToArray(); int number = 0;
+        foreach (var t in s_Tests.Where(t => words.Length == 0 || words.Any(w => t.Key.Contains(w))).Where(t => share == null || number++ % int.Parse(share.Groups[2].Value) == int.Parse(share.Groups[1].Value)).ToList())
         {
             s_Name = t.Key; int was = s_Failed; var watch = Stopwatch.StartNew(); var warned = new List<string>(); Solving.warn = m => { lock (warned) warned.Add(m); };
             try { t.Value(); } catch (Exception e) { Check(false, e.ToString()); }
