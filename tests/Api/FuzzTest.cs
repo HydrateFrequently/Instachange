@@ -81,10 +81,15 @@ internal static class FuzzTest
                             else if (what < 0.95) { c.TurnOver(aim, plan, true); did += ", flips"; }
                             else { c.FreeAll(); did += ", resets all"; }
                         }
+                        // The switch for tight bends goes on and off in between, as on the options page, and sizes go down to the end of the slider.
+                        if (chance() < 0.15) { Sheet.Tight = !Sheet.Tight; planner.ForgetMarks(); if (!Sheet.Tight) c.Raise(); did += Sheet.Tight ? ", allows tight bends" : ", forbids tight bends"; }
+                        if (chance() < 0.12) { c.Across = c.Ends[0]; did += ", smallest size"; }
                         planner.Start(c.Ask(aim, 3), aim, c.rotation); for (int w = 0; w < 1500 && planner.Busy; w++) System.Threading.Thread.Sleep(10);
                         Check(!planner.Busy, did + ": still looking after 15 s"); var got = planner.News(out bool done); var refused = planner.Refused; plan = got?.FirstOrDefault() ?? planner.Near;
                         Check(refused == null || refused.title != "fault", did + ": a fault"); Check(plan != null || refused != null, did + ": neither a plan nor a reason");
                         if (got != null && got.Count > 0) { plans++; Check(!plan.Broken && plan.faults.Count == 0 && plan.roads.Count > 0, did + ": a plan that is not whole: " + string.Join("; ", plan.faults)); } else if (plan != null) near++; else none++;
+                        // The marks of the sliders are still being looked for when the next question comes.
+                        if (got != null && got.Count > 0) { var recipe = Solver.Find(plan.type); planner.Mark(c.AskAs(aim, plan), Sheet.Of(recipe.At(c.Between(aim))).Where(r => !r.toggle && plan.used.ContainsKey(r.name)).Select(r => r.From(plan.used[r.name])).ToList()); if (chance() < 0.5) System.Threading.Thread.Sleep(random.Next(300)); }
                         if (plan != null) { plan.Handles(); plan.Arrows(0); Rules.Of(plan, name => city.Named(name, out _), city.Left); }
                     }
                     catch (Exception e) { Check(false, did + ": " + e); c = null; }
@@ -92,7 +97,7 @@ internal static class FuzzTest
                     if (did.Length > 700) did = "…" + did.Substring(did.Length - 600);
                 }
             }
-            finally { planner.Stop(); Solving.warn = before; }
+            finally { planner.Stop(); planner.ForgetMarks(); Solving.warn = before; Sheet.Tight = false; }
             Console.WriteLine($"fuzz: {count} steps of a player from seed {seed}, {plans} plans, {near} shown though they do not fit, {none} with a reason alone");
         });
     }
