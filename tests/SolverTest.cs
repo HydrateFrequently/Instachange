@@ -309,7 +309,7 @@ internal static class SolverTest
                 foreach (var t in q.Best.tracks.Where(t => t.name.StartsWith("left")))
                 {
                     // At a right angle a sweep crosses both highways at that distance, and reaches further out between them the more oval it is.
-                    double far = t.p[t.Count / 2].Length / size, wide = 0.31 + 0.53 * v / 100; Check(g != 90 || Math.Abs(t.radius - wide * far * size) < 3, $"{what}: {t.name} bends with {t.radius:0} m and reaches out {far * size:0} m"); if (g != 90) continue;
+                    double far = t.p[t.Count / 2].Length / size, broad = 0.31 + 0.53 * v / 100; Check(g != 90 || Math.Abs(t.radius - broad * far * size) < 3, $"{what}: {t.name} bends with {t.radius:0} m and reaches out {far * size:0} m"); if (g != 90) continue;
                     foreach (var h in q.Best.tracks.Where(h => h.name == "A+" || h.name == "B+")) for (int i = 1; i < t.Count; i++) { V a = V.Right(h.heading[0]), b = V.Along(h.heading[0]); double one = t.p[i - 1].Dot(a), two = t.p[i].Dot(a); if (one * two >= 0) continue; double at = Math.Abs(t.p[i].Dot(b)); Check(Math.Abs(at - size) < 6, $"{what}: {t.name} crosses {h.name} {at:0} m out, and {size:0} were asked for"); }
                     Check(v > 0 || far > 1.3, $"{what}: an oval that reaches out only {far:0.00} times as far"); Check(v < 100 || far < 1.12, $"{what}: a circle that reaches out {far:0.00} times as far");
                 }
