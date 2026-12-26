@@ -259,7 +259,7 @@ namespace Instachange
                     // With all types there are several plans for one question: go through those first.
                     if (choice.type == null && m_Trials.Step((int)v)) return;
                     if (choice.variant + (int)v < 1) return; choice.variant += (int)v; choice.LetGo(); break;
-                case "flip": choice.TurnOver(m_Aim, Last, m_Placed); m_Planner.ForgetMarks(); m_Relax = choice.Holds; break;
+                case "flip": choice.TurnOver(m_Aim, Last, m_Placed); m_Planner.ForgetMarks(); break;
                 case "rotation": if (Tied) return; choice.rotation = Choice.Turn(v); break;
                 case "angle": choice.angle = Math.Max(choice.LeastAngle, Math.Min(choice.MostAngle, v)); break;
                 case "spokes": choice.spokes = (int)v; choice.LetGo(); choice.ForgetOwn(); m_Planner.ForgetMarks(); break;
@@ -267,8 +267,7 @@ namespace Instachange
                 case "through": choice.through = (Through)Math.Max(0, Math.Min(2, (int)v)); break;
                 case "roadLanes": choice.roadLanes = Math.Max(1, Math.Min(Choice.kRoads.Length, (int)v)); break;
                 case "gap": choice.gap = v <= 0 ? (double?)null : Math.Min(80, v); break;
-                // Highways that bend otherwise often need other sizes: then those that the player has not fixed follow.
-                case "bend": case "secondBend": choice.Bend(name == "secondBend", v); m_Relax = choice.Holds; break;
+                case "bend": case "secondBend": choice.Bend(name == "secondBend", v); break;
                 case "compact": choice.compact = on; choice.LetGo(); break; case "flow": choice.flow = on; choice.LetGo(); break; case "low": choice.low = on; choice.LetGo(); break;
                 case "size": choice.Across = v <= 0 ? (double?)null : v; choice.LetGo(); break;
                 case "auto": choice.auto = on; if (!on || !choice.Holds) return; choice.LetGo(); break;
@@ -278,14 +277,12 @@ namespace Instachange
                 // Only the land beside the ditch changes, so the plan stays.
                 case "fix:" + Ditch.kSides: choice.Fix(Ditch.kSides, v); return; case "free:" + Ditch.kSides: choice.Free(Ditch.kSides); return;
                 default:
-                    // Another angle between the arms of a Y needs other bends as soon as the held ones have no room, so there they follow too.
-                    // So do rounder or longer loops of a Turbine, which can need more room.
-                    // The ends of a dogbone move out as far as they have to. Where that is not enough, the other held sizes follow once.
-                    if (name.StartsWith("fix:", StringComparison.Ordinal)) { if (!choice.Fix(name.Substring(4), v)) return; if (name == "fix:dogbone" || name == "fix:" + Collector.kRoads || name == "fix:cd_lanes" || name == "fix:" + Ends.kArms || name == "fix:outside" || name == "fix:sweep_roundness") m_Relax = choice.Holds; }
+                    if (name.StartsWith("fix:", StringComparison.Ordinal)) { if (!choice.Fix(name.Substring(4), v)) return; }
                     else if (name.StartsWith("free:", StringComparison.Ordinal)) choice.Free(name.Substring(5)); else return;
                     break;
             }
-            Change(); m_SetAt = Now;
+            // Where the change does not fit with the others as they are, those that the player has not set give way, only as much as needed: see Choice.Again.
+            m_Relax = choice.Holds; Change(); m_SetAt = Now;
             if (name != "variant") m_MovedAt -= name == "rotation" ? 0 : kRest; // a click has rested already
             if (name == "lanes" || name == "through" || name == "roadLanes" || name == "compact") Repoint();
         }
@@ -533,8 +530,8 @@ namespace Instachange
                 if ((hand?.held ?? applyAction.IsPressed()) || (m_Alone || m_Slow) && button != null && button.isPressed) return false;
                 if (m_Click) { m_Click = false; m_Dragged = null; Switch(m_DragPlan, m_DragTrack); return false; }
                 Follow(true); if (m_LiveFor == null) { m_Dragged = null; return false; }
-                // The last question of the drag goes on as one like any other. Until it has its answer the newest plan stays. A bend that the held sizes do not allow lets them go, as with its slider.
-                End(); m_Old = m_Live; m_Trials.Clear(); bool bent = m_Bending || m_Snap?.Changed == true; m_Dragged = null; m_Bending = false; Change(); m_MovedAt -= kRest; m_Relax = bent && choice.Holds; return false;
+                // The last question of the drag goes on as one like any other. Until it has its answer the newest plan stays. What the held sizes do not allow makes them give way, as with a slider.
+                End(); m_Old = m_Live; m_Trials.Clear(); m_Dragged = null; m_Bending = false; Change(); m_MovedAt -= kRest; m_Relax = choice.Holds; return false;
             }
             var plan = Shaped; if (plan != m_HandlesOf) { m_HandlesOf = plan; m_Handles = plan?.Handles() ?? new List<Drawn.Handle>(); }
             Stand(plan); var on = Light(plan, p); if (Click(pressed)) return false;
@@ -571,7 +568,7 @@ namespace Instachange
         /// <summary>The search for a ramp of another kind has ended. What fits stays, otherwise it goes on with what is left to try.</summary>
         private void Switched()
         {
-            if (m_Planner.Refused == null) { choice.Settle(); m_Relax = false; return; }
+            if (m_Planner.Refused == null) { choice.Settle(); m_Relax = false; if (choice.Holds && m_Trials.Now != null) choice.Hold(m_Trials.Now, false, true); return; }
             if (!choice.SwitchOn()) { m_Steps.Drop(kSwitch); m_Relax = false; m_KindAt = Now; m_KindSaid = "KIND_NONE"; }
             Change(); m_MovedAt -= kRest;
         }

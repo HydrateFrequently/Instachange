@@ -106,7 +106,7 @@ namespace RampSolver
         public bool mustStayInside;
         /// <summary>Plan.swapped of a plan whose crossings are to be passed in the same order again, or null: then the search is free to choose.</summary>
         public IReadOnlyList<string> swapped;
-        /// <summary>Values that were given: name to a value, or to a range.</summary>
+        /// <summary>Values that were given: name to a value, or to a range, or to a range with the value in its middle that the search stays as near to as it can.</summary>
         public Dictionary<string, double[]> given { get; private set; } = new Dictionary<string, double[]>();
         public int tries = 160, seed = 1;
         public double flow = 1, size = 1, height = 1;
