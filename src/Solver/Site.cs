@@ -106,10 +106,13 @@ namespace RampSolver
         /// <summary>From the first highway's direction to the right, to the second one's: 90 crosses it squarely.</summary>
         public double Angle { get { if (Star) return Math.PI / 2; a.middle.At(0, out double x); double y; if (b != null) b.middle.At(0, out y); else road.At(0, out y); return ((x - y) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI); } }
 
-        /// <summary>The same place with slopes that are only taken when nothing fits with the usual ones, or null when other slopes were asked for.</summary>
+        /// <summary>One of the slopes was given: then no plan with steeper ones takes its place.</summary>
+        internal bool slopesGiven;
+
+        /// <summary>The same place with slopes that are only taken when nothing fits with the usual ones, or null when slopes were asked for, also the usual ones.</summary>
         public Site Steeper()
         {
-            var usual = new Limits(); if (limits.rampSlope != usual.rampSlope || limits.highwaySlope != usual.highwaySlope) return null;
+            var usual = new Limits(); if (slopesGiven || limits.rampSlope != usual.rampSlope || limits.highwaySlope != usual.highwaySlope) return null;
             var r = (Site)MemberwiseClone(); r.limits = limits.Copy(); r.limits.rampSlope = 0.09; r.limits.highwaySlope = 0.06; r.limits.roadSlope = Math.Max(limits.roadSlope, 0.08); r.graded = null; return r;
         }
 
@@ -150,7 +153,7 @@ namespace RampSolver
         /// <summary>The same place in a mirror: how a place with traffic on the left looks to the solver, which knows only the right.</summary>
         public Site Mirrored()
         {
-            var r = new Site { a = Mirrored(a), b = Mirrored(b), road = road?.Mirrored(), roadWidth = roadWidth, limits = limits, mustStayInside = mustStayInside, ends = ends, tries = tries, seed = seed, flow = flow, size = size, height = height };
+            var r = new Site { a = Mirrored(a), b = Mirrored(b), road = road?.Mirrored(), roadWidth = roadWidth, limits = limits, mustStayInside = mustStayInside, ends = ends, tries = tries, seed = seed, flow = flow, size = size, height = height, slopesGiven = slopesGiven };
             if (land != null) { var l = land; r.land = v => l(new V(-v.x, v.z)); }
             foreach (var t in through) r.through.Add(t.Mirrored());
             r.swapped = swapped;

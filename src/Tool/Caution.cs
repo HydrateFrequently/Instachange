@@ -33,6 +33,9 @@ namespace Instachange
             return r.OrderBy(c => c.limit == null).ToList();
         }
 
+        /// <summary>The first setting that the player has locked and that the plan breaks, or null. Such a plan is shown, and can't be built.</summary>
+        public static string Limit(Drawn plan, Func<string, bool> locked) => plan.faults.Count == 0 && !plan.steeper ? null : Of(plan, locked).FirstOrDefault(c => c.limit != null)?.limit;
+
         /// <summary>Whether no road comes too near to another one. Otherwise the plan is only possible, because the game takes it.</summary>
         public static bool Clear(Drawn plan) => plan.faults.All(s => Kind(s, out _) != "NARROW");
 

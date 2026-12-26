@@ -76,7 +76,7 @@ namespace RampSolver
                 if (v[0] < r.least || v[0] > r.most) return FormattableString.Invariant($"{name}: {r.least:0.##} to {r.most:0.##}, {r.about}");
                 if (name == "layers" && v[0] != Math.Floor(v[0])) return "layers: a whole number, 0 to 6";
                 if (name == "leg_to_ground" && v[0] != Math.Floor(v[0])) return "leg_to_ground: 0 or 1";
-                r.set(site.limits, v[0] * r.scale); return null;
+                r.set(site.limits, v[0] * r.scale); if (name.EndsWith("_slope", StringComparison.Ordinal)) site.slopesGiven = true; return null;
             }
             var knobs = Solver.Recipes.SelectMany(x => x.knobs).Concat(Crossings.Extra).Where(k => k.name == name).ToList();
             if (knobs.Count == 0) return $"there is no setting \"{name}\"";
