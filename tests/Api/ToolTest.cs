@@ -263,7 +263,7 @@ internal static class ToolTest
                     // Taken again: small pulls do nothing, a firm one takes it off, and shorter does as well. Then it is a free end again, and as long as it was pulled.
                     var kept = c.Keep(); s = new Snap(c, d, j, b); s.To(city, at + u * -(Snap.kLoose - 10)); Check(s.Link != null && !s.Changed && s.Put() == b, what + ": a small pull"); V to = at + u * -(Snap.kLoose + 20); s.To(city, to); Check(s.Link == null && s.Loosened, what + ": a firm pull"); double length = j.value; var live = d; Drawn f = null;
                     for (int i = 0; i < 4; i++) { var e = s.Put(); double now = Math.Max(row.least, d.Reach(j, to, live, length)); c.Drag(d, j, true, now); s.Swing(to); q = Ask(city, c.Ask(e, 8).ToString()); Check((bool)q["ok"] && e.Free, $"{what}: loose, no plan: {Said(q)}"); if (!(bool)q["ok"]) break; f = live = Drawn.Of(q["plans"][0], e, c.rotation); length = now; }
-                    if (f != null) { var end = f.ends.FirstOrDefault(x => x.own == h.own); Check(end.own != null && f.snapped.Count == 0 && (end.at.Flat - to).Length < 12, $"{what}: loose, {(end.own == null ? 1e9 : (end.at.Flat - to).Length):0} m beside the pointer"); } kept();
+                    if (f != null) { var end = f.ends.FirstOrDefault(x => x.own == h.own); Check(end.own != null && f.snapped.Count == 0 && ((end.at.Flat - to).Length < 12 || length <= row.least), $"{what}: loose, {(end.own == null ? 1e9 : (end.at.Flat - to).Length):0} m beside the pointer"); } kept();
                 }
                 if (all > 0) Console.WriteLine($"       {type}{(left ? ", left" : "")}: the sizes held {held} of {all} times");
             }
@@ -474,6 +474,18 @@ internal static class ToolTest
                 }
                 Console.WriteLine($"  {type}, {h.knob} from {h.value:0} to {end:0}: {fits} of {kSteps} fit, {gave} with others giving way, largest step of another size {jump * 100:0} % ({where}), longest {longest:0.0} s"); Check(true, "");
             }
+        });
+
+        // The two shapes of a Stack, by its slider and by the point on a flyover. It begins with all left turns through the middle, and goes back to that.
+        foreach (bool left in new[] { false, true }) Test("tool: the middle of a Stack" + (left ? ", left" : ""), () =>
+        {
+            var city = new FakeCity { left = left }; var c = Pick("Stack"); c.left = left; var a = Aim.At(city, new V(), c); var plan = Plan(city, c, a, "Stack"); if (plan == null) return; const string open = "open_middle"; Check(plan.used[open] == 0, $"begins {plan.used[open]:0} percent open"); Check(Sheet.Few(c.type).Contains(open), "not among the few settings");
+            Func<Drawn> find = () => { Drawn d; int n = 0; do { var r = Ask(city, c.Ask(a, 5).ToString()); d = (bool)r["ok"] ? Drawn.Of(r["plans"][0], a, c.rotation) : null; } while (c.Again(d, null) && ++n < 9); return d; }; var live = plan;
+            foreach (double to in new[] { 5.0, 10, 20, 35, 50, 65, 80, 100, 60, 30, 0 }) { c.Hold(live); c.By(open); Check(c.Fix(open, to), $"can't be set to {to:0}"); var d = find(); Check(d != null && Math.Abs(d.used[open] - to) < 0.01, $"{to:0} percent: {(d == null ? "no plan" : $"{d.used[open]:0}")}"); if (d == null) continue; Check(Sheet.Counts("flyover_gap", a, c.type, n => d.used[n]) == (to < 5), $"{to:0} percent: the gap"); live = d; }
+            var points = plan.Handles().Where(h => h.track != null && h.track.StartsWith("left", StringComparison.Ordinal) && h.knob != Drawn.kLane && h.knob != Drawn.kEntry).ToList(); Check(points.Count == 4 && points.All(h => h.knob == open && h.pull != null), $"points: {string.Join(", ", points.Select(h => h.track + " " + h.knob))}"); c.FreeAll(); c.LetGo(); if (points.Count == 0) return;
+            // Pulled out of the middle, the flyover goes along with the pointer.
+            var p = points[0]; c.Drag(plan, p, false, 25); var there = find(); Check(there != null && there.used[open] == 25, "pulled"); if (there == null) return; var q = there.Handles().First(h => h.track == p.track); c.Drag(there, q, false, 45); var on = find(); Check(on != null, "pulled further"); if (on == null) return;
+            var last = on.Handles().First(h => h.track == p.track); double went = (last.at.Flat - q.at.Flat).Dot(q.pull.Value), meant = 20 / q.perMetre; Check(Math.Abs(went - meant) < 6, $"the point went {went:0} m, and {meant:0} m were meant");
         });
 
         // The preview shows the land as it will be, a little under the roads.
@@ -913,7 +925,7 @@ internal static class ToolTest
                     did++; c.Settle(); string now = Mixed.Of(d.type, d.used); Check(now != null && now != kinds && d.type == c.type.name, $"{name}: {ramp} gives {d.type}"); Check(c.Ask(a, 5)["type"].ToString() == "=" + d.type, "another type in the next question");
                     // The others are of the same kind as before, and with the sizes held they hardly move. Outer ramps go around what is there.
                     if (kinds.Length == 4) for (int i = 0; i < 4; i++) Check((now[i] != kinds[i]) == (ramp == "left" + (i + 1)), $"{name}: {ramp} from {kinds} to {now}");
-                    foreach (var h in d.Handles().Where(h => h.track != null && h.knob != Drawn.kLane && h.knob != Drawn.kEntry && h.track.StartsWith("left", StringComparison.Ordinal))) Check(h.knob == (now[h.track[4] - '1'] == 'L' ? "loop_radius" : now[h.track[4] - '1'] == 'F' ? "flyover_radius" : "sweep_size"), $"{name}: {h.track} of {now} has {h.knob}");
+                    foreach (var h in d.Handles().Where(h => h.track != null && h.knob != Drawn.kLane && h.knob != Drawn.kEntry && h.track.StartsWith("left", StringComparison.Ordinal))) Check(h.knob == (now[h.track[4] - '1'] == 'L' ? "loop_radius" : now[h.track[4] - '1'] != 'F' ? "sweep_size" : name == "Stack" ? "open_middle" : "flyover_radius"), $"{name}: {h.track} of {now} has {h.knob}");
                     string away = string.Join(", ", p.roads.Select(x => x.track).Distinct().Where(t => t != ramp && t.Length > 2 && !t.StartsWith("right", StringComparison.Ordinal) && d.roads.Any(x => x.track == t)).Select(t => new { t, by = Off(p, d, t) }).Where(x => x.by > 3).Select(x => $"{x.t} {x.by:0} m"));
                     Console.WriteLine($"       {name}, {ramp}: {kinds} to {now}, {asked} questions, {w.Elapsed.TotalSeconds:0.0} s{(loose ? ", other sizes free" : "")}{(away == "" ? "" : ", moves " + away)}");
                     if (kinds.Length == 4) Check(away == "" && !loose, $"{name}: {ramp} to {now} also moves {away}");

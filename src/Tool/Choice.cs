@@ -465,7 +465,7 @@ namespace Instachange
             var s = new JObject { ["compact"] = Weight(compact), ["flow"] = Weight(flow), ["low"] = Weight(low), ["variant"] = variant + 1000 * round };
             if (Across != null) s[Settings.kSize] = Across.Value; if (Sheet.Tight) s[Settings.kTight] = 1;
             foreach (var x in m_General) if (x.Key != Ditch.kSides) s[x.Key] = x.Value;
-            if (m_Held != null) foreach (var x in m_Held) if (m_Part <= 0 || !x.Key.StartsWith(Settings.kOuter, StringComparison.Ordinal)) s[x.Key] = Give(x.Key, x.Value);
+            if (m_Held != null) foreach (var x in m_Held) if (m_Part <= 0 || !x.Key.StartsWith(Settings.kOuter, StringComparison.Ordinal)) { if (m_Part >= 1 && x.Key == Solver.Find(name)?.shapes) continue; s[x.Key] = Give(x.Key, x.Value); } // in the end the type may take its other shape
             if (type != null && m_Sizes.TryGetValue(type.name, out var sizes)) foreach (var x in sizes) s[x.Key] = x.Value;
             foreach (var x in m_Own) s[x.Key] = x.Value;
             // The setting of one type is an order too, and as one it keeps the lower road on the ground.
@@ -546,7 +546,7 @@ namespace Instachange
         private static readonly Dictionary<string, Row> s_General = Generals();
 
         /// <summary>The sizes that change most of what one sees, the most telling first.</summary>
-        private static readonly string[] s_Main = { Ends.kArms, "loop_radius", "cd_roads", "roundabouts", "open_corner", "sweep_size", "flyover_radius", "left_radius", "ring_size", "ring_roundness", "dogbone", "ring_radius", "turn_radius", "road_distance", "reach", "entry_radius", "cross_angle", "loop_stretch", "flyover_lead", "sweep_roundness", "slip_radius", "spread", "outer_radius" };
+        private static readonly string[] s_Main = { Ends.kArms, "loop_radius", "cd_roads", "roundabouts", "open_corner", "open_middle", "sweep_size", "flyover_radius", "left_radius", "ring_size", "ring_roundness", "dogbone", "ring_radius", "turn_radius", "road_distance", "reach", "entry_radius", "cross_angle", "loop_stretch", "flyover_lead", "sweep_roundness", "slip_radius", "spread", "outer_radius" };
 
         /// <summary>
         /// The few settings of the simple view: up to three sizes and the highest road. Where two highways cross, the outer ramps go around the others,
@@ -574,7 +574,7 @@ namespace Instachange
         /// <summary>From where to where the slider for the whole interchange goes: what each type can be at a right angle, or somewhat less at the large end where it could go on for kilometres.</summary>
         private static readonly Dictionary<string, double[]> s_Across = new Dictionary<string, double[]>
         {
-            { "Cloverleaf", new double[] { 780, 2000 } }, { "Cloverleaf with C-D roads", new double[] { 1320, 2500 } }, { "Cloverstack", new double[] { 680, 2000 } }, { "Three flyovers and a loop", new double[] { 890, 2000 } }, { "Stack", new double[] { 870, 1400 } },
+            { "Cloverleaf", new double[] { 780, 2000 } }, { "Cloverleaf with C-D roads", new double[] { 1320, 2500 } }, { "Cloverstack", new double[] { 680, 2000 } }, { "Three flyovers and a loop", new double[] { 890, 2000 } }, { "Stack", new double[] { 770, 1400 } },
             { "Turbine", new double[] { 540, 2000 } }, { "Pinavia", new double[] { 1000, 1650 } }, { "Roundabout, three levels", new double[] { 480, 840 } }, { "Roundabout, two levels", new double[] { 700, 780 } },
             { "Trumpet", new double[] { 380, 1500 } }, { "Trumpet, other way round", new double[] { 380, 1500 } }, { "Semi-directional T", new double[] { 480, 1800 } }, { "Full Y", new double[] { 290, 740 } }, { "Evenly split Y", new double[] { 330, 780 } }, { "Narrow Y", new double[] { 700, 1700 } },
             { "Diamond", new double[] { 460, 1040 } }, { "Double roundabout", new double[] { 490, 1040 } }, { "Dogbone", new double[] { 470, 1040 } }, { "Half diamond", new double[] { 230, 520 } }, { "Single point (SPUI)", new double[] { 320, 810 } },

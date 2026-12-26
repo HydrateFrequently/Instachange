@@ -115,6 +115,16 @@ namespace RampSolver
         /// <summary>Looks for the best values of one recipe. seen: each better plan as it is found, for a preview.</summary>
         public static Answer Run(Site site, Recipe recipe, Action<Plan> seen = null, Func<bool> stop = null)
         {
+            var r = OneShape(site, recipe, seen, stop); if (recipe.shapes == null || site.lenient || site.given.ContainsKey(recipe.shapes) || r.tried == 0 || stop != null && stop()) return r;
+            // Where the shape that a type begins with does not fit, or is larger than asked for though its bends may be tight, it takes the other one.
+            bool large = r.Best != null && site.tighter && site.given.TryGetValue(Settings.kSize, out var size) && r.Best.across > size[size.Length - 1] * 1.02; if (r.Best != null && r.Best.onRoads == 0 && !large) return r;
+            if (r.refused.Keys.Any(w => w.StartsWith(recipe.name + " takes", StringComparison.Ordinal))) return r; var k = recipe.knobs.First(x => x.name == recipe.shapes);
+            var o = OneShape(site.With(k.name, recipe.second, k.to), recipe, seen, stop); if (o.Best == null || r.Best != null && r.Best.score <= o.Best.score) return r;
+            o.tried += r.tried; return o;
+        }
+
+        private static Answer OneShape(Site site, Recipe recipe, Action<Plan> seen, Func<bool> stop)
+        {
             var r = new Answer(); double angle = site.Angle * 180 / Math.PI;
             // At an end the angle is the one between A+ and the way in; at a crossing either direction of the second road will do.
             if (site.Star && (site.spokes.Count < 3 || site.spokes.Count > recipe.spokes)) { r.refused[recipe.spokes == 0 ? $"{recipe.name} has no spokes" : $"{recipe.name} takes 3 to {recipe.spokes} spokes, and these are {site.spokes.Count}"] = 1; return r; }
@@ -128,7 +138,7 @@ namespace RampSolver
             double wanted = site.Wanted; (site.a ?? site.spokes.First(s => s.highway != null).highway).middle.At(0, out double ahead);
             var inner = site.flipped ? site.Turned() : site; // where the recipes work
             var first = new Dictionary<string, string>();
-            var starts = Starts.For(recipe.name, angle, knobs, Math.Abs(site.seed - 1), site.limits.RampLanes);
+            var starts = Starts.For(recipe, angle, knobs, Math.Abs(site.seed - 1), site.limits.RampLanes);
             // For a size the search also begins with all sizes small, larger and large. It goes on from what came nearest.
             if (wanted > 0) starts.AddRange(new[] { 0.0, 0.25, 0.5, 0.75, 1 }.Select(x => knobs.Select(k => k.whole || !k.Grows ? k.usual : k.from + (k.to - k.from) * x).ToArray()));
             // Among all the tight sizes those of real roads are only a corner, and a small plan often has just one or two bends that are tight.
@@ -215,13 +225,13 @@ namespace RampSolver
             {
                 bool anywhere = good.Count == 0 || n < site.tries * kLook || n >= site.tries; double left = 1 - (double)n / site.tries; double[] at;
                 if (n > 0 && n <= starts.Count) at = starts[n - 1];
-                else if (anywhere) { at = new double[knobs.Length]; for (int i = 0; i < at.Length; i++) { var k = knobs[i]; at[i] = n == 0 ? k.usual : k.whole ? k.from + n % (int)(k.to - k.from + 1) : k.from + random.Next(ref place) * (k.to - k.from); }
+                else if (anywhere) { at = new double[knobs.Length]; for (int i = 0; i < at.Length; i++) { var k = knobs[i]; at[i] = n == 0 || k.Out ? k.usual : k.whole ? k.from + n % (int)(k.to - k.from + 1) : k.from + random.Next(ref place) * (k.to - k.from); }
                     // Near to what was wished for at first, and further away with each try.
                     if (wishes != null) { double far = Math.Min(1, (n + 1) / (site.tries * kLook)); for (int i = 0; i < at.Length; i++) if (wishes[i].Value > 0 && !knobs[i].whole) at[i] = wishes[i].Key + (at[i] - wishes[i].Key) * far; } }
                 else
                 {
-                    var from = good[left < kLast ? 0 : random.Next(ref place, Math.Min(good.Count, kFew))].Value; double near = kNear * left + 0.03; at = from.ToArray(); int sure = random.Next(ref place, at.Length);
-                    for (int i = 0; i < at.Length; i++) if ((i == sure || random.Next(ref place) < kSome) && !knobs[i].whole) at[i] = Math.Max(knobs[i].from, Math.Min(knobs[i].to, from[i] + (random.Next(ref place) - 0.5) * 2 * near * (knobs[i].to - knobs[i].from)));
+                    var from = good[left < kLast ? 0 : random.Next(ref place, Math.Min(good.Count, kFew))].Value; double near = kNear * left + 0.03; at = from.ToArray(); int sure = random.Next(ref place, knobs.Count(k => !k.Out)); for (int i = 0; i <= sure; i++) if (knobs[i].Out) sure++;
+                    for (int i = 0; i < at.Length; i++) if (!knobs[i].Out && (i == sure || random.Next(ref place) < kSome) && !knobs[i].whole) at[i] = Math.Max(knobs[i].from, Math.Min(knobs[i].to, from[i] + (random.Next(ref place) - 0.5) * 2 * near * (knobs[i].to - knobs[i].from)));
                 }
                 // With no more digits than the answer tells, the same sizes give the same plan again.
                 return at.Select(v => Math.Round(v, 3)).ToArray();
@@ -287,7 +297,7 @@ namespace RampSolver
             why = null; var r = new List<Knob>(); Func<string, double> now = name => site.given.TryGetValue(name, out var g) ? g[g.Length - 1] : recipe.knobs.First(k => k.name == name).usual;
             foreach (var k in recipe.knobs)
             {
-                if (recipe.Idle(k.name, now)) { double kept = site.given.TryGetValue(k.name, out var idle) ? idle[0] : k.usual; r.Add(new Knob(k.name, kept, kept, kept, k.about) { whole = k.whole }); continue; } // nothing to look for
+                if (recipe.Idle(k.name, now)) { double kept = site.given.TryGetValue(k.name, out var idle) ? idle[0] : k.usual; r.Add(new Knob(k.name, kept, kept, kept, k.about) { whole = k.whole, rare = k.rare }); continue; } // nothing to look for
                 // The rules for bends count for the sizes as well.
                 double floor = k.name == "loop_radius" ? site.limits.loop : k.name.EndsWith("_radius", StringComparison.Ordinal) && k.name != "ring_radius" && !k.street ? site.limits.ramp : 0; string rule = k.name == "loop_radius" ? "least_loop_radius" : "least_ramp_radius";
                 bool all = k.gives && (site.given.ContainsKey(Settings.kSize) || site.limits.layers > 0 || site.limits.RampLanes > 1 || site.given.Keys.Any(n => n.StartsWith(Stack.kLevel + "@", StringComparison.Ordinal))), keeps = k.preset && !all; double usual = k.usual, from = keeps ? usual : site.tighter ? k.Tightest : all ? k.least : k.from, to = keeps ? usual : k.high > 0 && !all ? k.high : k.to;

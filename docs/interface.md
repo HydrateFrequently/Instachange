@@ -283,6 +283,8 @@ The Pinavia has `ring_roundness` (0 a square ring, 100 a circle, percent) in pla
 
 The Turbine has `sweep_size` (from the crossing to where its left turns cross the highways, metres) and `sweep_roundness` (0 long oval loops, 100 nearly one circle, percent; between 10 and 50 unless it is given) in place of `sweep_radius` and `sweep_lead`, which no type has now: a question with those is refused by name. The same holds for the ramps around the middle in mixed types.
 
+The Stack has `open_middle` (percent) and `flyover_gap` (metres) in place of `flyover_lead`. **New after 0.2.0.** At 0, the usual value, all left turns go through the middle, those for opposite directions side by side and `flyover_gap` apart (50 to 90). From 5 to 100 they pass outside of it and leave it open, the more, the wider. Left out, the solver takes 0 where that fits at a sensible size, and an open one elsewhere; the answer says which. `flyover_lead` is still there for the other types with flyovers. The Stack's `flyover_radius` goes up to 500 and its `swing` up to 30.
+
 Leave out types that are only drawn. A `Knob` has two lower limits: `least` may be asked for, `from` is where the search begins. They differ for `turn_radius`, `shared_exits` and the `ring_size` of the Pinavia. The batch uses `from`, so give both: `least` and `from`.
 
 ## Where the code for this is

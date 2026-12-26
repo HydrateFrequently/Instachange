@@ -101,6 +101,8 @@ namespace Instachange
             "loop_stretch", "Loop length", "Straight piece in the loop.",
             "loop_reach", "Loop offset", "Distance from the bridge.",
             "loop_start", "Loop offset", "Distance from the crossing.",
+            "open_middle", "Open middle", "0%: all left turns meet there. Higher: more room.",
+            "flyover_gap", "Flyover gap", "Between opposite flyovers in the middle.",
             "flyover_lead", "Flyover straights", "Straight piece before and after the bend.",
             "sweep_roundness", "Loop shape", "0%: long ovals. 100%: nearly one circle.",
             "split", "Exit to split", "Distance until the ramp splits.",

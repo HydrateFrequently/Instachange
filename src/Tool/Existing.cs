@@ -23,8 +23,8 @@ namespace Instachange
             public Id Other => end ? road.start : road.end;
         }
 
-        /// <summary>A highway is longer than this from where it begins to where it ends in another. A ring is not. The way around on the outside of a narrow Y can be longer, but has one lane.</summary>
-        private const double kLong = 1500, kLongOne = 2500, kRing = 1500, kTurnsRing = 720;
+        /// <summary>A highway is longer than this from where it begins to where it ends in another. A ring is not. The flyovers of a wide open Stack come to 1,900 m. The way around on the outside of a narrow Y can be longer, but has one lane.</summary>
+        private const double kLong = 2000, kLongOne = 2500, kRing = 1500, kTurnsRing = 720;
         /// <summary>A road beside a highway, for traffic that leaves and comes in, can be longer: it ends in the highway in which it begins. So much further that highway may be at most.</summary>
         private const double kLongBeside = 4000, kFurther = 1.2;
         private const int kPieces = 80;

@@ -222,7 +222,7 @@ namespace Instachange
         /// <summary>Which ramps show a size, by the beginning of their names.</summary>
         private static readonly Dictionary<string, string[]> s_On = new Dictionary<string, string[]>
         {
-            { "outer_radius", new[] { "right" } }, { "sweep_size", new[] { "left" } }, { "flyover_radius", new[] { "left" } }, { "left_radius", new[] { "left" } }, { "around_radius", new[] { "left across", "right across" } }, { "loop_radius", new[] { "loop", "left" } },
+            { "outer_radius", new[] { "right" } }, { "sweep_size", new[] { "left" } }, { "flyover_radius", new[] { "left" } }, { Crossings.kMiddle, new[] { "left" } }, { Crossings.kGap, new[] { "left" } }, { "left_radius", new[] { "left" } }, { "around_radius", new[] { "left across", "right across" } }, { "loop_radius", new[] { "loop", "left" } },
             { "ring_radius", new[] { "ring", "dogbone" } }, { "ring_roundness", new[] { "ring" } }, { "reach", new[] { "off ", "on " } }, { "turn_radius", new[] { "off left", "on left" } }, { "slip_radius", new[] { "off right", "on right" } }, { "cd_gap", new[] { Collector.kName } }, { "cd_lead", new[] { Collector.kName } }
         };
 
@@ -232,7 +232,7 @@ namespace Instachange
             var r = new List<Handle>(); var tracks = roads.GroupBy(x => x.track).ToDictionary(g => g.Key, g => g.ToList());
             foreach (var u in used)
             {
-                if (!s_On.TryGetValue(u.Key, out var starts)) continue;
+                if (!s_On.TryGetValue(u.Key, out var starts) || u.Key == Crossings.kGap || u.Key == (Middle ? "flyover_radius" : Crossings.kMiddle)) continue; // one point on each flyover: how far from the middle it passes
                 foreach (string start in starts)
                 {
                     var on = tracks.Where(t => t.Key.StartsWith(start, StringComparison.Ordinal) && Fits(u.Key, start, t.Value) && Turns(u.Key, t.Key)).OrderBy(t => t.Key, StringComparer.Ordinal).Select(t => t.Value).ToList(); if (on.Count == 0) continue;
@@ -323,11 +323,13 @@ namespace Instachange
         /// <summary>Nearer than this a click could mean either of the two.</summary>
         private const double kLeast = 23;
 
+        /// <summary>Its flyovers are shaped by how open the middle is.</summary>
+        private bool Middle => used.TryGetValue(Crossings.kMiddle, out double open) && open >= 0;
         /// <summary>Loops, flyovers and sweeps can have the same names. Where the type does not tell them apart: a loop turns by far more than half a circle.</summary>
         private bool Fits(string knob, string start, List<Road> track)
         {
             if (knob == "reach") return !track[0].track.StartsWith(start + "left", StringComparison.Ordinal) && !track[0].track.StartsWith(start + "right", StringComparison.Ordinal);
-            char kind = start == "left" ? Mixed.Kind(Mixed.Of(type, used), track[0].track) : '\0'; if (kind != '\0') return knob == (kind == 'L' ? "loop_radius" : kind == 'F' ? "flyover_radius" : "sweep_size");
+            char kind = start == "left" ? Mixed.Kind(Mixed.Of(type, used), track[0].track) : '\0'; if (kind != '\0') return knob == (kind == 'L' ? "loop_radius" : kind != 'F' ? "sweep_size" : Middle ? Crossings.kMiddle : "flyover_radius");
             if (start != "left" || knob != "loop_radius" && knob != "flyover_radius") return true;
             return Math.Abs(Turned(track)) > kLoop == (knob == "loop_radius");
         }
@@ -364,20 +366,26 @@ namespace Instachange
             // At the end on the highway for the reach, otherwise in the middle of the ramp.
             if (knob == "reach") { bool off = track[0].track.StartsWith("off", StringComparison.Ordinal) != flipped; return new Handle { knob = knob, value = value, perMetre = PerMetre(knob), at = off ? track[0].curve[0] : track[track.Count - 1].curve[3] }; }
             if (knob == Collector.Lead.name) return new Handle { knob = knob, value = value, perMetre = PerMetre(knob), at = flipped ? track[track.Count - 1].curve[3] : track[0].curve[0] }; // where it leaves the highway
-            double all = track.Sum(x => Long(x)), half = all / 2; V? pull = null;
+            double all = track.Sum(x => Long(x)), half = all / 2, slant = 1; V? pull = null;
+            if (knob == Crossings.kMiddle)
+            {
+                // It can lie on either side of the middle, so it is pulled towards the outside of its bend.
+                double turned = Turned(track), to = half; slant = Crossings.Slant(Math.Max(0, Math.Min(2.6, Math.Abs(turned) - 0.52))); // it turns away from both highways first, by 15 degrees mostly
+                foreach (var x in track) { double l = Long(x); if (to > l) { to -= l; continue; } V way = new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]).Along(l > 0 ? to / l : 0); pull = turned > 0 ? new V(way.z, -way.x) : new V(-way.z, way.x); break; }
+            }
             if (knob == Collector.Gap.name)
             {
                 // In the middle it lies at the crossing, so before that, and pulled to the side: away from the highway, which is on its left where traffic keeps right.
                 half = all * (flipped ? 0.68 : 0.32); double to = half; foreach (var x in track) { double l = Long(x); if (to > l) { to -= l; continue; } var c = new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]); V way = c.Along(to / l), out_ = new V(way.z, -way.x); pull = out_.Dot(c.At(to / l).Flat - aim.at) < 0 ? out_ * -1 : out_; break; }
             }
-            foreach (var x in track) { double l = Long(x); if (half <= l) { var at = new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]).At(l > 0 ? half / l : 0); return new Handle { pull = pull, knob = knob, value = value, perMetre = PerMetre(knob, value, at), at = at }; } half -= l; }
+            foreach (var x in track) { double l = Long(x); if (half <= l) { var at = new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]).At(l > 0 ? half / l : 0); return new Handle { pull = pull, knob = knob, value = value, perMetre = PerMetre(knob, value, at) / slant, at = at }; } half -= l; }
             return new Handle { knob = knob, value = value, perMetre = PerMetre(knob), at = track[track.Count - 1].curve[3] };
         }
 
         /// <summary>Most sizes are metres. A ring gets rounder when its corner is pulled in: from a square one to a circle that is about 0.4 of what the ring is larger than the bend at its corners.
         /// A sweep reaches further out halfway than where it crosses the highways, and all of it grows alike.</summary>
         private double PerMetre(string knob, double value, P at) => knob == "sweep_size" ? Math.Min(1, value / Math.Max(1, (at.Flat - (aim?.at ?? new V())).Length)) : PerMetre(knob);
-        private double PerMetre(string knob) => knob == "ring_roundness" && used.TryGetValue("ring_size", out double size) ? -100 / Math.Max(30, 0.41 * (size - 115)) : 1;
+        private double PerMetre(string knob) => knob == "ring_roundness" && used.TryGetValue("ring_size", out double size) ? -100 / Math.Max(30, 0.41 * (size - 115)) : knob == Crossings.kMiddle ? 1 / (Crossings.Aside(1) - Crossings.Aside(0)) : 1;
 
         private static double Long(Road x) => new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]).Length;
     }

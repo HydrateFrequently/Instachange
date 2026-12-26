@@ -18,6 +18,13 @@ internal static class SolverTest
     private static readonly object s_Lock = new object();
     private static void Check(bool ok, string what) { lock (s_Lock) { if (ok) s_Good++; else { s_Bad++; Console.WriteLine("FAIL " + what); } } }
 
+    /// <summary>How far to the right of the crossing a flyover is where it has made half of its turn to the left. Less than 0: on its left.</summary>
+    private static double Apex(Track t)
+    {
+        Func<int, V> way = i => (t.p[i + 1] - t.p[i]) * (1 / t.step); V a = way(0), b = way(t.Count - 2), mean = a + b; V right = new V(mean.z, -mean.x) * (1 / mean.Length);
+        int at = Enumerable.Range(0, t.Count - 1).Where(i => t.p[i].Length < 700).OrderBy(i => Math.Abs(way(i).Dot(right))).First(); return t.p[at].Dot(right);
+    }
+
     private static Site Place(Recipe r, double angle, double radius, int tries)
     {
         double turn = angle * Math.PI / 180, n = Math.PI / 2; var s = new Site { a = Highway.Bent("A", new V(), n, radius), tries = tries };
@@ -362,6 +369,24 @@ internal static class SolverTest
                     double far = t.p[t.Count / 2].Length / size, broad = 0.31 + 0.53 * v / 100; Check(g != 90 || Math.Abs(t.radius - broad * far * size) < 3, $"{what}: {t.name} bends with {t.radius:0} m and reaches out {far * size:0} m"); if (g != 90) continue;
                     foreach (var h in q.Best.tracks.Where(h => h.name == "A+" || h.name == "B+")) for (int i = 1; i < t.Count; i++) { V a = V.Right(h.heading[0]), b = V.Along(h.heading[0]); double one = t.p[i - 1].Dot(a), two = t.p[i].Dot(a); if (one * two >= 0) continue; double at = Math.Abs(t.p[i].Dot(b)); Check(Math.Abs(at - size) < 6, $"{what}: {t.name} crosses {h.name} {at:0} m out, and {size:0} were asked for"); }
                     Check(v > 0 || far > 1.3, $"{what}: an oval that reaches out only {far:0.00} times as far"); Check(v < 100 || far < 1.12, $"{what}: a circle that reaches out {far:0.00} times as far");
+                }
+                Cut(what, x, q.Best);
+            });
+        }
+        // A Stack from the shape whose flyovers all pass through the middle to one that leaves it open. On a slant the first one gets too large for the highways, so nothing begins with it there.
+        foreach (var r in kinds.Where(k => k.name == "Stack")) foreach (double angle in new[] { 60.0, 75, 90, 105, 120 }) foreach (double open in new[] { -1.0, 0, 7, 10, 25, 50, 75, 100 }) foreach (int count in new[] { 2, 3 })
+        {
+            var x = r; double g = angle, v = open; int lanes = count; if (v == 0 && (g < 75 || g > 105)) continue; work.Add(() =>
+            {
+                string what = $"Stack, {g:0} degrees, {lanes} lanes, " + (v < 0 ? "as it begins" : $"{v:0} percent open"); var s = Place(x, g, 0, 60); s.a.lanes = s.b.lanes = lanes;
+                if (v >= 0) Settings.Set(s, "open_middle", new[] { v }); var q = Run(s, x); Check(q.Best != null, $"{what}: {q.Why}"); if (q.Best == null) return; Sound(what, q.Best); double now = q.Best.used["open_middle"]; Check(v < 0 || now == v, $"{what}: made with {now}");
+                if (v < 0 && g == 90) Check(now == 0 && q.Best.across < 850, $"{what}: {now:0} percent open and {q.Best.across:0} m across"); if (v < 0 && (g < 75 || g > 105)) Check(now > 5, $"{what}: begins through the middle, {q.Best.across:0} m across");
+                var left = Enumerable.Range(1, 4).Select(i => q.Best.tracks.First(t => t.name == "left" + i)).ToArray();
+                for (int i = 0; i < 2; i++)
+                {
+double near = Apex(left[i]) + Apex(left[i + 2]), wanted = now < 5 ? -q.Best.used["flyover_gap"] : 2 * (42 + 298 * (now - 5) / 95 * Math.Sqrt(Math.Cos((i == 0 ? 180 - g : g) * Math.PI / 360) / Math.Sqrt(0.5)));
+                    Check(Math.Abs(near - wanted) < 4 + wanted * 0.02, $"{what}: {left[i].name} and {left[i + 2].name} are {near:0} m apart halfway through their bends, and {wanted:0} were asked for"); bool cross = q.Best.meetings.Any(m => !m.same && (m.a == left[i] && m.b == left[i + 2] || m.b == left[i] && m.a == left[i + 2]));
+                    Check(cross == now >= 5, $"{what}: {left[i].name} and {left[i + 2].name} {(cross ? "cross" : "do not cross")}");
                 }
                 Cut(what, x, q.Best);
             });

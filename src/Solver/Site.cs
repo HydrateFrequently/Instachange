@@ -42,6 +42,9 @@ namespace RampSolver
         public bool preset;
         /// <summary>With a wish for the size of the whole interchange, or for the order of its roads, the search looks through all of its range: from least on, past high, and also when it is a preset. Other shapes can get smaller or have more room.</summary>
         public bool gives;
+        /// <summary>Only there for a plan that is asked for with it. Without that the search goes as if the type did not have it.</summary>
+        public bool rare;
+        public bool Out => rare && from >= to;
         /// <summary>The smallest value that may be asked for, where the search itself does not go that low.</summary>
         public double least;
         /// <summary>The search itself does not go higher than this, or 0. Up to the end of the range may be asked for.</summary>
@@ -166,9 +169,9 @@ namespace RampSolver
         internal Site Copy() { var r = (Site)MemberwiseClone(); r.limits = limits.Copy(); return r; }
 
         /// <summary>The same place with one more setting, or with another value for it. Null when it cannot have that value.</summary>
-        public Site With(string name, double value)
+        public Site With(string name, params double[] value)
         {
-            var r = (Site)MemberwiseClone(); r.limits = limits.Copy(); r.given = new Dictionary<string, double[]>(given); r.set = new HashSet<string>(set); if (Settings.Set(r, name, new[] { value }) != null) return null;
+            var r = (Site)MemberwiseClone(); r.limits = limits.Copy(); r.given = new Dictionary<string, double[]>(given); r.set = new HashSet<string>(set); if (Settings.Set(r, name, value) != null) return null;
             if (r.limits.rampSlope != limits.rampSlope || r.limits.highwaySlope != limits.highwaySlope) r.graded = null; return r;
         }
 
@@ -282,10 +285,13 @@ namespace RampSolver
         public bool Idle(string knob, Func<string, double> now)
         {
             Func<string, bool> none = name => knobs.Any(k => k.name == name) && now(name) < 1;
-            return knob == Collector.Lanes.name || knob == Collector.Gap.name || knob == Collector.Lead.name ? none(Collector.kRoads) : knob == "ring_radius" && none(Roads.kRings);
+            return knob == Collector.Lanes.name || knob == Collector.Gap.name || knob == Collector.Lead.name ? none(Collector.kRoads) : knob == Crossings.kGap ? now(Crossings.kMiddle) < 0 || now(Crossings.kMiddle) >= Crossings.kJump : knob == Crossings.kMiddle ? now(knob) < 0 : knob == "flyover_lead" && knobs.Any(k => k.name == Crossings.kMiddle) ? now(Crossings.kMiddle) >= 0 : knob == "ring_radius" && none(Roads.kRings);
         }
         /// <summary>It lays the first highway in a way of its own, or repeats another type with other sizes: only tried when it is asked for by name.</summary>
         public bool named;
+        /// <summary>The setting that leads from one shape to a second one, which begins at so much of it, or null. Where the first one does not fit, and none was asked for, the type takes the second.</summary>
+        public string shapes;
+        public double second;
         /// <summary>The orders of its through roads that it can have: see Layers.</summary>
         public int[] layers = { 1, 2, 3, 4, 5, 6, 7, 8 };
         /// <summary>Its crossings on one level cannot be cut into roads yet, so it is only drawn.</summary>

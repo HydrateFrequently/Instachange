@@ -9,7 +9,8 @@ namespace RampSolver
     /// Sizes that gave the best layout of a type at an angle on flat ground, found outside the game with 900 tries each (2026-12-25: two straight highways with
     /// three lanes and a gap of 24 m, or five lanes where that is noted). Good places are rare for these types: from random starts a Turbine came out 600 to 1,770 m wide. The search begins with
     /// these and goes on from there, so other places, bends and wishes still get their own answer. Those of the Turbine (2026-12-26) are for
-    /// loops from oval to round, so that every value of sweep_roundness finds a small one. They are tried with the roundness that was asked for.
+    /// loops from oval to round, so that every value of sweep_roundness finds a small one. They are tried with the roundness that was asked for,
+    /// and in the same way those of the Stack with how open its middle is.
     /// </summary>
     internal static class Starts
     {
@@ -21,11 +22,20 @@ namespace RampSolver
             "Cloverstack|90|loop_radius=56,loop_stretch=64.6,outer_radius=231.6,flyover_radius=270.8,flyover_lead=218.2,swing=17.4,swing_radius=218.4,split=146.6,corners=0", // five lanes
             "Cloverstack|105|loop_radius=73,loop_stretch=0,outer_radius=207.9,flyover_radius=174.3,flyover_lead=85.9,swing=10.9,swing_radius=262.5,split=99.3,corners=0",
             "Cloverstack|120|loop_radius=90,loop_stretch=0,outer_radius=216.9,flyover_radius=158.3,flyover_lead=207,swing=6.6,swing_radius=337.9,split=132.7,corners=1",
-            "Stack|60|outer_radius=247.9,flyover_radius=181.3,flyover_lead=177.8,swing=6.9,swing_radius=347.1,split=101.6",
-            "Stack|75|outer_radius=254.6,flyover_radius=163.7,flyover_lead=278.5,swing=0.7,swing_radius=314.8,split=183.5",
-            "Stack|90|outer_radius=126.3,flyover_radius=169.8,flyover_lead=257.8,swing=0,swing_radius=295.2,split=190",
-            "Stack|105|outer_radius=199,flyover_radius=161.1,flyover_lead=261.6,swing=0,swing_radius=169.8,split=153",
-            "Stack|120|outer_radius=194.9,flyover_radius=181.1,flyover_lead=173.2,swing=4.9,swing_radius=360,split=76.8",
+            "Stack|60|outer_radius=247.9,flyover_radius=181.3,open_middle=32.8,swing=6.9,swing_radius=347.1,split=101.6",
+            "Stack|60|outer_radius=211.8,flyover_radius=166.5,open_middle=36.4,swing=6.8,swing_radius=360,split=108.3",
+            "Stack|68|outer_radius=260,flyover_radius=133.6,open_middle=27.9,swing=0,swing_radius=288.4,split=153.7",
+            "Stack|75|outer_radius=244.4,flyover_radius=100,flyover_gap=57.7,swing=0,swing_radius=247.5,split=105.4",
+            "Stack|75|outer_radius=154.1,flyover_radius=152.2,open_middle=25.2,swing=0,swing_radius=236.4,split=159.7",
+            "Stack|90|outer_radius=220.5,flyover_radius=250,flyover_gap=66.2,swing=0,swing_radius=299.2,split=139.9", // through the middle
+            "Stack|90|outer_radius=169.5,flyover_radius=250,flyover_gap=62.0,swing=0,swing_radius=301.9,split=134.6", // the same with two lanes
+            "Stack|90|outer_radius=229,flyover_radius=142.4,open_middle=64.4,swing=6.6,swing_radius=360,split=189.8", // wide open
+            "Stack|90|outer_radius=220.7,flyover_radius=160.4,open_middle=20.2,swing=0,swing_radius=164.4,split=190",
+            "Stack|105|outer_radius=249.8,flyover_radius=200,flyover_gap=57.7,swing=0,swing_radius=360,split=190",
+            "Stack|105|outer_radius=260,flyover_radius=163,open_middle=13.8,swing=0,swing_radius=167.9,split=104.9",
+            "Stack|112|outer_radius=260,flyover_radius=147.6,open_middle=16.8,swing=0,swing_radius=140.6,split=70",
+            "Stack|120|outer_radius=194.9,flyover_radius=181.1,open_middle=23.2,swing=4.9,swing_radius=360,split=76.8",
+            "Stack|120|outer_radius=160,flyover_radius=180,open_middle=52.5,swing=8,swing_radius=220,split=110",
             "Turbine|60|sweep_size=197.7,sweep_roundness=50,outer_radius=190.5,swing=20.9,swing_radius=231.5,split=94.1",
             "Turbine|60|sweep_size=236.6,sweep_roundness=20,outer_radius=257.3,swing=21.9,swing_radius=285.1,split=95.3",
             "Turbine|60|sweep_size=230.9,sweep_roundness=65,outer_radius=200.8,swing=22.3,swing_radius=222.9,split=125.7",
@@ -57,10 +67,11 @@ namespace RampSolver
             "Three flyovers and a loop|120|loop_radius=90,loop_stretch=0,outer_radius=136.5,flyover_radius=176.1,flyover_lead=212.8,swing=0,swing_radius=219.1,split=150.6,corners=3",
         };
 
-        /// <summary>Values for the sizes of a type, those for the nearest angle first. skip: so many of the nearest are left out, for another variant. lanes: those of the ramps; some are only for ramps with two.</summary>
-        public static List<double[]> For(string type, double angle, Knob[] knobs, int skip, int lanes = 1)
+        /// <summary>Values for the sizes of a type, those for the nearest angle first. skip: so many of the nearest are left out, for another variant. lanes: those of the ramps; some are only for ramps with two. Of a type with two shapes only those of the shape that is looked for.</summary>
+        public static List<double[]> For(Recipe recipe, double angle, Knob[] knobs, int skip, int lanes = 1)
         {
-            var all = s_All.Select(l => l.Split('|')).Where(l => l[0] == type && (l.Length < 4 || lanes == 2)).OrderBy(l => Math.Abs(double.Parse(l[1], CultureInfo.InvariantCulture) - angle)).Select(l => l[2].Split(',').Select(p => p.Split('=')).ToDictionary(p => p[0], p => double.Parse(p[1], CultureInfo.InvariantCulture))).ToList();
+            var all = s_All.Select(l => l.Split('|')).Where(l => l[0] == recipe.name && (l.Length < 4 || lanes == 2)).OrderBy(l => Math.Abs(double.Parse(l[1], CultureInfo.InvariantCulture) - angle)).Select(l => l[2].Split(',').Select(p => p.Split('=')).ToDictionary(p => p[0], p => double.Parse(p[1], CultureInfo.InvariantCulture))).ToList();
+            if (recipe.shapes != null) { bool second = knobs.First(k => k.name == recipe.shapes).to >= recipe.second; all.RemoveAll(v => (v.TryGetValue(recipe.shapes, out double x) && x >= recipe.second) != second); }
             return all.Skip(skip % (all.Count + 1)).Select(v => knobs.Select(k => v.TryGetValue(k.name, out double x) ? Math.Max(k.from, Math.Min(k.to, x)) : k.usual).ToArray()).ToList();
         }
     }
