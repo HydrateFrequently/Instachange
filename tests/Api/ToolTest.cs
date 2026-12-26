@@ -512,8 +512,8 @@ internal static class ToolTest
                 var city = new FakeCity(); int moved = 0, all = 0; foreach (string road in new[] { "first", "second", "ramp" }) foreach (bool up in new[] { true, false })
                 {
                     var c = Pick(type); var a = Aim.At(city, new V(), c); string what = $"{type}, {road} {(up ? "up" : "down")}"; var d = Plan(city, c, a, what); if (d == null) return;
-                    var m = new Mouse(d, c, 500, 45, 20); var foot = m.arrows.Where(x => road == "ramp" ? x.ramp != null : Steady.Key(x) == road).ToList(); if (foot.Count == 0) continue; string key = Steady.Key(foot[0]); foot = foot.Where(x => Steady.Key(x) == key).ToList(); Check(foot.Count == 2, $"{what}: {foot.Count} arrows"); V goal = m.Middle(foot.First(x => x.up == up)); m.To(goal);
-                    Func<bool> still = () => { var now = m.arrows.Where(x => Steady.Key(x) == key).ToList(); return m.steady.Held == key && now.All(x => x.at.Flat.Equals(foot[0].at.Flat) && x.at.y == foot[0].at.y && x.room == foot[0].room) && (now.Count == 2 || now.Count == 0 && foot[0].ramp != null); };
+                    var m = new Mouse(d, c, 500, 45, 20) { slides = true, settled = true }; m.Fresh(); var foot = m.arrows.Where(x => road == "ramp" ? x.ramp != null : Steady.Key(x) == road).ToList(); if (foot.Count == 0) continue; string key = Steady.Key(foot[0]); foot = foot.Where(x => Steady.Key(x) == key).ToList(); Check(foot.Count == 2, $"{what}: {foot.Count} arrows"); V goal = m.Middle(foot.First(x => x.up == up)); m.To(goal); Func<V> drawn = () => m.apart.At("arrow " + key, new V()); V stood = drawn(); Check(stood.Length > 0, what + ": it isn't drawn");
+                    Func<bool> still = () => { var now = m.arrows.Where(x => Steady.Key(x) == key).ToList(); return m.steady.Held == key && (drawn() - stood).Length < 1e-6 && now.All(x => x.at.Flat.Equals(foot[0].at.Flat) && x.at.y == foot[0].at.y && x.room == foot[0].room) && (now.Count == 2 || now.Count == 0 && foot[0].ramp != null); };
                     for (int i = 0; i < 6; i++)
                     {
                         Check(still(), $"{what}, click {i}: it moved"); var hit = m.over; if (hit == null || hit.Value.off) break; Check(hit.Value.up == up && Steady.Key(hit.Value) == key, $"{what}, click {i}: another arrow is under the pointer"); var others = m.arrows.GroupBy(Steady.Key).ToDictionary(g => g.Key, g => g.First().at.Flat);
@@ -524,7 +524,7 @@ internal static class ToolTest
                         foreach (var x in m.arrows.GroupBy(Steady.Key)) if (others.TryGetValue(x.Key, out var was)) { all++; if (!was.Equals(x.First().at.Flat)) moved++; }
                     }
                     // When the pointer has left, all of them still stand beside their roads.
-                    for (int i = 0; i < 60; i++) m.To(new V(-9e5, 9e5)); Check(m.steady.Held == null, what + ": it is still held"); m.Stand();
+                    for (int i = 0; i < 60; i++) m.To(new V(-9e5, 9e5)); Check((drawn() - stood).Length < 1e-6, what + ": it moved when the pointer left"); Check(m.steady.Held == null, what + ": it is still held"); m.Stand();
                     foreach (var x in m.arrows) { var by = m.spots.Where(s => Pointed.Of(x, s.thing)).OrderBy(s => (s.at.Flat - x.at.Flat).Length).First(); Check((by.at.Flat - x.at.Flat).Length < 26 && x.at.y >= by.at.y - 0.5 && x.at.y < by.at.y + 12, $"{what}: afterwards {Steady.Key(x)} is {(by.at.Flat - x.at.Flat).Length:0} m beside its road, {x.at.y - by.at.y:0.0} m up"); }
                 }
                 Console.WriteLine($"  {type}: after a click {moved} of {all} arrows went to another place"); Check(moved <= all * 0.2, $"{type}: {moved} of {all} arrows moved after a click");
