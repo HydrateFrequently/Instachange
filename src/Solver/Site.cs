@@ -13,6 +13,9 @@ namespace RampSolver
         public double gap = 24;
         /// <summary>The same where its legs end, the one it runs to and the one it comes from, or 0 for no change: what should join there may lie wider or closer.</summary>
         public double ahead, behind;
+        /// <summary>For a new highway whose two directions close into one two-way road at both ends: the lanes that each direction has there, and how far from
+        /// its middle those lie. 0: they end as two one-way roads.</summary>
+        public int one; public double oneAt;
         /// <summary>It is there already and keeps its heights.</summary>
         public bool stays;
         /// <summary>Highways that are there and that its legs run into, at most one for each leg. See Stumps.</summary>
@@ -109,7 +112,7 @@ namespace RampSolver
         }
         private static Highway Mirrored(Highway h)
         {
-            if (h == null) return null; var r = new Highway { middle = h.middle.Mirrored(), lanes = h.lanes, gap = h.gap, ahead = h.ahead, behind = h.behind, stays = h.stays };
+            if (h == null) return null; var r = new Highway { middle = h.middle.Mirrored(), lanes = h.lanes, gap = h.gap, ahead = h.ahead, behind = h.behind, one = h.one, oneAt = h.oneAt, stays = h.stays };
             foreach (var s in h.stumps) r.stumps.Add(s.Mirrored()); return r;
         }
 
