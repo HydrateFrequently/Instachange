@@ -1186,7 +1186,7 @@ internal static class ToolTest
                 {
                     // What Median Controller had on the roads that went lies on those that run there now, and where they meet roads that stay, the ends are found.
                     int pieces = 0; foreach (var o in old) foreach (var p in marks.Along(o.Item2.id, city)) { var n = city.Segment(p.Key); pieces++; Check(n.type.name == kind && o.Item2.curve.Distance(n.curve.At(0.5).Flat, out double t) < 1 && o.Item2.curve.Along(t).Dot(n.curve.Along(0.5)) > 0 != p.Value, what + ": a median lands elsewhere"); }
-                    Check(pieces > 0, what + ": no piece keeps its median"); int found = 0;
+                    Check(pieces > 0, what + ": no piece keeps its median"); var kept_ = new HashSet<Id>(old.SelectMany(o => marks.Along(o.Item2.id, city)).Select(p => p.Key)); var bare = made.Where(id => city.Segment(id).type.name == kind && !kept_.Contains(id) && old.Any(o => o.Item2.curve.Distance(city.Segment(id).curve.At(0.5).Flat, out double _) < 1)).ToList(); Check(bare.Count == 0, $"{what}: {bare.Count} of {made.Count(id => city.Segment(id).type.name == kind)} new pieces lost their median"); int found = 0;
                     foreach (var o in old) foreach (bool end in new[] { false, true })
                     {
                         P at = end ? o.Item2.end : o.Item2.start; if (!ends.Any(e => (e.Flat - at.Flat).Length < 0.1)) continue; var to = marks.Now(o.Item2.id, end, city); Check(to != null && made.Contains(to.Value.road) && (to.Value.at.Flat - at.Flat).Length < 1, what + ": the end of a median is lost"); found++;

@@ -50,14 +50,13 @@ namespace Instachange
             return best;
         }
 
-        /// <summary>All pieces of the same type that run where a road ran, each with whether it runs the other way round.</summary>
+        /// <summary>All pieces of the same type whose middle lies where a road ran, each with whether it runs the other way round. Only the middle: an interchange cuts its road at other places, so most pieces lie on two of the old ones, and it can lift it.</summary>
         public List<KeyValuePair<Id, bool>> Along(Id road, ICity city)
         {
             var r = new List<KeyValuePair<Id, bool>>(); if (!m_Roads.TryGetValue(road, out var was)) return r; var c = was.road.curve; var x = new[] { c.a.x, c.b.x, c.c.x, c.d.x }; var z = new[] { c.a.z, c.b.z, c.c.z, c.d.z };
             foreach (var s in city.Near(new V(x.Min() - kOff, z.Min() - kOff), new V(x.Max() + kOff, z.Max() + kOff)))
             {
-                if (s.owned || s.type.name != was.type || !was.road.Has(s.curve.a, s.curve.At(0.5), s.curve.d)) continue;
-                c.Distance(s.curve.At(0.5).Flat, out double t); double same = c.Along(t).Dot(s.curve.Along(0.5)); if (Math.Abs(same) > 0.97) r.Add(new KeyValuePair<Id, bool>(s.id, same < 0));
+                if (s.owned || s.type.name != was.type || c.Distance(s.curve.At(0.5).Flat, out double t) >= kOff) continue; double same = c.Along(t).Dot(s.curve.Along(0.5)); if (Math.Abs(same) > 0.97) r.Add(new KeyValuePair<Id, bool>(s.id, same < 0));
             }
             return r;
         }

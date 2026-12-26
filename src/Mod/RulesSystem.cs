@@ -83,11 +83,16 @@ namespace Instachange
         /// <summary>A road at a junction of the city, with the arm of the plan that it is. arm: -1 for one that was there before.</summary>
         private sealed class There { public Entity edge; public bool end; public int arm; public Curved curve; }
 
+        /// <summary>
+        /// The junction that was planned here. The game puts a node in the middle of what meets there (NodeAlignSystem), so it can lie beside the planned place: 2.1 m where ramps join an XL Road Divided,
+        /// seen on 26 December 2026. Planned nodes are farther apart than kAside.
+        /// </summary>
         private static Node Find(City city, P at)
         {
             var r = new V(20, 20); var node = city.Near(at.Flat - r, at.Flat + r).SelectMany(s => new[] { s.start, s.end }).Distinct().Where(city.Alive).Select(city.Node).OrderBy(n => (n.at.Flat - at.Flat).Length + Math.Abs(n.at.y - at.y)).FirstOrDefault();
-            return node == null || (node.at.Flat - at.Flat).Length > 2 || Math.Abs(node.at.y - at.y) > 2 ? null : node;
+            return node == null || (node.at.Flat - at.Flat).Length > kAside || Math.Abs(node.at.y - at.y) > 2 ? null : node;
         }
+        private const double kAside = 4;
 
         /// <summary>The roads at a node, each with its arm, or null when they are not those of the plan: then the junction is left as the game made it.</summary>
         private static List<There> Match(City city, Drawn plan, Rules.Meeting m, Node node)
