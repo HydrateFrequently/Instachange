@@ -558,6 +558,7 @@ namespace Instachange
             // The game may keep a click with Shift or Ctrl for something else, so then the button itself counts too.
             var keys = Keyboard.current; var button = Mouse.current?.leftButton; if (hand != null) { keys = null; button = null; } if (m_Dragged == null) { m_Alone = hand?.alone ?? keys != null && keys.shiftKey.isPressed; m_Slow = hand?.other ?? keys != null && keys.ctrlKey.isPressed; }
             if (m_Dragged != null && m_Still && InputManager.instance.mousePosition is var pixel && math.distance(new float2(pixel.x, pixel.y), m_ClickAt) > kClick * Screen.height / 1080f) m_Click = m_Still = false; // it is a drag after all
+            if (m_Still) m_GrabAt = Now; // a point that stands aside goes back to its road only when it is pulled
             if (p != null && m_Dragged != null) { m_Pointer = p; if (!m_Still) m_Hand += (p.Value - m_HandAt) * (keys != null && keys.ctrlKey.isPressed ? kSlow : 1); m_HandAt = p.Value; }
             if (m_Dragged != null)
             {
