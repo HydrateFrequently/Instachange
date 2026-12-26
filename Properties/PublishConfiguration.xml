@@ -39,7 +39,7 @@ Instachange builds highway interchanges made to measure. Pick one of 25 types, p
 - Steep land often has no solution, or the game refuses the result.
 - The game may refuse some interchanges on avenues, above all the diamond and the single point. The preview turns red then.
 - Tunnels at small interchanges are sometimes refused.
-- Large types can take 10 to 20 seconds to find a good solution.
+- In tight places, or between roads you already have, a large type can take several seconds to find a solution. On free land it takes about a second.
 - Not tested enough yet: traffic on the left, very large cities, and loading a city without the mod after it was saved with it. Try it on a copy of your city.
 - The texts are in English only.
 
