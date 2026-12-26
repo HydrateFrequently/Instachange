@@ -95,7 +95,7 @@ namespace RampSolver
         {
             var plan = Begin(site, "Trumpet", 0, out var near, out var far, out var way, out var back, out double t); string why; plan.turned ^= turned;
             double r = k("loop_radius"), al = k("swing") * Math.PI / 180;
-            var loop = plan.Fit("loop", way, far, Math.PI - t - 2 * Math.PI, new[] { Part.Straight(k("loop_reach")) }.Concat(Crossings.Loop(r, k("loop_stretch"), -Math.PI - t)).ToArray(), 40, -r - 20, 0.5, out why, Side.On);
+            var loop = plan.Fit("loop", way, far, Math.PI - t - 2 * Math.PI, new[] { Part.Straight(k("loop_reach")) }.Concat(Crossings.Loop(r, k("loop_stretch"), -Math.PI - t)).ToArray(), 40, -r - 20, 0.5, out why, Side.On, lanes: 1);
             if (loop == null) return why;
             if (plan.In(loop).station > -30) return "loop: no room for it beside the stem";
             double rr = r + k("around");
@@ -206,7 +206,7 @@ namespace RampSolver
             Track inOne = roads[0], outTwo = roads[1], inTwo = roads[2], outOne = roads[3]; var B = site.Carriageways(site.b, plan, 0); Track way = B[0], back2 = B[1];
             double rl = k(Solver.One("left_radius", "left in")), rm = k(Solver.One("left_radius", "left out")), rr = k(Solver.One("outer_radius", "right in")), rs = k(Solver.One("outer_radius", "right out")), swing = Rad(k("swing")), r1 = k("swing_radius"), lead = k("lead");
             // Two lanes for each way where the highway has three; more lanes than five does the game not have beside each other.
-            Func<Highway, int> lanes = x => x.lanes == 2 || x.lanes == 3 ? 2 : 1; int two = Math.Min(lanes(h), lanes(site.b)), one = narrow ? 1 : lanes(h);
+            Func<Highway, int> lanes = x => x.lanes == 2 || x.lanes == 3 ? 2 : 1; int two = Math.Max(site.limits.RampLanes, Math.Min(lanes(h), lanes(site.b))), one = Math.Max(site.limits.RampLanes, narrow ? 1 : lanes(h));
             double tl = Math.PI - t - half, tm = t - half; // how much the flyovers from and to the highway that ends turn to the left. The right turns turn as much on the other side.
             // Where they hardly turn they would cross each other at a flat angle, on a bridge too long for its pillars: they turn further, and back.
             Func<double, double, Part[]> left = (turn, r) => narrow && swing > 0.03 ? new[] { Part.Rest(r), Part.Straight(lead / 2), Part.Bend(-swing, r1) } : new[] { Part.Rest(r) };

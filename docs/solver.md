@@ -115,6 +115,9 @@ General settings, in metres, degrees and percent:
 | `road_slope` | 6 | | `weave_distance` | 600 |
 | `least_loop_radius` | 50 | | `compact`, `flow`, `low` | 1 each, 0 to 10 |
 | `least_ramp_radius` | 65 | | `tries`, `variant` | 160 in a new `Site`, 1 |
+| `ramp_lanes` | 1 | | | |
+
+`ramp_lanes` 2 gives all ramps two lanes, but not the loops, whose bends are too tight for traffic side by side. Where such a ramp forks into two, it has three lanes before: the one in the middle leads both ways, which design manuals call lane balance. A highway gets two lanes more at such an exit or entry, also where three lead off. The ring of a Pinavia has its own lanes and ignores the setting.
 
 `compact`, `flow` and `low` say what matters more: a small interchange, gentle bends or low bridges.
 

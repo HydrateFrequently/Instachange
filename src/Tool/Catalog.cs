@@ -53,6 +53,7 @@ namespace Instachange
             T("Partial cloverleaf A", "partial-a", "Partial cloverleaf A", "Loops lead onto the highway."),
             T("Partial cloverleaf B", "partial-b", "Partial cloverleaf B", "Loops lead off the highway."),
             T("Partial cloverleaf A, two ramps a side", "partial-a-two", "Partial cloverleaf, four ramps", "Like type A, with four ramps."),
+            T("Road cloverleaf", "road-cloverleaf", "Road cloverleaf", "Loops in four corners, no left turns. Traffic weaves."),
             T("Folded diamond", "folded", "Folded diamond", "All ramps on one side. Flip changes the side."),
             T("Half diamond", "half-diamond", "Half diamond", "Two ramps, for half of the directions."),
         };
@@ -68,6 +69,7 @@ namespace Instachange
         /// <summary>The names of a setting and what it does, for the panel.</summary>
         private static readonly string[] s_Settings =
         {
+            "ramp_lanes", "Ramp lanes", "2 for heavy traffic. Loops keep one lane.",
             "joint_angle", "Ramp angle", "Smaller looks smoother and needs more length.",
             "joint_length", "Straight at ramp ends", "Straight piece where a ramp leaves or joins.",
             "extra_lane", "Extra lane", "Length of the lane before exits and after entries.",
@@ -101,6 +103,7 @@ namespace Instachange
             "split", "Exit to split", "Distance until the ramp splits.",
             "shared_exits", "Shared exits", "One exit for left and right turns.",
             "corners", "Loop corners", "Which corners have loops.",
+            "open_corner", "Corner without loop", "0: none. 1 to 4: this corner has no loop.",
             "arms", "Angle of the Y", "180° is a T, 120° an even split.",
             "around_radius", "Way around", "Bend of the outside ramps.",
             "outside", "Both ways outside", "Off: one ramp turns between the arms. Uses less land.",
@@ -114,6 +117,7 @@ namespace Instachange
             "cross_angle", "Crossover angle", "Where the two directions swap sides.",
             "around", "Ramp to loop", "Distance between loops and outer ramps.",
             "cd_roads", "C-D roads", "0: none. 1: first highway. 2: second. 3: both.",
+            "roundabouts", "Roundabouts", "0: none. 1: one side. 2: other side. 3: both.",
             "cd_lanes", "C-D road lanes", "Lanes on the roads beside the highways.",
             "cd_gap", "C-D road gap", "Space between the highway and the road beside it.",
             "cd_lead", "Exit to first ramp", "From the highway exit to the first ramp.",

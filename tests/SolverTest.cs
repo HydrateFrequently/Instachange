@@ -41,7 +41,7 @@ internal static class SolverTest
     private static Answer Run(Site s, Recipe r) { var q = Solver.Run(s, r); var steep = q.Best == null ? s.Steeper() : null; return steep == null ? q : Solver.Run(steep, r); }
 
     /// <summary>The general settings that change the shape, from the least to the most that is of use.</summary>
-    private static readonly string[] s_Limits = { "joint_length 15 60", "joint_angle 6 25", "extra_lane 60 200", "leg_length 30 200", "leg_to_ground 0 1", "ramp_slope 5 10", "highway_slope 3 6", "clearance 8 14", "longest_span 60 150", "pillar_gap 1 6", "least_loop_radius 40 65", "least_ramp_radius 50 100", "compact 0 5", "flow 0 5", "low 0 5" };
+    private static readonly string[] s_Limits = { "joint_length 15 60", "joint_angle 6 25", "extra_lane 60 200", "ramp_lanes 1 2", "leg_length 30 200", "leg_to_ground 0 1", "ramp_slope 5 10", "highway_slope 3 6", "clearance 8 14", "longest_span 60 150", "pillar_gap 1 6", "least_loop_radius 40 65", "least_ramp_radius 50 100", "compact 0 5", "flow 0 5", "low 0 5" };
 
     private const string s_Real = "440 442 442 443 443 443 443 443 442 443 442/438 438 441 442 443 443 443 443 443 443 441/440 440 438 442 442 443 443 443 443 443 438/448 447 442 442 442 443 443 443 443 443 440/467 464 458 448 441 442 442 442 442 442 441/497 493 489 465 445 442 442 442 442 442 441/516 517 506 479 455 444 441 442 441 442 442/523 525 517 494 474 453 446 442 441 442 442/519 530 524 518 486 463 456 454 452 445 444/528 528 531 531 501 480 469 474 469 460 462/527 535 542 557 528 499 498 514 507 494 489";
 
@@ -584,6 +584,21 @@ internal static class SolverTest
                 Func<Plan, double> all = q => q.tracks.Where(t => t.kind == Kind.Main).Sum(t => t.Length); Plan one = legs(30, 1), far = legs(90, 1), high = legs(30, 0);
                 Check(one != null && far != null && high != null, x.name + ": legs of another length do not fit"); if (one == null || far == null || high == null) return;
                 Check(all(far) > all(one) + 100 && all(high) <= all(one) + 1, $"{x.name}: highways of {all(one):0} m, {all(far):0} m with longer legs, {all(high):0} m when they may end on a bridge");
+            });
+        // A roundabout on one side or on both, for each type that takes them, and a cloverleaf without one of its loops.
+        foreach (var x in kinds.Where(x => !x.drawn && x.knobs.Any(k => k.name == "roundabouts" || k.name == "open_corner"))) foreach (double slant in new[] { x.least, 90.0, x.most }) foreach (int v in new[] { 1, 2, 3, 4 })
+            if (v < 4 || x.name == "Road cloverleaf") work.Add(() =>
+            {
+                bool leaf = x.name == "Road cloverleaf"; string what = $"{x.name}, {(leaf ? "without corner" : "roundabouts")} {v}, {slant:0} degrees"; var s = Place(x, slant, 0, 40); Settings.Set(s, leaf ? "open_corner" : "roundabouts", new[] { (double)v }); var p = Run(s, x).Best; Check(p != null, what + ": does not fit"); if (p == null) return; p.Trim(); Sound(what, p); Cut(what, x, p);
+                Check(leaf ? p.tracks.Count(t => t.name.StartsWith("loop")) == 3 : p.tracks.Count(t => t.name.StartsWith("ring")) == (v == 3 ? 2 : 1), what + ": other roads than asked for"); if (!leaf) Check(p.tracks.Any(t => t.name == (v == 2 ? "ring A-" : "ring A+")), what + ": on the other side");
+            });
+        // Two lanes on every ramp but the loops, and no lane that is lost where one forks.
+        foreach (var x in kinds.Where(x => !x.drawn && x.name != "Pinavia")) foreach (double slant in new[] { 90.0, 75 }) if (slant >= x.least)
+            work.Add(() =>
+            {
+                var s = Place(x, slant, 0, 40); Settings.Set(s, "ramp_lanes", new[] { 2.0 }); var p = Run(s, x).Best; Check(p != null, x.name + ": no room for two lanes"); if (p == null) return; p.Trim(); string what = $"{x.name}, two lanes, {slant:0} degrees"; Sound(what, p); var c = new Pieces(p);
+                bool leaf = x.name.StartsWith("Clover") || x.name.StartsWith("Three"); foreach (var b in c.bits.Where(b => b.kind == Kind.Ramp)) Check(b.track.StartsWith("loop") ? b.lanes == 1 : leaf && b.track.StartsWith("left") ? b.lanes > 0 : b.lanes >= 2, $"{what}: {b.lanes} lanes on {b.track}");
+                foreach (var m in p.mouths.Where(m => m.leaves && m.side == Side.Right && !m.host.Carries)) { int before = p.Lanes(m.host, m.station - 1, out _, 5), after = m.host.lanes + m.ramp.lanes; Check(before == after - 1 || before == after, $"{what}: {before} lanes on {m.host.name} fork into {after}"); }
             });
         // What cannot be built says why.
         work.Add(() => { var r = Solver.Recipes.First(x => x.name == "Cloverleaf"); var s = Place(r, 90, 0, 12); s.inside = new[] { new V(-100, -100), new V(100, -100), new V(100, 100), new V(-100, 100) }; s.mustStayInside = true; var q = Solver.Run(s, r); Check(q.Best == null && q.Why.Contains("outside"), "too little land: " + q.Why); });

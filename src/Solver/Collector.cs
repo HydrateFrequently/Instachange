@@ -22,9 +22,6 @@ namespace RampSolver
             // The guide of Massachusetts, table 7-1, has 800 ft from one exit to the next on such a road, and as much from entry to entry.
             Lead = new Knob("cd_lead", 245, 245, 400, "from where the road beside the highway leaves it to its first exit, and from its last entry back to the highway") { least = 120 };
 
-        /// <summary>Whether a size is about roads that are not there. roads: the value of kRoads.</summary>
-        public static bool Idle(string knob, double roads) => roads < 1 && (knob == Lanes.name || knob == Gap.name || knob == Lead.name);
-
         /// <summary>A line beside a carriageway for the ramps to be laid from and to. Finish makes the road of it.</summary>
         public static Track Begin(Plan plan, Track host, int lanes, Func<string, double> size)
         {

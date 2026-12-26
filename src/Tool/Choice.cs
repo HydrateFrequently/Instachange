@@ -377,12 +377,12 @@ namespace Instachange
     /// <summary>The settings of a type, in the order and sections of the panel. The numbers come from the solver, so a new type needs nothing here.</summary>
     internal static class Sheet
     {
-        private static readonly string[] s_Joints = { "joint_angle", "extra_lane", "joint_length" }, s_Legs = { "leg_length", "leg_to_ground", "leg_radius" }, s_Slopes = { "ramp_slope", "highway_slope", "road_slope", "max_height", "clearance", "clearance_existing", "max_cutting", Ditch.kSides },
+        private static readonly string[] s_Joints = { "ramp_lanes", "joint_angle", "extra_lane", "joint_length" }, s_Legs = { "leg_length", "leg_to_ground", "leg_radius" }, s_Slopes = { "ramp_slope", "highway_slope", "road_slope", "max_height", "clearance", "clearance_existing", "max_cutting", Ditch.kSides },
             s_Limits = { "least_ramp_radius", "least_loop_radius", "longest_span", "pillar_gap", "weave_distance" };
         private static readonly Dictionary<string, Row> s_General = Generals();
 
         /// <summary>The sizes that change most of what one sees, the most telling first.</summary>
-        private static readonly string[] s_Main = { Ends.kArms, "loop_radius", "cd_roads", "sweep_size", "flyover_radius", "left_radius", "ring_size", "ring_roundness", "dogbone", "ring_radius", "turn_radius", "road_distance", "reach", "entry_radius", "cross_angle", "loop_stretch", "flyover_lead", "sweep_roundness", "slip_radius", "spread", "outer_radius" };
+        private static readonly string[] s_Main = { Ends.kArms, "loop_radius", "cd_roads", "roundabouts", "open_corner", "sweep_size", "flyover_radius", "left_radius", "ring_size", "ring_roundness", "dogbone", "ring_radius", "turn_radius", "road_distance", "reach", "entry_radius", "cross_angle", "loop_stretch", "flyover_lead", "sweep_roundness", "slip_radius", "spread", "outer_radius" };
 
         /// <summary>
         /// The few settings of the simple view: up to three sizes and the highest road. Where two highways cross, the outer ramps go around the others,
@@ -395,10 +395,10 @@ namespace Instachange
             return r;
         }
 
-        /// <summary>Whether a setting changes anything here. arms: the angle between the arms, as it was set or came out, or 0 for a type without. beside: the same for which highways have roads beside them.</summary>
-        public static bool Counts(string name, Aim aim, double arms, double beside = 0)
+        /// <summary>Whether a setting changes anything here. now: the value of another setting of the type, as it was set or came out.</summary>
+        public static bool Counts(string name, Aim aim, Recipe type, Func<string, double> now)
         {
-            if (Collector.Idle(name, beside)) return false;
+            if (type != null && type.Idle(name, now)) return false; double arms = type != null && type.knobs.Any(k => k.name == Ends.kArms) ? now(Ends.kArms) : 0;
             // On a highway that is there it is always the T.
             if (arms <= 0) return true; if (aim != null && !aim.TakesArms) { if (name == Ends.kArms) return false; arms = 180; }
             return name == "outside" || name == "around_radius" ? arms < Ends.kNarrow : name != "swing" && name != "lead" || arms < Ends.kNarrow || arms >= Ends.kThrough;
@@ -411,7 +411,7 @@ namespace Instachange
             { "Turbine", new double[] { 540, 2000 } }, { "Pinavia", new double[] { 1000, 1650 } }, { "Roundabout, three levels", new double[] { 480, 840 } }, { "Roundabout, two levels", new double[] { 700, 780 } },
             { "Trumpet", new double[] { 380, 1500 } }, { "Trumpet, other way round", new double[] { 380, 1500 } }, { "Semi-directional T", new double[] { 480, 1800 } }, { "Full Y", new double[] { 290, 740 } }, { "Evenly split Y", new double[] { 330, 780 } }, { "Narrow Y", new double[] { 700, 1700 } },
             { "Diamond", new double[] { 460, 1040 } }, { "Double roundabout", new double[] { 490, 1040 } }, { "Dogbone", new double[] { 470, 1040 } }, { "Half diamond", new double[] { 230, 520 } }, { "Single point (SPUI)", new double[] { 320, 810 } },
-            { "Diverging diamond", new double[] { 520, 1040 } },
+            { "Road cloverleaf", new double[] { 800, 1080 } }, { "Diverging diamond", new double[] { 520, 1040 } },
             { "Folded diamond", new double[] { 370, 580 } }, { "Folded diamond, other side", new double[] { 370, 580 } }, { "Partial cloverleaf A", new double[] { 740, 1080 } },
             { "Partial cloverleaf A, two ramps a side", new double[] { 740, 1080 } }, { "Partial cloverleaf B", new double[] { 740, 1080 } }
         };
@@ -428,7 +428,7 @@ namespace Instachange
                 {
                     // The solver knows nothing of this one: it only shapes the land beside the roads.
                     if (n == Ditch.kSides) { r[n] = new Row { name = n, section = part.Item1, unit = "°", least = Ditch.kLeast, most = Ditch.kMost, usual = Ditch.kUsual }; continue; }
-                    var g = all[n]; bool toggle = n == "leg_to_ground"; string unit = toggle ? "" : n == "joint_angle" ? "°" : n.EndsWith("_slope", StringComparison.Ordinal) ? "%" : "m";
+                    var g = all[n]; bool toggle = n == "leg_to_ground"; string unit = toggle || n == "ramp_lanes" ? "" : n == "joint_angle" ? "°" : n.EndsWith("_slope", StringComparison.Ordinal) ? "%" : "m";
                     r[n] = new Row { name = n, section = part.Item1, unit = unit, least = g.least, most = g.most, usual = g.usual, step = unit == "%" || n == "pillar_gap" ? 0.5 : g.most > 500 ? 10 : 1, toggle = toggle };
                 }
             return r;
@@ -440,7 +440,7 @@ namespace Instachange
             var r = new List<Row>();
             if (type != null) foreach (var k in type.knobs)
                 r.Add(new Row { name = k.name, section = "shape", unit = k.whole ? "" : k.about.StartsWith("degrees", StringComparison.Ordinal) ? "°" : k.about.StartsWith("percent", StringComparison.Ordinal) ? "%" : "m", least = k.least, most = k.to, usual = k.usual, toggle = k.whole && k.least == 0 && k.to == 1 });
-            r.AddRange(s_General.Values.Where(x => x.name != "road_slope" || type?.joins == "road")); return r;
+            r.AddRange(s_General.Values.Where(x => (x.name != "road_slope" || type?.joins == "road") && (x.name != "ramp_lanes" || type?.name != "Pinavia"))); return r; // the ring of a Pinavia needs its own lanes
         }
 
         /// <summary>Where the outer ramps run is only set on the map, so it has no line in the panels.</summary>

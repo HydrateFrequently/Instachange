@@ -76,7 +76,7 @@ namespace RampSolver
             // Where a lane more begins or ends.
             foreach (var m in plan.mouths)
             {
-                if (m.side == Side.On || !m.host.Carries) continue;
+                if (m.side == Side.On || !m.host.Carries || m.runs && m_Plan.Lanes(m.ramp, m.leaves ? m.ramp.first + 1 : m.ramp.Last - 1, out _, 5) < 2) continue;
                 double s = m.station + (m.leaves ? -1 : 1) * m.extra;
                 if (s > m.host.first + kShortest && s < m.host.Last - kShortest && !m_Stops[m.host].Any(x => Math.Abs(x.s - s) < kShortest)) Put(m.host, s, Node());
             }
@@ -108,6 +108,7 @@ namespace RampSolver
                 var t = g.Key; bool[] free = Solver.Free(plan, t, false), wide = Solver.Free(plan, t, true); var rise = Layers.Rise(plan, t);
                 foreach (var m in g.Where(m => m.mate == null))
                 {
+                    if (m.runs && plan.Lanes(m.ramp, m.leaves ? m.ramp.first + 1 : m.ramp.Last - 1, out _, 5) < 2) continue; // it has no end
                     int way = m.leaves ? -1 : 1; double best = m.extra, least = 1e9;
                     for (double by = 0; by <= Math.Max(30, m.extra * 0.4); by += t.step)
                         foreach (int side in new[] { 1, -1 })
@@ -228,7 +229,7 @@ namespace RampSolver
                 foreach (var w in m_Plan.narrows)
                     if (w.track == t.name && Math.Abs((w.end < 0 ? t.first : t.Last) - (w.end < 0 ? a : b)) < 1) { double beside = m_Plan.limits.Beside(w.lanes, w.lanes); if (w.end < 0) early = Math.Max(early, beside); else late = Math.Max(late, beside); }
                 var cuts = Simple(t, a, b, right, wide, early, late) ?? Search(t, a, b, right, free, wide, early, late);
-                if (cuts.Count == 2 && t.kind == Kind.Ramp && early <= kShortest && late <= kShortest) { int first = bits.Count; double from = a; m_Halves.Add(() => Halve(first, t, from, b, right, wide, cuts[0])); }
+                if (cuts.Count == 2 && (t.kind == Kind.Ramp || t.kind == Kind.Road && !t.twoWay && !t.level) && early <= kShortest && late <= kShortest) { int first = bits.Count; double from = a; m_Halves.Add(() => Halve(first, t, from, b, right, wide, cuts[0])); }
                 foreach (double cut in cuts)
                 {
                     int next = cut == b ? stops[i + 1].node : Node();

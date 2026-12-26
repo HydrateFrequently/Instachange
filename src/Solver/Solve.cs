@@ -132,7 +132,7 @@ namespace RampSolver
                 // The size that was asked for is a wish. What comes nearest to it is best, and where it does not fit there is still a plan.
                 b.plan.across = b.plan.Across(ahead); if (wanted > 0) b.plan.score += kSize * Math.Abs(Math.Log(b.plan.across / wanted));
                 // A post on a road is refused by the game: any plan without one is better, and the search goes on for it.
-                if (!recipe.drawn && b.plan.score < least) { var bits = Bits(b.plan); int bad = b.plan.onRoads = OnRoads(bits); if (bad > 0) b.plan.score += kBad + bad; if (recipe.name.StartsWith("Single point", StringComparison.Ordinal)) b.plan.score += kTight * Corners.Tight(bits.bits); }
+                if (!recipe.drawn && b.plan.score < least) { var bits = Bits(b.plan); int bad = b.plan.onRoads = OnRoads(bits); if (bad > 0) b.plan.score += kBad + bad; if (recipe.name.StartsWith("Single point", StringComparison.Ordinal) || recipe.name == "Diverging diamond") b.plan.score += kTight * Corners.Tight(bits.bits); }
                 for (int i = 0; i < knobs.Length; i++) b.plan.used[knobs[i].name] = at[i];
                 foreach (var x in b.plan.lies) b.plan.used[x.Key] = x.Value;
                 foreach (var g in site.given) if (knobs.Any(k => g.Key.StartsWith(k.name + "@", StringComparison.Ordinal))) b.plan.used[g.Key] = g.Value[0];
@@ -158,10 +158,10 @@ namespace RampSolver
         /// <summary>The sizes to look through: those of the type, or what was asked for. Null when that cannot be, and why.</summary>
         private static Knob[] Knobs(Site site, Recipe recipe, out string why)
         {
-            why = null; var r = new List<Knob>(); double beside = recipe.knobs.Where(k => k.name == Collector.kRoads).Select(k => site.given.TryGetValue(k.name, out var g) ? g[g.Length - 1] : k.usual).DefaultIfEmpty(0).First();
+            why = null; var r = new List<Knob>(); Func<string, double> now = name => site.given.TryGetValue(name, out var g) ? g[g.Length - 1] : recipe.knobs.First(k => k.name == name).usual;
             foreach (var k in recipe.knobs)
             {
-                if (Collector.Idle(k.name, beside)) { double kept = site.given.TryGetValue(k.name, out var idle) ? idle[0] : k.usual; r.Add(new Knob(k.name, kept, kept, kept, k.about) { whole = k.whole }); continue; } // nothing to look for
+                if (recipe.Idle(k.name, now)) { double kept = site.given.TryGetValue(k.name, out var idle) ? idle[0] : k.usual; r.Add(new Knob(k.name, kept, kept, kept, k.about) { whole = k.whole }); continue; } // nothing to look for
                 // The rules for bends count for the sizes as well.
                 double floor = k.name == "loop_radius" ? site.limits.loop : k.name.EndsWith("_radius", StringComparison.Ordinal) && k.name != "ring_radius" && !k.street ? site.limits.ramp : 0; string rule = k.name == "loop_radius" ? "least_loop_radius" : "least_ramp_radius";
                 bool all = k.gives && (site.given.ContainsKey(Settings.kSize) || site.limits.layers > 0), keeps = k.preset && !all; double usual = k.usual, from = keeps ? usual : all ? k.least : k.from, to = keeps ? usual : k.to;

@@ -99,7 +99,7 @@ namespace RampSolver
                 if (lefts[i] == 'L')
                 {
                     double r = k(Solver.One("loop_radius", n));
-                    made[i] = plan.Fit(n, from, to, turn - 2 * Math.PI, Loop(r, k("loop_stretch"), turn - 2 * Math.PI), r * 1.3 + 20, -r * 1.3 - 20, 0.5, out why);
+                    made[i] = plan.Fit(n, from, to, turn - 2 * Math.PI, Loop(r, k("loop_stretch"), turn - 2 * Math.PI), r * 1.3 + 20, -r * 1.3 - 20, 0.5, out why, lanes: 1);
                     if (made[i] != null && !(plan.Out(made[i]).station > 0 && plan.In(made[i]).station < 0)) return $"{n}: the loop does not fit in its corner";
                     // At a slant the loop would part from the road beside its highway right where the other one crosses: no room there for a node, a pillar or the mouth of a tunnel.
                     if (made[i] != null && from.collector && to.collector && Math.Min(Off(to, made[i].p[0]), Off(from, made[i].p[made[i].Count - 1])) < (from.width + to.width) / 4 + plan.limits.lane + kBridge) return $"{n}: the loop begins right beside the crossing";
@@ -173,7 +173,7 @@ namespace RampSolver
         {
             const double turn = Math.PI / 2; double part = kOval + (kRound - kOval) * roundness, most = swing, away = plan.limits.stubAngle, bend = 0, turned = 0, straight = 0;
             from.At(0, out double hf); to.At(0, out double ht);
-            double beside = (from.At(0, out _).Dot(V.Right(hf)) + plan.Aside(from) + to.At(0, out _).Dot(V.Right(ht)) + plan.Aside(to)) / 2 + plan.limits.stub * Math.Sin(away);
+            double beside = (from.At(0, out _).Dot(V.Right(hf)) + plan.Aside(from, plan.limits.RampLanes) + to.At(0, out _).Dot(V.Right(ht)) + plan.Aside(to, plan.limits.RampLanes)) / 2 + plan.limits.stub * Math.Sin(away);
             // How far to the right of its highway it gets from its first bend and half of its second one. The other half is the mirror of that.
             Func<double, double> takes = s => -(Path.End(-s) * r1).Turn(-away).z - (Path.Middle(turn + 2 * (away + s)) * bend).Turn(-away - s).z;
             Func<double, bool> shape = far =>

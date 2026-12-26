@@ -150,11 +150,20 @@ namespace RampSolver
         /// <summary>The second highway comes from behind and ends at the first.</summary>
         public bool ends;
 
+        /// <summary>
+        /// Whether the right lane of a highway ends as an exit. Two lanes are left at least. Not where the highway ends here itself or closes into one road for both directions, and not
+        /// where a highway that is there would go on with a lane less, because it has no entry behind the exit.
+        /// </summary>
+        private bool Drops(Highway h, string type) => ((int)limits.laneDrop & (h.middle.name == "A" ? 1 : 2)) != 0 && h.lanes > 2 && h.one == 0 && !(ends && h.middle.name != "A") && !h.stumps.Any(s => s.One) && !(type == "Half diamond" && (h.stays || h.stumps.Count > 0));
+
         /// <summary>The two carriageways of a highway, each in the direction of its traffic.</summary>
         public Track[] Carriageways(Highway h, Plan plan, double rank)
         {
-            var r = new[] { h.middle.Beside(h.middle.name + "+", h.gap / 2, false), h.middle.Beside(h.middle.name + "-", -h.gap / 2, true) };
-            foreach (var t in r) { t.kind = Kind.Main; t.lanes = h.lanes; t.width = limits.Width(h.lanes); if (h.stays && t.y != null) t.floor = t.y.ToArray(); else t.y = null; plan.Add(t, rank); }
+            // Without its right lane a carriageway lies half a lane nearer to the other one. Where it has that lane, before the exit and behind the entry, it is as it was asked for.
+            bool less = Drops(h, plan.type); int lanes = h.lanes - (less ? 1 : 0); double off = h.gap / 2 - (less ? limits.lane / 2 : 0); string name = h.middle.name;
+            if (less) { bool back = limits.laneBack > 0 || h.stays || h.stumps.Count > 0; plan.outer[name + "+"] = back ? 3 : 1; plan.outer[name + "-"] = back ? 3 : 2; }
+            var r = new[] { h.middle.Beside(name + "+", off, false), h.middle.Beside(name + "-", -off, true) };
+            foreach (var t in r) { t.kind = Kind.Main; t.lanes = lanes; t.width = limits.Width(lanes); if (h.stays && t.y != null) t.floor = t.y.ToArray(); else t.y = null; plan.Add(t, rank); }
             return r;
         }
 
@@ -217,6 +226,12 @@ namespace RampSolver
         /// <summary>Directions it leaves out on purpose.</summary>
         public int missing;
         public bool weaves;
+        /// <summary>Whether a size is about roads that this type does not have now. now: the value of another setting.</summary>
+        public bool Idle(string knob, Func<string, double> now)
+        {
+            Func<string, bool> none = name => knobs.Any(k => k.name == name) && now(name) < 1;
+            return knob == Collector.Lanes.name || knob == Collector.Gap.name || knob == Collector.Lead.name ? none(Collector.kRoads) : knob == "ring_radius" && none(Roads.kRings);
+        }
         /// <summary>It lays the first highway in a way of its own, or repeats another type with other sizes: only tried when it is asked for by name.</summary>
         public bool named;
         /// <summary>The orders of its through roads that it can have: see Layers.</summary>
