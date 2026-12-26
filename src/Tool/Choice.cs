@@ -60,9 +60,15 @@ namespace Instachange
             set
             {
                 if (value == null || double.IsNaN(value.Value)) { m_Across.Remove(type?.name ?? ""); return; }
-                var ends = Sheet.Across(type); m_Across[type?.name ?? ""] = Math.Max(ends[0], Math.Min(ends[1], Math.Round(value.Value / 10) * 10));
+                var ends = Ends; m_Across[type?.name ?? ""] = Math.Max(ends[0], Math.Min(ends[1], Math.Round(value.Value / 10) * 10));
             }
         }
+
+        /// <summary>The least and the most of the slider for that. Other numbers of legs than four take less or more room.</summary>
+        public double[] Ends => type != null && type.spokes > 0 && (m_Star || spokes != kUsualSpokes) && s_Many.TryGetValue(type.name, out var r) ? r : Sheet.Across(type);
+        private static readonly Dictionary<string, double[]> s_Many = new Dictionary<string, double[]> { { "Pinavia", new double[] { 850, 1700 } }, { "Roundabout, three levels", new double[] { 480, 840 } }, { "Roundabout, two levels", new double[] { 480, 780 } } };
+        /// <summary>Whether the last question was about a junction of many roads that is there.</summary>
+        private bool m_Star;
 
         /// <summary>Whether everything that the player has not fixed may change with each setting. Otherwise the sizes of the plan that is shown are held.</summary>
         public bool auto;
@@ -106,6 +112,52 @@ namespace Instachange
         public void LetGo() { m_Held = null; m_Swapped = null; m_HeldType = null; }
         public bool Held(string name, out double value) { value = 0; return m_Held != null && m_Held.TryGetValue(name, out value); }
 
+        // ---- spokes ----
+
+        /// <summary>How many roads meet, for a type that takes other numbers than four.</summary>
+        public const int kUsualSpokes = 4, kMostSpokes = 6;
+        /// <summary>Two neighbours can be turned to so many degrees from each other.</summary>
+        private const double kApart = 30;
+        private int m_Spokes = kUsualSpokes;
+        public int spokes { get => Math.Max(LeastSpokes, m_Spokes); set { m_Spokes = Math.Max(LeastSpokes, Math.Min(kMostSpokes, value)); m_Turns = null; } }
+        /// <summary>With both highways running through there are four already.</summary>
+        public int LeastSpokes => type != null && type.spokes > 0 && type.name.EndsWith("three levels", StringComparison.Ordinal) ? 4 : 3;
+        /// <summary>By how much each spoke was turned from its usual direction, or null.</summary>
+        private double[] m_Turns;
+        /// <summary>Whether this place gets as many legs as were chosen: on free land, and beside a highway that is there where one runs through. Elsewhere the roads that are there say it. Four of them are the usual crossing, with its own settings.</summary>
+        public bool Many(Aim aim) => TakesSpokes(aim) && spokes != kUsualSpokes;
+        public bool TakesSpokes(Aim aim) => type != null && type.spokes > 0 && (aim == null || aim.star == null && (aim.Free || type.joins == "road" && aim.Plain)) && !(type.joins == "road" && through != Through.Highway && (aim == null || aim.Free));
+
+        /// <summary>The legs, clockwise from the first highway: in degrees from it, and whether each is a normal road.</summary>
+        public List<KeyValuePair<double, bool>> Spokes()
+        {
+            var r = new List<KeyValuePair<double, bool>>(); int n = spokes; Action<bool, double[]> add = (road, at) => { foreach (double x in at) r.Add(new KeyValuePair<double, bool>(x, road)); };
+            if (type.joins == "road") { add(false, new double[] { 0, 180 }); add(true, n == 3 ? new double[] { 90 } : n == 4 ? new double[] { 90, 270 } : n == 5 ? new double[] { 60, 120, 270 } : new double[] { 60, 120, 240, 300 }); }
+            else if (LeastSpokes == 4) { add(false, new double[] { 0, 180, 90, 270 }); add(true, n == 4 ? new double[0] : n == 5 ? new double[] { 45 } : new double[] { 45, 225 }); }
+            else add(false, Enumerable.Range(0, n).Select(i => 360.0 * i / n).ToArray());
+            r.Sort((x, y) => x.Key.CompareTo(y.Key)); if (m_Turns != null && m_Turns.Length == r.Count) r = r.Select((x, i) => new KeyValuePair<double, bool>(x.Key + m_Turns[i], x.Value)).ToList(); return r;
+        }
+
+        /// <summary>The number of the spoke that lies nearest to a direction, in degrees from the first highway.</summary>
+        public int SpokeAt(double at) { var l = Spokes(); return Enumerable.Range(0, l.Count).OrderBy(i => Apart(l[i].Key, at)).First(); }
+        private static double Apart(double x, double y) { double d = Turn(x - y); return Math.Min(d, 360 - d); }
+        public double SpokeTurn(int number) => m_Turns != null && number < m_Turns.Length ? m_Turns[number] : 0;
+        /// <summary>Turns one spoke from its usual direction, as far as its neighbours leave room.</summary>
+        public void TurnSpoke(int number, double to)
+        {
+            var now = Spokes(); if (m_Turns == null || m_Turns.Length != now.Count) m_Turns = new double[now.Count]; double usual = now[number].Key - m_Turns[number], before = now[(number + now.Count - 1) % now.Count].Key - (number == 0 ? 360 : 0), after = now[(number + 1) % now.Count].Key + (number == now.Count - 1 ? 360 : 0);
+            m_Turns[number] = Math.Round(Math.Max(before + kApart, Math.Min(after - kApart, usual + to)) - usual, 1);
+        }
+
+        /// <summary>The least angle between two legs of what is asked for: a type whose size depends on it has other ends for its sizes then.</summary>
+        public double between = 90;
+        /// <summary>The type with the sizes that suit this place.</summary>
+        public Recipe Shape => type?.At(between);
+        public double Between(Aim aim)
+        {
+            if (aim?.star != null) return aim.between; if (type == null || !Many(aim)) return 90; var l = Spokes(); return Enumerable.Range(0, l.Count).Min(i => Turn(l[(i + 1) % l.Count].Key - l[i].Key));
+        }
+
         public string Joins => type?.joins ?? "cross";
         public bool Flipped => Turn(rotation) >= 180;
         public static double Turn(double degrees) { degrees %= 360; return degrees < 0 ? degrees + 360 : degrees; }
@@ -129,7 +181,7 @@ namespace Instachange
             to = double.IsNaN(to) || Math.Abs(to) < 0.1 ? 0 : Math.Round(Math.Max(-MostBend, Math.Min(MostBend, to)), 2); m_Bends[(second ? 1 : 0) + (behind ? 2 : 0)] = to;
         }
 
-        public void Pick(Recipe recipe) { LetGo(); ForgetOwn(); type = recipe; variant = 1; angle = Math.Max(LeastAngle, Math.Min(MostAngle, angle)); foreach (bool second in new[] { false, true }) foreach (bool behind in new[] { false, true }) Bend(second, behind, BendOf(second, behind)); }
+        public void Pick(Recipe recipe) { LetGo(); ForgetOwn(); m_Turns = null; type = recipe; variant = 1; angle = Math.Max(LeastAngle, Math.Min(MostAngle, angle)); foreach (bool second in new[] { false, true }) foreach (bool behind in new[] { false, true }) Bend(second, behind, BendOf(second, behind)); }
 
         private Dictionary<string, double> Of(string name)
         {
@@ -145,7 +197,7 @@ namespace Instachange
         /// <summary>Fixes a setting. step: finer or coarser than usual. False when the type has none with this name.</summary>
         public bool Fix(string name, double value, double step = 0)
         {
-            int one = name.IndexOf('@'); var row = Sheet.Find(type, one < 0 ? name : name.Substring(0, one)); if (row == null || double.IsNaN(value) || double.IsInfinity(value)) return false;
+            int one = name.IndexOf('@'); var row = Sheet.Find(Shape, one < 0 ? name : name.Substring(0, one)); if (row == null || double.IsNaN(value) || double.IsInfinity(value)) return false;
             if (step <= 0) step = row.step; value = Math.Round(Math.Round(Math.Max(row.least, Math.Min(row.most, value)) / step) * step, 3); if (one >= 0 || name == Settings.kOuter) { m_Own[name] = value; return true; }
             if (name == kOver) Order(0, null); Of(name)[name] = value; return true;
         }
@@ -155,14 +207,14 @@ namespace Instachange
             foreach (string own in Owned(name)) { m_Own.Remove(own); m_Held?.Remove(own); }
         }
         /// <summary>Lets go of everything that is fixed for this type.</summary>
-        public void FreeAll() { LetGo(); ForgetOwn(); m_General.Clear(); if (type != null) m_Sizes.Remove(type.name); gap = null; Array.Clear(m_Bends, 0, 4); Across = null; }
-        public bool AnyFixed => m_General.Count > 0 || m_Own.Count > 0 || layers != 0 || gap != null || m_Bends.Any(b => b != 0) || Across != null || type != null && m_Sizes.TryGetValue(type.name, out var l) && l.Count > 0;
+        public void FreeAll() { LetGo(); ForgetOwn(); m_General.Clear(); if (type != null) m_Sizes.Remove(type.name); gap = null; m_Turns = null; Array.Clear(m_Bends, 0, 4); Across = null; }
+        public bool AnyFixed => m_General.Count > 0 || m_Own.Count > 0 || layers != 0 || m_Turns != null || gap != null || m_Bends.Any(b => b != 0) || Across != null || type != null && m_Sizes.TryGetValue(type.name, out var l) && l.Count > 0;
 
         /// <summary>The question for a place. seconds: how long to look. round: above 0 it looks elsewhere, because the game refused all that came before.</summary>
         public JObject Ask(Aim aim, double seconds, int round = 0)
         {
             var q = new JObject { ["junction"] = Question.Word(aim.Joins(this)), ["seconds"] = seconds, ["nearest"] = round == 0 }; string name = type?.name ?? m_HeldType ?? m_OrderType; if (name != null) q["type"] = "=" + name;
-            aim.Tell(q, this); if (m_Swapped != null) q["swapped"] = new JArray(m_Swapped);
+            m_Star = aim.star != null; aim.Tell(q, this); if (m_Swapped != null) q["swapped"] = new JArray(m_Swapped);
             var s = new JObject { ["compact"] = Weight(compact), ["flow"] = Weight(flow), ["low"] = Weight(low), ["variant"] = variant + 1000 * round };
             if (Across != null) s[Settings.kSize] = Across.Value;
             foreach (var x in m_General) s[x.Key] = x.Value;

@@ -36,10 +36,13 @@ namespace RampSolver
             foreach (var f in other) f.Value.steeper = true; return other;
         }
 
+        /// <summary>Whether a type is for such a junction: those with spokes are for a star as well.</summary>
+        public static bool Suits(Recipe r, string joins) => joins == "star" ? r.spokes > 0 : r.joins == joins;
+
         /// <summary>The types that Choose tries for a word, or for none. "=Trumpet" is that type alone, "Trumpet" also "Trumpet, other way round".</summary>
         public static List<Recipe> Types(string joins, string word)
         {
-            var all = Recipes.Where(r => r.joins == joins).ToList(); bool exact = !string.IsNullOrEmpty(word);
+            var all = Recipes.Where(r => Suits(r, joins)).ToList(); bool exact = !string.IsNullOrEmpty(word);
             if (exact && word[0] == '=') all = all.Where(r => r.name == word.Substring(1)).ToList();
             else if (exact) { var same = all.Where(r => string.Equals(r.name, word, StringComparison.OrdinalIgnoreCase) || r.name.StartsWith(word + ",", StringComparison.OrdinalIgnoreCase)).ToList(); all = same.Count > 0 ? same : all.Where(r => r.name.IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0).ToList(); }
             else all = all.Where(r => !r.weaves && r.missing == 0).ToList();
@@ -67,14 +70,15 @@ namespace RampSolver
         {
             var r = new Answer(); double angle = site.Angle * 180 / Math.PI;
             // At an end the angle is the one between A+ and the way in; at a crossing either direction of the second road will do.
+            if (site.Star && (site.spokes.Count < 3 || site.spokes.Count > recipe.spokes)) { r.refused[recipe.spokes == 0 ? $"{recipe.name} has no spokes" : $"{recipe.name} takes 3 to {recipe.spokes} spokes, and these are {site.spokes.Count}"] = 1; return r; }
             if (recipe.joins == "end") angle = 360 - angle;
             angle %= 180;
             double slant = Math.Max(recipe.least - angle, angle - recipe.most); string slanted = slant > 0.01 ? FormattableString.Invariant($"{recipe.name} takes angles from {recipe.least:0} to {recipe.most:0} degrees, and this is {angle:0}") : null;
             if (slanted != null && !site.lenient) { r.refused[slanted] = 1; return r; }
             if (site.limits.layers > 0 && !recipe.layers.Contains((int)site.limits.layers)) { r.refused[recipe.layers.Length == 0 ? $"{recipe.name} has no through roads that cross, so layers can only be 0" : $"{recipe.name} takes layers {string.Join(", ", recipe.layers)}, and not {site.limits.layers:0}"] = 1; return r; }
-            Prepare(site);
+            Prepare(site); if (site.Star) recipe = recipe.At(site.Between(out _).Min() * 180 / Math.PI);
             var knobs = Knobs(site, recipe, out string no); if (knobs == null) { r.refused[no] = 1; return r; }
-            double wanted = site.given.TryGetValue(Settings.kSize, out var size) ? size[0] : 0; site.a.middle.At(0, out double ahead);
+            double wanted = site.given.TryGetValue(Settings.kSize, out var size) ? size[0] : 0; (site.a ?? site.spokes.First(s => s.highway != null).highway).middle.At(0, out double ahead);
             var random = new Random(site.seed); double least = 1e9; var first = new Dictionary<string, string>();
             var starts = Starts.For(recipe.name, angle, knobs, Math.Abs(site.seed - 1));
             // For a size the search also begins with all sizes small, larger and large. It goes on from what came nearest.
@@ -104,7 +108,7 @@ namespace RampSolver
                 Built b = default; string why;
                 try
                 {
-                    b = recipe.build(site, Get); string tight = b.why; if (site.lenient && b.plan == null) b = recipe.build(Nearest.Tight(site), Get); if (b.plan != null) { b.plan.type = recipe.name; b.plan.order = site.swapped; foreach (var h in new[] { site.a, site.b }) if (h != null) b.plan.legs.Add(h); }
+                    b = recipe.build(site, Get); string tight = b.why; if (site.lenient && b.plan == null) b = recipe.build(Nearest.Tight(site), Get); if (b.plan != null) { b.plan.type = recipe.name; b.plan.order = site.swapped; if (!site.Star) foreach (var h in new[] { site.a, site.b }) if (h != null) b.plan.legs.Add(h); }
                     if (site.lenient && b.plan != null)
                     {
                         if (b.plan.faults == null) b.plan.faults = new List<Fault>(); b.plan.Note(tight, 4); b.plan.Note(slanted, 1 + slant / 5);

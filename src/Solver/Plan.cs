@@ -91,6 +91,8 @@ namespace RampSolver
         public double malus;
         /// <summary>The highways should stay on the ground: each metre that they are lifted counts.</summary>
         public bool low;
+        /// <summary>A roundabout with a highway above it and one below.</summary>
+        internal bool three;
 
         /// <summary>Stretches of highways that are not where the highway would be by itself: they belong to the interchange.</summary>
         public readonly Dictionary<string, double> bent = new Dictionary<string, double>();

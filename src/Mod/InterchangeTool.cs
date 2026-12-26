@@ -79,6 +79,9 @@ namespace Instachange
         /// <summary>The bend of the side of the road whose end is dragged, before and now, and whether it was pulled to the side.</summary>
         private double m_BendFrom, m_BendNow;
         private bool m_Bending;
+        /// <summary>The leg of a place where many meet whose end is dragged, and by how much it was turned before. How much it is turned now is in m_BendNow.</summary>
+        private int m_Spoke;
+        private double m_SpokeFrom;
         /// <summary>The size itself has changed in this drag, and not only the bend.</summary>
         private bool m_Longer;
         /// <summary>When a slider moved last. For performance rendering a slider counts as moving until it has rested for a moment.</summary>
@@ -168,9 +171,11 @@ namespace Instachange
         internal string Tile => m_Prefab?.tile.title;
         internal Reason Refused { get { var r = Fresh ? m_Planner.Refused : null; return r == null || m_Relax || m_Dragged != null || m_Trials.Now != null ? null : choice.layers != 0 && choice.layers != Last?.layers ? r.Ordered() : r; } }
         /// <summary>The bend of the side that is dragged, as in Choice, or null while its end was not pulled to the side.</summary>
-        internal double? Bending => m_Dragged != null && m_Bending ? m_BendNow : (double?)null;
+        internal double? Bending => m_Dragged?.bend != null && m_Bending ? m_BendNow : (double?)null;
         /// <summary>The end under the pointer can also be pulled to the side.</summary>
         internal bool CanBend => (m_Dragged ?? m_Under)?.bend != null;
+        /// <summary>Pulled to the side it turns its leg.</summary>
+        internal bool CanTurn => (m_Dragged ?? m_Under)?.turns == true;
         internal bool Dragging(out string knob, out double value) { knob = m_Dragged?.knob; value = 0; if (m_Dragged == null) return false; value = Dragged(); return true; }
         internal bool OverHandle => m_Under != null;
         /// <summary>The handle under the pointer, or the one that is dragged, is at the end of a road.</summary>
@@ -203,6 +208,7 @@ namespace Instachange
                     if (choice.variant + (int)v < 1) return; choice.variant += (int)v; choice.LetGo(); break;
                 case "rotation": choice.rotation = Choice.Turn(v); break;
                 case "angle": choice.angle = Math.Max(choice.LeastAngle, Math.Min(choice.MostAngle, v)); break;
+                case "spokes": choice.spokes = (int)v; choice.LetGo(); choice.ForgetOwn(); m_Planner.ForgetMarks(); break;
                 case "lanes": choice.SetLanes((int)v, choice.OnAvenue(m_Aim)); break;
                 case "through": choice.through = (Through)Math.Max(0, Math.Min(2, (int)v)); break;
                 case "roadLanes": choice.roadLanes = Math.Max(1, Math.Min(Choice.kRoads.Length, (int)v)); break;
@@ -331,7 +337,7 @@ namespace Instachange
             if (m_Aim == null) { Cut(); return; }
             if (Fresh || m_TurnFrom != null || m_Dragged != null || Now - m_MovedAt < kRest || !m_Workshop && m_LookedAt < m_MovedAt && !m_Changed) { if (!Fresh) Cut(); return; }
             if (m_Asked != null && !m_Aim.Same(m_Asked) && (m_Aim.at - m_Asked.at).Length > 2) { choice.LetGo(); m_Planner.ForgetMarks(); if (m_Aim.Joins(choice) != m_Asked.Joins(choice)) choice.ForgetOwn(); } // another place needs other sizes, and with the best type a road needs other types than a highway
-            m_Asked = m_Aim; m_Changed = m_Cut = false; m_Round = 0; m_Old = Plan ?? m_Old; m_Trials.Clear(); m_Planner.Start(choice.Ask(m_Aim, kSeconds), m_Aim, choice.rotation);
+            choice.between = choice.Between(m_Aim); m_Asked = m_Aim; m_Changed = m_Cut = false; m_Round = 0; m_Old = Plan ?? m_Old; m_Trials.Clear(); m_Planner.Start(choice.Ask(m_Aim, kSeconds), m_Aim, choice.rotation);
         }
 
         private Drawn m_Marked;
@@ -342,7 +348,7 @@ namespace Instachange
         {
             if (plan == null || plan.Broken || plan == m_Marked || m_Dragged != null || !m_Workshop || choice.auto || m_Planner.Busy || !m_Trials.Settled) return; m_Marked = plan; var rows = new List<Row>();
             var recipe = Solver.Recipes.FirstOrDefault(r => r.name == plan.type); if (recipe == null) return;
-            foreach (var r in Sheet.Of(recipe))
+            foreach (var r in Sheet.Of(recipe.At(choice.Between(m_Aim))))
             {
                 if (r.toggle) continue; rows.Add(plan.used.TryGetValue(r.name, out double now) || choice.Fixed(r.name, out now) ? r.From(now) : r);
             }
@@ -395,7 +401,7 @@ namespace Instachange
             }
             if (m_Under == null || p == null || !pressed && !(m_Alone && button != null && button.wasPressedThisFrame)) return pressed;
             m_Pointer = p; m_DragFrom = (p.Value - plan.aim.at).Length; m_Hand = m_HandAt = p.Value; m_DragPlan = m_Live = plan; m_LiveFor = null; m_LiveAt = 0; m_Relax = m_Bending = m_Longer = m_None = false;
-            var taken = m_Under.Value; m_Pulled = p.Value; m_BendFrom = m_BendNow = m_GoodBend = taken.bend == null ? 0 : choice.BendOf(taken.Second, taken.Behind); m_GoodSize = taken.value; m_Dragged = m_Under; return false;
+            var taken = m_Under.Value; m_Pulled = p.Value; m_BendFrom = m_BendNow = m_GoodBend = taken.bend == null ? 0 : choice.BendOf(taken.Second, taken.Behind); if (taken.turns) { m_Spoke = choice.SpokeAt(Aim.Compass(taken.way) - m_Aim.First(choice)); m_SpokeFrom = choice.SpokeTurn(m_Spoke); } m_GoodSize = taken.value; m_Dragged = m_Under; return false;
         }
 
         private V m_Pulled;
@@ -408,7 +414,7 @@ namespace Instachange
             // Let go where nothing can even be drawn, it goes back to where something could.
             if (last && m_None && now == m_LiveFor) { v = m_GoodSize; m_BendNow = m_GoodBend; }
             m_LiveFor = now; m_LiveAt = Now; m_AskedSize = v; m_AskedBend = m_BendNow;
-            if (longer) m_Longer = true; choice.Drag(m_DragPlan, h, one, m_Longer ? v : (double?)null); if (h.bend != null) choice.Bend(h.Second, h.Behind, m_BendNow);
+            if (longer) m_Longer = true; choice.Drag(m_DragPlan, h, one, m_Longer ? v : (double?)null); if (h.bend != null) choice.Bend(h.Second, h.Behind, m_BendNow); else if (h.turns && m_Bending) { choice.TurnSpoke(m_Spoke, m_SpokeFrom + m_BendNow); choice.between = choice.Between(m_Aim); }
             if (last) { if (choice.auto && !one) choice.LetGo(); return; }
             m_Asked = m_Aim; m_Round = 0; m_Planner.Start(choice.Ask(m_Aim, kLiveSeconds), m_Aim, choice.rotation);
         }
@@ -443,8 +449,9 @@ namespace Instachange
         /// <summary>The size while a handle is dragged: away from the middle makes it larger, in steps of 0.1 m.</summary>
         private double Dragged()
         {
-            var h = m_Dragged.Value; var row = Sheet.Find(choice.type, h.knob); double by;
-            if (h.knob == Settings.kStub) { double bend = m_BendFrom; by = m_DragPlan.Pull(h, h.at.Flat + (m_Hand - m_Pulled), ref bend, ref m_Bending); m_BendNow = Math.Round(Math.Max(-choice.MostBend, Math.Min(choice.MostBend, bend)), 2); }
+            var h = m_Dragged.Value; var row = Sheet.Find(choice.Shape, h.knob); double by;
+            if (h.turns) { by = m_DragPlan.Swing(h, h.at.Flat + (m_Hand - m_Pulled), out double turn); m_Bending |= turn != 0; m_BendNow = Math.Round(turn, 1); if (m_Bending && Math.Abs(by) < 10) by = 0; }
+            else if (h.knob == Settings.kStub) { double bend = m_BendFrom; by = m_DragPlan.Pull(h, h.at.Flat + (m_Hand - m_Pulled), ref bend, ref m_Bending); m_BendNow = Math.Round(Math.Max(-choice.MostBend, Math.Min(choice.MostBend, bend)), 2); }
             else by = (m_Hand - m_DragPlan.aim.at).Length - m_DragFrom;
             double v = h.value + by * h.perMetre; return Math.Round(row == null ? v : Math.Max(row.least, Math.Min(row.most, v)), 1);
         }
@@ -466,7 +473,11 @@ namespace Instachange
                 if (m_Ghost != null || m_Preview != null && last == m_Preview) return;
                 b.DrawCircle(s_Line, ground, 24f);
                 // Highways are blue, and the normal road that crosses one is orange.
-                if (aim.Free) foreach (bool first in new[] { true, false })
+                if (choice.Many(aim)) foreach (var s in choice.Spokes())
+                {
+                    var v = V.Along((90 - aim.First(choice) - s.Key) * Math.PI / 180) * 120; b.DrawDashedLine(s.Value ? s_Road : s_Line, new Colossal.Mathematics.Line3.Segment(ground, ground + new float3((float)v.x, 0f, (float)v.z)), 4f, 12f, 8f);
+                }
+                else if (aim.Free) foreach (bool first in new[] { true, false })
                 {
                     double way = choice.rotation + (first ? 0 : choice.angle);
                     var v = V.Along((90 - way) * Math.PI / 180) * 120; var d = new float3((float)v.x, 0f, (float)v.z);

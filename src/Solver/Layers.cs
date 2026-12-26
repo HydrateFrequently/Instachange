@@ -30,6 +30,8 @@ namespace RampSolver
         public static bool FirstOver(double layers) => layers == kFirstOver || layers == kSecondTunnel;
 
         private static bool First(Track t) => t.kind == Kind.Main && t.name[0] == 'A';
+        /// <summary>A leg of a star that ends at the ring.</summary>
+        private static bool Star(Track t) => t.kind == Kind.Main && t.name[0] > 'B';
         private static bool Through(Track t) => t.kind == Kind.Main || t.kind == Kind.Road && !t.level;
         /// <summary>A large roundabout between two highways.</summary>
         private static bool Between(Plan p) => p.tracks.Any(t => t.level) && p.tracks.Any(t => t.kind == Kind.Main && !First(t));
@@ -39,12 +41,12 @@ namespace RampSolver
         /// <summary>Changes the ranks so that the first road is the upper one, or the lower one.</summary>
         internal static void Order(Plan p)
         {
-            if (p.limits.layers < 1) return; bool first = FirstOver(p.limits.layers), roads = p.tracks.Any(t => t.kind == Kind.Road && !t.level), ends = Ends(p), between = Between(p);
+            if (p.limits.layers < 1) return; bool first = FirstOver(p.limits.layers), roads = !p.three && p.tracks.Any(t => t.kind == Kind.Road && !t.level), ends = Ends(p), between = Between(p);
             foreach (var t in p.tracks.Where(t => t.kind != Kind.Fixed && p.ranks.ContainsKey(t.name)))
             {
                 var was = p.ranks[t.name];
                 if (roads || ends) { if (First(t)) p.ranks[t.name] = (x, i) => first ? 9 : -9; }
-                else if (between) { if (t.kind == Kind.Main) { double r = First(t) == first ? 2 : 0; p.ranks[t.name] = (x, i) => r; } }
+                else if (between) { if (t.kind == Kind.Main && !Star(t)) { double r = First(t) == first ? 2 : 0; p.ranks[t.name] = (x, i) => r; } }
                 // The sweeps of a turbine take their rank from the highway that they are at.
                 else if (first && !p.ordered) p.ranks[t.name] = (x, i) => { double r = was(x, i); return r < 0.05 ? r + 1 : r >= 1 && r < 1.05 ? r - 1 : r; };
             }
