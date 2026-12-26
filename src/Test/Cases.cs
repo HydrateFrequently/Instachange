@@ -545,7 +545,7 @@ namespace Instachange
 
         private IEnumerator Hill(Catalog.Tile tile)
         {
-            yield return Find(true); yield return Pick(tile.type); yield return Aim(m_Hill); var told = Told(); bool good = m_Tool.Buildable && !m_Tool.Plan.Broken; m_To.Add("the game takes it", good ? Results.kPass : Results.kLook, good ? $"{told["across_m"]} m" : Why(told), told); yield return Shot("preview", m_Tool.Plan, 35);
+            yield return Find(true); yield return Empty(); yield return Pick(tile.type); yield return Aim(m_Hill); var told = Told(); bool good = m_Tool.Buildable && !m_Tool.Plan.Broken; m_To.Add("the game takes it", good ? Results.kPass : Results.kLook, good ? $"{told["across_m"]} m" : Why(told), told); yield return Shot("preview", m_Tool.Plan, 35);
         }
 
         // ---- clean-up ----

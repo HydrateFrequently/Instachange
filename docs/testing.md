@@ -31,7 +31,7 @@ The tests in `tests/` run outside the game with a made-up city. Whether the game
 
 **Written on 26 December 2026. A first version has run in the game on that day**: loading a city, pointing, clicking, building, the panels and the pictures work. Four things came of it, and those have not run there yet:
 
-- The map has no field that is flat enough, so the test makes its own one flat (`TestSystem.Flatten`). On hilly land the game refuses roads for the land's sake, and that says nothing about the mod. The group `hill` has a place of its own.
+- The map has no field that is flat enough, so the test makes its own one flat (`TestSystem.Flatten`). On hilly land the game refuses roads for the land's sake, and that says nothing about the mod. The group `hill` has a place of its own, away from roads and power lines: on 2026-12-26 a pylon stood in the way of one leg, and the game refused 21 of 25 types for it.
 - Where two roads go on in one line the game makes no lanes in the node, because they would have no length. The lanes of the two roads meet at one path node there, and `RulesSystem.Ways` in `Peek.cs` reads that too.
 - A line at the top of the screen says which part of the test is running, how many cases are done, about how long it still takes, and that End stops it (`Banner.cs`, `Progress.cs`). It takes no clicks and is hidden while a picture is taken.
 - The camera stands as far away as the size of each interchange needs, with all of it in the part of the screen that no panel covers (`Lens.cs`).
