@@ -48,6 +48,8 @@ namespace Instachange
         /// <summary>The whole plan as text. Two plans with the same one are the same.</summary>
         public string key;
         public double width, depth, top, tight;
+        /// <summary>The steepest grades, tightest bends and the greatest height, by the names of the settings that limit them.</summary>
+        public readonly Dictionary<string, double> extremes = new Dictionary<string, double>();
         /// <summary>How far it reaches along the first highway or beside it, whichever is more: what the size slider sets.</summary>
         public double across;
         public bool steeper, weaves;
@@ -90,6 +92,7 @@ namespace Instachange
         {
             var d = new Drawn { aim = aim, rotation = rotation, key = p.ToString(Newtonsoft.Json.Formatting.None), type = (string)p["type"], width = (double)p["size_m"][0], depth = (double)p["size_m"][1], across = (double)p["across_m"], top = (double)p["highest_road_m"], tight = (double)p["tightest_ramp_m"], steeper = (bool)p["steeper"], weaves = (bool)p["weaves"], flipped = (bool?)p["flipped"] ?? false, layers = (int?)p["layers"] ?? 0 };
             foreach (var u in (JObject)p["settings_used"]) d.used[u.Key] = (double)u.Value;
+            if (p["extremes"] is JObject extremes) foreach (var u in extremes) d.extremes[u.Key] = (double)u.Value; d.extremes["max_height"] = d.top;
             d.swapped = p["swapped"]?.Select(x => (string)x).ToArray();
             if (p["ramp_settings"] is JObject own) foreach (var u in own) d.ramps[u.Key] = (double)u.Value;
             if (p["ramp_levels"] is JObject levels) foreach (var u in levels) d.levels[Solver.One(Stack.kLevel, u.Key)] = u.Value.Select(x => (int)x).ToArray();

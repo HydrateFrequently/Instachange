@@ -21,7 +21,7 @@
   <PropertyGroup Condition="'$(GameTest)'=='true'"><DefineConstants>$(DefineConstants);GAMETEST</DefineConstants></PropertyGroup>
   <ItemGroup>
     <Compile Include="src/**/*.cs" Exclude="src/Test/**/*.cs" />
-    <Reference Include="Game;Colossal.Core;Colossal.Logging;Colossal.Mathematics;Colossal.Collections;Colossal.IO.AssetDatabase;Colossal.Localization;Colossal.UI.Binding;Newtonsoft.Json;netstandard;Unity.Burst;Unity.Collections;Unity.Entities;Unity.InputSystem;Unity.Mathematics;UnityEngine.CoreModule">
+    <Reference Include="Game;Colossal.Core;Colossal.Logging;Colossal.Mathematics;Colossal.Collections;Colossal.IO.AssetDatabase;Colossal.Localization;Colossal.UI.Binding;Newtonsoft.Json;netstandard;Unity.Burst;Unity.Collections;Unity.Entities;Unity.InputSystem;Unity.Mathematics;UnityEngine.CoreModule;Unity.RenderPipelines.HighDefinition.Runtime;Unity.RenderPipelines.Core.Runtime">
       <Private>false</Private>
     </Reference>
   </ItemGroup>

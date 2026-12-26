@@ -166,7 +166,7 @@ namespace Instachange
             {
                 ["type"] = recipe.name, ["about"] = recipe.about,
                 ["size_m"] = new JArray((int)Math.Round(size.x), (int)Math.Round(size.z)), ["across_m"] = (int)Math.Round(plan.across), ["highest_road_m"] = (int)Math.Round(plan.Top), ["tightest_ramp_m"] = (int)Math.Round(plan.Ramps.Min(t => t.radius)),
-                ["steeper"] = plan.limits.rampSlope > place.site.limits.rampSlope + 1e-9, ["weaves"] = plan.weaves ?? recipe.weaves, ["flipped"] = place.site.flipped, ["layers"] = order, ["ramp_levels"] = new JObject(Stack.Of(plan).Select(l => new JProperty(l.ramp, new JArray(l.now, l.least, l.most)))), ["swapped"] = new JArray(plan.swapped),
+                ["extremes"] = Extremes(plan), ["steeper"] = plan.limits.rampSlope > place.site.limits.rampSlope + 1e-9, ["weaves"] = plan.weaves ?? recipe.weaves, ["flipped"] = place.site.flipped, ["layers"] = order, ["ramp_levels"] = new JObject(Stack.Of(plan).Select(l => new JProperty(l.ramp, new JArray(l.now, l.least, l.most)))), ["swapped"] = new JArray(plan.swapped),
                 ["settings_used"] = new JObject(plan.used.Select(u => new JProperty(u.Key, u.Value))), ["can_pull"] = new JArray(plan.Ramps.Select(t => t.name).Where(plan.can.Contains)), ["ramp_pulls"] = new JObject(plan.pulled.OrderBy(x => x.Key, StringComparer.Ordinal).Select(x => new JProperty(x.Key, Pulled(place, x.Value)))), ["ramp_settings"] = new JObject(plan.ramps.Select(u => new JProperty(u.Key, Math.Round(u.Value, 3)))),
                 ["nodes"] = new JArray(nodes.Select(n => { var o = new JObject { ["at"] = At(n.at) }; if (n.node != null) o["joins"] = n.node.Value.ToString(); return o; })),
                 ["roads"] = new JArray(roads.Select(x =>
@@ -225,6 +225,22 @@ namespace Instachange
         private bool Apart(Plan plan, string why) { if (plan.faults == null) return false; m_Joined = false; plan.Note(why, 3); return true; }
 
         private static P Moved(P handle, P from, P to) => new P(handle.Flat + to.Flat - from.Flat, handle.y + to.y - from.y);
+
+        /// <summary>
+        /// The steepest grade of each kind of road in percent, and the tightest bend of loops and other ramps in metres, by the names of the settings that limit them.
+        /// Grades hold for a stretch of about 24 m: a single step of the solver is rounded and says little.
+        /// </summary>
+        private static JObject Extremes(Plan plan)
+        {
+            var r = new JObject(); Action<string, double, bool> keep = (name, v, most) => { if (r[name] == null || (most ? v > (double)r[name] : v < (double)r[name])) r[name] = Math.Round(v, 1); };
+            foreach (var t in plan.tracks.Where(t => t.kind != Kind.Fixed))
+            {
+                if (t.kind == Kind.Ramp && t.radius > 0 && t.radius < 5000) keep(t.name.StartsWith("loop", StringComparison.Ordinal) || t.turned > 4 ? "least_loop_radius" : "least_ramp_radius", t.radius, false); if (t.level) continue;
+                int n = Math.Max(1, Math.Min(t.Count - 1, (int)Math.Round(24 / t.step))); double most = 0; for (int i = n; i < t.Count; i++) if (plan.Counts(t, i) && plan.Counts(t, i - n)) most = Math.Max(most, Math.Abs(t.y[i] - t.y[i - n]) / (n * t.step));
+                keep(t.kind == Kind.Main ? "highway_slope" : t.kind == Kind.Ramp ? "ramp_slope" : "road_slope", most * 100, true);
+            }
+            return r;
+        }
 
         /// <summary>How a ramp was pulled: where the settings say, how far aside it could go, its tightest bend, where it is held, and how it would run without.</summary>
         private static JObject Pulled(Place place, Pull.Done d)
