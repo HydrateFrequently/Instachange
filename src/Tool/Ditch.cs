@@ -1,0 +1,121 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using RampSolver;
+
+namespace Instachange
+{
+    /// <summary>
+    /// The open ditch of a plan whose lower road lies in one (Layers.kFirstDitch and kSecondDitch): which height above the ground the game has to take
+    /// each road for, and how the land beside the ditch is to be shaped. Knows nothing of the game.
+    /// </summary>
+    internal sealed class Ditch
+    {
+        /// <summary>How steep the sides are, in degrees. The game shows bare rock from 0.75 on (TerrainMaterialSystem, _SplatRockLimit): about 40 degrees, if that is the slope. By itself it makes them as steep as the last one.</summary>
+        public const string kSides = "ditch_sides";
+        public const double kLeast = 15, kUsual = 25, kMost = 55;
+
+        /// <summary>The land stays level so far beside a road. The game's own sides rise by so much per metre.</summary>
+        private const double kFlat = 2, kOwn = 1.4;
+        /// <summary>From here on a road is a bridge for the game, and from here on it stands on a pillar (as Pieces.kHigh).</summary>
+        private const double kBridge = 8, kHigh = 3;
+        /// <summary>So much higher a road passes over another one at least. Two that are nearer in height belong together.</summary>
+        private const double kApart = 4;
+        private const double kCell = 40, kStep = 3;
+
+        /// <summary>One place of a road in the ditch: where, how high, and half its width.</summary>
+        private struct Spot { public V at; public double y, half; }
+        private readonly Dictionary<long, List<Spot>> m_Cells = new Dictionary<long, List<Spot>>();
+        private double m_Deep;
+        /// <summary>The roads of the plan that lie in it.</summary>
+        public readonly List<Drawn.Road> roads = new List<Drawn.Road>();
+        /// <summary>The corners of the land that can change.</summary>
+        public V from, to;
+
+        /// <summary>The ditch of a plan, or null. ground: the land as it is. width: from border to border, by road type.</summary>
+        public static Ditch Of(Drawn plan, Func<V, double> ground, Func<string, double> width)
+        {
+            if (plan == null || plan.layers != Layers.kFirstDitch && plan.layers != Layers.kSecondDitch) return null;
+            var r = new Ditch { from = new V(1e9, 1e9), to = new V(-1e9, -1e9) };
+            foreach (var x in plan.roads)
+            {
+                var c = new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]); int n = Math.Max(2, (int)Math.Ceiling(((x.curve[1].Flat - x.curve[0].Flat).Length + (x.curve[2].Flat - x.curve[1].Flat).Length + (x.curve[3].Flat - x.curve[2].Flat).Length) / kStep)); double half = width(x.prefab) / 2; bool any = false;
+                for (int i = 0; i <= n; i++)
+                {
+                    var p = c.At(i / (double)n); double deep = ground(p.Flat) - p.y; if (deep < 0.5) continue; if (deep > 2) any = true; r.m_Deep = Math.Max(r.m_Deep, deep);
+                    long cell = Cell(Floor(p.x), Floor(p.z)); if (!r.m_Cells.TryGetValue(cell, out var l)) r.m_Cells[cell] = l = new List<Spot>(); l.Add(new Spot { at = p.Flat, y = p.y, half = half });
+                    r.from = new V(Math.Min(r.from.x, p.x), Math.Min(r.from.z, p.z)); r.to = new V(Math.Max(r.to.x, p.x), Math.Max(r.to.z, p.z));
+                }
+                if (any) r.roads.Add(x);
+            }
+            return r.roads.Count == 0 ? null : r;
+        }
+
+        private static int Floor(double v) => (int)Math.Floor(v / kCell);
+        private static long Cell(int x, int z) => ((long)x << 32) ^ (uint)z;
+
+        /// <summary>The lowest that the sides of the ditch lie at a place, seen from the roads in it below a height, or a very large number.</summary>
+        private double Side(V at, double rise, double below)
+        {
+            double r = 1e9, far = Reach(rise); for (int x = Floor(at.x - far), e = Floor(at.x + far); x <= e; x++) for (int z = Floor(at.z - far), f = Floor(at.z + far); z <= f; z++)
+                if (m_Cells.TryGetValue(Cell(x, z), out var l)) foreach (var s in l) if (s.y <= below) r = Math.Min(r, s.y + rise * Math.Max(0, (s.at - at).Length - s.half - kFlat));
+            return r;
+        }
+
+        /// <summary>How far from the middle of a road its sides can go.</summary>
+        private double Reach(double rise) => m_Deep / rise + 25;
+
+        /// <summary>
+        /// The height above the ground that the game has to take a place of a road for, when by its own measure it is so much (0 from -4 to 4). In the ditch
+        /// that is none, because the road lies on the ground there, and over the ditch it is a bridge.
+        /// </summary>
+        public double Node(P at, double own) => at.y - Side(at.Flat, kOwn, at.y - kApart) >= kHigh ? Math.Max(own, kBridge) : Math.Max(own, 0);
+
+        /// <summary>The same for the middle of a piece: a bridge as soon as any place of it is.</summary>
+        public double Middle(IEnumerable<P> along, double own) => along.Any(p => p.y - Side(p.Flat, kOwn, p.y - kApart) >= kBridge) ? Math.Max(own, kBridge) : Math.Max(own, 0);
+
+        /// <summary>The corners of the land that the sides reach, with these degrees.</summary>
+        public void Area(double sides, out V from, out V to) { double far = Reach(Rise(sides)); from = this.from - new V(far, far); to = this.to + new V(far, far); }
+
+        /// <summary>How high the land may lie at a place, or a very large number where the ditch does not reach.</summary>
+        public double Land(V at, double sides) => Side(at, Rise(sides), 1e9);
+
+        private static double Rise(double sides) => Math.Tan(Math.Max(kLeast, Math.Min(kMost, sides)) * Math.PI / 180);
+
+        /// <summary>How far from the middle of a road in the ditch its side reaches the land again, on level land.</summary>
+        public static double Wide(double deep, double half, double sides) => half + kFlat + Math.Max(0, deep) / Rise(sides);
+
+        /// <summary>The upper edges of the ditch, as short lines on the land. ground: the land as it is.</summary>
+        public List<P[]> Edges(double sides, Func<V, double> ground, Func<string, double> width)
+        {
+            var r = new List<P[]>(); double rise = Rise(sides);
+            foreach (var x in roads)
+            {
+                var c = new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]); int n = Math.Max(1, (int)Math.Ceiling(c.Length / 12)); double half = width(x.prefab) / 2;
+                foreach (int side in new[] { -1, 1 })
+                {
+                    P? was = null;
+                    for (int i = 0; i <= n; i++)
+                    {
+                        double t = i / (double)n; var p = c.At(t); V way = c.At(Math.Min(1, t + 0.01)).Flat - c.At(Math.Max(0, t - 0.01)).Flat; double deep = ground(p.Flat) - p.y; P? now = null;
+                        if (deep > 0.5 && way.Length > 1e-6)
+                        {
+                            V v = p.Flat + new V(way.z, -way.x) * (side * Wide(deep, half, sides) / way.Length); double y = ground(v);
+                            // None where it would run through the ditch of another road.
+                            if (Side(v, rise, 1e9) > y - 1.5) now = new P(v, y);
+                        }
+                        if (was != null && now != null) r.Add(new[] { was.Value, now.Value }); was = now;
+                    }
+                }
+            }
+            return r;
+        }
+
+        /// <summary>Whether there is water where the ditch is dug: it would run in.</summary>
+        public bool Wet(double sides, Func<V, double?> water)
+        {
+            Area(sides, out var a, out var b); for (double x = a.x; x <= b.x; x += 12) for (double z = a.z; z <= b.z; z += 12) { var v = new V(x, z); double land = Land(v, sides); if (land < 1e8 && water(v) is double w && land < w) return true; }
+            return false;
+        }
+    }
+}

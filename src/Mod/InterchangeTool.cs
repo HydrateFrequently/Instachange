@@ -50,6 +50,22 @@ namespace Instachange
         private V? m_Pointer, m_BuiltAt;
 
         private Drawn m_Preview;
+        /// <summary>The ditch of what is shown, or null. DitchSystem asks for it while the game makes the preview.</summary>
+        internal Ditch Ditch { get; private set; }
+        private Ditch DitchOf(Drawn plan, City city) => Ditch.Of(plan, city.Ground, n => city.Named(n, out _)?.width ?? 12);
+        private List<P[]> m_Edges;
+        private Ditch m_EdgesOf;
+        private double m_EdgesAt;
+
+        /// <summary>The land hides a road in a ditch until it is built. So its surface is painted on the land, with the edges that the ditch will have.</summary>
+        private void PaintDitch(OverlayRenderSystem.Buffer b)
+        {
+            if (Ditch == null) return;
+            if (m_EdgesOf != Ditch || m_EdgesAt != choice.Sides) { var city = new City(MainThreadSystem.Instance); m_EdgesOf = Ditch; m_EdgesAt = choice.Sides; m_Edges = Ditch.Edges(m_EdgesAt, city.Ground, n => city.Named(n, out _)?.width ?? 12); }
+            foreach (var r in Ditch.roads) { float wide = m_Widths.TryGetValue(r.prefab, out float w) ? w : m_Widths[r.prefab] = (float)(new City(MainThreadSystem.Instance).Named(r.prefab, out _)?.width ?? 12); b.DrawCurve(s_DitchRoad, s_DitchRoad, 0f, OverlayRenderSystem.StyleFlags.Projected, Definitions.To(r.curve, p => p), wide); }
+            foreach (var e in m_Edges) b.DrawLine(s_DitchEdge, s_DitchEdge, 0f, OverlayRenderSystem.StyleFlags.Projected, new Colossal.Mathematics.Line3.Segment(Definitions.To(e[0]), Definitions.To(e[1])), 2f, new float2(1f, 1f));
+        }
+        private static readonly Color s_DitchRoad = new Color(0.25f, 0.27f, 0.29f, 0.6f), s_DitchEdge = new Color(0.82f, 0.57f, 0.29f, 0.95f);
         private int m_Frames, m_Price, m_Zoned;
         /// <summary>The plan that goes along with the pointer, and where and when it was shown last.</summary>
         private Drawn m_Ghost;
@@ -225,6 +241,8 @@ namespace Instachange
                 case "others": if (!choice.Holds) return; choice.LetGo(); break;
                 case "snapRoads": choice.snapRoads = on; Repoint(); break; case "snapEnds": choice.snapEnds = on; Repoint(); break;
                 case "reset": choice.FreeAll(); break;
+                // Only the land beside the ditch changes, so the plan stays.
+                case "fix:" + Ditch.kSides: choice.Fix(Ditch.kSides, v); return; case "free:" + Ditch.kSides: choice.Free(Ditch.kSides); return;
                 default:
                     // The ends of a dogbone move out as far as they have to. Where that is not enough, the other held sizes follow once.
                     if (name.StartsWith("fix:", StringComparison.Ordinal)) { if (!choice.Fix(name.Substring(4), v)) return; if (name == "fix:dogbone") m_Relax = choice.Holds; }
@@ -251,7 +269,7 @@ namespace Instachange
             catch (Exception e) { Mod.log.Error(e, "tool"); Forget(); m_ToolSystem.activeTool = m_DefaultToolSystem; return Clear(deps); }
         }
 
-        private JobHandle Clear(JobHandle deps) { m_Preview = m_Ghost = null; m_Price = m_Zoned = 0; applyMode = ApplyMode.Clear; return DestroyDefinitions(m_Definitions, m_Barrier, deps); }
+        private JobHandle Clear(JobHandle deps) { m_Preview = m_Ghost = null; Ditch = null; m_Price = m_Zoned = 0; applyMode = ApplyMode.Clear; return DestroyDefinitions(m_Definitions, m_Barrier, deps); }
 
         private JobHandle Step(JobHandle deps)
         {
@@ -278,7 +296,7 @@ namespace Instachange
             bool build = (m_BuildNow || pressed && !m_Workshop) && Shown && plan == m_Preview; m_BuildNow = false;
             if (build && Buildable)
             {
-                applyMode = ApplyMode.Apply; m_BuiltAt = m_Aim.at; if (m_Rules != null) World.GetOrCreateSystemManaged<RulesSystem>().Add(plan, m_Rules, choice.realistic, choice.tidy); m_Seed++; Mod.log.Info($"Built: {plan.type}, {plan.roads.Count} roads, {plan.remove.Count} replaced");
+                applyMode = ApplyMode.Apply; m_BuiltAt = m_Aim.at; if (m_Rules != null) World.GetOrCreateSystemManaged<RulesSystem>().Add(plan, m_Rules, choice.realistic, choice.tidy); if (Ditch != null) try { if (!Ditch.Wet(choice.Sides, new City(MainThreadSystem.Instance).Water)) Digging.Dig(World, Ditch, choice.Sides); } catch (Exception e) { Mod.log.Warn("tool, ditch: " + e); } m_Seed++; Mod.log.Info($"Built: {plan.type}, {plan.roads.Count} roads, {plan.remove.Count} replaced");
                 m_Workshop = false; m_Preview = m_Ghost = null; m_Aim = null; Forget(); return DestroyDefinitions(m_Definitions, m_Barrier, deps);
             }
             if (Lines && (plan ?? Last) != null) return Clear(deps);
@@ -294,20 +312,20 @@ namespace Instachange
                 var ghost = m_Aim != null && why == null ? Plan ?? m_Old : null; if (ghost == null || !(m_Aim.Free && ghost.aim.Free && !ghost.Broken) && !(ghost.aim.Same(m_Aim) && ghost.rotation == choice.rotation && Alive(ghost))) return Clear(deps);
                 if (ghost == m_Preview && ghost.aim.Same(m_Aim) && ghost.rotation == choice.rotation) { applyMode = ApplyMode.None; return deps; } // it is drawn already
                 bool same = ghost == m_Ghost && (m_Aim.at - m_GhostAt).Length < 0.5 && choice.rotation == m_GhostTurn; if (same || m_Ghost != null && Now - m_GhostSince < kStep) { applyMode = ApplyMode.None; return deps; }
-                deps = Clear(deps); Definitions.Write(EntityManager, m_Barrier.CreateCommandBuffer(), new City(MainThreadSystem.Instance), ghost, m_Seed, ghost.To(m_Aim, choice.rotation));
+                deps = Clear(deps); var here = new City(MainThreadSystem.Instance); var move = ghost.To(m_Aim, choice.rotation); Ditch = DitchOf(ghost.Moved(move), here); Definitions.Write(EntityManager, m_Barrier.CreateCommandBuffer(), here, ghost, m_Seed, move);
                 m_Ghost = ghost; m_GhostAt = m_Aim.at; m_GhostTurn = choice.rotation; m_GhostSince = Now; return deps;
             }
             deps = Clear(deps);
             if (!Alive(plan)) { m_Changed = true; return deps; }
             var city = new City(MainThreadSystem.Instance); m_Rules = null;
             try { m_Rules = Rules.Of(plan, name => city.Named(name, out _), city.Left); } catch (Exception e) when (plan.Broken) { Mod.log.Warn("tool, rules of a plan that does not fit: " + e); }
-            Definitions.Write(EntityManager, m_Barrier.CreateCommandBuffer(), city, plan, m_Seed, p => p, choice.tidy ? m_Rules : null); m_Preview = plan; m_Frames = 0; return deps;
+            Ditch = DitchOf(plan, city); Definitions.Write(EntityManager, m_Barrier.CreateCommandBuffer(), city, plan, m_Seed, p => p, choice.tidy ? m_Rules : null); m_Preview = plan; m_Frames = 0; return deps;
         }
 
         /// <summary>The preview stands, and the game has said whether it takes it. When it took none of all plans, the search begins again elsewhere.</summary>
         private void Judge(Drawn plan)
         {
-            bool fits = GetAllowApply();
+            bool fits = GetAllowApply(); if (fits && Ditch != null) { var city = new City(MainThreadSystem.Instance); if (Ditch.Wet(choice.Sides, city.Water)) { fits = false; Mod.log.Info("The ditch of this plan would fill with water"); } }
             if (m_Trials.Judge(plan, fits) && !fits) Mod.log.Info($"The game refuses this plan{(Plan != plan ? ", so another one is shown" : "")}: {plan.type}, {string.Join(", ", plan.used.Select(u => FormattableString.Invariant($"{u.Key} {u.Value:0.#}")))}");
             // With all sizes held there is only one plan.
             if (!m_Trials.Stuck || m_Planner.Busy || choice.Holds || m_Round >= kRounds) return;
@@ -376,7 +394,7 @@ namespace Instachange
             var recipe = Solver.Find(plan.type); if (recipe == null) return;
             foreach (var r in Sheet.Of(recipe.At(choice.Between(m_Aim))))
             {
-                if (r.toggle) continue; rows.Add(plan.used.TryGetValue(r.name, out double now) || choice.Fixed(r.name, out now) ? r.From(now) : r);
+                if (r.toggle || r.name == Ditch.kSides) continue; rows.Add(plan.used.TryGetValue(r.name, out double now) || choice.Fixed(r.name, out now) ? r.From(now) : r);
             }
             var main = Sheet.Few(recipe); m_Planner.Mark(choice.AskAs(m_Aim, plan), rows.OrderBy(r => main.Contains(r.name) ? 0 : 1).ToList()); // those that are in sight first
         }
@@ -517,7 +535,7 @@ namespace Instachange
         private void Paint(Drawn shown)
         {
             var aim = m_Aim; if (aim == null) return; var b = m_Overlay.GetBuffer(out var before); before.Complete(); var ground = new float3((float)aim.at.x, (float)aim.ground, (float)aim.at.z);
-            bool lines = Lines && (shown ?? Last) != null && (shown ?? Last).aim.Same(aim); if (lines) Thick(b, shown ?? Last);
+            bool lines = Lines && (shown ?? Last) != null && (shown ?? Last).aim.Same(aim); if (lines) Thick(b, shown ?? Last); PaintDitch(b);
             if (shown == null && !lines)
             {
                 // When nothing can be shown, the last one that was is only drawn in red lines, so that nobody takes it for an answer to what was set since.

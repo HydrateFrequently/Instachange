@@ -44,10 +44,10 @@ namespace Instachange
             Stand(a, eye, out var foot, out var axis, out float size); float3 right = eye.transform.right, ahead = math.normalizesafe(new float3(axis.x, 0f, axis.z), new float3(0f, 0f, 1f)), light = math.normalize(-0.6f * right - 0.8f * ahead); light.y = 0f;
             int level = Layers.Level(a.to, a.first); if (hot) size *= 1.15f; float3 side = Side(eye);
             b.DrawCircle(new Color(0.05f, 0.08f, 0.1f, 0.45f), foot - new float3(0f, 0.5f, 0f), 9f * size); Pile(b, a.up ? s_Up : s_Down, foot, axis, side, light, -ahead, size, level, hot);
-            if (level == 1) Pile(b, s_Tunnel, foot + side * ((a.up ? -kBeside : kBeside) * size) + axis * ((float)(Solid.kLength - Solid.kSignHigh) / 2 * size), axis, side, light, -ahead, size, level, hot);
+            if (level == Layers.kInTunnel || level == Layers.kInDitch) Pile(b, level == Layers.kInTunnel ? s_Tunnel : s_Ditch, foot + side * ((a.up ? -kBeside : kBeside) * size) + axis * ((float)(Solid.kLength - Solid.kSignHigh) / 2 * size), axis, side, light, -ahead, size, level, hot);
         }
 
-        private static readonly List<Solid.Layer> s_Up = Solid.Arrow(true), s_Down = Solid.Arrow(false), s_Tunnel = Solid.Sign(false);
+        private static readonly List<Solid.Layer> s_Up = Solid.Arrow(true), s_Down = Solid.Arrow(false), s_Tunnel = Solid.Sign(false), s_Ditch = Solid.Sign(true);
 
         private static void Pile(OverlayRenderSystem.Buffer b, List<Solid.Layer> layers, float3 foot, float3 axis, float3 side, float3 light, float3 near, float size, int level, bool hot)
         {

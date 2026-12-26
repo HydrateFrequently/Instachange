@@ -22,7 +22,7 @@ namespace Instachange
         /// <summary>The text for an arrow. to: the order that it leads to.</summary>
         public static string Arrow(int to, bool first)
         {
-            int own = Layers.Level(to, first), other = Layers.Level(to, !first); return own == 3 ? "TO_BRIDGE" : own == 1 ? "TO_TUNNEL" : other == 3 ? "TO_GROUND_UNDER" : "TO_GROUND_OVER";
+            int own = Layers.Level(to, first), other = Layers.Level(to, !first); return own == Layers.kOnBridge ? "TO_BRIDGE" : own == Layers.kInTunnel ? "TO_TUNNEL" : own == Layers.kInDitch ? "TO_DITCH" : other == Layers.kOnBridge ? "TO_GROUND_UNDER" : other == Layers.kInDitch ? "TO_GROUND_DITCH" : "TO_GROUND_OVER";
         }
 
         /// <summary>The settings that the advice speaks of, so that the simple view shows them too.</summary>
