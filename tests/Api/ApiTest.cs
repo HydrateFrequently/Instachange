@@ -478,11 +478,21 @@ string text = (string)r["case"]; Check(text == null || Case.Write(Case.Read(text
             });
         }
 
+        foreach (bool left in new[] { false, true }) foreach (int n in new[] { 2, 4 }) Test($"new two-way highways, {n} lanes{(left ? ", traffic on the left" : "")}", () =>
+        {
+            // The second one is like the first, or as it is asked for.
+            foreach (var x in new[] { ("highway_crosses", "Cloverleaf"), ("highway_ends", "Trumpet") }) foreach (string second in new[] { null, "Highway Oneway - 2 lanes", $"Highway Twoway - {6 - n} lanes" })
+            {
+                var city = new FakeCity { left = left }; string kind = $"Highway Twoway - {n} lanes", what = $"{x.Item2}, {second}"; var r = Ask(city, $"{{'junction':'{x.Item1}','at':[0,0],'heading_deg':0,'second_heading_deg':90,'type':'={x.Item2}','prefab':'{kind}'{(second == null ? "" : $",'second_prefab':'{second}'")}}}"); Whole(city, r, what);
+                foreach (var p in r["plans"]) { var all = p["roads"].Select(y => (string)y["prefab"]).ToList(); Check(all.Contains(kind) && (second == null || all.Contains(second)), what + ": " + string.Join(", ", all.Distinct())); }
+            }
+        });
+
         Test("two-way roads that do not suit", () =>
         {
             var city = new FakeCity(); var small = Two(city, "Small Road", new V(0, -1300), new V(0, 1300), false);
             Check(Problems(Ask(city, $"{{'junction':'road_crosses','highway':'{small[13]}','second_heading_deg':90,'type':'SPUI'}}")).Contains("at least two lanes"), "a street"); foreach (string bad in new[] { "Small Road", "Highway Twoway - 3 lanes" }) Check(Problems(Ask(city, $"{{'junction':'road_crosses','at':[3000,0],'heading_deg':0,'second_heading_deg':90,'type':'SPUI','prefab':'{bad}'}}")).Contains("prefab"), "a new " + bad);
-            Check(Problems(Ask(city, "{'junction':'highway_crosses','at':[3000,0],'heading_deg':0,'second_heading_deg':90,'prefab':'Highway Twoway - 2 lanes'}")).Contains("prefab"), "a two-way highway between highways");
+            foreach (string bad in new[] { "Medium Road", "Highway Twoway - 3 lanes" }) Check(Problems(Ask(city, $"{{'junction':'highway_crosses','at':[3000,0],'heading_deg':0,'second_heading_deg':90,'prefab':'{bad}'}}")).Contains("prefab"), $"a {bad} between highways");
         });
 
         Test("mirror", () =>
