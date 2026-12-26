@@ -34,6 +34,7 @@ If this document has no answer, ask the owner before building. When a rule chang
 | Click beside the points, once frozen | nothing | nothing | proposed |
 | Rest on a slider | shows on the map what it changes | nothing | owner |
 
+- **A double click counts as one click** (owner, 26 December 2026), for arrows, points, buttons and the key alike. A press within half a second of the last one, at the same place, does nothing (the time is proposed). Two levels are two calm clicks. A new click asks `InterchangeTool.Counts` first, and a new button in the panel uses `click`, not `set`.
 - No further keys without the owner's yes. H is the only one of our own.
 - **Shift means "this ramp by itself, all of it".** What a drag changes depends on what is held, and the text at the pointer says it before the drag:
 
