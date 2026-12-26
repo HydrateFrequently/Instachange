@@ -198,7 +198,7 @@ namespace Instachange
         private Drawn m_LimitOf;
         private string m_Limit;
         /// <summary>A lock that is set or opened starts a new search, so the answer holds for as long as the plan does.</summary>
-        private string Limit(Drawn plan) { if (plan != m_LimitOf) { m_LimitOf = plan; m_Limit = Caution.Limit(plan, n => choice.Fixed(n, out _)); } return m_Limit; }
+        private string Limit(Drawn plan) { if (plan != m_LimitOf) { m_LimitOf = plan; m_Limit = Caution.Limit(plan, choice.Locked); } return m_Limit; }
         internal bool JustBuilt => m_BuiltAt != null;
         internal int Price => m_Price;
         internal int Zoned => m_Zoned;

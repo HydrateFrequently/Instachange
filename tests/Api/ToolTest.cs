@@ -902,7 +902,11 @@ internal static class ToolTest
                 new[] { "left1 is 44 m above the ground at (1, 2), and 40 m is the most", "HIGH max_height" }, new[] { "loop1 has no place for a pillar over 90 m at (1, 2)", "SPAN longest_span,pillar_gap" }, new[] { "loop1: a bend of 40 m, and 60 m is the least", "TIGHT least_loop_radius" },
                 new[] { "loop_radius 60 is less than least_loop_radius 70: raise the first or lower the second", "TIGHT least_loop_radius" }, new[] { "A+ is 80 m too short for right1", "SHORT " }, new[] { "left1 runs into A+ at (1, 2): there is no room to climb over", "NARROW " }
             }) Check(of(x[0]) == x[1], $"{x[0]}: {of(x[0])}");
-            var steep = new Drawn { steeper = true }; Check(Caution.Of(steep, n => false).Single().text == "STEEP" && Caution.Clear(steep), "steeper than usual"); var own = Caution.Of(steep, n => n == "ramp_slope").Single(); Check(own.text == "OVER" && own.limit == "ramp_slope", "steeper than the player allows"); Check(Caution.Limit(steep, n => n == "ramp_slope") == "ramp_slope" && Caution.Limit(steep, n => n == "max_height") == null && Caution.Limit(new Drawn(), n => true) == null, "which locked limit a plan breaks");
+            var steep = new Drawn { steeper = true }; Check(Caution.Of(steep, n => false).Count == 0 && Caution.Clear(steep), "steeper than usual needs no words"); var own = Caution.Of(steep, n => n == "ramp_slope").Single(); Check(own.text == "OVER" && own.limit == "ramp_slope", "steeper than the player allows"); Func<string, Func<string, double?>> lone = k => n => n == k ? 5 : (double?)null; Check(Caution.Limit(steep, lone("ramp_slope")) == "ramp_slope" && Caution.Limit(steep, lone("max_height")) == null && Caution.Limit(new Drawn(), n => 5) == null, "which locked limit a plan breaks");
+            // The numbers that always stand there: white, yellow and red, and the worst road counts.
+            Func<double, double, Caution.Value> grade = (ramp, road) => { var d = new Drawn(); d.extremes["ramp_slope"] = ramp; d.extremes["highway_slope"] = road; return Caution.Value.Of(d, n => null).Single(); };
+            Check(grade(6, 4).state == 0 && grade(6, 4).value == 6, "white"); Check(grade(8, 4).state == 1 && grade(8, 4).value == 8, "yellow"); Check(grade(6, 5.5).state == 1 && grade(6, 5.5).setting == "highway_slope", "the highway is worse"); Check(grade(14, 4).state == 2, "red");
+            var tight = new Drawn(); tight.extremes["least_loop_radius"] = 20; tight.extremes["max_height"] = 41; Check(Caution.Value.Of(tight, n => null).Select(v => v.state).SequenceEqual(new[] { 2, 1 }) && Caution.Limit(tight, n => null) == "least_loop_radius", "a bend beyond the least");
             var place = new Site(); Check(place.Steeper() != null && Settings.Set(place, "ramp_slope", new[] { 6.0 }) == null && place.Steeper() == null, "a slope that is given as the usual one stays");
             // Plans that come nearest: everything that is wrong with them has a text, and only what is locked is called a limit.
             var city = new FakeCity(); var p = new Planner(); Solving.game = city; int seen = 0;
@@ -910,9 +914,15 @@ internal static class ToolTest
             {
                 var c = Pick(type); c.Fix("max_height", 10); c.Fix("ramp_slope", 2); var a = Aim.At(city, new V(), c); p.Start(c.Ask(a, 3), a, 0); for (int i = 0; i < 400 && p.Busy; i++) Thread.Sleep(50); var d = p.Near; if (d == null) continue; seen++;
                 var all = Caution.Of(d, n => c.Fixed(n, out _)); Console.WriteLine($"  {type}: {string.Join("; ", all.Select(x => texts[$"{Catalog.kText}[{x.text}]"].Replace("{A}", x.limit)))} <- {string.Join("; ", d.faults)}");
-                Check(all.Count > 0 && all.All(x => Catalog.HasText(x.text) && (x.limit == null || c.Fixed(x.limit, out _) && texts.ContainsKey($"{Catalog.kSetting}[{x.limit}]"))), type + ": cautions"); Check(Caution.Of(d, n => false).All(x => x.text != "OVER"), type + ": a limit that nobody set");
+                Console.WriteLine($"    {string.Join(", ", Caution.Value.Of(d, c.Locked).Select(v => $"{v.text} {v.value} ({v.setting}, {v.usual} to {v.most}): {v.state}"))}"); Check(all.Count > 0 && all.All(x => Catalog.HasText(x.text) && (x.limit == null || c.Fixed(x.limit, out _) && texts.ContainsKey($"{Catalog.kSetting}[{x.limit}]"))), type + ": cautions"); Check(Caution.Of(d, n => false).All(x => x.text != "OVER"), type + ": a limit that nobody set");
             }
             Check(seen > 0, "no plan that comes nearest");
+            // On level land nothing that fits within the usual limits may look as if it went beyond them.
+            foreach (var recipe in Solver.Recipes)
+            {
+                var c = Pick(recipe.name); if (c.type == null) continue; var a = Aim.At(city, new V(), c); var q = Ask(city, c.Ask(a, 4).ToString()); if (!(bool)q["ok"]) continue; var d = Drawn.Of(q["plans"][0], a, 0); if (d.steeper || d.faults.Count > 0) continue; var values = Caution.Value.Of(d, n => null);
+                Console.WriteLine($"  {recipe.name}: {string.Join(", ", values.Select(v => $"{v.text} {v.value} {v.setting}"))}"); Check(values.Count == 3 && values.All(v => v.state == 0), recipe.name + ": " + string.Join(", ", values.Where(v => v.state > 0).Select(v => $"{v.setting} {v.value}")));
+            }
         });
 
         Test("tool: what the game refuses", () =>

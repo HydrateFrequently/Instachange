@@ -131,6 +131,7 @@ The numbers are made up. What each part means:
 | `faults` | names of the types on which the solver itself broke. That is a bug, not a bad place. The details are in `Logs/Instachange.log` |
 
 - **`stopped`:** the search was cut short, by `stop` or by the time limit. With no plan yet, `ok` is false.
+- **`extremes`:** the steepest grade of each kind of road in percent, and the tightest bend of loops and of other ramps in metres, by the names of the settings that limit them. The solver rounds, so a plan within its limits can show up to 0.7 % more.
 - **`about`, `size_m`, `across_m`, `highest_road_m`, `tightest_ramp_m`:** for showing. The size is that of the ramps alone, along x and z. `across_m` is one number: along the first highway or beside it, whichever is more.
 - **`steeper`:** nothing fitted with the usual slopes, so ramps go up to 9 % and highways to 6 %. **`weaves`:** traffic has to change lanes between an entry and the next exit.
 - **`settings_used`:** the sizes of this plan. Given back as `settings`, they fix them.

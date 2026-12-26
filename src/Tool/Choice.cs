@@ -345,6 +345,8 @@ namespace Instachange
             return l;
         }
 
+        /// <summary>What the player has locked this setting to, or null.</summary>
+        public double? Locked(string name) => Fixed(name, out double v) ? v : (double?)null;
         public bool Fixed(string name, out double value) { if (name.IndexOf('@') > 0 || name == Settings.kOuter) return m_Own.TryGetValue(name, out value); var l = Of(name); value = 0; return l != null && l.TryGetValue(name, out value); }
         /// <summary>Sizes that are dragged go in steps of this, finer than those of the sliders.</summary>
         public const double kFine = 0.1;
@@ -451,6 +453,7 @@ namespace Instachange
         /// <summary>The least and the most of that slider. Without a type it is for the crossing of two highways. A new type works without a line above, only with a slider that is too long.</summary>
         public static double[] Across(Recipe type) => type != null && s_Across.TryGetValue(type.name, out var r) ? r : new double[] { type == null ? 480 : 300, 2000 };
 
+        public static Row General(string name) => s_General[name];
         public static bool IsGeneral(string name) => s_General.ContainsKey(name);
 
         private static Dictionary<string, Row> Generals()
