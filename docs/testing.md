@@ -1,0 +1,77 @@
+# Testing in the game
+
+The tests in `tests/` run outside the game with a made-up city. Whether the game takes a plan, and whether the player's tool does what it should there, only the game can say. For that the mod can test itself: a script opens a new city, moves a pointer of its own through the player's tool, compares what comes of it with the plan, and takes pictures. Nobody has to touch the mouse.
+
+**Written on 26 December 2026. It compiles against the game; it has not run there yet.** Loading a city by script, the camera and the pictures are done as in `reference/src/Bench.cs`, which has.
+
+## The build
+
+```bash
+dotnet build -c Release -p:GameTest=true -p:ManagedPath="<the game's Managed folder>"
+```
+
+Without `GameTest` nothing of `src/Test/` is compiled, and **a build that others get never has it**. What stays in every build is `InterchangeTool.hand`, which is null there. With `GameTest` the mod still behaves as usual until there is an order.
+
+## An order
+
+A file `selftest.json` beside `Instachange.dll`. The mod reads it in the main menu and deletes it at once, so the next start of the game is a normal one.
+
+```json
+{
+  "name": "with the traffic mods",
+  "run": ["first", "types"],
+  "only": [],
+  "results": "Z:\\home\\me\\instachange-tests",
+  "mine": false,
+  "quit": true,
+  "options": "--disablePdxSdk --noSplash",
+  "next": { "name": "without them", "run": ["first"] }
+}
+```
+
+| | |
+|---|---|
+| `run` | the groups, in this order |
+| `only` | only cases with one of these words in the name of the group or the case; empty for all |
+| `results` | the folder for the results. Without it, or when it can't be written: `ModsData/Instachange/tests` in the game's user folder |
+| `mine` | waits until the player loads a city, in place of a new one on the map Plains. Only for the group `my city` |
+| `quit` | closes the game at the end |
+| `next` | the order for the next start. It is written when this one ran to its end |
+| `options` | options for that next start, through the game's `runOnce.txt`. `--disablePdxSdk` starts without the mods from Paradox Mods, so without Traffic and Traffic Manager. Read from the game's code, not tried |
+
+The End key stops a test. What was found up to then is kept.
+
+## The groups
+
+| Group | What it does |
+|---|---|
+| `first` | places a diamond, builds it, compares, takes it away. The panels, and whether what they send arrives. Frames while the preview follows the pointer |
+| `types` | every tile on empty land: preview, click, compare, picture |
+| `roads there` | the same on highways, straight and bent, where two highways cross on two levels or on one, where a road crosses on the same level, on a two-way highway, on an avenue, between open ends |
+| `does not fit` | sizes that can't fit: the nearest plan is shown, the game marks it, and a click builds nothing |
+| `shaping` | for some types: what lights up, every kind of point dragged both ways, one ramp alone, the arrows, the sliders at their marks, size and bends, and one built when it is shaped |
+| `lanes`, `angles`, `hill` | only the preview: every number of lanes, the range of angles, a slope |
+| `clean-up` | builds a diamond without rules, cleans up, and compares with the rules of a new one: the question, the save before anything changes, one interchange and the whole city |
+| `saved` | saves two interchanges, loads them and compares again |
+| `my city` | the clean-up of a whole city that the player has loaded |
+
+**Compared after building:** each node stands where it was planned, each end can be reached by lanes from each other one as in the plan, lights are where they should be, and at each junction no wanted turn is missing and no other is open.
+
+## The results
+
+A folder for each run: `summary.txt` with what failed first, `results.jsonl` with every check (written at once, so it can be read while the test runs), the pictures, and a copy of `Instachange.log`.
+
+`FAIL` is a fault. `look` needs a person or the picture: a slider at its mark where the game says no, a pointer that finds another point at the same place, a slope.
+
+## What it leaves alone
+
+It never loads a city of the player, except the one the player opens for `my city`, and never writes to that one's save: the clean-up saves under a new name first. While it runs there is no autosave. `clean-up`, `saved` and `my city` leave saves of their own behind, which can be deleted.
+
+**Results can hold land and city names. They never go into this repository.**
+
+## What it can't see
+
+- The real mouse: whether a point is easy to grab, Shift with the game's own keys, turning with the right button.
+- The tab and the small panel in the road menu, clicked by hand.
+- Whether shapes look right, and whether it feels smooth.
+- Whether cars and lights do well over time. The test stands still.

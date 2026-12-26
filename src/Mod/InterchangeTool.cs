@@ -76,6 +76,9 @@ namespace Instachange
         /// <summary>Shift is held, or was when the handle was taken: only this one ramp.</summary>
         private bool m_Alone;
 
+        /// <summary>For tests: a pointer that a script moves. While it is there the mouse and the keys count for nothing on the map. Null for players.</summary>
+        internal Hand hand;
+
         public override string toolID => "Instachange Tool";
         public override PrefabBase GetPrefab() => m_Prefab;
 
@@ -219,14 +222,14 @@ namespace Instachange
 
         private JobHandle Step(JobHandle deps)
         {
-            bool panel = (m_ToolRaycastSystem.raycastFlags & RaycastFlags.UIDisable) != 0, over = !panel && (m_ToolRaycastSystem.raycastFlags & RaycastFlags.DebugDisable) == 0;
+            bool panel = (m_ToolRaycastSystem.raycastFlags & RaycastFlags.UIDisable) != 0, over = !panel && (m_ToolRaycastSystem.raycastFlags & RaycastFlags.DebugDisable) == 0; if (hand != null) { panel = false; over = true; }
             // On its way to a panel the pointer passes over the map. What the panels show and set is for the place where it rested last.
             if (panel && !m_OnPanel && !m_Workshop && m_TurnFrom == null && m_Asked != null) { m_Aim = m_Asked; m_MovedAt = m_LookedAt = Now - kRest; if (Plan == null) m_Changed = true; }
             m_OnPanel = panel;
-            bool hit = GetRaycastResult(out Entity _, out RaycastHit ray, out bool stale) && over; var news = m_Planner.News(out bool done); if (news != null || done && !m_Trials.Done) m_Trials.Take(news, done);
+            bool hit = GetRaycastResult(out Entity _, out RaycastHit ray, out bool stale) && over; if (hand != null && (hit = hand.at != null)) ray.m_HitPosition = Definitions.To(hand.at.Value); var news = m_Planner.News(out bool done); if (news != null || done && !m_Trials.Done) m_Trials.Take(news, done);
             if (stale && m_Preview != null) { m_Preview = null; m_Changed = true; } // the city changed under it
 
-            bool pressed = over && applyAction.WasPressedThisFrame(); if (m_Workshop) pressed = Drag(hit ? new V(ray.m_HitPosition.x, ray.m_HitPosition.z) : (V?)null, pressed); else { m_Under = null; m_Over = null; }
+            bool pressed = over && (hand?.Press() ?? applyAction.WasPressedThisFrame()); if (m_Workshop) pressed = Drag(hit ? new V(ray.m_HitPosition.x, ray.m_HitPosition.z) : (V?)null, pressed); else { m_Under = null; m_Over = null; }
             Turn(over); Point(hit, ray, pressed); Ask();
 
             if (m_Relax && Fresh && !m_Planner.Busy) { m_Relax = false; if (m_Planner.Refused != null) { choice.LetGo(); Change(); m_MovedAt -= kRest; } }
@@ -276,7 +279,7 @@ namespace Instachange
         /// <summary>Follows the pointer, or with the workshop open a click.</summary>
         private void Point(bool hit, RaycastHit ray, bool pressed)
         {
-            if (!hit) { if (!m_Workshop && m_TurnFrom == null && (m_ToolRaycastSystem.raycastFlags & RaycastFlags.UIDisable) == 0) { m_Aim = null; m_Pointer = null; } return; }
+            if (!hit) { if (!m_Workshop && m_TurnFrom == null && (hand != null || (m_ToolRaycastSystem.raycastFlags & RaycastFlags.UIDisable) == 0)) { m_Aim = null; m_Pointer = null; } return; }
             var p = new V(ray.m_HitPosition.x, ray.m_HitPosition.z); if (m_TurnFrom != null || m_Dragged != null) return;
             if (m_BuiltAt != null) { if ((p - m_BuiltAt.Value).Length < kAway) return; m_BuiltAt = null; }
             float now = Now; bool moved = m_Pointer == null || (p - m_Pointer.Value).Length > 1.5;
@@ -348,6 +351,7 @@ namespace Instachange
 
         private void Turn(bool over)
         {
+            if (hand != null) return;
             var mouse = InputManager.instance.mousePosition; var at = new float2(mouse.x, mouse.y);
             if (over && secondaryApplyAction.WasPressedThisFrame()) { m_TurnFrom = at; m_TurnedFrom = choice.rotation; m_Turned = false; return; }
             if (m_TurnFrom == null) return; double by = at.x - m_TurnFrom.Value.x;
@@ -363,11 +367,11 @@ namespace Instachange
         private bool Drag(V? p, bool pressed)
         {
             // The game may keep a click with Shift for something else, so with Shift the button itself counts too.
-            var keys = Keyboard.current; var button = Mouse.current?.leftButton; if (m_Dragged == null) m_Alone = keys != null && keys.shiftKey.isPressed;
+            var keys = Keyboard.current; var button = Mouse.current?.leftButton; if (m_Dragged == null) m_Alone = hand?.alone ?? keys != null && keys.shiftKey.isPressed; if (hand != null) button = null;
             if (p != null && m_Dragged != null) m_Pointer = p;
             if (m_Dragged != null)
             {
-                if (applyAction.IsPressed() || m_Alone && button != null && button.isPressed) return false;
+                if ((hand?.held ?? applyAction.IsPressed()) || m_Alone && button != null && button.isPressed) return false;
                 double v = Dragged(m_Pointer); bool one = Alone; string knob = one ? m_Dragged.Value.own : m_Dragged.Value.knob; bool moved = Math.Abs(v - m_Dragged.Value.value) >= 1; m_Dragged = null;
                 m_Relax = false; if (moved && Hold(one) && choice.Fix(knob, v)) { Change(); m_MovedAt -= kRest; }
                 return false;
@@ -375,7 +379,7 @@ namespace Instachange
             if (Click(pressed)) return false;
             var plan = Shaped; if (plan != m_HandlesOf) { m_HandlesOf = plan; m_Handles = plan?.Handles() ?? new List<Drawn.Handle>(); }
             m_Under = null; var eye = Camera.main; if (eye == null || plan == null || m_Over != null) return pressed;
-            var mouse = InputManager.instance.mousePosition; float best = kGrab * Screen.height / 1080f;
+            var mouse = Pointer(eye); float best = kGrab * Screen.height / 1080f;
             foreach (var h in m_Handles)
             {
                 var s = eye.WorldToScreenPoint(Definitions.To(h.at)); if (s.z <= 0) continue;
@@ -384,6 +388,9 @@ namespace Instachange
             if (m_Under == null || p == null || !pressed && !(m_Alone && button != null && button.wasPressedThisFrame)) return pressed;
             m_Dragged = m_Under; m_Pointer = p; m_DragFrom = (p.Value - plan.aim.at).Length; return false;
         }
+
+        /// <summary>Where the pointer is on the screen.</summary>
+        private float2 Pointer(Camera eye) { var p = hand?.On is P on ? eye.WorldToScreenPoint(Definitions.To(on)) : InputManager.instance.mousePosition; return new float2(p.x, p.y); }
 
         /// <summary>The arrows that take a road up or down. True when the click was for one of them.</summary>
         private bool Click(bool pressed)
@@ -395,7 +402,7 @@ namespace Instachange
                 m_Arrows = m_Arrows.Select(a => { a.at = new P(a.at.Flat, Math.Max(a.at.y, city.Ground(a.at.Flat))); return a; }).ToList(); // above a tunnel on the ground
             }
             m_Over = null; var eye = Camera.main; if (eye == null || m_Arrows.Count == 0) return false;
-            var mouse = InputManager.instance.mousePosition; float best = kGrab * Screen.height / 1080f;
+            var mouse = Pointer(eye); float best = kGrab * Screen.height / 1080f;
             foreach (var a in m_Arrows)
             {
                 var s = eye.WorldToScreenPoint(Spot(a, eye, out _)); if (s.z <= 0) continue;
