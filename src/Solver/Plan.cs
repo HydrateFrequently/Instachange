@@ -99,6 +99,8 @@ namespace RampSolver
 
         /// <summary>The highway of a new carriageway that closes into one road with the other direction, or null.</summary>
         private Highway Closes(Track t) => t.kind == Kind.Main && t.floor == null ? legs.FirstOrDefault(h => h.one > 0 && h.middle.name[0] == t.name[0]) : null;
+        /// <summary>A carriageway that is there and may go on past its end.</summary>
+        private bool Loose(Track t) => t.kind == Kind.Main && t.floor != null && legs.Any(h => h.loose && h.middle.name[0] == t.name[0]);
         /// <summary>How far to its right it has to go for that, and the metres that it takes. On uneven land the two also have to come to one height.</summary>
         private double Aside(Highway h, Track t) => h.oneAt + (t.lanes - h.one) * limits.lane / 2 - h.gap / 2;
         private double Room(Highway h, Track t) => Math.Max(Narrow.Room(limits, Aside(h, t), t.lanes, h.one), Narrow.kStep) + (Uneven ? Narrow.kStep : 0);
@@ -341,7 +343,7 @@ namespace RampSolver
             var now = new Dictionary<string, double[]>(); if (!heights) m_Kept.Clear(); if (!tracks.Any(t => t.kind == Kind.Fixed)) return false;
             foreach (var t in tracks)
             {
-                if (t.kind != Kind.Main && t.kind != Kind.Road || t.level || t.kind == Kind.Main && t.floor != null || !(heights ? Built(t, out double lo, out double hi) : Needs(t, false, out lo, out hi))) continue;
+                if (t.kind != Kind.Main && t.kind != Kind.Road || t.level || t.kind == Kind.Main && t.floor != null && !Loose(t) || !(heights ? Built(t, out double lo, out double hi) : Needs(t, false, out lo, out hi))) continue;
                 if (Stumps.At(this, t, -1) != null) lo = t.first; if (Stumps.At(this, t, 1) != null) hi = t.Last; now[t.name] = new[] { lo, hi };
             }
             // Both directions end side by side, and the way over to another gap comes after that.
@@ -400,7 +402,7 @@ namespace RampSolver
             {
                 // Both directions of a new highway end side by side, so that it can go on from there.
                 var t = x.Key; double lo = x.Value[0], hi = x.Value[1]; bool stays = node != null && t.floor != null; int one = stays && into != null ? into(t) : 0; var closes = Closes(t);
-                if (!stays || one > 0) foreach (var o in span) if (Opposite(t, o.Key))
+                if (!stays || one > 0 || Loose(t)) foreach (var o in span) if (Opposite(t, o.Key))
                 {
                     V far = o.Key.At(o.Value[1], out _), near = o.Key.At(o.Value[0], out _); double back = t.Nearest(far), on = t.Nearest(near);
                     if ((t.At(back, out _) - far).Length < 120) lo = Math.Min(lo, back); if ((t.At(on, out _) - near).Length < 120) hi = Math.Max(hi, on); // not one that ends on the other side of the interchange
