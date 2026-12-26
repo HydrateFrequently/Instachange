@@ -53,6 +53,13 @@ internal sealed class FakeCity : ICity, IGame
         return r;
     }
 
+    /// <summary>One road along a curve, with nodes of its own.</summary>
+    public Id Lay(string type, P[] c)
+    {
+        var s = new Segment { id = New(), start = AddNode(c[0]), end = AddNode(c[3]), type = Type(type), curve = new Curved(c[0], c[1], c[2], c[3]), width = Type(type).width };
+        s.Lanes(new KeyValuePair<double, bool>[0], left); m_Roads[s.id] = s; m_Nodes[s.start].ends.Add(s.id); m_Nodes[s.end].ends.Add(s.id); return s.id;
+    }
+
     /// <summary>Everything of a plan as roads that are there, in the order of the plan.</summary>
     public List<Id> Put(Drawn plan, V by = default)
     {

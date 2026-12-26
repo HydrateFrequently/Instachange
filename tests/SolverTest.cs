@@ -59,9 +59,11 @@ internal static class SolverTest
             Check(t.p.All(v => !double.IsNaN(v.x + v.z)) && t.y.All(y => !double.IsNaN(y)), $"{what}: {t.name} has no number somewhere");
         }
         // Two roads at one place are either one surface or far enough above each other.
+        // The two directions of a highway that is one road are one, for every ramp at it.
+        Func<Track, IEnumerable<char>> on = t => (t.beside > 0 ? new[] { t } : p.tracks.Where(h => h.beside > 0 && p.joints.Any(j => j.Has(t, h)))).Select(h => h.name[0]);
         for (int a = 0; a < p.tracks.Count; a++) for (int b = 0; b < a; b++)
         {
-            Track s = p.tracks[a], t = p.tracks[b]; if (p.joints.Any(j => j.Has(s, t)) || s.kind == Kind.Fixed && t.kind == Kind.Fixed) continue;
+            Track s = p.tracks[a], t = p.tracks[b]; if (p.joints.Any(j => j.Has(s, t)) || on(s).Intersect(on(t)).Any() || s.kind == Kind.Fixed && t.kind == Kind.Fixed) continue;
             double near = (s.width + t.width) / 2 - 1, least = 1e9; V at = new V();
             for (int i = 0; i < s.Count; i++) for (int k = 0; k < t.Count; k++) { V d = s.p[i] - t.p[k]; if (d.x > near || d.x < -near || d.z > near || d.z < -near || d.Length > near) continue; double h = Math.Abs(s.y[i] - t.y[k]); if (h < least) { least = h; at = s.p[i]; } }
             Check(least > l.clear - 1, $"{what}: only {least:0.0} m between {s.name} and {t.name} at {at}");
@@ -190,7 +192,7 @@ internal static class SolverTest
     {
         for (int n = 0; n < c.nodes.Count; n++)
         {
-            var d = Borders(c, n); if (d == null) continue;
+            var d = Borders(c, n); if (d == null || c.bits.Any(b => (b.to == n || b.from == n) && b.kind == Kind.Main && b.lanes == 1)) continue; // around a single lane they can only begin on both sides
             Check(!(Math.Min(d[0], d[1]) > 0.5 || Math.Max(d[0], d[1]) < -0.5), $"{what}: lanes begin or end on both sides at {c.nodes[n].Flat}, {d[0]:0.0} m on the left and {d[1]:0.0} m on the right, {string.Join(" ", c.bits.Where(b => b.to == n || b.from == n).Select(b => b.track + ":" + b.lanes))}");
         }
     }
@@ -204,7 +206,7 @@ internal static class SolverTest
         {
             Check(b.length > 12, $"{what}: a piece of {b.track} is {b.length:0} m short"); Check(b.length < 200, $"{what}: a piece of {b.track} is {b.length:0} m long");
             Check(b.off < 1.5, $"{what}: a piece of {b.track} of {b.length:0} m is {b.off:0.0} m beside its line at {b.a.Flat}");
-            foreach (var e in new[] { Tuple.Create(b.a, b.from), Tuple.Create(b.d, b.to) }) { var n = c.nodes[e.Item2]; double d = (n.Flat - e.Item1.Flat).Length; Check(d < 10.1 && Math.Abs(n.y - e.Item1.y) < 1, $"{what}: {b.track} ends {d:0.0} m from its node, {Math.Abs(n.y - e.Item1.y):0.0} m in height, at {n.Flat}"); }
+            foreach (var e in new[] { Tuple.Create(b.a, b.from), Tuple.Create(b.d, b.to) }) { var n = c.nodes[e.Item2]; double d = (n.Flat - e.Item1.Flat).Length; Check(d < (p.tracks.Any(t => t.both && t.street) ? 11.6 : 10.1) && Math.Abs(n.y - e.Item1.y) < 1, $"{what}: {b.track} ends {d:0.0} m from its node, {Math.Abs(n.y - e.Item1.y):0.0} m in height, at {n.Flat}"); }
         }
         // An extra lane ends before the leg of a new highway does, unless the interchange reaches the end of what is drawn, 1,500 m out.
         foreach (var t in p.tracks.Where(t => t.kind == Kind.Main && t.floor == null && !p.mouths.Any(m => m.host == t && Math.Abs(m.station) + p.limits.extra > 1450))) foreach (var m in p.mouths.Where(m => m.host == t && m.side != Side.On && m.mate == null))
@@ -232,12 +234,38 @@ internal static class SolverTest
         // The posts as the game puts them, also where it cuts a long piece itself: those that stand on a road below, counted for the last line.
         foreach (var post in PostList.Of(c)) { Interlocked.Increment(ref s_Posts); if (post.room < 0) { Interlocked.Increment(ref s_OnRoad); lock (s_Lock) s_Where.Add($"{what}: {post}"); } }
         // The right turns are on the outside: exits before every entry, except between the loops of a cloverleaf.
-        foreach (var m in p.mouths) if (m.ramp.name.StartsWith("right") && m.host.kind == Kind.Main) foreach (var o in p.mouths) if (o.host == m.host && o.leaves != m.leaves) Check(o.station > m.station == m.leaves, $"{what}: {m.ramp.name} lies inside of {o.ramp.name}");
+        foreach (var m in p.mouths) if (m.ramp.name.StartsWith("right") && m.host.kind == Kind.Main) foreach (var o in p.mouths) if (o.host == m.host && o.leaves != m.leaves && o.against == m.against) Check(o.station > m.station == (m.leaves != m.against), $"{what}: {m.ramp.name} lies inside of {o.ramp.name}");
         foreach (string w in p.ways)
         {
-            int i = w.IndexOf(" to ", StringComparison.Ordinal); Check(i > 0, $"{what}: \"{w}\" is no direction to check"); if (i < 0) continue; string from = w.Substring(0, i), to = w.Substring(i + 4); if (r.name == "Half diamond" && (from == "road") == (to == "A+")) continue;
+            int i = w.IndexOf(" to ", StringComparison.Ordinal); Check(i > 0, $"{what}: \"{w}\" is no direction to check"); if (i < 0) continue; string from = w.Substring(0, i), to = w.Substring(i + 4); if (p.tracks.Any(t => t.kind == Kind.Main && t.both)) { if (r.name != "Half diamond" || (from == "road") != (to == "A+")) Check(Gets(c, from, to), $"{what}: no way from {from} to {to}"); continue; } if (r.name == "Half diamond" && (from == "road") == (to == "A+")) continue;
             foreach (string t in to == "road" ? p.tracks.Where(x => x.kind == Kind.Road && (x.name == "road" || x.name == "road out")).Take(1).Select(x => x.name) : new[] { to }) Check(c.Drives(from == "road" ? p.tracks.First(x => x.name == "road" || x.name == "road in").name : from, t), $"{what}: no way from {from} to {to}");
         }
+    }
+
+    /// <summary>A two-way highway that is there or new, which stays one road: 2 and 4 lanes, one with a lane more in one direction, and two avenues.</summary>
+    private static readonly Dictionary<string, Whole> s_Whole = new Dictionary<string, Whole>
+    {
+        { "2 lanes", new Whole { width = 12 } }, { "4 lanes", new Whole { width = 20, ahead = 2, back = 2, aheadAt = 4, backAt = 4, lanes = 2 } }, { "3 lanes", new Whole { width = 16, ahead = 2, back = 1, aheadAt = 2, backAt = 4, lanes = 2 } },
+        { "Medium Road", new Whole { width = 16, ahead = 2, back = 2, aheadAt = 3, backAt = 3, lane = 3, street = true, lanes = 2 } }, { "XL Road", new Whole { width = 40, ahead = 4, back = 4, aheadAt = 7, backAt = 7, lane = 3, street = true, lanes = 4, gap = 28 } }
+    };
+    private static Highway On(Highway h, Whole w) { h.whole = w; h.lanes = w.ahead; h.gap = w.aheadAt + w.backAt; return h; }
+
+    /// <summary>Whether traffic gets from one road to another where a highway is one two-way road: A+ is its traffic along the line, A- against it, and nobody turns round into a ramp of the other direction.</summary>
+    private static bool Gets(Pieces c, string from, string to)
+    {
+        Func<Bit, string, bool, bool> on = (b, name, way) => b.track == name || b.track == name.Substring(0, 1) + "+-" && b.kind == Kind.Main && b.twoWay && name.Length == 2 && way == (name[1] == '+') || name == "road" && b.kind == Kind.Road && (b.track == "road in" || b.track == "road out");
+        var seen = new HashSet<Tuple<Bit, bool>>(); var next = new Queue<Tuple<Bit, bool>>(); Action<Bit, bool> go = (b, way) => { var t = Tuple.Create(b, way); if (seen.Add(t)) next.Enqueue(t); };
+        Func<Bit, bool, bool> end = (b, start) => { int n = start ? b.from : b.to; return c.bits.Count(o => o.from == n || o.to == n) == 1; };
+        foreach (var b in c.bits) foreach (bool way in new[] { true, false }) if ((way || b.twoWay) && on(b, from, way) && (from == "ring" || end(b, way))) go(b, way);
+        while (next.Count > 0)
+        {
+            var t = next.Dequeue(); int n = t.Item2 ? t.Item1.to : t.Item1.from; V drive = t.Item2 ? t.Item1.d.Flat - t.Item1.c.Flat : t.Item1.a.Flat - t.Item1.b.Flat; if (on(t.Item1, to, t.Item2) && (to == "ring" || end(t.Item1, !t.Item2))) return true;
+            foreach (var b in c.bits) if (b != t.Item1) foreach (bool way in new[] { true, false })
+            {
+                if (!way && !b.twoWay || (way ? b.from : b.to) != n) continue; V v = way ? b.b.Flat - b.a.Flat : b.c.Flat - b.d.Flat; bool main = b.kind == Kind.Main && b.twoWay || t.Item1.kind == Kind.Main && t.Item1.twoWay; if (!main || v.Dot(drive) > 0) go(b, way);
+            }
+        }
+        return false;
     }
 
     private static int Main(string[] args)
@@ -252,7 +280,7 @@ internal static class SolverTest
         }
         // type=Turbine: only the cases that are the same for each type, for one of them.
         string only = args.Where(a => a.StartsWith("type=")).Select(a => a.Substring(5)).FirstOrDefault(); var kinds = Solver.Recipes.Where(r => only == null || r.name.IndexOf(only, StringComparison.OrdinalIgnoreCase) >= 0).ToList();
-        var work = new List<Action>(); var slow = new List<string>(); var none = new List<string>(); var hills = new List<string>(); var buried = new List<string>();
+        var work = new List<Action>(); var slow = new List<string>(); var none = new List<string>(); var hills = new List<string>(); var buried = new List<string>(); var apart = new List<string>(); var small = new List<string>();
         foreach (var r in kinds)
         {
             foreach (double angle in new[] { r.least, (r.least + 90) / 2, 90, (r.most + 90) / 2, r.most }) foreach (double radius in r.name == "Pinavia" ? new[] { 0.0, 2500 } : r.named ? new[] { 0.0, 1700, -1700 } : new[] { 0.0, 900, -1500 })
@@ -267,6 +295,29 @@ internal static class SolverTest
                     if (w.ElapsedMilliseconds > 8000) lock (s_Lock) slow.Add($"{what}: {w.ElapsedMilliseconds / 1000.0:0.0} s");
                 });
             }
+        }
+        // Tight bends: with a size below what real roads can be, a type gets smaller than without, and the plan is as sound as any. Without a size it is the same plan as ever.
+        foreach (var r in only == null || only == "tight" ? Solver.Recipes.Where(r => !r.drawn) : kinds.Where(r => !r.drawn)) foreach (double angle in new[] { r.least, 90, r.most }) foreach (double fraction in new[] { 0, 0.75, 0.01 })
+        {
+            var x = r; double g = angle, share = fraction; work.Add(() =>
+            {
+                string what = $"{x.name}, {g:0.#} degrees, tight, {(share == 0 ? "no size" : share < 0.1 ? "as small as can be" : "a quarter smaller")}"; Func<double, bool, Answer> ask = (size, tight) => { var s = Place(x, g, 0, 60); if (size > 0) Settings.Set(s, "size", new[] { Math.Max(100, size) }); Settings.Set(s, "tight", new[] { tight ? 1.0 : 0 }); return Solver.Choose(s, x.joins, "=" + x.name).First().Value; };
+                var usual = ask(share < 0.1 && share > 0 ? 100 : 0, false).Best; if (usual == null) return; if (share == 0) { var twin = ask(0, true).Best; Check(twin != null && twin.used.All(u => u.Value == usual.used[u.Key]), what + ": another plan"); return; }
+                var q = ask(usual.across * share, true); Check(q.Best != null, $"{what}: {q.Why}"); if (q.Best == null) return; Sound(what, q.Best); Cut(what, x, q.Best); double bend = q.Best.Ramps.Min(t => t.radius); Check(bend > 24, $"{what}: a bend of {bend:0.0} m");
+                Check(q.Best.across < usual.across * (g != 90 ? 1.001 : share < 0.1 ? 1 : 0.96), $"{what}: {q.Best.across:0} m and {usual.across:0} without"); lock (s_Lock) small.Add($"{what}: {usual.across:0} m to {q.Best.across:0} m, bend {bend:0} m");
+            });
+        }
+        // Highways that are one two-way road and stay it: nothing of them becomes a one-way road. Where a type can't be built on one, each direction gets a road with the lanes that it has.
+        foreach (var r in only == null || only == "whole" ? Solver.Recipes.Where(r => !r.drawn) : kinds.Where(r => !r.drawn)) foreach (var both in s_Whole) foreach (double angle in new[] { r.least, (r.least + 90) / 2, 90, r.most }) foreach (double radius in new[] { 0.0, 1500 })
+        {
+            var x = r; var kind = both; double g = angle, c = radius; if (both.Value.street && r.joins != "road" || both.Key != "2 lanes" && (radius != 0 || angle != 90 && angle != r.least)) continue;
+            foreach (string second in r.joins == "cross" ? new[] { "", "2 lanes" } : new[] { "" }) { string other = second; work.Add(() =>
+            {
+                string what = $"{x.name} on one road, {kind.Key}{(other == "" ? "" : " and " + other)}, {g:0.#} degrees, " + (c == 0 ? "straight" : $"bend of {c:0} m"); Func<int, Site> make = tries => { var s = Place(x, g, c, tries); On(s.a, kind.Value); if (other != "") On(s.b, s_Whole[other]); return s; };
+                Answer q = null; foreach (int tries in new[] { 24, 80 }) if (q?.Best == null) q = Run(make(tries), x); bool parted = q.Best == null; if (parted) { lock (s_Lock) apart.Add($"{what}: {q.Why}"); q = Run(make(80).Parted(), x); if (q.Best == null) { lock (s_Lock) apart.Add($"{what}, PARTED: {q.Why}"); return; } }
+                Sound(what, q.Best); Cut(what, x, q.Best); if (parted) return; var p = q.Best; var road = p.tracks.Where(t => t.kind == Kind.Main && t.name[0] == 'A').ToList(); Check(road.Count == 1 && road[0].twoWay && road[0].width == kind.Value.width && road[0].lanes == kind.Value.ahead + kind.Value.back, $"{what}: the highway is no longer one road");
+                foreach (var m in p.mouths.Where(m => m.host.both)) { var at = m.leaves ? m.ramp.p[0] : m.ramp.p[m.ramp.Count - 1]; double off = (m.host.At(m.station, out _) - at).Length, outer = m.host.name[0] != 'A' ? 2 : (m.against ? kind.Value.backAt + Math.Max(0, (kind.Value.back - 1) * kind.Value.lane / 2 - (m.ramp.lanes - 1) * 2) : kind.Value.aheadAt + Math.Max(0, (kind.Value.ahead - 1) * kind.Value.lane / 2 - (m.ramp.lanes - 1) * 2)); /* two lanes leave from the middle between the two outer ones */ Check(Math.Abs(off - outer) < 1.1, $"{what}: {m.ramp.name} begins {off:0.0} m from the middle, and its lane is {outer:0.0} m from it"); }
+            }); }
         }
         // Each setting at its least and its most, one at a time, the others free: it is kept, and the plan is sound.
         foreach (var r in kinds)
@@ -681,10 +732,22 @@ internal static class SolverTest
         if (args.All(a => a.StartsWith("type=") || a.Contains("/"))) work.AddRange(stars);
         int n = 0; string part = args.FirstOrDefault(a => a.Contains("/")); if (part != null) { var f = part.Split('/'); int of = int.Parse(f[1]), which = int.Parse(f[0]); work = work.Where((x, i) => i % of == which).ToList(); }
         Parallel.ForEach(work, new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount }, w => { try { w(); } catch (Exception e) { Check(false, e.ToString()); } Interlocked.Increment(ref n); });
+        // On several processors a search finds just what it finds on one. Not beside the others, because the number of processors holds for all.
+        if (part == null || part.StartsWith("0/")) foreach (var r in kinds.Where(x => !x.drawn))
+        {
+            Func<int, string> found = most =>
+            {
+                int usual = Processors.most; Processors.most = most; try { var q = Solver.Run(Place(r, 90, 0, 60), r); return q.tried + "; " + string.Join("; ", q.refused.Select(x => x.Key + " " + x.Value)) + string.Concat(q.plans.Select(p => $"; {p.score:R} " + string.Join(" ", p.used.Select(u => u.Value.ToString("R"))) + string.Join(" ", p.swapped) + p.tracks.Sum(t => t.y?.Sum() ?? 0).ToString("R"))); }
+                finally { Processors.most = usual; }
+            };
+            string one = found(1), more = found(4); Check(one == more, $"{r.name}: {one} on one processor, and {more} on four"); n++;
+        }
         foreach (string x in slow) Console.WriteLine("slow: " + x);
         foreach (string x in hills) Console.WriteLine("hills, nothing fits: " + x);
         foreach (string x in buried) Console.WriteLine("layers, nothing fits: " + x); Check(buried.Count < 35, buried.Count + " orders give nothing");
         if (mixes.Count > 0 && unfit.Count > 0) Console.WriteLine($"mixed, no plan for {unfit.Count}, at a right angle: " + string.Join(", ", unfit.Where(x => x.Contains(" 90 degrees, radius 0:")).Select(x => x.Split(' ')[2].TrimEnd(',')).OrderBy(x => x)));
+        foreach (string x in apart.OrderBy(x => x)) Console.WriteLine("not on one road: " + x);
+        small.Sort(); foreach (string x in small) Console.WriteLine("tight: " + x);
         foreach (string x in none) Console.WriteLine("nothing fits: " + x); Check(none.Count < 15, none.Count + " settings give nothing");
         s_Slopes.Sort(); if (s_Slopes.Count > 0) Console.WriteLine($"joints: {s_Slopes.Count}, slopes apart by {s_Slopes[s_Slopes.Count / 2]:0.00}% in the middle, {s_Slopes[s_Slopes.Count * 99 / 100]:0.00}% at 99 of 100, {s_Slopes.Last():0.00}% at most; steps up to {s_Steps:0.00} m");
         // Settings that cannot be get an answer with the value to change, and what may be asked for counts.

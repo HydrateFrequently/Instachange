@@ -12,8 +12,8 @@ namespace Instachange
     /// <summary>A question as docs/interface.md describes it, read without the city. All that is wrong with it is collected, so that one answer names it all.</summary>
     internal sealed class Question
     {
-        /// <summary>A highway that the leg runs into, or a direction and a gap.</summary>
-        public sealed class Leg { public Id? highway; public double heading, gap; }
+        /// <summary>A highway that the leg runs into, or a normal road that the crossing road runs into, or a direction and a gap.</summary>
+        public sealed class Leg { public Id? highway, road; public double heading, gap; }
         /// <summary>A road that is decided but not in the city yet.</summary>
         public sealed class Planned { public Curved curve; public double width; }
 
@@ -106,7 +106,7 @@ namespace Instachange
                 if (types.Count == 0) { q.Bad($"There is no type \"{Cut(q.type)}\" for {Word(q.joins)}. Types: {string.Join("; ", Solver.Recipes.Where(r => Solver.Suits(r, q.joins) && !r.drawn).Select(r => r.name))}."); types = null; }
             }
             q.Settings(o["settings"], types);
-            q.Legs(o["legs"], first && (second || q.joins == "road"));
+            q.Legs(o["legs"], first && (second || q.joins == "road"), there);
             q.Roads(o["planned"]);
             if (!None(o["inside"]))
             {
@@ -209,16 +209,21 @@ namespace Instachange
             int n = l.Count + (None(o["highway"]) ? 0 : 2); if (n < Star.kLeast || n > Star.kMost) Bad($"spokes: {Star.kLeast} to {Star.kMost} legs are needed, and these are {n}.");
         }
 
-        private void Legs(JToken t, bool allThere)
+        private void Legs(JToken t, bool allThere, bool roadThere)
         {
             if (None(t)) return;
-            if (!(t is JArray l)) { m_Wrong.Add("legs"); Bad("legs: a list is needed, each {\"highway\"} or {\"heading_deg\", \"gap\"}."); return; }
-            if (l.Count > 0 && allThere) Bad("legs: a highway that is there keeps its own gap; give legs only for new highways.");
+            if (!(t is JArray l)) { m_Wrong.Add("legs"); Bad("legs: a list is needed, each {\"highway\"}, {\"road\"} or {\"heading_deg\", \"gap\"}."); return; }
+            if (allThere && l.Any(x => !(x is JObject o) || None(o["road"]))) Bad("legs: a highway that is there keeps its own gap; give legs only for new highways.");
             for (int i = 0; i < l.Count; i++)
             {
                 string where = $"legs[{i}]: ";
-                if (!(l[i] is JObject o)) { m_Wrong.Add("legs"); Bad($"{where}{{\"highway\"}} or {{\"heading_deg\", \"gap\"}} is needed."); continue; }
-                int before = problems.Count; Names(o, new[] { "highway", "heading_deg", "gap" }, where);
+                if (!(l[i] is JObject o)) { m_Wrong.Add("legs"); Bad($"{where}{{\"highway\"}}, {{\"road\"}} or {{\"heading_deg\", \"gap\"}} is needed."); continue; }
+                int before = problems.Count; Names(o, new[] { "highway", "road", "heading_deg", "gap" }, where);
+                if (!None(o["road"]))
+                {
+                    var id = Entity(o, "road", where); if (o.Count > 1) Bad($"{where}\"road\" stands alone."); else if (joins != null && joins != "road") Bad($"{where}\"road\" is only for road_crosses."); else if (roadThere) Bad($"{where}existing_road goes on by itself; leave out \"road\".");
+                    if (problems.Count > before) m_Wrong.Add("legs"); else legs.Add(new Leg { road = id }); continue;
+                }
                 var leg = new Leg { highway = Entity(o, "highway", where) }; double? h = Number(o, "heading_deg", -3600, 3600, where), g = Number(o, "gap", 0, 100, where);
                 if (!None(o["highway"]) ? !None(o["heading_deg"]) || !None(o["gap"]) : None(o["heading_deg"]) || None(o["gap"])) Bad($"{where}give either \"highway\", or \"heading_deg\" and \"gap\".");
                 if (problems.Count > before) { m_Wrong.Add("legs"); continue; }

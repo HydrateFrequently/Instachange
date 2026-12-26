@@ -16,6 +16,8 @@ namespace RampSolver
         /// <summary>For a new highway whose two directions close into one two-way road at both ends: the lanes that each direction has there, and how far from
         /// its middle those lie. 0: they end as two one-way roads.</summary>
         public int one; public double oneAt;
+        /// <summary>Both directions are one road and stay so, or null for a road for each. Then lanes and gap are those of the two directions on it. See Whole.</summary>
+        public Whole whole;
         /// <summary>It is there already and keeps its heights.</summary>
         public bool stays;
         /// <summary>And it ends loosely, so that what is new may go on from there: then its two directions end side by side.</summary>
@@ -44,6 +46,10 @@ namespace RampSolver
         public double least;
         /// <summary>The search itself does not go higher than this, or 0. Up to the end of the range may be asked for.</summary>
         public double high;
+        /// <summary>Whether a larger value makes the interchange larger, rather than turning or choosing something.</summary>
+        public bool Grows => !whole && !about.StartsWith("degrees", StringComparison.Ordinal) && !about.StartsWith("percent", StringComparison.Ordinal);
+        /// <summary>The smallest value where bends may be unrealistically tight (see Site.Tighter). The checks still hold, so most plans stop before that.</summary>
+        public double Tightest => !Grows || hard ? least : Math.Min(least, name.EndsWith("_radius", StringComparison.Ordinal) ? street || name == "ring_radius" && least < 40 ? least : name == "ring_radius" ? 40 : Limits.kTightest : Math.Round(least / 2));
         public Knob(string name, double from, double usual, double to, string about) { this.name = name; this.from = from; this.usual = usual; this.to = to; this.about = about; least = from; }
     }
 
@@ -70,7 +76,7 @@ namespace RampSolver
         public static Spoke[] Of(Highway h, int half, int number)
         {
             var on = h.middle.Part(0, h.middle.Last); var back = Ends.Turned(h.middle.Part(h.middle.first, 0)); on.first = back.first = 0; on.name = Name(number, false); back.name = Name(number + 1, false);
-            return new[] { on, back }.Select(t => new Spoke { highway = new Highway { middle = t, lanes = h.lanes, gap = h.gap, stays = h.stays }, half = half }).ToArray();
+            return new[] { on, back }.Select(t => new Spoke { highway = new Highway { middle = t, lanes = h.lanes, gap = h.gap, stays = h.stays, whole = h.whole }, half = half }).ToArray();
         }
         internal Spoke Mirrored() => new Spoke { highway = highway == null ? null : Site.Mirrored(highway), road = road?.Mirrored(), roadWidth = roadWidth, half = half };
     }
@@ -82,6 +88,8 @@ namespace RampSolver
         /// <summary>The road that crosses or ends at the highway, for the types with a normal road.</summary>
         public Track road;
         public double roadWidth = 16;
+        /// <summary>Open ends of normal roads that are there and that the new road runs into, at most one on each side. See Stumps.</summary>
+        public readonly List<Stump> roadEnds = new List<Stump>();
         /// <summary>All legs of a star, for the types that take any number of them. Those that run through are here too, as halves of a and b.</summary>
         public readonly List<Spoke> spokes = new List<Spoke>();
         public bool Star => spokes.Count > 0;
@@ -120,6 +128,29 @@ namespace RampSolver
             var r = (Site)MemberwiseClone(); r.limits = limits.Copy(); r.limits.rampSlope = 0.09; r.limits.highwaySlope = 0.06; r.limits.roadSlope = Math.Max(limits.roadSlope, 0.08); r.graded = null; return r;
         }
 
+        /// <summary>Bends and lanes may get smaller than on real roads, where the usual ones don't fit or are larger than was asked for.</summary>
+        public bool tight;
+        /// <summary>Without a look at real roads first.</summary>
+        public bool atOnce;
+        /// <summary>This is the place in that second search.</summary>
+        internal bool tighter;
+        /// <summary>The general settings that were given, by name: they stay as they are when others give way.</summary>
+        internal HashSet<string> set = new HashSet<string>();
+
+        /// <summary>How large the whole should be, in metres, or 0.</summary>
+        internal double Wanted => given.TryGetValue(Settings.kSize, out var v) ? v[0] : 0;
+        /// <summary>Whether a plan is small enough for that, or nearly.</summary>
+        internal bool Reaches(Plan p) => p != null && (Wanted <= 0 || p.across <= Wanted * 1.05);
+
+        /// <summary>The same place with the smallest bends, joints and lanes that the game takes, and steeper slopes. What was asked for stays. Null when that is not allowed, or is so already.</summary>
+        public Site Tighter()
+        {
+            if (!tight || tighter) return null; var r = Copy(); r.tighter = true; r.graded = null; var l = r.limits; Func<string, double, double, double> small = (name, now, to) => set.Contains(name) ? now : Math.Min(now, to);
+            l.ramp = small("least_ramp_radius", l.ramp, Limits.kTightest); l.loop = small("least_loop_radius", l.loop, Limits.kTightest); l.extra = small("extra_lane", l.extra, 80); l.stub = small("joint_length", l.stub, 20);
+            if (!slopesGiven) { l.rampSlope = Math.Max(l.rampSlope, 0.09); l.highwaySlope = Math.Max(l.highwaySlope, 0.06); l.roadSlope = Math.Max(l.roadSlope, 0.08); }
+            return r;
+        }
+
         /// <summary>The interchange as its mirror image on the same roads: its ramps, their levels and its road ends change sides, and all traffic goes the other way, so that it keeps to its side
         /// of the road. Across the first highway, so what lies before the crossing comes to lie behind it. Every name stays with its ramp, so "off A+" leads onto the highway then.</summary>
         public bool flipped;
@@ -128,13 +159,21 @@ namespace RampSolver
 
         /// <summary>Plans that break rules are taken too: see Nearest.</summary>
         public bool lenient;
+        /// <summary>Only for lenient ones: nobody waits for the answer any more, so a try that takes long may end with nothing.</summary>
+        internal Func<bool> dropped;
         internal Site Copy() { var r = (Site)MemberwiseClone(); r.limits = limits.Copy(); return r; }
 
         /// <summary>The same place with one more setting, or with another value for it. Null when it cannot have that value.</summary>
         public Site With(string name, double value)
         {
-            var r = (Site)MemberwiseClone(); r.limits = limits.Copy(); r.given = new Dictionary<string, double[]>(given); if (Settings.Set(r, name, new[] { value }) != null) return null;
+            var r = (Site)MemberwiseClone(); r.limits = limits.Copy(); r.given = new Dictionary<string, double[]>(given); r.set = new HashSet<string>(set); if (Settings.Set(r, name, new[] { value }) != null) return null;
             if (r.limits.rampSlope != limits.rampSlope || r.limits.highwaySlope != limits.highwaySlope) r.graded = null; return r;
+        }
+
+        /// <summary>The same place with a road for each direction of its highways in the interchange, for types that can't be built on one two-way road, or null when all are like that.</summary>
+        public Site Parted()
+        {
+            if (a?.whole == null && b?.whole == null) return null; var r = Copy(); r.a = a?.whole == null ? a : a.whole.Parted(a); r.b = b?.whole == null ? b : b.whole.Parted(b); return r;
         }
 
         /// <summary>The leg that lies in a direction from the crossing ends with another gap. Gives its highway, or null when none goes there.</summary>
@@ -155,6 +194,7 @@ namespace RampSolver
         /// <summary>The two carriageways of a highway, each in the direction of its traffic.</summary>
         public Track[] Carriageways(Highway h, Plan plan, double rank)
         {
+            if (h.whole != null) return h.whole.Lay(h, plan, rank);
             var r = new[] { h.middle.Beside(h.middle.name + "+", h.gap / 2, false), h.middle.Beside(h.middle.name + "-", -h.gap / 2, true) };
             foreach (var t in r) { t.kind = Kind.Main; t.lanes = h.lanes; t.width = limits.Width(h.lanes); if (h.stays && t.y != null) t.floor = t.y.ToArray(); else t.y = null; plan.Add(t, rank); }
             return r;
@@ -163,12 +203,13 @@ namespace RampSolver
         /// <summary>The same place in a mirror: how a place with traffic on the left looks to the solver, which knows only the right.</summary>
         public Site Mirrored()
         {
-            var r = new Site { a = Mirrored(a), b = Mirrored(b), road = road?.Mirrored(), roadWidth = roadWidth, limits = limits, mustStayInside = mustStayInside, ends = ends, tries = tries, seed = seed, flow = flow, size = size, height = height, slopesGiven = slopesGiven };
+            var r = new Site { a = Mirrored(a), b = Mirrored(b), road = road?.Mirrored(), roadWidth = roadWidth, limits = limits, mustStayInside = mustStayInside, ends = ends, tries = tries, seed = seed, flow = flow, size = size, height = height, slopesGiven = slopesGiven, tight = tight, atOnce = atOnce, tighter = tighter, set = set };
             if (land != null) { var l = land; r.land = v => l(new V(-v.x, v.z)); }
             foreach (var t in through) r.through.Add(t.Mirrored());
             r.swapped = swapped; r.flipped = flipped;
             foreach (var g in given) r.given[g.Key] = g.Value;
             foreach (var s in spokes) r.spokes.Add(s.Mirrored());
+            foreach (var s in roadEnds) r.roadEnds.Add(s.Mirrored());
             r.inside = inside?.Select(v => new V(-v.x, v.z)).ToArray();
             return r;
         }
@@ -184,13 +225,13 @@ namespace RampSolver
         }
         internal static Highway Mirrored(Highway h)
         {
-            if (h == null) return null; var r = new Highway { middle = h.middle.Mirrored(), lanes = h.lanes, gap = h.gap, ahead = h.ahead, behind = h.behind, one = h.one, oneAt = h.oneAt, stays = h.stays, loose = h.loose };
+            if (h == null) return null; var r = new Highway { middle = h.middle.Mirrored(), lanes = h.lanes, gap = h.gap, ahead = h.ahead, behind = h.behind, one = h.one, oneAt = h.oneAt, stays = h.stays, loose = h.loose, whole = h.whole };
             foreach (var s in h.stumps) r.stumps.Add(s.Mirrored()); return r;
         }
 
         public Plan Begin(string type)
         {
-            var p = new Plan(limits) { type = type, land = land, graded = graded, turned = turned };
+            var p = new Plan(limits) { type = type, land = land, graded = graded, turned = turned, tightest = tighter ? limits : Tighter()?.limits };
             foreach (var t in through) { var c = t.Part(t.first, t.Last); c.kind = Kind.Fixed; p.tracks.Add(c); }
             foreach (var g in given) if (g.Key.StartsWith(Settings.kStub + "@", StringComparison.Ordinal)) p.stubs[g.Key.Substring(Settings.kStub.Length + 1)] = g.Value[0];
             foreach (var g in given) if (g.Key.StartsWith(Stack.kLevel + "@", StringComparison.Ordinal)) p.stack[g.Key.Substring(Stack.kLevel.Length + 1)] = (int)g.Value[0];

@@ -74,7 +74,7 @@ function useSlide(value, step, onSet) {
     const [held, hold] = useState(null), timer = useRef(0);
     useEffect(() => { if (held === null) return; const id = setTimeout(() => hold(null), 700); return () => clearTimeout(id); }, [held]);
     useEffect(() => () => clearTimeout(timer.current), []);
-    const slide = v => { v = Math.round(v / step) * step; hold(v); clearTimeout(timer.current); timer.current = setTimeout(() => onSet(v), 180); };
+    const slide = v => { v = Math.round(v / step) * step; hold(v); clearTimeout(timer.current); timer.current = setTimeout(() => onSet(v), 80); };
     return [held === null ? value : held, slide, held !== null];
 }
 
@@ -120,21 +120,31 @@ function Group({ title, children }) { return h("div", { className: "instachange-
 
 function Status({ s, texts }) {
     const { t } = texts, p = s.plan, word = x => isNaN(x) ? texts.setting(x) : x; // a number, or a setting's name
-    const [kind, text] = s.over ? ["bad", t("OVER", { A: texts.setting(s.over) })] : s.near && s.ready ? ["good", t(p && !p.clear ? "POSSIBLE" : "NEAR_READY")] : s.refused && s.holds ? ["bad", t("HOLDS")] : s.refused ? ["bad", t(s.refused) + (s.missing > 0 ? ` (${t("MISSING", { N: s.missing })})` : "")] : s.place === "built" ? ["good", t("BUILT")] : s.place === "none" ? ["", t("POINT")] : s.searching ? ["", t(p ? "BETTER" : "SEARCHING")] : s.ready ? ["good", t(s.placed ? "READY" : "PIN")] : ["", ""];
+    const [kind, text] = s.over ? ["bad", s.overLocked ? t("OVER", { A: texts.setting(s.over) }) : t({ GRADE: "too_steep", BEND: "too_tight", HEIGHT: "too_high" }[p?.values.find(v => v.setting === s.over)?.text] || "too_steep")] : s.near && s.ready ? ["good", t(p && !p.clear ? "POSSIBLE" : "NEAR_READY")] : s.refused && s.holds ? ["bad", t("HOLDS")] : s.refused ? ["bad", t(s.refused) + (s.missing > 0 ? ` (${t("MISSING", { N: s.missing })})` : "")] : s.place === "built" ? [s.done === "UNDO_NOT" ? "bad" : "good", t(s.done || "BUILT")] : s.place === "none" ? ["", t("POINT")] : s.searching ? ["", t(p ? "BETTER" : "SEARCHING")] : s.ready ? ["good", t(s.placed ? "READY" : "PIN")] : ["", ""];
     const what = [s.found, s.mixed && t("MIXED")].filter(Boolean).join(", ");
     return h("div", { className: "instachange-status" },
         what && h("div", null, what),
         h("div", { className: "instachange-says " + kind }, text),
-        s.over ? h("div", { className: "instachange-why" }, t("DO_OVER")) : s.advice && !s.ready && h("div", { className: "instachange-why" }, t(s.advice, { A: word(s.a), B: word(s.b) })),
+        s.overLocked ? h("div", { className: "instachange-why" }, t("DO_OVER")) : s.advice && !s.ready && h("div", { className: "instachange-why" }, t(s.advice, { A: word(s.a), B: word(s.b) })),
         s.near && s.placed && !s.ready && !s.over && h("div", { className: "instachange-why" }, t("NEAR")),
+        s.place === "built" && s.lost > 0 && h("div", { className: "instachange-warn" }, t("UNDO_LOST", { N: s.lost })),
         s.past && h("div", { className: "instachange-why" }, t("PAST")),
         p && (s.ready || s.over || !s.near) && p.cautions.filter(c => !s.over || c.limit !== s.over).map(c => h("div", { key: c.text + c.limit, className: c.limit ? "instachange-says bad" : "instachange-warn" }, t(c.text, { A: c.limit && texts.setting(c.limit) }))), p && p.zoned > 0 && h("div", { className: "instachange-warn" }, t("ZONED", { N: p.zoned })));
+}
+
+const COLOURS = ["", "instachange-beyond", "instachange-says bad"];
+
+/** A number that is always there: white as usual, yellow beyond that, red where it can't be built. */
+function Fact({ v, texts }) {
+    const { t } = texts, with_ = x => `${number(x)} ${v.unit}`;
+    return h(Tooltip, { tooltip: t(v.text === "BEND" ? "USUAL_LEAST" : "USUAL_MOST", { NAME: texts.setting(v.setting), A: with_(v.usual), B: with_(v.most) }) },
+        h("div", { className: "instachange-fact" }, h("div", { className: "instachange-fact-name" }, t(v.text)), h("div", { className: COLOURS[v.state] }, with_(v.value))));
 }
 
 /** The one panel. What Simple shows never moves: Advanced puts the other settings above it, and what comes and goes stands above the settings too. */
 function Settings() {
     const s = useTool(), texts = useTexts(); if (!s) return null;
-    const { t } = texts, p = s.plan, sides = s.place === "highway" || s.place === "ends", crossing = s.place === "crossing", turns = v => () => set("rotation", s.rotation + v);
+    const { t } = texts, p = s.plan, sides = s.place === "highway" || s.place === "ends", crossing = s.place === "crossing", fixed = crossing || s.place === "joined", turns = v => () => set("rotation", s.rotation + v);
     const own = (name, least, most, step, unit, value) => ({ name, least, most, step, unit, value, fixed: true });
     const line = (row, name, about) => h(SizeRow, { key: row.name, row, texts, name, about, onSet: v => set(row.name, v) });
     const sized = row => h(SizeRow, { key: s.type + row.name, row, texts, auto: s.auto });
@@ -142,7 +152,7 @@ function Settings() {
     const radius = v => Math.abs(v) < 0.1 ? t("STRAIGHT") : `${number(Math.round(100 / Math.abs(v)) * 10)} m`;
     const bend = (name, has, title) => has && (s.advanced || s[name] !== 0 || s[name + "Split"]) && line({ ...own(name, -s.mostBend, s.mostBend, 0.05, "", s[name]), text: v => s[name + "Split"] && v === s[name] ? t("BEND_SPLIT") : radius(v) }, title, t("BEND_HINT"));
     const bends = [bend("bend", s.hasBend, s.joins === "road" ? t("BEND_HIGHWAY") : s.joins === "end" ? t("BEND_THROUGH") : t("BEND_FIRST")), bend("secondBend", s.hasSecondBend, s.joins === "road" ? t("BEND_ROAD") : s.joins === "end" ? t("BEND_ENDING") : t("BEND_SECOND"))].filter(Boolean);
-    const view = (id, all) => h(Tooltip, { tooltip: t(id + "_HINT") }, h("div", null, h(Button, { variant: "flat", className: "instachange-view" + (all === s.advanced ? " instachange-chosen" : ""), onSelect: () => set("advanced", all ? 1 : 0) }, t(id))));
+    const other = s.advanced ? "SIMPLE" : "ADVANCED"; // the button names what it leads to
     const flip = h(ToolButton, { key: "flip", src: icon("flip"), tooltip: t("FLIP_HINT"), onSelect: () => set("flip", 1) });
     const rest = s.rows.filter(r => !r.main), place = [s.hasAngle && line(own("angle", s.leastAngle, s.mostAngle, 1, "°", s.angle), t("ANGLE"), t("ANGLE_HINT")), ...bends, s.hasGap && line(own("gap", 20, 80, 1, "m", s.gap || 24), t("GAP"), t("GAP_HINT"))].filter(Boolean);
     const extra = s.advanced ? [] : [...bends, ...rest.filter(r => r.fixed || r.advised).map(sized)];
@@ -152,8 +162,10 @@ function Settings() {
             ["shape", "joints", "legs", "slopes", "limits"].map(k => { const rows = rest.filter(r => r.section === k); return rows.length > 0 && h(Group, { key: k, title: t(k) }, rows.map(sized)); }),
             h(Group, { title: t("TRAFFIC") }, ["tidy", "realistic"].map(n => line({ ...own(n, 0, 1, 1, "", s[n] ? 1 : 0), toggle: true }, t(n.toUpperCase()), t(n.toUpperCase() + "_HINT"))))),
         h("div", { className: "instachange-top" + (s.advanced ? " instachange-below" : "") },
-            h(AutoNavigationScope, null, h("div", { className: "instachange-views" }, view("SIMPLE", false), view("ADVANCED", true))),
-            h(Button, { variant: "flat", className: "instachange-button", disabled: !s.anyFixed, onSelect: () => set("reset", 1) }, t("RESET"))),
+            h("div", { className: "instachange-back" },
+                h(ToolButton, { src: icon("undo"), disabled: !s.undo, tooltip: t(s.undo === "built" ? "UNDO_BUILT" : s.undo ? "UNDO" : "UNDO_NONE"), onSelect: () => set("undo", 1) }),
+                h(Button, { variant: "flat", className: "instachange-button", disabled: !s.anyFixed, onSelect: () => set("reset", 1) }, t("RESET"))),
+            h(Tooltip, { tooltip: t(other + "_HINT") }, h("div", null, h(Button, { variant: "flat", className: "instachange-button", onSelect: () => set("advanced", s.advanced ? 0 : 1) }, t(other))))),
         h(Status, { s, texts }),
         // Simple also keeps what the player has set and what the advice speaks of, so nothing works out of sight. Up here it moves nothing below.
         extra.length > 0 && h(Scrollable, { className: "instachange-extra", vertical: true, trackVisibility: "scrollable" }, extra),
@@ -162,22 +174,22 @@ function Settings() {
             s.joins === "road" && s.place !== "highway" && !crossing && h(Line, { title: t("THROUGH") }, [[icon("through-highway"), t("THROUGH_HIGHWAY")], [icon("through-single"), t("THROUGH_SINGLE")], [icon("through-avenue"), t("THROUGH_AVENUE")]].map(([src, tooltip], i) =>
                 h(ToolButton, { key: i, src, selected: s.through === i, tooltip, onSelect: () => set("through", i) }))),
             h(Line, { title: t("PREFER") }, toggle(texts, s, "compact", icon("compact")), toggle(texts, s, "flow", icon("flow")), toggle(texts, s, "low", icon("low"))),
-            h(Line, { title: t(crossing ? "FLIP" : sides ? "SIDE" : "ROTATION") }, flip,
-                !crossing && (sides ? h(ToolButton, { src: TURN, tooltip: t("SIDE_HINT"), onSelect: turns(180) }) : h(Stepper, { value: `${s.rotation}°`, less: LEFT, more: RIGHT, tip: t("ROTATION_HINT"), onLess: turns(-15), onMore: turns(15) }))),
+            h(Line, { title: t(fixed ? "FLIP" : sides ? "SIDE" : "ROTATION") }, flip,
+                !fixed && (sides ? h(ToolButton, { src: TURN, tooltip: t("SIDE_HINT"), onSelect: turns(180) }) : h(Stepper, { value: `${s.rotation}°`, less: LEFT, more: RIGHT, tip: t("ROTATION_HINT"), onLess: turns(-15), onMore: turns(15) }))),
             // Another go at a picked type finds nearly the same again, so this is only for "Best fit".
             !s.type && h(Line, { title: t("VARIANT") }, h(Stepper, { value: s.variant, less: LEFT, more: RIGHT, tip: t("VARIANT_HINT"), lessTip: t("PREVIOUS"), moreTip: t("NEXT"), lessOff: s.variant <= 1, onLess: () => set("variant", -1), onMore: () => set("variant", 1) }))),
         h("div", { className: "instachange-group" },
             line({ ...own("auto", 0, 1, 1, "", s.auto ? 1 : 0), toggle: true, silent: true }, t("AUTO"), t("AUTO_HINT")),
             s.hasSpokes && line(own("spokes", s.leastSpokes, s.mostSpokes, 1, "", s.spokes), t("SPOKES"), t("SPOKES_HINT")),
-            s.hasLanes && line(own("lanes", 2, s.mostLanes, 1, "", s.lanes), s.joins === "road" ? t(s.onAvenue ? "AVENUE_LANES" : "HIGHWAY_LANES") : t("LANES"), t("LANES_HINT")),
+            s.hasLanes && line(own("lanes", s.leastLanes, s.mostLanes, 1, "", s.lanes), s.joins === "road" ? t(s.onAvenue ? "AVENUE_LANES" : "HIGHWAY_LANES") : t("LANES"), t("LANES_HINT")),
             s.roadMost > 1 && line(own("roadLanes", 1, s.roadMost, 1, "", Math.min(s.roadLanes, s.roadMost)), t("ROAD_LANES"), t("ROAD_LANES_HINT")),
             h(SizeRow, { key: s.type + "size", row: { ...s.size, name: "size", step: 10, unit: "m", silent: true }, texts, auto: true, name: t("SIZE"), about: t("SIZE_HINT"), onSet: v => set("size", v), onFree: () => set("size", 0) }),
             s.rows.filter(r => r.main).map(sized)),
         h("div", { className: "instachange-foot" },
-            h("div", { className: "instachange-facts" }, p && h("div", null, t("FACTS", { A: p.top, B: p.tight })), p && p.price > 0 && h("div", { className: "instachange-price" }, h("img", { src: MONEY }), number(p.price))),
+            h("div", { className: "instachange-facts" }, p && h("div", { className: "instachange-values" }, p.values.map(v => h(Fact, { key: v.text, v, texts }))), p && p.price > 0 && h("div", { className: "instachange-price" }, h("img", { src: MONEY }), number(p.price))),
             h("div", { className: "instachange-buttons" }, h(AutoNavigationScope, null,
                 s.refused && s.holds && h(Button, { variant: "flat", className: "instachange-button", onSelect: () => set("others", 1) }, t("OTHERS")),
-                h(Tooltip, { tooltip: t("MOVE_HINT") }, h("div", null, h(Button, { variant: "flat", className: "instachange-button", disabled: !s.placed, onSelect: () => set("placed", 0) }, t("MOVE")))),
+                h(Tooltip, { tooltip: [t(s.placed ? "UNFREEZE_HINT" : "FREEZE_HINT") + ".", s.key && t("KEY", { A: s.key })].filter(Boolean).join(" ") }, h("div", null, h(Button, { variant: "flat", className: "instachange-button", disabled: !s.placed && !s.placeable, onSelect: () => set("placed", s.placed ? 0 : 1) }, t(s.placed ? "UNFREEZE" : "FREEZE")))),
                 h(Button, { variant: "primary", className: "instachange-button", disabled: !s.placed || !s.ready, onSelect: () => set("build", 1) }, t("BUILD"))))));
 }
 

@@ -30,11 +30,11 @@ namespace RampSolver
                 if (m.side == Side.On || m.ramp.level || m.host.level) continue;
                 var ramp = m.leaves ? cut.bits.FirstOrDefault(b => b.track == m.ramp.name) : cut.bits.LastOrDefault(b => b.track == m.ramp.name); if (ramp == null) continue;
                 int node = m.leaves ? ramp.from : ramp.to; Bit into = cut.bits.FirstOrDefault(b => b.track == m.host.name && b.to == node), on = cut.bits.FirstOrDefault(b => b.track == m.host.name && b.from == node), beside = m.leaves ? on ?? into : into ?? on;
-                if (beside == null) continue;
+                if (beside == null) continue; int way = m.against ? -1 : 1;
                 var ends = new List<P> { m.leaves ? ramp.a : ramp.d }; if (into != null) ends.Add(into.d); if (on != null) ends.Add(on.a);
-                var j = new Looks { ramp = m.ramp.name, host = m.host.name, leaves = m.leaves, at = cut.nodes[node], length = ramp.length, step = ends.Max(p => p.y) - ends.Min(p => p.y), rampSlope = Slope(ramp, m.leaves), hostSlope = Slope(beside, beside == on) };
-                foreach (var b in new[] { into, on }) if (b != null) j.slopeOff = Math.Max(j.slopeOff, Math.Abs(j.rampSlope - Slope(b, b == on)));
-                double line = Heading(beside, beside == on ? 0 : 1), t = Math.Min(1, 30 / Math.Max(1, ramp.length));
+                var j = new Looks { ramp = m.ramp.name, host = m.host.name, leaves = m.leaves, at = cut.nodes[node], length = ramp.length, step = ends.Max(p => p.y) - ends.Min(p => p.y), rampSlope = Slope(ramp, m.leaves), hostSlope = Slope(beside, beside == on) * way };
+                foreach (var b in new[] { into, on }) if (b != null) j.slopeOff = Math.Max(j.slopeOff, Math.Abs(j.rampSlope - way * Slope(b, b == on)));
+                double line = Heading(beside, beside == on ? 0 : 1) + (m.against ? Math.PI : 0), t = Math.Min(1, 30 / Math.Max(1, ramp.length));
                 j.angle = Math.Abs(Track.Wrap(Heading(ramp, m.leaves ? 0 : 1) - line)) * 180 / Math.PI; j.later = Math.Abs(Track.Wrap(Heading(ramp, m.leaves ? t : 1 - t) - line)) * 180 / Math.PI;
                 r.Add(j);
             }

@@ -26,7 +26,16 @@ namespace Instachange
             /// <summary>For the end of a leg of a place where many meet: pulled to the side, it turns the leg. Never for a leg that lies on a road that is there: that road says where it goes.</summary>
             public bool turns;
             /// <summary>The end of a road that turns as a whole when it is pulled to the side. Its bend has a point of its own.</summary>
-            public bool Swings => bend != null && knob == Settings.kStub;
+            public bool Swings => bend != null && knob == Settings.kStub && !still;
+            /// <summary>The other end of its road is joined to one that is there, so this one can't turn it.</summary>
+            public bool still;
+            /// <summary>The road that this end of a road is joined to, or null while it is free.</summary>
+            public Id? joins;
+            /// <summary>The type of that road, where it is a two-way highway.</summary>
+            public string twoWay;
+            /// <summary>Which end of a road it is, as "A_ahead", and whether that is the first road.</summary>
+            public string End => own.Substring(own.IndexOf('@') + 1);
+            public bool First => End[0] == 'A';
             public bool Second => bend.StartsWith("second", StringComparison.Ordinal);
             public bool Behind => bend.IndexOf("behind", StringComparison.Ordinal) > 0;
         }
@@ -48,9 +57,13 @@ namespace Instachange
         /// <summary>The whole plan as text. Two plans with the same one are the same.</summary>
         public string key;
         public double width, depth, top, tight;
+        /// <summary>The steepest grades, tightest bends and the greatest height, by the names of the settings that limit them.</summary>
+        public readonly Dictionary<string, double> extremes = new Dictionary<string, double>();
         /// <summary>How far it reaches along the first highway or beside it, whichever is more: what the size slider sets.</summary>
         public double across;
         public bool steeper, weaves;
+        /// <summary>It has joints and extra lanes that are shorter than on real roads: see RampSolver.Site.Tighter.</summary>
+        public bool tighter;
         /// <summary>It is a mirror image: its ramps have the names from before that, so "off A+" leads onto the highway.</summary>
         public bool flipped;
         /// <summary>Which of the two roads lies on top, as in Layers, or 0 when they do not cross.</summary>
@@ -77,6 +90,8 @@ namespace Instachange
         public bool joined = true;
         /// <summary>The ends of its roads that belong to nothing else: the setting of each, how long it is, and where it ends.</summary>
         public readonly List<Handle> ends = new List<Handle>();
+        /// <summary>The same for those that are joined to open ends of roads that are there.</summary>
+        public readonly List<Handle> snapped = new List<Handle>();
         /// <summary>Where the extra lanes of the highways begin and end.</summary>
         public readonly List<Handle> lanes = new List<Handle>();
         public readonly List<Joint> nodes = new List<Joint>();
@@ -88,8 +103,9 @@ namespace Instachange
 
         public static Drawn Of(JToken p, Aim aim, double rotation)
         {
-            var d = new Drawn { aim = aim, rotation = rotation, key = p.ToString(Newtonsoft.Json.Formatting.None), type = (string)p["type"], width = (double)p["size_m"][0], depth = (double)p["size_m"][1], across = (double)p["across_m"], top = (double)p["highest_road_m"], tight = (double)p["tightest_ramp_m"], steeper = (bool)p["steeper"], weaves = (bool)p["weaves"], flipped = (bool?)p["flipped"] ?? false, layers = (int?)p["layers"] ?? 0 };
+            var d = new Drawn { aim = aim, rotation = rotation, key = p.ToString(Newtonsoft.Json.Formatting.None), type = (string)p["type"], width = (double)p["size_m"][0], depth = (double)p["size_m"][1], across = (double)p["across_m"], top = (double)p["highest_road_m"], tight = (double)p["tightest_ramp_m"], steeper = (bool)p["steeper"], tighter = (bool?)p["tighter"] ?? false, weaves = (bool)p["weaves"], flipped = (bool?)p["flipped"] ?? false, layers = (int?)p["layers"] ?? 0 };
             foreach (var u in (JObject)p["settings_used"]) d.used[u.Key] = (double)u.Value;
+            if (p["extremes"] is JObject extremes) foreach (var u in extremes) d.extremes[u.Key] = (double)u.Value; d.extremes["max_height"] = d.top;
             d.swapped = p["swapped"]?.Select(x => (string)x).ToArray();
             if (p["ramp_settings"] is JObject own) foreach (var u in own) d.ramps[u.Key] = (double)u.Value;
             if (p["ramp_levels"] is JObject levels) foreach (var u in levels) d.levels[Solver.One(Stack.kLevel, u.Key)] = u.Value.Select(x => (int)x).ToArray();
@@ -107,6 +123,8 @@ namespace Instachange
                 knob = Settings.kStub, own = (string)e["setting"], value = (double)e["length_m"], perMetre = 1, at = Place(e["at"]),
                 bend = (Place(e["at"]).Flat - (aim?.at ?? new V())).Length < kNear ? null : Bends(aim, (string)e["bend"]), turns = e["bend"] == null && aim?.star == null && (aim?.highway == null || !((string)e["setting"]).Contains("@A_")), way = V.Along((90 - (double)e["heading_deg"]) * Math.PI / 180)
             });
+            foreach (var e in p["joined_ends"] ?? new JArray()) if (Id.Read((string)e["joins"], out var to)) d.snapped.Add(new Handle { knob = Settings.kStub, own = (string)e["setting"], value = (double)e["length_m"], perMetre = 1, at = Place(e["at"]), joins = to, twoWay = (string)e["two_way"], way = V.Along((90 - (double)e["heading_deg"]) * Math.PI / 180) });
+            for (int i = 0; i < d.ends.Count; i++) { var h = d.ends[i]; h.still = d.snapped.Any(s => s.End[0] == h.End[0]); d.ends[i] = h; }
             foreach (var l in p["lanes"] ?? new JArray()) { P at = Place(l["at"]); V away = Place(l["away"]).Flat - at.Flat; d.lanes.Add(new Handle { knob = kLane, track = (string)l["ramp"], value = (double)l["length_m"], perMetre = 1, at = at, pull = away * (1 / Math.Max(1e-6, away.Length)) }); }
             foreach (var r in p["remove"]) if (Id.Read((string)r, out var id)) d.remove.Add(id);
             d.lights.AddRange(p["lights"].Select(l => (int)l)); if (p["no_lights"] is JArray dark) d.dark.AddRange(dark.Select(l => (int)l)); return d;
@@ -119,10 +137,11 @@ namespace Instachange
         /// <summary>An end so near to the crossing has no room for a bend.</summary>
         private const double kNear = 100;
 
-        /// <summary>The same for a leg that turns: by how much longer it gets, and by how many degrees it turns, clockwise. Less than a few metres to the side is nothing.</summary>
-        public double Swing(Handle h, V to, out double turn)
+        /// <summary>The same for a leg that turns: by how much longer it gets, and by how many degrees it turns, clockwise. Less than a few metres to the side is nothing. An end that was joined can lie
+        /// beside the line of its road, so there it counts from that line.</summary>
+        public double Swing(Handle h, V to, out double turn, bool exact = false)
         {
-            V was = h.at.Flat - aim.at, now = to - aim.at; turn = Math.Atan2(now.x * was.z - now.z * was.x, now.Dot(was)) * 180 / Math.PI; if (Math.Abs(turn) * Math.PI / 180 * now.Length < kSide) turn = 0; return now.Length - was.Length;
+            V now = to - aim.at, was = h.joins != null ? h.way * now.Length : h.at.Flat - aim.at; turn = Math.Atan2(now.x * was.z - now.z * was.x, now.Dot(was)) * 180 / Math.PI; if (!exact && Math.Abs(turn) * Math.PI / 180 * now.Length < kSide) turn = 0; return now.Length - was.Length;
         }
 
         /// <summary>
@@ -229,7 +248,7 @@ namespace Instachange
             }
             // Where a ramp is held.
             foreach (var u in pulls) if (Math.Abs(u.Value.came) > 0.5 && tracks.TryGetValue(u.Key, out var held)) r.Add(new Handle { knob = RampSolver.Pull.kAside, own = Solver.One(RampSolver.Pull.kAside, u.Key), track = u.Key, value = u.Value.aside, perMetre = 1, at = new P(u.Value.place, held.SelectMany(x => { var c = new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]); return Enumerable.Range(0, 9).Select(i => c.At(i / 8.0)); }).OrderBy(q => (q.Flat - u.Value.place).Length).First().y) });
-            r.AddRange(Junctions(tracks)); r.AddRange(lanes); r.AddRange(Bends()); r.AddRange(ends); return r;
+            r.AddRange(Junctions(tracks)); r.AddRange(lanes); r.AddRange(Bends()); r.AddRange(ends); r.AddRange(snapped); return r;
         }
 
         internal const string kLane = "extra_lane", kJunction = "road_distance", kBend = "bend";
@@ -248,11 +267,12 @@ namespace Instachange
         /// <summary>Halfway out on each side of a road that can bend. Its end swings the road, this one bends that side.</summary>
         private IEnumerable<Handle> Bends()
         {
-            foreach (var e in ends.Where(e => e.Swings))
+            Func<string, string> line = name => roads.Any(r => r.track == name + "+-") ? name + "+-" : name + "+";
+            foreach (var e in ends.Where(e => e.bend != null))
             {
                 double half = (e.at.Flat - aim.at).Length / 2; bool second = e.Second; P best = default(P); double near = 1e9;
                 foreach (var x in roads.Where(x => Pointed.Thing(x.track) is string t && (second ? t == "B" || t == "road" : t == "A"))) for (int i = 0; i <= 4; i++) { P p = new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]).At(i / 4.0); V v = p.Flat - aim.at; double off = (v - (e.at.Flat - aim.at) * 0.5).Length; if (off < near) { near = off; best = p; } }
-                if (near < Math.Max(40, half * 0.5)) yield return new Handle { knob = kBend, track = second ? roads.Any(r => r.track.StartsWith("road", StringComparison.Ordinal)) ? "road" : "B+" : "A+", bend = e.bend, way = e.way, at = best, perMetre = 1 };
+                if (near < Math.Max(40, half * 0.5)) yield return new Handle { knob = kBend, track = second ? roads.Any(r => r.track.StartsWith("road", StringComparison.Ordinal)) ? "road" : line("B") : line("A"), bend = e.bend, way = e.way, at = best, perMetre = 1 };
             }
         }
 
@@ -263,7 +283,7 @@ namespace Instachange
             foreach (bool first in new[] { true, false })
             {
                 int up = Layers.Step(now, first, true, can), down = Layers.Step(now, first, false, can); if (up == 0 && down == 0) continue;
-                var line = roads.Where(x => first ? x.track[0] == 'A' && x.track.Length == 2 : x.track[0] == 'B' && x.track.Length == 2 || x.track.StartsWith("road", StringComparison.Ordinal)).SelectMany(x => { var c = new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]); int n = 1 + (int)(Long(x) / 5); return Enumerable.Range(0, n + 1).Select(i => new { x.track, at = c.At(i / (double)n) }); }).ToList();
+                var line = roads.Where(x => first ? x.track[0] == 'A' && Pointed.Highway(x.track) : x.track[0] == 'B' && Pointed.Highway(x.track) || x.track.StartsWith("road", StringComparison.Ordinal)).SelectMany(x => { var c = new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]); int n = 1 + (int)(Long(x) / 5); return Enumerable.Range(0, n + 1).Select(i => new { x.track, at = c.At(i / (double)n) }); }).ToList();
                 double best = -1e9; P spot = default(P);
                 // Where a highway ends further out, beside that end.
                 foreach (double most in new[] { 180.0, 500 }) if (best < -1e8) foreach (var a in line)
@@ -286,13 +306,14 @@ namespace Instachange
         /// </summary>
         public List<Arrow> RampArrows(Func<string, int?> asked, List<Arrow> others)
         {
-            var r = new List<Arrow>(); var taken = Handles().Select(h => h.at.Flat).Concat(others.Select(a => a.at.Flat)).ToList(); var near = roads.SelectMany(q => { var c = new Curved(q.curve[0], q.curve[1], q.curve[2], q.curve[3]); int n = 1 + (int)(Long(q) / 10); return Enumerable.Range(0, n).Select(i => new { q.track, at = c.At((i + 0.5) / n).Flat }); }).ToList();
+            var r = new List<Arrow>(); var taken = Handles().Select(h => h.at.Flat).Concat(others.Select(a => a.at.Flat)).ToList(); var names = roads.Select(q => q.track).Distinct().ToDictionary(t => t, t => Solver.One(Stack.kLevel, t));
+            var near = roads.SelectMany(q => { string name = names[q.track]; var c = new Curved(q.curve[0], q.curve[1], q.curve[2], q.curve[3]); int n = 1 + (int)(Long(q) / 10); return Enumerable.Range(0, n).Select(i => new { name, at = c.At((i + 0.5) / n).Flat }); }).ToList();
             foreach (var x in levels.OrderBy(x => x.Key, StringComparer.Ordinal))
             {
                 int now = asked(x.Key) ?? x.Value[0]; bool up = now < x.Value[2], down = now > x.Value[1]; if (!up && !down) continue;
-                var line = new List<P>(); foreach (var road in roads.Where(q => Solver.One(Stack.kLevel, q.track) == x.Key)) { var c = new Curved(road.curve[0], road.curve[1], road.curve[2], road.curve[3]); int n = 1 + (int)(Long(road) / 5); for (int i = 0; i < n; i++) line.Add(c.At((i + 0.5) / n)); }
-                if (line.Count == 0) continue; int half = line.Count / 2, end = line.Count / (line.Count < 20 ? 8 : 5); double best = -1e9; P spot = line[half];
-                for (int i = end; i < line.Count - end; i++) { double next = taken.Select(t => (t - line[i].Flat).Length).DefaultIfEmpty(kRoom).Min(), room = 2 * Math.Min(kRoom, next) - 5 * Math.Max(0, kLeast - next) - 0.1 * 5 * Math.Abs(i - half); room -= Math.Max(0, kBeside - near.Where(o => Solver.One(Stack.kLevel, o.track) != x.Key).Select(o => (o.at - line[i].Flat).Length).DefaultIfEmpty(kBeside).Min()); if (room > best) { best = room; spot = line[i]; } }
+                var line = new List<P>(); foreach (var road in roads.Where(q => names[q.track] == x.Key)) { var c = new Curved(road.curve[0], road.curve[1], road.curve[2], road.curve[3]); int n = 1 + (int)(Long(road) / 5); for (int i = 0; i < n; i++) line.Add(c.At((i + 0.5) / n)); }
+                if (line.Count == 0) continue; int half = line.Count / 2, end = line.Count / (line.Count < 20 ? 8 : 5); double best = -1e9; P spot = line[half]; var beside = near.Where(o => o.name != x.Key).Select(o => o.at).ToList();
+                for (int i = end; i < line.Count - end; i++) { double next = taken.Select(t => (t - line[i].Flat).Length).DefaultIfEmpty(kRoom).Min(), room = 2 * Math.Min(kRoom, next) - 5 * Math.Max(0, kLeast - next) - 0.1 * 5 * Math.Abs(i - half); room -= Math.Max(0, kBeside - beside.Select(o => (o - line[i].Flat).Length).DefaultIfEmpty(kBeside).Min()); if (room > best) { best = room; spot = line[i]; } }
                 taken.Add(spot.Flat); if (up) r.Add(new Arrow { ramp = x.Key, up = true, to = now + 1, at = spot }); if (down) r.Add(new Arrow { ramp = x.Key, to = now - 1, at = spot });
             }
             return r;

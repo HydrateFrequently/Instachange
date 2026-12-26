@@ -10,13 +10,13 @@ namespace Instachange
         /// <summary>Seconds that a case of each group usually takes. From the first run in the game.</summary>
         private static readonly Dictionary<string, double> s_Usual = new Dictionary<string, double>
         {
-            { "first", 17 }, { "types", 10 }, { "roads there", 9 }, { "spokes", 7 }, { "does not fit", 15 }, { "clean-up", 12 }, { "saved", 20 }, { "shaping", 57 }, { "other kinds", 54 }, { "flip", 30 }, { "ramps", 25 }, { "lanes", 5 }, { "hill", 5 }, { "angles", 6 }, { "ditches", 21 }, { "paint", 75 }
+            { "first", 17 }, { "types", 10 }, { "roads there", 9 }, { "spokes", 7 }, { "does not fit", 15 }, { "clean-up", 12 }, { "saved", 20 }, { "shaping", 57 }, { "other kinds", 54 }, { "flip", 30 }, { "ramps", 25 }, { "lanes", 5 }, { "hill", 5 }, { "angles", 6 }, { "joined ends", 35 }, { "undo", 25 }, { "tight", 12 }, { "ditches", 21 }, { "paint", 75 }
         };
         /// <summary>The names of the groups as a player reads them.</summary>
         private static readonly Dictionary<string, string> s_Names = new Dictionary<string, string>
         {
             { "first", "First look" }, { "types", "All types" }, { "roads there", "On roads that are there" }, { "spokes", "Many legs" }, { "does not fit", "Shapes that don't fit" }, { "clean-up", "Clean-up" }, { "saved", "Save and load" }, { "shaping", "Shaping" },
-            { "other kinds", "Other ramp types" }, { "flip", "Flip" }, { "ramps", "Pulled ramps" }, { "lanes", "Lanes" }, { "hill", "On a hill" }, { "angles", "Angles" }, { "ditches", "Ditches" }, { "paint", "Paint" }, { "my city", "Your city" }
+            { "other kinds", "Other ramp types" }, { "flip", "Flip" }, { "ramps", "Pulled ramps" }, { "lanes", "Lanes" }, { "hill", "On a hill" }, { "angles", "Angles" }, { "joined ends", "Joined road ends" }, { "undo", "Undo" }, { "tight", "Tight bends" }, { "ditches", "Ditches" }, { "paint", "Paint" }, { "my city", "Your city" }
         };
         /// <summary>So many seconds have to pass before this computer's own speed counts as much as the usual times.</summary>
         private const double kTrust = 120;

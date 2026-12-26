@@ -42,7 +42,9 @@ var roads = new Pieces(plan);      // roads.bits: one game road each; roads.node
 | `spokes` | in place of `a` and `b` or `road`: three legs or more, see [below](#more-than-four-legs) |
 | `tries`, `seed` | how long to look, and where to begin. The same question with the same seed gives the same answer |
 
-A `Highway` has a middle line (straight or bent), a number of lanes for each direction, and `gap`, the distance between the middles of its two directions. `Site.Leg` gives one leg another gap. `Stumps.Join` bends legs into the open ends of highways that exist. `stays` marks a highway that exists and keeps its heights, and `loose` one of those that ends loosely, so that what is new may go on past it and its two directions end side by side. A `Stump` with `rightLanes` and `leftLanes` is a highway with both directions on one road: there both carriageways end at one node. `one` and `oneAt` are for a new highway that is one two-way road outside the interchange: the lanes in each direction, and how far their middle lies from the middle of that road. Its two directions then close again at each end (`Plan.Closes`); on uneven land they get 60 m more to come to the same height.
+A `Highway` has a middle line (straight or bent), a number of lanes for each direction, and `gap`, the distance between the middles of its two directions. `Site.Leg` gives one leg another gap. `Stumps.Join` bends legs into the open ends of highways that exist, and the new road of a service interchange into those of normal roads (`Site.roadEnds`, at most one on each side; `roadend` in a case). `Stumps.Bends` says beforehand whether a bend leads there. `Plan.snapped` lists the ends that join something, as `Plan.tips` lists the open ones. `stays` marks a highway that exists and keeps its heights, and `loose` one of those that ends loosely, so that what is new may go on past it and its two directions end side by side. A `Stump` with `rightLanes` and `leftLanes` is a highway with both directions on one road: there both carriageways end at one node. `one` and `oneAt` are for a new highway that is one two-way road outside the interchange: the lanes in each direction, and how far their middle lies from the middle of that road. Its two directions then close again at each end (`Plan.Closes`); on uneven land they get 60 m more to come to the same height.
+
+`whole` marks a highway that is and stays one two-way road (`Whole.cs`). The recipes know only a one-way road for each direction, so while a plan is worked out each direction is a track half as wide as the road (`beside` above 0), and one long joint keeps the two level. Ramps end on the outer lane without extra lanes. Those of the two directions that lie almost across from each other move onto one node (`Meet`), and any others need 48 m between them (`Near`). In the end `Fold` makes one two-way track of the two, `A+-`. When no type fits like that, `Choose` looks once more with `Site.Parted()`: a one-way road for each direction, with the lanes that are there. `type=whole` runs only these tests.
 
 Make a new `Site` for every question. The solver keeps the smoothed land in it (`graded`), which would be wrong after a change of the land or the slopes.
 
@@ -115,6 +117,7 @@ General settings, in metres, degrees and percent:
 | `road_slope` | 6 | | `weave_distance` | 600 |
 | `least_loop_radius` | 50 | | `compact`, `flow`, `low` | 1 each, 0 to 10 |
 | `least_ramp_radius` | 65 | | `tries`, `variant` | 160 in a new `Site`, 1 |
+| `tight` | 0, see "Tight bends" | | | |
 
 `compact`, `flow` and `low` say what matters more: a small interchange, gentle bends or low bridges.
 
@@ -185,6 +188,18 @@ The ramp is a line of 60 to 240 pieces with a bend at each. A pull looks for the
 
 The rest of the interchange is laid out as if nothing was pulled. Then a right turn gives way where a loop needs its room (`Pull.Beside`), so pulling doesn't make the others jump. Known: a Stack with a flyover pulled by about 50 m has no such room and lays one right turn anew, about 100 m away.
 
+## Tight bends
+
+By default no ramp bends tighter than on real roads: 65 m, loops 50 m. With `tight` 1 sizes may go below that. The player's tool sets it when "Allow tight bends" is on in the game's options (`Sheet.Tight`), which also gives the sliders and points lower ends (`Knob.Tightest`, `Sheet.Across`).
+
+- **Realistic first.** `Solver.Choose` searches as ever. Only when nothing fits, or the wished `size` isn't reached within 5 %, it searches again in `Site.Tighter`: bends from 25 m, extra lanes of 80 m, joints of 20 m, distances down to half their least, slopes as in `Steeper`. So a new interchange starts as large as without the switch, and without `tight` all plans are the same as before.
+- What was set by name (`least_ramp_radius`, a slope, `extra_lane`) stays. All other checks hold: clearance, pillars, slopes, exits before entries.
+- **`tight` 2** goes there at once. A plan with `tighter` needs it to come out the same again, because its joints and lanes are shorter. The tool sends it while it holds the sizes of such a plan.
+- Plans whose joints take up a whole piece, or with a piece more than 1.4 m beside its line, score worse there.
+- Ramps can be pulled down to 25 m as well.
+
+The game's own check for tight curves only counts for rail tracks (`Game.Net.ValidationHelpers.ValidateLane`). How the game takes the smallest ones **has not been seen yet**.
+
 ## The answer
 
 `Answer.plans` has up to five plans, best first. `Why` is the most frequent reason when there is none, such as "too steep to fit: left1 has to pass over A+ at 9.6,126.2". Where metres are missing, it tells the try that came closest.
@@ -213,7 +228,14 @@ New highways are drawn 1,500 m each way and cut by `Trim`. Roads that pass throu
 
 ## How long it takes
 
-Measured with mono on 4 cloud processors, flat land, right angle. **Not measured inside the game**, where Unity's own runtime and the running city change the numbers.
+**About five times as fast since 26 December 2026, with the same plans.** All types together, 120 tries each on flat land, took 71 s and now take 14 s with two processors, a Turbine 13 s and now 1.2 s. The table below is older.
+
+What to keep when you change the solver:
+
+- **Several processors:** `Solver.Run` works out the next tries of one type at the same time (`Ahead.cs`), as if none of them changed where the search looks next, and does those again where one did. So the result is the one that one processor gives, and the solver test compares the two. A recipe and all that judges a plan therefore run on several threads at once: they may change their own plan, but nothing in the site and nothing static. All searches together take half of the processors (`Processors.most`).
+- **Inner loops:** heights, meetings, bends and pieces are worked out thousands of times for one plan. There, no texts, lists, `Linq` or lambdas, and `x` and `z` by hand instead of `V`: the game's runtime does not make those cheap. Texts for a refusal are made only once it is known that they are needed.
+
+Measured before that with mono on 4 cloud processors, flat land, right angle. **Not measured inside the game**, where Unity's own runtime and the running city change the numbers.
 
 | | First plan | 120 tries | One try with fixed sizes |
 |---|---|---|---|
