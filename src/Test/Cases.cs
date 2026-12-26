@@ -290,6 +290,7 @@ namespace Instachange
         {
             var r = List(); foreach (string t in new[] { "Single point (SPUI)", "Diamond" }) for (int n = 2; n <= Choice.kMostLanes; n++) for (int k = 1; k <= Choice.kRoads.Length; k++) { int a = n, b = k; r.Add(C($"{t}, highway {a}, road {b}", () => Only(t, () => { m_Tool.Set("lanes", a); m_Tool.Set("roadLanes", b); }))); }
             foreach (string t in new[] { "Turbine", "Trumpet", "Semi-directional T", "Full Y" }) for (int n = 2; n <= Choice.kMostLanes; n++) { int a = n; r.Add(C($"{t}, highways {a}", () => Only(t, () => m_Tool.Set("lanes", a)))); }
+            foreach (string t in new[] { "Semi-directional T", "Evenly split Y", "Narrow Y" }) foreach (double arms in new[] { 180.0, 135, 120, 90, 70, 45, 25 }) { double a = arms; r.Add(C($"{t}, arms {a}", () => Only(t, () => m_Tool.Set("fix:" + Ends.kArms, a)))); }
             foreach (Through way in new[] { Through.Single, Through.Avenue }) foreach (string t in new[] { "Single point (SPUI)", "Diamond" }) r.Add(C($"{t}, through road {way}", () => Only(t, () => m_Tool.Set("through", (int)way)))); return r;
         }
 
