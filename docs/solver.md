@@ -168,6 +168,21 @@ The Turbine's `sweep_roundness` goes from 0 (each left turn a long oval loop) to
 
 The Pinavia's `ring_roundness` goes from 0 (a square ring with rounded corners) to 100 percent (a circle), and `ring_size` is the distance to its sides in every shape. `Loop.cs` works the line out. The search takes rings from 260 m, because there every shape fits near a right angle on level land, so the roundness can be changed with the other sizes kept. From 200 m may be asked for: that small, only squarer ones fit. A type's setting marked `hard` takes nothing beyond its range.
 
+## Pulling and moving one ramp
+
+`Pull.cs` changes the line of one ramp after the plan is laid out. The settings belong to a ramp, as in `pull_aside@left2`:
+
+| Setting | What it does |
+|---|---|
+| `pull_at@…`, `pull_aside@…` | the place at that part of its way (0.05 to 0.95, along the traffic) goes that many metres to the right, and the whole ramp bends along |
+| `move_aside@…`, `move_ahead@…` | the whole ramp goes that many metres to the right and ahead, seen from its middle, and keeps its shape as far as its ends let it |
+
+With traffic on the left, aside counts to the left. Metres are real ones, not from the mirrored plan the solver works with; `Pull.Turned` converts between the two.
+
+The ramp is a line of 60 to 240 pieces with a bend at each. A pull looks for the line with the least change of bend along the way that goes through the place, leaves both roads as before and is nowhere tighter than the type allows. The ends slide along their roads only when it would get too tight. A move is the other way round: the ends slide freely, and seven places along the ramp hold it to its shape. An end that has no more room stays, and the ramp stretches there. A move ends when the middle of the ramp stays behind by more than 5 m and 15 % of the way. When something can't be done in full, it goes as far as it can, and the answer says how far that was.
+
+The rest of the interchange is laid out as if nothing was pulled. Then a right turn gives way where a loop needs its room (`Pull.Beside`), so pulling doesn't make the others jump. Known: a Stack with a flyover pulled by about 50 m has no such room and lays one right turn anew, about 100 m away.
+
 ## The answer
 
 `Answer.plans` has up to five plans, best first. `Why` is the most frequent reason when there is none, such as "too steep to fit: left1 has to pass over A+ at 9.6,126.2". Where metres are missing, it tells the try that came closest.
