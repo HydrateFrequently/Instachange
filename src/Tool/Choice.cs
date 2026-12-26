@@ -331,7 +331,7 @@ namespace Instachange
 
         public void Pick(Recipe recipe)
         {
-            LetGo(); ForgetOwn(); m_Turns = null; flip = false; type = recipe; if (type != null) foreach (var k in type.knobs.Where(k => k.preset && Solver.Recipes.Count(r => r.knobs.Any(o => o.name == k.name)) > 1)) Free(k.name); // a tile that shares its shapes with others always begins as what its picture shows
+            LetGo(); ForgetOwn(); m_Turns = null; flip = false; type = recipe; if (type != null) foreach (var k in type.knobs.Where(k => k.preset)) Free(k.name); // a tile always begins as what its picture shows
             variant = 1; angle = Math.Max(LeastAngle, Math.Min(MostAngle, angle)); foreach (bool second in new[] { false, true }) foreach (bool behind in new[] { false, true }) Bend(second, behind, BendOf(second, behind));
         }
 
