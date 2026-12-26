@@ -36,14 +36,20 @@ namespace RampSolver
             bool ramp = by >= 0; var t = ramp ? m.ramp : m.host; int n = Math.Abs(by); i = ramp == m.leaves ? n : t.Count - 1 - n; return t;
         }
 
+        /// <summary>How far to the right of the middle of the highway the ramp goes on: lanes end or begin on one side only.</summary>
+        private static double Over(Mouth m)
+        {
+            int h = m.leaves ? m.host.Count - 1 : 0, r = m.leaves ? 0 : m.ramp.Count - 1; return (m.ramp.p[r] - m.host.p[h]).Dot(V.Right(m.host.heading[h]));
+        }
+
         /// <summary>0 when the posts of both roads stand free with room to spare, more when they only just do, much when one stands on a road.</summary>
         private static double Bad(Plan plan, Mouth m, int by)
         {
             var t = Place(m, by, out int i); if (t.y[i] - plan.Ground(t, i) <= Pieces.kHigh) return 0;
-            double off = plan.limits.Post(m.host, m.host.lanes), worst = 1e9; var right = V.Right(t.heading[i]);
+            double off = plan.limits.Post(m.host, m.host.lanes), worst = 1e9, half = Over(m) / (by >= 0 ? -2 : 2); var right = V.Right(t.heading[i]); // the node is between the two lines
             foreach (double x in off == 0 ? new[] { 0.0 } : new[] { 0, -off, off })
             {
-                var q = t.p[i] + right * x;
+                var q = t.p[i] + right * (half + x);
                 foreach (var low in plan.tracks)
                 {
                     if (low == m.host || low == m.ramp) continue;
@@ -77,6 +83,8 @@ namespace RampSolver
         {
             Track from = by > 0 ? m.ramp : m.host, to = by > 0 ? m.host : m.ramp; int n = Math.Abs(by); bool start = by > 0 == m.leaves; // the part is taken from the start of its road
             int a = start ? 0 : from.Count - 1 - n, b = start ? n : from.Count - 1; var part = from.Part(from.Station(a), from.Station(b));
+            // Each road keeps to its own line, so the part moves over to that of the other one.
+            double over = Over(m) * (by > 0 ? -1 : 1); part.p = part.p.Select((q, i) => q + V.Right(part.heading[i]) * over).ToArray();
             var rest = start ? from.Part(from.Station(n), from.Last) : from.Part(from.first, from.Station(from.Count - 1 - n));
             // It goes to the end of the other road where the two meet.
             double turn = start ? to.heading[to.Count - 1] - part.heading[0] : to.heading[0] - part.heading[part.Count - 1]; turn = Math.Round(turn / (2 * Math.PI)) * 2 * Math.PI;
