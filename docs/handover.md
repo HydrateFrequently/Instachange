@@ -106,6 +106,8 @@ Suggested by Claude, not decided by the owner:
 
 - Turning the interchange by hand with the mouse.
 - Pointing at a highway or a crossing, and the tool reads the angle, lanes and gap from what is there.
+- Pointing at a normal road up to 150 m from where it crosses a highway, or at the highway up to 90 m from there: the interchange takes the place of that crossing (`Aim.Crossed`, `src/Api/Street.cs`). Best fit then looks through the types for a road. Asked for by the owner on 26 December 2026. Not seen in the game yet.
+- Pointing at two highways that cross on the same level: the interchange takes the place of their junction too (`Mainline.Through`). The cross can be drawn short, with loose ends, just to show where the roads go: the new highways then go on past it, about 1.2 km at most. More than four legs aren't read from it. Asked for by the owner on 26 December 2026. Not seen in the game yet.
 - The next best type or variant at one key, because the search is random and tastes differ.
 - Sliders made from `recipe.knobs`. A value the player sets is fixed; the rest stays free.
 - The solver's reason in plain words when nothing fits, at the place it names.
@@ -158,6 +160,9 @@ The tool for players:
 - When nothing fits, does the game draw the plan that comes nearest, with the failing sections red? A click on the map takes it into the workshop, and only the Build button there builds it, when the game takes it. The solver is stricter than the game in some things (slopes, heights, bends, weaving), so a plan can be all blue and still break a limit; the panel says so then.
 - Do the points at the road ends change the length of every end, and with Shift only of one? They exist only at open ends, not where a highway that is there goes on.
 - After a handle is let go the plan before stays in sight until the new one is there, now also on highways that exist. Does that flicker?
+- While a point is dragged the tool asks one question after the other (`InterchangeTool.Follow`), always for the newest place, and shows each answer. The solver takes 3 to 40 ms for most types and about 100 to 300 ms for Cloverstack, Stack, Turbine and Three flyovers (measured in the cloud on one processor). How long the game takes to read the place and to draw a new preview is not known. Is it smooth, does Ctrl slow it down, and does Shift + Ctrl work?
+- Pulling the end of a road sideways bends that side alone (`Drawn.Pull`), so both sides can make an S. Is it easy to pull an end straight out without bending it? It has to go 10 m to the side first.
+- "Performance rendering" on the mod's page in the options (`OptionsPage`) draws lines in place of the preview while a point is dragged or a slider moves. Is the page there, does it keep the value after a restart, do the lines lie at the heights of the roads, and does it help?
 
 ## Building and loading a mod
 

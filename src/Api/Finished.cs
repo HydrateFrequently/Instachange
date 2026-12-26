@@ -111,11 +111,11 @@ namespace Instachange
             var remove = new List<Id>();
             foreach (var o in own.Values.Distinct())
             {
-                if (o == street)
+                if (o == street || o.looseFirst || o.looseLast)
                 {
-                    // Past a loose end the new road goes on by itself, and all of the old one makes way.
-                    if (!used.TryGetValue(o, out var met2)) met2 = new List<int>(); int end = o.nodes.Count - 1, a = met2.Where(i => i < place.street.middle).DefaultIfEmpty(place.street.looseFirst ? 0 : -1).Min(), b = met2.Where(i => i >= place.street.middle).DefaultIfEmpty(place.street.looseLast ? end : -1).Max();
-                    if (a < 0 || b < 0) { const string kNo = "the road that crosses the highway is not free for long enough on both sides of it"; if (!Apart(plan, kNo)) return kNo; if (a < 0) a = 0; if (b < 0) b = end; }
+                    // Past a loose end what is new goes on by itself, and all of the old one makes way.
+                    if (!used.TryGetValue(o, out var met2)) met2 = new List<int>(); int end = o.nodes.Count - 1, a = met2.Where(i => i < o.middle).DefaultIfEmpty(o.looseFirst ? 0 : -1).Min(), b = met2.Where(i => i >= o.middle).DefaultIfEmpty(o.looseLast ? end : -1).Max();
+                    if (a < 0 || b < 0) { string no = o == street ? "the road that crosses the highway is not free for long enough on both sides of it" : "the highway is not free for long enough on both sides of the middle"; if (!Apart(plan, no)) return no; if (a < 0) a = 0; if (b < 0) b = end; }
                     for (int i = a; i < b; i++) remove.Add(o.edges[i]); continue;
                 }
                 if (!used.TryGetValue(o, out var at) || at.Count < 2 || o.Both && (at.Count != 4 || at.Distinct().Count() != 2))
@@ -143,7 +143,10 @@ namespace Instachange
             var ends = new JArray(plan.tips.GroupBy(e => e.Item1).Select(g =>
             {
                 var at = g.Select(e => { var t = plan.tracks.First(x => x.name == e.Item2); int i = e.Item3 > 0 ? t.Count - 1 : 0; return new P(place.left ? new V(-t.p[i].x, t.p[i].z) : t.p[i], t.y[i]); }).ToList();
-                return new JObject { ["setting"] = Settings.kStub + "@" + g.Key, ["at"] = At(world(new P(new V(at.Average(p => p.x), at.Average(p => p.z)), at.Average(p => p.y)))), ["length_m"] = Math.Round(plan.stubs.TryGetValue(g.Key, out double own1) ? own1 : plan.limits.leg, 1) };
+                // Which way the road leaves the crossing towards this end, and the entry of the question that bends that side.
+                bool second = g.Key[0] != 'A'; var line = second ? place.site.road ?? place.site.b?.middle : place.site.a.middle; var middle = line.At(0, out double way); var there = new V(at.Average(p => p.x), at.Average(p => p.z)); if (place.left) { way = Math.PI - way; middle = new V(-middle.x, middle.z); }
+                bool behind = (there - middle).Dot(V.Along(way)) < 0; if (behind) way += Math.PI;
+                return new JObject { ["setting"] = Settings.kStub + "@" + g.Key, ["bend"] = (second ? "second_" : "") + (behind && !place.site.ends || behind && !second ? "bend_behind_radius" : "bend_radius"), ["heading_deg"] = Math.Round(((90 - way * 180 / Math.PI) % 360 + 360) % 360, 2), ["at"] = At(world(new P(new V(at.Average(p => p.x), at.Average(p => p.z)), at.Average(p => p.y)))), ["length_m"] = Math.Round(plan.stubs.TryGetValue(g.Key, out double own1) ? own1 : plan.limits.leg, 1) };
             }));
             int order = Layers.Of(plan); var size = plan.Size; var count = new Dictionary<string, int>();
             json = new JObject
