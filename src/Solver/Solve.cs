@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 
 namespace RampSolver
 {
@@ -84,63 +85,99 @@ namespace RampSolver
             var knobs = Knobs(site, recipe, out string no); if (knobs == null) { r.refused[no] = 1; return r; }
             double wanted = site.given.TryGetValue(Settings.kSize, out var size) ? size[0] : 0; (site.a ?? site.spokes.First(s => s.highway != null).highway).middle.At(0, out double ahead);
             var inner = site.flipped ? site.Turned() : site; // where the recipes work
-            var random = new Random(site.seed); double least = 1e9; var first = new Dictionary<string, string>();
+            var first = new Dictionary<string, string>();
             var starts = Starts.For(recipe.name, angle, knobs, Math.Abs(site.seed - 1));
             // For a size the search also begins with all sizes small, larger and large. It goes on from what came nearest.
             if (wanted > 0) starts.AddRange(new[] { 0.0, 0.25, 0.5, 0.75, 1 }.Select(x => knobs.Select(k => k.whole || !Grows(k) ? k.usual : k.from + (k.to - k.from) * x).ToArray()));
-            var good = new List<KeyValuePair<double, double[]>>(); // what fitted, the best first
+            var search = new Search { site = site, inner = inner, recipe = recipe, knobs = knobs, starts = starts, random = new Tape(site.seed), wanted = wanted, ahead = ahead, slant = slant, slanted = slanted }; var good = search.good;
             int tries = knobs.All(k => k.from >= k.to) ? 1 : site.tries; // With everything given all are the same, except that the first also looks at who passes over whom. Later ones scored better in 9 of 882 cases, by less than 1 %.
-            for (int n = 0; n < (tries > 1 && r.Best != null && r.Best.onRoads > 0 ? 2 : 1) * tries && !(stop != null && stop()); n++)
+            int now = 0; Func<int> end = () => (tries > 1 && r.Best != null && r.Best.onRoads > 0 ? 2 : 1) * tries;
+            using (var tasks = tries > 1 ? new Ahead<Look>(search.Try) : null) for (int n = 0; n < end() && !(stop != null && stop()); n++)
             {
-                // First the usual values and those known to be good, then anywhere, and after that closer and closer around the best few so far, and at last around the best alone. A step
-                // changes only some of the values: with six or seven at once nearly every step from a good place leads to a worse one.
+                var at = search.Pick(n, ref now); int flips = search.Flips(n); r.tried++;
+                var b = tasks == null ? search.Try(at, flips) : tasks.Get(n, at, flips, search.After(n, now, Math.Min(end(), n + 1 + Ahead<Look>.Far))); string why = b.why;
+                if (b.fault != null && r.fault == null && !site.lenient) { r.fault = b.fault; broke?.Invoke(recipe.name, b.fault); } if (b.crash != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(b.crash).Throw();
+                if (why != null) { string kind = Plain(why); r.refused.TryGetValue(first.TryGetValue(kind, out string f) ? f : why, out int c); if (f != null && Miss(why) < Miss(f)) r.refused.Remove(f); else if (f != null) why = f; first[kind] = why; r.refused[why] = c + 1; continue; }
+                // A post on a road is refused by the game: any plan without one is better, and the search goes on for it.
+                if (!recipe.drawn && b.plan.score < search.least) { b.plan.onRoads = b.bad; if (b.bad > 0) b.plan.score += kBad + b.bad; if (b.corners != 0) b.plan.score += kTight * b.corners; }
+                for (int i = 0; i < knobs.Length; i++) b.plan.used[knobs[i].name] = at[i];
+                foreach (var x in b.plan.lies) b.plan.used[x.Key] = x.Value;
+                foreach (var g in site.given) if (knobs.Any(k => g.Key.StartsWith(k.name + "@", StringComparison.Ordinal))) b.plan.used[g.Key] = g.Value[0];
+                int place = good.FindIndex(x => x.Key > b.plan.score); good.Insert(place < 0 ? good.Count : place, new KeyValuePair<double, double[]>(b.plan.score, at));
+                if (b.plan.score < search.least) { Volatile.Write(ref search.least, b.plan.score); seen?.Invoke(b.plan); r.plans.Insert(0, b.plan); if (r.plans.Count > 5) r.plans.RemoveAt(5); }
+            }
+            return r;
+        }
+
+        /// <summary>A search as far as it has come: what its tries need to know.</summary>
+        private sealed class Search
+        {
+            public Site site, inner;
+            public Recipe recipe;
+            public Knob[] knobs;
+            public List<double[]> starts;
+            public Tape random;
+            /// <summary>What fitted, the best first.</summary>
+            public readonly List<KeyValuePair<double, double[]>> good = new List<KeyValuePair<double, double[]>>();
+            public double least = 1e9, wanted, ahead, slant;
+            public string slanted;
+
+            /// <summary>The sizes of a try. First the usual values and those known to be good, then anywhere, and after that closer and closer around the best few so far, and at last around the best
+            /// alone. A step changes only some of the values: with six or seven at once nearly every step from a good place leads to a worse one.</summary>
+            public double[] Pick(int n, ref int place)
+            {
                 bool anywhere = good.Count == 0 || n < site.tries * kLook || n >= site.tries; double left = 1 - (double)n / site.tries; double[] at;
                 if (n > 0 && n <= starts.Count) at = starts[n - 1];
-                else if (anywhere) at = knobs.Select(k => n == 0 ? k.usual : k.whole ? k.from + n % (int)(k.to - k.from + 1) : k.from + random.NextDouble() * (k.to - k.from)).ToArray();
+                else if (anywhere) { at = new double[knobs.Length]; for (int i = 0; i < at.Length; i++) { var k = knobs[i]; at[i] = n == 0 ? k.usual : k.whole ? k.from + n % (int)(k.to - k.from + 1) : k.from + random.Next(ref place) * (k.to - k.from); } }
                 else
                 {
-                    var from = good[left < kLast ? 0 : random.Next(Math.Min(good.Count, kFew))].Value; double near = kNear * left + 0.03; at = from.ToArray(); int sure = random.Next(at.Length);
-                    for (int i = 0; i < at.Length; i++) if ((i == sure || random.NextDouble() < kSome) && !knobs[i].whole) at[i] = Math.Max(knobs[i].from, Math.Min(knobs[i].to, from[i] + (random.NextDouble() - 0.5) * 2 * near * (knobs[i].to - knobs[i].from)));
+                    var from = good[left < kLast ? 0 : random.Next(ref place, Math.Min(good.Count, kFew))].Value; double near = kNear * left + 0.03; at = from.ToArray(); int sure = random.Next(ref place, at.Length);
+                    for (int i = 0; i < at.Length; i++) if ((i == sure || random.Next(ref place) < kSome) && !knobs[i].whole) at[i] = Math.Max(knobs[i].from, Math.Min(knobs[i].to, from[i] + (random.Next(ref place) - 0.5) * 2 * near * (knobs[i].to - knobs[i].from)));
                 }
                 // With no more digits than the answer tells, the same sizes give the same plan again.
-                at = at.Select(v => Math.Round(v, 3)).ToArray();
+                return at.Select(v => Math.Round(v, 3)).ToArray();
+            }
+            /// <summary>Whether a try also looks at who passes over whom.</summary>
+            public int Flips(int n) => good.Count == 0 && ((site.lenient ? false : n % 4 == 0) || n <= starts.Count) ? 1 : 0;
+            /// <summary>The tries after one, as they will be when that one changes nothing.</summary>
+            public IEnumerable<KeyValuePair<double[], int>> After(int n, int place, int end) { for (int k = n + 1; k < end; k++) yield return new KeyValuePair<double[], int>(Pick(k, ref place), Flips(k)); }
+
+            /// <summary>One try. It runs on several threads at once, so it only reads what is outside of it.</summary>
+            public Look Try(double[] at, int flips)
+            {
                 Func<string, double> Get = name =>
                 {
                     int one = name.IndexOf('@'); if (one < 0) return at[Array.FindIndex(knobs, k => k.name == name)];
                     return site.given.TryGetValue(name, out var own) ? own[0] : at[Array.FindIndex(knobs, k => k.name.Length == one && name.StartsWith(k.name, StringComparison.Ordinal))];
                 };
-                r.tried++;
-                Built b = default; string why;
+                var l = new Look();
                 try
                 {
-                    b = recipe.build(inner, Get); string tight = b.why; if (site.lenient && b.plan == null) b = recipe.build(Nearest.Tight(inner), Get); if (site.flipped && b.plan != null) { b.plan = b.plan.Flipped(); b.plan.mirror = true; }
+                    var b = recipe.build(inner, Get); string tight = b.why; if (site.lenient && b.plan == null) b = recipe.build(Nearest.Tight(inner), Get); if (site.flipped && b.plan != null) { b.plan = b.plan.Flipped(); b.plan.mirror = true; }
                     if (b.plan != null) { b.plan.type = recipe.name; b.plan.order = site.swapped; if (!site.Star) foreach (var h in new[] { site.a, site.b }) if (h != null && !b.plan.legs.Any(x => x.middle.name == h.middle.name)) b.plan.legs.Add(h); }
                     if (site.lenient && b.plan != null)
                     {
                         if (b.plan.faults == null) b.plan.faults = new List<Fault>(); b.plan.Note(tight, 4); b.plan.Note(slanted, 1 + slant / 5);
-                        why = Nearest.Judge(site, recipe, b.plan, good.Count == 0 && n <= starts.Count ? 1 : 0);
+                        l.why = Nearest.Judge(site, recipe, b.plan, flips);
                     }
-                    else why = b.why ?? Judge(site, recipe, b.plan, good.Count == 0 && (n % 4 == 0 || n <= starts.Count) ? 1 : 0);
+                    else l.why = b.why ?? Judge(site, recipe, b.plan, flips);
+                    l.plan = b.plan;
                 }
-                catch (Exception e)
+                catch (Exception e) { l.fault = e; l.why = recipe.name + ": a fault of the mod on this place"; } // One type with a fault must not take the others down with it.
+                if (l.why != null) return l;
+                try
                 {
-                    // One type with a fault must not take the others down with it.
-                    if (r.fault == null && !site.lenient) { r.fault = e; broke?.Invoke(recipe.name, e); }
-                    why = recipe.name + ": a fault of the mod on this place";
+                    // The size that was asked for is a wish. What comes nearest to it is best, and where it does not fit there is still a plan.
+                    l.plan.across = l.plan.Across(ahead); if (wanted > 0) l.plan.score += kSize * Math.Abs(Math.Log(l.plan.across / wanted));
+                    if (!recipe.drawn && l.plan.score < Volatile.Read(ref least)) { var bits = Bits(l.plan); l.bad = OnRoads(bits); l.corners = recipe.name.StartsWith("Single point", StringComparison.Ordinal) ? Corners.Tight(bits.bits) : 0; }
                 }
-                if (why != null) { string kind = Plain(why); r.refused.TryGetValue(first.TryGetValue(kind, out string f) ? f : why, out int c); if (f != null && Miss(why) < Miss(f)) r.refused.Remove(f); else if (f != null) why = f; first[kind] = why; r.refused[why] = c + 1; continue; }
-                // The size that was asked for is a wish. What comes nearest to it is best, and where it does not fit there is still a plan.
-                b.plan.across = b.plan.Across(ahead); if (wanted > 0) b.plan.score += kSize * Math.Abs(Math.Log(b.plan.across / wanted));
-                // A post on a road is refused by the game: any plan without one is better, and the search goes on for it.
-                if (!recipe.drawn && b.plan.score < least) { var bits = Bits(b.plan); int bad = b.plan.onRoads = OnRoads(bits); if (bad > 0) b.plan.score += kBad + bad; if (recipe.name.StartsWith("Single point", StringComparison.Ordinal)) b.plan.score += kTight * Corners.Tight(bits.bits); }
-                for (int i = 0; i < knobs.Length; i++) b.plan.used[knobs[i].name] = at[i];
-                foreach (var x in b.plan.lies) b.plan.used[x.Key] = x.Value;
-                foreach (var g in site.given) if (knobs.Any(k => g.Key.StartsWith(k.name + "@", StringComparison.Ordinal))) b.plan.used[g.Key] = g.Value[0];
-                int place = good.FindIndex(x => x.Key > b.plan.score); good.Insert(place < 0 ? good.Count : place, new KeyValuePair<double, double[]>(b.plan.score, at));
-                if (b.plan.score < least) { least = b.plan.score; seen?.Invoke(b.plan); r.plans.Insert(0, b.plan); if (r.plans.Count > 5) r.plans.RemoveAt(5); }
+                catch (Exception e) { l.crash = e; }
+                return l;
             }
-            return r;
         }
+
+        /// <summary>What a try came to: a plan, or why there is none. bad and corners: posts on roads and tight corners, looked up only for a plan that was the best when it was made. crash: a fault behind all checks.</summary>
+        private sealed class Look { public Plan plan; public string why; public int bad; public double corners; public Exception fault, crash; }
 
         /// <summary>The name of a size for one ramp alone, such as "loop_radius@left2". Without a value of its own the ramp takes the size of all.</summary>
         public static string One(string knob, string ramp) => knob + "@" + ramp.Replace(' ', '_');
