@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using RampSolver;
 
 namespace Instachange
 {
@@ -69,8 +70,8 @@ namespace Instachange
 
         /// <summary>
         /// The colour of an arrow and its sign, by where the road lies after the click (see Layers.Level). All are from the stylesheet of the game's own UI (index.css, 1.7):
-        /// a bridge has the blue of titles (accentColorNormal), the ground the highlightGreen, and a tunnel the brown of the bars for negative values.
+        /// a bridge has the blue of titles (accentColorNormal), the ground the highlightGreen, a ditch the lighter brown of a bar that is low, and a tunnel the brown of the bars for negative values.
         /// </summary>
-        public static float[] Color(int level) { int c = level == 3 ? 0x4bc3f1 : level == 2 ? 0x41d880 : 0x986841; return new[] { (c >> 16) / 255f, (c >> 8 & 255) / 255f, (c & 255) / 255f }; }
+        public static float[] Color(int level) { int c = level == Layers.kOnBridge ? 0x4bc3f1 : level == Layers.kOnGround ? 0x41d880 : level == Layers.kInDitch ? 0xd0924b : 0x986841; return new[] { (c >> 16) / 255f, (c >> 8 & 255) / 255f, (c & 255) / 255f }; }
     }
 }

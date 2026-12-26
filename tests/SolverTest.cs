@@ -158,6 +158,7 @@ internal static class SolverTest
             foreach (bool first in h == "B" && p.ways.All(w => !w.StartsWith("B+ to") && !w.EndsWith("to B+")) ? new bool[0] : new[] { true, false })
             {
                 Track x = first ? x0 : x1, z = first ? z1 : z0; V a = first ? x.p[0] : x.p[x.Count - 1], b = first ? z.p[z.Count - 1] : z.p[0]; if (Math.Min(a.Length, b.Length) < 250) continue; // it ends in the interchange
+                if (p.mouths.Any(m => m.side == Side.On && (m.host == x || m.host == z) && new[] { a, b }.Any(e => ((m.leaves ? m.ramp.p[0] : m.ramp.p[m.ramp.Count - 1]) - e).Length < 15))) continue; // far out too, where a ramp goes on from it
                 double off = Math.Abs((a - b).Dot(V.Along(x.heading[first ? 0 : x.Count - 1]))); Check(off < 12, $"{what}: one direction of {h} ends {off:0} m further on than the other");
             }
         }

@@ -91,6 +91,8 @@ namespace Instachange
         private const string kOver = "road_over";
         /// <summary>The ramps that have this size for themselves. They keep it when the size of all is set.</summary>
         public List<string> Owned(string name) => m_Own.Keys.Where(k => k.StartsWith(name + "@", StringComparison.Ordinal) || name == "outer_radius" && k.StartsWith(Settings.kOuter, StringComparison.Ordinal)).ToList();
+        /// <summary>How steep the sides of a ditch are, in degrees.</summary>
+        public double Sides => Fixed(Ditch.kSides, out double v) ? v : Ditch.kUsual;
         public void LetGo() { m_Held = null; m_HeldType = null; }
         public bool Held(string name, out double value) { value = 0; return m_Held != null && m_Held.TryGetValue(name, out value); }
 
@@ -153,7 +155,7 @@ namespace Instachange
             aim.Tell(q, this);
             var s = new JObject { ["compact"] = Weight(compact), ["flow"] = Weight(flow), ["low"] = Weight(low), ["variant"] = variant + 1000 * round };
             if (Across != null) s[Settings.kSize] = Across.Value;
-            foreach (var x in m_General) s[x.Key] = x.Value;
+            foreach (var x in m_General) if (x.Key != Ditch.kSides) s[x.Key] = x.Value;
             if (m_Held != null) foreach (var x in m_Held) s[x.Key] = x.Value;
             if (type != null && m_Sizes.TryGetValue(type.name, out var sizes)) foreach (var x in sizes) s[x.Key] = x.Value;
             foreach (var x in m_Own) s[x.Key] = x.Value;
@@ -183,7 +185,7 @@ namespace Instachange
     /// <summary>The settings of a type, in the order and sections of the panel. The numbers come from the solver, so a new type needs nothing here.</summary>
     internal static class Sheet
     {
-        private static readonly string[] s_Joints = { "joint_angle", "extra_lane", "joint_length" }, s_Legs = { "leg_length", "leg_to_ground", "leg_radius" }, s_Slopes = { "ramp_slope", "highway_slope", "road_slope", "max_height", "clearance", "clearance_existing", "max_cutting" },
+        private static readonly string[] s_Joints = { "joint_angle", "extra_lane", "joint_length" }, s_Legs = { "leg_length", "leg_to_ground", "leg_radius" }, s_Slopes = { "ramp_slope", "highway_slope", "road_slope", "max_height", "clearance", "clearance_existing", "max_cutting", Ditch.kSides },
             s_Limits = { "least_ramp_radius", "least_loop_radius", "longest_span", "pillar_gap", "weave_distance" };
         private static readonly Dictionary<string, Row> s_General = Generals();
 
@@ -194,9 +196,9 @@ namespace Instachange
         /// The few settings of the simple view: up to three sizes and the highest road. Where two highways cross, the outer ramps go around the others,
         /// so there the bend of the outer ramps changes next to nothing.
         /// </summary>
-        public static HashSet<string> Few(Recipe type)
+        public static HashSet<string> Few(Recipe type, int layers = 0)
         {
-            var r = new HashSet<string> { "max_height" };
+            var r = new HashSet<string> { "max_height" }; if (layers >= Layers.kFirstDitch) r.Add(Ditch.kSides);
             if (type != null) r.UnionWith(s_Main.Where(n => type.knobs.Any(k => k.name == n) && (n != "outer_radius" || type.joins != "cross")).Take(3));
             return r;
         }
@@ -222,6 +224,8 @@ namespace Instachange
             foreach (var part in new[] { Tuple.Create("joints", s_Joints), Tuple.Create("legs", s_Legs), Tuple.Create("slopes", s_Slopes), Tuple.Create("limits", s_Limits) })
                 foreach (string n in part.Item2)
                 {
+                    // The solver knows nothing of this one: it only shapes the land beside the roads.
+                    if (n == Ditch.kSides) { r[n] = new Row { name = n, section = part.Item1, unit = "°", least = Ditch.kLeast, most = Ditch.kMost, usual = Ditch.kUsual }; continue; }
                     var g = all[n]; bool toggle = n == "leg_to_ground"; string unit = toggle ? "" : n == "joint_angle" ? "°" : n.EndsWith("_slope", StringComparison.Ordinal) ? "%" : "m";
                     r[n] = new Row { name = n, section = part.Item1, unit = unit, least = g.least, most = g.most, usual = g.usual, step = unit == "%" || n == "pillar_gap" ? 0.5 : g.most > 500 ? 10 : 1, toggle = toggle };
                 }

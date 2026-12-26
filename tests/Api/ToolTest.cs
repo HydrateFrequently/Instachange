@@ -13,6 +13,23 @@ using Path = System.IO.Path;
 /// <summary>Tests what the player's tool decides without the game (src/Tool): texts, settings, aiming, and that its questions give whole plans.</summary>
 internal static class ToolTest
 {
+    private static P P(P a, P b, int third) => new P(a.Flat * ((3 - third) / 3.0) + b.Flat * (third / 3.0), (a.y * (3 - third) + b.y * third) / 3);
+
+    /// <summary>As the game sees a plan with a ditch: where two of its roads cross, the upper one is a bridge.</summary>
+    private static void Dug(FakeCity city, Drawn d, Ditch ditch, string what)
+    {
+        Func<Drawn.Road, Curved> of = r => new Curved(r.curve[0], r.curve[1], r.curve[2], r.curve[3]); var all = d.roads.Select(r => { var c = of(r); return new { r, at = Enumerable.Range(0, 41).Select(i => c.At(i / 40.0)).ToArray(), half = city.Type(r.prefab).width / 2 }; }).ToList();
+        foreach (var up in all) foreach (var low in all)
+        {
+            if (up == low || up.r.from == low.r.from || up.r.from == low.r.to || up.r.to == low.r.from || up.r.to == low.r.to) continue;
+            foreach (var p in up.at) foreach (var q in low.at) if ((p.Flat - q.Flat).Length < low.half && p.y > q.y + 5 && city.Ground(q.Flat) - q.y > 2)
+            {
+                double own = up.at.Max(x => x.y - city.Ground(x.Flat)); Check(ditch.Middle(up.at, own < 4 ? 0 : own) >= 8 || ditch.Node(up.at[0], 0) >= 8 || ditch.Node(up.at[40], 0) >= 8, $"{what}: {up.r.track} is no bridge over {low.r.track} at {p.Flat}"); goto next;
+            }
+            next:;
+        }
+    }
+
     private static string Source([CallerFilePath] string file = null) => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(file), "../../src"));
 
     private static Choice Pick(string type) { var c = new Choice(); c.Pick(type == null ? null : Solver.Recipes.First(r => r.name == type)); return c; }
@@ -361,6 +378,23 @@ internal static class ToolTest
               Check(!c.Fix("ring_radius@left2", 88), "took a size of another type"); c.Free("loop_radius"); Check(!c.Fixed("loop_radius@left2", out _) && !c.AnyFixed, "still its own after all were let go"); c.Fix("loop_radius@left2", 88); c.ForgetOwn(); Check(!c.AnyFixed, "the next one has it too"); }
         });
 
+        Test("tool: ditch", () =>
+        {
+            // A road 11 m deep under one on the ground, on level land.
+            var d = new Drawn { layers = Layers.kFirstDitch }; Action<string, P, P> road = (n, a, b) => d.roads.Add(new Drawn.Road { prefab = "x", track = n, curve = new[] { a, P(a, b, 1), P(a, b, 2), b } });
+            road("A+", new P(new V(-150, 0), -11), new P(new V(150, 0), -11)); road("B+", new P(new V(0, -40), 0), new P(new V(0, 40), 0)); Func<V, double> land = v => 0; Func<string, double> wide = n => 12; var x = Ditch.Of(d, land, wide);
+            Check(x.roads.Count == 1, "roads in the ditch"); Check(x.Node(new P(new V(100, 0), -11), -11) == 0, "the road in the ditch lies on the ground"); Check(x.Node(new P(new V(0, 40), 0), 0) == 0, "beside the ditch too"); Check(x.Node(new P(new V(0, 3), 0), 0) == 8, "a pillar in the ditch");
+            Check(x.Middle(new[] { new P(new V(0, -40), 0), new P(new V(0, 0), 0) }, 0) == 8, "no bridge over the ditch"); Check(x.Middle(new[] { new P(new V(0, 40), 0), new P(new V(0, 80), 0) }, 0) == 0, "a bridge where there is no ditch");
+            foreach (double sides in new[] { 15.0, 25, 45, 55 })
+            {
+                double far = Ditch.Wide(11, 6, sides); Check(Math.Abs(x.Land(new V(0, 5), sides) + 11) < 0.01, "level beside the road"); Check(Math.Abs(x.Land(new V(0, far), sides)) < 0.2, $"{sides}: the side ends at {x.Land(new V(0, far), sides):0.0} m"); x.Area(sides, out var a, out var b); Check(b.z > far && a.z < -far, "the corners");
+                double slope = Math.Atan((x.Land(new V(0, far - 1), sides) - x.Land(new V(0, far - 3), sides)) / 2) * 180 / Math.PI; Check(Math.Abs(slope - sides) < 1, $"{slope:0} degrees, asked for {sides}");
+                var edges = x.Edges(sides, land, wide); Check(edges.Count > 10 && edges.All(e => Math.Abs(Math.Abs(e[0].z) - far) < 0.5), "the edges");
+            }
+            Check(!x.Wet(25, v => null) && x.Wet(25, v => v.z > 20 ? -3 : (double?)null) && !x.Wet(25, v => v.z > 90 ? -3 : (double?)null), "water"); d.layers = Layers.kFirstTunnel; Check(Ditch.Of(d, land, wide) == null, "a tunnel is no ditch");
+            var c = Pick("Diamond"); Check(c.Sides == Ditch.kUsual, "the usual sides"); c.Fix(Ditch.kSides, 90); Check(c.Sides == Ditch.kMost && c.Ask(new Aim(), 1)["settings"][Ditch.kSides] == null, "the solver is asked for the sides"); Check(Sheet.Few(c.type, 5).Contains(Ditch.kSides) && !Sheet.Few(c.type, 1).Contains(Ditch.kSides), "the simple view");
+        });
+
         Test("tool: solid arrows", () =>
         {
             foreach (bool up in new[] { true, false })
@@ -375,16 +409,16 @@ internal static class ToolTest
                 Check(d.Max(x => x.side + x.half) > Solid.kSignWide / 2 - 1e-9, "the sign is too narrow"); foreach (double y in new[] { 0, Solid.kSignHigh }) Check(d.Where(x => Math.Abs(x.along - y) < 1e-9).Any(x => Math.Abs(x.side) - x.half < 1e-9) == (y == 0 == ditch), "the level part is on the wrong side");
             }
             Func<bool, double> foot = ditch => Solid.Sign(ditch).Where(x => x.along == 0).Max(x => Math.Abs(x.side) + x.half);
-            Check(foot(true) < foot(false), "a ditch is open at the top, a tunnel at the bottom"); Check(new[] { 1, 2, 3 }.Select(x => string.Join(" ", Solid.Color(x))).Distinct().Count() == 3, "three colours");
+            Check(foot(true) < foot(false), "a ditch is open at the top, a tunnel at the bottom"); Check(new[] { 1, 2, 3, 4 }.Select(x => string.Join(" ", Solid.Color(x))).Distinct().Count() == 4, "four colours");
         });
 
         Test("tool: arrows", () =>
         {
             // From each order a road goes up or down by one, and back again.
-            var all = new[] { 1, 2, 3, 4 };
+            var all = new[] { 1, 2, 3, 4, 5, 6 };
             foreach (int now in all) foreach (bool first in new[] { true, false }) foreach (bool up in new[] { true, false })
             {
-                int to = Layers.Step(now, first, up, all), was = Layers.Level(now, first); Check(to == 0 ? was == (up ? 3 : 1) : Layers.Level(to, first) == was + (up ? 1 : -1), $"from {now}, first {first}, up {up}: {to}");
+                int to = Layers.Step(now, first, up, all), was = Layers.Level(now, first); Check(to == 0 ? was == (up ? Layers.kOnBridge : Layers.kInTunnel) : Layers.Level(to, first) == was + (up ? 1 : -1), $"from {now}, first {first}, up {up}: {to}");
                 if (to != 0) Check(Layers.Level(Layers.Step(to, first, !up, all), first) == was, $"from {now} to {to} and not back");
             }
             var c = Pick("Single point (SPUI)"); c.Fix("road_over", 1); c.Order(2, "Single point (SPUI)"); var q = c.Ask(new Aim(), 1)["settings"]; Check((int)q["layers"] == 2 && q["road_over"] == null && !c.Fixed("road_over", out _), "two orders in one question");
@@ -413,8 +447,9 @@ internal static class ToolTest
                     c.Hold(p.type, p.used); c.Order(to, p.type); r = Ask(city, c.Ask(a, 3).ToString()); bool held = (bool)r["ok"]; if (!held) { c.LetGo(); r = Ask(city, c.Ask(a, 5).ToString()); }
                     Console.WriteLine($"  {what}, {to}: {(held ? "same sizes" : (bool)r["ok"] ? "other sizes" : Said(r))}"); c.LetGo(); if (!(bool)r["ok"]) { Check(to > 2, $"{what}: {to} does not fit"); continue; }
                     Whole(city, r, $"{what}, {to}", t != "Half diamond"); var d = Drawn.Of(r["plans"][0], a, 0); Check(d.layers == to && d.type == p.type, $"{what}: asked for {to}, and got {d.layers}");
+                    var ditch = Ditch.Of(d, city.Ground, n => city.Type(n).width); if ((ditch != null) != to >= Layers.kFirstDitch) Check(false, $"{what}, {to}: a ditch that nobody asked for, or none"); else if (ditch != null) Dug(city, d, ditch, $"{what}, {to}");
                     // The road that is to lie on the ground does, also when it is a bridge now.
-                    foreach (bool first in new[] { true, false }) if (at == 3 && t != "Roundabout, three levels") { double y = d.roads.Where(x => x.track == (first ? "A+" : "B+")).SelectMany(x => x.curve).OrderBy(q => q.Flat.Length).First().y - 500; int level = Layers.Level(to, first); Check(level == 1 ? y < -11.9 : level == 2 ? Math.Abs(y) < 7 : y > 4, $"{what}, {to}: {(first ? "the first" : "the second")} lies at {y:0.0} m"); }
+                    foreach (bool first in new[] { true, false }) if (at == 3 && t != "Roundabout, three levels") { double y = d.roads.Where(x => x.track == (first ? "A+" : "B+")).SelectMany(x => x.curve).OrderBy(q => q.Flat.Length).First().y - 500; int level = Layers.Level(to, first); Check(level == Layers.kInTunnel ? y < -11.9 : level == Layers.kInDitch ? y < -8 : level == Layers.kOnGround ? Math.Abs(y) < 7 : y > 4, $"{what}, {to}: {(first ? "the first" : "the second")} lies at {y:0.0} m"); }
                     if (at == 1 || at == 3) Check(d.remove.Count > 0, what + ": replaces nothing");
                 }
             }

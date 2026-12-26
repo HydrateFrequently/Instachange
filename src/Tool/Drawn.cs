@@ -107,6 +107,9 @@ namespace Instachange
             return p => { var v = p.Flat - from; return new P(to + new V(v.x * c + v.z * s, v.z * c - v.x * s), p.y + up); };
         }
 
+        /// <summary>The same roads at another place: only for asking where they lie.</summary>
+        public Drawn Moved(Func<P, P> move) { var d = new Drawn { layers = layers, type = type }; d.roads.AddRange(roads.Select(r => new Road { prefab = r.prefab, track = r.track, from = r.from, to = r.to, curve = r.curve.Select(move).ToArray() })); return d; }
+
         // ---- handles ----
 
         /// <summary>Which ramps show a size, by the beginning of their names.</summary>
