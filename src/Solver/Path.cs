@@ -28,6 +28,8 @@ namespace RampSolver
         private static V[] Unit(double turn, int n, bool plain = false)
         {
             double a = Math.Abs(turn), e = plain ? 0 : Ease(turn), all = a + e, h = all / n, sign = Math.Sign(turn);
+            // The same ramp is tried again and again a little further out, with the same bends, so the last ones are kept. Nobody changes them.
+            var known = s_Units ?? (s_Units = new Bend[64]); int slot = (int)(((ulong)BitConverter.DoubleToInt64Bits(turn) + (ulong)n) * 0x9E3779B97F4A7C15UL >> 58); var old = known[slot]; if (old != null && old.turn == turn && old.places.Length == n + 1 && old.plain == plain) return old.places;
             var r = new V[n + 1];
             double u = sign * Head(0, a, e, all), c0 = Math.Cos(u), s0 = Math.Sin(u), x = 0, z = 0, part = h / 6; // each step ends where the next one begins
             for (int i = 1; i <= n; i++)
@@ -35,8 +37,10 @@ namespace RampSolver
                 double v = sign * Head((i - 0.5) * h, a, e, all), w = sign * Head(i * h, a, e, all), c1 = Math.Cos(w), s1 = Math.Sin(w);
                 x += (c0 + Math.Cos(v) * 4 + c1) * part; z += (s0 + Math.Sin(v) * 4 + s1) * part; r[i] = new V(x, z); c0 = c1; s0 = s1;
             }
-            return r;
+            known[slot] = new Bend { turn = turn, plain = plain, places = r }; return r;
         }
+        private sealed class Bend { public double turn; public bool plain; public V[] places; }
+        [ThreadStatic] private static Bend[] s_Units;
 
         /// <summary>How far it has turned after so many metres.</summary>
         private static double Head(double s, double a, double e, double all) => s <= 0 ? 0 : s >= all ? a : s < e ? s * s / (2 * e) : s <= all - e ? s - e / 2 : a - (all - s) * (all - s) / (2 * e);
@@ -94,7 +98,7 @@ namespace RampSolver
                 {
                     if (Math.Abs(t) <= 1e-6) continue;
                     var u = Unit(t, Math.Max(8, (int)((Math.Abs(t) + Ease(t)) * p.radius / 2.5)), p.plain);
-                    for (int i = 1; i < u.Length; i++) pts.Add(at + (u[i] * p.radius).Turn(h));
+                    double c = Math.Cos(h), s = Math.Sin(h), size = p.radius; for (int i = 1; i < u.Length; i++) { double x = u[i].x * size, z = u[i].z * size; pts.Add(new V(at.x + (x * c - z * s), at.z + (x * s + z * c))); }
                     at = pts[pts.Count - 1]; h += t; turned += Math.Abs(t); tight = Math.Min(tight, p.radius);
                     double soft = Math.Max(p.radius, 60); rough += 2 / (soft * soft * soft * Ease(t)); // the corner at a junction is slow anyway
                 }
