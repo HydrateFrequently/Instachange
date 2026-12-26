@@ -114,6 +114,7 @@ function Quick() {
         s.place !== "crossing" && (sides
             ? h(Line, { title: t("SIDE") }, h(ToolButton, { src: TURN, tooltip: t("SIDE_HINT"), onSelect: turns(180) }))
             : h(Line, { title: t("ROTATION") }, h(Stepper, { value: `${s.rotation}°`, less: LEFT, more: RIGHT, tip: t("ROTATION_HINT"), onLess: turns(-15), onMore: turns(15) }))),
+        h(Line, { title: t("FLIP") }, h(ToolButton, { src: icon("flip"), tooltip: t("FLIP_HINT"), onSelect: () => set("flip", 1) })),
         h(Line, { title: t("VARIANT") }, h(Stepper, { value: s.variant, less: LEFT, more: RIGHT, tip: t("VARIANT_HINT"), lessTip: t("PREVIOUS"), moreTip: t("NEXT"), lessOff: s.variant <= 1, onLess: () => set("variant", -1), onMore: () => set("variant", 1) })),
         h(Line, { title: t("ALL_SETTINGS") }, h(ToolButton, { src: icon("settings"), selected: s.workshop, tooltip: t("ALL_SETTINGS_HINT"), onSelect: () => set("workshop", s.workshop ? 0 : 1) })));
 }

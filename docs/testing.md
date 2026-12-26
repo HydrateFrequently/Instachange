@@ -88,6 +88,7 @@ The End key stops a test. What was found up to then is kept.
 | `types` | every tile on empty land: preview, click, compare, picture |
 | `roads there` | the same on highways, straight and bent, where two highways cross on two levels or on one, where a road crosses on the same level, on a two-way highway, on an avenue, between open ends; single points on a bent highway on a slope, and with a six-lane road at 70 to 110 degrees |
 | `spokes` | roundabouts and the Pinavia with three, five and six roads, and where three or five highways meet on one level |
+| `flip` | places types of every sort, flips them with the button, builds and compares; flipped twice it is as it was |
 | `other kinds` | Ctrl and a click on the points of ramps |
 | `ditches` | clicks the arrows until a road lies in a ditch, then on raised land, builds, and measures the land. The land stays as it is then, so this group has to be the last |
 | `does not fit` | sizes that can't fit: the nearest plan is shown, the game marks it, and a click builds nothing |

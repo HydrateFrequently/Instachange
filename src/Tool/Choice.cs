@@ -82,7 +82,7 @@ namespace Instachange
         public void Hold(string planType, IDictionary<string, double> used, IDictionary<string, double> ramps = null, bool always = false)
         {
             if (auto && ramps == null && !always) { LetGo(); return; }
-            m_HeldType = planType; m_Swapped = null; m_Held = new Dictionary<string, double>(used); if (ramps != null) foreach (var x in ramps) if (x.Key.StartsWith(Settings.kOuter + "@", StringComparison.Ordinal) || x.Key.StartsWith(Settings.kOuterRun + "@", StringComparison.Ordinal)) m_Held[x.Key] = x.Value;
+            m_Here = null; m_HeldType = planType; m_Swapped = null; m_Held = new Dictionary<string, double>(used); if (ramps != null) foreach (var x in ramps) if (x.Key.StartsWith(Settings.kOuter + "@", StringComparison.Ordinal) || x.Key.StartsWith(Settings.kOuterRun + "@", StringComparison.Ordinal)) m_Held[x.Key] = x.Value;
         }
         /// <summary>
         /// For a point that is dragged on the map: everything as this plan has it, also where its outer ramps run. They make way only where they have to.
@@ -102,6 +102,59 @@ namespace Instachange
         /// <summary>Sizes of one ramp alone, by names of Solver.One. They belong to the interchange that is being shaped, so the next one begins without them.</summary>
         private readonly Dictionary<string, double> m_Own = new Dictionary<string, double>();
         public void ForgetOwn() { m_Own.Clear(); Order(0, null); if (IsMixed) type = m_Tile; IsMixed = false; Settle(); }
+
+        // ---- the mirror image ----
+
+        /// <summary>The interchange as its mirror image (see RampSolver.Site.flipped). It stays for the next one, as the rotation does.</summary>
+        public bool flip { get; private set; }
+        /// <summary>Puts the sizes back that were held at the last flip, and the question right after it without them.</summary>
+        private Action m_Before;
+        private string m_After;
+        /// <summary>The only place where the held sizes count, or null for everywhere.</summary>
+        private Aim m_Here;
+
+        /// <summary>
+        /// Flips it: loops, ramps, their levels and the road ends change sides, with every size of the plan. New roads go along, those that are there stay. Every name stays with its ramp,
+        /// so nothing that the player has set has to change. A second time gives exactly what was there before, also where the mirror image needed other sizes. plan: what is shown, or null.
+        /// shaping: it is being shaped, so the sizes are held at other places too. Otherwise the next place gets its own again.
+        /// </summary>
+        public void TurnOver(Aim aim, Drawn plan, bool shaping)
+        {
+            Settle();
+            if (m_Before != null && m_After == Bare(aim)) m_Before();
+            else
+            {
+                // With the sizes that it was asked for the mirror image comes out the same. Those that were chosen are held.
+                if (m_Held == null && plan != null) Hold(plan, true, true); var held = m_Held == null ? null : new Dictionary<string, double>(m_Held); string of = m_HeldType; var swapped = m_Swapped;
+                m_Before = () => { m_Held = held == null ? null : new Dictionary<string, double>(held); m_HeldType = of; m_Swapped = swapped; };
+            }
+            flip = !flip; bool many = aim != null && Many(aim);
+            if (many) TurnSpokesOver();
+            else
+            {
+                if (aim == null || aim.TakesAngle) angle = Math.Max(LeastAngle, Math.Min(MostAngle, 180 - angle));
+                if (aim == null || aim.TakesBend) { double ahead = m_Bends[0]; m_Bends[0] = m_Bends[2]; m_Bends[2] = ahead; }
+                if (aim == null || aim.TakesSecondBend) foreach (int i in new[] { 1, 3 }) m_Bends[i] = 0 - m_Bends[i];
+            }
+            m_After = Bare(aim); m_Here = shaping ? null : aim;
+        }
+
+        private string Bare(Aim aim)
+        {
+            if (aim == null) return null; var held = m_Held; string of = m_HeldType; var swapped = m_Swapped; LetGo(); string r = Ask(aim, 1).ToString(Newtonsoft.Json.Formatting.None); m_Held = held; m_HeldType = of; m_Swapped = swapped; return r;
+        }
+
+        /// <summary>Each leg that was turned gives that to the one that lies in its place in the mirror, where all have one.</summary>
+        private void TurnSpokesOver()
+        {
+            if (m_Turns == null) return; var now = m_Turns; m_Turns = null; var usual = Spokes();
+            foreach (double about in new[] { 180.0, 0 })
+            {
+                var to = usual.Select(s => usual.FindIndex(o => o.Value == s.Value && Apart(o.Key, about - s.Key) < 0.1)).ToList(); if (to.Contains(-1)) continue;
+                m_Turns = new double[now.Length]; for (int i = 0; i < now.Length; i++) m_Turns[to[i]] = 0 - now[i]; return;
+            }
+            m_Turns = now;
+        }
 
         // ---- one ramp of another kind ----
 
@@ -170,7 +223,7 @@ namespace Instachange
         public List<string> Owned(string name) => m_Own.Keys.Where(k => k.StartsWith(name + "@", StringComparison.Ordinal) || name == "outer_radius" && k.StartsWith(Settings.kOuter, StringComparison.Ordinal)).ToList();
         /// <summary>How steep the sides of a ditch are, in degrees.</summary>
         public double Sides => Fixed(Ditch.kSides, out double v) ? v : Ditch.kUsual;
-        public void LetGo() { m_Held = null; m_Swapped = null; m_HeldType = null; }
+        public void LetGo() { m_Here = null; m_Held = null; m_Swapped = null; m_HeldType = null; }
         public bool Held(string name, out double value) { value = 0; return m_Held != null && m_Held.TryGetValue(name, out value); }
 
         // ---- spokes ----
@@ -226,7 +279,7 @@ namespace Instachange
         /// <summary>Whether the city drives on the left.</summary>
         public bool left;
         /// <summary>The solver counts the angle of a highway that ends from the way in, and sees a city that drives on the left in a mirror (see Place.Angle).</summary>
-        private bool Turned => (Joins == "end") != left;
+        private bool Turned => (Joins == "end") != left != flip;
         /// <summary>The angles at which the type works, clockwise from the first highway to the second.</summary>
         public double LeastAngle => type == null ? 60 : Math.Max(90 - Aslant, Turned ? 180 - type.most : type.least);
         public double MostAngle => type == null ? 120 : Math.Min(90 + Aslant, Turned ? 180 - type.least : type.most);
@@ -246,7 +299,7 @@ namespace Instachange
 
         public void Pick(Recipe recipe)
         {
-            LetGo(); ForgetOwn(); m_Turns = null; type = recipe; if (type != null) foreach (var k in type.knobs.Where(k => k.preset)) Free(k.name); // a tile always begins as what its picture shows
+            LetGo(); ForgetOwn(); m_Turns = null; flip = false; type = recipe; if (type != null) foreach (var k in type.knobs.Where(k => k.preset)) Free(k.name); // a tile always begins as what its picture shows
             variant = 1; angle = Math.Max(LeastAngle, Math.Min(MostAngle, angle)); foreach (bool second in new[] { false, true }) foreach (bool behind in new[] { false, true }) Bend(second, behind, BendOf(second, behind));
         }
 
@@ -283,14 +336,15 @@ namespace Instachange
             foreach (string own in Owned(name)) { m_Own.Remove(own); m_Held?.Remove(own); }
         }
         /// <summary>Lets go of everything that is fixed for this type.</summary>
-        public void FreeAll() { LetGo(); ForgetOwn(); m_General.Clear(); if (type != null) m_Sizes.Remove(type.name); gap = null; m_Turns = null; Array.Clear(m_Bends, 0, 4); Across = null; }
-        public bool AnyFixed => IsMixed || m_General.Count > 0 || m_Own.Count > 0 || layers != 0 || m_Turns != null || gap != null || m_Bends.Any(b => b != 0) || Across != null || type != null && m_Sizes.TryGetValue(type.name, out var l) && l.Count > 0;
+        public void FreeAll() { LetGo(); ForgetOwn(); flip = false; m_General.Clear(); if (type != null) m_Sizes.Remove(type.name); gap = null; m_Turns = null; Array.Clear(m_Bends, 0, 4); Across = null; }
+        public bool AnyFixed => IsMixed || flip || m_General.Count > 0 || m_Own.Count > 0 || layers != 0 || m_Turns != null || gap != null || m_Bends.Any(b => b != 0) || Across != null || type != null && m_Sizes.TryGetValue(type.name, out var l) && l.Count > 0;
 
         /// <summary>The question for a place. seconds: how long to look. round: above 0 it looks elsewhere, because the game refused all that came before.</summary>
         public JObject Ask(Aim aim, double seconds, int round = 0)
         {
+            if (m_Here != null && !m_Here.Same(aim)) LetGo();
             var q = new JObject { ["junction"] = Question.Word(aim.Joins(this)), ["seconds"] = seconds, ["nearest"] = round == 0 }; string name = type?.name ?? m_HeldType ?? m_OrderType; if (name != null) q["type"] = "=" + name;
-            m_Star = aim.star != null; aim.Tell(q, this); if (m_Swapped != null) q["swapped"] = new JArray(m_Swapped);
+            m_Star = aim.star != null; aim.Tell(q, this); if (flip) q["flip"] = true; if (m_Swapped != null) q["swapped"] = new JArray(m_Swapped);
             var s = new JObject { ["compact"] = Weight(compact), ["flow"] = Weight(flow), ["low"] = Weight(low), ["variant"] = variant + 1000 * round };
             if (Across != null) s[Settings.kSize] = Across.Value;
             foreach (var x in m_General) if (x.Key != Ditch.kSides) s[x.Key] = x.Value;

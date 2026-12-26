@@ -28,6 +28,7 @@ namespace Instachange
                 case "does not fit": return new[] { C("Cloverleaf, wide loops and low", () => Nothing("Cloverleaf", c => { c("max_height", 6); c("loop_radius", 200); })), C("Turbine, much too small", () => Nothing("Turbine", c => c("sweep_size", 0))), C("Single point, much too wide", () => Nothing("Single point (SPUI)", c => c("slip_radius", 1e9))) };
                 case "spokes": return Spokes();
                 case "other kinds": return new[] { "Cloverleaf", "Turbine", "Cloverstack", "Diamond", "Partial cloverleaf A" }.Where(n => Catalog.Tiles.Any(t => t.type == n)).Select(n => C(n, () => Kinds(n)));
+                case "flip": return new[] { "Trumpet", "Narrow Y", "Folded diamond", "Partial cloverleaf A", "Single point (SPUI)", "Cloverstack", "Three flyovers and a loop", "Pinavia" }.Where(n => Catalog.Tiles.Any(t => t.type == n)).Select(n => C(n, () => Flipped(n)));
                 case "ditches": return new[] { C("Diamond, highway in a ditch", () => InDitch("Diamond", 5, -1)), C("Diamond, road in a ditch", () => InDitch("Diamond", 6, 1)), C("Diamond, road on raised land", () => InDitch("Diamond", 8, 0)) };
                 case "lanes": return Lanes();
                 case "angles": return Angles();
@@ -314,6 +315,19 @@ namespace Instachange
             }
             if (m_Tool.Buildable) yield return Build(false); yield return Empty();
         }
+
+        // ---- the mirror image ----
+
+        /// <summary>The button "Flip" of the small panel, and once more until it is as before. The mirror image is built.</summary>
+        private IEnumerator Flipped(string type)
+        {
+            yield return Find(false); yield return Empty(); yield return Pick(type); yield return Aim(m_Field); if (m_Tool.Plan == null) { Answer("there is a plan", Told()); yield break; }
+            var was = Where(); m_Tool.Set("flip", 1); yield return Frames(3); yield return Rest(); var told = Told(); m_To.Is("it is the mirror image", m_Tool.Plan != null && m_Tool.Plan.flipped, "", told); Answer("the game takes it", told); yield return Shot("flipped", m_Tool.Plan, 75);
+            m_Tool.Set("flip", 1); yield return Frames(3); yield return Rest(); var back = Where(); m_To.Is("flipped twice it is as before", m_Tool.Plan != null && !m_Tool.Plan.flipped && back.Length == was.Length && back.Zip(was, (p, q) => (p - q).Length).All(d => d < 3), $"{was.Length} > {back.Length} roads");
+            m_Tool.Set("flip", 1); yield return Frames(3); yield return Rest(); yield return Build(true); yield return Empty();
+        }
+        /// <summary>Where the roads of the plan begin, by their names.</summary>
+        private RampSolver.V[] Where() => m_Tool.Plan == null ? new RampSolver.V[0] : m_Tool.Plan.roads.GroupBy(r => r.track).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => g.First().curve[0].Flat).ToArray();
 
         // ---- ditches ----
 

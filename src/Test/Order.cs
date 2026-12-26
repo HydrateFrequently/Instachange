@@ -32,7 +32,7 @@ namespace Instachange
         [JsonIgnore] public bool button;
 
         /// <summary>All groups for a new city, the most important first and the ditches last, because the land stays dug.</summary>
-        private static readonly string[] s_All = { "first", "types", "roads there", "spokes", "does not fit", "clean-up", "saved", "shaping", "other kinds", "lanes", "hill", "angles", "ditches" };
+        private static readonly string[] s_All = { "first", "types", "roads there", "spokes", "does not fit", "clean-up", "saved", "shaping", "other kinds", "flip", "lanes", "hill", "angles", "ditches" };
 
         /// <summary>Only what is new since the build that was installed before, and one diamond to see that building works at all. Null for all.</summary>
         public News news;

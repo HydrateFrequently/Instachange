@@ -77,6 +77,17 @@ internal static class ToolTest
         var line = points(b, 40); return points(a, 4).Max(p => { double best = 1e9; for (int i = 1; i < line.Count; i++) { V u = line[i] - line[i - 1], v = p - line[i - 1]; double l = u.Dot(u), t = l > 0 ? Math.Max(0, Math.Min(1, v.Dot(u) / l)) : 0; best = Math.Min(best, (v - u * t).Length); } return best; });
     }
 
+    /// <summary>How far at most a plan is from the mirror image of another, across its first highway, road by road and with the heights.</summary>
+    private static double Image(Drawn a, Drawn b, out string where)
+    {
+        double w = a.rotation * Math.PI / 180, worst = 0; V u = new V(Math.Sin(w), Math.Cos(w)); string at = null; Func<P, P> mirror = p => { var v = p.Flat - a.aim.at; return new P(a.aim.at + v - u * (2 * v.Dot(u)), p.y); };
+        Action<Drawn, Drawn> all = (x, y) =>
+        {
+            foreach (var g in x.roads.GroupBy(r => r.track)) { var to = y.roads.Where(r => r.track == g.Key).Select(r => new Curved(r.curve[0], r.curve[1], r.curve[2], r.curve[3])).ToList(); foreach (var r in g) for (int i = 0; i <= 8; i++) { var p = mirror(new Curved(r.curve[0], r.curve[1], r.curve[2], r.curve[3]).At(i / 8.0)); double off = to.Count == 0 ? 1e6 : to.Min(c => { double d = c.Distance(p.Flat, out double t); return Math.Max(d, Math.Abs(c.At(t).y - p.y)); }); if (off > worst) { worst = off; at = g.Key; } } }
+        };
+        all(a, b); all(b, a); where = at; return worst;
+    }
+
     private static V Way(Drawn.Road r, double t) => new Curved(r.curve[0], r.curve[1], r.curve[2], r.curve[3]).Along(t);
 
     /// <summary>From a point to the nearest place of a track.</summary>
@@ -210,6 +221,29 @@ internal static class ToolTest
             }
         });
 
+        Test("tool: flip, tunnels, ditches and raised land", () =>
+        {
+            foreach (string type in new[] { "Diamond", "Cloverleaf" }) for (int order = 1; order <= 8; order++)
+            {
+                var city = new FakeCity(); var c = Pick(type); string what = $"{type}, order {order}"; c.Order(order, type); var a = Aim.At(city, new V(), c); var d = Plan(city, c, a, what); if (d == null) continue;
+                c.TurnOver(a, d, false); var e = Plan(city, c, a, what + ", flipped"); if (e != null) Check(e.flipped && e.layers == d.layers && Math.Abs(e.width - d.width) < 3 && Math.Abs(e.depth - d.depth) < 3, $"{what}: order {e.layers}, {d.width} x {d.depth} became {e.width} x {e.depth}");
+            }
+        });
+
+        // The mirror image on roads that are there: those stay where they are, and every one of them goes on.
+        foreach (var type in Solver.Recipes.Where(r => !r.drawn)) Test("tool: flip on roads that are there, " + type.name, () =>
+        {
+            // Where a road crosses at a slant, that does not turn with the rest, so other sizes may be needed there, as the tool then looks for by itself.
+            foreach (bool left in new[] { false, true }) foreach (double slant in type.joins == "road" ? new[] { 0.0, 0.2 } : new[] { 0.0 })
+            {
+                var city = new FakeCity { left = left }; var c = Pick(type.name); c.left = left; string what = $"{type.name}{(left ? ", left" : "")}, slant {slant}, flipped"; bool road = type.joins == "road", all = type.missing == 0; List<Id> old = null; List<Id>[] h = null;
+                if (road) old = Crossed(city, "Medium Road", out h, slant: slant); else if (type.joins == "cross") h = Level(city, "Highway Oneway - 3 lanes", "Highway Oneway - 3 lanes", 1500, 1500, 1500, 1500); else return;
+                var a = Aim.At(city, new V(30, 14), c); var d = Plan(city, c, a, what + ", before", all); if (d == null) return;
+                c.TurnOver(a, d, false); if (slant != 0 && !(bool)Ask(city, c.Ask(a, 8).ToString())["ok"]) c.LetGo(); var e = Plan(city, c, a, what, all); if (e == null) return;
+                Check(e.flipped, what + ": the plan does not say so"); if (road) Replaced(city, e, old, h, "Medium Road", what); else Gone(city, e, h, what);
+            }
+        });
+
         Test("tool: highways that cross on one level, their ends", () =>
         {
             foreach (bool left in new[] { false, true }) foreach (string type in new[] { null, "Cloverleaf" })
@@ -243,7 +277,7 @@ internal static class ToolTest
         Test("tool: tiles and texts", () =>
         {
             var texts = Catalog.Texts(); Check(Catalog.Tiles.Select(t => t.Prefab).Distinct().Count() == Catalog.Tiles.Count, "two tiles with one name");
-            foreach (var r in Solver.Recipes.Where(r => !r.drawn)) Check(Catalog.Tiles.Any(t => t.type == r.name), "no tile for " + r.name);
+            foreach (var r in Solver.Recipes.Where(r => !r.drawn)) Check(Catalog.Of(r.name) != null, "no tile for " + r.name); Check(Catalog.Tiles.All(t => t.type == null || Catalog.Of(t.type) == t), "a tile in place of another");
             var clean = Catalog.Clean; Check(Catalog.Tiles.All(t => t.Prefab != clean.Prefab) && File.Exists(Path.Combine(Source(), "UI/icons", clean.icon + ".svg")) && texts.ContainsKey($"Assets.NAME[{clean.Prefab}]"), "the tile that cleans up");
             foreach (Match m in Regex.Matches(File.ReadAllText(Path.Combine(Source(), "Mod/CleanSystem.cs")) + File.ReadAllText(Path.Combine(Source(), "Mod/CleanTool.cs")), "\"(CLEAN[A-Z_]*|CANCEL)\"")) Check(Catalog.HasText(m.Groups[1].Value), "no text " + m.Groups[1].Value);
             foreach (var t in Catalog.Tiles)
@@ -583,6 +617,56 @@ internal static class ToolTest
                     c.ForgetOwn(); Check(!c.IsMixed && c.type.name == name, $"{name}: the next interchange is a {c.type?.name}");
                 }
                 Console.WriteLine($"       {name}: {did} of {could}"); Check(did > 0, $"{name}: no ramp takes another kind");
+            });
+        }
+
+        Test("tool: flip, what is asked", () =>
+        {
+            var free = Aim.At(new FakeCity(), new V(), Pick("Folded diamond")); var c = Pick("Folded diamond"); c.angle = 75; c.Bend(false, false, 1); c.Bend(false, true, -0.5); c.Bend(true, 0.8); c.Fix("loop_radius", 70); c.Fix("reach@off_A+", 400); string was = c.Ask(free, 1).ToString();
+            c.TurnOver(free, null, true); var q = c.Ask(free, 1); Check(c.flip && c.AnyFixed && (bool)q["flip"] && c.angle == 105 && c.BendOf(false, false) == -0.5 && c.BendOf(false, true) == 1 && c.secondBend == -0.8 && (double)q["settings"]["reach@off_A+"] == 400, "not all of it is flipped: " + q);
+            c.TurnOver(free, null, true); Check(!c.flip && c.Ask(free, 1).ToString() == was, "flipped twice another question"); c.TurnOver(free, null, false); c.ForgetOwn(); Check(c.flip, "the next one is not flipped"); c.Pick(Solver.Find("Diamond")); Check(!c.flip, "a tile begins flipped"); c.TurnOver(null, null, false); c.FreeAll(); Check(!c.flip, "still flipped after a reset");
+            // Roads that are there stay where they are.
+            var city = new FakeCity(); var road = Crossed(city, "Medium Road", out var h); c = Pick("Folded diamond"); var there = Aim.At(city, new V(20, 3), c); c.angle = 75; c.Bend(true, 1); c.TurnOver(there, null, true); Check(there.crossing != null && c.angle == 75 && c.secondBend == 1, "a road that is there is turned");
+            // A leg that was turned comes to lie on the other side.
+            c = Pick("Pinavia"); c.spokes = 5; c.TurnSpoke(1, 10); var before = c.Spokes().Select(s => s.Key).ToList(); c.TurnOver(free, null, true); Check(c.SpokeTurn(4) == -10 && c.SpokeTurn(1) == 0, "the legs stay"); c.TurnOver(free, null, true); Check(c.Spokes().Select(s => s.Key).SequenceEqual(before), "the legs do not come back");
+            Check(Catalog.Title("Partial cloverleaf A", true) == "Partial cloverleaf B" && Catalog.Title("Partial cloverleaf A", false) == "Partial cloverleaf A" && Catalog.Title("Trumpet", true) == "Trumpet", "titles");
+        });
+
+        // Every type as its mirror image, on free land exactly, with all that the player can change on one side only: the size, kind and level of one ramp, one road end, and roads that bend and cross at a slant.
+        foreach (var type in Solver.Recipes.Where(r => !r.drawn)) foreach (bool left in new[] { false, true })
+        {
+            var recipe = type; bool other = left; Test($"tool: flip, {type.name}{(left ? ", left" : "")}", () =>
+            {
+                // Where a highway ends its right lanes do, and where it begins the ramp becomes its right lane, in the mirror too: so there a ramp goes on up to two lanes beside its image,
+                // and where that is at a flat angle, as in a Y, a good way further along. A ramp ends at one of the points of a ring, which are 5 m apart.
+                bool ends = recipe.joins == "end"; double near = recipe.knobs.Any(k => k.name == Ends.kArms) ? 36 : ends ? 11 : recipe.knobs.Any(k => k.name == "ring_radius") ? 5 : 1.5;
+                for (int kind = 0; kind < 3; kind++)
+                {
+                    var city = new FakeCity { left = other }; if (kind == 2) city.Highway(new V(0, -2500), new V(0, 2500)); var c = Pick(recipe.name); c.left = other; string what = $"{recipe.name}{(other ? ", left" : "")}, {new[] { "as it is", "changed on one side", "on a highway" }[kind]}"; bool every = recipe.missing == 0; string done = "";
+                    if (kind == 1) { c.rotation = 30; c.angle = Math.Max(c.LeastAngle, Math.Min(c.MostAngle, 84)); c.Bend(false, false, 0.2); c.Bend(true, false, -0.2); } var a = Aim.At(city, new V(kind == 2 ? 10 : 0, 0), c); var p = Plan(city, c, a, what, every); if (p == null) continue;
+                    if (kind == 1)
+                    {
+                        // Sizes that are held anew, after a change that did not fit, can move a road end by one step of 5 m.
+                        // One change after the other, as far as they fit.
+                        var fits = new List<Action>(); Action<string, Action> change = (name, how) =>
+                        {
+                            c.Hold(p, true, true); how(); var r = Ask(city, c.Ask(a, 8).ToString()); if ((bool)r["ok"]) { p = Drawn.Of(r["plans"][0], a, c.rotation); done += ", " + name; fits.Add(how); return; }
+                            c.LetGo(); c.ForgetOwn(); foreach (var x in fits) x();
+                        };
+                        var one = p.Handles().FirstOrDefault(x => x.own != null && x.knob != Settings.kStub); if (one.own != null) change(one.own, () => c.Fix(one.own, one.value * 1.08, 0.1));
+                        var end = p.ends.FirstOrDefault(); if (end.own != null) change(end.own, () => c.Fix(end.own, 90));
+                        var up = p.levels.FirstOrDefault(x => x.Value[2] > x.Value[0]); if (up.Key != null) change(up.Key, () => c.Lift(up.Key, up.Value[0] + 1, p.type));
+                    }
+                    Drawn first = p, once = null; bool exact = true;
+                    for (int i = 1; i <= 3; i++)
+                    {
+                        c.TurnOver(a, p, true); var r = Ask(city, c.Ask(a, 8).ToString()); if (!(bool)r["ok"] && (kind == 2 || ends)) { exact = false; c.LetGo(); r = Ask(city, c.Ask(a, 8).ToString()); } Check((bool)r["ok"], $"{what}{done}: does not fit when flipped {i} times: {r["refused"]}"); if (!(bool)r["ok"]) break;
+                        Whole(city, r, $"{what}{done}, flipped {i}", every); var d = Drawn.Of(r["plans"][0], a, c.rotation); Check(d.flipped == (i % 2 == 1), what + ": not said to be flipped"); double off = 0; string where = null; if (kind < 2 && exact) { off = Image(p, d, out where); Check(off < Math.Max(near, kind == 1 ? 5.1 : 0), $"{what}{done}: {off:0.0} m from the mirror image at {where}"); }
+                        // Every point to drag is on its ramp, and the reach where the ramp meets the highway.
+                        foreach (var x in d.Handles().Where(x => x.knob == "reach" && x.track != null)) Check(d.roads.Where(z => z.track[0] == 'A' || z.track[0] == 'B').Any(z => new[] { z.curve[0], z.curve[3] }.Any(q => (q.Flat - x.at.Flat).Length < 12)), $"{what}: the point of {x.track} is not at the highway");
+                        if (i == 1) Console.WriteLine($"       {what}{done}: {(!exact ? "other sizes" : kind < 2 ? off.ToString("0.00") + " m off" : "all sizes stay")}"); if (i == 1) once = d; else { double same = Apart(i == 2 ? first : once, d); Check(same < (kind == 1 ? 5.1 : 1.5), $"{what}{done}: flipped {i} times it is {same:0.0} m from where it was"); } p = d;
+                    }
+                }
             });
         }
 
