@@ -30,11 +30,12 @@
 .instachange-marks.instachange-old { opacity: 0.35; }
 .instachange-mark { position: absolute; top: -9rem; width: 3rem; height: 18rem; margin-left: -1.5rem; border-radius: 1.5rem; background-color: var(--highlightYellow); }
 .legacy-interface .instachange-mark { background-color: var(--warningColor); }
+.instachange-back { display: flex; flex-direction: row; align-items: center; }
 .instachange-panel { display: flex; flex-direction: column; }
 /* The game gives this column about 950rem. With everything that can stand below, this much is left for the rest. */
 .instachange-more { max-height: 300rem; }
 .instachange-more .instachange-group:first-child { border-top-width: 0; }
-.instachange-top .instachange-button { margin-left: 0; }
+.instachange-back .instachange-button { margin-left: 6rem; }
 .instachange-top { display: flex; flex-direction: row; align-items: center; justify-content: space-between; padding: 4rem 14rem 8rem 14rem; }
 .instachange-top.instachange-below { padding-top: 10rem; border-top: 2rem solid var(--accentColorNormal); }
 /* Two lines are kept free, so that the panel does not jump with each change. */

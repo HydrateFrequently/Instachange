@@ -60,7 +60,8 @@ Newer than the last test in the game, so all of it **not seen in the game**:
 - It doesn't go on from a near miss. Where legs join highways nearby, many types miss by 1 to 20 m.
 - `compact` doesn't lead to the smallest one: steeper roads are only tried when nothing else fits, or when `ramp_slope` and `highway_slope` are set higher.
 - Tunnels only for one of the two through roads, when `layers` asks for it. It doesn't see buildings or power lines.
-- **Avenues as through roads** (service interchanges only): the two directions part to 24 m and close again, which takes about 1.2 km of road without side streets. A crossing of two avenues that is there can't be replaced, streets with one lane each way and avenues with a tramway are refused, and the carriageways in between are highways without sidewalks.
+- **Avenues as through roads** (service interchanges only): the avenue stays one road, and only a type that doesn't fit on it parts it into two highways without sidewalks. The stretch must have no side streets. A crossing of two avenues that is there can't be replaced, and streets with one lane each way and avenues with a tramway are refused.
+- **The road that is there stays** (the owner's rule, 26 December 2026: "it should read the lanes and road type that is there and build the interchange. If i set the number of lanes diffrently with the slider the highway should change accordingly"). In the tool the lanes slider begins at what is there, and `Choice.Moved` says whether the player has moved it. Not seen in the game yet: ramps that join a two-way highway or an avenue directly.
 - Where a pair of one-way roads becomes a two-way highway, that place itself can't be replaced: an interchange on either side has to end before it.
 - An existing highway must be free of other junctions on the stretch that is replaced. One that ends here can only be joined at its open end.
 - An interchange that exists can't be replaced by another in one step.
@@ -77,7 +78,7 @@ What is open in the game is at the end of [game.md](game.md).
    5. side roads beside the highway, and ramps that cross over each other;
    6. highways that swap sides: diverging windmill, braided, hybrid.
 2. **How small may a SPUI get?** The road passes 11 m above the highway. With 8.6 m, like the one the owner uses as a model, and short extra lanes, it gets about 475 m long. Whether the game takes 8.6 m is one of the tests in `reference/src/BenchSpui.cs`.
-3. For the tool: which junction comes first (new highways, or an existing crossing), whether a player can choose the road types, and whether the mod needs its own undo.
+3. For the tool: which junction comes first (new highways, or an existing crossing), and whether a player can choose the road types.
 
 ## What the owner wants from an interchange
 
@@ -139,7 +140,7 @@ The mod for Subcontractor. **Steps 1 to 5 are done**, 6 and 7 are next:
 
 The tool for players:
 
-8. Preview and build: **written, not seen in the game.** There is no undo of its own; the owner has not decided on one.
+8. Preview and build: **written, not seen in the game.** Undo, asked for by the owner on 26 December 2026: see docs/game.md, "Undo".
 9. The tool: point, preview, build: **written, not seen in the game.**
 10. The panels: **written, not seen in the game.** What to look at first is below.
 11. Its own test batch in the game, from the files in `reference/`.

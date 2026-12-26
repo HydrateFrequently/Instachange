@@ -120,13 +120,14 @@ function Group({ title, children }) { return h("div", { className: "instachange-
 
 function Status({ s, texts }) {
     const { t } = texts, p = s.plan, word = x => isNaN(x) ? texts.setting(x) : x; // a number, or a setting's name
-    const [kind, text] = s.over ? ["bad", s.overLocked ? t("OVER", { A: texts.setting(s.over) }) : t({ GRADE: "too_steep", BEND: "too_tight", HEIGHT: "too_high" }[p?.values.find(v => v.setting === s.over)?.text] || "too_steep"))] : s.near && s.ready ? ["good", t(p && !p.clear ? "POSSIBLE" : "NEAR_READY")] : s.refused && s.holds ? ["bad", t("HOLDS")] : s.refused ? ["bad", t(s.refused) + (s.missing > 0 ? ` (${t("MISSING", { N: s.missing })})` : "")] : s.place === "built" ? ["good", t("BUILT")] : s.place === "none" ? ["", t("POINT")] : s.searching ? ["", t(p ? "BETTER" : "SEARCHING")] : s.ready ? ["good", t(s.placed ? "READY" : "PIN")] : ["", ""];
+    const [kind, text] = s.over ? ["bad", s.overLocked ? t("OVER", { A: texts.setting(s.over) }) : t({ GRADE: "too_steep", BEND: "too_tight", HEIGHT: "too_high" }[p?.values.find(v => v.setting === s.over)?.text] || "too_steep")] : s.near && s.ready ? ["good", t(p && !p.clear ? "POSSIBLE" : "NEAR_READY")] : s.refused && s.holds ? ["bad", t("HOLDS")] : s.refused ? ["bad", t(s.refused) + (s.missing > 0 ? ` (${t("MISSING", { N: s.missing })})` : "")] : s.place === "built" ? [s.done === "UNDO_NOT" ? "bad" : "good", t(s.done || "BUILT")] : s.place === "none" ? ["", t("POINT")] : s.searching ? ["", t(p ? "BETTER" : "SEARCHING")] : s.ready ? ["good", t(s.placed ? "READY" : "PIN")] : ["", ""];
     const what = [s.found, s.mixed && t("MIXED")].filter(Boolean).join(", ");
     return h("div", { className: "instachange-status" },
         what && h("div", null, what),
         h("div", { className: "instachange-says " + kind }, text),
         s.overLocked ? h("div", { className: "instachange-why" }, t("DO_OVER")) : s.advice && !s.ready && h("div", { className: "instachange-why" }, t(s.advice, { A: word(s.a), B: word(s.b) })),
         s.near && s.placed && !s.ready && !s.over && h("div", { className: "instachange-why" }, t("NEAR")),
+        s.place === "built" && s.lost > 0 && h("div", { className: "instachange-warn" }, t("UNDO_LOST", { N: s.lost })),
         s.past && h("div", { className: "instachange-why" }, t("PAST")),
         p && (s.ready || s.over || !s.near) && p.cautions.filter(c => !s.over || c.limit !== s.over).map(c => h("div", { key: c.text + c.limit, className: c.limit ? "instachange-says bad" : "instachange-warn" }, t(c.text, { A: c.limit && texts.setting(c.limit) }))), p && p.zoned > 0 && h("div", { className: "instachange-warn" }, t("ZONED", { N: p.zoned })));
 }
@@ -161,7 +162,9 @@ function Settings() {
             ["shape", "joints", "legs", "slopes", "limits"].map(k => { const rows = rest.filter(r => r.section === k); return rows.length > 0 && h(Group, { key: k, title: t(k) }, rows.map(sized)); }),
             h(Group, { title: t("TRAFFIC") }, ["tidy", "realistic"].map(n => line({ ...own(n, 0, 1, 1, "", s[n] ? 1 : 0), toggle: true }, t(n.toUpperCase()), t(n.toUpperCase() + "_HINT"))))),
         h("div", { className: "instachange-top" + (s.advanced ? " instachange-below" : "") },
-            h(Button, { variant: "flat", className: "instachange-button", disabled: !s.anyFixed, onSelect: () => set("reset", 1) }, t("RESET")),
+            h("div", { className: "instachange-back" },
+                h(ToolButton, { src: icon("undo"), disabled: !s.undo, tooltip: t(s.undo === "built" ? "UNDO_BUILT" : s.undo ? "UNDO" : "UNDO_NONE"), onSelect: () => set("undo", 1) }),
+                h(Button, { variant: "flat", className: "instachange-button", disabled: !s.anyFixed, onSelect: () => set("reset", 1) }, t("RESET"))),
             h(Tooltip, { tooltip: t(other + "_HINT") }, h("div", null, h(Button, { variant: "flat", className: "instachange-button", onSelect: () => set("advanced", s.advanced ? 0 : 1) }, t(other))))),
         h(Status, { s, texts }),
         // Simple also keeps what the player has set and what the advice speaks of, so nothing works out of sight. Up here it moves nothing below.
@@ -178,7 +181,7 @@ function Settings() {
         h("div", { className: "instachange-group" },
             line({ ...own("auto", 0, 1, 1, "", s.auto ? 1 : 0), toggle: true, silent: true }, t("AUTO"), t("AUTO_HINT")),
             s.hasSpokes && line(own("spokes", s.leastSpokes, s.mostSpokes, 1, "", s.spokes), t("SPOKES"), t("SPOKES_HINT")),
-            s.hasLanes && line(own("lanes", 2, s.mostLanes, 1, "", s.lanes), s.joins === "road" ? t(s.onAvenue ? "AVENUE_LANES" : "HIGHWAY_LANES") : t("LANES"), t("LANES_HINT")),
+            s.hasLanes && line(own("lanes", s.leastLanes, s.mostLanes, 1, "", s.lanes), s.joins === "road" ? t(s.onAvenue ? "AVENUE_LANES" : "HIGHWAY_LANES") : t("LANES"), t("LANES_HINT")),
             s.roadMost > 1 && line(own("roadLanes", 1, s.roadMost, 1, "", Math.min(s.roadLanes, s.roadMost)), t("ROAD_LANES"), t("ROAD_LANES_HINT")),
             h(SizeRow, { key: s.type + "size", row: { ...s.size, name: "size", step: 10, unit: "m", silent: true }, texts, auto: true, name: t("SIZE"), about: t("SIZE_HINT"), onSet: v => set("size", v), onFree: () => set("size", 0) }),
             s.rows.filter(r => r.main).map(sized)),

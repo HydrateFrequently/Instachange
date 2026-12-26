@@ -15,6 +15,8 @@ namespace Instachange
         public int ahead, back;
         public double aheadAt, backAt;
         public bool Both => ahead > 0;
+        /// <summary>The lanes of a carriageway.</summary>
+        public int lanes;
         /// <summary>The direction of the line at each node, in the city. Only for such a highway.</summary>
         public readonly List<V> ways = new List<V>();
         /// <summary>Where something crosses it on its level: whether nothing else is at its first and at its last node, so that what is new may go on from there.</summary>
@@ -144,7 +146,7 @@ namespace Instachange
         public Old Line(Way w, double far)
         {
             var back = Follow(w, false, far); var old = Joined(m_City, Enumerable.Reverse(back).Concat(Follow(w, true, far).Skip(1)));
-            if (Both) { old.ahead = w.edge.ahead; old.back = w.edge.back; old.aheadAt = w.edge.aheadAt; old.backAt = w.edge.backAt; }
+            old.lanes = w.edge.type.lanes; if (Both) { old.ahead = w.edge.ahead; old.back = w.edge.back; old.aheadAt = w.edge.aheadAt; old.backAt = w.edge.backAt; }
             return old;
         }
 

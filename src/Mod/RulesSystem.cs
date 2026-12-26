@@ -34,6 +34,9 @@ namespace Instachange
 
         internal void Add(Drawn plan, Rules rules, bool realistic, bool tidy) => m_Jobs.Add(new Built { plan = plan, rules = rules, realistic = realistic, tidy = tidy, city = MainThreadSystem.Number });
 
+        /// <summary>The interchange is taken back: whatever is still to be set for it comes to nothing.</summary>
+        internal void Drop(Drawn plan) => m_Jobs.RemoveAll(j => j.plan == plan);
+
         /// <summary>Gives rules to an interchange that is in the city already. Junctions where somebody has set any stay as they are.</summary>
         internal void Clean(Drawn plan, Rules rules, bool realistic, bool tidy, Action<int, int, int> told) => m_Jobs.Add(new Built { plan = plan, rules = rules, realistic = realistic, tidy = tidy, told = told, wait = 0, city = MainThreadSystem.Number });
 

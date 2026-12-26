@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using Colossal.Mathematics;
 using Game;
 using Game.Common;
@@ -38,6 +40,7 @@ namespace Instachange
         [Preserve]
         protected override void OnUpdate()
         {
+            if (m_Tools.activeTool == m_Tool && m_Tool.Laid != null) { CompleteDependency(); Again(m_Tool.Laid); return; }
             var ditch = m_Tools.activeTool == m_Tool ? m_Tool.Ditch : null; if (ditch == null) return; CompleteDependency();
             using (var all = m_Courses.ToEntityArray(Allocator.Temp)) foreach (var e in all)
             {
@@ -49,20 +52,35 @@ namespace Instachange
             }
         }
 
+        /// <summary>Old roads that come back lie as high above the land as before, whatever the land is like now.</summary>
+        private void Again(List<UndoSystem.Old> old)
+        {
+            using (var all = m_Courses.ToEntityArray(Allocator.Temp)) foreach (var e in all)
+            {
+                var d = EntityManager.GetComponentData<CreationDefinition>(e); if (d.m_Original != Entity.Null || (d.m_Flags & CreationFlags.Delete) != 0) continue; var c = EntityManager.GetComponentData<NetCourse>(e);
+                P from = Of(c.m_StartPosition.m_Position), to = Of(c.m_EndPosition.m_Position), middle = Of(MathUtils.Position(c.m_Curve, math.lerp(c.m_StartPosition.m_CourseDelta, c.m_EndPosition.m_CourseDelta, 0.5f))); var o = old.FirstOrDefault(x => x.prefab == d.m_Prefab && x.road.Has(from, middle, to)); if (o == null) continue;
+                V a = o.road.Up(from), b = o.road.Up(to), m = o.road.up; c.m_StartPosition.m_Elevation = new float2((float)a.x, (float)a.z); c.m_EndPosition.m_Elevation = new float2((float)b.x, (float)b.z); c.m_Elevation = new float2((float)m.x, (float)m.z); EntityManager.SetComponentData(e, c);
+            }
+        }
+
         private static P Of(float3 p) => new P(new V(p.x, p.z), p.y);
     }
 
     /// <summary>Lowers or raises the land itself, as the game's own terrain tool does, for sides that are gentler than those that the game makes beside a road.</summary>
     internal static class Digging
     {
-        public static void Dig(World world, Ditch ditch, double sides)
+        /// <summary>One place of the land's map that has changed, and its height before and after, as the map has them.</summary>
+        public struct Place { public int x, z; public ushort was, now; }
+
+        /// <summary>note: gets every place that changes, for Back.</summary>
+        public static void Dig(World world, Ditch ditch, double sides, List<Place> note = null)
         {
-            ditch.Area(sides, out var from, out var to); int changed = Change(world, from, to, (p, now) => ditch.Shaped(p, now, sides));
+            ditch.Area(sides, out var from, out var to); int changed = Change(world, from, to, (p, now) => ditch.Shaped(p, now, sides), note);
             if (changed > 0) Mod.log.Info($"Land: sides of {sides:0} degrees, {changed} places of the land are {(ditch.raised ? "higher" : "lower")} now"); else if (changed < 0) Mod.log.Warn("Land: the sides stay steep");
         }
 
         /// <summary>Gives the land in this area new heights, each from its place and its height now. How many places have changed, or -1 when the land can't be reached.</summary>
-        public static int Change(World world, V from, V to, Func<V, double, double> height)
+        public static int Change(World world, V from, V to, Func<V, double, double> height, List<Place> note = null)
         {
             var terrain = world.GetOrCreateSystemManaged<TerrainSystem>(); if (!(terrain.heightmap is RenderTexture map)) { Mod.log.Warn("Land: it is not where it was in the game"); return -1; }
             // One place of the map every 3.5 m. Its first one lies half of that inside the corner.
@@ -73,16 +91,32 @@ namespace Instachange
             for (int z = 0; z < n.y; z++) for (int x = 0; x < n.x; x++)
             {
                 var at = (new float2(a.x + x, a.y + z) + 0.5f) / per + off; int was = land[x + z * n.x]; double now = was / 65535.0 * range.x + range.y, then = height(new V(at.x, at.y), now); if (then == now) continue;
-                int h = (int)Math.Round(math.clamp((then - range.y) / range.x, 0, 1) * 65535); if (h != was) { land[x + z * n.x] = (ushort)h; changed++; }
+                int h = (int)Math.Round(math.clamp((then - range.y) / range.x, 0, 1) * 65535); if (h != was) { land[x + z * n.x] = (ushort)h; changed++; note?.Add(new Place { x = a.x + x, z = a.y + z, was = (ushort)was, now = (ushort)h }); }
             }
-            if (changed == 0) return 0; var part = new Texture2D(n.x, n.y, GraphicsFormat.R16_UNorm, TextureCreationFlags.None);
+            if (changed == 0) return 0; Put(terrain, map, land, a, n, per, off); return changed;
+        }
+
+        /// <summary>Gives the land back the heights that it had before Dig. Places that somebody has changed since stay as they are.</summary>
+        public static void Back(World world, List<Place> places)
+        {
+            var terrain = world.GetOrCreateSystemManaged<TerrainSystem>(); if (places.Count == 0 || !(terrain.heightmap is RenderTexture map)) return;
+            float2 per = new float2(map.width, map.height) / terrain.playableArea, off = terrain.playableOffset; int2 a = new int2(places.Min(p => p.x), places.Min(p => p.z)), n = new int2(places.Max(p => p.x), places.Max(p => p.z)) + 1 - a;
+            var read = AsyncGPUReadback.Request(map, 0, a.x, n.x, a.y, n.y, 0, 1); read.WaitForCompletion(); if (read.hasError) { Mod.log.Warn("Land: it could not be read, so it stays"); return; }
+            var land = read.GetData<ushort>().ToArray(); if (land.Length != n.x * n.y) return; int back = 0;
+            foreach (var p in places) { int i = p.x - a.x + (p.z - a.y) * n.x; if (Math.Abs(land[i] - p.now) > 1) continue; land[i] = p.was; back++; }
+            if (back > 0) Put(terrain, map, land, a, n, per, off); Mod.log.Info($"Land: {back} of {places.Count} places are as high as before");
+        }
+
+        /// <summary>Writes heights into the land's map. a, n: the first place and how many each way.</summary>
+        private static void Put(TerrainSystem terrain, RenderTexture map, ushort[] land, int2 a, int2 n, float2 per, float2 off)
+        {
+            int2 b = a + n; var part = new Texture2D(n.x, n.y, GraphicsFormat.R16_UNorm, TextureCreationFlags.None);
             try
             {
                 part.SetPixelData(land, 0); part.Apply(false); Graphics.CopyTexture(part, 0, 0, 0, 0, n.x, n.y, map, 0, 0, a.x, a.y);
                 // A brush that changes nothing: with it the game takes notice of the new heights, as after its own terrain tool.
                 float2 min = a / per + off, max = b / per + off; var middle = (min + max) / 2;
                 terrain.ApplyBrush(TerraformingType.Shift, new Bounds2(min, max), new Brush { m_Position = new float3(middle.x, 0f, middle.y), m_Size = math.cmax(max - min), m_Strength = 1f, m_Opacity = 1f }, Texture2D.blackTexture);
-                return changed;
             }
             finally { UnityEngine.Object.Destroy(part); }
         }
