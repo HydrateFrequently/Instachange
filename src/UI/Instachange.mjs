@@ -123,9 +123,27 @@ function Marks({ row }) {
     return h("div", { className: "instachange-marks" + (row.fresh ? "" : " instachange-old") }, h("div", { className: "instachange-mark", style: at(row.from) }), h("div", { className: "instachange-mark", style: at(row.to) }));
 }
 
-/** One size: its slider, its value, and a lock that says who chose it. off: the place under the pointer decides it. The row stays, so that nothing below it jumps. */
+/** One step less or more: a slider is too short for an exact value. */
+function Nudge({ sign, off, onSelect, onRun }) {
+    const now = useRef({}), ran = useRef(false), frame = useRef(0); now.current = { off, onRun };
+    const stop = () => { cancelAnimationFrame(frame.current); frame.current = 0; };
+    useEffect(() => { window.addEventListener("mouseup", stop); window.addEventListener("blur", stop); return () => { stop(); window.removeEventListener("mouseup", stop); window.removeEventListener("blur", stop); }; }, []);
+    // Held for half a second it runs on. It counts frames too: on a slow computer a short click may last longer than that, until the game sees that the button is up.
+    const start = e => {
+        if (e.button) return; stop(); ran.current = false; let next = Date.now() + kHold, frames = 0;
+        const tick = () => { if (now.current.off) return stop(); frame.current = requestAnimationFrame(tick); if (++frames < kFrames || Date.now() < next) return; next = Date.now() + kAgain; ran.current = true; now.current.onRun(); };
+        frame.current = requestAnimationFrame(tick);
+    };
+    // The game reports a click when the button comes up. After a run that is no step of its own.
+    return h("div", { onMouseDown: start, onMouseLeave: stop }, h(Button, { variant: "flat", className: "instachange-nudge", disabled: off, onSelect: () => { if (ran.current) ran.current = false; else onSelect(); } }, sign));
+}
+const kHold = 500, kAgain = 200, kFrames = 4;
+
+/** One size: its slider with a step to each side, its value, and a lock that says who chose it. off: the place under the pointer decides it. The row stays, so that nothing below it jumps. */
 function SizeRow({ row, texts, name, about, onSet, onFree, auto, off }) {
     const [value, send, moving] = useSlide(row.value, row.step, onSet || (x => set("fix:" + row.name, x)));
+    const put = v => { v = Math.round(v * 1000) / 1000; if (onSet) onSet(v, click); else click("fix:" + row.name, v); };
+    const less = Math.max(row.least, (Math.ceil(value / row.step - 1e-6) - 1) * row.step), more = Math.min(row.most, (Math.floor(value / row.step + 1e-6) + 1) * row.step);
     const fixed = row.fixed || moving, title = name || texts.setting(row.name);
     // The tool shows on the map what this setting changes, while the pointer is on it or it is being moved. Not for a pointer that only passes.
     const [over, point] = useState(false), shows = over || moving;
@@ -133,8 +151,10 @@ function SizeRow({ row, texts, name, about, onSet, onFree, auto, off }) {
     return h("div", { className: "instachange-row" + (row.toggle ? " instachange-check" : "") + (off ? " instachange-off" : ""), onMouseEnter: () => point(true), onMouseLeave: () => point(false) },
         h(Tooltip, { tooltip: [about || texts.about(row.name), row.fresh && texts.t("REACH", { A: shown({ ...row, value: row.from }), B: shown({ ...row, value: row.to }) })].filter(Boolean).join(" ") }, h("div", { className: "instachange-name" }, title)),
         row.toggle
-            ? h("div", { className: "instachange-slider" }, h(Checkbox, { checked: value > 0.5, onChange: v => onSet ? onSet(v ? 1 : 0, click) : click("fix:" + row.name, v ? 1 : 0) }))
-            : h("div", { className: "instachange-slider" }, h(Marks, { row }), h(Slider, { className: "instachange-bar", value, start: row.least, end: row.most, onChange: send })),
+            ? h("div", { className: "instachange-slider" }, h(Checkbox, { checked: value > 0.5, onChange: v => put(v ? 1 : 0) }))
+            : h(Fragment, null, h(Nudge, { sign: "\u2212", off: value <= row.least, onSelect: () => put(less), onRun: () => send(less) }),
+                h("div", { className: "instachange-slider instachange-narrow" }, h(Marks, { row }), h(Slider, { className: "instachange-bar", value, start: row.least, end: row.most, onChange: send })),
+                h(Nudge, { sign: "+", off: value >= row.most, onSelect: () => put(more), onRun: () => send(more) })),
         h("div", { className: "instachange-number" + (fixed ? "" : " instachange-dim") }, row.toggle ? "" : row.text ? row.text(value) : shown({ ...row, value: Math.round(value * 10) / 10 })),
         onSet && !onFree ? h("div", { className: "instachange-lock" })
             : h(Tooltip, { tooltip: texts.t(row.fixed ? "FIXED" : auto ? "FREE" : "HELD") }, h("div", { className: "instachange-lock" }, h(Button, { variant: "icon", tinted: true, src: row.fixed ? LOCK : OPEN, className: "instachange-lock-button" + (row.fixed ? " instachange-on" : ""), onSelect: () => onFree ? (row.fixed ? onFree() : onSet(row.value, click)) : click((row.fixed ? "free:" : "fix:") + row.name, row.value) }))));
@@ -158,11 +178,11 @@ function Status({ s, texts }) {
 
 const COLOURS = ["", "instachange-beyond", "instachange-says bad"];
 
-/** A number that is always there: white as usual, yellow beyond that, red where it can't be built. */
+/** A number that is always there: white as usual, yellow beyond that, red where it can't be built. Those two have a sign too. */
 function Fact({ v, texts }) {
     const { t } = texts, with_ = x => `${number(x)} ${v.unit}`;
     return h(Tooltip, { tooltip: t(v.text === "BEND" ? "USUAL_LEAST" : "USUAL_MOST", { NAME: texts.setting(v.setting), A: with_(v.usual), B: with_(v.most) }) },
-        h("div", { className: "instachange-fact" }, h("div", { className: "instachange-fact-name" }, t(v.text)), h("div", { className: COLOURS[v.state] }, with_(v.value))));
+        h("div", { className: "instachange-fact" }, h("div", { className: "instachange-fact-name" }, t(v.text)), h("div", { className: COLOURS[v.state] }, (v.state ? "! " : "") + with_(v.value))));
 }
 
 function Settings() { const s = useTool(); return s && h(Panel, { s }); }
