@@ -39,7 +39,7 @@ namespace RampSolver
                 new Knob("road_distance", 50, 64, 100, "from the crossing to where the right turns meet the road"),
                 new Knob("road_over", 0, 1, 1, "1: the road passes over the highway, 0: under it, with the junction on the ground") { whole = true }
             }, Single);
-            var swap = New("Diverging diamond", "the road swaps sides on the bridge, so left turns meet no traffic", 65, 115, new[] { s_Reach, new Knob("road_distance", 105, 115, 160, "from the crossing to where the road swaps sides"), new Knob("cross_angle", 40, 45, 60, "degrees between the two directions where they swap") }, Diverging); swap.drawn = true; yield return swap;
+            var swap = New("Diverging diamond", "the road swaps sides on the bridge, so left turns meet no traffic", 65, 115, new[] { s_Reach, new Knob("road_distance", 85, 105, 160, "from the crossing to where the road swaps sides"), new Knob("cross_angle", 35, 45, 55, "degrees between the two directions where they swap") { least = 30 } }, Diverging); yield return swap;
         }
 
         /// <summary>From two roundabouts, 0, to one one-way road with gentle bends, 100.</summary>
@@ -316,29 +316,59 @@ namespace RampSolver
         /// <summary>How far along a track it comes nearest to a place.</summary>
         private static double Near(Track t, V at) { int n = 0; for (int i = 1; i < t.Count; i++) if ((t.p[i] - at).Length < (t.p[n] - at).Length) n = i; return t.Station(n); }
 
+        /// <summary>Where the ramps meet the one-way streets, from the junction where these cross, and how far behind it they leave the two-way road.</summary>
+        private const double kInner = 46, kOuter = 52, kPart = 135, kTurn = 60;
+
+        /// <summary>
+        /// The road parts into two one-way streets that cross each other before the highway and again behind it, so that between the two crossings each runs on the left. Left turns
+        /// then meet no traffic. Each street is three roads, which end where they cross: there all four ends are one junction with traffic lights.
+        /// </summary>
         private static Built Diverging(Site site, Func<string, double> k)
         {
-            var plan = Begin(site, "Diverging diamond", out var halves); double far = Math.Max(k("reach"), 290), j = k("road_distance"), q = k("cross_angle") * kPi / 360, a = 9; string why;
+            var plan = Begin(site, "Diverging diamond", out var halves); var l = plan.limits; double j = k("road_distance"), q = k("cross_angle") * kPi / 360, apart = Math.Max(9, l.wayWidth / 2 + 1), far = j + kPart; string why; var road = halves[0].road;
+            double most = Math.Min(-road.first, road.Last) - 40; if (far > most) return FormattableString.Invariant($"Diverging diamond: the road is {far - most:0} m too short for its two crossings");
+            double clear = ((site.a.gap + halves[0].host.width) / 2 + l.pillar + 6) / Math.Sin(halves[0].angle); if (j - kInner < clear) return FormattableString.Invariant($"road_distance has to be at least {clear + kInner:0} m, or the ramps meet the road over the highway");
+            Lay(plan, site, road, "road in", road.first, -far); Lay(plan, site, road, "road out", far, road.Last);
+            var streets = new Dictionary<int, Track[]>(); var names = new List<string>();
             foreach (var h in halves)
             {
-                var from = h.road.Beside(h.road.first, a, out double h0); var to = h.road.Beside(h.road.Last, a, out double h1); V c0 = h.road.At(-j, out double g0), c1 = h.road.At(j, out double g1), mid = h.road.Beside(0, -a, out double gm);
-                var t = Path.Corners("road " + (h.k + 1), new[] { L(from, h0), L(c0, g0 + q), L(mid, gm), L(c1, g1 - q), L(to, h1) }, new[] { 50.0, 50, 50, 50 }, 30, out why);
-                if (t == null) return why;
-                t.kind = Kind.Road; t.width = 10; t.lanes = 2; plan.Add(t, 2);
+                // From beside the middle of the two-way road, where its lanes are, a little outwards, and then across. Behind the highway the same backwards.
+                Func<double, double, double, Line> at = (s, right, turn) => { var p = h.road.Beside(s, right, out double g); return L(p, g + turn); }; double lean = l.stubAngle / 2;
+                var t = Path.Corners("road " + (h.k + 1), new[] { at(-far, l.wayAside, -lean), at(-j, 0, q), at(0, -apart, 0), at(j, 0, -q), at(far, l.wayAside, lean) }, new[] { 90.0, 70, 70, 90 }, 30, out why); if (t == null) return why;
+                double one = Near(t, h.road.At(-j, out _)), two = Near(t, h.road.At(j, out _)); var parts = new[] { t.Part(t.first, one), t.Part(one, two), t.Part(two, t.Last) };
+                for (int i = 0; i < 3; i++) { var x = parts[i]; x.name = t.name + new[] { " in", "", " out" }[i]; x.kind = Kind.Road; x.width = l.wayWidth; x.lanes = l.wayLanes; names.Add(x.name); plan.Add(x, 2); }
+                streets[h.k] = parts;
             }
-            // Both directions are one road at one height.
-            plan.Join(halves[0].road.At(0, out _), 3000, "road 1", "road 2");
             foreach (var h in halves)
             {
-                double way = h.Heading, b = h.Beside(j); double slant = 32 * kPi / 180; V r = h.Right, outer = h.road.At(-j - 55, out _), inner = h.road.At(-j + 40, out _); V u = V.Along(way);
-                string or = h.Name("off right"), nr = h.Name("on right"), ol = h.Name("off left"), nl = h.Name("on left"); double l = 20; double n = way - kPi / 2;
-                var left = plan.Reach(ol, h.host, b - far, true, new[] { L(inner, n), L(h.road.Beside(-30, -a, out _), way) }, new[] { 200.0, 28 }, l, 0.5, out why); if (left == null) return why;
-                var onto = plan.Reach(nl, h.host, b + far, false, new[] { L(h.road.Beside(-30, a, out _), way + kPi), L(inner, n) }, new[] { 28.0, 200 }, l, 0.5, out why); if (onto == null) return why;
-                if (plan.Reach(or, left, 110, true, new[] { L(outer - V.Along(n) * 100, n - slant), L(outer, n), L(outer - r * a - u * 95, way + kPi) }, new[] { 150.0, 110, 28 }, l, 0.5, out why, slide: 120) == null) return why;
-                if (plan.Reach(nr, onto, onto.Last - 110, false, new[] { L(outer + r * a - u * 95, way), L(outer, n), L(outer + V.Along(n) * 100, n + slant) }, new[] { 28.0, 110, 150 }, l, 0.5, out why, slide: 120) == null) return why;
-                plan.Join(h.road.At(-j - 80, out _), 75, or, nr, "road 1", "road 2"); plan.Join(h.road.At(-j + 50, out _), 50, ol, nl, "road 1", "road 2");
+                int o = 1 - h.k; V cross = h.road.At(-j, out _); plan.Join(cross, 45, streets[h.k][0].name, streets[h.k][1].name, streets[o][1].name, streets[o][2].name); plan.lights.Add(cross);
+                plan.Join(h.road.At(-far, out _), 60, h.k == 0 ? "road in" : "road out", streets[h.k][0].name, streets[o][2].name);
+                foreach (var t in new[] { streets[h.k][0], streets[o][1] }) plan.bans.Add(new Ban { track = t.name, at = cross, turns = Turning.Left | Turning.Right });
+                foreach (bool leaves in new[] { true, false })
+                {
+                    // Off the highway: to the left onto the street that leads over it, to the right onto the one that leads away. Onto it the same backwards.
+                    double side = leaves ? 1 : -1; string name = h.Name(leaves ? "off" : "on"), turn = h.Name(leaves ? "off right" : "on right");
+                    Track inner = leaves ? streets[h.k][1] : streets[o][1], outer = leaves ? streets[o][2] : streets[h.k][0]; double b = h.Beside(j), g = h.Along(b);
+                    V c = Out(inner, leaves, kInner, out double hi), d = Out(outer, !leaves, kOuter, out double ho);
+                    // The angle at the highway's side decides how the ramp comes in, as steeply as a junction can have it and as gently as there is room for.
+                    double left = Meets(hi, g, side, 1), right = Meets(ho, g, side, -1);
+                    // It runs beside the highway, further out than its end, and bends back towards the street that leads over it.
+                    double lean = Math.Abs(Track.Wrap(left - g)); V beside = c + V.Right(g) * (Math.Sin(lean) * (kTurn * Path.Tangent(lean) + 6)); double reach = k(Solver.One("reach", name));
+                    var lines = leaves ? new[] { L(beside, g), L(c, left) } : new[] { L(c, left), L(beside, g) }; var ramp = plan.Reach(name, h.host, b - side * reach, leaves, lines, leaves ? new[] { 220.0, kTurn } : new[] { kTurn, 220.0 }, 25, 0.5, out why); if (ramp == null) return why;
+                    double fork = leaves ? 60 : ramp.Last - 60; var slip = plan.Reach(turn, ramp, fork, leaves, new[] { L(d, right) }, new[] { 180.0 }, 40, 0.5, out why, slide: leaves ? 140 : -140, both: false); if (slip == null) return why;
+                    plan.Join(c, 45, inner.name, name); plan.Join(d, 45, outer.name, turn);
+                }
             }
             return plan;
+        }
+
+        /// <summary>The place on a street so many metres from its beginning or its end.</summary>
+        private static V Out(Track t, bool begin, double metres, out double heading) => t.At(begin ? t.first + metres : t.Last - metres, out heading);
+        /// <summary>The heading of a ramp where it meets a street. turn: 1 when it lies to the left of the highway's heading for an exit, -1 to the right.</summary>
+        private static double Meets(double street, double highway, double side, int turn)
+        {
+            // The street's own direction, seen from the highway's, is about a right angle away; the ramp is nearer to the highway's by the angle of the junction.
+            double off = Track.Wrap(street - highway), way = Math.Sign(off), lean = Math.Abs(off) - 55 * kPi / 180; lean = Math.Max(lean, 22 * kPi / 180); lean = Math.Min(lean, Math.Abs(off) - 38 * kPi / 180); return highway + way * lean;
         }
     }
 }

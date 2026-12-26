@@ -608,6 +608,8 @@ namespace RampSolver
         private static double Post(bool street, double width, int lanes) => street ? width < 14 ? 2 : width < 20 ? 0 : width < 28 ? 6 : 10 : lanes <= 1 ? 0 : lanes == 2 ? 2 : lanes == 3 ? 4 : lanes == 4 ? 5.75 : 7.25;
         /// <summary>How wide the road of a roundabout is.</summary>
         public double ringWidth = 12;
+        /// <summary>The one-way streets that a road parts into: their width and lanes, and how far beside the middle of the road its lanes of one direction lie.</summary>
+        public double wayWidth = 16, wayAside = 3; public int wayLanes = 2;
         public double loop = 50, ramp = 65;
         /// <summary>The least distance between an entry and the next exit on the same side; closer than this traffic weaves.</summary>
         public double weave = 600;
