@@ -30,6 +30,8 @@ namespace Instachange
         public bool Both => mine.edge.Both;
         public Way[] Ways => Both ? new[] { mine } : new[] { mine, twin };
         private readonly ICity m_City;
+        /// <summary>The roads that cross it on its level and make way: it runs on where only they meet it. See Street.</summary>
+        public HashSet<Id> pass;
 
         /// <summary>Between the middles of the two carriageways, 0 when they are one road.</summary>
         public double Gap => Both ? 0 : (mine.at.Flat - twin.at.Flat).Length;
@@ -75,8 +77,8 @@ namespace Instachange
             for (int guard = 0; guard < 60; guard++)
             {
                 r.Add(new KeyValuePair<Segment, bool>(e, up == with)); var node = m_City.Node(up ? e.end : e.start);
-                if (node.border || node.ends.Count != 2 || (node.at.Flat - centre).Dot(way) >= far) break;
-                var next = m_City.Segment(node.ends[0].Equals(e.id) ? node.ends[1] : node.ends[0]);
+                var ends = pass == null ? node.ends : node.ends.Where(x => !pass.Contains(x)).ToList(); if (node.border || ends.Count != 2 || (node.at.Flat - centre).Dot(way) >= far) break;
+                var next = m_City.Segment(ends[0].Equals(e.id) ? ends[1] : ends[0]);
                 if (Both)
                 {
                     // Such a highway goes on as long as it has the same lanes, whichever way its roads were drawn.
@@ -95,8 +97,19 @@ namespace Instachange
         /// <summary>A carriageway as far as it runs freely, in places of the city.</summary>
         public Old Line(Way w, double far)
         {
-            var back = Follow(w, false, far); var on = Follow(w, true, far); var old = new Old(); if (Both) { old.ahead = w.edge.ahead; old.back = w.edge.back; old.aheadAt = w.edge.aheadAt; old.backAt = w.edge.backAt; } var pts = new List<P>();
-            foreach (var x in Enumerable.Reverse(back).Concat(on.Skip(1)))
+            var back = Follow(w, false, far); var old = Joined(m_City, Enumerable.Reverse(back).Concat(Follow(w, true, far).Skip(1)));
+            if (Both) { old.ahead = w.edge.ahead; old.back = w.edge.back; old.aheadAt = w.edge.aheadAt; old.backAt = w.edge.backAt; }
+            return old;
+        }
+
+        /// <summary>The middle line between the two carriageways, from the lines of Ways. It is worked out from the last one.</summary>
+        public Track Middle(List<Old> ways, bool left) { var l = ways[ways.Count - 1].line; return Both ? l : l.Beside("", (left ? 1 : -1) * Gap / 2, false); }
+
+        /// <summary>Roads that follow each other as one line, each with whether it runs along it.</summary>
+        public static Old Joined(ICity city, IEnumerable<KeyValuePair<Segment, bool>> roads)
+        {
+            var old = new Old(); var pts = new List<P>(); Func<Id, KeyValuePair<Id, P>> Place = n => new KeyValuePair<Id, P>(n, city.Node(n).at);
+            foreach (var x in roads)
             {
                 var e = x.Key; bool with = x.Value; Func<double, V> way = t => e.curve.Along(with ? t : 1 - t) * (with ? 1 : -1);
                 if (old.nodes.Count == 0) { old.nodes.Add(Place(with ? e.start : e.end)); old.ways.Add(way(0)); } old.nodes.Add(Place(with ? e.end : e.start)); old.ways.Add(way(1)); old.edges.Add(e.id);
@@ -105,7 +118,5 @@ namespace Instachange
             old.line = Track.Through("", Kind.Main, pts.Select(p => p.Flat).ToList(), 5, pts.Select(p => p.y).ToList());
             return old;
         }
-
-        private KeyValuePair<Id, P> Place(Id node) => new KeyValuePair<Id, P>(node, m_City.Node(node).at);
     }
 }

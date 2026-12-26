@@ -140,7 +140,7 @@ namespace Instachange
         /// <summary>The question for a place. seconds: how long to look. round: above 0 it looks elsewhere, because the game refused all that came before.</summary>
         public JObject Ask(Aim aim, double seconds, int round = 0)
         {
-            var q = new JObject { ["junction"] = Question.Word(Joins), ["seconds"] = seconds }; string name = type?.name ?? m_HeldType ?? m_OrderType; if (name != null) q["type"] = "=" + name;
+            var q = new JObject { ["junction"] = Question.Word(aim.Joins(this)), ["seconds"] = seconds }; string name = type?.name ?? m_HeldType ?? m_OrderType; if (name != null) q["type"] = "=" + name;
             aim.Tell(q, this);
             var s = new JObject { ["compact"] = Weight(compact), ["flow"] = Weight(flow), ["low"] = Weight(low), ["variant"] = variant + 1000 * round };
             if (Across != null) s[Settings.kSize] = Across.Value;

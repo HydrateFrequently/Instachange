@@ -288,7 +288,7 @@ namespace Instachange
         {
             if (m_Aim == null) { Cut(); return; }
             if (Fresh || m_TurnFrom != null || m_Dragged != null || Now - m_MovedAt < kRest || !m_Workshop && m_LookedAt < m_MovedAt && !m_Changed) { if (!Fresh) Cut(); return; }
-            if (m_Asked != null && !m_Aim.Same(m_Asked) && (m_Aim.at - m_Asked.at).Length > 2) { choice.LetGo(); m_Planner.ForgetMarks(); } // another place needs other sizes
+            if (m_Asked != null && !m_Aim.Same(m_Asked) && (m_Aim.at - m_Asked.at).Length > 2) { choice.LetGo(); m_Planner.ForgetMarks(); if (m_Aim.Joins(choice) != m_Asked.Joins(choice)) choice.ForgetOwn(); } // another place needs other sizes, and with the best type a road needs other types than a highway
             m_Asked = m_Aim; m_Changed = m_Cut = false; m_Round = 0; m_Old = Plan ?? m_Old; m_Trials.Clear(); m_Planner.Start(choice.Ask(m_Aim, kSeconds), m_Aim, choice.rotation);
         }
 

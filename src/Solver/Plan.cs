@@ -321,7 +321,7 @@ namespace RampSolver
             var now = new Dictionary<string, double[]>(); if (!heights) m_Kept.Clear(); if (!tracks.Any(t => t.kind == Kind.Fixed)) return false;
             foreach (var t in tracks)
             {
-                if (t.kind != Kind.Main && t.kind != Kind.Road || t.level || t.floor != null || !(heights ? Built(t, out double lo, out double hi) : Needs(t, false, out lo, out hi))) continue;
+                if (t.kind != Kind.Main && t.kind != Kind.Road || t.level || t.kind == Kind.Main && t.floor != null || !(heights ? Built(t, out double lo, out double hi) : Needs(t, false, out lo, out hi))) continue;
                 if (Stumps.At(this, t, -1) != null) lo = t.first; if (Stumps.At(this, t, 1) != null) hi = t.Last; now[t.name] = new[] { lo, hi };
             }
             // Both directions end side by side, and the way over to another gap comes after that.
@@ -334,6 +334,7 @@ namespace RampSolver
             foreach (var t in tracks) if (now.TryGetValue(t.name, out var k))
             {
                 double lo = k[0] - limits.leg, hi = k[1] + limits.leg; lo -= Over(Leg(t, lo)) + kSpare; hi += Over(Leg(t, hi)) + kSpare; var closes = Closes(t); if (closes != null) { lo -= Room(closes, t) + kStub; hi += Room(closes, t) + kStub; }
+                if (t.floor != null) { lo = Math.Max(lo, t.begin); hi = Math.Min(hi, t.end); } // past its next junction it stays as it is
                 if (m_Kept.TryGetValue(t.name, out var was)) { if (lo >= was[0] - 1 && hi <= was[1] + 1) continue; lo = Math.Min(lo, was[0]); hi = Math.Max(hi, was[1]); }
                 m_Kept[t.name] = new[] { lo, hi }; grew = true;
             }
@@ -355,6 +356,9 @@ namespace RampSolver
             }
             return true;
         }
+
+        /// <summary>By how many metres a normal road that is there is too short, or 0: it has to be back on its own height before it ends.</summary>
+        internal double Lacks(Track t) => t.kind != Kind.Road || t.level || t.floor == null || !Built(t, out double lo, out double hi) ? 0 : Math.Max(0, Math.Max(t.begin - lo, hi - t.end) + limits.leg);
 
         /// <summary>
         /// Ends the highways and roads a little after the last thing that needs them: a ramp, an extra lane, or a bridge that has to come down.

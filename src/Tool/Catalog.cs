@@ -27,7 +27,7 @@ namespace Instachange
 
         public static readonly IReadOnlyList<Tile> Tiles = new[]
         {
-            T(null, "best-fit", "Best fit", "Finds the interchange that suits the place. Point at a crossing of two highways, at one highway, or at free land."),
+            T(null, "best-fit", "Best fit", "Finds the interchange that suits the place. Point at a crossing of two highways, at a road that crosses a highway, at one highway, or at free land."),
             // Two highways that cross.
             T("Turbine", "turbine", "Turbine", "Left turns sweep around the middle in wide curves, one after the other, on few levels."),
             T("Cloverstack", "cloverstack", "Cloverstack", "Two loops and two flyovers. Fewer levels than a stack, and no traffic weaves."),
@@ -150,7 +150,7 @@ namespace Instachange
             "DO_WEAVE", "Entries and exits come too close together. Lower “Entry to next exit”, or change the sizes.",
             "DO_ANGLE", "This type needs another angle between the two roads.",
             "DO_too_steep", "The roads have no room to climb over each other. Allow steeper ramps, or choose flatter land.",
-            "DO_too_short", "The ramps need more free highway. Choose another place or a smaller interchange.",
+            "DO_too_short", "The ramps need more free highway, or the road more length without side streets. Choose another place or a smaller interchange.",
             "DO_in_the_way", "A road or railway that is there cannot be crossed. Choose another place or turn the interchange.",
             "DO_outside", "Choose a place further from the edge.",
             "DO_no_fit", "These sizes leave no room for all ramps. Try other values, or reset them.",
