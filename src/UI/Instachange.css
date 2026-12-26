@@ -37,8 +37,8 @@
 .instachange-button { padding: 6rem 14rem; font-size: var(--fontSizeS); border-radius: 4rem; margin-left: 8rem; }
 .instachange-slider { position: relative; }
 .instachange-marks { position: absolute; left: 8rem; right: 8rem; top: 50%; height: 0; pointer-events: none; }
-.instachange-marks.instachange-old { opacity: 0.6; }
-.instachange-mark { position: absolute; top: -10rem; width: 6rem; height: 20rem; margin-left: -3rem; border-radius: 3rem; border: 1rem solid rgba(0, 0, 0, 0.7); background-color: var(--highlightYellow); }
+.instachange-marks.instachange-old { opacity: 0.35; }
+.instachange-mark { position: absolute; top: -9rem; width: 3rem; height: 18rem; margin-left: -1.5rem; border-radius: 1.5rem; background-color: var(--highlightYellow); }
 .legacy-interface .instachange-mark { background-color: var(--warningColor); }
 .instachange-top { display: flex; flex-direction: row; align-items: center; justify-content: space-between; padding: 4rem 14rem 8rem 14rem; }
 .instachange-views { display: flex; flex-direction: row; }
