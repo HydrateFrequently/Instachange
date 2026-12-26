@@ -180,7 +180,7 @@ namespace RampSolver
                 // Where the ways around come back too close to the other ramps, they get longer.
                 double longer = 0; do { r = Split(site, k, bow, longer); longer += 60; } while (r.plan == null && arms < kNarrow && longer <= 180 && r.why.Contains(" across") && r.why.EndsWith("too close together", StringComparison.Ordinal));
             }
-            if (r.plan != null) r.plan.legs.Add(h); return r;
+            if (r.plan != null) { r.plan.legs.Add(h); r.plan.bow = bow * side; } return r;
         }
 
         /// <summary>
@@ -246,6 +246,8 @@ namespace RampSolver
             if (!outside && around("right across", inTwo, outOne, -bow, ra2, one, Side.Right, Side.Right) == null) return why;
             foreach (var x in new[] { way, inOne, inTwo }) { string no = Room(plan, x, true); if (no != null) return no; plan.Cut(x, x.first, plan.mouths.First(q => q.host == x && q.leaves && q.side == Side.On).station); }
             foreach (var x in new[] { back2, outOne, outTwo }) { string no = Room(plan, x, false); if (no != null) return no; plan.Cut(x, plan.mouths.First(q => q.host == x && !q.leaves && q.side == Side.On).station, x.Last); }
+            // The arms are laid only so far out, and the extra lanes need their room there too.
+            foreach (var q in plan.mouths) if (q.side != Side.On && (q.leaves ? q.station - q.host.first : q.host.Last - q.station) < plan.limits.extra + 40) return $"{q.ramp.name}: reaches too far out, take a smaller size";
             foreach (string w in new[] { "B+ to A+ on", "B+ to A- on", "A+ to B-", "A- to B-", "A+ to A+ on", "A- to A- on" }) plan.ways.Add(w);
             return plan;
         }
