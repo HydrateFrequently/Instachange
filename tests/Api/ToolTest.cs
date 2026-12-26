@@ -427,6 +427,40 @@ internal static class ToolTest
             Check(foot(true) < foot(false), "a ditch is open at the top, a tunnel at the bottom"); Check(new[] { 1, 2, 3 }.Select(x => string.Join(" ", Solid.Color(x))).Distinct().Count() == 3, "three colours");
         });
 
+        // Every ramp of every type that can have another kind, as with Ctrl and a click on its point. Only the type is changed by it, and the tile has its own type again afterwards.
+        foreach (string tile in new[] { "Stack", "Turbine", "Cloverstack", "Three flyovers and a loop", "Cloverleaf", "Diamond", "Partial cloverleaf A", "Partial cloverleaf B", "Partial cloverleaf A, two ramps a side", "Folded diamond", "Folded diamond, other side" }) foreach (bool left in new[] { false, true })
+        {
+            string name = tile; bool mirrored = left; if (left && name != "Cloverstack" && name != "Diamond") continue; Test($"tool: another kind, {name}{(left ? ", left" : "")}", () =>
+            {
+                var land = new FakeCity { left = mirrored }; var c = Pick(name); c.left = mirrored; var a = Aim.At(land, new V(), c); var r = Ask(land, c.Ask(a, 5).ToString()); Check((bool)r["ok"], $"{name}: {r["error"]}"); if (!(bool)r["ok"]) return;
+                var p = Drawn.Of(r["plans"][0], a, 0); string kinds = Mixed.Of(p.type, p.used); int could = 0, did = 0; foreach (var h in p.Handles()) Check(p.roads.Any(x => x.track == h.track) || h.knob == Settings.kStub, $"{name}: a point on {h.track}");
+                foreach (string ramp in p.Handles().Where(h => h.track != null).Select(h => h.track).Distinct())
+                {
+                    string says = Choice.Becomes(p, ramp); c.Pick(Solver.Find(name)); if (!c.Switch(p, ramp)) { Check(says == null && c.type.name == name && !c.IsMixed, $"{name}: {ramp} has no other kind, and {says}"); continue; }
+                    foreach (var row in Sheet.Of(c.type)) Check(Catalog.Texts().ContainsKey($"{Catalog.kSetting}[{row.name}]"), $"no name for {row.name}"); could++; Check(says != null && Catalog.HasText(says) && c.IsMixed && c.AnyFixed, $"{name}: no text for {ramp}"); Drawn d = null; int asked = 0; string why = null; var w = System.Diagnostics.Stopwatch.StartNew(); bool loose = false;
+                    do { asked++; loose = !c.Holds; r = Ask(land, c.Ask(a, 5).ToString()); Check((string)r["error"] != "question", $"{name}, {ramp}: {r}"); if ((bool)r["ok"]) d = Drawn.Of(r["plans"][0], a, 0); else why = string.Join(" ", (r["refused"] ?? new Newtonsoft.Json.Linq.JArray()).Select(x => (string)x["text"])); } while (d == null && c.SwitchOn());
+                    if (d == null) { Check(!c.IsMixed && !c.Switching && c.type.name == name && c.Holds, $"{name}: not as before after {ramp}"); Console.WriteLine($"       {name}, {ramp}: nothing fits, {asked} questions, {w.Elapsed.TotalSeconds:0.0} s, {why}"); continue; }
+                    did++; c.Settle(); string now = Mixed.Of(d.type, d.used); Check(now != null && now != kinds && d.type == c.type.name, $"{name}: {ramp} gives {d.type}"); Check(c.Ask(a, 5)["type"].ToString() == "=" + d.type, "another type in the next question");
+                    // The others are of the same kind as before, and with the sizes held they hardly move. Outer ramps go around what is there.
+                    if (kinds.Length == 4) for (int i = 0; i < 4; i++) Check((now[i] != kinds[i]) == (ramp == "left" + (i + 1)), $"{name}: {ramp} from {kinds} to {now}");
+                    foreach (var h in d.Handles().Where(h => h.track != null && h.track.StartsWith("left", StringComparison.Ordinal))) Check(h.knob == (now[h.track[4] - '1'] == 'L' ? "loop_radius" : now[h.track[4] - '1'] == 'F' ? "flyover_radius" : "sweep_radius"), $"{name}: {h.track} of {now} has {h.knob}");
+                    string away = string.Join(", ", p.roads.Select(x => x.track).Distinct().Where(t => t != ramp && t.Length > 2 && !t.StartsWith("right", StringComparison.Ordinal) && d.roads.Any(x => x.track == t)).Select(t => new { t, by = Off(p, d, t) }).Where(x => x.by > 3).Select(x => $"{x.t} {x.by:0} m"));
+                    Console.WriteLine($"       {name}, {ramp}: {kinds} to {now}, {asked} questions, {w.Elapsed.TotalSeconds:0.0} s{(loose ? ", other sizes free" : "")}{(away == "" ? "" : ", moves " + away)}");
+                    if (kinds.Length == 4) Check(away == "" && !loose, $"{name}: {ramp} to {now} also moves {away}");
+                    // The new one can be switched on from there, dragged, and is gone with the next interchange.
+                    if (did == 1)
+                    {
+                        string next = Choice.Becomes(d, kinds.Length == 4 ? ramp : d.Handles().First(h => h.track != null && h.track.StartsWith("loop", StringComparison.Ordinal) || Choice.Becomes(d, h.track) != null).track); Check(next != null, $"{name}: no way on from {now}");
+                        var size = d.Handles().First(h => h.own != null && h.knob != Settings.kStub && h.knob != Settings.kOuter); c.Hold(d.type, d.used); Check(c.Fix(size.own, size.value), $"{name}: {size.own} can't be set"); r = Ask(land, c.Ask(a, 5).ToString()); Check((bool)r["ok"], $"{name}: {now} can't be shaped, {r["refused"]}");
+                    }
+                    // Where every kind is refused, all is as before.
+                    c.Pick(Solver.Find(name)); var own = p.Handles().First(h => h.own != null && h.knob != Settings.kStub && h.track != ramp); c.Fix(own.own, own.value); c.Hold(p.type, p.used); string was = c.Ask(a, 5).ToString(); c.Switch(p, ramp); int more = 0; while (c.SwitchOn()) more++; Check(more > 0 && more < 6 && !c.IsMixed && c.Ask(a, 5).ToString() == was, $"{name}: another question after {ramp} and back"); c.Switch(p, ramp);
+                    c.ForgetOwn(); Check(!c.IsMixed && c.type.name == name, $"{name}: the next interchange is a {c.type?.name}");
+                }
+                Console.WriteLine($"       {name}: {did} of {could}"); Check(did > 0, $"{name}: no ramp takes another kind");
+            });
+        }
+
         Test("tool: arrows", () =>
         {
             // From each order a road goes up or down by one, and back again.

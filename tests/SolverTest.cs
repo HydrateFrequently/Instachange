@@ -288,6 +288,30 @@ internal static class SolverTest
                 var t0 = Place(x, g, radius, 40); Settings.Set(t0, "dogbone", new[] { v }); Settings.Set(t0, "layers", new[] { 4.0 }); if (v > 0) { var no = Solver.Run(t0, x); Check(no.Best == null && no.Why.Contains("layers"), $"{what}: taken with layers 4"); }
             });
         }
+        // Ramps chosen one by one (see Mixed). A diamond takes every pair of sides. Of two highways these are the ones that fit at a right angle; any other says why it does not.
+        var mixes = new List<string>(); var unfit = new List<string>(); var fitting = new HashSet<string>("LFFF FLFF FFLF FFFL LFLF FLFL SFFF FSFF FFSF FFFS FSFS SFSF FLSL SLFL LFLS LSLF LSLS SLSL LSSF SFLS SLSS SSSL SSFS SFSS".Split(' '));
+        if (only == null || only.Equals("mixed", StringComparison.OrdinalIgnoreCase))
+        {
+            foreach (char a in "DabAB") foreach (char b in "DabAB") mixes.Add("Mixed diamond " + a + b);
+            foreach (char a in "LFS") foreach (char b in "LFS") foreach (char c in "LFS") foreach (char d in "LFS") { string l = "" + a + b + c + d; if (!(l + a).Contains("LL")) mixes.Add("Mixed crossing " + l); }
+        }
+        foreach (string m in mixes) foreach (double angle in new[] { 60.0, 75, 90, 105, 120 }) foreach (int bent in new[] { 0, 1200 })
+        {
+            string name = m; double g = angle; int radius = bent; bool road = name.StartsWith("Mixed diamond"); if (bent != 0 && !road && angle != 90) continue; work.Add(() =>
+            {
+                string what = $"{name}, {g:0} degrees, radius {radius}"; var x = Solver.Find(name); var q = Solver.Run(Place(x, g, radius, 24), x); string kinds1 = name.Substring(name.LastIndexOf(' ') + 1);
+                if (q.Best == null && (road || g == 90 && radius == 0 && fitting.Contains(kinds1))) q = Run(Place(x, g, radius, 80), x);
+                if (q.Best == null) { Check(!road && (g != 90 || radius != 0 || !fitting.Contains(kinds1)) && !string.IsNullOrEmpty(q.Why), $"{what}: {q.Why}"); lock (s_Lock) unfit.Add($"{what}: {q.Why}"); return; }
+                Sound(what, q.Best); Cut(what, x, q.Best); Check(q.Best.type == name && Mixed.Of(name, q.Best.used) == kinds1, $"{what}: is a {q.Best.type}");
+                // Each ramp is of the kind that its letter says, and choosing another leads to a type that there is.
+                foreach (var t in q.Best.tracks)
+                {
+                    foreach (string next in Mixed.Next(name, q.Best.used, t.name)) Check(Solver.Find(next) != null && next != name, $"{what}: {t.name} becomes {next}");
+                    if (road) { if (t.name.StartsWith("loop")) { char c = kinds1[t.name.EndsWith("A+") ? 0 : 1]; string side = t.name.Substring(5); Check(c != 'D' && q.Best.tracks.Any(o => o.name == "on " + side) == (c != 'a') && q.Best.tracks.Any(o => o.name == "off " + side) == (c != 'b'), $"{what}: {t.name} is on the wrong side"); } continue; }
+                    if (!t.name.StartsWith("left")) continue; double turned = 0; for (int i = 1; i < t.Count; i++) turned += Math.IEEERemainder(t.heading[i] - t.heading[i - 1], 2 * Math.PI); Check(turned < 0 == (kinds1[t.name[4] - '1'] == 'L'), $"{what}: {t.name} turns by {turned * 57.3:0} degrees");
+                }
+            });
+        }
         // Too short by a little and by much: the reason tells the nearest miss, once for all its tries.
         if (kinds.Any(k => k.name == "Pinavia")) work.Add(() =>
         {
@@ -521,6 +545,7 @@ internal static class SolverTest
         foreach (string x in slow) Console.WriteLine("slow: " + x);
         foreach (string x in hills) Console.WriteLine("hills, nothing fits: " + x);
         foreach (string x in buried) Console.WriteLine("layers, nothing fits: " + x); Check(buried.Count < 25, buried.Count + " orders give nothing");
+        if (mixes.Count > 0 && unfit.Count > 0) Console.WriteLine($"mixed, no plan for {unfit.Count}, at a right angle: " + string.Join(", ", unfit.Where(x => x.Contains(" 90 degrees, radius 0:")).Select(x => x.Split(' ')[2].TrimEnd(',')).OrderBy(x => x)));
         foreach (string x in none) Console.WriteLine("nothing fits: " + x); Check(none.Count < 15, none.Count + " settings give nothing");
         s_Slopes.Sort(); if (s_Slopes.Count > 0) Console.WriteLine($"joints: {s_Slopes.Count}, slopes apart by {s_Slopes[s_Slopes.Count / 2]:0.00}% in the middle, {s_Slopes[s_Slopes.Count * 99 / 100]:0.00}% at 99 of 100, {s_Slopes.Last():0.00}% at most; steps up to {s_Steps:0.00} m");
         // Settings that cannot be get an answer with the value to change, and what may be asked for counts.

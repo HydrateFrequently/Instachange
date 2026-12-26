@@ -196,7 +196,7 @@ namespace Instachange
         internal void Set(string name, double v)
         {
             bool on = v > 0.5; if (name.StartsWith(kPoint, StringComparison.Ordinal)) { string row = name.Substring(kPoint.Length); if (on) m_Pointed = row; else if (m_Pointed == row) m_Pointed = null; return; }
-            if (name != "advanced") m_Relax = false;
+            if (name != "advanced") { m_Relax = false; choice.Settle(); }
             // One setting changes and the others stay. In the quick settings nobody sees the others, so there they are free.
             if (m_Workshop && (name == "angle" || name == "lanes" || name == "through" || name == "roadLanes" || name == "gap" || name == "bend" || name == "secondBend" || name == "rotation" || name.IndexOf(':') > 0)) Hold();
             switch (name)
@@ -267,9 +267,10 @@ namespace Instachange
             if (stale && m_Preview != null) { m_Preview = null; m_Changed = true; } // the city changed under it
 
             bool pressed = over && (hand?.Press() ?? applyAction.WasPressedThisFrame()); if (m_Workshop) pressed = Drag(hit ? new V(ray.m_HitPosition.x, ray.m_HitPosition.z) : (V?)null, pressed); else { m_Under = null; m_Over = null; }
-            Turn(over); Point(hit, ray, pressed); if (m_Dragged != null) Follow(false); Ask();
+            Turn(over); Point(hit, ray, pressed); if (m_Dragged != null && !m_Click) Follow(false); Ask();
 
-            if (m_Relax && Fresh && !m_Planner.Busy) { var no = m_Planner.Refused; m_Relax = no != null && choice.MoveOut(no.said); if (no != null) { if (!m_Relax) choice.LetGo(); Change(); m_MovedAt -= kRest; } }
+            if (choice.Switching && Fresh && !m_Planner.Busy) Switched();
+            else if (m_Relax && Fresh && !m_Planner.Busy) { var no = m_Planner.Refused; m_Relax = no != null && choice.MoveOut(no.said); if (no != null) { if (!m_Relax) choice.LetGo(); Change(); m_MovedAt -= kRest; } }
             var why = Refused; if (why != null && why.said != m_Told) { m_Told = why.said; Mod.log.Info($"Nothing fits: {why.said ?? why.title}{(choice.Holds ? " (with the other sizes held)" : "")}"); }
             var plan = Fresh && !m_Turned ? Plan : null; Mark(plan); Touch(plan); Paint(plan);
             // One that breaks rules is there to be shaped, so a click on the map takes it into the workshop. Only the button there builds it.
@@ -354,7 +355,7 @@ namespace Instachange
         private void Touch(Drawn plan)
         {
             if (m_Pointed == null || !m_Workshop || plan == null || plan == m_TouchedOf && m_Pointed == m_TouchedBy || m_Planner.Busy || !m_Trials.Settled) return; m_TouchedOf = plan; m_TouchedBy = m_Pointed;
-            var row = Sheet.Find(Solver.Recipes.FirstOrDefault(r => r.name == plan.type), m_Pointed); if (row == null) return;
+            var row = Sheet.Find(Solver.Find(plan.type), m_Pointed); if (row == null) return;
             if (plan.used.TryGetValue(row.name, out double now) || choice.Fixed(row.name, out now)) row = row.From(now); m_Planner.Touch(choice.AskAs(m_Aim, plan.type, plan.used), plan, row);
         }
 
@@ -372,7 +373,7 @@ namespace Instachange
         private void Mark(Drawn plan)
         {
             if (plan == null || plan.Broken || plan == m_Marked || m_Dragged != null || !m_Workshop || m_Planner.Busy || !m_Trials.Settled) return; m_Marked = plan; var rows = new List<Row>();
-            var recipe = Solver.Recipes.FirstOrDefault(r => r.name == plan.type); if (recipe == null) return;
+            var recipe = Solver.Find(plan.type); if (recipe == null) return;
             foreach (var r in Sheet.Of(recipe.At(choice.Between(m_Aim))))
             {
                 if (r.toggle) continue; rows.Add(plan.used.TryGetValue(r.name, out double now) || choice.Fixed(r.name, out now) ? r.From(now) : r);
@@ -405,13 +406,15 @@ namespace Instachange
         /// <summary>Takes hold of a handle, and lets go of it. False when the click is used up.</summary>
         private bool Drag(V? p, bool pressed)
         {
-            // The game may keep a click with Shift for something else, so with Shift the button itself counts too.
-            var keys = Keyboard.current; var button = Mouse.current?.leftButton; if (m_Dragged == null) m_Alone = hand?.alone ?? keys != null && keys.shiftKey.isPressed; if (hand != null) { keys = null; button = null; }
+            // The game may keep a click with Shift or Ctrl for something else, so then the button itself counts too.
+            var keys = Keyboard.current; var button = Mouse.current?.leftButton; if (hand != null) { keys = null; button = null; } if (m_Dragged == null) { m_Alone = hand?.alone ?? keys != null && keys.shiftKey.isPressed; m_Slow = keys != null && keys.ctrlKey.isPressed; }
+            var pixel = InputManager.instance.mousePosition; if (m_Click && math.distance(new float2(pixel.x, pixel.y), m_ClickAt) > kClick * Screen.height / 1080f) m_Click = false; // it is a drag in small steps after all
             if (p != null && m_Dragged != null) { m_Pointer = p; m_Hand += (p.Value - m_HandAt) * (keys != null && keys.ctrlKey.isPressed ? kSlow : 1); m_HandAt = p.Value; }
             if (m_Dragged != null)
             {
                 if (m_Live != null && m_Live != m_HandlesOf) { m_HandlesOf = m_Live; m_Handles = m_Live.Handles(); }
-                if ((hand?.held ?? applyAction.IsPressed()) || m_Alone && button != null && button.isPressed) return false;
+                if ((hand?.held ?? applyAction.IsPressed()) || (m_Alone || m_Slow) && button != null && button.isPressed) return false;
+                if (m_Click) { m_Click = false; m_Dragged = null; Switch(m_DragPlan, m_DragTrack); return false; }
                 Follow(true); if (m_LiveFor == null) { m_Dragged = null; return false; }
                 // The last question of the drag goes on as one like any other. Until it has its answer the newest plan stays. A bend that the held sizes do not allow lets them go, as with its slider.
                 m_Old = m_Live; m_Trials.Clear(); bool bent = m_Bending; m_Dragged = null; m_Bending = false; Change(); m_MovedAt -= kRest; m_Relax = bent && choice.Holds; return false;
@@ -425,10 +428,39 @@ namespace Instachange
                 var s = eye.WorldToScreenPoint(Definitions.To(h.at)); if (s.z <= 0) continue;
                 float d = math.distance(new float2(s.x, s.y), new float2(mouse.x, mouse.y)); if (d < best) { best = d; m_Under = h; }
             }
-            if (m_Under == null || p == null || !pressed && !(m_Alone && button != null && button.wasPressedThisFrame)) return pressed;
+            if (m_Under == null || p == null || !pressed && !((m_Alone || m_Slow) && button != null && button.wasPressedThisFrame)) return pressed;
             m_Pointer = p; m_DragFrom = (p.Value - plan.aim.at).Length; m_Hand = m_HandAt = p.Value; m_DragPlan = m_Live = plan; m_LiveFor = null; m_LiveAt = 0; m_Relax = m_Bending = m_Longer = m_None = false;
-            var taken = m_Under.Value; m_Pulled = p.Value; m_BendFrom = m_BendNow = m_GoodBend = taken.bend == null ? 0 : choice.BendOf(taken.Second, taken.Behind); if (taken.turns) { m_Spoke = choice.SpokeAt(Aim.Compass(taken.way) - m_Aim.First(choice)); m_SpokeFrom = choice.SpokeTurn(m_Spoke); } m_GoodSize = taken.value; m_Dragged = m_Under; return false;
+            var taken = m_Under.Value; m_Pulled = p.Value; m_BendFrom = m_BendNow = m_GoodBend = taken.bend == null ? 0 : choice.BendOf(taken.Second, taken.Behind); if (taken.turns) { m_Spoke = choice.SpokeAt(Aim.Compass(taken.way) - m_Aim.First(choice)); m_SpokeFrom = choice.SpokeTurn(m_Spoke); } m_GoodSize = taken.value; m_Dragged = m_Under; m_DragTrack = taken.track; m_Click = m_Slow && taken.track != null; m_ClickAt = new float2(mouse.x, mouse.y); choice.Settle(); return false;
         }
+
+        /// <summary>Ctrl was held when a point on a ramp was pressed, and the pointer has not moved since: when it is let go now the ramp gets another kind.</summary>
+        private bool m_Click;
+        private bool m_Slow;
+        private float2 m_ClickAt;
+        private string m_DragTrack;
+        private const float kClick = 6f;
+        /// <summary>When a ramp was asked for another kind and there was none, and the text that says so.</summary>
+        private float m_KindAt = -100;
+        private string m_KindSaid;
+
+        private void Switch(Drawn plan, string ramp)
+        {
+            if (!choice.Switch(plan, ramp)) { m_KindAt = Now; m_KindSaid = "KIND_ONLY"; return; }
+            m_Old = plan; m_Relax = true; Change(); m_MovedAt -= kRest;
+        }
+
+        /// <summary>The search for a ramp of another kind has ended. What fits stays, otherwise it goes on with what is left to try.</summary>
+        private void Switched()
+        {
+            if (m_Planner.Refused == null) { choice.Settle(); m_Relax = false; return; }
+            if (!choice.SwitchOn()) { m_Relax = false; m_KindAt = Now; m_KindSaid = "KIND_NONE"; }
+            Change(); m_MovedAt -= kRest;
+        }
+
+        /// <summary>For a few seconds, why a ramp did not get another kind.</summary>
+        internal string KindSaid => Now - m_KindAt < 4 ? m_KindSaid : null;
+        /// <summary>The text about the next kind of the ramp under the pointer, or null.</summary>
+        internal string Becomes => m_Dragged == null && m_Under?.track != null && Plan != null ? Choice.Becomes(m_HandlesOf, m_Under.Value.track) : null;
 
         private V m_Pulled;
 
@@ -464,7 +496,7 @@ namespace Instachange
                 double d = Arrows3D.Far(a, eye, new float2(mouse.x, mouse.y)); if (d < best) { best = (float)d; m_Over = a; }
             }
             if (!pressed || m_Over == null) return false;
-            m_Relax = false; Hold(); choice.Order(m_Over.Value.to, plan.type); m_Relax = choice.Holds; m_Over = null; Change(); m_MovedAt -= kRest; return true;
+            m_Relax = false; choice.Settle(); Hold(); choice.Order(m_Over.Value.to, plan.type); m_Relax = choice.Holds; m_Over = null; Change(); m_MovedAt -= kRest; return true;
         }
 
         /// <summary>The size while a handle is dragged: away from the middle makes it larger, in steps of 0.1 m.</summary>

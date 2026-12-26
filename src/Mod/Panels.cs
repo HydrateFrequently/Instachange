@@ -40,7 +40,7 @@ namespace Instachange
             var t = m_Tool; var c = t.choice; var plan = t.Plan; var aim = t.Target; var why = t.Refused; bool dragging = t.Dragging(out string knob, out double value);
             var o = new JObject
             {
-                ["workshop"] = t.Workshop, ["title"] = t.Tile, ["type"] = c.type?.name, ["found"] = c.type == null && plan != null ? Catalog.Tiles.FirstOrDefault(x => x.type == plan.type)?.title ?? plan.type : null,
+                ["workshop"] = t.Workshop, ["title"] = t.Tile, ["type"] = c.type?.name, ["found"] = c.IsMixed ? "own mix of ramps" : c.type == null && plan != null ? Catalog.Tiles.FirstOrDefault(x => x.type == plan.type)?.title ?? plan.type : null,
                 ["place"] = aim == null ? (t.JustBuilt ? "built" : "none") : aim.Free ? "free" : aim.star != null || aim.second != null || aim.crossing != null ? "crossing" : aim.highway != null ? "highway" : "ends",
                 ["searching"] = t.Searching, ["refused"] = why?.title, ["missing"] = why?.missing ?? 0, ["advice"] = why?.advice, ["a"] = why?.a, ["b"] = why?.b, ["past"] = why != null && plan == null && t.Last != null, ["near"] = why != null && plan != null, ["ready"] = t.Buildable, ["variant"] = t.Variant,
                 ["rotation"] = Math.Round(c.rotation), ["angle"] = Math.Round(c.angle), ["leastAngle"] = c.LeastAngle, ["mostAngle"] = c.MostAngle, ["lanes"] = c.OnAvenue(aim) ? c.avenueLanes : c.lanes, ["mostLanes"] = c.OnAvenue(aim) ? Choice.kRoads.Length : Choice.kMostLanes, ["through"] = (int)c.through, ["onAvenue"] = c.OnAvenue(aim), ["roadLanes"] = c.roadLanes, ["roadMost"] = c.Joins != "road" || aim?.crossing != null ? 0 : aim?.roadMost ?? Choice.kRoads.Length, ["gap"] = c.gap ?? 0, ["joins"] = aim?.Joins(c) ?? c.Joins,
@@ -69,7 +69,7 @@ namespace Instachange
     {
         private InterchangeTool m_Tool;
         private CleanTool m_Clean;
-        private readonly StringTooltip m_Main = new StringTooltip { path = "instachange" }, m_Note = new StringTooltip { path = "instachangeNote", color = TooltipColor.Warning }, m_Size = new StringTooltip { path = "instachangeSize" }, m_Bend = new StringTooltip { path = "instachangeBend" };
+        private readonly StringTooltip m_Main = new StringTooltip { path = "instachange" }, m_Kind = new StringTooltip { path = "instachangeKind", color = TooltipColor.Info }, m_Note = new StringTooltip { path = "instachangeNote", color = TooltipColor.Warning }, m_Size = new StringTooltip { path = "instachangeSize" }, m_Bend = new StringTooltip { path = "instachangeBend" };
 
         protected override void OnCreate() { base.OnCreate(); m_Tool = World.GetOrCreateSystemManaged<InterchangeTool>(); m_Clean = World.GetOrCreateSystemManaged<CleanTool>(); }
 
@@ -91,7 +91,8 @@ namespace Instachange
                 return;
             }
             if (t.OverArrow(out string way)) { m_Main.color = TooltipColor.Info; m_Main.icon = "Media/Mouse/LMB.svg"; m_Main.value = Say(way); AddMouseTooltip(m_Main); return; }
-            if (t.OverHandle && t.CanAlone) { m_Main.color = TooltipColor.Info; m_Main.icon = null; m_Main.value = Say(t.AtStub ? t.Alone ? "DRAG_STUB" : "DRAG_STUBS" : t.Alone ? "DRAG_ONE" : "DRAG_ALL"); AddMouseTooltip(m_Main); if (t.CanBend || t.CanTurn) { m_Bend.value = Say(t.CanTurn ? "DRAG_SPOKE" : "DRAG_BEND"); AddMouseTooltip(m_Bend); } return; }
+            if (t.KindSaid is string only) { m_Kind.value = Say(only); AddMouseTooltip(m_Kind); return; }
+            if (t.OverHandle && t.CanAlone) { m_Main.color = TooltipColor.Info; m_Main.icon = null; m_Main.value = Say(t.AtStub ? t.Alone ? "DRAG_STUB" : "DRAG_STUBS" : t.Alone ? "DRAG_ONE" : "DRAG_ALL"); AddMouseTooltip(m_Main); if (t.CanBend || t.CanTurn) { m_Bend.value = Say(t.CanTurn ? "DRAG_SPOKE" : "DRAG_BEND"); AddMouseTooltip(m_Bend); } if (t.Becomes is string kind) { m_Kind.value = Say(kind); AddMouseTooltip(m_Kind); } return; }
             var why = t.Refused; bool near = why != null && t.Plan != null; if (near && t.Workshop) return; // the game and the panel say what is wrong
             string code = why?.title; int missing = why?.missing ?? 0; m_Main.color = code != null ? TooltipColor.Error : TooltipColor.Info; m_Main.icon = null;
             if (t.Target == null) m_Main.value = Say(t.JustBuilt ? "BUILT" : t.Workshop ? "PIN" : "POINT");
