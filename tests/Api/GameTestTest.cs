@@ -75,6 +75,19 @@ internal static class GameTestTest
             p.Begin("a"); p.End(40); Check(p.Title == "Automatic test, part 2 of 3: All types" && p.Count == "1 of 6 done" && p.Now == "a", p.Title); double slow = p.Left(0); p = new Progress(new[] { "first", "types", "types", "types", "shaping", "shaping" }); p.End(10); Check(p.Left(0) < slow && p.Left(0) < all, "a slower computer needs no longer");
             double last = p.Part(0); for (int i = 0; i < 5; i++) { Check(p.Part(5) >= last, "it goes back"); p.End(8); last = p.Part(0); } Check(p.Left(0) == 0 && last == 1 && p.Done == 6, "the end"); p.End(1); Check(p.Done == 6, "it goes on after the end");
         });
+        Test("game test: only what is new", () =>
+        {
+            var n = News.Read("{\"since\":\"abc\",\"new\":[{\"what\":\"Arrows\",\"run\":[\"shaping\"],\"only\":[\"arrows\"]},{\"what\":\"The single point\",\"types\":[\"Single point (SPUI)\"]},{\"what\":\"Ditches\",\"run\":[\"ditches\"]}]}"); var o = Order.Release(n, null);
+            foreach (var x in new[] { "first|" + Order.kSmoke, "shaping|Trumpet, arrows", "types|Single point", "hill|Single point", "angles|Single point at 60 degrees", "roads there|Single point (SPUI) on a highway", "shaping|Single point (SPUI), points", "ditches|Diamond, road in a ditch" }) Check(o.Wants(x.Split('|')[0], x.Split('|')[1]), x + " is left out");
+            foreach (var x in new[] { "first|panels", "shaping|Trumpet, points", "shaping|Single point (SPUI), sliders", "types|Diamond", "angles|Diamond at 60 degrees", "lanes|Diamond, highway 2, road 1", "saved|save and load" }) Check(!o.Wants(x.Split('|')[0], x.Split('|')[1]), x + " is not new");
+            Check(n.Words == "Arrows, The single point, Ditches" && Order.Publish(null).Wants("types", "Diamond"), n.Words); foreach (string bad in new[] { "{\"new\":[{\"what\":\"a\"}]}", "{\"new\":[{\"run\":[\"types\"]}]}" }) { bool said = false; try { News.Read(bad); } catch (InvalidDataException) { said = true; } Check(said, "it takes " + bad); }
+        });
+        Test("game test: the list of what is new in this build", () =>
+        {
+            var folder = new DirectoryInfo(AppContext.BaseDirectory); while (folder != null && !File.Exists(Path.Combine(folder.FullName, "src", "Test", "new.json"))) folder = folder.Parent; Check(folder != null, "src/Test/new.json is not there"); if (folder == null) return;
+            var n = News.Read(File.ReadAllText(Path.Combine(folder.FullName, "src", "Test", "new.json"))); Check(!string.IsNullOrEmpty(n.since), "it does not say since which build"); var groups = Order.Publish(null).run;
+            foreach (var x in n.all) { foreach (string g in x.run) Check(groups.Contains(g), $"{x.what}: there is no group {g}"); foreach (string t in x.types) Check(Catalog.Tiles.Any(y => y.type == t || y.title == t), $"{x.what}: there is no type {t}"); }
+        });
         Test("game test: order and results", () =>
         {
             var o = Order.Read("{\"name\":\"a\",\"run\":[\"types\"],\"only\":[\"stack\"],\"quit\":false,\"next\":{\"run\":[\"first\"]},\"options\":\"--x\"}"); Check(o.Wants("types Cloverstack") && !o.Wants("types Diamond") && !o.quit && !o.mine && (string)o.next["run"][0] == "first", "the order is read wrongly");
@@ -84,7 +97,8 @@ internal static class GameTestTest
                 Check(all.Contains("1 passed, 1 failed, 1 to look at. Done.") && all.Contains("types / Stack: stands: 3 of 4"), all); Check(File.ReadAllLines(Path.Combine(folder, "results.jsonl")).Length == 3, "a line is missing");
             }
             finally { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
-            var button = Order.All(null); Check(!button.quit && button.button && button.next == null && button.run[0] == "first" && button.run.Last() == "ditches" && button.run.Distinct().Count() == button.run.Count, "the order of the button");
+            var whole = Order.Publish("C:\\x"); Check(!whole.quit && whole.button && whole.news == null && whole.run[0] == "first" && whole.run.Last() == "ditches" && whole.run.Distinct().Count() == whole.run.Count, "the order before publishing");
+            var second = Order.Read(whole.next.ToString()); Check(second.says && !second.quit && second.results == "C:\\x" && second.run.All(whole.run.Contains) && second.next == null && whole.options.Contains("--disablePdxSdk"), "its second part");
             Check(Results.File_("Types / Single point (SPUI)") == "types-single-point-spui", Results.File_("Types / Single point (SPUI)"));
         });
     }

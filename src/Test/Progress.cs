@@ -7,10 +7,10 @@ namespace Instachange
     /// <summary>How far a test is and how long it still takes, for the line on the screen. Knows nothing of the game.</summary>
     internal sealed class Progress
     {
-        /// <summary>Seconds that a case of each group usually takes. From the first run in the game, those of the last five groups guessed.</summary>
+        /// <summary>Seconds that a case of each group usually takes. From the first run in the game.</summary>
         private static readonly Dictionary<string, double> s_Usual = new Dictionary<string, double>
         {
-            { "first", 20 }, { "types", 8 }, { "roads there", 8 }, { "spokes", 5 }, { "does not fit", 12 }, { "clean-up", 12 }, { "saved", 30 }, { "shaping", 85 }, { "other kinds", 60 }, { "lanes", 6 }, { "hill", 10 }, { "angles", 7 }, { "ditches", 25 }
+            { "first", 17 }, { "types", 10 }, { "roads there", 9 }, { "spokes", 7 }, { "does not fit", 15 }, { "clean-up", 12 }, { "saved", 20 }, { "shaping", 57 }, { "other kinds", 54 }, { "lanes", 5 }, { "hill", 5 }, { "angles", 6 }, { "ditches", 21 }
         };
         /// <summary>The names of the groups as a player reads them.</summary>
         private static readonly Dictionary<string, string> s_Names = new Dictionary<string, string>
@@ -43,6 +43,10 @@ namespace Instachange
 
         /// <summary>From 0 to 1, by time and not by cases, because some take ten times as long as others.</summary>
         public double Part(double now) { double left = Left(now), spent = m_Spent + now; return spent + left <= 0 ? 0 : spent / (spent + left); }
+
+        /// <summary>For the question before it starts: seconds for all of these, with loading the city.</summary>
+        public static double Whole(IEnumerable<string> groupOfEachCase) => 45 + groupOfEachCase.Sum(Usual);
+        public static string Words(double seconds) { int m = Math.Max(2, (int)Math.Ceiling(seconds / 60)); return m < 60 ? $"about {m} minutes" : $"about {m / 60} h {(m % 60 + 4) / 5 * 5 % 60} min"; }
 
         public string Title { get { if (Done >= All) return "Automatic test"; string g = m_Cases[Done]; return $"Automatic test, part {m_Groups.IndexOf(g) + 1} of {m_Groups.Count}: {(s_Names.TryGetValue(g, out string n) ? n : g)}"; } }
         public string Time(double now) { int m = (int)Math.Ceiling(Left(now) / 60); return m <= 1 ? "About a minute left" : m < 60 ? $"About {m} minutes left" : $"About {m / 60} h {m % 60} min left"; }

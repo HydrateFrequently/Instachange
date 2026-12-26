@@ -59,7 +59,7 @@ namespace Instachange
 
         protected override void OnCreate()
         {
-            base.OnCreate(); m_Tool = World.GetOrCreateSystemManaged<InterchangeTool>(); m_Tools = World.GetOrCreateSystemManaged<ToolSystem>(); m_Rules = World.GetOrCreateSystemManaged<RulesSystem>();
+            base.OnCreate(); s_Here = this; m_Tool = World.GetOrCreateSystemManaged<InterchangeTool>(); m_Tools = World.GetOrCreateSystemManaged<ToolSystem>(); m_Rules = World.GetOrCreateSystemManaged<RulesSystem>();
             m_Clean = World.GetOrCreateSystemManaged<CleanSystem>(); m_Layer = World.GetOrCreateSystemManaged<LayTool>();
         }
 
@@ -113,7 +113,7 @@ namespace Instachange
             yield return Wait(3); World.GetOrCreateSystemManaged<SimulationSystem>().selectedSpeed = 0; yield return Frames(5);
             Setup("Traffic", OtherMod.Traffic.On ? "on" : "not there"); Setup("Traffic Manager", OtherMod.Manager.On ? "on" : "not there"); Setup("Screen", $"{Screen.width} x {Screen.height}");
             m_Start = new HashSet<Id>(Roads().Select(s => s.id));
-            var groups = m_Order.run.Select(name => new { name, cases = Group(name)?.Where(c => m_Order.Wants(name + " " + c.Key)).ToList() }).ToList(); m_Progress = new Progress(groups.Where(g => g.cases != null).SelectMany(g => g.cases.Select(c => g.name)));
+            if (m_Order.news != null) Setup("New since " + m_Order.news.since, m_Order.news.Words); var groups = m_Order.run.Select(name => new { name, cases = Cases(m_Order, name) }).ToList(); m_Progress = new Progress(groups.Where(g => g.cases != null).SelectMany(g => g.cases.Select(c => g.name)));
             foreach (var part in groups)
             {
                 string group = part.name; var g = part.cases; m_To.group = group; m_To.name = ""; if (g == null) { m_To.Add("is known", Results.kFail, "there is no such group"); continue; }
@@ -121,6 +121,10 @@ namespace Instachange
             }
             Stop("It ran to its end");
         }
+
+        /// <summary>The cases of a group that this order wants, or null when there is no such group.</summary>
+        private List<KeyValuePair<string, Func<IEnumerator>>> Cases(Order order, string group) => Group(group, order.news)?.Where(c => order.Wants(group, c.Key)).ToList();
+        private string Takes(Order order) => Progress.Words(Progress.Whole(order.run.SelectMany(g => (Cases(order, g) ?? new List<KeyValuePair<string, Func<IEnumerator>>>()).Select(c => g))));
 
         private IEnumerator Case(string name, IEnumerator body)
         {
@@ -145,7 +149,7 @@ namespace Instachange
                 }
             }
             catch (Exception e) { Mod.log.Error(e, "test, the next one"); }
-            if (order.button) { m_Order = null; Say(why, open); return; }
+            if (order.button || order.says) { m_Order = null; Say(ended && order.next != null ? why + ".\n\nThe second part is still to come. Close the game and start it again: it then runs by itself, without your other mods" : why, open); return; }
             if (ended && order.quit) GameManager.QuitGame();
         }
 
