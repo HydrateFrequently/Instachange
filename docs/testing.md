@@ -88,6 +88,7 @@ The End key stops a test. What was found up to then is kept.
 | `flip` | places types of every sort, flips them with the button, builds and compares; flipped twice it is as it was |
 | `other kinds` | Ctrl and a click on the points of ramps |
 | `ramps` | pulls ramps and moves them as a whole, on some types, builds and compares; brought back, a ramp is as it was |
+| `joined ends` | pulls the end of a new road to the open end of another one: a road, a highway, one with other lanes and a two-way one. It has to join, stay through a small pull, come loose with a firm one and join again, and then it is built |
 | `undo` | takes back five changes to one that is placed, then builds nine on empty land, on roads that are there, also on two-way ones that stay one road, and in a ditch, takes each back, and compares roads, bridges, trees, land and money with before |
 | `tight` | with "Allow tight bends" on, every type as small as its slider goes: the game takes it, builds it, compare |
 | `ditches` | clicks the arrows until a road lies in a ditch, then on raised land, builds, and measures the land. The land stays as it is then, so this group has to be the last |

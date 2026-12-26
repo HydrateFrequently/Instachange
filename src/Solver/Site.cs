@@ -88,6 +88,8 @@ namespace RampSolver
         /// <summary>The road that crosses or ends at the highway, for the types with a normal road.</summary>
         public Track road;
         public double roadWidth = 16;
+        /// <summary>Open ends of normal roads that are there and that the new road runs into, at most one on each side. See Stumps.</summary>
+        public readonly List<Stump> roadEnds = new List<Stump>();
         /// <summary>All legs of a star, for the types that take any number of them. Those that run through are here too, as halves of a and b.</summary>
         public readonly List<Spoke> spokes = new List<Spoke>();
         public bool Star => spokes.Count > 0;
@@ -207,6 +209,7 @@ namespace RampSolver
             r.swapped = swapped; r.flipped = flipped;
             foreach (var g in given) r.given[g.Key] = g.Value;
             foreach (var s in spokes) r.spokes.Add(s.Mirrored());
+            foreach (var s in roadEnds) r.roadEnds.Add(s.Mirrored());
             r.inside = inside?.Select(v => new V(-v.x, v.z)).ToArray();
             return r;
         }

@@ -144,7 +144,7 @@ function Fact({ v, texts }) {
 /** The one panel. What Simple shows never moves: Advanced puts the other settings above it, and what comes and goes stands above the settings too. */
 function Settings() {
     const s = useTool(), texts = useTexts(); if (!s) return null;
-    const { t } = texts, p = s.plan, sides = s.place === "highway" || s.place === "ends", crossing = s.place === "crossing", turns = v => () => set("rotation", s.rotation + v);
+    const { t } = texts, p = s.plan, sides = s.place === "highway" || s.place === "ends", crossing = s.place === "crossing", fixed = crossing || s.place === "joined", turns = v => () => set("rotation", s.rotation + v);
     const own = (name, least, most, step, unit, value) => ({ name, least, most, step, unit, value, fixed: true });
     const line = (row, name, about) => h(SizeRow, { key: row.name, row, texts, name, about, onSet: v => set(row.name, v) });
     const sized = row => h(SizeRow, { key: s.type + row.name, row, texts, auto: s.auto });
@@ -174,8 +174,8 @@ function Settings() {
             s.joins === "road" && s.place !== "highway" && !crossing && h(Line, { title: t("THROUGH") }, [[icon("through-highway"), t("THROUGH_HIGHWAY")], [icon("through-single"), t("THROUGH_SINGLE")], [icon("through-avenue"), t("THROUGH_AVENUE")]].map(([src, tooltip], i) =>
                 h(ToolButton, { key: i, src, selected: s.through === i, tooltip, onSelect: () => set("through", i) }))),
             h(Line, { title: t("PREFER") }, toggle(texts, s, "compact", icon("compact")), toggle(texts, s, "flow", icon("flow")), toggle(texts, s, "low", icon("low"))),
-            h(Line, { title: t(crossing ? "FLIP" : sides ? "SIDE" : "ROTATION") }, flip,
-                !crossing && (sides ? h(ToolButton, { src: TURN, tooltip: t("SIDE_HINT"), onSelect: turns(180) }) : h(Stepper, { value: `${s.rotation}°`, less: LEFT, more: RIGHT, tip: t("ROTATION_HINT"), onLess: turns(-15), onMore: turns(15) }))),
+            h(Line, { title: t(fixed ? "FLIP" : sides ? "SIDE" : "ROTATION") }, flip,
+                !fixed && (sides ? h(ToolButton, { src: TURN, tooltip: t("SIDE_HINT"), onSelect: turns(180) }) : h(Stepper, { value: `${s.rotation}°`, less: LEFT, more: RIGHT, tip: t("ROTATION_HINT"), onLess: turns(-15), onMore: turns(15) }))),
             // Another go at a picked type finds nearly the same again, so this is only for "Best fit".
             !s.type && h(Line, { title: t("VARIANT") }, h(Stepper, { value: s.variant, less: LEFT, more: RIGHT, tip: t("VARIANT_HINT"), lessTip: t("PREVIOUS"), moreTip: t("NEXT"), lessOff: s.variant <= 1, onLess: () => set("variant", -1), onMore: () => set("variant", 1) }))),
         h("div", { className: "instachange-group" },
