@@ -52,21 +52,22 @@ Shades come from the original game's UI, not from its mods.
 |---|---|
 | Tiles | one for each shape that players know by name. Shapes joined by a slider share one type and its settings, like double roundabout and dogbone |
 | Small panel | what starts a new design: place, number of roads, preferences, overall size, variant |
-| Workshop, Simple | at most three sizes and the highest road (`Sheet.Few`), plus everything the player has set |
-| Workshop, Advanced | every setting |
-| Map | the same values as in the workshop, set by hand |
+| All Settings, Simple | at most three sizes and the highest road (`Sheet.Few`), plus everything the player has set |
+| All Settings, Advanced | every setting |
+| Map | the same values as in All Settings, set by hand |
 | Options page | only what concerns the computer, such as performance rendering |
 
 ## What changes, and what is remembered
 
-- **Workshop and map:** one setting changes and the others stay, unless "Auto change all" is ticked (owner). When it no longer fits, the others give way, only as much as needed and without a jump. What the player has set stays (owner; not built yet: today arrows and bends let all others go once, and size sliders refuse). Only when that isn't enough does the nearest shape show in red.
+- **All Settings and map:** one setting changes and the others stay, unless "Auto change all" is ticked (owner). When it no longer fits, the others give way, only as much as needed and without a jump. What the player has set stays (owner; not built yet: today arrows and bends let all others go once, and size sliders refuse). Only when that isn't enough does the nearest shape show in red.
 - **Small panel:** these settings work out a new design, so the sizes may change.
 - **All of a kind:** the value is kept for the next interchange.
 - **Only one ramp, road or end:** it belongs to this interchange, and the next one starts without it.
-- **Way back:** each change to a single part is listed in the workshop and can be put back there (proposed, not built).
+- **Way back:** each change to a single part is listed in All Settings and can be put back there (proposed, not built).
 
 ## Words
 
 - "Road end", not stub, leg or highway end.
 - "Instachange chooses", not "the solver chooses". Players don't know the solver.
 - One name for one thing, in panels, hints and tiles. Look through `Catalog` before adding a text.
+- "All Settings" is the large panel. The code calls it the workshop, but players never see that word.
