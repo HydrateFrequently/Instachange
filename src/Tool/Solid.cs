@@ -5,7 +5,7 @@ using RampSolver;
 namespace Instachange
 {
     /// <summary>
-    /// The arrow that takes a road up or down, and the sign beside it, as a pile of level layers, the lowest first. The game's overlay draws only flat shapes, one
+    /// The arrow that takes a road up or down, and the sign at its tail, as a pile of level layers, the lowest first. The game's overlay draws only flat shapes, one
     /// over the other, so a pile of them looks solid. The arrow is a thick plate that faces the player, in the manner of the arrow over a building of the original
     /// game that is levelling up: broad, with round corners, a bright rim, and a fill that gets darker downwards. Of each layer the edge towards the player shows, and what the next one leaves free.
     /// </summary>
@@ -62,13 +62,27 @@ namespace Instachange
         /// <summary>The rim of a sign: narrower than that of the arrow, so that its bar has room for the fill.</summary>
         private const double kSignRim = 0.5;
 
-        /// <summary>What the sign beside an arrow shows: a ditch like \__/, raised land like the same upside down, or a tunnel like a square that is open at the bottom, as its mouth looks from the road.</summary>
-        public enum Shape { Ditch, Raised, Tunnel }
-        /// <summary>How wide and how high the square of a tunnel is.</summary>
-        public const double kSquare = 9;
+        /// <summary>What the sign at the tail of an arrow shows: a bridge like a deck on three pillars, a ditch like \__/, raised land like the same upside down, or a tunnel like a square that is open at the bottom, as its mouth looks from the road.</summary>
+        public enum Shape { Bridge, Ditch, Raised, Tunnel }
+        /// <summary>How wide and how high the square of a tunnel is, how thick the pillars of a bridge are, and how far the sign is from the arrow.</summary>
+        public const double kSquare = 9, kPillar = 1.8, kGap = 3.2;
         public static double High(Shape shape) => shape == Shape.Tunnel ? kSquare : kSignHigh;
 
-        /// <summary>The sign beside an arrow: a bent bar with a square profile and sharp corners, with the rim and the fill of the arrow.</summary>
+        /// <summary>The sign for where a road lies after the click (see Layers.Level), or null on the ground.</summary>
+        public static Shape? Of(int level) => level == Layers.kOnBridge ? Shape.Bridge : level == Layers.kInDitch ? Shape.Ditch : level == Layers.kInTunnel ? Shape.Tunnel : (Shape?)null;
+
+        /// <summary>How high an arrow is together with its sign.</summary>
+        public static double Tall(int level) { var shape = Of(level); return shape == null ? kLength : kLength + kGap + High(shape.Value); }
+
+        /// <summary>An arrow with its sign. The sign is always at the tail: under an arrow that points up, and over one that points down.</summary>
+        public static List<Layer> Whole(int level, bool up)
+        {
+            var arrow = Arrow(up); var of = Of(level); if (of == null) return arrow; var sign = Sign(of.Value); var r = new List<Layer>(up ? sign : arrow); double from = kGap + (up ? High(of.Value) : kLength);
+            foreach (var x in up ? arrow : sign) { var l = x; l.along += from; r.Add(l); }
+            return r;
+        }
+
+        /// <summary>The sign alone: a bent bar with a square profile and sharp corners, with the rim and the fill of the arrow.</summary>
         public static List<Layer> Sign(Shape shape)
         {
             var r = new List<Layer>(); double high = High(shape); int n = (int)Math.Round(high / kStep);
@@ -84,15 +98,16 @@ namespace Instachange
         /// <summary>One layer of a sign without so much all around its border: one bar in the level part, and one in each leg beyond it.</summary>
         private static void Bar(List<Layer> to, Shape shape, double at, double from, double less, double near, double wide, double shade)
         {
-            double high = High(shape), foot = shape == Shape.Tunnel ? kSquare / 2 : kSignWide / 4, lean = shape == Shape.Tunnel ? 0 : (kSignWide / 2 - foot) / kSignHigh, slant = Math.Sqrt(1 + lean * lean); if (from < less - 1e-9 || from > high - less + 1e-9) return;
-            double outer = foot + lean * from - less * slant, inner = foot + lean * from - (kSignThick - less) * slant;
-            if (from <= kSignThick - less) { to.Add(new Layer { along = at, near = near, half = outer, wide = wide, shade = shade }); return; }
-            foreach (int s in new[] { -1, 1 }) to.Add(new Layer { side = s * (outer + inner) / 2, along = at, near = near, half = (outer - inner) / 2, wide = wide, shade = shade });
+            bool leans = shape == Shape.Ditch || shape == Shape.Raised; double high = High(shape), foot = leans ? kSignWide / 4 : shape == Shape.Tunnel ? kSquare / 2 : kSignWide / 2, lean = leans ? (kSignWide / 2 - foot) / kSignHigh : 0, slant = Math.Sqrt(1 + lean * lean); if (from < less - 1e-9 || from > high - less + 1e-9) return;
+            double outer = foot + lean * from - less * slant, inner = foot + lean * from - (kSignThick - less) * slant; Action<double, double> bar = (side, half) => to.Add(new Layer { side = side, along = at, near = near, half = half, wide = wide, shade = shade });
+            if (from <= kSignThick - less) { bar(0, outer); return; }
+            // The outer pillars of a bridge stand a little inwards from the ends of its deck.
+            if (shape == Shape.Bridge) foreach (int s in new[] { -1, 0, 1 }) bar(s * (foot - kPillar), kPillar / 2 - less); else foreach (int s in new[] { -1, 1 }) bar(s * (outer + inner) / 2, (outer - inner) / 2);
         }
 
         /// <summary>
         /// The colour of an arrow and its sign, by where the road lies after the click (see Layers.Level). All are from the stylesheet of the game's own UI (index.css, 1.7):
-        /// a bridge has the blue of titles (accentColorNormal), and a tunnel the brown of the bars for negative values, a little darker. Where the road lies on the land, also when that is dug away for it, it is the highlightGreen.
+        /// a bridge has the blue of titles (accentColorNormal), and a tunnel the brown of the bars for negative values, a little darker. Where the road lies on the land, also when that is dug away or raised for it, it is the highlightGreen.
         /// </summary>
         public static float[] Color(int level) { int c = level == Layers.kOnBridge ? 0x4bc3f1 : level == Layers.kInTunnel ? 0x805737 : 0x41d880; return new[] { (c >> 16) / 255f, (c >> 8 & 255) / 255f, (c & 255) / 255f }; }
     }
