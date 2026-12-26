@@ -511,8 +511,12 @@ namespace RampSolver
                 if (!Built(t, out double lo, out double hi)) continue;
                 if (t.floor == null)
                 {
-                    if (shown != null && shown.TryGetValue(t.name, out var was) && Needs(t, true, out double least, out double most)) { lo = Rest(t, -1, lo, least, was[0], moving); hi = Rest(t, 1, hi, most, was[1], moving); }
-                    rests[t.name] = new[] { lo, hi };
+                    if (Needs(t, true, out double least, out double most))
+                    {
+                        // It goes along with what needs the road, in and out, so nobody is left with a long end after making a size larger and smaller again.
+                        if (shown != null && shown.TryGetValue(t.name, out var was)) { lo = Rest(t, -1, lo, least, was[0] + least - was[2], moving); hi = Rest(t, 1, hi, most, was[1] + most - was[3], moving); }
+                        rests[t.name] = new[] { lo, hi, least, most };
+                    }
                 }
                 span[t] = new[] { lo - Stands(t, -1), hi + Stands(t, 1) };
             }
@@ -581,13 +585,13 @@ namespace RampSolver
             Together();
         }
 
-        /// <summary>From where to where each new highway and road is built, before its stubs: how far they go on until they lie on the ground.</summary>
+        /// <summary>From where to where each new highway and road is built, before its stubs, and from where to where something needs it. Between the two it goes on until it lies on the ground.</summary>
         public readonly Dictionary<string, double[]> rests = new Dictionary<string, double[]>();
 
         /// <summary>
         /// Where a new road ends when it is shown with an end already. On hills it meets the ground at several places, and the first of them comes and goes with every small change, by hundreds of metres.
-        /// So the end stays where it is while the road lies on the ground there, or else goes to the nearest place where it does. moving: until the change is over it stays also where the road is a bridge.
-        /// usual: where it would end by itself. need: as far as something needs the road. was: where it is shown.
+        /// So the end stays as far from what needs the road as it is while the road lies on the ground there, or else goes to the nearest place where it does. moving: until the change is over it stays also where the road is a bridge.
+        /// usual: where it would end by itself. need: as far as something needs the road. was: where it is shown, moved along with the need.
         /// </summary>
         private double Rest(Track t, int end, double usual, double need, double was, bool moving)
         {

@@ -1581,13 +1581,15 @@ internal static class ToolTest
         {
             var city = new FakeCity { ground = v => 500 + 9 * Math.Sin(v.x / 210 + 0.4) + 7 * Math.Cos(v.z / 170) + 4 * Math.Sin((v.x + v.z) / 90) }; var c = Pick(name); var a = Aim.At(city, new V(), c); var r = Ask(city, c.Ask(a, 8).ToString()); if (!(bool)r["ok"]) { Console.WriteLine("       " + name + ": no plan here"); return; }
             var p = Drawn.Of(r["plans"][0], a, 0); Check(p.rests != null && p.rests.Any(), "no road ends in the answer"); var h = p.Handles().First(x => x.knob != Drawn.kBend && x.knob != Settings.kStub); var shown = p; double far = 0, free = 0;
-            Func<Drawn, Drawn, double> ends = (x, y) => ((JObject)x.rests).Properties().Max(e => y.rests[e.Name] == null ? 0 : Enumerable.Range(0, 2).Max(i => { double by = (double)y.rests[e.Name][i] - (double)e.Value[i]; return Math.Abs((double)e.Value[i]) < 200 ? 0 : i == 0 ? by : -by; })); // only back inwards: outwards more road was needed. Close to the middle is where the highway of a T ends, which moves with its ramps
+            Func<Drawn, Drawn, double> ends = (x, y) => ((JObject)x.rests).Properties().Max(e => y.rests[e.Name] == null ? 0 : Enumerable.Range(0, 2).Max(i => { double by = (double)y.rests[e.Name][i] - (double)y.rests[e.Name][i + 2] - (double)e.Value[i] + (double)e.Value[i + 2]; return Math.Abs((double)e.Value[i]) < 200 ? 0 : i == 0 ? by : -by; })); // measured from what needs the road, and only back inwards. Close to the middle is where the highway of a T ends, which moves with its ramps
             for (int i = 1; i <= 8; i++)
             {
                 c.Drag(p, h, false, h.value + i * 2); r = Ask(city, c.AskOn(a, shown, true, 2).ToString()); if (!(bool)r["ok"]) continue; var d = Drawn.Of(r["plans"][0], a, 0); double back = ends(shown, d); far = Math.Max(far, back); shown = d;
                 r = Ask(city, c.Ask(a, 2).ToString()); if ((bool)r["ok"]) free = Math.Max(free, ends(shown, Drawn.Of(r["plans"][0], a, 0)));
             }
             Check(far < 0.1, $"{name}: a road end jumps back by {far:0} m while dragging"); Console.WriteLine($"       {name}: back by {far:0.0} m at most, without it {free:0} m");
+            // Larger and back again leaves no long ends, on flat land.
+            var flat = new FakeCity(); r = Ask(flat, c.Ask(a, 4).ToString()); if ((bool)r["ok"]) { var x = Drawn.Of(r["plans"][0], a, 0); var s = x; foreach (double by in new[] { 12.0, 25, 12, 0 }) { c.Drag(x, h, false, x.used.TryGetValue(h.knob, out double v) ? v + by : h.value + by); r = Ask(flat, c.AskOn(a, s, false, 2).ToString()); if ((bool)r["ok"]) s = Drawn.Of(r["plans"][0], a, 0); } bool other = !x.swapped.OrderBy(o => o).SequenceEqual(s.swapped.OrderBy(o => o)); /* bridges change only where they have to, so not back again */ Check(!(bool)r["ok"] || Apart(x, s) < (other ? 30 : 1), $"{name}: larger and back again leaves it {Apart(x, s):0} m off"); c.Drag(p, h, false, h.value + 16); }
             r = Ask(city, c.AskOn(a, shown, false, 4).ToString()); if (!(bool)r["ok"]) return; var last = Drawn.Of(r["plans"][0], a, 0); r = Ask(city, c.AskOn(a, last, false, 4).ToString()); Check((bool)r["ok"] && Apart(last, Drawn.Of(r["plans"][0], a, 0)) < 0.1, name + ": asked again it moves once more");
         });
         Test("tool: sizes give way from what is shown", () =>
@@ -1600,9 +1602,9 @@ internal static class ToolTest
         });
         Test("interface: road ends", () =>
         {
-            var c = Pick("Diamond"); var a = Aim.At(new FakeCity(), new V(), c); foreach (string bad in new[] { "3", "{'A+':1}", "{'A+':[1]}", "{'A+':['x',2]}" }) { var q = c.Ask(a, 1); q["road_ends"] = JToken.Parse(bad.Replace('\'', '"')); Check(!(bool)Ask(new FakeCity(), q.ToString())["ok"], "taken: " + bad); }
+            var c = Pick("Diamond"); var a = Aim.At(new FakeCity(), new V(), c); foreach (string bad in new[] { "3", "{'A+':1}", "{'A+':[1]}", "{'A+':['x',2,3,4]}", "{'A+':[1,2]}" }) { var q = c.Ask(a, 1); q["road_ends"] = JToken.Parse(bad.Replace('\'', '"')); Check(!(bool)Ask(new FakeCity(), q.ToString())["ok"], "taken: " + bad); }
             // Names of another type and places far off do no harm.
-            var o = c.Ask(a, 2); o["road_ends"] = JObject.Parse("{\"X+\":[1,2],\"A+\":[-90000,90000]}"); Check((bool)Ask(new FakeCity(), o.ToString())["ok"], "road ends that can't be kept");
+            var o = c.Ask(a, 2); o["road_ends"] = JObject.Parse("{\"X+\":[1,2,3,4],\"A+\":[-90000,90000,0,0]}"); Check((bool)Ask(new FakeCity(), o.ToString())["ok"], "road ends that can't be kept");
         });
         Test("tool: which highways can bend", () =>
         {

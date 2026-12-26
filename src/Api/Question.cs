@@ -100,7 +100,7 @@ namespace Instachange
             q.gap = q.Number(o, "carriageway_gap", 8, 80);
             q.keepRoads = q.Switch(o, "keep_roads", true); q.diagnostics = q.Switch(o, "diagnostics", false); q.nearest = q.Switch(o, "nearest", false); q.flip = q.Switch(o, "flip", false); q.moving = q.Switch(o, "moving", false);
             if (!None(o["swapped"])) { if (o["swapped"] is JArray w && w.All(x => x.Type == JTokenType.String)) q.swapped = w.Select(x => (string)x).ToArray(); else q.Bad("swapped: a list of texts, as a plan has it."); }
-            if (!None(o["road_ends"])) { if (o["road_ends"] is JObject e && e.Properties().All(x => x.Value is JArray a && a.Count == 2 && a.All(v => v.Type == JTokenType.Integer || v.Type == JTokenType.Float))) q.rests = e.Properties().ToDictionary(x => x.Name, x => x.Value.Select(v => (double)v).ToArray()); else q.Bad("road_ends: as a plan has it, two numbers for each road."); }
+            if (!None(o["road_ends"])) { if (o["road_ends"] is JObject e && e.Properties().All(x => x.Value is JArray a && a.Count == 4 && a.All(v => v.Type == JTokenType.Integer || v.Type == JTokenType.Float))) q.rests = e.Properties().ToDictionary(x => x.Name, x => x.Value.Select(v => (double)v).ToArray()); else q.Bad("road_ends: as a plan has it, four numbers for each road."); }
             q.lookAround = q.Number(o, "look_around", 100, 1200) ?? 600; q.seconds = q.Number(o, "seconds", 0.1, 3600) ?? 40;
 
             q.type = q.Text(o, "type"); List<Recipe> types = null;
