@@ -216,7 +216,7 @@ namespace Instachange
         private static JObject Pulled(Place place, Pull.Done d)
         {
             Func<V, JArray> at = v => new JArray(Math.Round((place.left ? -v.x : v.x) + place.origin.x, 2), Math.Round(v.z + place.origin.z, 2));
-            return new JObject { [Pull.kAt] = Math.Round(d.at, 4), [Pull.kAside] = Math.Round(d.asked, 2), ["came"] = Math.Round(d.came, 2), ["tightest_m"] = (int)Math.Round(d.tightest), ["at"] = at(d.place), ["without"] = new JArray(d.before.Where((v, i) => i % 2 == 0 || i == d.before.Length - 1).Select(at)) };
+            return new JObject { [Pull.kAt] = Math.Round(d.at, 4), [Pull.kAside] = Math.Round(d.asked, 2), ["came"] = Math.Round(d.came, 2), [Pull.kMoveAside] = Math.Round(d.move.x, 2), [Pull.kMoveAhead] = Math.Round(d.move.z, 2), ["moved"] = new JArray(Math.Round(d.moved.x, 2), Math.Round(d.moved.z, 2)), ["ahead"] = new JArray(Math.Round(place.left ? -d.ahead.x : d.ahead.x, 5), Math.Round(d.ahead.z, 5)), ["tightest_m"] = (int)Math.Round(d.tightest), ["at"] = at(d.place), ["without"] = new JArray(d.before.Where((v, i) => i % 2 == 0 || i == d.before.Length - 1).Select(at)) };
         }
         private static JArray At(P p) => new JArray(new JValue((float)p.x), new JValue((float)p.y), new JValue((float)p.z));
 

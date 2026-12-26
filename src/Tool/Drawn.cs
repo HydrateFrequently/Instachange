@@ -61,7 +61,7 @@ namespace Instachange
         /// <summary>The ramps that can be pulled aside as a whole, and those that are: see Pull. Without a pull the line is null, and the ramp runs as it is drawn.</summary>
         public readonly HashSet<string> can = new HashSet<string>();
         public readonly Dictionary<string, Pulled> pulls = new Dictionary<string, Pulled>();
-        public sealed class Pulled { public double at, aside, came; public int tightest; public V place; public V[] without; }
+        public sealed class Pulled { public double at, aside, came; public int tightest; public V place; public V[] without; public V move, ahead; }
         /// <summary>The codes of the rules that it breaks, the worst first: then it is what comes nearest where nothing fits. See Nearest.</summary>
         public readonly List<string> breaks = new List<string>();
         /// <summary>The same as the solver says them.</summary>
@@ -88,7 +88,7 @@ namespace Instachange
             if (p["ramp_settings"] is JObject own) foreach (var u in own) d.ramps[u.Key] = (double)u.Value;
             if (p["ramp_levels"] is JObject levels) foreach (var u in levels) d.levels[Solver.One(Stack.kLevel, u.Key)] = u.Value.Select(x => (int)x).ToArray();
             if (p["can_pull"] is JArray can) d.can.UnionWith(can.Select(x => (string)x));
-            if (p["ramp_pulls"] is JObject pulls) foreach (var u in pulls) d.pulls[u.Key] = new Pulled { at = (double)u.Value[RampSolver.Pull.kAt], aside = (double)u.Value[RampSolver.Pull.kAside], came = (double)u.Value["came"], tightest = (int)u.Value["tightest_m"], place = Flat(u.Value["at"]), without = u.Value["without"].Select(Flat).ToArray() };
+            if (p["ramp_pulls"] is JObject pulls) foreach (var u in pulls) d.pulls[u.Key] = new Pulled { at = (double)u.Value[RampSolver.Pull.kAt], aside = (double)u.Value[RampSolver.Pull.kAside], came = (double)u.Value["came"], tightest = (int)u.Value["tightest_m"], place = Flat(u.Value["at"]), move = new V((double)u.Value[RampSolver.Pull.kMoveAside], (double)u.Value[RampSolver.Pull.kMoveAhead]), ahead = Flat(u.Value["ahead"]), without = u.Value["without"].Select(Flat).ToArray() };
             foreach (var n in p["nodes"]) { var j = new Joint { at = Place(n["at"]) }; if (n["joins"] != null && Id.Read((string)n["joins"], out var id)) j.joins = id; d.nodes.Add(j); }
             foreach (var r in p["roads"])
             {
@@ -155,6 +155,14 @@ namespace Instachange
                 best = off.Length; at = (far[i - 1] + s) / all; aside = off.Dot(new V(u.z, -u.x)) >= 0 ? best : -best;
             }
             if (left) aside = -aside;
+        }
+
+        /// <summary>The settings that move a ramp as a whole, when the pointer has gone that way since it was taken. How far it was moved before counts as well.</summary>
+        public void Along(string ramp, V by, bool left, out double aside, out double ahead)
+        {
+            V way; aside = ahead = 0; if (pulls.TryGetValue(ramp, out var p)) { way = p.ahead; aside = p.move.x; ahead = p.move.z; }
+            else { var line = Without(ramp); if (line.Length < 2) return; double all = 0, so = 0; for (int k = 1; k < line.Length; k++) all += (line[k] - line[k - 1]).Length; int i = 1; while (i < line.Length - 1 && (so += (line[i] - line[i - 1]).Length) < all / 2) i++; way = line[i] - line[i - 1]; way = way * (1 / Math.Max(1e-6, way.Length)); }
+            double right = by.Dot(new V(way.z, -way.x)); aside += left ? -right : right; ahead += by.Dot(way);
         }
 
         private static V Flat(JToken t) => new V((double)t[0], (double)t[1]);

@@ -52,9 +52,9 @@ namespace RampSolver
                 var one = s_Rules.First(x => x.name == name); if (v.Length != 1 || whole.Length == at + 1 || v[0] < one.least || v[0] > one.most) return FormattableString.Invariant($"{whole}: one number, {one.least:0} to {one.most:0} metres, for one end of a road");
                 site.given[whole] = v; return null;
             }
-            if (name == Pull.kAt || name == Pull.kAside)
+            if (Pulls(name))
             {
-                bool aside = name == Pull.kAside; double from = aside ? -Pull.kMost : Pull.kFirst, to = aside ? Pull.kMost : Pull.kLast; if (at < 0 || v.Length != 1 || whole.Length == at + 1 || v[0] < from || v[0] > to) return FormattableString.Invariant($"{name}@ and the name of a ramp: one number, {from:0.##} to {to:0.##}"); site.given[whole] = v; return null;
+                bool aside = name != Pull.kAt; double from = aside ? -Pull.kMost : Pull.kFirst, to = aside ? Pull.kMost : Pull.kLast; if (at < 0 || v.Length != 1 || whole.Length == at + 1 || v[0] < from || v[0] > to) return FormattableString.Invariant($"{name}@ and the name of a ramp: one number, {from:0.##} to {to:0.##}"); site.given[whole] = v; return null;
             }
             if (at >= 0 && name == Stack.kLevel)
             {
@@ -90,6 +90,9 @@ namespace RampSolver
             site.given[whole] = v; return null;
         }
 
+        /// <summary>Settings that are only for one ramp, see Pull.</summary>
+        private static bool Pulls(string name) => name == Pull.kAt || name == Pull.kAside || name == Pull.kMoveAside || name == Pull.kMoveAhead;
+
         /// <summary>
         /// Where outer ramps run, at least: how far out from the middle, and how far along the highways they begin and end. Without them an outer ramp
         /// goes as close around the others as it can, so it moves when one of those changes. For one ramp alone, or without its name for all.
@@ -103,7 +106,7 @@ namespace RampSolver
         /// <summary>Whether a type has a setting with this name, also for one ramp alone.</summary>
         public static bool Has(Recipe type, string name)
         {
-            int at = name.IndexOf('@'); if (at > 0) name = name.Substring(0, at); if (at > 0 && (name == Stack.kLevel || name == Pull.kAt || name == Pull.kAside)) return true;
+            int at = name.IndexOf('@'); if (at > 0) name = name.Substring(0, at); if (at > 0 && (name == Stack.kLevel || Pulls(name))) return true;
             return type.knobs.Any(k => k.name == name && (at < 0 || !k.whole)) || s_Places.Contains(name) && type.knobs.Any(k => k.name == "outer_radius");
         }
 

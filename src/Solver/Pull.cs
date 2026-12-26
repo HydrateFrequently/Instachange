@@ -57,13 +57,32 @@ namespace RampSolver
         }
 
         private double[] Miss(double[] x, V to) { Line(x, 1, out var p, out var h); return Miss(x, to, p, h); }
-        private double[] Miss(double[] x, V to, V[] p, double[] h)
+        /// <summary>The place on the line so far along it, from 0 to 1.</summary>
+        private V Lies(double[] x, double along, V[] p, double[] h)
         {
-            var e = stop(x[m_Parts + 4] * 100); double f = Math.Max(0, Math.Min(x[m_Parts + 2], 0.99999)) * m_Parts; int i = (int)f; f -= i;
+            double f = Math.Max(0, Math.Min(along, 0.99999)) * m_Parts; int i = (int)f; f -= i;
             // Between two places on a curve through them, not on the chord.
             double l = x[m_Parts + 1] * 100 / m_Parts; V a = p[i], d = p[i + 1], va = V.Along(h[i]) * l, vd = V.Along(h[i + 1]) * l; double g = f * f, c = g * f;
-            V at = a * (2 * c - 3 * g + 1) + va * (c - 2 * g + f) + d * (3 * g - 2 * c) + vd * (c - g);
-            return new[] { (p[m_Parts].x - e.Key.x) / 100, (p[m_Parts].z - e.Key.z) / 100, h[m_Parts] - e.Value - Turns, (at.x - to.x) / 100, (at.z - to.z) / 100 };
+            return a * (2 * c - 3 * g + 1) + va * (c - 2 * g + f) + d * (3 * g - 2 * c) + vd * (c - g);
+        }
+        /// <summary>How far it is from what it has to do. First its end. Then the place that it is held at. When all of it moves, in place of that: how far each of some places is beside where it should be.</summary>
+        private double[] Miss(double[] x, V to, V[] p, double[] h)
+        {
+            var e = stop(x[m_Parts + 4] * 100); var r = new double[3 + Rows]; r[0] = (p[m_Parts].x - e.Key.x) / 100; r[1] = (p[m_Parts].z - e.Key.z) / 100; r[2] = h[m_Parts] - e.Value - Turns;
+            if (m_Places == null) { V at = Lies(x, x[m_Parts + 2], p, h); r[3] = (at.x - to.x) / 100; r[4] = (at.z - to.z) / 100; }
+            else for (int k = 0; k < m_Places.Length; k++) r[3 + k] = (Lies(x, s_Along[k], p, h) - m_Places[k] - to).Dot(m_Asides[k]) / 100;
+            return r;
+        }
+        private int Rows => m_Places?.Length ?? 2;
+
+        /// <summary>When all of it moves: some places along it, where they were, and which way is aside there. How hard they are held to their distance from each other, how easily the ends slide then, and how far its middle may stay behind, to which 15 percent of the way are added.</summary>
+        private static readonly double[] s_Along = { 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8 }; private const double kRigid = 10000, kLag = 5, kEasily = 1e-3; private V[] m_Places, m_Asides; private double? m_StayOut, m_StayIn;
+
+        /// <summary>All of it goes that way, as much in its shape as it can, and the ends slide along their roads. The result is how far it came, from 0 to 1.</summary>
+        public double Move(V by)
+        {
+            Line(Pack(), 1, out var p, out var h); m_Places = s_Along.Select(t => Lies(Pack(), t, p, h)).ToArray(); m_Asides = s_Along.Select(t => V.Right(h[(int)(t * m_Parts)])).ToArray();
+            double r = To(new V(0, 0), by); m_Places = null; return r;
         }
         /// <summary>Full turns that the headings at both ends don't show.</summary>
         private double Turns => m_Turns ?? (m_Turns = Math.Round((m_Full - (stop(0).Value - start(0).Value)) / (2 * Math.PI)) * 2 * Math.PI).Value;
@@ -72,7 +91,7 @@ namespace RampSolver
         /// <summary>One place to go to. stiff: how hard it is to slide the ends.</summary>
         private bool Solve(V to, double stiff)
         {
-            const int kLong = 0, kWhere = 1, kOut = 2, kIn = 3, kMiss = 4, kOther = 9; const double hard = 20000; double w = 1.0 / m_Parts;
+            const int kLong = 0, kWhere = 1, kOut = 2, kIn = 3, kMiss = 4; int kOther = kMiss + 3 + Rows; const double hard = 20000; double w = 1.0 / m_Parts;
             var x = Pack(); int soft = Math.Max(1, (int)Math.Ceiling(stub / m_Length * m_Parts)); Line(x, 1, out var p, out var h); var miss = Miss(x, to, p, h);
             for (int pass = 0; pass < 60; pass++)
             {
@@ -88,15 +107,21 @@ namespace RampSolver
                 }
                 // The straight pieces at the ends stay.
                 for (int i = 0; i <= m_Parts; i++) if (i < (joinsOut ? soft : 1) || i > m_Parts - (joinsIn ? soft : 1)) { main[i] += 1e9; b[i, kOther] -= 1e9 * x[i]; }
-                d[kOut, kOut] = stiff; d[kOut, kOther] = -stiff * x[m_Parts + 3]; d[kIn, kIn] = stiff; d[kIn, kOther] = -stiff * x[m_Parts + 4]; d[kLong, kLong] += 1e-3; d[kWhere, kWhere] += 1e-3;
+                foreach (int s in new[] { kOut, kIn }) { double? stay = s == kOut ? m_StayOut : m_StayIn; double firm = stay != null ? 1e9 : stiff; d[s, s] = firm; d[s, kOther] = -firm * (x[m_Parts + 1 + s] - (stay ?? 0) / 100); } d[kLong, kLong] += 1e-3; d[kWhere, kWhere] += 1e-3;
                 // More bend at one place turns all that comes after it around that place.
-                double f = Math.Max(0, Math.Min(x[m_Parts + 2], 0.99999)) * m_Parts; int n = (int)f; f -= n; V at = to + new V(miss[3], miss[4]) * 100, end = p[m_Parts]; double l = x[m_Parts + 1];
-                for (int i = 1; i < m_Parts; i++) { V e = end - p[i], a = at - p[i]; double part = i <= n ? w : 0; b[i, kMiss] = -e.z * w / 100; b[i, kMiss + 1] = e.x * w / 100; b[i, kMiss + 2] = w; b[i, kMiss + 3] = -a.z * part / 100; b[i, kMiss + 4] = a.x * part / 100; }
+                double f = Math.Max(0, Math.Min(x[m_Parts + 2], 0.99999)) * m_Parts; int n = (int)f; f -= n; V end = p[m_Parts]; double l = x[m_Parts + 1];
+                for (int i = 1; i < m_Parts; i++) { V e = end - p[i]; b[i, kMiss] = -e.z * w / 100; b[i, kMiss + 1] = e.x * w / 100; b[i, kMiss + 2] = w; }
                 Action<int, int, double> set = (r, c, v) => { d[r, kMiss + c] = v; d[kMiss + c, r] = v; };
-                set(kLong, 0, (end.x - p[0].x) / l / 100); set(kLong, 1, (end.z - p[0].z) / l / 100); set(kLong, 3, (at.x - p[0].x) / l / 100); set(kLong, 4, (at.z - p[0].z) / l / 100);
-                V along = V.Along(h[n] + (h[n + 1] - h[n]) * f) * l; set(kWhere, 3, along.x); set(kWhere, 4, along.z);
-                foreach (int s in new[] { kOut, kIn }) { var y = (double[])x.Clone(); y[m_Parts + 1 + s] += 0.01; var there = Miss(y, to); for (int i = 0; i < 5; i++) set(s, i, (there[i] - miss[i]) / 0.01); }
-                for (int i = 0; i < 5; i++) d[kMiss + i, kOther] = -miss[i];
+                set(kLong, 0, (end.x - p[0].x) / l / 100); set(kLong, 1, (end.z - p[0].z) / l / 100);
+                // A place on it that is held one way.
+                Action<int, double, V> hold = (row, along, way) =>
+                {
+                    V at = Lies(x, along, p, h); int last = (int)(Math.Max(0, Math.Min(along, 0.99999)) * m_Parts); for (int i = 1; i <= last; i++) { V a = at - p[i]; b[i, kMiss + row] = (a.x * way.z - a.z * way.x) * w / 100; } set(kLong, row, (at - p[0]).Dot(way) / l / 100);
+                };
+                if (m_Places == null) { hold(3, x[m_Parts + 2], new V(1, 0)); hold(4, x[m_Parts + 2], new V(0, 1)); V along = V.Along(h[n] + (h[n + 1] - h[n]) * f) * l; set(kWhere, 3, along.x); set(kWhere, 4, along.z); }
+                else for (int k = 0; k < m_Places.Length; k++) { hold(3 + k, s_Along[k], m_Asides[k]); d[kMiss + 3 + k, kMiss + 3 + k] = -1 / kRigid; }
+                foreach (int s in new[] { kOut, kIn }) { var y = (double[])x.Clone(); y[m_Parts + 1 + s] += 0.01; var there = Miss(y, to); for (int i = 0; i < miss.Length; i++) set(s, i, (there[i] - miss[i]) / 0.01); }
+                for (int i = 0; i < miss.Length; i++) d[kMiss + i, kOther] = -miss[i];
                 // First without the added bend, then that.
                 for (int i = 1; i <= m_Parts; i++) { double q = side[i - 1] / main[i - 1]; main[i] -= q * side[i - 1]; for (int c = 0; c <= kOther; c++) b[i, c] -= q * b[i - 1, c]; }
                 var inner = new double[m_Parts + 1, kOther + 1]; for (int c = 0; c <= kOther; c++) for (int i = m_Parts; i >= 0; i--) inner[i, c] = (b[i, c] - (i < m_Parts ? side[i] * inner[i + 1, c] : 0)) / main[i];
@@ -106,7 +131,7 @@ namespace RampSolver
                 for (int i = 0; i <= m_Parts; i++) { more[i] = inner[i, kOther]; for (int c = 0; c < kOther; c++) more[i] -= inner[i, c] * o[c]; step = Math.Max(step, Math.Abs(more[i]) / 1.5); }
                 double go = Math.Min(1, 1 / Math.Max(1e-9, step)); for (int i = 0; i <= m_Parts; i++) x[i] += more[i] * go; for (int i = 0; i < 4; i++) x[m_Parts + 1 + i] += o[i] * go;
                 if (!(x[m_Parts + 1] > 0.2)) return false; Line(x, 1, out p, out h); miss = Miss(x, to, p, h);
-                if (go == 1 && step < 1e-3 && miss.All(v => Math.Abs(v) * 100 < kClose)) { Unpack(x); return true; }
+                if (go == 1 && step < 1e-3 && miss.Take(m_Places == null ? 5 : 3).All(v => Math.Abs(v) * 100 < kClose)) { Unpack(x); return true; }
             }
             return false;
         }
@@ -121,13 +146,19 @@ namespace RampSolver
             double far = (to - from).Length, came = 0, step = far < 0.01 ? 1 : Math.Min(1, kStep / far); bool first = true;
             while (first || came < 1)
             {
-                double next = first ? 0 : Math.Min(1, came + step); var at = from + (to - from) * next; var keep = Pack(); bool ok = Solve(at, 1e7) && Fine;
-                if (!ok)
+                double next = first ? 0 : Math.Min(1, came + step); var at = from + (to - from) * next; var keep = Pack(); bool ok = Solve(at, m_Places == null ? 1e7 : kEasily) && Fine;
+                if (!ok && m_Places == null)
                 {
                     // The hardest ends with which no bend is too tight: then they slide no further than they have to, and never by a jump.
                     double soft = 0; for (double hard = 1e3; hard > 1e-3; hard /= 4) { Unpack(keep); if (Solve(at, hard) && Fine) { soft = hard; break; } }
                     if (soft > 0) { double up = soft * 4; for (int k = 0; k < 6; k++) { double mid = Math.Sqrt(soft * up); Unpack(keep); if (Solve(at, mid) && Fine) soft = mid; else up = mid; } Unpack(keep); ok = Solve(at, soft) && Fine; }
                 }
+                // All of it moves on where one end can't.
+                for (int k = 0; k < 2 && ok && m_Places != null && !(Within(m_Out, roomOut) && Within(m_In, roomIn)); k++)
+                {
+                    if (!Within(m_Out, roomOut)) m_StayOut = m_Out < 0 ? roomOut[0] : roomOut[1]; if (!Within(m_In, roomIn)) m_StayIn = m_In < 0 ? roomIn[0] : roomIn[1]; Unpack(keep); ok = Solve(at, kEasily) && Fine;
+                }
+                if (ok && m_Places != null) { var x = Pack(); Line(x, 1, out var p, out var h); ok = Math.Abs(Miss(x, at, p, h)[3 + s_Along.Length / 2]) * 100 < kLag + at.Length * 0.15; }
                 if (ok && Within(m_Out, roomOut) && Within(m_In, roomIn)) { came = next; first = false; continue; }
                 Unpack(keep); if (first) return -1; step /= 2; if (step * far < 0.5) return came;
             }
@@ -179,24 +210,29 @@ namespace RampSolver
 
         /// <summary>The settings, followed by "@" and the name of the ramp as in Solver.One: where along the ramp it is held, from 0 to 1, and how many metres to the right of where it would run it goes there. With traffic on the left: to the left.</summary>
         public const string kAt = "pull_at", kAside = "pull_aside";
+        /// <summary>The same for a ramp that moves as a whole, before it is pulled: how many metres to the right, and how many ahead, both seen from its middle.</summary>
+        public const string kMoveAside = "move_aside", kMoveAhead = "move_ahead";
         internal const double kFirst = 0.05, kLast = 0.95, kMost = 1500;
         /// <summary>No bend gets tighter than this by a pull, unless the ramp had tighter ones: a loop, and any other ramp. Then so much tighter than it was. And the bend of an S that a pull may make.</summary>
         private const double kLoop = 50, kRamp = 170, kTighter = 0.77, kBack = 1000;
         /// <summary>How far an end may slide along its road, and so near to the crossing or to the end of a ramp it may come.</summary>
         private const double kSlide = 300, kNear = 40;
 
-        /// <summary>How a ramp was pulled. before: how it would run without. came: how far aside it could go.</summary>
-        internal sealed class Done { public double at, asked, came; public V place; public V[] before; public double tightest;
+        /// <summary>How a ramp was pulled. before: how it would run without, but moved as a whole. came: how far aside it could go. move, moved: how far to the right and ahead it was asked to move and did. ahead: that way.</summary>
+        internal sealed class Done { public double at, asked, came; public V place; public V[] before; public double tightest; public V move, moved, ahead;
             /// <summary>In a mirror with all traffic the other way: to the right stays to the right.</summary>
-            public Done Flipped() => new Done { at = 1 - at, asked = asked, came = came, tightest = tightest, place = new V(-place.x, place.z), before = before.Reverse().Select(v => new V(-v.x, v.z)).ToArray() };
+            public Done Flipped() => new Done { at = 1 - at, asked = asked, came = came, tightest = tightest, move = new V(move.x, -move.z), moved = new V(moved.x, -moved.z), ahead = new V(ahead.x, -ahead.z), place = new V(-place.x, place.z), before = before.Reverse().Select(v => new V(-v.x, v.z)).ToArray() };
         }
 
         /// <summary>A ramp has got its place: pulls it, if that was asked for, and puts its ends where they have slid to.</summary>
         internal static void Apply(Plan plan, Track t)
         {
-            if (!plan.pulls.TryGetValue(t.name.Replace(' ', '_'), out var ask) || Math.Abs(ask.Value) < 0.05) return;
-            var pull = Of(plan, t, ask.Key); V from = t.At(ask.Key * t.Length, out double way), aside = V.Right(way); var before = t.p; double came = Math.Max(0, pull.To(from, from + aside * ask.Value)) * ask.Value; if (came != 0) pull.Take(plan, t);
-            plan.pulled[t.name] = new Done { tightest = t.radius, at = ask.Key, asked = ask.Value, came = came, place = from + aside * came, before = before };
+            string name = t.name.Replace(' ', '_'); bool held = plan.pulls.TryGetValue(name, out var ask) && Math.Abs(ask.Value) >= 0.05, goes = plan.moves.TryGetValue(name, out V by) && by.Length >= 0.05; if (!held && !goes) return;
+            var done = new Done { at = held ? ask.Key : 0.5, asked = held ? ask.Value : 0, move = goes ? by : new V(0, 0) }; t.At(0.5 * t.Length, out double ahead); done.ahead = V.Along(ahead);
+            if (goes) { var all = Of(plan, t, 0.5); double part = Math.Max(0, all.Move(V.Right(ahead) * by.x + done.ahead * by.z)); if (part > 0) all.Take(plan, t); done.moved = by * part; }
+            done.before = t.p; V from = t.At(done.at * t.Length, out double way), aside = V.Right(way);
+            if (held) { var pull = Of(plan, t, ask.Key); done.came = Math.Max(0, pull.To(from, from + aside * ask.Value)) * ask.Value; if (done.came != 0) pull.Take(plan, t); }
+            done.place = from + aside * done.came; done.tightest = t.radius; plan.pulled[t.name] = done;
         }
 
         /// <summary>

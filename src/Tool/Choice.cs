@@ -167,10 +167,17 @@ namespace Instachange
         /// <summary>Holds a ramp so many metres aside of where it would run (see Pull), and everything else as the plan has it. It belongs to the interchange that is being shaped.</summary>
         public void PullRamp(Drawn plan, string ramp, double at, double aside)
         {
-            Hold(plan, true, true); string name = "@" + ramp.Replace(' ', '_'); if (Math.Abs(aside) < 1) { LetRampGo(ramp); return; }
+            Hold(plan, true, true); string name = "@" + ramp.Replace(' ', '_'); if (Math.Abs(aside) < 1) { m_Own.Remove(Pull.kAt + name); m_Own.Remove(Pull.kAside + name); return; }
             m_Own[Pull.kAt + name] = Math.Round(Math.Max(Pull.kFirst, Math.Min(Pull.kLast, at)), 4); m_Own[Pull.kAside + name] = Math.Round(Math.Max(-Pull.kMost, Math.Min(Pull.kMost, aside)), 1);
         }
-        public void LetRampGo(string ramp) { m_Own.Remove(Solver.One(Pull.kAt, ramp)); m_Own.Remove(Solver.One(Pull.kAside, ramp)); }
+        /// <summary>Moves a ramp as a whole, so many metres to the right and ahead of where it would run, both seen from its middle. Where it is pulled it stays pulled.</summary>
+        public void MoveRamp(Drawn plan, string ramp, double aside, double ahead)
+        {
+            Hold(plan, true, true); if (Math.Abs(aside) < 1 && Math.Abs(ahead) < 1) { m_Own.Remove(Solver.One(Pull.kMoveAside, ramp)); m_Own.Remove(Solver.One(Pull.kMoveAhead, ramp)); return; }
+            m_Own[Solver.One(Pull.kMoveAside, ramp)] = Math.Round(Math.Max(-Pull.kMost, Math.Min(Pull.kMost, aside)), 1); m_Own[Solver.One(Pull.kMoveAhead, ramp)] = Math.Round(Math.Max(-Pull.kMost, Math.Min(Pull.kMost, ahead)), 1);
+        }
+        /// <summary>The ramp runs again as if it had never been pulled or moved.</summary>
+        public void LetRampGo(string ramp) { foreach (string what in new[] { Pull.kAt, Pull.kAside, Pull.kMoveAside, Pull.kMoveAhead }) m_Own.Remove(Solver.One(what, ramp)); }
         /// <summary>The setting of one type that says the same.</summary>
         private const string kOver = "road_over";
         /// <summary>The ramps that have this size for themselves. They keep it when the size of all is set.</summary>

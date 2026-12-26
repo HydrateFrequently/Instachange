@@ -74,6 +74,8 @@ namespace RampSolver
         internal readonly Dictionary<string, int> stack = new Dictionary<string, int>();
         /// <summary>The ramps that were pulled aside: where along them, and by how much. By name, as in Solver.One. And how that came out. See Pull.</summary>
         internal readonly Dictionary<string, KeyValuePair<double, double>> pulls = new Dictionary<string, KeyValuePair<double, double>>();
+        /// <summary>The ramps that were moved as a whole: how far to the right, and ahead.</summary>
+        internal readonly Dictionary<string, V> moves = new Dictionary<string, V>();
         internal readonly Dictionary<string, Pull.Done> pulled = new Dictionary<string, Pull.Done>();
         /// <summary>The names of the ramps that can be pulled.</summary>
         internal readonly HashSet<string> can = new HashSet<string>();

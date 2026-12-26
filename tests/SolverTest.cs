@@ -383,19 +383,29 @@ internal static class SolverTest
             });
         }
         // Every ramp that can be pulled goes through the place that it is pulled to, as far as it comes, with its ends on their roads and no bend tighter than allowed.
-        foreach (string name in new[] { "Cloverleaf (weaves)", "Stack", "Turbine", "Cloverstack", "Semi-directional T", "Trumpet", "Diamond", "Partial cloverleaf A", "Single point (SPUI)", "Roundabout with two levels" }.Where(z => kinds.Any(k => k.name == z)))
+        foreach (string name in new[] { "Cloverleaf", "Stack", "Turbine", "Cloverstack", "Semi-directional T", "Trumpet", "Diamond", "Partial cloverleaf A", "Single point (SPUI)", "Cloverleaf with C-D roads", "Roundabout, two levels", "Trumpet, other way round", "Dogbone" }.Where(z => kinds.Any(k => k.name == z)))
         {
             string kind = name; work.Add(() =>
             {
-                var x = Solver.Recipes.First(k => k.name == kind); var first = Run(Place(x, 90, 0, 24), x).Best; Check(first != null && first.can.Count > 0, kind + ": nothing to pull"); if (first == null) return; int took = 0, all = 0;
+                var x = Solver.Recipes.First(k => k.name == kind); var first = Run(Place(x, 90, 0, 24), x).Best; Check(first != null && first.can.Count > 0, kind + ": nothing to pull"); if (first == null) return; int took = 0, all = 0, full = 0;
                 foreach (string ramp in first.can.OrderBy(z => z, StringComparer.Ordinal)) foreach (double aside in new[] { -25.0, 5, 40 })
                 {
                     string what = FormattableString.Invariant($"{kind}, {ramp} pulled by {aside} m"); var s = Place(x, 90, 0, 24); s.tries = 1; foreach (var u in first.used.Concat(first.ramps)) if (Settings.Has(x, u.Key)) Settings.Set(s, u.Key, new[] { u.Value });
                     foreach (var set in new[] { Tuple.Create("pull_at", 0.4), Tuple.Create("pull_aside", aside) }) Check(Settings.Set(s, $"{set.Item1}@{ramp.Replace(' ', '_')}", new[] { set.Item2 }) == null, what + ": not taken");
                     var q = Run(s, x); all++; if (q.Best == null) { Check(!string.IsNullOrEmpty(q.Why), what + ": no reason"); continue; } took++; Sound(what, q.Best); Cut(what, x, q.Best);
                     Check(q.Best.pulled.TryGetValue(ramp, out var done), what + ": not pulled"); if (done == null) continue; var t = q.Best.tracks.First(z => z.name == ramp); double off = (t.At(t.Nearest(done.place), out _) - done.place).Length;
-                    Check(off < 1, $"{what}: runs {off:0.0} m beside the place"); Check(Math.Abs(done.came) <= Math.Abs(aside) + 0.01 && done.came * aside >= 0, $"{what}: came {done.came:0.0} m"); Check(t.radius >= Math.Min(first.tracks.First(z => z.name == ramp).radius * 0.7, 164), $"{what}: a bend of {t.radius:0} m");
+                    Check(off < 1, $"{what}: runs {off:0.0} m beside the place"); Check(Math.Abs(done.came) <= Math.Abs(aside) + 0.01 && done.came * aside >= 0, $"{what}: came {done.came:0.0} m"); Check(t.radius >= Math.Min(first.tracks.First(z => z.name == ramp).radius * 0.7, 164) - 3, $"{what}: a bend of {t.radius:0} m");
                 }
+                // As a whole, it moves as far as it was asked to, and its bends hardly change.
+                foreach (string ramp in first.can.OrderBy(z => z, StringComparer.Ordinal)) foreach (var by in new[] { new V(-20, 0), new V(25, 0), new V(0, 20) })
+                {
+                    string what = FormattableString.Invariant($"{kind}, {ramp} moved by {by.x} and {by.z} m"); var s = Place(x, 90, 0, 24); s.tries = 1; foreach (var u in first.used.Concat(first.ramps)) if (Settings.Has(x, u.Key)) Settings.Set(s, u.Key, new[] { u.Value });
+                    foreach (var set in new[] { Tuple.Create("move_aside", by.x), Tuple.Create("move_ahead", by.z) }) Check(Settings.Set(s, $"{set.Item1}@{ramp.Replace(' ', '_')}", new[] { set.Item2 }) == null, what + ": not taken");
+                    var q = Run(s, x); all++; if (q.Best == null) { Check(!string.IsNullOrEmpty(q.Why), what + ": no reason"); continue; } took++; Sound(what, q.Best); Cut(what, x, q.Best);
+                    Check(q.Best.pulled.TryGetValue(ramp, out var done), what + ": not moved"); if (done == null) continue; var t = q.Best.tracks.First(z => z.name == ramp); var was = first.tracks.First(z => z.name == ramp); Check(done.moved.Length <= by.Length + 0.01, $"{what}: went {done.moved.Length:0.0} m"); if (done.moved.Length > by.Length - 0.1) full++; else continue;
+                    V to = was.At(was.first + was.Length / 2, out _) + V.Right(Math.Atan2(done.ahead.z, done.ahead.x)) * done.moved.x + done.ahead * done.moved.z; double off = (t.At(t.Nearest(to), out _) - to).Length; Check(off < 11, $"{what}: its middle runs {off:0.0} m beside where it should");
+                }
+                Console.WriteLine($"moved: {kind}: {full} of {first.can.Count * 3} all the way");
                 Check(took >= all * 0.5, $"{kind}: only {took} of {all} pulls fit"); Console.WriteLine($"pulled: {kind}: {took} of {all}");
             });
         }

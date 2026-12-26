@@ -54,7 +54,7 @@ namespace RampSolver
             if (s.land != null) { var land = s.land; r.land = q => land(new V(-q.x, q.z)); }
             if (s.graded != null) { var graded = s.graded; r.graded = q => graded(new V(-q.x, q.z)); }
             foreach (var t in s.through) r.through.Add(t.Flipped(t.name));
-            foreach (var g in s.given) r.given[g.Key] = g.Key.StartsWith(Pull.kAt, StringComparison.Ordinal) ? new[] { 1 - g.Value[0] } : g.Value; // traffic comes from the other end
+            foreach (var g in s.given) r.given[g.Key] = g.Key.StartsWith(Pull.kAt, StringComparison.Ordinal) ? new[] { 1 - g.Value[0] } : g.Key.StartsWith(Pull.kMoveAhead, StringComparison.Ordinal) ? new[] { -g.Value[0] } : g.Value; // traffic comes from the other end
             return r;
         }
         /// <summary>The stem comes from the same side as before: only then is the way in the way out.</summary>
