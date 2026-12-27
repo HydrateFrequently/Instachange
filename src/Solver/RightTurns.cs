@@ -51,7 +51,7 @@ namespace RampSolver
         private Track Moved(Track t, Func<Track, bool> does)
         {
             // Where the player pulled it, it stays.
-            var p = m_Plan; if (t.without != null) { m_Why = Why(t); return null; } var c = p.corners[t.name]; double[] was = p.turns[t.name], good = null;
+            var p = m_Plan; if (t.without != null || m_Plan.held.Contains(t.name)) { m_Why = Why(t); return null; } var c = p.corners[t.name]; double[] was = p.turns[t.name], good = null;
             // In a mirror image the shapes are still laid as in the plan that it is the mirror of.
             Track there = c.plan == p ? t : c.plan.tracks.First(x => x.name == t.name); var line = Corner.Places(there); m_Were = p.mouths.Where(m => m.ramp == t && m.host.collector).ToList(); Crossings.Drop(p, t); if (there != t) Crossings.Drop(c.plan, there);
             Func<double[], bool> fits = s => { var x = Lay(c, s, false, out bool free); if (x == null) return false; int n = p.meetings.Count; free = free && Beside(x) && does(x); if (p.meetings.Count > n) p.meetings.RemoveRange(n, p.meetings.Count - n); Crossings.Drop(p, x); return free; };

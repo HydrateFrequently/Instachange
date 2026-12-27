@@ -132,6 +132,7 @@ namespace RampSolver
             }
             // Pulled only now that all are there, because the end of one may not come closer to the next one.
             foreach (var m in made) Pull.Apply(plan, m);
+            var inside = Insides(plan, site, right, made, k);
             for (int i = 0; i < 4; i++)
             {
                 var (from, to, turn) = right[i]; string n = "right" + (i + 1);
@@ -144,11 +145,12 @@ namespace RampSolver
                 // Both ends shared saves the most room. Where the shapes do not allow it, one end, or none, gets its own place on the highway.
                 string first = null; Func<List<Track>, Track> pick = others =>
                 {
-                    var c = plan.corners[n] = new Corner { plan = plan, name = n, from = from, to = to, turn = turn, radius = k(Solver.One("outer_radius", n)), fa = fa, fb = fb, split = fa == null && fb == null ? 0 : k("split"), around = others }; plan.carried.Remove(n);
+                    var c = plan.corners[n] = new Corner { plan = plan, name = n, from = from, to = to, turn = turn, radius = k(Solver.One("outer_radius", n)), fa = fa, fb = fb, split = fa == null && fb == null ? 0 : k("split"), around = others, held = least(Settings.kOuterRun) }; plan.carried.Remove(n);
                     if (site.turns != null && least(Settings.kOuter) <= 0 && site.turns.TryGetValue(n, out var shown))
                     {
                         var y = c.Lay(shown, out _) ?? c.Tighter(shown); if (y != null) { plan.carried.Add(n); return y; } if (site.moving) { first = $"{n} {RightTurns.kOther}"; return null; }
                     }
+                    if (inside.TryGetValue(n, out var within)) { var y = c.Lay(within, out bool lies); if (y == null || !lies) first = $"{n}: no room inside the other ramps"; if (lies) { plan.carried.Add(n); plan.held.Add(n); } return lies ? y : null; }
                     Track x = null; if (lefts.IndexOf('S') >= 0 && Math.PI - Math.Abs(turn) < kWide) x = Beside(plan, n, from, to, turn, k(Solver.One("outer_radius", n)), fa, fb, k("split"), others, least(Settings.kOuter), least(Settings.kOuterRun), lefts == "SSSS" && !others.Any(o => o.without != null), out first); if (first != null) return null;
                     foreach (int way in new[] { 3, 2, 1, 0 })
                     {
@@ -163,14 +165,44 @@ namespace RampSolver
                     }
                     return x;
                 };
-                Track r = Pull.Beside(plan, made, () => pick(around), x => Free(x, around, plan.Out(x).host, plan.In(x).host) && Apart(plan, x)) ?? pick(around); if (r == null) return first ?? $"{n}: no room beside the other ramps";
-                Pull.Apply(plan, r); if (plan.carried.Contains(n) && !(Free(r, around, plan.Out(r).host, plan.In(r).host) && Apart(plan, r))) plan.unfit.Add(n);
+                // One inside crosses the others anyway, so it doesn't make way for them.
+                bool over = inside.ContainsKey(n) || least(Settings.kOuter) <= 0 && site.turns != null && site.turns.TryGetValue(n, out var was) && Corner.Crosses(was);
+                Track r = (over ? null : Pull.Beside(plan, made, () => pick(around), x => Free(x, around, plan.Out(x).host, plan.In(x).host) && Apart(plan, x))) ?? pick(around); if (r == null) return first ?? $"{n}: no room beside the other ramps";
+                Pull.Apply(plan, r); if (plan.carried.Contains(n) && !(Free(r, around, plan.Out(r).host, plan.In(r).host, over) && Apart(plan, r))) plan.unfit.Add(n);
             }
             foreach (var x in beside) { string no = Collector.Finish(plan, x.road, x.host, k); if (no != null) return no; }
             Func<Track, string> of = x => x.collector ? x.name.Substring(Collector.kName.Length) : x.name;
             for (int i = 0; i < 4; i++) { plan.ways.Add($"{of(right[i].Item1)} to {of(right[i].Item2)}"); plan.ways.Add($"{of(left[i].Item1)} to {of(left[i].Item2)}"); }
             return plan;
         }
+
+        /// <summary>
+        /// Which right turns run inside the loops and sweeps of their corners, and in what shape: those with ends of their own that were asked to run further in than halfway to where they have room there.
+        /// Those that go alike change over together, and only when all of them have room, so that an interchange stays as even as it is.
+        /// </summary>
+        private static Dictionary<string, double[]> Insides(Plan plan, Site site, (Track, Track, double)[] right, Track[] made, Func<string, double> k)
+        {
+            var r = new Dictionary<string, double[]>(); var asks = new List<(string name, Corner corner, double wanted, double[] shown, double off)>();
+            for (int i = 0; i < 4; i++)
+            {
+                string n = "right" + (i + 1); Func<string, double> given = what => site.given.TryGetValue(Solver.One(what, n), out var own) || site.given.TryGetValue(what, out own) ? own[0] : -1; double wanted = given(Settings.kOuter);
+                var (from, to, turn) = right[i]; if (wanted <= 0 || given(Settings.kInside) < 0 || from.collector || to.collector) continue;
+                var c = new Corner { plan = plan, name = n, from = from, to = to, turn = turn, radius = k(Solver.One("outer_radius", n)), around = made }; if (c.Ring() > 0) asks.Add((n, c, wanted, site.turns != null && site.turns.TryGetValue(n, out var now) ? now : null, wanted - c.Ring()));
+            }
+            var left = asks; while (left.Count > 0)
+            {
+                var alike = left.Where(a => Math.Abs(a.off - left[0].off) < kAlike).ToList(); left = left.Except(alike).ToList(); double over = alike.Average(a => a.shown != null ? Corner.Crosses(a.shown) ? -Corner.kSlack : Corner.kSlack : 0) + kOver; if (alike.Average(a => a.off) > -over) continue;
+                var shapes = alike.Select(a => a.corner.Inside(Math.Min(a.wanted, a.corner.Ring() - kDeep), a.shown)).ToList(); if (shapes.All(s => s != null)) for (int i = 0; i < alike.Count; i++) r[alike[i].name] = shapes[i];
+            }
+            return r;
+        }
+        /// <summary>So much closer to the middle than the outside of a loop a right turn goes inside it, and so little apart two of them go alike.</summary>
+        private const double kOver = 25, kAlike = 40;
+        /// <summary>And it lies at least so far inside: closer to the edge of a loop it runs along it, and has no length to get over or under. Between the two it goes to the nearer side.</summary>
+        private const double kDeep = 2 * kOver;
+
+        /// <summary>Notes whether a right turn has ends of its own on both highways, and then whether it runs inside the others: see Settings.kInside.</summary>
+        internal static void Own(Plan plan, string name, bool own, bool inside) { string at = Solver.One(Settings.kInside, name); if (own) plan.ramps[at] = inside ? 1 : 0; else plan.ramps.Remove(at); }
 
         /// <summary>
         /// The bend of the longest oval and of the roundest shape, as a part of how far out it reaches halfway. At 1 all four would lie on exactly one circle, where one ramp
@@ -269,7 +301,7 @@ namespace RampSolver
             Func<Track, double, double, int, double, double, double, bool> done = (t, far, at, kind, begins, ends, bend) =>
             {
                 double line = at; if (at == 0) at = Out(t); if (Math.Abs(at - wanted) > 1 && wanted > 0) return false; if (plan.corners.TryGetValue(name, out var c)) plan.turns[name] = c.Tell(fa != null, fb != null, kind, begins, ends, line, bend);
-                plan.ramps[Solver.One(Settings.kOuter, name)] = at; plan.ramps[Solver.One(Settings.kOuterRun, name)] = Math.Max(0, Math.Min(Settings.kFarthest, far)); return true; // held for the next question, so it has to be one that can be given
+                plan.ramps[Solver.One(Settings.kOuter, name)] = at; plan.ramps[Solver.One(Settings.kOuterRun, name)] = Math.Max(0, Math.Min(Settings.kFarthest, far)); Own(plan, name, fa == null && fb == null, false); return true; // held for the next question, so it has to be one that can be given
             };
             if (fa == null && fb == null && how != How.Around)
                 foreach (double r in new[] { radius, radius * 1.4, radius * 0.7, l.ramp })
@@ -323,10 +355,13 @@ namespace RampSolver
             return true;
         }
 
+        /// <summary>The sine of the least angle at which a right turn passes over or under another ramp.</summary>
+        private const double kAcross = 0.5;
+
         internal static void Drop(Plan plan, Track t) { plan.tracks.Remove(t); plan.mouths.RemoveAll(m => m.ramp == t); plan.joints.RemoveAll(j => j.names[0] == t.name); }
 
-        /// <summary>It touches none of these, except the ones it splits from or merges into, near its ends.</summary>
-        internal static bool Free(Track t, IEnumerable<Track> others, Track a, Track b)
+        /// <summary>It touches none of these, except the ones it splits from or merges into, near its ends. over: it may pass over or under them, unless they run nearly side by side there.</summary>
+        internal static bool Free(Track t, IEnumerable<Track> others, Track a, Track b, bool over = false)
         {
             double x0 = 1e18, z0 = 1e18, x1 = -1e18, z1 = -1e18; var p = t.p; foreach (var q in p) { if (q.x < x0) x0 = q.x; if (q.x > x1) x1 = q.x; if (q.z < z0) z0 = q.z; if (q.z > z1) z1 = q.z; }
             foreach (var o in others)
@@ -336,7 +371,7 @@ namespace RampSolver
                 for (int j = 0; j < o.Count; j += 2)
                 {
                     double ox = o.p[j].x, oz = o.p[j].z; if (ox < x0 - near || ox > x1 + near || oz < z0 - near || oz > z1 + near) continue;
-                    for (int i = from; i < to; i += 2) { double x = p[i].x - ox; if (x >= near || x <= -near) continue; double z = p[i].z - oz; if (z < near && z > -near && Math.Sqrt(x * x + z * z) < near) return false; }
+                    for (int i = from; i < to; i += 2) { double x = p[i].x - ox; if (x >= near || x <= -near) continue; double z = p[i].z - oz; if (z < near && z > -near && Math.Sqrt(x * x + z * z) < near && !(over && Math.Abs(Math.Sin(t.heading[i] - o.heading[j])) > kAcross)) return false; }
                 }
             }
             return true;

@@ -105,10 +105,15 @@ namespace RampSolver
         /// goes as close around the others as it can, so it moves when one of those changes. For one ramp alone, or without its name for all.
         /// </summary>
         public const string kOuter = "outer_distance", kOuterRun = "outer_run";
+        /// <summary>
+        /// Only a right turn with ends of its own on both highways has this. 0: it runs around the outside of the loops and sweeps in its corner. 1: inside them, so it passes over or under them twice.
+        /// Given back with a place further in it may go inside, or outside again, whichever is nearer. Without it, it stays outside.
+        /// </summary>
+        public const string kInside = "outer_inside";
         internal const double kFarthest = 3000;
-        private static readonly string[] s_Places = { kOuter, kOuterRun };
+        private static readonly string[] s_Places = { kOuter, kOuterRun, kInside };
         /// <summary>Whether a name says where one right turn runs.</summary>
-        public static bool Places(string name) => name.StartsWith(kOuter + "@", StringComparison.Ordinal) || name.StartsWith(kOuterRun + "@", StringComparison.Ordinal);
+        public static bool Places(string name) => name.StartsWith(kOuter + "@", StringComparison.Ordinal) || name.StartsWith(kOuterRun + "@", StringComparison.Ordinal) || name.StartsWith(kInside + "@", StringComparison.Ordinal);
 
         /// <summary>How large the whole interchange should be, in metres: see Plan.Across.</summary>
         public const string kSize = "size";

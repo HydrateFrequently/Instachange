@@ -99,7 +99,7 @@ namespace Instachange
         public void Hold(string planType, IDictionary<string, double> used, IDictionary<string, double> ramps = null, bool always = false)
         {
             if (auto && ramps == null && !always) { LetGo(); return; }
-            Firm(); m_Here = null; m_HeldType = planType; m_Swapped = null; m_Held = new Dictionary<string, double>(used); if (ramps != null) foreach (var x in ramps) if (x.Key.StartsWith(Settings.kOuter + "@", StringComparison.Ordinal) || x.Key.StartsWith(Settings.kOuterRun + "@", StringComparison.Ordinal)) m_Held[x.Key] = x.Value;
+            Firm(); m_Here = null; m_HeldType = planType; m_Swapped = null; m_Held = new Dictionary<string, double>(used); if (ramps != null) foreach (var x in ramps) if (Settings.Places(x.Key) && (Calm.s_Inside || !x.Key.StartsWith(Settings.kInside, StringComparison.Ordinal))) m_Held[x.Key] = x.Value;
         }
         /// <summary>
         /// For a point that is dragged on the map: everything as this plan has it, also where its outer ramps run. They make way only where they have to.

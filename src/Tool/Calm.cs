@@ -18,6 +18,8 @@ namespace Instachange
         public static bool s_Stays = true;
         /// <summary>The end of a highway glides to a place that is far away.</summary>
         public static bool s_Glide = true;
+        /// <summary>A right turn that is pulled inward goes inside the loops and flyovers of its corner.</summary>
+        public static bool s_Inside = true;
 
         /// <summary>One number that can be tuned. A value beyond its ends goes to the nearest end.</summary>
         public sealed class Tune
@@ -37,9 +39,9 @@ namespace Instachange
         public static readonly IReadOnlyList<Tune> All = new[] { s_Ask, s_Give, s_Aside, s_Speed, s_Hold, s_Big };
 
         /// <summary>Everything as everyone has it.</summary>
-        public static void Reset() { s_Turns = s_Stays = s_Glide = true; foreach (var t in All) t.value = t.usual; }
+        public static void Reset() { s_Turns = s_Stays = s_Glide = s_Inside = true; foreach (var t in All) t.value = t.usual; }
         /// <summary>All values in one line, to send them to someone.</summary>
-        public static string Copy() => "Instachange pulling: " + string.Join(", ", All.Select(t => t.name + " " + t.value.ToString("0.###", CultureInfo.InvariantCulture) + " " + t.unit)) + $", calm right turns {On(s_Turns)}, keep the shape {On(s_Stays)}, glide {On(s_Glide)}";
+        public static string Copy() => "Instachange pulling: " + string.Join(", ", All.Select(t => t.name + " " + t.value.ToString("0.###", CultureInfo.InvariantCulture) + " " + t.unit)) + $", calm right turns {On(s_Turns)}, keep the shape {On(s_Stays)}, glide {On(s_Glide)}, inside loops {On(s_Inside)}";
         public static string Words => Copy();
         private static string On(bool on) => on ? "on" : "off";
 
