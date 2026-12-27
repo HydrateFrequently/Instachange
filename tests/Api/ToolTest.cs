@@ -1842,7 +1842,18 @@ internal static class ToolTest
             Check(inside(now) == 4 && inside(quick) == 4, $"{inside(now)} and {inside(quick)} of 4 inside"); foreach (var x in now.ramps.Where(x => x.Key.StartsWith(Settings.kOuter + "@", StringComparison.Ordinal))) Check(Math.Abs(x.Value - quick.ramps[x.Key]) < 5, $"{x.Key}: {x.Value:0} m slowly, {quick.ramps[x.Key]:0} m quickly");
             var back = pull(now, edge, false); if (back == null) return; Check(inside(back) == 0 && Math.Abs(back.ramps[first] - edge) < 10, $"back out, {inside(back)} are inside, at {back.ramps[first]:0} m, not {edge:0}");
             var alone = pull(p, deep, true); if (alone == null) return; Check(inside(alone) == 1 && alone.ramps[at(first)] == 1, $"with Shift {inside(alone)} go inside"); c.ForgetOwn();
-            try { Calm.s_Inside = false; var off = pull(p, deep, false); if (off != null) Check(inside(off) == 0, "off, but it goes inside"); } finally { Calm.s_Inside = true; }
+            try { Calm.s_Inside = false; var off = pull(p, deep + 1, false); Check(off == null, "off, and it does not stop at the loops"); } finally { Calm.s_Inside = true; }
+        });
+        foreach (string name in new[] { "Stack", "Turbine", "Three flyovers and a loop" }) Test("tool: outer ramps that share an exit stop at their limit, " + name, () =>
+        {
+            // They don't fold. Pulled too far they stay where they are, and neither they nor the other sizes jump.
+            var city = new FakeCity(); var c = Pick(name); var a = Aim.At(city, new V(), c); var p = Plan(city, c, a, name, true); if (p == null) return; var h = p.Handles().First(x => x.knob == Settings.kOuter); var now = p; bool stopped = false; int moved = 0;
+            for (double v = h.value - 5; v > h.value * 0.4; v -= 10)
+            {
+                c.Drag(p, h, false, v); JObject r; Drawn d; do { r = Ask(city, c.AskOn(a, now, true, 5).ToString()); d = (bool)r["ok"] ? Drawn.Of(r["plans"][0], a, c.rotation) : null; } while (c.Again(d, d == null ? r["refused"].ToString() : null)); if (d == null) { stopped = true; continue; }
+                foreach (var x in d.ramps.Where(x => x.Key.StartsWith(Settings.kOuter + "@", StringComparison.Ordinal))) Check(x.Value < now.ramps[x.Key] + 11, $"at {v:0} m {x.Key} jumps out from {now.ramps[x.Key]:0} to {x.Value:0} m"); foreach (var u in p.used) Check(Math.Abs(d.used[u.Key] - u.Value) < 0.1, $"at {v:0} m {u.Key} changes from {u.Value} to {d.used[u.Key]}"); now = d; moved++;
+            }
+            Check(stopped && moved > 0, $"{name}: moved {moved} times, stopped {stopped}");
         });
         foreach (string name in new[] { "Cloverleaf", "Cloverleaf with C-D roads", "Turbine" }) Test($"tool: outer ramps inside the loops change level, {name}", () =>
         {

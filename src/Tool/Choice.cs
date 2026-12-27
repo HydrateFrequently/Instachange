@@ -111,7 +111,7 @@ namespace Instachange
             Hold(plan, true, true); m_Rest = null; m_Single = null; if (to == null) return;
             // The bend and the straights of a right turn that got wider by itself (see Ends.Split) belong together.
             if (one && h.own != null && m_Held != null && plan.ramps.TryGetValue(h.own.Replace("outer_radius@", "lead@"), out double straight)) m_Held[h.own.Replace("outer_radius@", "lead@")] = straight;
-            if (one) { Fix(h.own, to.Value, kFine); if (h.knob == Settings.kOuter) Lies(plan, h.own); m_Single = h.own; return; }
+            if (one) { Fix(h.own, to.Value, kFine); if (h.knob == Settings.kOuter) { Lies(plan, h.own); if (to.Value < h.value) Stop(h.own, h.value, to.Value, true); } m_Single = h.own; return; }
             // From the sizes of the plan where the drag began, not from those of the question before.
             var all = new Dictionary<string, double>(); bool alone = h.own != null && m_Own.ContainsKey(h.own); double by = to.Value - h.value;
             if (h.knob == Settings.kOuter) { foreach (var x in plan.ramps) if (x.Key.StartsWith(Settings.kOuter + "@", StringComparison.Ordinal)) all[x.Key] = x.Value; }
@@ -126,8 +126,11 @@ namespace Instachange
             // Where the first of them reaches the end of its slider all stop, or the difference would be lost.
             var row = Sheet.Find(Shape, h.knob); if (row != null) foreach (double was in all.Values) if (was >= row.least && was <= row.most) by = Math.Max(row.least - was, Math.Min(row.most - was, by));
             foreach (var x in all) Fix(x.Key, x.Value + by, kFine);
-            if (h.knob == Settings.kOuter) foreach (string own in all.Keys) Lies(plan, own);
+            if (h.knob == Settings.kOuter) foreach (var x in all) { Lies(plan, x.Key); if (by < 0) Stop(x.Key, x.Value, x.Value + by, x.Key == h.own); }
         }
+        /// <summary>An outer ramp that is pulled inward stops where it has no room any more, and doesn't jump out again. Others of its kind that are stuck already may stay where they were.</summary>
+        private void Stop(string own, double was, double to, bool taken) { if (m_Held != null) m_Held[own.Replace(Settings.kOuter, Settings.kOuterMost)] = Math.Round(Math.Max(taken ? 0 : was + 1, to + kSpare), 2); }
+        private const double kSpare = 10;
         /// <summary>How an outer ramp lay when the pull began. With that the same place gives the same shape, however the mouse got there.</summary>
         private void Lies(Drawn plan, string own) { own = own.Replace(Settings.kOuter, Settings.kInside); if (plan.ramps.TryGetValue(own, out double was)) m_Own[own] = was; else m_Own.Remove(own); }
 
@@ -355,6 +358,8 @@ namespace Instachange
         /// The last change was a pull of one ramp alone, with Shift. Then no size gives way for it: where it has no room it stops, as in 0.1.0. Only the right turns beside it are laid anew, unless it is one of them.
         /// </summary>
         public bool Single => m_Single != null;
+        /// <summary>The last change was a pull of outer ramps inward. Those stop at their limit too: with other sizes the whole interchange would grow or collapse.</summary>
+        private bool Inward => m_Held != null && m_Held.Keys.Any(x => x.StartsWith(Settings.kOuterMost + "@", StringComparison.Ordinal));
         private bool SingleTurn => Single && (m_Single.StartsWith("outer_", StringComparison.Ordinal) || m_Single.StartsWith("right", StringComparison.Ordinal) || m_Single.IndexOf("@right", StringComparison.Ordinal) >= 0);
         /// <summary>The ramp that was pulled, or its size, or null.</summary>
         private string m_Single;
@@ -381,7 +386,7 @@ namespace Instachange
             if (m_Step < 0 || m_Held == null && m_Firm == null) return false;
             // First without the right turns that go along: then those are laid anew, also with other radii, before any other size gives way for them.
             if (plan == null && m_Went && !SingleTurn) { m_Went = false; m_Free = true; return true; }
-            if (Single) return false;
+            if (Single || Inward) return false;
             if (plan == null && m_Firm == null && MoveOut(said)) return true;
             if (plan != null && (!plan.steeper || m_Steep || m_Step > Parts.Length || Caution.s_Slopes.Any(n => Fixed(n, out _)))) { if (m_Firm != null) { m_Rest = m_Firm; m_RestSwapped = m_FirmSwapped; Hold(plan, false, true); } return false; }
             if (plan != null && m_Fits < 0) m_Fits = m_Step; // steep, but better than nothing
