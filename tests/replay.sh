@@ -7,7 +7,7 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")/.." && pwd)"; before="$1"; after="$2"; shift 2; files=(); for f in "$@"; do files+=("$(realpath "$f")"); done
 mode="${REPLAY_MODE:-pulls}"; work="${REPLAY_WORK:-$(mktemp -d)}"; mkdir -p "$work"
 build() { # name, commit
-  local tree="$here" sign; if [ "$2" != . ]; then tree="$work/$1-tree"; [ -d "$tree" ] || git -C "$here" worktree add -q --detach "$tree" "$2"; fi; sign="V$(git -C "$tree" rev-parse --short=8 HEAD)"; mkdir -p "$work/$1"
+  local tree="$here" sign; if [ "$2" != . ]; then tree="$work/$1-tree"; if [ -d "$tree" ]; then git -C "$tree" checkout -q --detach "$(git -C "$here" rev-parse "$2^{commit}")"; else git -C "$here" worktree add -q --detach "$tree" "$2"; fi; fi; echo "$1: $(git -C "$tree" log -1 --format='%h %s')"; sign="V$(git -C "$tree" rev-parse --short=8 HEAD)"; mkdir -p "$work/$1"
   cat > "$work/$1/s.csproj" <<X
 <Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><NoWarn>\$(NoWarn);CS0649;CS0169;CS0414;CS8981;CS0660;CS0661;CS0108</NoWarn><TargetFramework>net8.0</TargetFramework><OutputType>Exe</OutputType><LangVersion>latest</LangVersion><EnableDefaultCompileItems>false</EnableDefaultCompileItems><InvariantGlobalization>true</InvariantGlobalization><DefineConstants>$sign</DefineConstants></PropertyGroup><ItemGroup><Compile Include="$here/tests/Replay/Run.cs;$here/tests/Stage/Game.cs;$here/tests/Stage/Mod.cs;$here/tests/Stage/Player.cs;$here/tests/Api/FakeCity.cs;$tree/src/Tool/**/*.cs;$tree/src/Api/**/*.cs;$tree/src/Solver/**/*.cs;$tree/src/Mod/InterchangeTool.cs;$tree/src/Mod/Panels.cs;$tree/src/Mod/Hand.cs;$tree/src/Mod/Arrows3D.cs"/><PackageReference Include="Newtonsoft.Json" Version="13.0.3"/></ItemGroup></Project>
 X
