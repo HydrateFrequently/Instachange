@@ -16,7 +16,7 @@
 .legacy-interface .instachange-warn { color: var(--warningColor); }
 .instachange-group { padding: 6.9rem 12rem 6.9rem 12rem; border-top: 1rem solid rgba(255, 255, 255, 0.1); }
 .instachange-part { padding: 0 12rem; }
-.instachange-title { display: flex; flex-direction: row; align-items: center; height: 15.4rem; margin: 2rem -12rem; text-transform: uppercase; white-space: nowrap; font-size: var(--fontSizeXXS); color: var(--textColorDim); }
+.instachange-title { display: flex; flex-direction: row; align-items: center; height: 15.4rem; margin: 1rem -12rem; text-transform: uppercase; white-space: nowrap; font-size: var(--fontSizeXXS); color: var(--textColorDim); }
 .instachange-rule { flex: 1 1 0; height: 1rem; margin-left: 6.9rem; background-color: rgba(255, 255, 255, 0.1); }
 .instachange-rule.instachange-short { flex: 0 0 125.2rem; margin: 0 6.9rem 0 0; }
 /* As large as the buttons beside a slider, and in line with them; both a little larger than the letters (owner, 27 December 2026). The game adds the border to the size otherwise. */
@@ -44,7 +44,7 @@
 .instachange-panel.instachange-tall { height: 890rem; }
 .instachange-more { height: 454rem; }
 .instachange-top, .instachange-lines, .instachange-foot, .instachange-more { flex: 0 0 auto; }
-.instachange-sizes { flex: 1 1 0; min-height: 0; }
+.instachange-sizes { flex: 1 1 0; min-height: 0; padding-bottom: 2rem; }
 .instachange-off { opacity: 0.3; pointer-events: none; }
 .instachange-back .instachange-button { margin-left: 5.1rem; }
 /* The text between the buttons needs the full height, but the line below comes as close as the next two are to each other (owner, 27 December 2026). */
@@ -72,3 +72,10 @@
 .instachange-lines button, .instachange-back > button:first-child { --size: 24rem; --iconSize: 20.6rem; width: 24rem; height: 24rem; }
 .instachange-lines .instachange-value { height: 24rem; font-size: var(--fontSizeXS); }
 .instachange-slider .instachange-bar > div { --thumbSize: 11.4rem; --trackMargin: 5.7rem; --trackSize: 6.9rem; }
+.instachange-tabs { display: flex; flex-direction: row; align-items: center; height: 24rem; }
+.instachange-tab { flex: 1 1 0; position: relative; }
+.instachange-tab:first-child { margin-right: 3.4rem; }
+.instachange-tab-button { width: 100%; box-sizing: border-box; height: 20.6rem; padding: 0; display: flex; align-items: center; justify-content: center; border-radius: 3.4rem; font-size: var(--fontSizeXS); }
+.instachange-tab-button.instachange-on { background-color: var(--accentColorNormal); }
+.instachange-dot { position: absolute; top: 3rem; right: 3rem; width: 6rem; height: 6rem; border-radius: 3rem; background-color: var(--highlightYellow); }
+.legacy-interface .instachange-dot { background-color: var(--warningColor); }

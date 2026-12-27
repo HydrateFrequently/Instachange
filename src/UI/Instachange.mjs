@@ -186,16 +186,24 @@ function Fact({ v, texts }) {
         h("div", { className: "instachange-fact" }, h("div", { className: "instachange-fact-name" }, t(v.text)), h("div", { className: COLOURS[v.state] }, (v.state ? "! " : "") + with_(v.value))));
 }
 
-/** So many settings have room below the lines with buttons, and so many of them are as high as one such line. As in Instachange.css. */
-const kRoom = 12.6, kLine = 1.4;
+/** So many settings have room below the lines with buttons, and so many of them are as high as one such line. The row with the tabs is as high as one. As in Instachange.css. */
+const kRoom = 13.6, kLine = 1.4;
+
+/** The settings of the solver that belong to the highways and their crossing (owner, 27 December 2026). All others belong to the ramps, with the junctions and rings that they lead to. */
+const HIGHWAYS = new Set(["arms", "spread", "road_over", "cross_angle", "leg_length", "leg_to_ground", "leg_radius", "highway_slope", "road_slope", "clearance", "clearance_existing", "max_cutting", "ditch_sides", "longest_span", "pillar_gap"]);
+
+/** The tab that is open, for as long as the game runs. */
+let opened = "HIGHWAYS";
 
 function Settings() { const s = useTool(); return s && h(Panel, { s }); }
 
 /**
  * The one panel. The numbers of the plan stand beside the buttons at the bottom, two in a row (owner, 27 December 2026). It has one size for Simple and one for Advanced, whatever comes and goes in it: the lines of text have a fixed place, and the settings scroll in theirs.
- * What Simple shows never moves: Advanced puts the other settings above it. No part of it is empty (owner, 27 December 2026): where a type has few settings of its own, those of the place fill it.
+ * What Simple shows never moves: Advanced puts the other settings above it. What counts for the whole interchange is always there; below it, two tabs share the rest, one for the highways and one for the ramps
+ * (owner, 27 December 2026). As many settings of the open tab as have room stand below the tabs, the most used first, and the others above in Advanced. A dot on the other tab says that the advice speaks of a setting there.
  */
 function Panel({ s }) {
+    const [tab, open] = useState(opened), show = name => { opened = name; open(name); };
     const texts = useTexts(), edge = useEdge(), { t } = texts, p = s.plan, sides = s.place === "highway" || s.place === "ends", crossing = s.place === "crossing", fixed = crossing || s.place === "joined", turns = v => () => click("rotation", s.rotation + v);
     const own = (name, least, most, step, unit, value) => ({ name, least, most, step, unit, value, fixed: true });
     const line = (row, name, about, off) => h(SizeRow, { key: row.name, row, texts, name, about, off, onSet: (v, by = set) => by(row.name, v) });
@@ -208,15 +216,23 @@ function Panel({ s }) {
     const others = s.refused && s.holds; // its button takes the place of the numbers
     const other = s.advanced ? "SIMPLE" : "ADVANCED"; // the button names what it leads to
     const flip = h(ToolButton, { key: "flip", src: icon("flip"), tooltip: t("FLIP_HINT"), onSelect: () => click("flip", 1) });
-    const place = [!many && line(own("angle", s.leastAngle, s.mostAngle, 1, "°", s.angle), t("ANGLE"), t("ANGLE_HINT"), !s.hasAngle), ...bends, line(own("gap", 20, 80, 1, "m", s.gap || 24), t("GAP"), t("GAP_HINT"), !s.hasGap)].filter(Boolean);
-    const road = s.joins === "road", main = s.rows.filter(r => r.main), rest = s.rows.filter(r => !r.main);
-    const free = Math.max(0, Math.floor(kRoom - kLine * (3 + (road ? 1 : 0) + (s.type ? 0 : 1)) - 2 - (road ? 1 : 0) - (s.hasSpokes ? 1 : 0) - main.length)), filled = place.slice(0, free), left = place.slice(free);
+    const road = s.joins === "road", highways = tab === "HIGHWAYS", height = s.rows.find(r => r.name === "max_height");
+    const place = [s.hasSpokes && line(own("spokes", s.leastSpokes, s.mostSpokes, 1, "", s.spokes), t("SPOKES"), t("SPOKES_HINT")),
+        line(own("lanes", s.leastLanes, s.mostLanes, 1, "", s.lanes), road ? t(s.onAvenue ? "AVENUE_LANES" : "HIGHWAY_LANES") : t("LANES"), t("LANES_HINT"), !s.hasLanes),
+        road && line(own("roadLanes", 1, Math.max(2, s.roadMost), 1, "", s.roadMost > 1 ? Math.min(s.roadLanes, s.roadMost) : s.roadLanes), t("ROAD_LANES"), t("ROAD_LANES_HINT"), s.roadMost <= 1),
+        !many && line(own("angle", s.leastAngle, s.mostAngle, 1, "°", s.angle), t("ANGLE"), t("ANGLE_HINT"), !s.hasAngle), ...bends, line(own("gap", 20, 80, 1, "m", s.gap || 24), t("GAP"), t("GAP_HINT"), !s.hasGap)].filter(Boolean);
+    const rows = s.rows.filter(r => r !== height), here = rows.filter(r => HIGHWAYS.has(r.name) === highways), most = [...here.filter(r => r.main), ...here.filter(r => !r.main && r.section === "shape")], ordered = [...most, ...here.filter(r => !most.includes(r))];
+    // What stands below the tabs, and what is left of the place and of the solver's settings.
+    const room = Math.max(1, Math.floor(kRoom - kLine * (3 + (road ? 1 : 0) + (s.type ? 0 : 1)) - 4)), all = [...(highways ? place : []), ...ordered.map(sized)], shown = all.slice(0, room), left = highways ? place.slice(room) : [], rest = ordered.slice(Math.max(0, room - (all.length - ordered.length)));
+    // Simple also keeps what the player has set and what the advice speaks of, so nothing works out of sight. At the end it moves nothing.
     const extra = s.advanced ? [] : [...left.filter(x => x.key === "bend" && s.hasBend && (s.bend || s.bendSplit) || x.key === "secondBend" && s.hasSecondBend && (s.secondBend || s.secondBendSplit)), ...rest.filter(r => r.fixed || r.advised).map(sized)];
+    const part = section => rest.filter(r => r.section === section); // one title for a few settings of the highways, so that all of them have room
+    const wanted = name => name !== tab && rows.some(r => HIGHWAYS.has(r.name) === (name === "HIGHWAYS") && (r.advised || r.name === s.over));
     return h("div", { className: "instachange-panel" + (s.advanced ? " instachange-tall" : ""), ref: edge },
-        s.advanced && h(Scrollable, { className: "instachange-more", vertical: true, trackVisibility: "scrollable" },
-            left.length > 0 && h(Group, { title: t("PLACE") }, left),
-            ["shape", "joints", "legs", "slopes", "limits"].map(k => { const rows = rest.filter(r => r.section === k); return rows.length > 0 && h(Group, { key: k, title: t(k) }, rows.map(sized)); }),
-            h(Group, { title: t("TRAFFIC") }, ["tidy", "realistic"].map(n => line({ ...own(n, 0, 1, 1, "", s[n] ? 1 : 0), toggle: true }, t(n.toUpperCase()), t(n.toUpperCase() + "_HINT"))))),
+        s.advanced && h(Scrollable, { key: tab, className: "instachange-more", vertical: true, trackVisibility: "reserve" },
+            left.length + (highways ? part("shape") : []).length > 0 && h(Group, { title: t("PLACE") }, left, part("shape").map(sized)),
+            (highways ? [["legs"], ["slopes", "limits"]] : [["shape"], ["joints"], ["slopes"], ["limits"]]).map(k => { const these = k.flatMap(part); return these.length > 0 && h(Group, { key: k[0], title: t(k[0]) }, these.map(sized)); }),
+            highways && h(Group, { title: t("TRAFFIC") }, ["tidy", "realistic"].map(n => line({ ...own(n, 0, 1, 1, "", s[n] ? 1 : 0), toggle: true }, t(n.toUpperCase()), t(n.toUpperCase() + "_HINT"))))),
         h("div", { className: "instachange-top" + (s.advanced ? " instachange-below" : "") },
             h("div", { className: "instachange-back" },
                 h(ToolButton, { src: icon("undo"), disabled: !s.undo, tooltip: t(s.undo === "built" ? "UNDO_BUILT" : s.undo ? "UNDO" : "UNDO_NONE"), onSelect: () => click("undo", 1) }),
@@ -234,13 +250,11 @@ function Panel({ s }) {
             !s.type && h(Line, { title: t("VARIANT") }, h(Stepper, { value: s.variant, less: LEFT, more: RIGHT, tip: t("VARIANT_HINT"), lessTip: t("PREVIOUS"), moreTip: t("NEXT"), lessOff: s.variant <= 1, onLess: () => click("variant", -1), onMore: () => click("variant", 1) }))),
         h(Scrollable, { className: "instachange-group instachange-sizes", vertical: true, trackVisibility: "reserve" },
             line({ ...own("auto", 0, 1, 1, "", s.auto ? 1 : 0), toggle: true, silent: true }, t("AUTO"), t("AUTO_HINT")),
-            s.hasSpokes && line(own("spokes", s.leastSpokes, s.mostSpokes, 1, "", s.spokes), t("SPOKES"), t("SPOKES_HINT")),
-            line(own("lanes", s.leastLanes, s.mostLanes, 1, "", s.lanes), s.joins === "road" ? t(s.onAvenue ? "AVENUE_LANES" : "HIGHWAY_LANES") : t("LANES"), t("LANES_HINT"), !s.hasLanes),
-            road && line(own("roadLanes", 1, Math.max(2, s.roadMost), 1, "", s.roadMost > 1 ? Math.min(s.roadLanes, s.roadMost) : s.roadLanes), t("ROAD_LANES"), t("ROAD_LANES_HINT"), s.roadMost <= 1),
             h(SizeRow, { key: s.type + "size", row: { ...s.size, name: "size", step: 10, unit: "m", silent: true }, texts, auto: true, name: t("SIZE"), about: t("SIZE_HINT"), onSet: (v, by = set) => by("size", v), onFree: () => click("size", 0) }),
-            main.map(sized),
-            filled,
-            // Simple also keeps what the player has set and what the advice speaks of, so nothing works out of sight. At the end it moves nothing.
+            height && sized(height),
+            h("div", { key: "tabs", className: "instachange-tabs" }, ["HIGHWAYS", "RAMPS"].map(name => h(Tooltip, { key: name, tooltip: t(name + "_HINT") }, h("div", { className: "instachange-tab" },
+                h(Button, { variant: "flat", className: "instachange-tab-button" + (name === tab ? " instachange-on" : ""), onSelect: () => show(name) }, t(name)), wanted(name) && h("div", { className: "instachange-dot" }))))),
+            shown,
             extra),
         h("div", { className: "instachange-foot" },
             !others && h("div", { className: "instachange-facts" }, p && p.values.map(v => h(Fact, { key: v.text, v, texts })), p && p.price > 0 && h("div", { className: "instachange-price" }, h("img", { src: MONEY }), number(p.price))),

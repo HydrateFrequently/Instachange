@@ -192,6 +192,7 @@ namespace Instachange
             "DO_no_fit", "Change the sizes, or reset them.",
             "DO_place", "Try another spot or type.",
             "DO_question", "Reset the settings.",
+            "HIGHWAYS", "Highways", "HIGHWAYS_HINT", "Lanes, crossing angle, curves and road ends", "RAMPS", "Ramps", "RAMPS_HINT", "Loops, flyovers, right turns and ramp ends",
         };
 
         /// <summary>The switch in the game's options that lets sizes go below those of real roads.</summary>
