@@ -78,6 +78,21 @@ internal static class ToolTest
         var r = Ask(city, c.Ask(aim, 20).ToString()); Whole(city, r, what, every); return (bool)r["ok"] ? Drawn.Of(r["plans"][0], aim, c.rotation) : null;
     }
 
+    /// <summary>No road passes 4 m below the land where it and the one that it parts from are still one surface.</summary>
+    private static void Cuts(FakeCity city, Drawn d, string what)
+    {
+        const int n = 40; foreach (var joint in d.roads.SelectMany(r => new[] { new { r, node = r.from, first = true }, new { r, node = r.to, first = false } }).GroupBy(x => x.node)) foreach (bool first in new[] { true, false })
+        {
+            var two = joint.Where(x => x.first == first).ToList(); if (joint.Count() != 3 || two.Count != 2) continue;
+            var p = two.Select(x => { var k = new Curved(x.r.curve[0], x.r.curve[1], x.r.curve[2], x.r.curve[3]); return Enumerable.Range(0, n + 1).Select(i => k.At(first ? i / (double)n : 1 - i / (double)n)).ToArray(); }).ToArray(); double half = two.Sum(x => city.Type(x.r.prefab).width / 2);
+            for (int side = 0; side < 2; side++) for (int i = 1; i <= n; i++)
+            {
+                P q = p[side][i], was = p[side][i - 1]; if (p[1 - side].Min(o => (o.Flat - q.Flat).Length) > half - 1) break; double up = q.y - city.ground(q.Flat), before = was.y - city.ground(was.Flat);
+                if ((up + 4) * (before + 4) < 0) { Check(false, $"{what}: {two[side].r.track} passes 4 m below the land {(q.Flat - p[side][0].Flat).Length:0} m from where it parts from {two[1 - side].r.track}"); break; }
+            }
+        }
+    }
+
     /// <summary>
     /// Whether the game takes every crossing of a plan: the upper road is a bridge there, 8 m or more above the land by the game's own count, or by what the mod tells it for a ditch or raised land. Two roads that both count as lying on the ground overlap, whatever their heights.
     /// A lower one more than 12 m deep is a tunnel.
@@ -1213,6 +1228,17 @@ internal static class ToolTest
                 // The whole goes along and keeps its shape. A bridge can come out up to 4 m higher or lower, where a joint would lie half on the ground for the game.
                 double low = d.roads.SelectMany(x => x.curve).Min(x => x.y) - usual.roads.SelectMany(x => x.curve).Min(x => x.y), high = d.top - usual.top; Check(Math.Abs(high - by) < 4.2 || by < 0 && usual.top < 1, $"{what}: the highest road is {high:0.0} m higher"); if (at == 0) { Check(Math.Abs(low - by) < 1.6, $"{what}: the lowest road is {low:0.0} m higher"); Check(Math.Abs(d.across - usual.across) < 2, $"{what}: {usual.across} m became {d.across} m"); }
             }
+        });
+        foreach (string type in new[] { "Turbine", "Cloverleaf", "Cloverstack", "Diamond" }) Test("tool: elevation, lowered, no cut in a joint, " + type, () =>
+        {
+            // The game cuts a road 4 m below the land before the mod can say that it lies in a ditch. Such a cut where two roads are still one surface is an "Invalid shape".
+            int seen = 0;
+            foreach (bool rough in new[] { false, true }) for (double by = -20; by < 0; by += 2.5)
+            {
+                var city = new FakeCity(); if (rough) city.ground = v => 500 + 3 * Math.Sin(v.x / 140) * Math.Cos(v.z / 170); string what = $"{(rough ? "uneven" : "flat")}, by {by}"; var c = Pick(type); c.elevation = by; var a = Aim.At(city, new V(30, 14), c);
+                var r = Ask(city, c.Ask(a, 8).ToString()); if (!(bool)r["ok"]) continue; seen++; Cuts(city, Drawn.Of(r["plans"][0], a, c.rotation), what);
+            }
+            Check(seen >= 8, "only " + seen + " fit");
         });
         foreach (string type in new[] { "Narrow Y", "Diamond", "Cloverleaf" }) Test("tool: elevation, inside a Pinavia, " + type, () =>
         {
