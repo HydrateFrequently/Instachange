@@ -136,26 +136,29 @@ namespace Instachange
             if (h.knob == Settings.kOuter && h.value > 1) Grow(plan, h.own, (h.value + by) / h.value);
             if (h.knob == Settings.kOuter) foreach (var x in all) { Lies(plan, x.Key); if (by < 0) Stop(x.Key, x.Value, x.Value + by, x.Key == h.own); }
         }
+        /// <summary>How many times as far out the right turns are pulled, all alike, until the left turns went along with them. 1 at other times.</summary>
+        private double m_Grows = 1;
         /// <summary>The sizes of a Turbine's left turns when the pull of its right turns began, and how far behind the exit the right turns split off. That grows too, or they would no longer reach around larger left turns.</summary>
         private Dictionary<string, double> m_Lefts;
         /// <summary>Those of them that hold because the player has pulled a left turn, with that value, and not because they were set in the panel.</summary>
         private Dictionary<string, double> m_Pulled = new Dictionary<string, double>();
         /// <summary>
         /// Right turns that share their exits with a Turbine's left turns lie right beside those: further out there is no room for them alone, only a few metres. So the left turns grow with them, and the
-        /// whole Turbine keeps its shape, as when a left turn is pulled. Inward they stop at their limit (owner: "Only where it saves land"). What the player has set in the panel stays.
+        /// whole Turbine keeps its shape, as when a left turn is pulled. Inward the right turns first go as far as they can alone, then the left turns get smaller with them (chosen by the owner, 27 December 2026). What the player has set in the panel stays.
         /// One that runs around the outside, as on curved highways, has room of its own and moves alone.
         /// </summary>
         private void Grow(Drawn plan, string own, double by)
         {
-            m_Lefts = null; var lies = plan.turns?[own.Substring(own.IndexOf('@') + 1)]; if (by == 1 || lies == null || !Corner.Beside(lies.Select(x => (double)x).ToArray()) || !plan.used.ContainsKey(kSweep) || Fixed(kSweep, out _) && !WasPulled(kSweep)) return;
+            m_Grows = 1; m_Lefts = null; var lies = plan.turns?[own.Substring(own.IndexOf('@') + 1)]; if (by == 1 || lies == null || !Corner.Beside(lies.Select(x => (double)x).ToArray()) || !plan.used.ContainsKey(kSweep) || Fixed(kSweep, out _) && !WasPulled(kSweep)) return;
             m_Lefts = plan.used.Concat(plan.ramps).Where(x => (x.Key == kSweep || x.Key == "split" || x.Key.StartsWith(kSweep + "@", StringComparison.Ordinal)) && (!Fixed(x.Key, out _) || WasPulled(x.Key))).GroupBy(x => x.Key).ToDictionary(g => g.Key, g => g.First().Value);
-            GoAlong(Math.Max(1, by));
+            GoAlong(1); m_Grows = by; if (by > 1) GoAlong(by);
         }
         private bool WasPulled(string name) => m_Pulled.TryGetValue(name, out double to) && Fixed(name, out double now) && now == to;
-        private void GoAlong(double by)
+        private bool GoAlong(double by)
         {
-            var knobs = Solver.Find(type?.name ?? m_HeldType)?.At(between).knobs; if (knobs == null) return;
+            m_Grows = 1; var knobs = m_Lefts == null ? null : Solver.Find(type?.name ?? m_HeldType)?.At(between).knobs; if (knobs == null) return false;
             foreach (var x in m_Lefts) { var knob = knobs.FirstOrDefault(k => k.name == x.Key.Split('@')[0]); if (knob == null) continue; double to = Math.Max(knob.least, Math.Min(knob.to, x.Value * by)); if (WasPulled(x.Key)) Pulled(x.Key, to); if (m_Held != null && m_Held.ContainsKey(x.Key)) m_Held[x.Key] = Math.Round(to, 3); }
+            return by != 1;
         }
         private void Pulled(string name, double to) { if (Fix(name, to, kFine) && Fixed(name, out double now)) m_Pulled[name] = now; }
         private const string kSweep = "sweep_size";
@@ -425,6 +428,7 @@ namespace Instachange
             if (m_Step < 0 || m_Held == null && m_Firm == null || Calm.s_Like == Calm.Like.First) return false; // 0.1.0 had no sizes that give way
             // First without the right turns that go along: then those are laid anew, also with other radii, before any other size gives way for them.
             if (plan == null && m_Went && !SingleTurn) { m_Went = false; m_Free = true; return true; }
+            if (plan == null && !Single && Inward && m_Grows != 1 && GoAlong(m_Grows)) return true;
             if (Single || Inward) return false;
             if (plan == null && m_Firm == null && MoveOut(said)) return true;
             // Steep from the last step, it would only be asked for once more, and the answer would be the same.
@@ -656,7 +660,7 @@ namespace Instachange
 
         private static readonly System.Reflection.FieldInfo[] s_Fields = typeof(Choice).GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
         /// <summary>What is held or worked out for the plan that is shown: no change of the player's.</summary>
-        private static readonly HashSet<string> s_Own = new HashSet<string> { nameof(m_Held), nameof(m_Along), nameof(m_Lefts), nameof(m_Pulled), nameof(m_Went), nameof(m_Free), nameof(m_Swung), nameof(m_First), nameof(m_Moving), nameof(m_HeldType), nameof(m_Swapped), nameof(m_Here), nameof(m_Before), nameof(m_After), nameof(m_Next), nameof(m_Back), nameof(m_Take), nameof(m_Loose), nameof(m_Step), nameof(m_Part), nameof(m_Firm), nameof(m_Seen), nameof(m_SeenSwapped), nameof(m_By), nameof(m_Single), nameof(m_Rest), nameof(m_RestSwapped), nameof(m_FirmSwapped), nameof(m_Fits), nameof(m_Steep), nameof(m_Star), nameof(between), nameof(left) };
+        private static readonly HashSet<string> s_Own = new HashSet<string> { nameof(m_Held), nameof(m_Along), nameof(m_Grows), nameof(m_Lefts), nameof(m_Pulled), nameof(m_Went), nameof(m_Free), nameof(m_Swung), nameof(m_First), nameof(m_Moving), nameof(m_HeldType), nameof(m_Swapped), nameof(m_Here), nameof(m_Before), nameof(m_After), nameof(m_Next), nameof(m_Back), nameof(m_Take), nameof(m_Loose), nameof(m_Step), nameof(m_Part), nameof(m_Firm), nameof(m_Seen), nameof(m_SeenSwapped), nameof(m_By), nameof(m_Single), nameof(m_Rest), nameof(m_RestSwapped), nameof(m_FirmSwapped), nameof(m_Fits), nameof(m_Steep), nameof(m_Star), nameof(between), nameof(left) };
 
         internal static bool Passing(string field) => s_Own.Contains(field);
 

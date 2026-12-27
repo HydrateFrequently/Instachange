@@ -2037,13 +2037,12 @@ internal static class ToolTest
                 return (bool)r["ok"] ? Drawn.Of(r["plans"][0], a, 0) : null;
             };
             var start = c.Keep();
-            foreach (double by in new[] { 20.0, 60 })
+            foreach (double by in new[] { 20.0, 60, -40 })
             {
                 start(); var n = pull(p, Settings.kOuter, false, by); Check(n != null, $"no room for {by:0} m"); if (n == null) continue; Check(Math.Abs(n.ramps[right] - from - by) < 4, $"right turn at {n.ramps[right]:0} from {from:0}, pulled by {by:0} m");
                 Check(Math.Sign(n.used[sweep] - was) == Math.Sign(by) && Math.Abs(n.used[sweep] / was - (from + by) / from) < 0.03, $"left turns {was:0} to {n.used[sweep]:0} for {by:0} m"); Check(!c.Fixed(sweep, out _), "it is held for good now");
             }
-            // Inward they stop at their limit, and nothing else gets smaller for them.
-            foreach (double by in new[] { -2.0, -40 }) { start(); var same = pull(p, Settings.kOuter, false, by); Check((same != null || by < -2) && (same == null || Math.Abs(same.used[sweep] - was) < 0.1), $"the left turns move for {by:0} m inward"); }
+            start(); var same = pull(p, Settings.kOuter, false, -2); Check(same != null && Math.Abs(same.used[sweep] - was) < 0.1, "the left turns move where the right turns have room alone");
             // With Shift nothing else moves, and it goes up to its limit.
             start(); var one = pull(p, Settings.kOuter, true, 25); Check(one != null && Math.Abs(one.used[sweep] - was) < 0.1 && one.ramps[right] > from - 0.5 && Math.Abs(one.ramps[Settings.kOuter + "@right2"] - from) < 1, "with Shift");
             // A left turn that was pulled before goes along. A size from the panel stays.
@@ -2088,7 +2087,8 @@ internal static class ToolTest
             for (double v = h.value - 5; v > h.value * 0.4; v -= 10)
             {
                 c.Drag(p, h, false, v); JObject r; Drawn d; do { r = Ask(city, c.AskOn(a, now, true, 5).ToString()); d = (bool)r["ok"] ? Drawn.Of(r["plans"][0], a, c.rotation) : null; } while (c.Again(d, d == null ? r["refused"].ToString() : null)); if (d == null) { stopped = true; continue; }
-                foreach (var x in d.ramps.Where(x => x.Key.StartsWith(Settings.kOuter + "@", StringComparison.Ordinal))) Check(x.Value < now.ramps[x.Key] + 11, $"at {v:0} m {x.Key} jumps out from {now.ramps[x.Key]:0} to {x.Value:0} m"); foreach (var u in p.used) Check(Math.Abs(d.used[u.Key] - u.Value) < 0.1, $"at {v:0} m {u.Key} changes from {u.Value} to {d.used[u.Key]}"); now = d; moved++;
+                foreach (var x in d.ramps.Where(x => x.Key.StartsWith(Settings.kOuter + "@", StringComparison.Ordinal))) Check(x.Value < now.ramps[x.Key] + 11, $"at {v:0} m {x.Key} jumps out from {now.ramps[x.Key]:0} to {x.Value:0} m"); // Only the left turns of a Turbine get smaller with them, by the same part.
+                foreach (var u in p.used) { bool along = name == "Turbine" && (u.Key == "sweep_size" || u.Key == "split") && d.used[u.Key] < u.Value - 0.1; double least = Sheet.Find(c.Shape, u.Key)?.least ?? 0; Check(along ? Math.Abs(d.used[u.Key] - Math.Max(least, u.Value * v / h.value)) < 0.5 : Math.Abs(d.used[u.Key] - u.Value) < 0.1, $"at {v:0} m {u.Key} changes from {u.Value} to {d.used[u.Key]}"); } now = d; moved++;
             }
             Check(stopped && moved > 0, $"{name}: moved {moved} times, stopped {stopped}");
         });
