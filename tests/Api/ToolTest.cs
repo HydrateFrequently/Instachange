@@ -1917,7 +1917,8 @@ internal static class ToolTest
                         double off = Apart(p, d); Check(names(d, false) == names(p, false), $"{type.name}: {h.knob} by {by} m swaps bridges: {string.Join(" ", p.swapped)}, then {string.Join(" ", d.swapped)}"); if (off >= 10 && by > 0) Console.WriteLine($"       {type.name}: {h.knob} by {by} m moves a road by {off:0} m{(kind ? ", where a joint goes up or down" : "")}");
                         Check(off < (by == 0 ? 0.1 : 30) || kind, $"{type.name}: {h.knob} by {by} m moves a road by {off:0.0} m");
                     }
-                    foreach (var u in p.used) if (u.Key != h.knob && d.used.TryGetValue(u.Key, out double now)) Check(Math.Abs(now - u.Value) < 0.06, $"{type.name}: {u.Key} went along with {h.knob}");
+                    // Only the left turns of a Turbine go along with its right turns, by the same part: alone those have no room.
+                    foreach (var u in p.used) if (u.Key != h.knob && d.used.TryGetValue(u.Key, out double now)) { bool along = type.name == "Turbine" && h.knob == Settings.kOuter && (u.Key == "sweep_size" || u.Key == "split"); double to = along ? u.Value * want / h.value : u.Value; Check(Math.Abs(now - to) < (along ? 0.3 : 0.06), along ? $"{type.name}: {u.Key} is {now:0.0} and not {to:0.0}" : $"{type.name}: {u.Key} went along with {h.knob}"); }
                 }
                 c.LetGo(); c.FreeAll();
             }
@@ -2036,12 +2037,13 @@ internal static class ToolTest
                 return (bool)r["ok"] ? Drawn.Of(r["plans"][0], a, 0) : null;
             };
             var start = c.Keep();
-            foreach (double by in new[] { 20.0, 60, -40 })
+            foreach (double by in new[] { 20.0, 60 })
             {
                 start(); var n = pull(p, Settings.kOuter, false, by); Check(n != null, $"no room for {by:0} m"); if (n == null) continue; Check(Math.Abs(n.ramps[right] - from - by) < 4, $"right turn at {n.ramps[right]:0} from {from:0}, pulled by {by:0} m");
                 Check(Math.Sign(n.used[sweep] - was) == Math.Sign(by) && Math.Abs(n.used[sweep] / was - (from + by) / from) < 0.03, $"left turns {was:0} to {n.used[sweep]:0} for {by:0} m"); Check(!c.Fixed(sweep, out _), "it is held for good now");
             }
-            start(); var same = pull(p, Settings.kOuter, false, -2); Check(same != null && Math.Abs(same.used[sweep] - was) < 0.1, "the left turns move where the right turns have room alone");
+            // Inward they stop at their limit, and nothing else gets smaller for them.
+            foreach (double by in new[] { -2.0, -40 }) { start(); var same = pull(p, Settings.kOuter, false, by); Check((same != null || by < -2) && (same == null || Math.Abs(same.used[sweep] - was) < 0.1), $"the left turns move for {by:0} m inward"); }
             // With Shift nothing else moves, and it goes up to its limit.
             start(); var one = pull(p, Settings.kOuter, true, 25); Check(one != null && Math.Abs(one.used[sweep] - was) < 0.1 && one.ramps[right] > from - 0.5 && Math.Abs(one.ramps[Settings.kOuter + "@right2"] - from) < 1, "with Shift");
             // A left turn that was pulled before goes along. A size from the panel stays.
