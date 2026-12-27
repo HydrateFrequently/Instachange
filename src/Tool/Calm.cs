@@ -61,7 +61,7 @@ namespace Instachange
             s_Big = New("big", "Big jump from", "A road that moves further than this at once makes a big jump.", "m", 10, 300, 5, 50),
             s_Tries = New("tries", "Show tries up to", "A shape that is not finished yet is shown when no road in it moves further than this. 0 shows only finished ones, 300 shows all.", "m", 0, 300, 5, 0),
             s_Wait = New("wait", "Longest wait after letting go", "After that it keeps the best shape that it has found. 8 is off.", "s", 0.3, 8, 0.1, 1),
-            s_Room = New("room", "Shift: others make room", "How far the sizes of other ramps may change when a ramp that is pulled with Shift has no room. 0 is not at all, then it stops. 40 keeps their moves small, but the ramp often ends short of the mouse.", "%", 0, 100, 10, 100);
+            s_Room = New("room", "Shift: others make room", "How much other ramps may change when the pulled one has no room. 0 stops it there.", "%", 0, 100, 10, 100);
         public static readonly IReadOnlyList<Tune> All = new[] { s_Ask, s_Give, s_Aside, s_Speed, s_Hold, s_Big, s_Tries, s_Wait, s_Room };
 
         /// <summary>Everything as everyone has it.</summary>
