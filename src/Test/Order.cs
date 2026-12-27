@@ -29,7 +29,7 @@ namespace Instachange
         [JsonIgnore] public bool button;
 
         /// <summary>All groups for a new city, the most important first and the ditches last, because the land stays dug.</summary>
-        private static readonly string[] s_All = { "first", "types", "roads there", "spokes", "does not fit", "clean-up", "saved", "shaping", "other kinds", "options", "flip", "ramps", "lanes", "hill", "angles", "joined ends", "undo", "tight", "waits", "symmetry", "outer ramps", "presets", "one undo", "cross", "panel", "without the traffic mods", "ditches" };
+        private static readonly string[] s_All = { "first", "types", "roads there", "spokes", "does not fit", "clean-up", "saved", "shaping", "other kinds", "options", "flip", "ramps", "lanes", "hill", "angles", "joined ends", "undo", "tight", "waits", "symmetry", "outer ramps", "presets", "elevation", "one undo", "cross", "panel", "without the traffic mods", "ditches" };
 
         /// <summary>
         /// What the test before publishing runs: first what came since the version that players have, then one of each kind of the rest (owner, 27 December 2026: "Focusing on additions and not basic solving"). With each group words
@@ -37,8 +37,8 @@ namespace Instachange
         /// </summary>
         private static readonly KeyValuePair<string, string[]>[] s_Publish =
         {
-            Part("first"), Part("symmetry"), Part("waits"), Part("outer ramps"), Part("presets"), Part("ramps", "Cloverleaf", "Turbine"), Part("joined ends", "its road", "two-way", "Shift"), Part("one undo"), Part("undo", "avenue", "medium", "median", "while shaping"), Part("cross"), Part("panel"),
-            Part("without the traffic mods"), Part("types"), Part("roads there", "avenue", "two-way", "open ends", "Dogbone", "Diverging", "900 m, road"), Part("spokes", "5 "), Part("other kinds", "Cloverleaf"), Part("options", "roundabout", "without loop", "through two"), Part("lanes", "Y, arms", "Avenue"),
+            Part("first"), Part("symmetry"), Part("waits"), Part("outer ramps"), Part("presets"), Part("elevation"), Part("ramps", "Cloverleaf", "Turbine"), Part("joined ends", "its road", "two-way", "Shift"), Part("one undo"), Part("undo", "avenue", "medium", "median", "while shaping"), Part("cross"), Part("panel"),
+            Part("without the traffic mods"), Part("types"), Part("roads there", "avenue", "two-way", "open ends", "Dogbone", "Diverging", "900 m, road"), Part("spokes", "5 "), Part("other kinds", "Cloverleaf"), Part("options", "lowered", "raised inside", "roundabout", "without loop", "through two"), Part("lanes", "Y, arms", "Avenue"),
             Part("flip", "Trumpet", "Narrow Y"), Part("does not fit"), Part("shaping", "Turbine, arrows", "Dogbone, roads", "Trumpet, built"), Part("tight", "Diamond", "Turbine"), Part("clean-up"), Part("saved"), Part("ditches")
         };
         private static KeyValuePair<string, string[]> Part(string group, params string[] words) => new KeyValuePair<string, string[]>(group, words);

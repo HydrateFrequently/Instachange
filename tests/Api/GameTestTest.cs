@@ -107,9 +107,28 @@ internal static class GameTestTest
                 string told = $"{tile.title}{(there ? " on a highway" : "")}: arms {string.Join(", ", arms.Select(x => $"{x:0}"))}, legs {string.Join(", ", legs.Select(x => $"{x:0}"))}"; Check(arms.Count > 0 && legs.All(l => arms.Any(x => apart(x, l) < 12)) && (there || arms.All(x => legs.Any(l => apart(x, l) < 12))), told);
             }
         });
+        // What the test in the game expects when the whole interchange is raised or lowered: TestSystem.Lifted_.
+        foreach (string type in new[] { "Diamond", "Turbine", "Trumpet" }) Test("game test: raised and lowered by a step, " + type, () =>
+        {
+            foreach (double step in new[] { 10, 5, 2.5 }) foreach (bool up in new[] { true, false })
+            {
+                var city = new FakeCity(); var c = new Choice(); c.Pick(Solver.Recipes.First(r => r.name == type)); var aim = Aim.At(city, new V(0, 0), c, false); Func<Drawn> ask = () => { var a = Ask(city, c.Ask(aim, 20).ToString()); return (bool)a["ok"] ? Drawn.Of(a["plans"][0], aim, c.rotation) : null; };
+                var was = ask(); if (was == null) { Check(false, "no plan"); return; } c.Hold(was); c.Raise(up, step); var now = ask(); string what = $"{(up ? "raised" : "lowered")} by {step}"; if (now == null) { Check(false, what + ": no plan"); continue; } double by = c.elevation; Check(now.elevation == by && Math.Abs(by) == step, $"{what}: {now.elevation} and {by}");
+                Func<Drawn, Dictionary<string, P>> starts = d => d.roads.GroupBy(r => r.track).ToDictionary(g => g.Key, g => g.First().curve[0]); var from = starts(was); var to = starts(now); var both = from.Keys.Where(to.ContainsKey).ToList(); double high = both.Max(k => Math.Abs(to[k].y - from[k].y - by)), aside = both.Where(k => !Pointed.Highway(k) && k != "road").Max(k => (to[k].Flat - from[k].Flat).Length); Check(both.Count == from.Count && high < 5.5 && aside < 3, $"{what}: {both.Count} of {from.Count} roads, {high:0.0} m too high or low, {aside:0.0} m aside");
+                var points = now.Handles().ToList(); double off = was.Handles().Where(h => h.track != null).Max(p => points.Where(h => h.knob == p.knob && h.own == p.own && h.track == p.track).Select(h => Math.Abs(h.at.y - p.at.y - by)).DefaultIfEmpty(1e6).Min()); Check(off < 5.5, $"{what}: a point is {off:0.0} m off");
+            }
+        });
+        // The right turns pulled inward as in TestSystem.Inward, without what a hand adds to it.
+        foreach (string type in new[] { "Cloverleaf", "Cloverleaf with C-D roads", "Turbine", "Stack" }) Test("game test: right turns pulled in, " + type, () =>
+        {
+            var city = new FakeCity(); var c = new Choice(); c.Pick(Solver.Recipes.First(r => r.name == type)); var aim = Aim.At(city, new V(0, 0), c, false); Func<Drawn, Drawn> ask = d => { var a = Ask(city, (d == null ? c.Ask(aim, 20) : c.AskOn(aim, d, false, 1)).ToString()); return (bool)a["ok"] ? Drawn.Of(a["plans"][0], aim, c.rotation) : null; };
+            var plan = ask(null); if (plan == null) { Check(false, "no plan"); return; } double across = plan.across; string own = plan.Handles().First(h => h.knob == Settings.kOuter).own, went = ""; double last = 1e9;
+            for (int i = 0; i < 3; i++) { var h = plan.Handles().First(x => x.own == own && x.knob == Settings.kOuter); if (i == 0) last = h.value; c.Drag(plan, h, false, h.value - 60); var now = ask(plan); if (now == null) { went += ", no plan"; continue; } plan = now; double v = plan.Handles().First(x => x.own == own && x.knob == Settings.kOuter).value; Check(v <= last + 3, $"it jumps from {last:0} to {v:0} m"); last = v; went += $", {v:0} m"; }
+            Check(plan.across <= across * 1.05, $"it grows from {across:0} to {plan.across:0} m"); Console.WriteLine($"  {type}: {across:0} to {plan.across:0} m across{went}");
+        });
         Test("game test: before publishing, additions first", () =>
         {
-            var o = Order.Publish(null); foreach (var x in new[] { "waits|Turbine", "symmetry|Diamond", "one undo|Cloverleaf", "without the traffic mods|Diamond", "roads there|Diamond on a two-way highway", "shaping|Turbine, arrows", "lanes|Narrow Y, arms 40" }) Check(o.Wants(x.Split('|')[0], x.Split('|')[1]), x + " is left out");
+            var o = Order.Publish(null); foreach (var x in new[] { "waits|Turbine", "symmetry|Diamond", "presets|Stack", "elevation|Diamond", "options|Diamond, raised inside a Pinavia", "one undo|Cloverleaf", "without the traffic mods|Diamond", "roads there|Diamond on a two-way highway", "shaping|Turbine, arrows", "lanes|Narrow Y, arms 40" }) Check(o.Wants(x.Split('|')[0], x.Split('|')[1]), x + " is left out");
             foreach (var x in new[] { "lanes|Diamond, highway 2, road 1", "shaping|Cloverleaf, size and bends", "hill|Diamond", "angles|Diamond at 60 degrees", "roads there|Turbine on a highway" }) Check(!o.Wants(x.Split('|')[0], x.Split('|')[1]), x + " is basic solving"); Check(o.run.IndexOf("symmetry") < o.run.IndexOf("types"), "the additions do not come first");
             var short_ = Order.Publish(null, true); Check(short_.Wants("without the traffic mods", "Diamond") && short_.Wants("first", Order.kSmoke) && !short_.Wants("undo", "Diamond on a highway"), "the part without the traffic mods");
         });

@@ -30,6 +30,7 @@ namespace Instachange
                 case "symmetry": return Each(Catalog.Tiles.Select(t => t.type).Where(t => t != null), t => () => Shape(t, v => Alone(1)));
                 case "outer ramps": return Each(new[] { "Cloverleaf", "Cloverleaf with C-D roads", "Turbine", "Stack" }, t => () => Shape(t, v => Inward()));
                 case "presets": return Each(Catalog.Tiles.Where(t => t.type != null && Preset.Of(t.type).Count > 0).GroupBy(t => Preset.Of(t.type)).Select(g => g.First().type), t => () => Shape(t, v => Squares(t)));
+                case "elevation": return Each(new[] { "Diamond", "Turbine", "Trumpet" }, t => () => Shape(t, v => Lifted_()));
                 case "one undo": return Each(new[] { "Cloverleaf", "Turbine", "Diamond", "Narrow Y" }, t => () => EachBack(t));
                 case "cross": return new[] { C("every type on free land", CrossFree), C("on roads that are there", CrossThere) };
                 case "panel": return new[] { C("one size for all types", PanelSize), C("road paint is off", PaintOff) };
@@ -143,6 +144,29 @@ namespace Instachange
             yield return SetTo("preset", all.Count - 1); yield return Rest(20); yield return Build(false); yield return Empty();
         }
 
+        // ---- the whole interchange up and down ----
+
+        /// <summary>A bridge may come out some metres higher or lower, where a joint would lie half on the ground for the game. The free ends of the highways may also get longer.</summary>
+        private const double kSpare = 5.5;
+
+        /// <summary>
+        /// The two buttons of the row Elevation, which the keys press too: every road and every point goes up or down by the step, the shape stays, one Undo takes a step back, and a pull keeps the height. The keys themselves need a hand.
+        /// </summary>
+        private IEnumerator Lifted_()
+        {
+            Func<Drawn, Dictionary<string, P>> starts = d => d.roads.GroupBy(r => r.track).ToDictionary(g => g.Key, g => g.First().curve[0]);
+            foreach (bool up in new[] { true, false })
+            {
+                string way = up ? "raised" : "lowered"; yield return Again(); var was = m_Tool.Plan; if (was == null) yield break; var points = m_Tool.Handles.Where(h => h.track != null).ToList(); yield return Clocked(way + " by a step", () => SetTo("elevation", up ? 1 : 0)); var now = m_Tool.Plan; double by = m_Tool.choice.elevation;
+                if (!m_To.Is(way + ": there is a shape", now != null && by != 0 && now.elevation == by, FormattableString.Invariant($"{by:0.#} m"), Told())) continue; Answer(way + ": the game takes it", Told()); var from = starts(was); var to = starts(now); var both = from.Keys.Where(to.ContainsKey).ToList();
+                double high = both.Count == 0 ? 1e6 : both.Max(k => Math.Abs(to[k].y - from[k].y - by)), aside = both.Where(k => !Pointed.Highway(k) && k != "road").Select(k => (to[k].Flat - from[k].Flat).Length).DefaultIfEmpty(1e6).Max(); m_To.Is(way + ": all roads go by the step and stay in place", high < kSpare && aside < 3, FormattableString.Invariant($"{both.Count} roads, at most {high:0.0} m too high or low and {aside:0.0} m aside"));
+                var off = points.Select(p => m_Tool.Handles.Where(h => h.knob == p.knob && h.own == p.own && h.track == p.track).Select(h => Math.Abs(h.at.y - p.at.y - by)).DefaultIfEmpty(1e6).Min()).ToList(); m_To.Is(way + ": the points go along", off.Count > 0 && off.Max() < kSpare, $"{off.Count(x => x < kSpare)} of {off.Count}"); yield return Shot(way, now, 35);
+                m_Tool.Set("undo", 1); yield return Frames(3); yield return Rest(20); m_To.Is(way + ": one Undo brings it back", m_Tool.choice.elevation == 0 && m_Tool.Plan != null && m_Tool.Plan.key == was.key);
+            }
+            yield return Again(); yield return SetTo("elevation", 1); yield return Rest(20); double held = m_Tool.choice.elevation; var one = m_Tool.Handles.FirstOrDefault(h => h.own != null && h.knob != Settings.kStub); if (one.knob != null) { yield return Drag(one, 10, "a point pulled while raised", false, 0); m_To.Is("the height stays after a pull", m_Tool.Plan?.elevation == held, FormattableString.Invariant($"{held:0.#} m, then {m_Tool.Plan?.elevation:0.#} m")); }
+            yield return Build(false); yield return Empty();
+        }
+
         // ---- one step back for each kind of change ----
 
         /// <summary>Each kind of change once, on one that is just placed, and then one Undo: the shape of before is there again, and nothing else is left to take back.</summary>
@@ -155,7 +179,7 @@ namespace Instachange
             add("a road end pulled out", end.knob != null, () => Quick(end.at, Outward(m_Tool.Plan, end) * 120, 0.6f)); add("a road end pulled to the side", end.knob != null, () => Quick(end.at, aside(end.at.Flat - middle) * 0.2, 0.6f)); add("a road end pulled to the side with Shift", end.knob != null, () => Quick(end.at, aside(end.at.Flat - middle) * 0.2, 0.6f, true)); add("a road bent", bend.knob != null, () => Quick(bend.at, aside(bend.way) * 40, 0.6f));
             if (ramp != null) { var line = Pointed.Spots(m_Tool.Plan).Where(x => x.thing == ramp).ToList(); if (line.Count > 4) { int i = (int)(line.Count * 0.35); P at = line[i].at; V way = line[i + 1].at.Flat - line[i - 1].at.Flat, by = aside(way * (1 / Math.Max(1e-3, way.Length))) * 20; if ((at.Flat + by - middle).Length < (at.Flat - middle).Length) by = by * -1; add("a ramp pulled by its road", true, () => Quick(at, by, 0.6f)); } }
             add("a ramp of another kind", kind.knob != null, () => Quick(kind.at, new V(), 0, false, true)); if (m_Tool.Arrows.Count > 0) { var a = m_Tool.Arrows[0]; add("a level arrow", true, () => Press(a)); }
-            add("a slider", size != null, () => SetTo("fix:" + size, m_Tool.Plan.used[size] * 1.1 + 2)); add("the angle", m_Tool.choice.MostAngle > 105, () => SetTo("angle", 100)); add("lanes", true, () => SetTo("lanes", 2)); add("flip", true, () => SetTo("flip", 1)); add("the size", true, () => SetTo("size", Math.Round(m_Tool.Plan.across * 1.2)));
+            add("a slider", size != null, () => SetTo("fix:" + size, m_Tool.Plan.used[size] * 1.1 + 2)); add("the angle", m_Tool.choice.MostAngle > 105, () => SetTo("angle", 100)); add("lanes", true, () => SetTo("lanes", 2)); add("flip", true, () => SetTo("flip", 1)); add("raised", true, () => SetTo("elevation", 1)); add("the size", true, () => SetTo("size", Math.Round(m_Tool.Plan.across * 1.2)));
             foreach (var x in all)
             {
                 var was = m_Tool.Plan; if (was == null) yield break; yield return x.Value(); yield return Rest(20); if (m_Tool.Plan != null && m_Tool.Plan.key == was.key || m_Tool.Undoes != "step") { m_To.Add(x.Key, Results.kLook, "it changed nothing, so there is nothing to take back"); if (m_Tool.Undoes == "step") { m_Tool.Set("undo", 1); yield return Rest(20); } continue; }
