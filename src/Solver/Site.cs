@@ -111,6 +111,8 @@ namespace RampSolver
         public bool hurry;
         /// <summary>Where sizes stay near a value, first each alone goes further and further from it, and the first shape that fits is enough. Nothing else is tried.</summary>
         public bool firstFit;
+        /// <summary>A size that gave way stays where it fitted, and no time goes into bringing it nearer to its value.</summary>
+        public bool asFound;
         /// <summary>By its name the shape of each right turn of the interchange that is shown, as Plan.turns has them: they stay so and move nothing else (see RightTurns). moving: that one is being changed right now.</summary>
         public Dictionary<string, double[]> turns;
         /// <summary>The same for those that once had to go elsewhere: the shapes that they had before. They go back there once there is room again, or an interchange that grows and shrinks would keep its long ways around.</summary>

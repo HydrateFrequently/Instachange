@@ -161,7 +161,7 @@ namespace RampSolver
                 if (why != null) { string kind = Plain(why); r.refused.TryGetValue(first.TryGetValue(kind, out string f) ? f : why, out int c); if (f != null && Miss(why) < Miss(f)) r.refused.Remove(f); else if (f != null) why = f; first[kind] = why; r.refused[why] = c + 1; continue; }
                 Keep(search, r, at, b, seen);
             }
-            if (search.wishes != null && !site.lenient && r.Best != null) Back(search, r, seen, stop);
+            if (search.wishes != null && !site.lenient && !site.asFound && r.Best != null) Back(search, r, seen, stop);
             return r;
         }
 
