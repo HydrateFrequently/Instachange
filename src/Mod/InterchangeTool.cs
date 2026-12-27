@@ -691,7 +691,8 @@ namespace Instachange
             if (!m_Wait.Over(Now)) return; m_Relax = false; if (m_Home == null || !Fresh) return; m_Planner.Stop(); choice.Settle(); m_Trials.Take(new List<Drawn> { m_Home }, true); m_Wait.Stop();
         }
 
-        private void Live() { m_Asked = m_Aim; m_Round = 0; var q = choice.AskOn(m_Aim, m_Live, true, kLiveSeconds); if (choice.CanGive) q["nearest"] = false; m_Planner.Start(q, m_Aim, choice.rotation, true, m_Live); }
+        /// <summary>A shape that is red already goes along as it is. Waiting for one that fits, the interchange would stand still for the whole pull.</summary>
+        private void Live() { m_Asked = m_Aim; m_Round = 0; var q = choice.AskOn(m_Aim, m_Live, true, kLiveSeconds); if (choice.CanGive && !(Calm.Quick && m_Live != null && m_Live.Broken)) q["nearest"] = false; m_Planner.Start(q, m_Aim, choice.rotation, true, m_Live); }
 
         /// <summary>After a question of a drag that nothing fits. False when there is nothing to draw either.</summary>
         private bool Gives()

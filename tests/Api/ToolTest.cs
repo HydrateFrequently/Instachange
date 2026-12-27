@@ -1922,6 +1922,14 @@ internal static class ToolTest
             var q = c.AskOn(a, p, true, 5); var found = Ask(city, q.ToString()); q.Remove("as_found"); var back = Ask(city, q.ToString()); Check((bool)found["ok"] == (bool)back["ok"], "it fits in the same places");
             var ramp = p.Handles().First(x => x.own != null && x.knob != Drawn.kBend); c.angle = was; c.Drag(p, ramp, false, ramp.value + 20); Check(!asks(true), "a ramp is pulled");
         });
+        foreach (string type in new[] { "Narrow Y", "Turbine", "Stack" }) Test("tool: all may change, and the search begins at what is shown, " + type, () =>
+        {
+            var city = new FakeCity(); Solving.game = city; var c = Pick(type); var a = Aim.At(city, new V(), c); var p = Plan(city, c, a, type, false); if (p == null) return;
+            Check(c.AskOn(a, p, false, 1)["begin_at"] == null, "not while the other sizes are held"); c.auto = true; c.LetGo(); var q = c.AskOn(a, p, false, 20); Check((q["begin_at"] as JObject)?.Count == p.used.Count, "all sizes that are shown");
+            var near = Ask(city, q.ToString()); q.Remove("begin_at"); var far = Ask(city, q.ToString()); Check((bool)near["ok"] && (bool)far["ok"], "it fits"); double size(JObject r) => (double)Drawn.Of(r["plans"][0], a, c.rotation).across;
+            Console.WriteLine($"       {type}: {size(near):0} m, from anywhere {size(far):0} m, before {p.across:0} m"); Check(size(near) < 1.25 * size(far), "not much larger than from anywhere");
+        });
+        Test("interface: where a search begins has to be sizes", () => { var city = new FakeCity(); Solving.game = city; var c = Pick("Diamond"); var a = Aim.At(city, new V(), c); var q = c.Ask(a, 2); q["begin_at"] = "large"; Check(!(bool)Ask(city, q.ToString())["ok"], "a word"); q["begin_at"] = new JObject { ["no_such_size"] = 3, ["ramp_radius"] = 1e9 }; Check((bool)Ask(city, q.ToString())["ok"], "unknown and far too large sizes do no harm"); });
         Test("tool: tries on the way", () =>
         {
             // Without a shape, or with the slider at its end, every better one is shown; with 0 only the last; and in between those near enough to what is shown.

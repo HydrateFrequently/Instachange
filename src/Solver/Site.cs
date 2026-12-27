@@ -113,6 +113,8 @@ namespace RampSolver
         public bool firstFit;
         /// <summary>A size that gave way stays where it fitted, and no time goes into bringing it nearer to its value.</summary>
         public bool asFound;
+        /// <summary>The sizes of the shape that is shown, where all may change and only the best counts. The search begins there, so fewer tries are enough once one fits.</summary>
+        public Dictionary<string, double> beginAt;
         /// <summary>By its name the shape of each right turn of the interchange that is shown, as Plan.turns has them: they stay so and move nothing else (see RightTurns). moving: that one is being changed right now.</summary>
         public Dictionary<string, double[]> turns;
         /// <summary>The same for those that once had to go elsewhere: the shapes that they had before. They go back there once there is room again, or an interchange that grows and shrinks would keep its long ways around.</summary>
