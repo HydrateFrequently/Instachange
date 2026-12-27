@@ -414,7 +414,7 @@ namespace Instachange
             }
             if (Lines && (plan ?? Last) != null) return Clear(deps);
             // An end of a road that lies far from where it lay goes there in a glide. Only what is drawn glides: plan is worked out already. An end that is pulled itself stays at the pointer.
-            var show = plan != null && m_Placed && (m_Dragged == null || m_Snap == null) && m_Ghost == null && m_Preview != null ? m_Glide.Now(plan, m_Preview, Now) : plan; if (show == plan) m_Glide.Stop();
+            var show = Calm.s_Glide && plan != null && m_Placed && (m_Dragged == null || m_Snap == null) && m_Ghost == null && m_Preview != null ? m_Glide.Now(plan, m_Preview, Now) : plan; if (show == plan) m_Glide.Stop();
             if (show == m_Preview && show != null)
             {
                 applyMode = ApplyMode.None; if (show != plan) return deps; m_Frames++; if (m_Frames == 3 || m_Frames % 60 == 0) Count(); if (Shown && m_Frames >= 5 && !plan.Broken && m_Dragged == null) Judge(plan);
@@ -571,7 +571,7 @@ namespace Instachange
                 if ((hand?.held ?? applyAction.IsPressed()) || (m_Alone || m_Slow) && button != null && button.isPressed) return false;
                 if (m_Click) { m_Click = false; m_Dragged = null; Switch(m_DragPlan, m_DragTrack); return false; }
                 if (m_Still) { m_Dragged = null; return false; }
-                Follow(true); if (m_LiveFor == null) { m_Dragged = null; return false; } choice.Stays();
+                Follow(true); if (m_LiveFor == null) { m_Dragged = null; return false; } if (Calm.s_Stays) choice.Stays();
                 // The last question of the drag goes on as one like any other. Until it has its answer the newest plan stays. What the held sizes do not allow makes them give way, as with a slider.
                 End(); m_Old = m_Live; m_Trials.Clear(); m_Dragged = null; m_Bending = false; if (m_GrabKey != null) m_Apart.Drop(m_GrabKey); Change(); m_MovedAt -= kRest; m_Relax = choice.Holds; return false;
             }

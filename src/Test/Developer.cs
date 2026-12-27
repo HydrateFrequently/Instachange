@@ -24,14 +24,29 @@ namespace Instachange
         [SettingsUIButton, SettingsUIHideByCondition(typeof(OptionsPage), nameof(DeveloperTools), true), SettingsUIDisableByCondition(typeof(OptionsPage), nameof(Busy))]
         public bool TestPublish { set { if (DeveloperTools) TestSystem.Press(TestSystem.Kind.Publish); } }
 
+        // The pieces of calm pulling: on, unless someone wants to feel what one of them does.
+        [SettingsUIHideByCondition(typeof(OptionsPage), nameof(DeveloperTools), true)]
+        public bool CalmTurns { get => Calm.s_Turns; set => Switch(ref Calm.s_Turns, value); }
+
+        [SettingsUIHideByCondition(typeof(OptionsPage), nameof(DeveloperTools), true)]
+        public bool ShapeStays { get => Calm.s_Stays; set => Switch(ref Calm.s_Stays, value); }
+
+        [SettingsUIHideByCondition(typeof(OptionsPage), nameof(DeveloperTools), true)]
+        public bool EndsGlide { get => Calm.s_Glide; set => Switch(ref Calm.s_Glide, value); }
+
+        private static void Switch(ref bool piece, bool on) { if (piece == on) return; piece = on; Mod.log.Info("Pulling: " + Calm.Words); }
+
         private static bool NothingNew() => TestSystem.Running || TestSystem.Fresh == null;
         private static bool Busy() => TestSystem.Running;
 
-        partial void MoreDefaults() => DeveloperTools = false;
+        partial void MoreDefaults() { DeveloperTools = false; CalmTurns = ShapeStays = EndsGlide = true; }
 
         partial void MoreWords(Dictionary<string, string> words)
         {
-            words[GetOptionLabelLocaleID(nameof(DeveloperTools))] = "Developer tools"; words[GetOptionDescLocaleID(nameof(DeveloperTools))] = "Shows two buttons that let Instachange test itself.";
+            words[GetOptionLabelLocaleID(nameof(DeveloperTools))] = "Developer tools"; words[GetOptionDescLocaleID(nameof(DeveloperTools))] = "Shows two buttons that let Instachange test itself, and three switches for how pulling feels.";
+            words[GetOptionLabelLocaleID(nameof(CalmTurns))] = "Calm right turns"; words[GetOptionDescLocaleID(nameof(CalmTurns))] = "Right turns follow the roads they join while you pull. Off: they are laid anew with every step.";
+            words[GetOptionLabelLocaleID(nameof(ShapeStays))] = "Keep the shape"; words[GetOptionDescLocaleID(nameof(ShapeStays))] = "What you pulled stays as it is when you let go. Off: it can settle into a gentler shape.";
+            words[GetOptionLabelLocaleID(nameof(EndsGlide))] = "Gliding highway ends"; words[GetOptionDescLocaleID(nameof(EndsGlide))] = "Highway ends glide when they have to move far. Off: they jump.";
             words[GetOptionLabelLocaleID(nameof(TestRelease))] = "Release candidate test" + TestSystem.Beside_(TestSystem.Kind.Release);
             words[GetOptionDescLocaleID(nameof(TestRelease))] = TestSystem.Fresh == null ? "Nothing is listed as new in this build, so there is nothing to test." : $"Tests only what is new since {TestSystem.Fresh.since}: {TestSystem.Fresh.Words}. Uses a new test city and asks before it starts.";
             words[GetOptionLabelLocaleID(nameof(TestPublish))] = "Before publishing test" + TestSystem.Beside_(TestSystem.Kind.Publish);

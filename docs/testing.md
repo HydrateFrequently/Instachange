@@ -50,6 +50,8 @@ A build with `GameTest` has one more switch on the mod's page in the game's opti
 
 An order, below, does the same without a hand and can run only a part.
 
+Under the buttons are three switches for the pieces of calm pulling (`src/Tool/Calm.cs`): **Calm right turns**, **Keep the shape** and **Gliding highway ends**. All are on. One that is off makes pulling as it was before that piece, from the next step of the mouse, so one can feel in the game what each of them does. The log says which are on after each change. A build that others get has no switches, and all pieces are on in it.
+
 ## An order
 
 A file `selftest.json` beside `Instachange.dll`. The mod reads it in the main menu and deletes it at once, so the next start of the game is a normal one.

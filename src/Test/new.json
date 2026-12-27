@@ -3,6 +3,7 @@
   "new": [
     { "what": "A plain pull moves all ramps of a kind, Shift moves one alone", "run": ["shaping"], "only": ["cloverleaf", "stack"] },
     { "what": "A ramp pulled by its road takes its kind along, and with Shift goes alone", "run": ["ramps"] },
-    { "what": "Pulling a point there and back, and past its limit", "run": ["shaping"], "only": ["cloverleaf", "turbine"] }
+    { "what": "Pulling a point there and back, and past its limit", "run": ["shaping"], "only": ["cloverleaf", "turbine"] },
+    { "what": "Right turns go along with the roads that they join", "run": ["shaping"], "only": ["stack"] }
   ]
 }

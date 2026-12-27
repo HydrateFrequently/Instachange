@@ -1734,6 +1734,13 @@ internal static class ToolTest
             }
             Check(fits > 0, $"{type}: nothing fits with any other {h.knob}");
         });
+        Test("tool: right turns go along only while that piece is on", () =>
+        {
+            var city = new FakeCity(); var c = Pick("Stack"); var a = Aim.At(city, new V(), c); var p = Plan(city, c, a, "Stack", true); if (p == null) return; c.Hold(p, true, true); Check(Calm.s_Turns && Calm.s_Stays && Calm.s_Glide, "a piece is off from the start");
+            Check(c.AskOn(a, p, true, 5)["right_turns"] != null, "on, but they are not in the question");
+            try { Calm.s_Turns = false; var q = c.AskOn(a, p, true, 5); Check(q["right_turns"] == null, "off, but they are in the question"); Check((bool)Ask(city, q.ToString())["ok"], "off, and the shape that is shown does not fit"); } finally { Calm.s_Turns = true; }
+            Check(c.AskOn(a, p, true, 5)["right_turns"] != null, "on again, but they are not in the question");
+        });
         Test("interface: right turns that can't be kept", () =>
         {
             var c = Pick("Stack"); var a = Aim.At(new FakeCity(), new V(), c); foreach (string bad in new[] { "3", "{'right1':1}", "{'right1':[1,2]}", "{'right1':['x',2,3,4,5,6]}" }) { var q = c.Ask(a, 1); q["right_turns"] = JToken.Parse(bad.Replace('\'', '"')); Check(!(bool)Ask(new FakeCity(), q.ToString())["ok"], "taken: " + bad); }
@@ -1753,6 +1760,8 @@ internal static class ToolTest
         {
             var city = new FakeCity(); var c = Pick("Cloverleaf"); var a = Aim.At(city, new V(), c); var p = Plan(city, c, a, "Cloverleaf", true); if (p == null) return; var h = p.Handles().First(x => x.knob != Drawn.kBend && x.knob != Settings.kStub); string other = p.used.Keys.First(k => k != h.knob && k != "shared_exits" && k != "corners");
             var on = Drawn.Of(Ask(city, c.Ask(a, 3).ToString())["plans"][0], a, 0); on.used[other] = p.used[other] + 7; c.Drag(p, h, false, h.value + 1); var q = c.AskOn(a, on, true, 1); Check(q["road_ends"] != null && (bool)q["moving"] && Math.Abs((double)q["settings"][other] - p.used[other]) < 0.01, "the first try is not with the sizes of the start");
+            // First the same sizes with right turns that are laid anew: no other size gives way for those.
+            Check(q["right_turns"] != null && c.Again(null, null), "gives up at a right turn"); q = c.AskOn(a, on, true, 1); Check(q["right_turns"] == null && Math.Abs((double)q["settings"][other] - p.used[other]) < 0.01 && Math.Abs((double)q["settings"][h.knob] - h.value - 1) < 0.06, "other sizes give way before the right turns do");
             Check(c.Again(null, null), "gives up"); q = c.AskOn(a, on, true, 1); Check(Math.Abs((double)q["settings"][other] - on.used[other]) < 0.01 && Math.Abs((double)q["settings"][h.knob] - h.value - 1) < 0.06, "the second try is not what is shown, with the size that is set");
             Check(c.Again(null, null) && c.AskOn(a, on, true, 1)["settings"][other] is JArray l && Math.Abs((double)l[1] - on.used[other]) < 0.01, "they don't give way from what is shown"); c.Settle(); Check(Math.Abs((double)c.Ask(a, 1)["settings"][other] - p.used[other]) < 0.01, "the sizes of the start are lost");
             var far = Aim.At(city, new V(400, 0), c); Check(c.AskOn(far, on, false, 1)["road_ends"] == null, "road ends of another place");
