@@ -127,6 +127,33 @@ namespace Instachange
             var row = Sheet.Find(Shape, h.knob); if (row != null) foreach (double was in all.Values) if (was >= row.least && was <= row.most) by = Math.Max(row.least - was, Math.Min(row.most - was, by));
             foreach (var x in all) Fix(x.Key, x.Value + by, kFine);
         }
+
+        // ---- one leg alone ----
+
+        private static readonly string[] s_Led = { Settings.kLedFrom, Settings.kLedAhead, Settings.kLedAside, Settings.kLedWas };
+        /// <summary>So far to the side of its road a leg has to be pulled to bend, in metres. Closer to it, it is straight.</summary>
+        private const double kStraight = 10;
+        /// <summary>Whether one leg can be bent without the rest: a new one, at a crossing of two roads or where one ends, and not the arm of a Y, which would become a T.</summary>
+        public bool Leads(Drawn plan, Aim aim, Drawn.Handle h) => h.knob == Settings.kStub && h.leg != null && !h.turns && aim.star == null && aim.crossing == null && !Many(aim) && (h.First ? aim.highway == null && !(plan.used.TryGetValue(RampSolver.Ends.kArms, out double arms) && arms < 179.5) : aim.second == null);
+        /// <summary>This leg was bent alone.</summary>
+        public bool Led(Drawn.Handle h) => m_Own.ContainsKey(Settings.kLedAside + "@" + h.leg);
+        /// <summary>It lies on its road again.</summary>
+        public void Unlead(Drawn.Handle h) { foreach (string x in s_Led) m_Own.Remove(x + "@" + h.leg); }
+        /// <summary>One leg alone stays straight as far as the interchange needs it, also when it runs into another road. See Settings.kLedFrom.</summary>
+        public void Straight(Drawn plan, Drawn.Handle h, V at) { bool led = Led(h) || h.joins != null; m_Own.TryGetValue(Settings.kLedFrom + "@" + h.leg, out double kept); Unlead(h); m_Own.Remove(h.own); m_Own[Settings.kLedFrom + "@" + h.leg] = Needs(plan, h, at, led, kept); }
+        /// <summary>How far from the crossing the interchange needs a leg: a straight one is that long without its stub. For one that is bent or joined the plan says it, and it was so far at least when it was bent.</summary>
+        private static double Needs(Drawn plan, Drawn.Handle h, V at, bool led, double kept) => Math.Round(Math.Max(30, Math.Min(Settings.kLedFar, led ? Math.Max(kept, plan.Needs(h.End)) : (h.at.Flat - at).Length - h.value)), 1);
+
+        /// <summary>One leg alone follows the pointer while everything else stays (Shift): close to its road it only gets longer or shorter, and else it bends from where the interchange no longer needs it.
+        /// at: the crossing, to: where its end is pulled to, length: how long it has to be when it is straight. True when it bends.</summary>
+        public bool Lead(Drawn plan, Drawn.Handle h, V at, V to, double length)
+        {
+            Hold(plan, true, true); m_Rest = null; bool led = Led(h) || h.joins != null; m_Own.TryGetValue(Settings.kLedFrom + "@" + h.leg, out double kept); V v = to - at, line = led ? h.way : (h.at.Flat - at) * (1 / Math.Max(1, (h.at.Flat - at).Length)); Unlead(h); if (v.Length > Settings.kLedFar) v = v * (Settings.kLedFar / v.Length);
+            if (Math.Abs(v.Dot(new V(line.z, -line.x))) < kStraight) { Fix(h.own, length, kFine); return false; }
+            m_Own.Remove(h.own); string end = "@" + h.leg; double from = Needs(plan, h, at, led, kept);
+            m_Own[Settings.kLedFrom + end] = from; m_Own[Settings.kLedAhead + end] = Math.Round(v.Dot(h.way), 1); m_Own[Settings.kLedAside + end] = Math.Round(v.Dot(new V(h.way.z, -h.way.x)), 1);
+            m_Own[Settings.kLedWas + end] = Fixed(Settings.kStub, out double usual) || Held(Settings.kStub, out usual) || plan.used.TryGetValue(Settings.kStub, out usual) ? usual : Sheet.Find(Shape, Settings.kStub)?.usual ?? 30; return true;
+        }
         /// <summary>The same for a plan, with its bridges as well. one: for a change of one ramp alone.</summary>
         public void Hold(Drawn plan, bool one = false, bool always = false) { Hold(plan.type, plan.used, one ? plan.ramps : null, always); m_Steep = plan.steeper; if (m_Held == null) return; m_Swapped = plan.swapped; if (plan.tighter) m_Held[Settings.kTight] = 2; }
         private string[] m_Swapped;
@@ -160,6 +187,7 @@ namespace Instachange
                 m_Before = () => { m_Held = held == null ? null : new Dictionary<string, double>(held); m_HeldType = of; m_Swapped = swapped; };
             }
             foreach (string name in m_Own.Keys.ToList()) m_Own[name] = Math.Round(Pull.Turned(name, m_Own[name]), 4); // a ramp that was pulled goes along with its traffic
+            foreach (string x in s_Led) { string on = x + "@A_ahead", back = x + "@A_behind"; bool has = m_Own.TryGetValue(on, out double v), had = m_Own.TryGetValue(back, out double w); m_Own.Remove(on); m_Own.Remove(back); if (has) m_Own[back] = v; if (had) m_Own[on] = w; } // the legs of the first highway change places
             flip = !flip; bool many = aim != null && Many(aim);
             if (many) TurnSpokesOver();
             else
@@ -478,6 +506,7 @@ namespace Instachange
         {
             Of(name)?.Remove(name); m_Held?.Remove(name);
             foreach (string own in Owned(name)) { m_Own.Remove(own); m_Held?.Remove(own); }
+            if (name == Settings.kStub) foreach (string own in s_Led.SelectMany(Owned).ToList()) m_Own.Remove(own);
         }
         /// <summary>Lets go of everything that is fixed for this type.</summary>
         public void FreeAll() { LetGo(); ForgetOwn(); ForgetLanes(); flip = false; m_General.Clear(); if (type != null) m_Sizes.Remove(type.name); gap = null; m_Turns = null; Array.Clear(m_Bends, 0, 4); Across = null; }

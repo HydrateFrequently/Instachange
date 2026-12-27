@@ -120,6 +120,7 @@ namespace Instachange
             {
                 if (t.Joined is string end) { m_Kind.value = Say(end); AddMouseTooltip(m_Kind); if (t.Held) return; }
                 if (t.OverRamp) { if (value > 0) { m_Size.value = Say("PULLED", (int)value); AddMouseTooltip(m_Size); } return; }
+                if (t.Led) { m_Size.value = Say("LED"); AddMouseTooltip(m_Size); return; }
                 if (t.Swung == null && t.AtLimit is string most) { m_Size.value = Say(most); AddMouseTooltip(m_Size); return; }
                 if (t.Swung is double turned) { m_Size.value = Say("SWUNG", (int)Math.Round(turned)); AddMouseTooltip(m_Size); return; }
                 if (t.Bending is double curve) { m_Bend.value = Math.Abs(curve) < 0.1 ? Say("BEND_NONE") : Say("BEND_SIDE", (int)Math.Round(100 / Math.Abs(curve)) * 10); AddMouseTooltip(m_Bend); return; }

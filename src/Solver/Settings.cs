@@ -45,6 +45,15 @@ namespace RampSolver
         /// <summary>How far the ends of the roads stand out. With "@" and a name of Plan.Stub it is for that end alone.</summary>
         public const string kStub = "leg_length";
 
+        /// <summary>
+        /// Bend one leg alone, with "@" and the name of its end: the road stays as it is so many metres from the crossing, and from there it goes to a place that lies so far along this leg as it leaves the crossing, and
+        /// so far to its right. The last one is the leg_length that all legs had then: when that changes, this leg gets longer or shorter with them. All four belong together. The first one alone keeps a leg straight that runs into a road that is there.
+        /// </summary>
+        public const string kLedFrom = "leg_from", kLedAhead = "leg_ahead", kLedAside = "leg_aside", kLedWas = "leg_was";
+        /// <summary>How far such a place can lie from the crossing.</summary>
+        public const double kLedFar = 1290;
+        private static bool Leads(string name) => name == kLedFrom || name == kLedAhead || name == kLedAside || name == kLedWas;
+
         /// <summary>Sets one thing. Null when done, otherwise what is wrong with it.</summary>
         public static string Set(Site site, string name, double[] v)
         {
@@ -55,6 +64,10 @@ namespace RampSolver
             {
                 var one = s_Rules.First(x => x.name == name); if (v.Length != 1 || whole.Length == at + 1 || v[0] < one.least || v[0] > one.most) return FormattableString.Invariant($"{whole}: one number, {one.least:0} to {one.most:0} metres, for one end of a road");
                 site.given[whole] = v; return null;
+            }
+            if (Leads(name))
+            {
+                double from = name == kLedFrom || name == kLedWas ? 0 : -kLedFar; if (!(whole.EndsWith("_ahead", StringComparison.Ordinal) || whole.EndsWith("_behind", StringComparison.Ordinal)) || at < 0 || v.Length != 1 || v[0] < from || v[0] > kLedFar) return FormattableString.Invariant($"{name}@ and the name of a road's end, such as A_ahead: one number, {from:0} to {kLedFar:0}"); site.given[whole] = v; return null;
             }
             if (Pulls(name))
             {
@@ -119,7 +132,7 @@ namespace RampSolver
         /// <summary>Whether a type has a setting with this name, also for one ramp alone.</summary>
         public static bool Has(Recipe type, string name)
         {
-            int at = name.IndexOf('@'); if (at > 0) name = name.Substring(0, at); if (at > 0 && (name == Stack.kLevel || Pulls(name))) return true;
+            int at = name.IndexOf('@'); if (at > 0) name = name.Substring(0, at); if (at > 0 && (name == Stack.kLevel || Pulls(name) || Leads(name))) return true;
             return type.knobs.Any(k => k.name == name && (at < 0 || !k.whole)) || s_Places.Contains(name) && type.knobs.Any(k => k.name == "outer_radius");
         }
 

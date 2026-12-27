@@ -194,6 +194,15 @@ internal static class ToolTest
     /// <summary>How far from the middle the ends and the middle of a ramp lie, added up: the same for two that are alike.</summary>
     private static double Reach(Drawn d, string ramp) { var l = d.Without(ramp); return (l[0] - d.aim.at).Length + (l[l.Length - 1] - d.aim.at).Length + (l[l.Length / 2] - d.aim.at).Length; }
 
+    /// <summary>How far anything moved from one plan to another, except for the leg of one end.</summary>
+    private static string s_Moved; private static double Moved(Drawn from, Drawn to, Drawn.Handle h)
+    {
+        double most = 0; foreach (var e in from.ends) if (e.own != h.own) { var o = to.ends.Concat(to.snapped).FirstOrDefault(x => x.own == e.own); double by = o.own == null ? 1e6 : (o.at.Flat - e.at.Flat).Length; if (by > most) { most = by; s_Moved = e.End; } }
+        Func<Drawn, string, List<V>> line = (d, track) => d.roads.Where(x => x.track == track).SelectMany(x => { var c = new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]); int n = Math.Max(2, (int)(c.Length / 4)); return Enumerable.Range(0, n + 1).Select(i => c.At(i / (double)n).Flat); }).ToList();
+        foreach (string track in from.roads.Select(x => x.track).Distinct().Where(x => x.IndexOf(' ') > 0 && !h.End.StartsWith(x.Replace(' ', '_')) && !(x.EndsWith(" on") && x[0] == h.End[0]))) { var l = line(to, track); foreach (V p in line(from, track)) { double near = l.Count == 0 ? 1e6 : l.Count == 1 ? (l[0] - p).Length : Enumerable.Range(1, l.Count - 1).Min(i => { V u = l[i] - l[i - 1]; double k = u.Length < 1e-6 ? 0 : Math.Max(0, Math.Min(1, (p - l[i - 1]).Dot(u) / u.Dot(u))); return (l[i - 1] + u * k - p).Length; }); if (near > most) { most = near; s_Moved = track; } } }
+        return most;
+    }
+
     public static void Run()
     {
         foreach (bool left in new[] { false, true }) foreach (string type in new[] { "Cloverleaf", "Diamond", "Trumpet" }) Test($"tool: a ramp is taken and pulled, {type}{(left ? ", traffic on the left" : "")}", () =>
@@ -251,6 +260,64 @@ internal static class ToolTest
             }
             // One end alone, and then all of them: the one that is held goes along.
             var one = plan.ends[0]; c.Drag(plan, one, true, one.value + 50); c.Drag(plan, one, false, one.value + 100); var r = Ask(city, c.Ask(a, 8).ToString()); Check((bool)r["ok"] && Drawn.Of(r["plans"][0], a, c.rotation).ends.Where(e => e.own == one.own).All(e => Math.Abs(e.value - one.value - 100) < 1), recipe.name + ": the end that had a length of its own stays behind");
+        });
+        foreach (var recipe in Solver.Recipes.Where(r => !r.drawn)) foreach (bool left in new[] { false, true }) Test($"tool: Shift bends one road end alone, {recipe.name}{(left ? ", left" : "")}", () =>
+        {
+            // The end is where the pointer is, and nothing else moves.
+            foreach (bool flip in new[] { false, true })
+            {
+                var city = new FakeCity { left = left }; var c = Pick(recipe.name); c.left = left; c.rotation = 20; var a = Aim.At(city, new V(), c); if (flip) c.TurnOver(a, null, true); var plan = Plan(city, c, a, recipe.name, recipe.name != "Half diamond"); if (plan == null) return; var back = c.Keep(); double worst = 0, farthest = 0;
+                foreach (var h in plan.ends)
+                {
+                    back(); string what = $"{recipe.name}{(flip ? ", flipped" : "")}, {h.End}"; if (!c.Leads(plan, a, h)) { Check(h.First && plan.used.TryGetValue(Ends.kArms, out double arms) && arms < 179.5, what + ": can't bend alone"); continue; }
+                    V u = (h.at.Flat - a.at) * (1 / (h.at.Flat - a.at).Length), side = new V(u.z, -u.x); Drawn last = null;
+                    foreach (var by in new[] { new V(-120, 250), new V(120, 250), new V(30, 100), new V(300, 420) })
+                    {
+                        V to = h.at.Flat + side * by.x + u * by.z; if ((to - a.at).Length > Settings.kLedFar) continue; back(); Check(c.Lead(plan, h, a.at, to, h.value) && c.Led(h), what + ": not bent"); var q = Ask(city, c.Ask(a, 8).ToString()); if (!(bool)q["ok"] && recipe.name == "Narrow Y") { c.LetGo(); q = Ask(city, c.Ask(a, 8).ToString()); Check((bool)q["ok"], $"{what} by {by}: no plan, whatever gives way: {Said(q)}"); continue; } Check((bool)q["ok"], $"{what} by {by}: no plan: {Said(q)}"); if (!(bool)q["ok"]) continue; Whole(city, q, what, recipe.name != "Half diamond");
+                        var d = last = Drawn.Of(q["plans"][0], a, c.rotation); double off = (d.ends.First(e => e.own == h.own).at.Flat - to).Length, moved = Moved(plan, d, h); if (recipe.name == "Full Y" && moved < 5.1) moved = 0; farthest = Math.Max(farthest, off); worst = Math.Max(worst, moved); Check(off < (recipe.name == "Half diamond" ? 20 : 4), $"{what} by {by}: {off:0.0} m beside the pointer, {(d.ends.First(e => e.own == h.own).at.Flat - a.at).Length:0} instead of {(to - a.at).Length:0} m out, needs {plan.Needs(h.End):0}, then {d.Needs(h.End):0}, was {(h.at.Flat - a.at).Length:0}"); Check(moved < 0.6, $"{what} by {by}: {s_Moved} moved {moved:0.0} m");
+                    }
+                    if (last == null) continue;
+                    // Pulled without Shift all ends get longer, this one too, and it stays bent. Flipped it is the mirror image. Back on its road, or freed, it is as it was.
+                    c.Drag(last, last.ends.First(e => e.own == h.own), false, h.value + 60); var r = Ask(city, c.Ask(a, 8).ToString()); Check((bool)r["ok"] || recipe.name == "Narrow Y", what + ": longer, no plan"); if ((bool)r["ok"]) { var d = Drawn.Of(r["plans"][0], a, c.rotation); foreach (var e in last.ends) { double more = (d.ends.First(x => x.own == e.own).at.Flat - e.at.Flat).Length; Check(Math.Abs(more - 60) < 6, $"{what}: {e.End} got {more:0} m longer"); } }
+                    back(); c.Lead(plan, h, a.at, h.at.Flat + u * 30 + side * 5, h.value + 30); Check(!c.Led(h), what + ": still bent"); r = Ask(city, c.Ask(a, 8).ToString()); if ((bool)r["ok"]) { var d = Drawn.Of(r["plans"][0], a, c.rotation); double off = (d.ends.First(e => e.own == h.own).at.Flat - h.at.Flat - u * 30).Length; Check(off < 4 && Moved(plan, d, h) < 0.6, $"{what}: straight again, {off:0.0} m"); } else Check(false, what + ": straight again, no plan");
+                    c.Lead(plan, h, a.at, h.at.Flat + u * 250 + side * 100, h.value); c.Free(Settings.kStub); Check(!c.Led(h), what + ": bent after its length was freed");
+                }
+                Console.WriteLine($"       {recipe.name}{(left ? ", left" : "")}{(flip ? ", flipped" : "")}: at most {farthest:0.0} m from the pointer, others moved {worst:0.00} m");
+            }
+        });
+        foreach (string type in new[] { "Cloverleaf", "Turbine", "Stack", "Trumpet", "Evenly split Y", "Diamond", "Dogbone", "Cloverstack" }) foreach (int two in new[] { 0, 2 }) foreach (bool left in new[] { false, true }) Test($"tool: with Shift a road end joins another one and nothing turns, {type}{(two > 0 ? ", two-way" : "")}{(left ? ", left" : "")}", () =>
+        {
+            foreach (bool flip in new[] { false, true })
+            {
+                var bare = new FakeCity { left = left }; var c = Pick(type); c.left = left; c.rotation = 20; var a = Aim.At(bare, new V(), c); if (flip) c.TurnOver(a, null, true); var plan = Plan(bare, c, a, type); if (plan == null) return; var back = c.Keep(); double worst = 0; int sharp = 0;
+                // A highway that joins a two-way one becomes such a road itself, and has to come down to the ground at both ends, so there more than this leg changes.
+                foreach (var h in plan.ends) foreach (var to in new[] { new V(150, 350), new V(-150, 350), new V(0, 300) })
+                {
+                    back(); string what = $"{(flip ? "flipped, " : "")}{h.End} to {to}"; if (!c.Leads(plan, a, h)) continue; bool road = c.Joins == "road" && !h.First; if (road && two > 0) continue;
+                    V u = h.at.Flat * (1 / h.at.Flat.Length), side = new V(u.z, -u.x), at = h.at.Flat + u * to.z + side * to.x, on = u.Turn(-Math.Sign(to.x) * 30 * Math.PI / 180); var city = new FakeCity { left = left };
+                    if (road) city.Road("Medium Road", new P(at, 500), new P(at + on * 300, 500)); else if (two > 0) Two(city, $"Highway Twoway - {two} lanes", at, at + on * 300, false); else city.Highway(at, at + on * 300);
+                    double turned = c.rotation, angle = c.angle; var s = new Snap(c, plan, h, a, true); s.To(city, at - u * 20); Check(s.Link != null, $"{what}: does not join, {s.No}"); if (s.Link == null) { sharp++; continue; }
+                    var b = s.Put(); c.Drag(plan, h, false, null); Check(c.rotation == turned && c.angle == angle, what + ": the interchange turns"); var q = Ask(city, c.Ask(b, 8).ToString()); if (two > 0 && !(bool)q["ok"]) { c.LetGo(); q = Ask(city, c.Ask(b, 8).ToString()); } Check((bool)q["ok"], $"{what}: no plan: {Said(q)}"); if (!(bool)q["ok"]) continue; Whole(city, q, what);
+                    var d = Drawn.Of(q["plans"][0], b, c.rotation); double moved = Moved(plan, d, h); worst = Math.Max(worst, moved); Check(d.snapped.Count == 1 && d.snapped[0].End == h.End && (d.snapped[0].at.Flat - at).Length < 1, what + ": not joined"); Check(two > 0 || moved < 0.6, $"{what}: {s_Moved} moved {moved:0.0} m");
+                    // Pulled away again with Shift it comes loose, and goes along alone. Without Shift the road turns, and this leg is straight.
+                    var j = d.snapped.FirstOrDefault(); if (j.own == null) continue; V away = at - u * 60 + side * (Snap.kLoose + 20) * (to.x < 0 ? 1 : -1); s = new Snap(c, d, j, b, true); s.To(city, away); Check(s.Loosened && s.Link == null, what + ": a firm pull"); var e = s.Put(); c.Lead(d, j, e.at, away, j.value); q = Ask(city, c.Ask(e, 8).ToString()); Check((bool)q["ok"], $"{what}: loose, no plan: {Said(q)}");
+                    if ((bool)q["ok"]) { var f = Drawn.Of(q["plans"][0], e, c.rotation); double off = (f.ends.First(x => x.own == h.own).at.Flat - away).Length; moved = Moved(plan, f, h); Check(f.snapped.Count == 0 && (two > 0 || off < 6 && moved < 0.6), $"{what}: loose, {off:0.0} m beside the pointer, {s_Moved} moved {moved:0.0} m"); }
+                }
+                Console.WriteLine($"       {type}: others moved {worst:0.00} m at most");
+            }
+        });
+        foreach (string type in new[] { "Cloverleaf", "Trumpet", "Diamond", "Turbine" }) foreach (bool left in new[] { false, true }) Test($"tool: a leg that was bent with Shift is flipped and taken back, {type}{(left ? ", left" : "")}", () =>
+        {
+            var city = new FakeCity { left = left }; var c = Pick(type); c.left = left; var a = Aim.At(city, new V(), c); var plan = Plan(city, c, a, type); if (plan == null) return; var back = c.Keep(); string told = c.Told();
+            foreach (var h in plan.ends)
+            {
+                back(); V u = h.at.Flat * (1 / h.at.Flat.Length), first = plan.ends.First(e => e.First).way; c.Lead(plan, h, a.at, h.at.Flat + u * 250 + new V(u.z, -u.x) * 120, h.value); Check(c.Told() != told && c.AnyFixed, h.End + ": no change to take back"); var q = Ask(city, c.Ask(a, 8).ToString()); if (!(bool)q["ok"]) { Check(false, h.End + ": no plan"); continue; } var d = Drawn.Of(q["plans"][0], a, c.rotation);
+                // The first highway's two ends change places, the other road stays where it is.
+                c.TurnOver(a, d, true); q = Ask(city, c.Ask(a, 8).ToString()); Check((bool)q["ok"], $"{h.End}: flipped, no plan: {Said(q)}"); if (!(bool)q["ok"]) continue; var f = Drawn.Of(q["plans"][0], a, c.rotation); Func<V, V> mirror = v => v - first * (2 * v.Dot(first));
+                foreach (var e in d.ends) { double off = f.ends.Min(x => (x.at.Flat - mirror(e.at.Flat)).Length); Check(off < 6, $"{h.End}: flipped, {e.End} is {off:0} m from its mirror image"); }
+                c.TurnOver(a, f, true); q = Ask(city, c.Ask(a, 8).ToString()); if ((bool)q["ok"]) { var g = Drawn.Of(q["plans"][0], a, c.rotation); foreach (var e in d.ends) Check(g.ends.Min(x => (x.at.Flat - e.at.Flat).Length) < 1, $"{h.End}: {e.End} is elsewhere after two flips"); } else Check(false, h.End + ": flipped twice, no plan");
+                back(); Check(c.Told() == told && !c.Led(h), h.End + ": not taken back"); c.Lead(plan, h, a.at, h.at.Flat + u * 250 + new V(u.z, -u.x) * 120, h.value); c.FreeAll(); Check(!c.Led(h), h.End + ": still bent after a reset");
+            }
         });
         foreach (string type in new[] { "Cloverleaf", "Turbine", "Stack", "Trumpet", "Semi-directional T", "Evenly split Y", "Diamond", "Single point (SPUI)", "Double roundabout", "Pinavia", "Roundabout, two levels", null }) foreach (bool left in new[] { false, true }) Test($"tool: a road end joins another one, {type ?? "best fit"}{(left ? ", left" : "")}", () =>
         {

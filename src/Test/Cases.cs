@@ -33,7 +33,7 @@ namespace Instachange
                 case "flip": return new[] { "Trumpet", "Narrow Y", "Folded diamond", "Partial cloverleaf A", "Single point (SPUI)", "Cloverstack", "Three flyovers and a loop", "Pinavia" }.Where(n => Catalog.Tiles.Any(t => t.type == n)).Select(n => C(n, () => Flipped(n)));
                 case "tight": return Catalog.Tiles.Where(t => t.type != null).Select(t => C(t.title, () => Tightest(t.type)));
                 case "ditches": return new[] { C("Diamond, highway in a ditch", () => InDitch("Diamond", 5, -1)), C("Diamond, road in a ditch", () => InDitch("Diamond", 6, 1)), C("Diamond, road on raised land", () => InDitch("Diamond", 8, 0)) };
-                case "joined ends": return new[] { C("Diamond, its road", () => Joining("Diamond", true, "Medium Road", 0)), C("Diamond, its highway", () => Joining("Diamond", false, Lay.kHighway, 24)), C("Trumpet, a highway with two lanes", () => Joining("Trumpet", false, "Highway Oneway - 2 lanes", 24)), C("Cloverleaf, a two-way highway", () => Joining("Cloverleaf", false, Lay.kTwoway, 0)) };
+                case "joined ends": return new[] { C("Diamond, its road", () => Joining("Diamond", true, "Medium Road", 0)), C("Diamond, its highway", () => Joining("Diamond", false, Lay.kHighway, 24)), C("Trumpet, a highway with two lanes", () => Joining("Trumpet", false, "Highway Oneway - 2 lanes", 24)), C("Cloverleaf, a two-way highway", () => Joining("Cloverleaf", false, Lay.kTwoway, 0)), C("Cloverleaf, one end alone with Shift", () => Bending("Cloverleaf")) };
                 case "undo": return Undos();
                 case "lanes": return Lanes();
                 case "angles": return Angles();
@@ -254,6 +254,17 @@ namespace Instachange
                 int n = m_Tool.Plan?.snapped.Count ?? 0; m_To.Is(x.what + (x.joined ? ": it is joined" : ": it is loose"), n == (x.joined ? 1 : 0), $"{n} joined ends, the pointer says {said ?? "nothing"}"); if (m_Tool.Plan == null) break;
             }
             Answer("the game takes it", Told()); yield return Shot("joined", m_Tool.Plan, 75); yield return Build(false); yield return Empty();
+        }
+
+        /// <summary>The end of a road pulled aside with Shift: only that leg goes along, and the interchange does not turn. Then it is built.</summary>
+        private IEnumerator Bending(string type)
+        {
+            yield return Find(false); yield return Empty(); yield return Pick(type); yield return Aim(m_Field); m_Tool.Set("placed", 1); yield return Frames(3); yield return Rest(); var plan = m_Tool.Plan; var h = m_Tool.Handles.FirstOrDefault(x => x.knob == Settings.kStub && !x.turns); if (h.knob == null) { Answer("there is an end to pull", Told()); yield break; }
+            V way = h.at.Flat - m_Field; way = way * (1 / way.Length); V by = way * 250 + new V(way.z, -way.x) * 150; m_Framed = null; Turn(m_Field + way * 400, 1200, 75); yield return Wait(1); m_Hand.alone = true; m_Hand.at = m_Hand.over = h.at; yield return Frames(3); m_Hand.held = true; m_Hand.Click(); yield return Until(() => m_Tool.Taken != null, 2);
+            if (m_To.Is("it is taken", m_Tool.Taken != null)) { yield return Pull(h, by, "pulled aside with Shift"); yield return Shot("bent held", m_Tool.Plan, 75); }
+            m_Hand.held = false; yield return Frames(3); yield return Rest(); m_Hand.alone = false; var now = m_Tool.Plan; if (now == null) { Answer("a leg is bent", Told()); yield break; }
+            foreach (var e in plan.ends) { var o = now.ends.FirstOrDefault(x => x.own == e.own); double off = o.own == null ? 1e6 : (o.at.Flat - e.at.Flat - (e.own == h.own ? by : new V())).Length; m_To.Is(e.own == h.own ? "it is where the pointer was" : e.End + " stays", off < 12, FormattableString.Invariant($"{off:0} m off")); }
+            Answer("the game takes it", Told()); yield return Shot("bent", now, 75); yield return Build(false); yield return Empty();
         }
 
         /// <summary>One ramp alone, with Shift.</summary>
