@@ -222,7 +222,7 @@ namespace Instachange
         /// <summary>After a refusal: the same kind where the other sizes give way as far as they have to, then the next kind. When all are refused everything is as it was, and the answer is false.</summary>
         public bool SwitchOn()
         {
-            if (m_Next == null) return false; if (!m_Loose && Holds) { m_Loose = true; m_Firm = m_Held; m_Step = kLast; m_Part = 1; m_Swapped = null; return true; }
+            if (m_Next == null) return false; if (!m_Loose && Holds) { m_Loose = true; m_Firm = m_Held; m_Step = Parts.Length; m_Part = 1; m_Swapped = null; return true; }
             if (m_Next.Count > 0) { m_Take(m_Next.Dequeue()); return true; }
             m_Back(); Firm(); Settle(); return false;
         }
@@ -292,8 +292,14 @@ namespace Instachange
         // ---- sizes that give way ----
 
         /// <summary>How far the held sizes may change, as a part of themselves, one step after the other. With 1 they may go anywhere.</summary>
-        private static readonly double[] s_Parts = { 0.2, 0.5, 1 };
-        private static readonly int kLast = s_Parts.Length;
+        private static readonly double[] s_Parts = { 0.2, 0.5, 1 }, s_Quick = { 0.5, 1, 0.5, 1 };
+        /// <summary>For quick pulls: in so many steps first only one size alone gives way. That is answered in hundredths of a second, and mostly it is enough. A search through all of them takes up to a second.</summary>
+        private const int kAlone = 2;
+        private static double[] Parts => Calm.s_Quick ? s_Quick : s_Parts;
+        /// <summary>The next question is such a one.</summary>
+        private bool m_First;
+        /// <summary>The last question was for a change that is not over yet.</summary>
+        private bool m_Moving;
         private int m_Step;
         private double m_Part;
         /// <summary>The sizes as they were held before they gave way, or null.</summary>
@@ -309,7 +315,7 @@ namespace Instachange
         public void Stays() { m_Steep = true; }
         /// <summary>Whether the last question had the right turns that are shown, and whether they are laid anew because nothing fitted with them.</summary>
         private bool m_Went, m_Free;
-        private void Firm() { m_Free = false; m_Step = 0; m_Part = 0; m_Firm = null; m_FirmSwapped = null; m_Fits = -1; }
+        private void Firm() { m_Free = m_First = false; m_Step = 0; m_Part = 0; m_Firm = null; m_FirmSwapped = null; m_Fits = -1; }
         /// <summary>While sizes give way, nobody needs to see what comes nearest to a try on the way.</summary>
         private bool Giving => m_Firm != null;
         /// <summary>Sizes are held that have not tried to give way yet.</summary>
@@ -334,10 +340,10 @@ namespace Instachange
         public bool Again(Drawn plan, string said)
         {
             if (m_Step < 0 || m_Held == null && m_Firm == null) return false;
-            // First without the right turns that go along: then those are laid anew, before any other size gives way for them.
+            // First without the right turns that go along: then those are laid anew, also with other radii, before any other size gives way for them.
             if (plan == null && m_Went) { m_Went = false; m_Free = true; return true; }
             if (plan == null && m_Firm == null && MoveOut(said)) return true;
-            if (plan != null && (!plan.steeper || m_Steep || m_Step > kLast || Caution.s_Slopes.Any(n => Fixed(n, out _)))) { if (m_Firm != null) { m_Rest = m_Firm; m_RestSwapped = m_FirmSwapped; Hold(plan, false, true); } return false; }
+            if (plan != null && (!plan.steeper || m_Steep || m_Step > Parts.Length || Caution.s_Slopes.Any(n => Fixed(n, out _)))) { if (m_Firm != null) { m_Rest = m_Firm; m_RestSwapped = m_FirmSwapped; Hold(plan, false, true); } return false; }
             if (plan != null && m_Fits < 0) m_Fits = m_Step; // steep, but better than nothing
             if (m_Firm == null)
             {
@@ -348,8 +354,9 @@ namespace Instachange
                     m_Held = m_Firm.ToDictionary(x => x.Key, x => m_Seen.TryGetValue(x.Key, out double now) ? now : x.Value); m_Swapped = m_SeenSwapped; return true;
                 }
             }
-            if (m_Step < kLast) { m_Part = s_Parts[m_Step++]; if (m_Part >= 1) m_Swapped = null; return true; }
-            if (m_Fits > 0 && m_Step == kLast) { m_Step = kLast + 1; m_Part = s_Parts[m_Fits - 1]; m_Swapped = m_Part >= 1 ? null : m_FirmSwapped; return true; }
+            if (Calm.s_Quick && m_Step == 0 && !m_Moving) m_Step = 1; // once it is let go, only time counts: the second step finds all that the first one does
+            if (m_Step < Parts.Length) { m_First = Calm.s_Quick && m_Step < kAlone; m_Part = Parts[m_Step++]; if (m_Part >= 1 && !m_First) m_Swapped = null; return true; }
+            if (m_Fits > 0 && m_Step == Parts.Length) { m_Step++; m_First = Calm.s_Quick && m_Fits <= kAlone; m_Part = Parts[Math.Min(m_Fits, Parts.Length) - 1]; m_Swapped = m_Part >= 1 && !m_First ? null : m_FirmSwapped; return true; }
             m_Held = m_Firm; m_Swapped = m_FirmSwapped; Firm(); m_Step = -1; return true;
         }
 
@@ -503,7 +510,7 @@ namespace Instachange
             if (shown.type == m_HeldType) { m_Seen = new Dictionary<string, double>(shown.used); foreach (var x in shown.ramps) if (Settings.Places(x.Key)) m_Seen[x.Key] = x.Value; if (shown.tighter) m_Seen[Settings.kTight] = 2; m_SeenSwapped = shown.swapped; }
             // Bridges change only where they have to, and not back again at once.
             if (moving && m_Seen != null && m_Swapped != null) m_Swapped = shown.swapped;
-            m_Along = Calm.s_Turns && !m_Free && shown.turns != null && shown.turns.Count > 0 && shown.type == (type?.name ?? m_HeldType); var q = Ask(aim, seconds, round); if (m_Along) { q["right_turns"] = shown.turns.DeepClone(); if (!Calm.s_Aside.Usual) q["right_turns_aside"] = Calm.s_Aside.value; } m_Went = m_Along; m_Along = false; if (shown.rests != null) q["road_ends"] = shown.rests.DeepClone(); if (moving) q["moving"] = true; if (moving || Giving) q["hurry"] = true; return q;
+            m_Moving = moving; m_Along = Calm.s_Turns && !m_Free && shown.turns != null && shown.turns.Count > 0 && shown.type == (type?.name ?? m_HeldType); var q = Ask(aim, seconds, round); if (m_Along) { q["right_turns"] = shown.turns.DeepClone(); if (!Calm.s_Aside.Usual) q["right_turns_aside"] = Calm.s_Aside.value; } m_Went = m_Along; m_Along = false; if (shown.rests != null) q["road_ends"] = shown.rests.DeepClone(); if (moving) q["moving"] = true; if (moving || Giving) q["hurry"] = true; if (m_First) q["first_fit"] = true; return q;
         }
         /// <summary>The sizes and bridges of the plan that is shown, or null.</summary>
         private Dictionary<string, double> m_Seen;
@@ -518,7 +525,7 @@ namespace Instachange
             var s = new JObject { ["compact"] = Weight(compact), ["flow"] = Weight(flow), ["low"] = Weight(low), ["variant"] = variant + 1000 * round };
             if (Across != null) s[Settings.kSize] = Across.Value; if (Sheet.Tight) s[Settings.kTight] = 1;
             foreach (var x in m_General) if (x.Key != Ditch.kSides) s[x.Key] = x.Value;
-            if (m_Held != null) foreach (var x in m_Held) if (m_Part <= 0 && !m_Along || !x.Key.StartsWith(Settings.kOuter, StringComparison.Ordinal)) s[x.Key] = Give(x.Key, x.Value);
+            if (m_Held != null) foreach (var x in m_Held) if (m_Part <= 0 && !m_Along && !(m_Free && Calm.s_Quick) || !x.Key.StartsWith(Settings.kOuter, StringComparison.Ordinal)) s[x.Key] = Give(x.Key, x.Value);
             if (type != null && m_Sizes.TryGetValue(type.name, out var sizes)) foreach (var x in sizes) s[x.Key] = x.Value;
             foreach (var x in m_Own) s[x.Key] = x.Value;
             // The setting of one type is an order too, and as one it keeps the lower road on the ground.
@@ -536,7 +543,7 @@ namespace Instachange
 
         private static readonly System.Reflection.FieldInfo[] s_Fields = typeof(Choice).GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
         /// <summary>What is held or worked out for the plan that is shown: no change of the player's.</summary>
-        private static readonly HashSet<string> s_Own = new HashSet<string> { nameof(m_Held), nameof(m_Along), nameof(m_Went), nameof(m_Free), nameof(m_HeldType), nameof(m_Swapped), nameof(m_Here), nameof(m_Before), nameof(m_After), nameof(m_Next), nameof(m_Back), nameof(m_Take), nameof(m_Loose), nameof(m_Step), nameof(m_Part), nameof(m_Firm), nameof(m_Seen), nameof(m_SeenSwapped), nameof(m_By), nameof(m_Rest), nameof(m_RestSwapped), nameof(m_FirmSwapped), nameof(m_Fits), nameof(m_Steep), nameof(m_Star), nameof(between), nameof(left) };
+        private static readonly HashSet<string> s_Own = new HashSet<string> { nameof(m_Held), nameof(m_Along), nameof(m_Went), nameof(m_Free), nameof(m_First), nameof(m_Moving), nameof(m_HeldType), nameof(m_Swapped), nameof(m_Here), nameof(m_Before), nameof(m_After), nameof(m_Next), nameof(m_Back), nameof(m_Take), nameof(m_Loose), nameof(m_Step), nameof(m_Part), nameof(m_Firm), nameof(m_Seen), nameof(m_SeenSwapped), nameof(m_By), nameof(m_Rest), nameof(m_RestSwapped), nameof(m_FirmSwapped), nameof(m_Fits), nameof(m_Steep), nameof(m_Star), nameof(between), nameof(left) };
 
         /// <summary>Notes everything as it is now. What it returns puts all of it back, as often as it is called. A new field needs nothing here, unless it is of a kind that Copy does not know: a test says so.</summary>
         public Action Keep()

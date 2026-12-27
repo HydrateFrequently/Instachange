@@ -14,7 +14,7 @@ namespace Instachange
     /// </summary>
     internal sealed class Planner
     {
-        private sealed class Search { public Aim aim; public double rotation; public readonly CancellationTokenSource stop = new CancellationTokenSource(); }
+        private sealed class Search { public Aim aim; public double rotation, near; public Drawn shown; public readonly CancellationTokenSource stop = new CancellationTokenSource(); }
 
         private readonly object m_Lock = new object();
         private Search m_Now;
@@ -25,12 +25,12 @@ namespace Instachange
 
         public bool Busy { get { lock (m_Lock) return m_Now != null && !m_Done; } }
 
-        /// <summary>calm: only its last answer counts, because a shape is on the map already and would jump with every better one on the way.</summary>
-        public void Start(JObject question, Aim aim, double rotation, bool calm = false)
+        /// <summary>calm: a shape is on the map already and would jump with every better one on the way, so only the last answer counts, and with shown, that shape, also those near enough to it: see Calm.s_Tries.</summary>
+        public void Start(JObject question, Aim aim, double rotation, bool calm = false, Drawn shown = null)
         {
-            var s = new Search { aim = aim, rotation = rotation };
+            var s = new Search { aim = aim, rotation = rotation, shown = calm ? shown : null, near = Calm.s_Tries.value >= Calm.s_Tries.most ? double.MaxValue : Calm.s_Tries.value };
             lock (m_Lock) { m_Marking?.Cancel(); m_Marking = null; m_Now?.stop.Cancel(); m_Now = s; m_New = null; m_Near = null; m_Done = false; m_Reason = null; }
-            Run(s, question.ToString(Formatting.None), calm);
+            Run(s, question.ToString(Formatting.None), calm && (shown == null || s.near <= 0));
         }
 
         public void Stop() { lock (m_Lock) { m_Marking?.Cancel(); m_Marking = null; m_Now?.stop.Cancel(); m_Now = null; m_New = null; m_Near = null; m_Done = false; m_Reason = null; } }
@@ -46,6 +46,7 @@ namespace Instachange
         {
             if (s.stop.IsCancellationRequested) return;
             var o = JObject.Parse(text); var plans = o["plans"].Select(p => Drawn.Of(p, s.aim, s.rotation)).ToList(); Reason reason = null; var near = o["nearest"] == null ? null : Drawn.Of(o["nearest"], s.aim, s.rotation);
+            if (!done && s.shown != null) { plans.RemoveAll(p => p.type != s.shown.type || Calm.Jump(s.shown, p) > s.near); near = null; if (plans.Count == 0) return; s.shown = plans[0]; }
             if (done && plans.Count == 0)
             {
                 // What is wrong with the plan that is shown. Without one, the reason that is nearest to a solution: what lacks only some metres comes first.
