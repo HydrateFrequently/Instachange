@@ -824,7 +824,7 @@ namespace Instachange
         {
             var plan = m_ArrowsOf; m_Over = null; if (m_Near == null) return false; if (m_Near.Value.off) return pressed; // it can go no further, and this click was still for the arrow
             m_Over = m_Near; if (!pressed) return false;
-            Begin("arrow"); m_Relax = false; choice.Settle(); Hold(); choice.By("arrow"); if (m_Over.Value.ramp != null) choice.Lift(m_Over.Value.ramp, m_Over.Value.to, plan.type); else choice.Order(m_Over.Value.to, plan.type); m_ArrowsOf = null; m_Relax = choice.Holds; m_Over = null; End(); Change(); m_MovedAt -= kRest; return true;
+            Begin("arrow"); m_Relax = false; choice.Settle(); Hold(); choice.By(Choice.kArrow); if (m_Over.Value.ramp != null) choice.Lift(m_Over.Value.ramp, m_Over.Value.to, plan.type); else choice.Order(m_Over.Value.to, plan.type); m_ArrowsOf = null; m_Relax = choice.Holds; m_Over = null; End(); Change(); m_MovedAt -= kRest; return true;
         }
 
         // ---- what overlaps slides apart while the camera rests ----

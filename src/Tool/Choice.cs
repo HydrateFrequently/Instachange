@@ -376,6 +376,10 @@ namespace Instachange
         private string m_Single;
         /// <summary>The setting that was changed last, and the sizes before the others gave way for it: while the same one moves on they go back as soon as they can.</summary>
         private string m_By;
+        /// <summary>What the tool calls a click at a level arrow.</summary>
+        internal const string kArrow = "arrow";
+        /// <summary>The change is a click at an arrow. Then two steps of Again are left out. After a pull they stay: there that saved no time, and pulls feel right to the owner as they are.</summary>
+        private bool Clicked => Calm.Quick && m_By == kArrow && !m_Moving;
         private Dictionary<string, double> m_Rest;
         private string[] m_RestSwapped;
         /// <summary>For the last change other sizes had to give way.</summary>
@@ -399,7 +403,9 @@ namespace Instachange
             if (plan == null && m_Went && !SingleTurn) { m_Went = false; m_Free = true; return true; }
             if (Single || Inward) return false;
             if (plan == null && m_Firm == null && MoveOut(said)) return true;
-            if (plan != null && (!plan.steeper || m_Steep || m_Step > Parts.Length || Caution.s_Slopes.Any(n => Fixed(n, out _)))) { if (m_Firm != null) { m_Rest = m_Firm; m_RestSwapped = m_FirmSwapped; Hold(plan, false, true); } return false; }
+            // Steep from the last step, it would only be asked for once more, and the answer would be the same.
+            bool latest = Clicked && m_Fits < 0 && m_Step == Parts.Length;
+            if (plan != null && (!plan.steeper || m_Steep || latest || m_Step > Parts.Length || Caution.s_Slopes.Any(n => Fixed(n, out _)))) { if (m_Firm != null) { m_Rest = m_Firm; m_RestSwapped = m_FirmSwapped; Hold(plan, false, true); } return false; }
             if (plan != null && m_Fits < 0) m_Fits = m_Step; // steep, but better than nothing
             if (m_Firm == null)
             {
@@ -411,6 +417,7 @@ namespace Instachange
                 }
             }
             if (Calm.Quick && m_Step == 0 && !m_Moving) m_Step = 1; // once it is let go, only time counts: the second step finds all that the first one does
+            if (Clicked && m_Step == kAlone) m_Step++; // all at once, half as far: where that fits the next step finds it too
             if (m_Step < Parts.Length) { m_First = Calm.Quick && m_Step < kAlone; m_Part = Parts[m_Step++]; if (m_Part >= 1 && !m_First) m_Swapped = null; return true; }
             if (m_Fits > 0 && m_Step == Parts.Length) { m_Step++; m_First = Calm.Quick && m_Fits <= kAlone; m_Part = Parts[Math.Min(m_Fits, Parts.Length) - 1]; m_Swapped = m_Part >= 1 && !m_First ? null : m_FirmSwapped; return true; }
             m_Held = m_Firm; m_Swapped = m_FirmSwapped; Firm(); m_Step = -1; return true;
