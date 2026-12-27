@@ -2163,8 +2163,8 @@ internal static class ToolTest
         });
         Test("tool: the time for all searches of one change", () =>
         {
-            var l = new Calm.Span(); Check(l.Seconds(5, 8) == 8 && !l.Over(99), "it runs before anything was changed"); l.Begin(10); Check(l.Seconds(10, 8) == Calm.Span.s_Most && l.Seconds(10, 1) == 1 && Math.Abs(l.Seconds(12, 8) - (Calm.Span.s_Most - 2)) < 1e-9, $"{l.Seconds(10, 8)} s, {l.Seconds(12, 8)} s");
-            Check(!l.Over(9.9 + Calm.Span.s_Most) && l.Over(10 + Calm.Span.s_Most) && l.Seconds(60, 8) == 0.5, "the end"); l.Stop(); Check(!l.Over(99) && l.Seconds(99, 8) == 8, "it goes on");
+            var l = new Calm.Span(); double most = Calm.Span.s_Most, end = most - 0.5; Check(l.Seconds(5, 8) == 8 && !l.Over(99), "it runs before anything was changed"); l.Begin(10); Check(Math.Abs(l.Seconds(10, 8) - end) < 1e-9 && l.Seconds(10, 1) == 1 && Math.Abs(l.Seconds(12, 8) - (end - 2)) < 1e-9, $"{l.Seconds(10, 8)} s, {l.Seconds(12, 8)} s");
+            Check(Math.Abs(l.Seconds(10, 8, true) * 1.5 - end) < 1e-9, "the search for the nearest plan comes on top"); Check(!l.Over(9.9 + end) && l.Over(10 + end) && l.Seconds(60, 8) == 0.5, "the end"); l.Stop(); Check(!l.Over(99) && l.Seconds(99, 8) == 8, "it goes on");
         });
         Test("tool: no answer in time", () =>
         {
