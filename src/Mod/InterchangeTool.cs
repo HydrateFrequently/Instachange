@@ -592,7 +592,7 @@ namespace Instachange
             if (p != null && m_Dragged != null) { m_Pointer = p; if (!m_Still) m_Hand += (p.Value - m_HandAt) * (keys != null && keys.ctrlKey.isPressed ? kSlow : 1); m_HandAt = p.Value; }
             if (m_Dragged != null)
             {
-                if (m_Live != null && m_Live != m_HandlesOf) { m_HandlesOf = m_Live; m_Handles = m_Live.Handles(); }
+                if (m_Live != null && m_Live != m_HandlesOf) { m_HandlesOf = m_Live; m_Handles = m_Live.Points(); }
                 if ((hand?.held ?? applyAction.IsPressed()) || (m_Alone || m_Slow) && button != null && button.isPressed) return false;
                 if (m_Click) { m_Click = false; m_Dragged = null; Noted("click"); Switch(m_DragPlan, m_DragTrack); return false; }
                 if (m_Still) { Noted("click"); m_Dragged = null; return false; }
@@ -603,7 +603,7 @@ namespace Instachange
                 // Nothing fitted on the whole way of a ramp. If nothing fits now that it is let go either, all is as before the pull. Otherwise it would stay red, with a size of its own in the way of every other change.
                 if (stuck) { m_Reached = m_DragPlan; m_Counted = m_Steps.Count > steps; if (refused && firm) GoBack(); } else if (m_Reached == null) { m_Else = m_DragPlan; m_Counted = m_Steps.Count > steps; } return false;
             }
-            var plan = Shaped; if (plan != m_HandlesOf) { m_HandlesOf = plan; m_Handles = plan?.Handles() ?? new List<Drawn.Handle>(); }
+            var plan = Shaped; if (plan != m_HandlesOf) { m_HandlesOf = plan; m_Handles = plan?.Points() ?? new List<Drawn.Handle>(); }
             Stand(plan); Spread(plan); Pointed.Spot? on = null; bool back = pressed && Moves;
             // A click counts for what was on the screen when it came: that is the frame before. Otherwise for what will stand there in a moment.
             if (back) foreach (var places in new Func<string, V, V>[] { m_Apart.Before, m_Apart.Goal, m_Apart.At }) { Put(Camera.main, places); on = Light(plan, p); if (m_Near != null || Pointed.Take(m_Marks, m_Pointing, null) != null) break; }

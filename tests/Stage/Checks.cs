@@ -19,7 +19,7 @@ internal static class Checks
     /// <summary>The second point of a loop or flyover came only with the first drag (owner, 27 December 2026). What a ramp shows before it and after it is the same, on every ramp that can be pulled.</summary>
     private static string Both()
     {
-        Func<Player, Dictionary<string, string>> points = p => p.tool.Plan.Handles().Where(h => h.track != null && p.tool.Plan.can.Contains(h.track)).GroupBy(h => h.track).ToDictionary(g => g.Key, g => string.Join(" ", g.Select(h => h.knob).OrderBy(x => x, StringComparer.Ordinal)));
+        Func<Player, Dictionary<string, string>> points = p => p.tool.Plan.Points().Where(h => h.track != null && p.tool.Plan.can.Contains(h.track)).GroupBy(h => h.track).ToDictionary(g => g.Key, g => string.Join(" ", g.Select(h => h.knob).OrderBy(x => x, StringComparer.Ordinal)));
         int pulled = 0; string near = ""; foreach (string type in Solver.Recipes.Where(r => !r.drawn && Catalog.Of(r.name) != null).Select(r => r.name))
         {
             var p = new Player(Play.Land(0, 1)); p.Pick(type); if (!p.Place(new V(0, 0))) continue; var before = points(p);

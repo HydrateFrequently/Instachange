@@ -254,7 +254,10 @@ namespace Instachange
         };
 
         /// <summary>Where the sizes of the plan can be dragged: one place on each ramp, one on each piece of a ring, and one at the end of each road.</summary>
-        public List<Handle> Handles()
+        public List<Handle> Handles() => Handles(false);
+        /// <summary>All that the player can hold: the same, and on each ramp the place where it can be bent, also before it was.</summary>
+        public List<Handle> Points() => Handles(true);
+        private List<Handle> Handles(bool all)
         {
             var r = new List<Handle>(); var tracks = roads.GroupBy(x => x.track).ToDictionary(g => g.Key, g => g.ToList()); var other = new Dictionary<int, Func<double, P?>>();
             foreach (var u in used)
@@ -276,9 +279,9 @@ namespace Instachange
             // Where a ramp is held.
             foreach (var u in pulls) if (Math.Abs(u.Value.came) > 0.5 && tracks.TryGetValue(u.Key, out var held)) r.Add(new Handle { knob = RampSolver.Pull.kAside, own = Solver.One(RampSolver.Pull.kAside, u.Key), track = u.Key, value = u.Value.aside, perMetre = 1, at = new P(u.Value.place, held.SelectMany(x => { var c = new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]); return Enumerable.Range(0, 9).Select(i => c.At(i / 8.0)); }).OrderBy(q => (q.Flat - u.Value.place).Length).First().y) });
             // Until then it can be taken there as well: nothing the player can hold comes only with the first drag. Taken elsewhere on its road, the point goes there.
-            foreach (var t in tracks.Where(t => can.Contains(t.Key) && !(pulls.TryGetValue(t.Key, out var u) && Math.Abs(u.came) > 0.5)).OrderBy(t => t.Key, StringComparer.Ordinal))
+            if (all) foreach (var t in tracks.Where(t => can.Contains(t.Key) && !(pulls.TryGetValue(t.Key, out var u) && Math.Abs(u.came) > 0.5)).OrderBy(t => t.Key, StringComparer.Ordinal))
             {
-                double all = Long(t.Value), way = all * (Outer(t.Value) ? 1 - kHold : kHold); if (all < kHoldFrom || !(Along(t.Value, way) is P at)) continue;
+                double full = Long(t.Value), way = full * (Outer(t.Value) ? 1 - kHold : kHold); if (full < kHoldFrom || !(Along(t.Value, way) is P at)) continue;
                 other[r.Count] = by => Along(t.Value, way + by); r.Add(new Handle { knob = RampSolver.Pull.kAside, own = Solver.One(RampSolver.Pull.kAside, t.Key), track = t.Key, perMetre = 1, at = at });
             }
             r.AddRange(Junctions(tracks)); r.AddRange(lanes); foreach (var b in Bends(0)) { string bend = b.bend, track = b.track; other[r.Count] = by => Bends(by).Where(x => x.bend == bend && x.track == track).Select(x => (P?)x.at).FirstOrDefault(); r.Add(b); } r.AddRange(ends); r.AddRange(snapped);
@@ -332,7 +335,7 @@ namespace Instachange
         /// <summary>The arrows at both roads. now: the order from which they lead on. Each stands beside the crossing where the sizes leave most room.</summary>
         public List<Arrow> Arrows(int now)
         {
-            var r = new List<Arrow>(); var can = Solver.Find(type)?.layers; if (can != null && used.TryGetValue("dogbone", out double open) && open > 0) can = can.Where(l => l != Layers.kSecondTunnel).ToArray(); if (layers == 0 || can == null) return r; if (elevation != 0) can = can.Where(l => Layers.With(l, elevation) == l).ToArray(); var taken = Handles().Select(h => h.at.Flat).ToList();
+            var r = new List<Arrow>(); var can = Solver.Find(type)?.layers; if (can != null && used.TryGetValue("dogbone", out double open) && open > 0) can = can.Where(l => l != Layers.kSecondTunnel).ToArray(); if (layers == 0 || can == null) return r; if (elevation != 0) can = can.Where(l => Layers.With(l, elevation) == l).ToArray(); var taken = Points().Select(h => h.at.Flat).ToList();
             foreach (bool first in new[] { true, false })
             {
                 int up = Layers.Step(now, first, true, can), down = Layers.Step(now, first, false, can); if (up == 0 && down == 0) continue;
@@ -359,7 +362,7 @@ namespace Instachange
         /// </summary>
         public List<Arrow> RampArrows(Func<string, int?> asked, List<Arrow> others)
         {
-            var r = new List<Arrow>(); var taken = Handles().Select(h => h.at.Flat).Concat(others.Select(a => a.at.Flat)).ToList(); var names = roads.Select(q => q.track).Distinct().ToDictionary(t => t, t => Solver.One(Stack.kLevel, t));
+            var r = new List<Arrow>(); var taken = Points().Select(h => h.at.Flat).Concat(others.Select(a => a.at.Flat)).ToList(); var names = roads.Select(q => q.track).Distinct().ToDictionary(t => t, t => Solver.One(Stack.kLevel, t));
             var near = roads.SelectMany(q => { string name = names[q.track]; var c = new Curved(q.curve[0], q.curve[1], q.curve[2], q.curve[3]); int n = 1 + (int)(Long(q) / 10); return Enumerable.Range(0, n).Select(i => new { name, at = c.At((i + 0.5) / n).Flat }); }).ToList();
             foreach (var x in levels.OrderBy(x => x.Key, StringComparer.Ordinal))
             {

@@ -565,10 +565,10 @@ internal static class ToolTest
             foreach (string type in new[] { "Single point (SPUI)", "Cloverleaf", "Turbine", "Roundabout, two levels" })
             {
                 var city = new FakeCity(); var c = new Choice(); c.Pick(Solver.Recipes.First(r => r.name == type)); var aim = Aim.At(city, new V(0, 0), c, false); var d = Drawn.Of(Ask(city, c.Ask(aim, 20).ToString())["plans"][0], aim, c.rotation); var things = Pointed.Spots(d).Select(x => x.thing).Distinct().ToList(); var arrows = d.Arrows(d.layers); arrows.AddRange(d.RampArrows(_ => null, arrows));
-                Check(d.Handles().Where(h => Pointed.Shows(h, null)).All(h => h.knob == Settings.kStub), type + ": other points than road ends at rest");
+                Check(d.Points().Where(h => Pointed.Shows(h, null)).All(h => h.knob == Settings.kStub), type + ": other points than road ends at rest");
                 // Everything can be reached, and never much at once.
-                foreach (var h in d.Handles()) Check(things.Any(t => Pointed.Shows(h, t)), $"{type}: the point for {h.knob} on {h.track} never shows"); foreach (var a in arrows) Check(things.Count(t => Pointed.Of(a, t)) == 1, $"{type}: the arrow for {a.ramp ?? (a.first ? "the first road" : "the second road")} is for no road or for several");
-                foreach (string t in things) Check(d.Handles().Count(h => h.knob != Settings.kStub && Pointed.Shows(h, t)) <= (t == "road" ? 4 : 3), $"{type}, {t}: {d.Handles().Count(h => h.knob != Settings.kStub && Pointed.Shows(h, t))} points");
+                foreach (var h in d.Points()) Check(things.Any(t => Pointed.Shows(h, t)), $"{type}: the point for {h.knob} on {h.track} never shows"); foreach (var a in arrows) Check(things.Count(t => Pointed.Of(a, t)) == 1, $"{type}: the arrow for {a.ramp ?? (a.first ? "the first road" : "the second road")} is for no road or for several");
+                foreach (string t in things) Check(d.Points().Count(h => h.knob != Settings.kStub && Pointed.Shows(h, t)) <= 4, $"{type}, {t}: {d.Points().Count(h => h.knob != Settings.kStub && Pointed.Shows(h, t))} points");
             }
         });
         foreach (bool left in new[] { false, true }) foreach (string kind in new[] { "Small Road", "Medium Road", "Large Road", "XL Road Divided" }) Test($"tool: a road that crosses already, {kind}{(left ? ", traffic on the left" : "")}", () =>
@@ -1441,7 +1441,7 @@ internal static class ToolTest
                 while (next.Count > 0)
                 {
                     int now = next.Dequeue(); var arrows = p.Arrows(now); Check(arrows.Count >= 2 && arrows.Select(x => x.first).Distinct().Count() == 2, $"{what}: {arrows.Count} arrows from {now}");
-                    foreach (var x in arrows) { Check(Catalog.HasText(Reason.Arrow(x)), "no text for an arrow"); double d = p.Handles().Select(h => (h.at.Flat - x.at.Flat).Length).DefaultIfEmpty(99).Min(); Check(d > 20, $"{what}: an arrow {d:0} m from a handle"); if (seen.Add(x.to)) next.Enqueue(x.to); }
+                    foreach (var x in arrows) { Check(Catalog.HasText(Reason.Arrow(x)), "no text for an arrow"); double d = p.Points().Select(h => (h.at.Flat - x.at.Flat).Length).DefaultIfEmpty(99).Min(); Check(d > 20, $"{what}: an arrow {d:0} m from a handle"); if (seen.Add(x.to)) next.Enqueue(x.to); }
                 }
                 Check(seen.Count == c.type.layers.Length, $"{what}: the arrows lead to {string.Join(", ", seen)}");
                 foreach (int to in seen.Where(s => s != p.layers).OrderBy(s => s))

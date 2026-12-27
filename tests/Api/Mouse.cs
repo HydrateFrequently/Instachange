@@ -13,7 +13,7 @@ internal sealed class Mouse
 
     public Mouse(Drawn plan, Choice choice, double away, double down, double turn) { m_Choice = choice; m_Away = away; m_Down = down * Math.PI / 180; m_Turn = turn * Math.PI / 180; Show(plan); }
 
-    public void Show(Drawn plan) { m_Plan = plan; spots = Pointed.Spots(plan); m_Points = plan.Handles(); m_Keys = Apart.Keys(m_Points); m_Placed = null; Stand(); }
+    public void Show(Drawn plan) { m_Plan = plan; spots = Pointed.Spots(plan); m_Points = plan.Points(); m_Keys = Apart.Keys(m_Points); m_Placed = null; Stand(); }
     public void Turn(double away, double down, double turn) { m_Away = away; m_Down = down * Math.PI / 180; m_Turn = turn * Math.PI / 180; }
     public void Fresh() { steady.Forget(); apart.Forget(); lit = null; over = null; m_Placed = null; Stand(); m_Now += 1; for (int i = 0; slides && settled && i < 3; i++) { Spread(); m_Now += 1; } }
 

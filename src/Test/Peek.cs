@@ -24,7 +24,8 @@ namespace Instachange
     {
         private EntityQuery m_Icons;
 
-        internal IReadOnlyList<Drawn.Handle> Handles => m_Handles;
+        /// <summary>The points for sizes, and where a ramp is held. The ones that only offer to bend a ramp are left out: they have no value yet.</summary>
+        internal IReadOnlyList<Drawn.Handle> Handles => m_Handles.Where(h => h.knob != RampSolver.Pull.kAside || m_HandlesOf != null && m_HandlesOf.pulls.TryGetValue(h.track, out var u) && System.Math.Abs(u.came) > 0.5).ToList();
         internal bool Opened => m_Placed;
         /// <summary>How many changes Undo can take back.</summary>
         internal int Backs => m_Steps.Count;
