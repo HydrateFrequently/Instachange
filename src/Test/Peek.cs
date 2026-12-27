@@ -62,6 +62,16 @@ namespace Instachange
             return r;
         }
 
+        /// <summary>The kinds of error, how often each stands there, and where the first of each is, from the middle of the interchange. Never a place in the city.</summary>
+        partial void Refusing(ref string marked)
+        {
+            try
+            {
+                var all = Marked(); V at = m_Aim?.at ?? new V(); marked = "; " + (all.Count == 0 ? "no mark" : string.Join(", ", all.GroupBy(x => x.Key).Select(g => { var p = g.First().Value; return FormattableString.Invariant($"{g.Count()} {g.Key} at {p.x - at.x:0},{p.z - at.z:0}"); }))) + $", {Red()} roads red";
+            }
+            catch (Exception e) { marked = "; marks: " + e.Message; }
+        }
+
         /// <summary>What the game marked when it last refused the way back.</summary>
         internal List<KeyValuePair<string, float3>> Hindered { get; private set; } = new List<KeyValuePair<string, float3>>();
         partial void NotBack()
