@@ -45,7 +45,7 @@ namespace Instachange
         /// <summary>The arrows of the newest plan, at the places where they were as far as that is right.</summary>
         public List<Drawn.Arrow> Place(List<Drawn.Arrow> arrows, Drawn plan, int layers)
         {
-            var points = plan.Handles().Select(h => h.at.Flat).ToList(); var spots = Pointed.Spots(plan); var now = new Dictionary<string, P>();
+            var points = plan.Points().Select(h => h.at.Flat).ToList(); var spots = Pointed.Spots(plan); var now = new Dictionary<string, P>();
             foreach (var g in arrows.GroupBy(Key).OrderBy(g => g.Key == Held ? 0 : 1))
             {
                 var want = g.First().at; if (!m_Places.TryGetValue(g.Key, out var stood)) { now[g.Key] = want; continue; } var was = stood.at; if (g.Key == Held) { now[g.Key] = was; continue; } if (was.Flat.Equals(want.Flat)) { now[g.Key] = want; continue; }

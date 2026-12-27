@@ -456,7 +456,7 @@ namespace Instachange
             deps = Clear(deps);
             if (!Alive(plan)) { m_Changed = true; return deps; }
             var city = new City(MainThreadSystem.Instance); m_Rules = null;
-            try { m_Rules = show != plan ? null : Rules.Of(plan, name => city.Named(name, out _), city.Left); } catch (Exception e) when (plan.Broken) { Mod.log.Warn("tool, rules of a plan that does not fit: " + e); }
+            try { m_Rules = show != plan ? null : Rules.Of(plan, name => city.Named(name, out _), city.Left); } catch (Exception e) { Mod.log.Warn($"tool, rules of a plan that {(plan.Broken ? "does not fit" : "fits, it goes without them")}: {e}"); } // never worth losing the interchange: the tool would close
             Ditch = DitchOf(show, city); Definitions.Write(EntityManager, m_Barrier.CreateCommandBuffer(), city, show, m_Seed, p => p, choice.tidy ? m_Rules : null); m_Preview = show; m_Frames = 0; return deps;
         }
 
@@ -592,7 +592,7 @@ namespace Instachange
             if (p != null && m_Dragged != null) { m_Pointer = p; if (!m_Still) m_Hand += (p.Value - m_HandAt) * (keys != null && keys.ctrlKey.isPressed ? kSlow : 1); m_HandAt = p.Value; }
             if (m_Dragged != null)
             {
-                if (m_Live != null && m_Live != m_HandlesOf) { m_HandlesOf = m_Live; m_Handles = m_Live.Handles(); }
+                if (m_Live != null && m_Live != m_HandlesOf) { m_HandlesOf = m_Live; m_Handles = m_Live.Points(); }
                 if ((hand?.held ?? applyAction.IsPressed()) || (m_Alone || m_Slow) && button != null && button.isPressed) return false;
                 if (m_Click) { m_Click = false; m_Dragged = null; Noted("click"); Switch(m_DragPlan, m_DragTrack); return false; }
                 if (m_Still) { Noted("click"); m_Dragged = null; return false; }
@@ -603,7 +603,7 @@ namespace Instachange
                 // Nothing fitted on the whole way of a ramp. If nothing fits now that it is let go either, all is as before the pull. Otherwise it would stay red, with a size of its own in the way of every other change.
                 if (stuck) { m_Reached = m_DragPlan; m_Counted = m_Steps.Count > steps; if (refused && firm) GoBack(); } else if (m_Reached == null) { m_Else = m_DragPlan; m_Counted = m_Steps.Count > steps; } return false;
             }
-            var plan = Shaped; if (plan != m_HandlesOf) { m_HandlesOf = plan; m_Handles = plan?.Handles() ?? new List<Drawn.Handle>(); }
+            var plan = Shaped; if (plan != m_HandlesOf) { m_HandlesOf = plan; m_Handles = plan?.Points() ?? new List<Drawn.Handle>(); }
             Stand(plan); Spread(plan); Pointed.Spot? on = null; bool back = pressed && Moves;
             // A click counts for what was on the screen when it came: that is the frame before. Otherwise for what will stand there in a moment.
             if (back) foreach (var places in new Func<string, V, V>[] { m_Apart.Before, m_Apart.Goal, m_Apart.At }) { Put(Camera.main, places); on = Light(plan, p); if (m_Near != null || Pointed.Take(m_Marks, m_Pointing, null) != null) break; }
@@ -778,7 +778,7 @@ namespace Instachange
             else if (h.turns && m_Bending) { choice.TurnSpoke(m_Spoke, m_SpokeFrom + m_BendNow); choice.between = choice.Between(m_Aim); }
         }
 
-        /// <summary>The ramp that is pulled alone has no room to go on with the mouse.</summary>
+        /// <summary>The ramp that is pulled alone has no room to go on with the mouse, also not when other sizes give way.</summary>
         internal bool Stopped => m_Dragged != null && m_Snap == null && m_None && choice.Single;
         /// <summary>The text about the end that is dragged or under the pointer: what it is joined to, or why it does not join what is close to it. Null when there is nothing to say.</summary>
         internal string Joined => m_Dragged != null ? m_Snap?.Link != null ? m_None ? "SNAP_ROOM" : "SNAPPED" : m_Snap?.No : m_Under?.joins != null ? "SNAP_HOLD" : null;

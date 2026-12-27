@@ -391,13 +391,15 @@ namespace Instachange
         /// <summary>While sizes give way, nobody needs to see what comes nearest to a try on the way.</summary>
         private bool Giving => m_Firm != null;
         /// <summary>Sizes are held that have not tried to give way yet.</summary>
-        public bool CanGive => (!Single || m_Went && !SingleTurn) && m_Step >= 0 && (m_Held != null || m_Firm != null);
+        public bool CanGive => m_Step >= 0 && (m_Held != null || m_Firm != null);
         /// <summary>
-        /// The last change was a pull of one ramp alone, with Shift. Then no size gives way for it: where it has no room it stops, as in 0.1.0. Only the right turns beside it are laid anew, unless it is one of them.
+        /// The last change was a pull of one ramp alone, with Shift. While that ramp has room no other one moves, also where it only fits with steeper slopes than usual. Where it has none, first the right turns beside it are laid anew, and then other sizes give way as after any other change (owner, 27 December 2026: "Other ramps make room").
         /// </summary>
         public bool Single => m_Single != null;
         /// <summary>The last change was a pull of outer ramps inward. Those stop at their limit too: with other sizes the whole interchange would grow or collapse.</summary>
         private bool Inward => Calm.s_Like == Calm.Like.Now && m_Held != null && m_Held.Keys.Any(x => x.StartsWith(Settings.kOuterMost + "@", StringComparison.Ordinal));
+        /// <summary>When nothing fits now, the right turns are laid anew first, before any other size gives way.</summary>
+        public bool TurnsFirst => m_Went && !SingleTurn;
         private bool SingleTurn => Single && (m_Single.StartsWith("outer_", StringComparison.Ordinal) || m_Single.StartsWith("right", StringComparison.Ordinal) || m_Single.IndexOf("@right", StringComparison.Ordinal) >= 0);
         /// <summary>The ramp that was pulled, or its size, or null.</summary>
         private string m_Single;
@@ -427,9 +429,9 @@ namespace Instachange
         {
             if (m_Step < 0 || m_Held == null && m_Firm == null || Calm.s_Like == Calm.Like.First) return false; // 0.1.0 had no sizes that give way
             // First without the right turns that go along: then those are laid anew, also with other radii, before any other size gives way for them.
-            if (plan == null && m_Went && !SingleTurn) { m_Went = false; m_Free = true; return true; }
-            if (plan == null && !Single && Inward && m_Grows != 1 && GoAlong(m_Grows)) return true;
-            if (Single || Inward) return false;
+            if (plan == null && TurnsFirst) { m_Went = false; m_Free = true; return true; }
+            if (plan == null && Inward && m_Grows != 1 && GoAlong(m_Grows)) return true;
+            if (Inward || Single && plan != null && m_Firm == null) return false;
             if (plan == null && m_Firm == null && MoveOut(said)) return true;
             // Steep from the last step, it would only be asked for once more, and the answer would be the same.
             bool latest = Clicked && m_Fits < 0 && m_Step == Parts.Length;

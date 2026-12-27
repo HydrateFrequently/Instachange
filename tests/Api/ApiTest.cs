@@ -308,6 +308,20 @@ internal static class ApiTest
                 both = Ask(city, $"{{'junction':'highway_crosses','at':[2020,900],'heading_deg':0,'second_highway':'{v[1][3]}'}}"); Check(Problems(both).StartsWith("place"), "far from the second one: " + both);
             });
 
+            // Roads that follow each other in the city can overlap there: the end of one lies behind the beginning of the next. The new highway still runs forward all along.
+            Test("existing highways whose roads overlap" + side, () =>
+            {
+                foreach (string type in new[] { "Highway Oneway - 2 lanes", "Highway Oneway - 3 lanes" }) foreach (double over in new[] { 6.0, 15, 30 })
+                {
+                    var city = new FakeCity { left = left }; var h = city.Highway(new V(-1600, 0), new V(1600, 0), 24, 100, type); foreach (int i in new[] { 9, 21 }) { var s = city.Segment(h[0][i]); var c = s.curve; Func<P, double, P> by = (p, m) => new P(p.Flat + new V(m, Math.Sign(m)), p.y); s.curve = new Curved(by(c.a, -over), by(c.b, -over / 3), by(c.c, over / 3), by(c.d, over)); }
+                    foreach (string name in new[] { "Cloverleaf", "Turbine" })
+                    {
+                        string what = $"{name}, {type}, {over:0} m over each other, left {left}"; var r = Ask(city, $"{{'junction':'highway_crosses','highway':'{h[0][16]}','second_heading_deg':0,'type':'{name}'}}"); Whole(city, r, what);
+                        foreach (var p in r["plans"]) foreach (var x in p["roads"].Where(x => ((string)x["name"])[0] == 'A')) { var c = Curve(x); V way = V.Along(((string)x["name"])[1] == '+' ? 0 : Math.PI); Check(Enumerable.Range(0, 21).All(i => c.Along(i / 20.0).Dot(way) > 0.9), $"{what}: {x["name"]} turns back at {c.At(0.5).x:0}"); }
+                    }
+                }
+            });
+
             Test("short legs" + side, () =>
         {
             // Where new highways may end on a bridge, one that is there is still joined at its own nodes, at its height, and with traffic on the left too.

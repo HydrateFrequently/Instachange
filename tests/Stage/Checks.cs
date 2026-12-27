@@ -9,11 +9,28 @@ internal static class Checks
 {
     public static int Run()
     {
-        int wrong = 0; foreach (var c in new (string name, Func<string> run)[] { ("an interchange that the search only came near to comes back too", Near), ("the end of a road over a two-way highway can be pulled aside", Aside), ("a pull never leaves the map empty", Empty), ("a pull with Shift that has no room stays without trace", NoRoom), ("a square keeps its shape while the interchange follows the mouse", Follows), ("each kind of change is kept in a file, and can be read again", Recorded) })
+        int wrong = 0; foreach (var c in new (string name, Func<string> run)[] { ("an interchange that the search only came near to comes back too", Near), ("the end of a road over a two-way highway can be pulled aside", Aside), ("a pull never leaves the map empty", Empty), ("a pull with Shift that has no room stays without trace", NoRoom), ("a square keeps its shape while the interchange follows the mouse", Follows), ("each kind of change is kept in a file, and can be read again", Recorded), ("all points of a ramp show before the first drag", Both) })
         {
             string said; try { said = c.run(); } catch (Exception e) { said = e.ToString(); } Console.WriteLine((said == null ? "ok    " : "WRONG ") + c.name + (said == null ? "" : ": " + said)); if (said != null) wrong++;
         }
         return wrong;
+    }
+
+    /// <summary>The second point of a loop or flyover came only with the first drag (owner, 27 December 2026). What a ramp shows before it and after it is the same, on every ramp that can be pulled.</summary>
+    private static string Both()
+    {
+        Func<Player, Dictionary<string, string>> points = p => p.tool.Plan.Points().Where(h => h.track != null && p.tool.Plan.can.Contains(h.track)).GroupBy(h => h.track).ToDictionary(g => g.Key, g => string.Join(" ", g.Select(h => h.knob).OrderBy(x => x, StringComparer.Ordinal)));
+        int pulled = 0; string near = ""; foreach (string type in Solver.Recipes.Where(r => !r.drawn && Catalog.Of(r.name) != null).Select(r => r.name))
+        {
+            var p = new Player(Play.Land(0, 1)); p.Pick(type); if (!p.Place(new V(0, 0))) continue; var before = points(p);
+            foreach (string ramp in p.tool.Plan.can.Where(t => p.tool.Plan.roads.Where(r => r.track == t).Sum(r => (r.curve[3].Flat - r.curve[0].Flat).Length) > 130)) if (!before.TryGetValue(ramp, out string has) || !has.Contains(Pull.kAside)) return $"{type}, {ramp}: only {has}";
+            foreach (var hold in p.Points().Where(x => x.knob == Pull.kAside)) foreach (var o in p.Points().Where(x => x.own != hold.own && x.track == hold.track)) if ((o.at.Flat - hold.at.Flat).Length < 24) near += $"; {type}, {hold.track}: {(o.at.Flat - hold.at.Flat).Length:0} m to {o.knob}";
+            if (!p.Points().Any(x => x.knob == Pull.kAside)) continue; string was = p.tool.Plan.key; p.See(p.Points().First(x => x.knob == Pull.kAside).at.Flat); p.Over(p.Points().First(x => x.knob == Pull.kAside).at.Flat); p.Run(12); p.Rest(); if (p.tool.Plan?.key != was) return $"{type}: pointing at a point changes the shape";
+            var h = p.Points().FirstOrDefault(x => x.knob == Pull.kAside && !x.track.StartsWith("right", StringComparison.Ordinal)); if (h.own == null) continue; p.See(h.at.Flat); p.Run(12); h = p.Points().First(x => x.own == h.own); V away = h.at.Flat * (1 / Math.Max(1, h.at.Flat.Length));
+            if (!p.Pull(h, away * 8, 0.4)) continue; p.Rest(); if (!p.Good) continue; pulled++; var after = points(p);
+            if (after.TryGetValue(h.track, out string now) && now != before[h.track]) return $"{type}, {h.track}: {before[h.track]} before the drag, {now} after it";
+        }
+        if (near != "") return "too near" + near; return pulled < 8 ? $"only {pulled} pulls" : null;
     }
 
     /// <summary>On uneven land the search may find nothing that fits, and the game takes what came nearest. After another change Undo has to bring that back, and the map may not stay empty.</summary>
