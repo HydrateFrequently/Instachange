@@ -275,6 +275,12 @@ namespace Instachange
             }
             // Where a ramp is held.
             foreach (var u in pulls) if (Math.Abs(u.Value.came) > 0.5 && tracks.TryGetValue(u.Key, out var held)) r.Add(new Handle { knob = RampSolver.Pull.kAside, own = Solver.One(RampSolver.Pull.kAside, u.Key), track = u.Key, value = u.Value.aside, perMetre = 1, at = new P(u.Value.place, held.SelectMany(x => { var c = new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]); return Enumerable.Range(0, 9).Select(i => c.At(i / 8.0)); }).OrderBy(q => (q.Flat - u.Value.place).Length).First().y) });
+            // Until then it can be taken there as well: nothing the player can hold comes only with the first drag. Taken elsewhere on its road, the point goes there.
+            foreach (var t in tracks.Where(t => can.Contains(t.Key) && !(pulls.TryGetValue(t.Key, out var u) && Math.Abs(u.came) > 0.5)).OrderBy(t => t.Key, StringComparer.Ordinal))
+            {
+                double all = Long(t.Value), way = all * (Outer(t.Value) ? 1 - kHold : kHold); if (all < kHoldFrom || !(Along(t.Value, way) is P at)) continue;
+                other[r.Count] = by => Along(t.Value, way + by); r.Add(new Handle { knob = RampSolver.Pull.kAside, own = Solver.One(RampSolver.Pull.kAside, t.Key), track = t.Key, perMetre = 1, at = at });
+            }
             r.AddRange(Junctions(tracks)); r.AddRange(lanes); foreach (var b in Bends(0)) { string bend = b.bend, track = b.track; other[r.Count] = by => Bends(by).Where(x => x.bend == bend && x.track == track).Select(x => (P?)x.at).FirstOrDefault(); r.Add(b); } r.AddRange(ends); r.AddRange(snapped);
             // No point lies on another one: then the one that can stand elsewhere goes along its road.
             foreach (var x in other)
@@ -288,6 +294,10 @@ namespace Instachange
         /// <summary>So many metres are between two points, which are 14 m wide. A point that is nearer to another one tries so many metres along its road.</summary>
         private const double kClear = 24;
         private static readonly double[] s_Aside = { 12, -12, 18, -18, 24, -24, 32, -32, 40, -40 };
+
+        /// <summary>Where a ramp that was never pulled is held: so much of its way from the end that is farther out, so that an exit and an entry look like mirror images. A shorter ramp has no such point.</summary>
+        private const double kHold = 0.27, kHoldFrom = 120;
+        private bool Outer(List<Road> track) { if (aim == null) return false; double from = (track[0].curve[0].Flat - aim.at).Length, to = (track[track.Count - 1].curve[3].Flat - aim.at).Length; return to > from * 1.05 + 1; }
 
         private static double Long(List<Road> track) => track.Sum(x => Long(x));
         /// <summary>So many metres along a ramp, or null beyond its ends.</summary>
