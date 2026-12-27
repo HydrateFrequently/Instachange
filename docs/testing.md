@@ -7,6 +7,8 @@ Four steps, decided by the owner on 26 December 2026:
 3. **Release candidate test**, in the game: only what is new or changed since the build that was installed before.
 4. **Before publishing test**, in the game, before every upload: what came since the version that players have, and one of each kind of the rest (owner, 27 December 2026: "Focusing on additions and not basic solving"). The list is `s_Publish` in `src/Test/Order.cs`, with words that choose cases of a group, and changes with each version. The main parts run again with Traffic and Traffic Manager switched off.
 
+To step 1 belongs `tests/stage.sh`: it runs the player's real tool and panel on a stand-in for the game (`tests/Stage/`), with a made-up city, mouse and keys. Without arguments it repeats the faults that were found that way. With a seed, seconds and a roughness of the land somebody clicks, pulls and undoes by chance, and after each change it checks that the interchange comes to rest, keeps what is locked, and comes back with Undo. It knows nothing of what the game itself refuses, digs or draws.
+
 The rest of this page is about steps 3 and 4.
 
 ## What is new in a build
