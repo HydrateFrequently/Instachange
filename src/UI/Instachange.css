@@ -70,4 +70,4 @@
 .instachange-lines > * { --size: 24rem; padding: 3.4rem 10.3rem; }
 .instachange-lines button, .instachange-back > button:first-child { --size: 24rem; --iconSize: 20.6rem; width: 24rem; height: 24rem; }
 .instachange-lines .instachange-value { height: 24rem; font-size: var(--fontSizeXS); }
-.instachange-slider .instachange-bar { --thumbSize: 13.8rem; --trackMargin: 6.9rem; --trackSize: 6.9rem; }
+.instachange-slider .instachange-bar > div { --thumbSize: 13.8rem; --trackMargin: 6.9rem; --trackSize: 6.9rem; }
