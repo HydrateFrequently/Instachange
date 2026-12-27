@@ -286,7 +286,7 @@ namespace Instachange
                 case "snapRoads": choice.snapRoads = on; Repoint(); break; case "snapEnds": choice.snapEnds = on; Repoint(); break;
                 case "reset": choice.FreeAll(); break;
                 case "preset":
-                    var squares = Preset.Of(choice.IsMixed ? m_Prefab?.tile.type : choice.type?.name); if (v < 0 || v >= squares.Count) return;
+                    var squares = Preset.Of(choice.IsMixed ? m_Prefab?.tile.type : choice.type?.name); if (v < 0 || v >= squares.Count || !squares[(int)v].Fits(choice, m_Aim)) return;
                     choice.Take(squares[(int)v]); Show(choice.type.name); m_Planner.ForgetMarks(); break;
                 // Only the land beside the ditch changes, so the plan stays.
                 case "fix:" + Ditch.kSides: choice.Fix(Ditch.kSides, v); return; case "free:" + Ditch.kSides: choice.Free(Ditch.kSides); return;

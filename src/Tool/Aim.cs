@@ -107,7 +107,7 @@ namespace Instachange
         /// <summary>At a crossing of two highways the place is the crossing, and which one is the first must not depend on the pointer: it would turn the order of the roads round while the player sets it.</summary>
         private void Order(Mainline one, Mainline two)
         {
-            double cross = one.dir.Cross(two.dir); if (Math.Abs(cross) > 0.1) at = one.centre + one.dir * ((two.centre - one.centre).Cross(two.dir) / cross);
+            m_Apart = Choice.Turn(Compass(two.dir) - Compass(one.dir)) % 180; double cross = one.dir.Cross(two.dir); if (Math.Abs(cross) > 0.1) at = one.centre + one.dir * ((two.centre - one.centre).Cross(two.dir) / cross);
             if (Compass(two.dir) % 180 >= Compass(one.dir) % 180) return; second = one.mine.edge.id; highway = two.mine.edge.id; t = two.mine.t; m_SecondBoth = one.Both; m_Both = two.Both; m_Way = Compass(two.dir);
         }
 
@@ -266,6 +266,11 @@ namespace Instachange
 
         /// <summary>The direction from which the spokes count, on the compass.</summary>
         public double First(Choice c) => highway == null ? c.rotation : (m_Way >= 180 ? m_Way - 180 : m_Way) + (c.Flipped ? 180 : 0);
+
+        /// <summary>The angle between two highways that are there.</summary>
+        private double? m_Apart;
+        /// <summary>By how many degrees the crossing is off a right angle: that of the highways that are there, or the one that the player has set.</summary>
+        public static double Slant(Aim aim, Choice c) => Math.Abs((aim?.m_Apart ?? (aim?.secondHeading == null || aim.heading == null && aim.highway == null ? c.angle : Choice.Turn(aim.secondHeading.Value - (aim.heading ?? aim.m_Way)) % 180)) - 90);
 
         /// <summary>Whether the player's angle and lanes count here, or the highways that are there have both already.</summary>
         public bool TakesAngle => TakesSecondBend && links.All(l => l.end[0] == 'A');
