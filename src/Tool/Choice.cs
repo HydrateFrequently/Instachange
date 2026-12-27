@@ -111,7 +111,7 @@ namespace Instachange
             Hold(plan, true, true); m_Rest = null; if (to == null) return;
             // The bend and the straights of a right turn that got wider by itself (see Ends.Split) belong together.
             if (one && h.own != null && m_Held != null && plan.ramps.TryGetValue(h.own.Replace("outer_radius@", "lead@"), out double straight)) m_Held[h.own.Replace("outer_radius@", "lead@")] = straight;
-            if (one) { Fix(h.own, to.Value, kFine); return; }
+            if (one) { Fix(h.own, to.Value, kFine); if (h.knob == Settings.kOuter) Lies(plan, h.own); return; }
             // From the sizes of the plan where the drag began, not from those of the question before.
             var all = new Dictionary<string, double>(); bool alone = h.own != null && m_Own.ContainsKey(h.own); double by = to.Value - h.value;
             if (h.knob == Settings.kOuter) { foreach (var x in plan.ramps) if (x.Key.StartsWith(Settings.kOuter + "@", StringComparison.Ordinal)) all[x.Key] = x.Value; }
@@ -126,7 +126,10 @@ namespace Instachange
             // Where the first of them reaches the end of its slider all stop, or the difference would be lost.
             var row = Sheet.Find(Shape, h.knob); if (row != null) foreach (double was in all.Values) if (was >= row.least && was <= row.most) by = Math.Max(row.least - was, Math.Min(row.most - was, by));
             foreach (var x in all) Fix(x.Key, x.Value + by, kFine);
+            if (h.knob == Settings.kOuter) foreach (string own in all.Keys) Lies(plan, own);
         }
+        /// <summary>How an outer ramp lay when the pull began. With that the same place gives the same shape, however the mouse got there.</summary>
+        private void Lies(Drawn plan, string own) { own = own.Replace(Settings.kOuter, Settings.kInside); if (plan.ramps.TryGetValue(own, out double was)) m_Own[own] = was; else m_Own.Remove(own); }
         /// <summary>The same for a plan, with its bridges as well. one: for a change of one ramp alone.</summary>
         public void Hold(Drawn plan, bool one = false, bool always = false) { Hold(plan.type, plan.used, one ? plan.ramps : null, always); m_Steep = plan.steeper; if (m_Held == null) return; m_Swapped = plan.swapped; if (plan.tighter) m_Held[Settings.kTight] = 2; }
         private string[] m_Swapped;
@@ -523,8 +526,7 @@ namespace Instachange
             if (m_Held != null) foreach (var x in m_Held) if (m_Part <= 0 && !m_Along || !x.Key.StartsWith(Settings.kOuter, StringComparison.Ordinal)) s[x.Key] = Give(x.Key, x.Value);
             if (type != null && m_Sizes.TryGetValue(type.name, out var sizes)) foreach (var x in sizes) s[x.Key] = x.Value;
             foreach (var x in m_Own) s[x.Key] = x.Value;
-            // An outer ramp that the player has pulled may go inside the loops. The others stay outside, whatever else is changed.
-            if (Calm.s_Inside) foreach (string own in m_Own.Keys.Where(x => x.StartsWith(Settings.kOuter + "@", StringComparison.Ordinal))) s[own.Replace(Settings.kOuter, Settings.kInside)] = 0;
+            if (!Calm.s_Inside) foreach (string own in m_Own.Keys.Where(x => x.StartsWith(Settings.kInside + "@", StringComparison.Ordinal))) s.Remove(own);
             // The setting of one type is an order too, and as one it keeps the lower road on the ground.
             int order = layers != 0 ? layers : Fixed(kOver, out double over) ? over > 0 ? Layers.kSecondOver : Layers.kFirstOver : 0; if (order != 0) { s["layers"] = order; s.Remove(kOver); }
             if (!Sheet.Tight) s.Remove(Settings.kTight); q["settings"] = s; return q;

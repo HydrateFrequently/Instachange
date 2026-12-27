@@ -50,7 +50,7 @@ namespace RampSolver
                 t = kind == kStraight ? plan.Link(name, a, sa, b, sb, null, new[] { bend }, least, 0.1, out _) : plan.Link(name, a, sa, b, sb, new[] { new Line(V.Right(m_Middle) * line, m_Middle) }, new[] { bend, bend }, least, 0.1, out _);
             }
             if (t == null) return null; if (kind == kBend && !(plan.Out(t).station < -40 && plan.In(t).station > 40)) { Crossings.Drop(plan, t); return null; }
-            plan.ramps[Solver.One(Settings.kOuter, name)] = Out(t); plan.ramps[Solver.One(Settings.kOuterRun, name)] = Crosses(s) ? held : 0; plan.turns[name] = s; Crossings.Own(plan, name, way == 0, Crosses(s));
+            plan.ramps[Solver.One(Settings.kOuter, name)] = Out(t); plan.ramps[Solver.One(Settings.kOuterRun, name)] = Crosses(s) ? held : 0; plan.turns[name] = s;
             fits = Crossings.Free(t, around, a, b, Crosses(s)) && Crossings.Apart(plan, t); return t;
         }
 

@@ -106,8 +106,8 @@ namespace RampSolver
         /// </summary>
         public const string kOuter = "outer_distance", kOuterRun = "outer_run";
         /// <summary>
-        /// Only a right turn with ends of its own on both highways has this. 0: it runs around the outside of the loops and sweeps in its corner. 1: inside them, so it passes over or under them twice.
-        /// Given back with a place further in it may go inside, or outside again, whichever is nearer. Without it, it stays outside.
+        /// Only a right turn with ends of its own on both highways, and a loop or sweep in its corner, has this. 0: it runs around the outside of them. 1: inside them, so it passes over or under them twice. 2: it lies beside a sweep from the start,
+        /// without crossing it. Given back with a place further in it may go inside, or outside again. Without it, it stays outside.
         /// </summary>
         public const string kInside = "outer_inside";
         internal const double kFarthest = 3000;

@@ -157,8 +157,9 @@ namespace RampSolver
             var inside = Insides(plan, site, right, made, k, (c, wanted) =>
             {
                 Track[] at = Shared(c.from, c.to); var others = made.Where(m => !at.Contains(m)).Concat(at.Where(m => m != null)).ToList(); double split = at[0] == null && at[1] == null ? 0 : k("split");
-                Func<double, Track> plain = where => Plain(c.name, c.from, c.to, c.turn, at[0], at[1], split, others, where, where > 0 ? c.held : 0, out _); var t = plain(wanted) ?? plain(0); if (t == null) return false;
-                bool r = plan.ramps[Solver.One(Settings.kOuter, c.name)] < wanted + kStays; Drop(plan, t); plan.turns.Remove(c.name); return r;
+                Func<double, Track> plain = where => Plain(c.name, c.from, c.to, c.turn, at[0], at[1], split, others, where, where > 0 ? c.held : 0, out _);
+                Func<double, double> place = where => { var t = plain(where); if (t == null) return 1e9; double r = plan.ramps[Solver.One(Settings.kOuter, c.name)]; Drop(plan, t); plan.turns.Remove(c.name); return r; };
+                double usual = place(0); return usual < wanted + kStays || place(wanted) < wanted + kStays;
             });
             for (int i = 0; i < 4; i++)
             {
@@ -180,6 +181,7 @@ namespace RampSolver
                 // One inside crosses the others anyway, so it doesn't make way for them.
                 bool over = inside.ContainsKey(n) || least(Settings.kOuter) <= 0 && site.turns != null && site.turns.TryGetValue(n, out var was) && Corner.Crosses(was);
                 Track r = (over ? null : Pull.Beside(plan, made, () => pick(around), x => Free(x, around, plan.Out(x).host, plan.In(x).host) && Apart(plan, x))) ?? pick(around); if (r == null) return first ?? $"{n}: no room beside the other ramps";
+                string lies = Solver.One(Settings.kInside, n); if (plan.corners[n].Ring() <= 0 || plan.turns[n][0] != 0) plan.ramps.Remove(lies); else plan.ramps[lies] = Corner.Crosses(plan.turns[n]) ? 1 : plan.ramps[Solver.One(Settings.kOuter, n)] < plan.corners[n].Ring() - kOver ? kBeside : 0;
                 Pull.Apply(plan, r); if (plan.carried.Contains(n) && !(Free(r, around, plan.Out(r).host, plan.In(r).host, over) && Apart(plan, r))) plan.unfit.Add(n);
             }
             foreach (var x in beside) { string no = Collector.Finish(plan, x.road, x.host, k); if (no != null) return no; }
@@ -189,7 +191,7 @@ namespace RampSolver
         }
 
         /// <summary>
-        /// Which right turns run inside the loops and sweeps of their corners, and in what shape: those with ends of their own that were asked to run further in than halfway to where they have room there.
+        /// Which right turns run inside the loops and sweeps of their corners, and in what shape: those that were asked to run further in than the edge of the loops, once an ordinary one has no room there.
         /// Those that go alike change over together, and only when all of them have room, so that an interchange stays as even as it is.
         /// </summary>
         private static Dictionary<string, double[]> Insides(Plan plan, Site site, (Track, Track, double)[] right, Track[] made, Func<string, double> k, Func<Corner, double, bool> outside)
@@ -205,19 +207,19 @@ namespace RampSolver
             var left = asks; while (left.Count > 0)
             {
                 var alike = left.Where(a => Math.Abs(a.off - left[0].off) < kAlike).ToList(); left = left.Except(alike).ToList(); double over = alike.Average(a => a.shown != null ? Corner.Crosses(a.shown) ? -Corner.kSlack : Corner.kSlack : 0) + kOver; if (alike.Average(a => a.off) > -over) continue;
-                // Where there is room for it outside, as in front of a wide loop, it runs there.
-                if (alike.All(a => outside(a.corner, a.wanted))) continue;
-                var shapes = alike.Select(a => a.corner.Inside(Math.Min(a.wanted, a.corner.Ring() - kDeep))).ToList(); if (shapes.All(s => s != null)) for (int i = 0; i < alike.Count; i++) r[alike[i].name] = shapes[i];
+                // Those that lie beside a sweep from the start stay ordinary ones as long as there is room.
+                if (alike.All(a => given(Settings.kInside, a.name) >= kBeside && outside(a.corner, a.wanted))) continue;
+                var shapes = alike.Select(a => a.corner.Inside(Math.Max(kDeepest * a.corner.Ring(), Math.Min(a.wanted, a.corner.Ring() - kDeep)))).ToList(); if (shapes.All(s => s != null)) for (int i = 0; i < alike.Count; i++) r[alike[i].name] = shapes[i];
             }
             return r;
         }
         /// <summary>It stays outside where it gets so near to the place that it was asked for, or further in: then it was pulled outwards.</summary>
         private const double kStays = 5;
-        /// <summary>So much closer to the middle than the outside of a loop a right turn goes inside it, and so little apart two of them go alike.</summary>
-        private const double kOver = 10, kDeep = 22, kAlike = 40;
-
-        /// <summary>Notes whether a right turn has ends of its own on both highways, and then whether it runs inside the others: see Settings.kInside.</summary>
-        internal static void Own(Plan plan, string name, bool own, bool inside) { string at = Solver.One(Settings.kInside, name); if (own) plan.ramps[at] = inside ? 1 : 0; else plan.ramps.Remove(at); }
+        /// <summary>The value of Settings.kInside for one beside a sweep.</summary>
+        private const double kBeside = 2;
+        /// <summary>So much closer to the middle than the outside of a loop a right turn goes inside it, at least so far inside it lies then, and so little apart two of them go alike.
+        /// Further in than kDeepest of the way it does not go: there two of them come so close to the middle that a highway between them has no room for its pillars.</summary>
+        private const double kDeepest = 0.55, kOver = 10, kDeep = 22, kAlike = 40;
 
         /// <summary>
         /// The bend of the longest oval and of the roundest shape, as a part of how far out it reaches halfway. At 1 all four would lie on exactly one circle, where one ramp
@@ -316,7 +318,7 @@ namespace RampSolver
             Func<Track, double, double, int, double, double, double, bool> done = (t, far, at, kind, begins, ends, bend) =>
             {
                 double line = at; if (at == 0) at = Out(t); if (Math.Abs(at - wanted) > 1 && wanted > 0) return false; if (plan.corners.TryGetValue(name, out var c)) plan.turns[name] = c.Tell(fa != null, fb != null, kind, begins, ends, line, bend);
-                plan.ramps[Solver.One(Settings.kOuter, name)] = at; plan.ramps[Solver.One(Settings.kOuterRun, name)] = Math.Max(0, Math.Min(Settings.kFarthest, far)); Own(plan, name, fa == null && fb == null, false); return true; // held for the next question, so it has to be one that can be given
+                plan.ramps[Solver.One(Settings.kOuter, name)] = at; plan.ramps[Solver.One(Settings.kOuterRun, name)] = Math.Max(0, Math.Min(Settings.kFarthest, far)); return true; // held for the next question, so it has to be one that can be given
             };
             if (fa == null && fb == null && how != How.Around)
                 foreach (double r in new[] { radius, radius * 1.4, radius * 0.7, l.ramp })
