@@ -385,7 +385,7 @@ namespace RampSolver
 
         /// <summary>
         /// The same for an interchange that is raised or lowered: what is of one kind by the heights that it was worked out for need not be so above the real land. want: what those ask for, and in what this gives, heights count as there.
-        /// Below the ground the mod tells the game that a road lies on it, so there is no cut (see Ditch); from about 4 m up a road is a bridge as always.
+        /// The cuts are the same below the ground. The mod does tell the game that a road in a ditch lies on the ground (see Ditch), but only once the game has cut it (CourseSplitSystem).
         /// </summary>
         private static double? Really(Plan plan, Meeting m, int[] ra, int[] rb, double? want)
         {
@@ -394,7 +394,7 @@ namespace RampSolver
                 Track t = side == 0 ? m.a : m.b; var r = side == 0 ? ra : rb; double[] h = t.y, g = plan.Reals(t), f = plan.Grounds(t);
                 for (int i = r[0]; i <= r[1]; i++) { double y = h[i] - g[i]; if (y < lo) lo = y; if (y > hi) hi = y; if (g[i] - f[i] > off) off = g[i] - f[i]; }
             }
-            double spare = plan.Uneven ? 0.4 : 0, up = kCut - spare, bridge = OnBridge(plan), least = hi > up && lo < bridge ? bridge : !Layers.Shapes(plan) && lo < -up && hi > -bridge ? -up : -1e9;
+            double spare = plan.Uneven ? 0.4 : 0, up = kCut - spare, bridge = OnBridge(plan), deep = Layers.kTunnel - spare - 0.2, least = hi > up && lo < bridge ? bridge : lo < -up && hi > -bridge ? -up : lo < -deep && hi > -Layers.kTunnel - spare - 0.3 ? -deep : -1e9;
             return least < -1e8 ? want : Math.Max(want ?? -1e9, least + off);
         }
 
@@ -416,7 +416,7 @@ namespace RampSolver
                 foreach (var t in new[] { m.ramp, m.host })
                 {
                     double s = t == m.host ? m.station : m.leaves ? t.first : t.Last; int from = t.Index(s), way = m.leaves ? 1 : -1, n = (int)(far / t.step); double y = t.y[from] - plan.Real(t, from), low = -1e9, high = 1e9;
-                    foreach (double cut in Layers.Lowered(plan) ? s_Up : s_Cuts) if (y < cut) high = Math.Min(high, cut); else low = Math.Max(low, cut);
+                    foreach (double cut in s_Cuts) if (y < cut) high = Math.Min(high, cut); else low = Math.Max(low, cut);
                     for (int j = 1; j <= n; j++)
                     {
                         int i = from + j * way; if (i < 0 || i >= t.Count) break; y = t.y[i] - plan.Real(t, i);
@@ -431,7 +431,7 @@ namespace RampSolver
 
         /// <summary>So far above or below the land the game cuts a road in two.</summary>
         private const double kCut = 3.8;
-        private static readonly double[] s_Cuts = { -Layers.kTunnel, -kCut, kCut }, s_Up = { kCut };
+        private static readonly double[] s_Cuts = { -Layers.kTunnel, -kCut, kCut };
 
         /// <summary>The part of a road that has to stay of one kind at a joint: where the two are one surface, and on until their borders have met.</summary>
         internal static int[] Stretch(Plan plan, Meeting m, Track t, Track other, int[] at)

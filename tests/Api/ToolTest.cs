@@ -78,6 +78,21 @@ internal static class ToolTest
         var r = Ask(city, c.Ask(aim, 20).ToString()); Whole(city, r, what, every); return (bool)r["ok"] ? Drawn.Of(r["plans"][0], aim, c.rotation) : null;
     }
 
+    /// <summary>No road passes 4 m below the land where it and the one that it parts from are still one surface.</summary>
+    private static void Cuts(FakeCity city, Drawn d, string what)
+    {
+        const int n = 40; foreach (var joint in d.roads.SelectMany(r => new[] { new { r, node = r.from, first = true }, new { r, node = r.to, first = false } }).GroupBy(x => x.node)) foreach (bool first in new[] { true, false })
+        {
+            var two = joint.Where(x => x.first == first).ToList(); if (joint.Count() != 3 || two.Count != 2) continue;
+            var p = two.Select(x => { var k = new Curved(x.r.curve[0], x.r.curve[1], x.r.curve[2], x.r.curve[3]); return Enumerable.Range(0, n + 1).Select(i => k.At(first ? i / (double)n : 1 - i / (double)n)).ToArray(); }).ToArray(); double half = two.Sum(x => city.Type(x.r.prefab).width / 2);
+            for (int side = 0; side < 2; side++) for (int i = 1; i <= n; i++)
+            {
+                P q = p[side][i], was = p[side][i - 1]; if (p[1 - side].Min(o => (o.Flat - q.Flat).Length) > half - 1) break; double up = q.y - city.ground(q.Flat), before = was.y - city.ground(was.Flat);
+                if ((up + 4) * (before + 4) < 0) { Check(false, $"{what}: {two[side].r.track} passes 4 m below the land {(q.Flat - p[side][0].Flat).Length:0} m from where it parts from {two[1 - side].r.track}"); break; }
+            }
+        }
+    }
+
     /// <summary>
     /// Whether the game takes every crossing of a plan: the upper road is a bridge there, 8 m or more above the land by the game's own count, or by what the mod tells it for a ditch or raised land. Two roads that both count as lying on the ground overlap, whatever their heights.
     /// A lower one more than 12 m deep is a tunnel.
@@ -1214,6 +1229,17 @@ internal static class ToolTest
                 double low = d.roads.SelectMany(x => x.curve).Min(x => x.y) - usual.roads.SelectMany(x => x.curve).Min(x => x.y), high = d.top - usual.top; Check(Math.Abs(high - by) < 4.2 || by < 0 && usual.top < 1, $"{what}: the highest road is {high:0.0} m higher"); if (at == 0) { Check(Math.Abs(low - by) < 1.6, $"{what}: the lowest road is {low:0.0} m higher"); Check(Math.Abs(d.across - usual.across) < 2, $"{what}: {usual.across} m became {d.across} m"); }
             }
         });
+        foreach (string type in new[] { "Turbine", "Cloverleaf", "Cloverstack", "Diamond" }) Test("tool: elevation, lowered, no cut in a joint, " + type, () =>
+        {
+            // The game cuts a road 4 m below the land before the mod can say that it lies in a ditch. Such a cut where two roads are still one surface is an "Invalid shape".
+            int seen = 0;
+            foreach (bool rough in new[] { false, true }) for (double by = -20; by < 0; by += 2.5)
+            {
+                var city = new FakeCity(); if (rough) city.ground = v => 500 + 3 * Math.Sin(v.x / 140) * Math.Cos(v.z / 170); string what = $"{(rough ? "uneven" : "flat")}, by {by}"; var c = Pick(type); c.elevation = by; var a = Aim.At(city, new V(30, 14), c);
+                var r = Ask(city, c.Ask(a, 8).ToString()); if (!(bool)r["ok"]) continue; seen++; Cuts(city, Drawn.Of(r["plans"][0], a, c.rotation), what);
+            }
+            Check(seen >= 8, "only " + seen + " fit");
+        });
         foreach (string type in new[] { "Narrow Y", "Diamond", "Cloverleaf" }) Test("tool: elevation, inside a Pinavia, " + type, () =>
         {
             // One that is built, and another one above it (owner, 27 December 2026: "i tried to put an interchange inside the pinavia", "thats why i want the elevation control").
@@ -1915,7 +1941,8 @@ internal static class ToolTest
                         double off = Apart(p, d); Check(names(d, false) == names(p, false), $"{type.name}: {h.knob} by {by} m swaps bridges: {string.Join(" ", p.swapped)}, then {string.Join(" ", d.swapped)}"); if (off >= 10 && by > 0) Console.WriteLine($"       {type.name}: {h.knob} by {by} m moves a road by {off:0} m{(kind ? ", where a joint goes up or down" : "")}");
                         Check(off < (by == 0 ? 0.1 : 30) || kind, $"{type.name}: {h.knob} by {by} m moves a road by {off:0.0} m");
                     }
-                    foreach (var u in p.used) if (u.Key != h.knob && d.used.TryGetValue(u.Key, out double now)) Check(Math.Abs(now - u.Value) < 0.06, $"{type.name}: {u.Key} went along with {h.knob}");
+                    // Only the left turns of a Turbine go along with its right turns, by the same part: alone those have no room.
+                    foreach (var u in p.used) if (u.Key != h.knob && d.used.TryGetValue(u.Key, out double now)) { bool along = type.name == "Turbine" && h.knob == Settings.kOuter && (u.Key == "sweep_size" || u.Key == "split"); double to = along ? u.Value * want / h.value : u.Value; Check(Math.Abs(now - to) < (along ? 0.3 : 0.06), along ? $"{type.name}: {u.Key} is {now:0.0} and not {to:0.0}" : $"{type.name}: {u.Key} went along with {h.knob}"); }
                 }
                 c.LetGo(); c.FreeAll();
             }
@@ -2022,6 +2049,32 @@ internal static class ToolTest
             c.Drag(p, h, true, h.value + 50); if (fits()) { Check(false, "there is room for it, so this shows nothing"); return; }
             c.Settle(); c.Hold(p); c.Fix(Settings.kStub, 209); Check(!fits(), "a longer road end makes room for a right turn"); // that is why it has to go back
             before(); c.Hold(p); c.Fix(Settings.kStub, 209); Check(fits(), "red after it went back");
+        });
+        Test("tool: a Turbine's left turns go along with its right turns", () =>
+        {
+            // The owner, 27 December 2026: "i often get no solution when dragging a right turning ramp on the turbine". They share their exits, so alone a right turn has only a few metres.
+            var city = new FakeCity(); var c = Pick("Turbine"); var a = Aim.At(city, new V(), c); var p = Plan(city, c, a, "Turbine", true); if (p == null) return; const string sweep = "sweep_size", right = Settings.kOuter + "@right1"; double was = p.used[sweep], from = p.ramps[right];
+            Func<Drawn, string, bool, double, Drawn> pull = (at, knob, one, by) =>
+            {
+                var h = at.Handles().First(x => x.knob == knob); c.Drag(at, h, one, h.value + by); JObject r = null;
+                for (int i = 0; i < 12; i++) { var q = c.AskOn(a, at, true, 5); q["nearest"] = false; r = Ask(city, q.ToString()); if ((bool)r["ok"] || !c.Again(null, (string)r["refused"]?.First?["text"])) break; }
+                return (bool)r["ok"] ? Drawn.Of(r["plans"][0], a, 0) : null;
+            };
+            var start = c.Keep();
+            foreach (double by in new[] { 20.0, 60 })
+            {
+                start(); var n = pull(p, Settings.kOuter, false, by); Check(n != null, $"no room for {by:0} m"); if (n == null) continue; Check(Math.Abs(n.ramps[right] - from - by) < 4, $"right turn at {n.ramps[right]:0} from {from:0}, pulled by {by:0} m");
+                Check(Math.Sign(n.used[sweep] - was) == Math.Sign(by) && Math.Abs(n.used[sweep] / was - (from + by) / from) < 0.03, $"left turns {was:0} to {n.used[sweep]:0} for {by:0} m"); Check(!c.Fixed(sweep, out _), "it is held for good now");
+            }
+            // Inward they stop at their limit, and nothing else gets smaller for them.
+            foreach (double by in new[] { -2.0, -40 }) { start(); var same = pull(p, Settings.kOuter, false, by); Check((same != null || by < -2) && (same == null || Math.Abs(same.used[sweep] - was) < 0.1), $"the left turns move for {by:0} m inward"); }
+            // With Shift nothing else moves, and it goes up to its limit.
+            start(); var one = pull(p, Settings.kOuter, true, 25); Check(one != null && Math.Abs(one.used[sweep] - was) < 0.1 && one.ramps[right] > from - 0.5 && Math.Abs(one.ramps[Settings.kOuter + "@right2"] - from) < 1, "with Shift");
+            // A left turn that was pulled before goes along. A size from the panel stays.
+            start(); var first = pull(p, sweep, false, 20); if (first != null) { c.Settle(); var n = pull(first, Settings.kOuter, false, 40); Check(n != null && n.used[sweep] > first.used[sweep] + 20 && Math.Abs(n.ramps[right] - first.ramps[right] - 40) < 4, "after a pull at a left turn"); } else Check(false, "no room for the left turns");
+            start(); c.Hold(p); Check(c.Fix(sweep, Math.Round(was)), "sweep_size"); var set = pull(p, Settings.kOuter, false, 40); Check(set == null || Math.Abs(set.used[sweep] - Math.Round(was)) < 0.6, "a size that was set in the panel moves"); c.Fixed(sweep, out double still); Check(Math.Abs(Math.Round(was) - still) < 0.01, "the size in the panel moves");
+            // On a curved highway right turns lie around the outside and have room of their own.
+            start(); c.Bend(false, 1); var bent = Plan(city, c, a, "Turbine, curved", true); if (bent == null) return; var far = pull(bent, Settings.kOuter, false, 30); Check(far != null && Math.Abs(far.used[sweep] - bent.used[sweep]) < 0.1, "on a curved highway the left turns move too");
         });
         Test("tool: no lane begins right behind another exit", () =>
         {
@@ -2217,6 +2270,15 @@ internal static class ToolTest
             var other = new FakeCity { ground = Reel.Ground(o) }; var c2 = Reel.Chosen(o); c.Settle(); var c1 = Pick("Turbine"); c1.lanes = 2; c1.Fix("max_height", 38); Check(c2.Told() == c1.Told(), c2.Told() + "\nnot\n" + c1.Told());
             foreach (var v in new[] { at, at + new V(333, -217), at + new V(-801, 640) }) Check(Math.Abs(other.ground(v) - city.ground(v)) < 1, $"{v.x} {v.z}: {other.ground(v):0.0} m, not {city.ground(v):0.0}");
             var was = Ask(city, o["asked"][0]["q"].ToString()); var now = Ask(other, o["asked"][0]["q"].ToString()); Check((bool)was["ok"] == (bool)now["ok"], "another answer"); if ((bool)was["ok"]) { var d = Drawn.Of(was["plans"][0], a, 0); var e = Drawn.Of(now["plans"][0], a, 0); Check(d.used.All(u => Math.Abs(u.Value - e.used[u.Key]) < 0.2), "another shape: " + string.Join(", ", d.used.Select(u => $"{u.Key} {u.Value:0.0} {e.used[u.Key]:0.0}"))); }
+        });
+        Test("tool: a refused shape in a file", () =>
+        {
+            // The same question on the land from the file gives the same roads as those in it, and the marks are kept with their kind.
+            var city = new FakeCity { ground = v => 500 + 6 * Math.Sin(v.x / 170) + 5 * Math.Cos(v.z / 230) }; Solving.game = city; var c = Pick("Turbine"); c.lanes = 2; var a = Aim.At(city, new V(120, -60), c); var q = c.Ask(a, 5); var r = Ask(city, q.ToString()); if (!(bool)r["ok"]) { Check(false, Said(r)); return; } var p = Drawn.Of(r["plans"][0], a, c.rotation);
+            var marks = new[] { new KeyValuePair<string, P>("InvalidShape", new P(new V(73, 128), 501.234)) }; var reel = new Reel(5, a, c, p, q, marks, new KeyValuePair<string, P>[0]); while (!reel.Land(city, 4)) { }
+            string text = reel.Done("a line").ToString(Newtonsoft.Json.Formatting.None); var o = Newtonsoft.Json.Linq.JObject.Parse(text); Console.WriteLine($"       {text.Length / 1000} KB"); Check((string)o["marks"][0][0] == "InvalidShape" && (double)o["marks"][0][2] == 501.23 && (double)o["marks"][0][3] == 128 && !o["wrong"].Any(), "the marks: " + o["marks"]);
+            Check(Reel.Chosen(o).Told() == c.Told(), "other settings"); var other = new FakeCity { ground = Reel.Ground(o) }; var now = Ask(other, o["asked"][0]["q"].ToString()); if (!(bool)now["ok"]) { Check(false, Said(now)); return; } var d = Drawn.Of(now["plans"][0], a, c.rotation); Check(d.roads.Count == o["roads"].Count(), $"{d.roads.Count} roads, not {o["roads"].Count()}");
+            Check(p.roads.Zip(o["roads"], (x, y) => x.prefab == (string)y["prefab"] && x.track == (string)y["track"] && x.from == (int)y["from"] && y["curve"].Count() == 12 && Math.Abs(x.curve[3].z - (double)y["curve"][11]) < 0.01).All(x => x), "the roads are not as they were laid");
         });
         Test("tool: how long one waits", () =>
         {

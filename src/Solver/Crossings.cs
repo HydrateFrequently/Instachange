@@ -291,7 +291,13 @@ namespace RampSolver
             {
                 double near = 1e9, start = 0, was = 0;
                 foreach (double part in s_Splits) { var t = direct(part, 0); if (t == null) continue; if (wanted <= 0) return t; double at = runs(); if (Math.Abs(at - wanted) < near) { near = Math.Abs(at - wanted); start = part; was = at; } Drop(plan, t); }
-                if (near < kNear) foreach (double way in new[] { 1, 0.75, 0.5, 0.25, 0 }) { var t = direct(start, was + (wanted - was) * way); if (t != null) return t; } // as far that way as it finds room
+                if (near < kNear)
+                {
+                    // As far that way as it finds room: in quarters first, and from the best of them on in halves, so that it follows the mouse up to its limit.
+                    Func<double, Track> there = way => direct(start, was + (wanted - was) * way); double most = 1; Track t = there(most); for (double way = 0.75; t == null && way >= 0; way -= 0.25) if ((t = there(way)) != null) most = way;
+                    if (t != null && most == 1) return t; double low = most, high = most + 0.25;
+                    if (t != null) { while ((high - low) * Math.Abs(wanted - was) > 0.5) { Drop(plan, t); double way = (low + high) / 2; if ((t = there(way)) != null) low = way; else { high = way; t = there(low); } } return t; }
+                }
                 // Beside straight highways other sizes of a Turbine have room for that, and they are far smaller than one with ramps around the outside. A level for one of the left turns can need those, and ramps with two lanes too.
                 if (compact && plan.limits.RampLanes < 2 && Straight(from) && Straight(to) && plan.stack.Keys.All(x => x.StartsWith("right", StringComparison.Ordinal))) { why = $"{name}: no room beside the left turns"; return null; }
             }
