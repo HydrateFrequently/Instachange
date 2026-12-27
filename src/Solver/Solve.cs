@@ -140,7 +140,7 @@ namespace RampSolver
             if (site.limits.layers > 0 && !recipe.layers.Contains((int)site.limits.layers)) { r.refused[recipe.layers.Length == 0 ? $"{recipe.name} has no through roads that cross, so layers can only be 0" : $"{recipe.name} takes layers {string.Join(", ", recipe.layers)}, and not {site.limits.layers:0}"] = 1; return r; }
             Prepare(site); if (site.Star) recipe = recipe.At(site.Between(out _).Min() * 180 / Math.PI);
             var knobs = Knobs(site, recipe, out string no); if (knobs == null) { r.refused[no] = 1; return r; }
-            double wanted = site.Wanted; (site.a ?? site.spokes.First(s => s.highway != null).highway).middle.At(0, out double ahead);
+            double wanted = site.Wanted; ((site.a ?? site.spokes.FirstOrDefault(s => s.highway != null)?.highway)?.middle ?? site.spokes[0].road).At(0, out double ahead);
             var inner = site.flipped ? site.Turned() : site; // where the recipes work
             var first = new Dictionary<string, string>();
             var starts = Starts.For(recipe.name, angle, knobs, Math.Abs(site.seed - 1), site.limits.RampLanes);

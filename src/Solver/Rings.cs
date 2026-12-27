@@ -68,7 +68,7 @@ namespace RampSolver
                 var leg = legs[i]; if (leg.half > 0 && leg.half <= (three ? 2 : 1)) continue;
                 if (leg.road != null)
                 {
-                    double s = Leaves(leg.road, c, r, true); if (double.IsNaN(s)) return $"{leg.road.name}: too short to end at the roundabout"; var t = leg.road.Part(s, leg.road.Last); t.kind = Kind.Road; t.width = leg.roadWidth; t.lanes = Math.Max(1, (int)((leg.roadWidth - 4) / 3.5)); t.twoWay = true;
+                    double s = Leaves(leg.road, c, r, true); if (double.IsNaN(s)) return $"{leg.road.name}: too short to end at the roundabout"; var t = leg.road.Part(s, leg.road.Last); if (t == null) return $"{leg.road.name}: too short to end at the roundabout"; t.kind = Kind.Road; t.width = leg.roadWidth; t.lanes = Math.Max(1, (int)((leg.roadWidth - 4) / 3.5)); t.twoWay = true;
                     plan.Add(t, 2); plan.Join(t.p[0], 25, "ring", t.name); on.Add(At(t.p[0] - c, t.name)); ins.Add(t.name); outs.Add(t.name); continue;
                 }
                 var h = site.Carriageways(leg.highway, plan, 1); plan.legs.Add(leg.highway); double from = Leaves(h[0], c, r, true), to = Leaves(h[1], c, r, false); if (double.IsNaN(from) || double.IsNaN(to)) return $"{leg.highway.middle.name}: too short to end at the roundabout";
