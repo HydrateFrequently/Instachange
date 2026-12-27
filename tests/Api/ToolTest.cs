@@ -1892,6 +1892,16 @@ internal static class ToolTest
             }
             Console.WriteLine($"       {all} points, at most {slow:0.0} ms"); Check(all > 10 && Outline.Of(new Drawn(), null, new V(), new V(1, 1)) == null, "points");
         });
+        Test("tool: a pull in a file", () =>
+        {
+            // What was written gives the same land, the same settings and the same shape again.
+            var city = new FakeCity { ground = v => 500 + 9 * Math.Sin(v.x / 170) + 7 * Math.Cos(v.z / 230), water = v => v.x > 700 ? 495 : (double?)null }; Solving.game = city; var c = Pick("Turbine"); c.lanes = 2; c.Fix("max_height", 38); var at = new V(120, -60); var a = Aim.At(city, at, c); var p = Plan(city, c, a, "Turbine", true); if (p == null) return; var h = p.Handles().First(x => x.knob == "sweep_size");
+            var r = new Reel(5, a, c, p, h, false, h.at.Flat); c.Drag(p, h, false, h.value + 20); var q = c.AskOn(a, p, true, 5); r.Mouse(5.1, h.at.Flat); r.Mouse(5.2, h.at.Flat); r.Mouse(5.3, h.at.Flat + new V(20, 0)); r.Asked(5.3, q); r.Drew(5.4, p); r.LetGo(5.5); int frames = 1; while (!r.Land(city, 4)) frames++;
+            var o = Newtonsoft.Json.Linq.JObject.Parse(r.Done("a line").ToString(Newtonsoft.Json.Formatting.None)); Console.WriteLine($"       {o.ToString(Newtonsoft.Json.Formatting.None).Length / 1000} KB, {frames} frames"); Check(o["mouse"].Count() == 2 && (double)o["let_go"] == 0.5 && (bool)o["free"], "the mouse");
+            var other = new FakeCity { ground = Reel.Ground(o) }; var c2 = Reel.Chosen(o); c.Settle(); var c1 = Pick("Turbine"); c1.lanes = 2; c1.Fix("max_height", 38); Check(c2.Told() == c1.Told(), c2.Told() + "\nnot\n" + c1.Told());
+            foreach (var v in new[] { at, at + new V(333, -217), at + new V(-801, 640) }) Check(Math.Abs(other.ground(v) - city.ground(v)) < 1, $"{v.x} {v.z}: {other.ground(v):0.0} m, not {city.ground(v):0.0}");
+            var was = Ask(city, o["asked"][0]["q"].ToString()); var now = Ask(other, o["asked"][0]["q"].ToString()); Check((bool)was["ok"] == (bool)now["ok"], "another answer"); if ((bool)was["ok"]) { var d = Drawn.Of(was["plans"][0], a, 0); var e = Drawn.Of(now["plans"][0], a, 0); Check(d.used.All(u => Math.Abs(u.Value - e.used[u.Key]) < 0.2), "another shape: " + string.Join(", ", d.used.Select(u => $"{u.Key} {u.Value:0.0} {e.used[u.Key]:0.0}"))); }
+        });
         Test("tool: how long one waits", () =>
         {
             // A pull of 100 m in 0.5 s, with a step each 0.1 s: the shape stands still from 0.3 to 0.7 s, it is let go at 0.8, the solver takes until 1.0 and the game until 1.2 s.

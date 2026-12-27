@@ -23,12 +23,15 @@ namespace Instachange
         private Reason m_Reason;
         private Drawn m_Near;
 
+        /// <summary>Told of each question, only to record a pull in a build with GameTest.</summary>
+        public Action<JObject> Asking;
+
         public bool Busy { get { lock (m_Lock) return m_Now != null && !m_Done; } }
 
         /// <summary>calm: a shape is on the map already and would jump with every better one on the way, so only the last answer counts, and with shown, that shape, also those near enough to it: see Calm.s_Tries.</summary>
         public void Start(JObject question, Aim aim, double rotation, bool calm = false, Drawn shown = null)
         {
-            var s = new Search { aim = aim, rotation = rotation, shown = calm ? shown : null, near = Calm.s_Tries.value >= Calm.s_Tries.most ? double.MaxValue : Calm.s_Tries.value };
+            Asking?.Invoke(question); var s = new Search { aim = aim, rotation = rotation, shown = calm ? shown : null, near = Calm.s_Tries.value >= Calm.s_Tries.most ? double.MaxValue : Calm.s_Tries.value };
             lock (m_Lock) { m_Marking?.Cancel(); m_Marking = null; m_Now?.stop.Cancel(); m_Now = s; m_New = null; m_Near = null; m_Done = false; m_Reason = null; }
             Run(s, question.ToString(Formatting.None), calm && (shown == null || s.near <= 0));
         }

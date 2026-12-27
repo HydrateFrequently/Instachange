@@ -11,3 +11,4 @@ obj/
 build.sh
 publish.sh
 C:/
+pull-*.json

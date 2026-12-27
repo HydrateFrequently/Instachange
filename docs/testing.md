@@ -54,6 +54,8 @@ With the box **Tuning window** (on at first) a small window stands beside the ma
 
 Such a build also writes one line that begins with `Wait:` to the log for each pull, slider, level arrow and switch of a ramp's kind (`src/Test/Waits.cs`; owner, 27 December 2026: "we need more in game data"): what was changed, how far and how quickly the mouse went, the first change, the longest standstill, the time after letting go with the parts of the solver and of the game, how much is missing, the largest jump, the frames a second and the values of `Calm` that are not the usual ones. No line says where on the map it was. The owner's limit is one second after letting go, better half a second, measured with these lines and not only outside the game. Not seen in the game yet.
 
+Each pull is also kept in a file of about 40 KB, `ModsData/Instachange/pulls` in the game's user folder, the newest 200 (`src/Test/Reel.cs`): the way of the mouse, each question to the solver, each shape that was drawn, the player's settings and the heights of the land. It is written after the pull, a few rows of the land in each frame. `Sim.dll reel <files>` (`tests/trial`) asks the same questions again and moves the mouse in the same way, so two solvers can be compared on what was really played. Pulls of an interchange that joins roads of the city, of single ramps and of road ends are kept but can't be replayed yet. The files hold the player's land: **never put one into the repository**. Not seen in the game yet.
+
 ## An order
 
 A file `selftest.json` beside `Instachange.dll`. The mod reads it in the main menu and deletes it at once, so the next start of the game is a normal one.
