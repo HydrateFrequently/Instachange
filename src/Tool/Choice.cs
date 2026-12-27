@@ -421,9 +421,9 @@ namespace Instachange
         /// <summary>
         /// After an answer with held sizes: whether to ask again, because these let go now. When nothing fits with them, or a road only with steeper slopes than usual,
         /// they give way step by step, only as much as needed: the solver stays as near to them as it can. What the player has set stays, and with slopes set by the player a steep road is
-        /// what was asked for. When nothing helps, all is as it was at the end. plan: the best one, or null. said: why there is none.
+        /// what was asked for. When nothing helps, all is as it was at the end. plan: the best one, or null. said: why there is none. late: the time for this change is used up, so no further step is tried.
         /// </summary>
-        public bool Again(Drawn plan, string said)
+        public bool Again(Drawn plan, string said, bool late = false)
         {
             if (m_Step < 0 || m_Held == null && m_Firm == null || Calm.s_Like == Calm.Like.First) return false; // 0.1.0 had no sizes that give way
             // First without the right turns that go along: then those are laid anew, also with other radii, before any other size gives way for them.
@@ -446,6 +446,7 @@ namespace Instachange
             }
             if (Calm.Quick && m_Step == 0 && !m_Moving) m_Step = 1; // once it is let go, only time counts: the second step finds all that the first one does
             if (Clicked && m_Step == kAlone) m_Step++; // all at once, half as far: where that fits the next step finds it too
+            if (late && m_Step < Parts.Length) m_Step = Parts.Length; // the best step so far, or as it was
             if (m_Step < Parts.Length) { m_First = Calm.Quick && m_Step < kAlone; m_Part = Parts[m_Step++]; if (m_Part >= 1 && !m_First) m_Swapped = null; return true; }
             if (m_Fits > 0 && m_Step == Parts.Length) { m_Step++; m_First = Calm.Quick && m_Fits <= kAlone; m_Part = Parts[Math.Min(m_Fits, Parts.Length) - 1]; m_Swapped = m_Part >= 1 && !m_First ? null : m_FirmSwapped; return true; }
             m_Held = m_Firm; m_Swapped = m_FirmSwapped; Firm(); m_Step = -1; return true;
