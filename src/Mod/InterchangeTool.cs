@@ -203,7 +203,7 @@ namespace Instachange
         /// <summary>The game takes the plan, but it goes beyond this setting, which the player has locked: then it can't be built.</summary>
         internal string Over => Shown && GetAllowApply() && Plan.joined ? Limit(Plan) : null;
         /// <summary>Nothing about the shape on the map will change by itself any more: it is not searched for, and nothing is dragged or gives way. Only such a one can be built.</summary>
-        internal bool Settled => !m_Placed || m_Dragged == null && !m_Relax && !m_Planner.Busy && m_Trials.Settled;
+        internal bool Settled => !m_Placed || Calm.s_Like != Calm.Like.Now || m_Dragged == null && !m_Relax && !m_Planner.Busy && m_Trials.Settled;
         internal bool Buildable => Settled && Shown && GetAllowApply() && Plan.joined && Limit(Plan) == null;
         private Drawn m_LimitOf;
         private string m_Limit;
@@ -388,7 +388,7 @@ namespace Instachange
             bool hit = GetRaycastResult(out Entity _, out RaycastHit ray, out bool stale) && over; if (hand != null && (hit = hand.at != null)) ray.m_HitPosition = Definitions.To(hand.at.Value); var news = m_Planner.News(out bool done);
             // What is drawn already stays the same object, so that it is not drawn again.
             if (news != null && m_Preview != null) { int i = news.FindIndex(p => p.key == m_Preview.key); if (i >= 0) news[i] = m_Preview; }
-            if (m_Dragged != null && m_LiveFor != null) { var got = news?[0] ?? m_Planner.Near; bool worse = got != null && got.Broken && m_Live != null && !m_Live.Broken; if (worse) m_None = true; else if (got != null) { m_Live = got; Reached(); m_GoodSize = m_AskedSize; m_GoodBend = m_AskedBend; m_GoodBy = m_AskedBy; m_GoodEnd = m_AskedEnd; m_None = false; } else if (done && m_Planner.Refused != null && !Gives()) m_None = true; }
+            if (m_Dragged != null && m_LiveFor != null) { var got = news?[0] ?? m_Planner.Near; bool worse = Calm.s_Like == Calm.Like.Now && got != null && got.Broken && m_Live != null && !m_Live.Broken; if (worse) m_None = true; else if (got != null) { m_Live = got; Reached(); m_GoodSize = m_AskedSize; m_GoodBend = m_AskedBend; m_GoodBy = m_AskedBy; m_GoodEnd = m_AskedEnd; m_None = false; } else if (done && m_Planner.Refused != null && !Gives()) m_None = true; }
             else if (news != null || done && !m_Trials.Done) m_Trials.Take(news, done);
             if (stale && m_Preview != null) { m_Preview = null; m_Changed = true; } // the city changed under it
 
@@ -399,7 +399,7 @@ namespace Instachange
             if ((pressed && hit || key) && !m_Placed && CanPlace) { if (hit && !Fresh) m_Aim = Look(new V(ray.m_HitPosition.x, ray.m_HitPosition.z), false); Set("placed", 1); pressed = false; }
             else if (key && m_Placed) Set("placed", 0);
             if (m_Placed) pressed = Drag(hit ? new V(ray.m_HitPosition.x, ray.m_HitPosition.z) : (V?)null, pressed); else { m_Under = null; m_Over = null; }
-            Turn(over); Point(hit, ray, pressed); if (m_Dragged != null && !m_Click && !m_Still) Follow(false); Ask();
+            Turn(over); Point(hit, ray, pressed); if (m_Dragged != null && !m_Click && !m_Still && Calm.s_Like != Calm.Like.First) Follow(false); Ask();
 
             if (choice.Switching && Fresh && !m_Planner.Busy) Switched();
             else if (m_Relax && Fresh && !m_Planner.Busy) { m_Relax = choice.Again(m_Planner.Refused == null ? m_Trials.Now ?? m_Planner.Near : null, m_Planner.Refused?.said); if (m_Relax) { Change(); m_MovedAt -= kRest; } }
@@ -415,7 +415,7 @@ namespace Instachange
             if (Lines && (plan ?? Last) != null) return Clear(deps);
             // An end of a road that lies far from where it lay goes there in a glide. Only what is drawn glides: plan is worked out already. An end that is pulled itself stays at the pointer.
             var next = m_Patience.Now(plan, m_Dragged != null, Now); if (next != plan && next == m_Drawn) { applyMode = ApplyMode.None; return deps; } if (m_Dragged != null && plan != null && plan != m_Drawn) Calm.Live.jump = Math.Max(Calm.Live.jump, Calm.Jump(m_Drawn, plan)); m_Drawn = plan;
-            var show = Calm.s_Glide && plan != null && m_Placed && (m_Dragged == null || m_Snap == null) && m_Ghost == null && m_Preview != null ? m_Glide.Now(plan, m_Preview, Now) : plan; if (show == plan) m_Glide.Stop();
+            var show = Calm.s_Glide && Calm.s_Like == Calm.Like.Now && plan != null && m_Placed && (m_Dragged == null || m_Snap == null) && m_Ghost == null && m_Preview != null ? m_Glide.Now(plan, m_Preview, Now) : plan; if (show == plan) m_Glide.Stop();
             if (show == m_Preview && show != null)
             {
                 applyMode = ApplyMode.None; if (show != plan) return deps; m_Frames++; if (m_Frames == 3 || m_Frames % 60 == 0) Count(); if (Shown && m_Frames >= 5 && !plan.Broken && m_Dragged == null) Judge(plan);
@@ -572,7 +572,7 @@ namespace Instachange
                 if ((hand?.held ?? applyAction.IsPressed()) || (m_Alone || m_Slow) && button != null && button.isPressed) return false;
                 if (m_Click) { m_Click = false; m_Dragged = null; Switch(m_DragPlan, m_DragTrack); return false; }
                 if (m_Still) { m_Dragged = null; return false; }
-                Follow(true); if (m_LiveFor == null) { m_Dragged = null; return false; } if (Calm.s_Stays) choice.Stays();
+                Follow(true); if (m_LiveFor == null) { m_Dragged = null; return false; } if (Calm.s_Stays && Calm.s_Like == Calm.Like.Now) choice.Stays();
                 // The last question of the drag goes on as one like any other. Until it has its answer the newest plan stays. What the held sizes do not allow makes them give way, as with a slider.
                 End(); m_Old = m_Live; m_Trials.Clear(); m_Dragged = null; m_Bending = false; if (m_GrabKey != null) m_Apart.Drop(m_GrabKey); Change(); m_MovedAt -= kRest; m_Relax = choice.Holds; return false;
             }
@@ -640,7 +640,7 @@ namespace Instachange
         /// <summary>The last shape of the drag that fitted, and what brings the choice and the place back to how they were for it.</summary>
         private Drawn m_Reached;
         private Action m_BackTo;
-        private void Reached() { if (m_Live.Broken) return; var kept = choice.Keep(); var was = m_Aim; m_Reached = m_Live; m_BackTo = () => { kept(); m_Aim = was; }; }
+        private void Reached() { if (m_Live.Broken || Calm.s_Like != Calm.Like.Now) return; var kept = choice.Keep(); var was = m_Aim; m_Reached = m_Live; m_BackTo = () => { kept(); m_Aim = was; }; }
 
         /// <summary>Let go where nothing fits, whatever gives way, it goes back to the last shape that did, instead of on to one that looks quite different and is red.</summary>
         private void Return()

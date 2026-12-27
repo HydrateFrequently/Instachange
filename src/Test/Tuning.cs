@@ -35,7 +35,7 @@ namespace Instachange
         protected override void OnUpdate()
         {
             if (m_Off) return;
-            if (TestSystem.Running != m_Testing) { m_Testing = TestSystem.Running; if (m_Testing) Calm.Reset(); else Read(OptionsPage.Tuned); }
+            if (TestSystem.Running != m_Testing) { m_Testing = TestSystem.Running; if (m_Testing) { Calm.Reset(); Like(); } else Read(OptionsPage.Tuned); }
             bool shows = !m_Testing && m_Tool.Active && OptionsPage.Tunes; if (!shows && !m_Shown) return; float now = UnityEngine.Time.realtimeSinceStartup; if (shows == m_Shown && now - m_At < kEvery) return; m_At = now;
             try
             {
@@ -59,6 +59,9 @@ namespace Instachange
             {
                 ["shown"] = shown, ["live"] = new JObject { ["answer"] = say(Calm.Live.answer, "0.00", "s"), ["behind"] = say(Calm.Live.behind, "0", "m"), ["jump"] = say(Calm.Live.jump, "0", "m") },
                 ["tunes"] = new JArray(Calm.All.Select(t => new JObject { ["name"] = t.name, ["label"] = t.label, ["about"] = t.about, ["unit"] = t.unit, ["least"] = t.least, ["most"] = t.most, ["step"] = t.step, ["usual"] = t.usual, ["value"] = t.value })),
+#if OLDER
+                ["likes"] = new JArray(Older.Names), ["like"] = (int)Calm.s_Like, ["likeSaid"] = Older.Said,
+#endif
                 ["ticks"] = new JArray(s_Ticks.Select(t => new JObject { ["name"] = t.name, ["label"] = t.label, ["about"] = t.about, ["on"] = On(t.name) }))
             }.ToString(Formatting.None);
         }
@@ -71,9 +74,19 @@ namespace Instachange
                 case "close": OptionsPage.CloseTuning(); return;
                 case "copy": UnityEngine.GUIUtility.systemCopyBuffer = Calm.Copy(); Mod.log.Info(Calm.Copy()); return;
                 case "reset": Calm.Reset(); m_At = 0; Done(); return;
+#if OLDER
+                case "like": var was = Calm.s_Like; Older.Use((Calm.Like)(int)value); if (Calm.s_Like != was) m_Tool.Compare(was == Calm.Like.First || Calm.s_Like == Calm.Like.First); m_At = 0; Mod.log.Info(Calm.Copy()); return;
+#endif
                 case "done": Done(); return; // a slider was let go: what is set from now on stands in the log, and is kept
                 default: Put(name, value); return;
             }
+        }
+        /// <summary>A test runs with today's solver. It is not kept with the settings either, so the game always starts with it.</summary>
+        private static void Like()
+        {
+#if OLDER
+            Older.Use(Calm.Like.Now);
+#endif
         }
         private static void Done() { Mod.log.Info(Calm.Copy()); OptionsPage.Tuned = Write(); }
 

@@ -37,8 +37,8 @@ namespace Instachange
 
         private async void Run(Search s, string question, bool calm)
         {
-            string text; var time = System.Diagnostics.Stopwatch.StartNew();
-            try { text = await Api.Solve(question, calm ? (Action<string>)null : better => Take(s, better, false), s.stop.Token).ConfigureAwait(false); if (calm) Calm.Live.answer = time.Elapsed.TotalSeconds; Take(s, text, true); }
+            string text; var time = System.Diagnostics.Stopwatch.StartNew(); calm &= Calm.s_Like == Calm.Like.Now; var solve = Calm.s_Solver ?? Api.Solve;
+            try { text = await solve(question, calm ? (Action<string>)null : better => Take(s, better, false), s.stop.Token).ConfigureAwait(false); if (calm || Calm.s_Like != Calm.Like.Now) Calm.Live.answer = time.Elapsed.TotalSeconds; Take(s, text, true); }
             catch (Exception e) { Solving.warn("tool: " + e); lock (m_Lock) if (m_Now == s) { m_Reason = Reason.Of("fault", null, 0); m_Done = true; } }
         }
 

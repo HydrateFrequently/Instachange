@@ -341,7 +341,7 @@ namespace Instachange
         /// </summary>
         public bool Again(Drawn plan, string said)
         {
-            if (m_Step < 0 || m_Held == null && m_Firm == null) return false;
+            if (m_Step < 0 || m_Held == null && m_Firm == null || Calm.s_Like == Calm.Like.First) return false; // 0.1.0 had no sizes that give way
             // First without the right turns that go along: then those are laid anew, before any other size gives way for them.
             if (plan == null && m_Went && !SingleTurn) { m_Went = false; m_Free = true; return true; }
             if (Single) return false;
@@ -508,7 +508,7 @@ namespace Instachange
         /// </summary>
         public JObject AskOn(Aim aim, Drawn shown, bool moving, double seconds, int round = 0)
         {
-            m_Went = false; m_Seen = null; m_SeenSwapped = null; if (shown == null || !shown.aim.Near(aim) || shown.flipped != flip) return Ask(aim, seconds, round);
+            m_Went = false; m_Seen = null; m_SeenSwapped = null; if (Calm.s_Like != Calm.Like.Now || shown == null || !shown.aim.Near(aim) || shown.flipped != flip) return Ask(aim, seconds, round);
             if (shown.type == m_HeldType) { m_Seen = new Dictionary<string, double>(shown.used); foreach (var x in shown.ramps) if (Settings.Places(x.Key)) m_Seen[x.Key] = x.Value; if (shown.tighter) m_Seen[Settings.kTight] = 2; m_SeenSwapped = shown.swapped; }
             // Bridges change only where they have to, and not back again at once.
             if (moving && m_Seen != null && m_Swapped != null) m_Swapped = shown.swapped;

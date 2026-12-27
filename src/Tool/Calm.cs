@@ -19,6 +19,15 @@ namespace Instachange
         /// <summary>The end of a highway glides to a place that is far away.</summary>
         public static bool s_Glide = true;
 
+        /// <summary>
+        /// How the tool behaves while something is shaped, and whose solver it asks, to compare them (src/Test/Older.cs). Evening: as on 26 December 2026 before the calming (bc7f7134), every try is drawn at once.
+        /// First: as in 0.1.0, the solver is only asked once something is let go. Always Now in the build that everyone gets.
+        /// </summary>
+        public enum Like { Now, Evening, First }
+        public static volatile Like s_Like = Like.Now;
+        /// <summary>The solver that is asked for the player's plans, or null for Api.Solve.</summary>
+        public static volatile Func<string, Action<string>, System.Threading.CancellationToken, System.Threading.Tasks.Task<string>> s_Solver;
+
         /// <summary>One number that can be tuned. A value beyond its ends goes to the nearest end.</summary>
         public sealed class Tune
         {
@@ -39,7 +48,7 @@ namespace Instachange
         /// <summary>Everything as everyone has it.</summary>
         public static void Reset() { s_Turns = s_Stays = s_Glide = true; foreach (var t in All) t.value = t.usual; }
         /// <summary>All values in one line, to send them to someone.</summary>
-        public static string Copy() => "Instachange pulling: " + string.Join(", ", All.Select(t => t.name + " " + t.value.ToString("0.###", CultureInfo.InvariantCulture) + " " + t.unit)) + $", calm right turns {On(s_Turns)}, keep the shape {On(s_Stays)}, glide {On(s_Glide)}";
+        public static string Copy() => "Instachange pulling: " + string.Join(", ", All.Select(t => t.name + " " + t.value.ToString("0.###", CultureInfo.InvariantCulture) + " " + t.unit)) + $", calm right turns {On(s_Turns)}, keep the shape {On(s_Stays)}, glide {On(s_Glide)}" + (s_Like == Like.Now ? "" : ", solver of " + (s_Like == Like.First ? "0.1.0" : "26 December"));
         public static string Words => Copy();
         private static string On(bool on) => on ? "on" : "off";
 
