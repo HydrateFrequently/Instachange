@@ -66,6 +66,7 @@ internal static class ToolTest
 
     private static Choice Pick(string type) { var c = new Choice(); c.Pick(type == null ? null : Solver.Recipes.First(r => r.name == type)); return c; }
 
+    private static double Beside(V p, V a, V b) { V u = b - a; double l = u.Dot(u), t = l < 1e-9 ? 0 : Math.Max(0, Math.Min(1, (p - a).Dot(u) / l)); return (p - (a + u * t)).Length; }
     private static IEnumerable<string> Turns(Drawn d) => d.roads.Select(r => r.track).Where(t => t != null && t.StartsWith("right", StringComparison.Ordinal)).Distinct();
     /// <summary>How far one ramp lies from where it was, in metres.</summary>
     private static double Shifted(Drawn a, Drawn b, string ramp)
@@ -1895,19 +1896,47 @@ internal static class ToolTest
             }
             finally { Calm.Reset(); p.Stop(); }
         });
-        Test("tool: the outline at the mouse", () =>
+        Test("tool: the outline without a sketch", () =>
         {
             // Of each point of each type: the place that was taken lies at the mouse, the ends of the ramp stay, and nothing kinks.
             var city = new FakeCity(); int all = 0; double slow = 0; foreach (string type in new[] { "Turbine", "Stack", "Cloverleaf", "Roundabout, two levels" })
             {
                 var c = Pick(type); var a = Aim.At(city, new V(), c); var p = Plan(city, c, a, type, true); if (p == null) continue; foreach (var h in p.Handles())
                 {
-                    V by = new V(60, 25); var time = System.Diagnostics.Stopwatch.StartNew(); var l = Outline.Of(p, h.track, h.at.Flat, by); slow = Math.Max(slow, all == 0 ? 0 : time.Elapsed.TotalMilliseconds); var still = Outline.Of(p, h.track, h.at.Flat, new V()); all++; if (l == null || still == null) { Check(false, $"{type}, {h.knob} on {h.track}: no outline"); continue; }
+                    V by = new V(60, 25); var time = System.Diagnostics.Stopwatch.StartNew(); var l = Outline.Bent(p, h.track, h.at.Flat, by); slow = Math.Max(slow, all == 0 ? 0 : time.Elapsed.TotalMilliseconds); var still = Outline.Bent(p, h.track, h.at.Flat, new V()); all++; if (l == null || still == null) { Check(false, $"{type}, {h.knob} on {h.track}: no outline"); continue; }
                     double off = l.Min(x => (x.Flat - (h.at.Flat + by)).Length), was = still.Min(x => (x.Flat - h.at.Flat).Length); bool ring = (l[0].Flat - l[l.Length - 1].Flat).Length < 1; Check(off < was + 12, $"{type}, {h.knob} on {h.track}: {off:0} m beside the mouse, {was:0} before"); if (ring) continue;
                     double first = (l[0].Flat - still[0].Flat).Length, last = (l[l.Length - 1].Flat - still[l.Length - 1].Flat).Length; Check(Math.Min(first, last) < 0.01, $"{type}, {h.knob} on {h.track}: both ends move"); var e = Outline.Edges(l, 10); Check(e.Length == 2 && Enumerable.Range(0, l.Length).All(i => Math.Abs((e[0][i].Flat - e[1][i].Flat).Length - 10) < 0.01), "its width");
                 }
             }
-            Console.WriteLine($"       {all} points, at most {slow:0.0} ms"); Check(all > 10 && Outline.Of(new Drawn(), null, new V(), new V(1, 1)) == null, "points");
+            Console.WriteLine($"       {all} points, at most {slow:0.0} ms"); Check(all > 10 && Outline.Bent(new Drawn(), null, new V(), new V(1, 1)) == null, "points");
+        });
+        foreach (string type in new[] { "Turbine", "Stack", "Cloverstack", "Three flyovers and a loop", "Cloverleaf", "Pinavia", "Trumpet", "Diamond", "Roundabout, two levels" }) foreach (int spokes in Solver.Find(type).spokes > 0 ? new[] { 4, 5 } : new[] { 4 }) Test($"tool: the outline lies on the solved shape, {type}{(spokes > 4 ? ", 5 legs" : "")}", () =>
+        {
+            // Every kind of pull: what the sketch shows at the mouse is what the solver then gives, where nothing else has to give way. Seen in the game on 27 December 2026: a road end showed a bend, and the road turned.
+            var city = new FakeCity { ground = v => 500 + 6 * Math.Sin(v.x / 170) + 5 * Math.Cos(v.z / 230) }; Solving.game = city; var c = Pick(type); c.lanes = 2; c.rotation = 20; c.spokes = spokes; var a = Aim.At(city, new V(), c); var plan = Plan(city, c, a, type, true); if (plan == null) return; var back = c.Keep(); int all = 0, none = 0, pieces = 0; double most = 0;
+            double? size = null; Action<string, Drawn.Handle, string, bool, V, Action> pull = (what, h, track, alone, to, set) =>
+            {
+                back(); set(); string ask = c.AskOn(a, plan, true, 8).ToString(); var sketch = Solving.Sketch(ask).Result; var q = Ask(city, ask); if (!(bool)q["ok"]) { none++; return; } var now = Drawn.Of(q["plans"][0], a, c.rotation);
+                // The end of a right turn can come to lie elsewhere than it was asked for.
+                if (size != null && now.sliders.Any(x => x.own == h.own && Math.Abs(x.value - size.Value) > 5)) { none++; return; } all++;
+                // An end that is only swung stays as long as it was, and how far out that is comes with the shape.
+                if (h.knob == Settings.kStub && what.StartsWith("turned", StringComparison.Ordinal)) to = a.at + (to - a.at) * ((now.ends.First(e => e.own == h.own).at.Flat - a.at).Length / (to - a.at).Length);
+                var lines = Outline.Of(sketch, now, h, track, to, alone); if (lines == null) { Check(false, $"{type}, {what}: no outline"); return; } double off = Outline.Off(lines, now, Outline.Thing(h, track)); most = Math.Max(most, off); foreach (var l in lines) { var thin = Outline.Thin(l); pieces = Math.Max(pieces, thin.Length); Check(thin[0].Equals(l[0]) && thin[thin.Length - 1].Equals(l[l.Length - 1]) && l.All(p => Enumerable.Range(1, thin.Length - 1).Any(i => Beside(p.Flat, thin[i - 1].Flat, thin[i].Flat) < 0.5)), $"{type}, {what}: thinned it is another line"); } Check(off < 12, $"{type}, {what}: the outline lies {off:0} m beside the shape");
+            };
+            foreach (var h in plan.ends.Where((e, i) => i % 2 == 0 || e.turns))
+            {
+                V v = h.at.Flat - a.at, u = v * (1 / v.Length); Func<double, V> turned = by => { double x = by * Math.PI / 180; return a.at + new V(v.x * Math.Cos(x) + v.z * Math.Sin(x), v.z * Math.Cos(x) - v.x * Math.Sin(x)); };
+                if (h.Swings) foreach (double by in new[] { -12.0, 12 }) pull($"turned by {by} at {h.End}", h, null, false, turned(by), () => { plan.Swing(h, turned(by), out double turn); double r = c.rotation, g = c.angle; c.Drag(plan, h, false, null); c.Swing(h.Second, r, g, turn); });
+                if (h.turns) pull($"turned alone at {h.End}", h, null, false, turned(8), () => { plan.Swing(h, turned(8), out double turn); c.Drag(plan, h, false, null); int n = c.SpokeAt(Aim.Compass(h.way) - a.First(c)); c.TurnSpoke(n, c.SpokeTurn(n) + turn); c.between = c.Between(a); });
+                pull($"longer at {h.End}", h, null, false, h.at.Flat + u * 60, () => c.Drag(plan, h, false, h.value + 60)); V to = h.at.Flat + u * 200 + new V(u.z, -u.x) * 100, near = h.at.Flat + new V(u.z, -u.x) * 180; if (c.Leads(plan, a, h)) { pull($"Shift at {h.End}", h, null, true, to, () => c.Lead(plan, h, a.at, to, h.value)); pull($"Shift far aside at {h.End}", h, null, true, near, () => c.Lead(plan, h, a.at, near, h.value)); }
+            }
+            foreach (string ramp in plan.can.OrderBy(x => x, StringComparer.Ordinal).Take(2)) { var line = plan.Without(ramp); V at = line[line.Length / 2]; pull("pulled " + ramp, new Drawn.Handle { knob = Pull.kAside, track = ramp }, ramp, true, at, () => c.TakeRamp(plan, ramp, at, new V(8, 14), false)); }
+            foreach (var h in plan.Handles().Where(h => h.knob != Settings.kStub && Outline.Has(h)).GroupBy(h => h.knob).Select(g => g.First())) foreach (double by in new[] { -30.0, 30 })
+            {
+                if (h.knob == Drawn.kBend) { if (by > 0) pull("bent", h, h.track, true, h.at.Flat, () => { c.Drag(plan, h, false, null); c.Bend(h.Second, h.Behind, 0.6); }); continue; }
+                var row = Sheet.Find(c.Shape, h.knob); double to = h.value + by * h.perMetre; size = to; if (row == null || to >= row.least && to <= row.most) pull($"{h.knob} by {by}", h, h.track, true, h.at.Flat, () => c.Drag(plan, h, false, to)); size = null;
+            }
+            Console.WriteLine($"       {all} pulls, at most {most:0.0} m, {pieces} pieces, {none} where something has to give way"); Check(all > 5, $"only {all} pulls");
         });
         Test("tool: a pull in a file", () =>
         {

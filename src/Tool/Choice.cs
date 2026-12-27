@@ -592,7 +592,12 @@ namespace Instachange
         /// <summary>Notes everything as it is now. What it returns puts all of it back, as often as it is called. A new field needs nothing here, unless it is of a kind that Copy does not know: a test says so.</summary>
         public Action Keep()
         {
-            Settle(); var was = s_Fields.Select(f => Copy(f.GetValue(this))).ToArray();
+            Settle(); return Note();
+        }
+        /// <summary>The same while sizes give way: nothing of that search is ended.</summary>
+        internal Action Note()
+        {
+            var was = s_Fields.Select(f => Copy(f.GetValue(this))).ToArray();
             return () => { for (int i = 0; i < s_Fields.Length; i++) s_Fields[i].SetValue(this, Copy(was[i])); };
         }
 
