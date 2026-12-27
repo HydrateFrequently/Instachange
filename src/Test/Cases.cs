@@ -160,9 +160,12 @@ namespace Instachange
             foreach (string t in new[] { "Diamond", "Cloverstack" }) { add(t, "lane ends at exit", "lane_drop", 1, null); add(t, "lane ends at exit for good", "lane_drop", 1, () => m_Tool.Set("fix:lane_back", 0)); }
             foreach (string t in new[] { "Diamond", "Cloverleaf" }) add(t, "a longer entry lane", "entry_lane", 310, null);
             // From there the key goes on to the next multiple of the game's own step.
-            foreach (string t in new[] { "Diamond", "Cloverleaf", "Turbine" }) foreach (bool up in new[] { true, false }) if (Catalog.Tiles.Any(x => x.type == t)) r.Add(C($"{t}, {(up ? "raised" : "lowered")}", () => With(t, () => { m_Tool.choice.elevation = up ? 9 : -4; m_Tool.Set("elevation", up ? 1 : 0); })));
+            foreach (string t in new[] { "Diamond", "Cloverleaf", "Turbine" }) foreach (bool up in new[] { true, false }) if (Catalog.Tiles.Any(x => x.type == t)) r.Add(C($"{t}, {(up ? "raised" : "lowered")}", () => Dug(With(t, () => { m_Tool.choice.elevation = up ? 9 : -4; m_Tool.Set("elevation", up ? 1 : 0); }))));
             r.Add(C("Diamond, raised inside a Pinavia", Inside)); r.Add(C("Diamond, one lane through two of them", Near)); return r;
         }
+
+        /// <summary>One that digs. The land stays dug when its roads go, so the next case has a field made flat again.</summary>
+        private IEnumerator Dug(IEnumerator body) { yield return body; yield return Empty(); m_HasField = false; }
 
         /// <summary>One interchange above another one that is built (owner, 27 December 2026).</summary>
         private IEnumerator Inside()
