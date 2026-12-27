@@ -31,7 +31,7 @@ static class Sim { static int lanes; static bool quiet,last,ends; static HashSet
       string now=v.ToString("0.0"); if(now==liveFor&&!last) return; if(last&&none&&now==liveFor) v=good; liveFor=now; liveAt=Now; asked=v; c.Drag(dragPlan,h,false,v); if(last) return; gives=true; gaveNow=0; Live(); }
     void Live(){ asks++; var q=c.AskOn(aim,live,true,2); if(c.CanGive) q["nearest"]=false; pl.Start(q,aim,c.rotation,true); }
     bool Gives(){ if(!gives) return false; if(Now-liveAt>1.5){none=false;return true;} gives=c.Again(null,pl.Refused.said); if(gives){gaveNow++;gaveSteps++;Live();} return gives; }
-    public void Drop(){ Follow(true); if(liveFor==null){drag=null;return;} old=live; tr.Clear(); drag=null; Change(); relax=c.Holds; gaveNow=0; }
+    public void Drop(){ Follow(true); if(liveFor==null){drag=null;return;} if(Calm.s_Stays) c.Stays(); old=live; tr.Clear(); drag=null; Change(); relax=c.Holds; gaveNow=0; }
     public void Run(double s){ double e=Now+s; while(Now<e){Frame();Thread.Sleep(12);} }
     public bool Settle(double most){ double e=Now+most; while(Now<e){Frame(); if(Idle) return true; Thread.Sleep(12);} return false; }
   }

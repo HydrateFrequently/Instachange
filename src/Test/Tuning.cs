@@ -22,7 +22,8 @@ namespace Instachange
         {
             ("turns", "Calm right turns", "Right turns follow the roads they join while you pull. Off: they are laid anew with every step."),
             ("stays", "Keep the shape", "What you pulled stays as it is when you let go. Off: it can settle into a gentler shape."),
-            ("glide", "Gliding highway ends", "Highway ends glide when they have to move far. Off: they jump.")
+            ("glide", "Gliding highway ends", "Highway ends glide when they have to move far. Off: they jump."),
+            ("inside", "Outer ramps inside loops", "An outer ramp you pull inward goes inside the loop. Off: it stays outside.")
         };
 
         private InterchangeTool m_Tool;
@@ -50,7 +51,7 @@ namespace Instachange
 
         private static string Text() { using (var r = new StreamReader(typeof(TuneSystem).Assembly.GetManifestResourceStream("tune.js"))) return r.ReadToEnd(); }
 
-        private static bool On(string tick) => tick == "turns" ? Calm.s_Turns : tick == "stays" ? Calm.s_Stays : Calm.s_Glide;
+        private static bool On(string tick) => tick == "turns" ? Calm.s_Turns : tick == "stays" ? Calm.s_Stays : tick == "inside" ? Calm.s_Inside : Calm.s_Glide;
 
         internal static string State(bool shown)
         {
@@ -79,7 +80,7 @@ namespace Instachange
 
         private static void Put(string name, double value)
         {
-            bool on = value > 0.5; if (name == "turns") Calm.s_Turns = on; else if (name == "stays") Calm.s_Stays = on; else if (name == "glide") Calm.s_Glide = on; else { var t = Calm.All.FirstOrDefault(x => x.name == name); if (t != null) t.value = value; }
+            bool on = value > 0.5; if (name == "turns") Calm.s_Turns = on; else if (name == "stays") Calm.s_Stays = on; else if (name == "glide") Calm.s_Glide = on; else if (name == "inside") Calm.s_Inside = on; else { var t = Calm.All.FirstOrDefault(x => x.name == name); if (t != null) t.value = value; }
         }
 
         /// <summary>What differs from the usual, as it is kept with the settings: "ask=0.1;glide=0".</summary>

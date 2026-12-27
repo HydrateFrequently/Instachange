@@ -183,18 +183,26 @@ namespace RampSolver
         private static Dictionary<string, double[]> Insides(Plan plan, Site site, (Track, Track, double)[] right, Track[] made, Func<string, double> k)
         {
             var r = new Dictionary<string, double[]>(); var asks = new List<(string name, Corner corner, double wanted, double[] shown, double off)>();
+            Func<string, string, double> given = (what, n) => site.given.TryGetValue(Solver.One(what, n), out var own) || site.given.TryGetValue(what, out own) ? own[0] : -1;
             for (int i = 0; i < 4; i++)
             {
-                string n = "right" + (i + 1); Func<string, double> given = what => site.given.TryGetValue(Solver.One(what, n), out var own) || site.given.TryGetValue(what, out own) ? own[0] : -1; double wanted = given(Settings.kOuter);
-                var (from, to, turn) = right[i]; if (wanted <= 0 || given(Settings.kInside) < 0 || from.collector || to.collector) continue;
+                string n = "right" + (i + 1); double wanted = given(Settings.kOuter, n);
+                var (from, to, turn) = right[i]; if (wanted <= 0 || given(Settings.kInside, n) < 0) continue;
                 var c = new Corner { plan = plan, name = n, from = from, to = to, turn = turn, radius = k(Solver.One("outer_radius", n)), around = made }; if (c.Ring() > 0) asks.Add((n, c, wanted, site.turns != null && site.turns.TryGetValue(n, out var now) ? now : null, wanted - c.Ring()));
             }
             var left = asks; while (left.Count > 0)
             {
                 var alike = left.Where(a => Math.Abs(a.off - left[0].off) < kAlike).ToList(); left = left.Except(alike).ToList(); double over = alike.Average(a => a.shown != null ? Corner.Crosses(a.shown) ? -Corner.kSlack : Corner.kSlack : 0) + kOver; if (alike.Average(a => a.off) > -over) continue;
+                // Where there is room for it outside, as in front of a wide loop, it runs there.
+                if (alike.All(a => Outside(plan, a.corner, a.wanted, Math.Max(0, given(Settings.kOuterRun, a.name))))) continue;
                 var shapes = alike.Select(a => a.corner.Inside(Math.Min(a.wanted, a.corner.Ring() - kDeep), a.shown)).ToList(); if (shapes.All(s => s != null)) for (int i = 0; i < alike.Count; i++) r[alike[i].name] = shapes[i];
             }
             return r;
+        }
+        /// <summary>Whether a right turn has room at that place as an ordinary one, which crosses nothing.</summary>
+        private static bool Outside(Plan plan, Corner c, double wanted, double run)
+        {
+            var t = Outer(plan, c.name, c.from, c.to, c.turn, c.radius, null, null, 0, c.around, wanted, run, out _); if (t == null) return false; Drop(plan, t); plan.turns.Remove(c.name); return true;
         }
         /// <summary>So much closer to the middle than the outside of a loop a right turn goes inside it, and so little apart two of them go alike.</summary>
         private const double kOver = 25, kAlike = 40;

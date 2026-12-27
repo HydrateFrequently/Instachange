@@ -1741,13 +1741,25 @@ internal static class ToolTest
             try { Calm.s_Turns = false; var q = c.AskOn(a, p, true, 5); Check(q["right_turns"] == null, "off, but they are in the question"); Check((bool)Ask(city, q.ToString())["ok"], "off, and the shape that is shown does not fit"); } finally { Calm.s_Turns = true; }
             Check(c.AskOn(a, p, true, 5)["right_turns"] != null, "on again, but they are not in the question");
         });
+        foreach (string name in new[] { "Cloverleaf", "Cloverleaf with C-D roads" }) foreach (int kind in new[] { 0, 1, 2 }) Test($"tool: outer ramps go inside the loops, {name}{(kind == 1 ? ", on the left" : kind == 2 ? ", flipped" : "")}", () =>
+        {
+            var city = new FakeCity { left = kind == 1 }; var c = Pick(name); c.left = city.left; if (kind == 2) c.TurnOver(null, null, false); var a = Aim.At(city, new V(), c); var p = Plan(city, c, a, name, true); if (p == null) return;
+            var h = p.Handles().First(x => x.knob == Settings.kOuter); double edge = h.value, deep = edge * 0.6; string first = h.own; string at(string own) => own.Replace(Settings.kOuter, Settings.kInside);
+            Func<Drawn, double, bool, Drawn> pull = (shown, to, one) => { c.Drag(p, h, one, to); var r = Ask(city, c.AskOn(a, shown, true, 5).ToString()); if (!(bool)r["ok"]) { Check(to != deep && to != edge, $"{to:0} m: {r["refused"]}"); return null; } return Drawn.Of(r["plans"][0], a, c.rotation); };
+            Func<Drawn, int> inside = d => d.ramps.Count(x => x.Key.StartsWith(Settings.kInside, StringComparison.Ordinal) && x.Value == 1); Check(inside(p) == 0, "inside from the start");
+            var now = p; for (double v = edge - 15; v > deep; v -= 15) now = pull(now, v, false) ?? now; now = pull(now, deep, false); var quick = pull(p, deep, false); if (now == null || quick == null) return;
+            Check(inside(now) == 4 && inside(quick) == 4, $"{inside(now)} and {inside(quick)} of 4 inside"); foreach (var x in now.ramps.Where(x => x.Key.StartsWith(Settings.kOuter + "@", StringComparison.Ordinal))) Check(Math.Abs(x.Value - quick.ramps[x.Key]) < 5, $"{x.Key}: {x.Value:0} m slowly, {quick.ramps[x.Key]:0} m quickly");
+            var back = pull(now, edge, false); if (back == null) return; Check(inside(back) == 0 && Math.Abs(back.ramps[first] - edge) < 10, $"back out, {inside(back)} are inside, at {back.ramps[first]:0} m, not {edge:0}");
+            var alone = pull(p, deep, true); if (alone == null) return; Check(inside(alone) == 1 && alone.ramps[at(first)] == 1, $"with Shift {inside(alone)} go inside"); c.ForgetOwn();
+            try { Calm.s_Inside = false; var off = pull(p, deep, false); if (off != null) Check(inside(off) == 0, "off, but it goes inside"); } finally { Calm.s_Inside = true; }
+        });
         Test("tool: values for pulling", () =>
         {
             var city = new FakeCity(); var c = Pick("Stack"); var a = Aim.At(city, new V(), c); var p = Plan(city, c, a, "Stack", true); if (p == null) return; c.Hold(p, true, true); try
             {
                 foreach (var t in Calm.All) { Check(t.Usual && t.least <= t.usual && t.usual <= t.most, $"{t.name}: {t.value} is not the usual {t.usual}"); t.value = 1e9; Check(t.value == t.most, $"{t.name} goes to {t.value}, over {t.most}"); t.value = -5; Check(t.value == t.least, $"{t.name} goes to {t.value}, below {t.least}"); t.value = double.NaN; Check(t.Usual, t.name + " takes no number"); }
                 Check(c.AskOn(a, p, true, 5)["right_turns_aside"] == null, "the usual question is another one"); Calm.s_Aside.value = 120; var q = c.AskOn(a, p, true, 5); Check((double)q["right_turns_aside"] == 120 && (bool)Ask(city, q.ToString())["ok"], "right turns that may go further"); q["right_turns_aside"] = 301; Check(!(bool)Ask(city, q.ToString())["ok"], "301 m are taken");
-                Calm.s_Ask.value = 0.2; Calm.s_Glide = false; Check(Calm.Copy().Contains("ask 0.2 s") && Calm.Copy().Contains("glide off"), Calm.Copy()); Calm.Reset(); Check(Calm.All.All(t => t.Usual) && Calm.s_Glide, "not all as usual again");
+                Calm.s_Ask.value = 0.2; Calm.s_Glide = Calm.s_Inside = false; Check(Calm.Copy().Contains("ask 0.2 s") && Calm.Copy().Contains("glide off"), Calm.Copy()); Calm.Reset(); Check(Calm.All.All(t => t.Usual) && Calm.s_Glide && Calm.s_Inside, "not all as usual again");
                 // A big jump waits its time, a small one doesn't, and one that is gone again is never seen. When it is let go nothing waits.
                 c.LetGo(); c.Fix("flyover_radius", p.used["flyover_radius"] + 15); var far = Plan(city, c, a, "Stack", true); if (far == null) return; double jump = Calm.Jump(p, far); Check(jump > 11 && jump < 299 && Math.Abs(Calm.Jump(far, p) - jump) < 1e-6 && Calm.Jump(p, p) == 0, $"a jump of {jump:0} m"); Calm.s_Big.value = 10;
                 var wait = new Calm.Patience(); wait.Now(p, true, 0); Check(wait.Now(far, true, 1) == far, "off, and it waits"); wait.Stop(); Calm.s_Hold.value = 0.2; wait.Now(p, true, 0); Check(wait.Now(far, true, 1) == p && wait.Now(far, true, 1.1) == p && wait.Now(far, true, 1.21) == far, "0.2 s"); Check(wait.Now(p, true, 2) == far && wait.Now(far, true, 2.1) == far && wait.Now(p, true, 2.25) == far, "one that is gone again"); Check(wait.Now(p, false, 2.26) == p, "let go, and it waits");
