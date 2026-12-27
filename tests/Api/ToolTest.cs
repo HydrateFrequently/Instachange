@@ -1766,11 +1766,21 @@ internal static class ToolTest
             }
         });
 
+        Test("tool: the slider for the size holds the size that came out", () =>
+        {
+            foreach (string type in new[] { "Cloverstack", "Three flyovers and a loop", "Turbine", "Narrow Y" })
+            {
+                var c = Pick(type); var usual = c.Ends; c.Saw((usual[0] + usual[1]) / 2); Check(c.Ends.SequenceEqual(usual), type + ": longer without a reason"); c.Saw(usual[0] - 29); Check(c.Ends[0] <= usual[0] - 29 && c.Ends[1] == usual[1], type + ": a small one"); c.Across = usual[0] - 29; Check(c.Across < usual[0] - 19, type + ": can't be set again");
+                c.Saw(usual[1] + 159); c.Saw(usual[0] + 10); Check(c.Ends[0] <= usual[0] - 29 && c.Ends[1] >= usual[1] + 159, type + ": gets shorter under the hand"); c.FreeAll(); Check(c.Ends.SequenceEqual(usual), type + ": after a reset");
+            }
+            var p = Pick("Cloverstack"); var other = Pick("Stack"); p.Saw(300); Check(other.Ends[0] == Sheet.Across(Solver.Find("Stack"))[0], "another type");
+        });
+
         Test("tool: a double click counts once", () =>
         {
             var one = new Once(); int frame = 0; Func<double, double, double, bool> at = (seconds, x, frames) => one.Counts("map", new V(x, 0), seconds, frame += (int)frames);
-            Check(at(1, 100, 9), "the first click"); Check(!at(1.2, 100, 12), "the second one of a double click"); Check(!at(1.4, 100, 12), "the third one of a quick row, though 0.4 seconds after the first");
-            Check(at(1.7, 100, 18), "a second click on purpose"); Check(!at(1.9, 110, 12), "a hand that shakes"); Check(at(2.0, 200, 6), "somewhere else");
+            Check(at(1, 100, 9), "the first click"); Check(!at(1.2, 100, 12), "the second one of a double click"); Check(at(1.4, 100, 12), "the third one of a quick row, 0.4 seconds after the first");
+            Check(at(1.7, 100, 18), "a second click on purpose"); { var row = new Once(); int n = 0; for (int i = 0; i < 5; i++) if (row.Counts("+", new V(), 1 + i / 6.0, i * 10)) n++; Check(n == 3, $"{n} of five quick clicks count"); } Check(!at(1.9, 110, 12), "a hand that shakes"); Check(at(2.0, 200, 6), "somewhere else");
             Check(one.Counts("turn", new V(200, 0), 2.6, frame), "another button"); Check(one.Counts("turn", new V(200, 0), 3.2, frame + 36), "that button again, calmly");
             // Three frames a second, and one frame that takes two seconds.
             Check(at(5, 100, 1) && !at(5.33, 100, 1) && at(6, 100, 2), "a slow computer"); Check(at(9, 100, 9) && !at(11, 100, 1) && at(13, 100, 2), "a frame that hangs"); Check(!at(13, 100, 0), "twice in one frame");
@@ -1785,7 +1795,7 @@ internal static class ToolTest
                 Check(x.Value.Length <= 90, $"{x.Key}: {x.Value.Length} letters"); Check(!Regex.IsMatch(x.Value, @"\b(solver|workshop|stubs?|although|the game takes)\b", RegexOptions.IgnoreCase), x.Key + ": " + x.Value);
                 // docs/words.md: ramps are named by their shape. Turns to the left and right swap where traffic drives on the left.
                 Check(!Regex.IsMatch(x.Value, @"\b(left|right)[ -]turns?\b|\bsweeps?\b|\bspokes?\b|\bbends?\b", RegexOptions.IgnoreCase), $"{x.Key}: not one of our words: {x.Value}");
-                if (x.Value.Contains("your limit")) Check(x.Key == $"{Catalog.kText}[OVER]", x.Key + " speaks of a limit that nobody may have set");
+                Check(x.Value.IndexOf("your limit", StringComparison.OrdinalIgnoreCase) < 0, x.Key + " says \"your limit\" (owner, 26 December 2026: not that)");
             }
         });
 

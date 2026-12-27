@@ -9,7 +9,7 @@ internal static class Checks
 {
     public static int Run()
     {
-        int wrong = 0; foreach (var c in new (string name, Func<string> run)[] { ("an interchange that the search only came near to comes back too", Near), ("the end of a road over a two-way highway can be pulled aside", Aside), ("a pull never leaves the map empty", Empty), ("a placed interchange joins only close road ends, and only with the option on", Close), ("a pulled road end joins with the option off", Joins), ("no road end reaches for another by itself with the option off", Apart), ("a pull with Shift that has no room stays without trace", NoRoom), ("a square keeps its shape while the interchange follows the mouse", Follows), ("each kind of change is kept in a file, and can be read again", Recorded), ("all points of a ramp show before the first drag", Both) })
+        int wrong = 0; foreach (var c in new (string name, Func<string> run)[] { ("nothing else changes while a point is held or the interchange is turned", OneAtATime), ("on a new Turbine a flyover that is pulled with Shift moves", Alone), ("an interchange that the search only came near to comes back too", Near), ("the end of a road over a two-way highway can be pulled aside", Aside), ("a pull never leaves the map empty", Empty), ("a placed interchange joins only close road ends, and only with the option on", Close), ("a pulled road end joins with the option off", Joins), ("no road end reaches for another by itself with the option off", Apart), ("a pull with Shift that has no room stays without trace", NoRoom), ("a square keeps its shape while the interchange follows the mouse", Follows), ("each kind of change is kept in a file, and can be read again", Recorded), ("all points of a ramp show before the first drag", Both) })
         {
             if (Environment.GetEnvironmentVariable("JUST") != null && !c.name.Contains(Environment.GetEnvironmentVariable("JUST"))) continue; string said; try { said = c.run(); } catch (Exception e) { said = e.ToString(); } Console.WriteLine((said == null ? "ok    " : "WRONG ") + c.name + (said == null ? "" : ": " + said)); if (said != null) wrong++;
         }
@@ -33,6 +33,37 @@ internal static class Checks
             if (after.TryGetValue(h.track, out string now) && now != before[h.track]) return $"{type}, {h.track}: {before[h.track]} before the drag, {now} after it";
         }
         if (near != "") return "too near" + near; return pulled < 8 || kind < 12 ? $"only {pulled} pulls, {kind} ramps that go along" : null;
+    }
+
+    /// <summary>A right click, Page Up or the freeze key while a point was held took the place of that pull in what Undo knows (review of 0.2.0, findings 5 and 6). So did the freeze key while the right button turned.</summary>
+    private static string OneAtATime()
+    {
+        Action<Player, bool> right = (p, down) => { p.tool.secondaryApplyAction.pressed = down; p.Frame(); };
+        Action<Player> freeze = p => { OptionsPage.FreezePressed = true; p.Frame(); };
+        var others = new (string name, Action<Player> act)[] { ("a right click", p => { right(p, true); right(p, false); }), ("a turn", p => { right(p, true); var m = Game.Input.InputManager.instance.mousePosition; p.Point(new V(m.x + 60, m.y)); p.Run(3); right(p, false); }), ("Page Up", p => p.tool.Set("elevation", 1)), ("the freeze key", freeze), ("a slider", p => p.tool.Set("fix:entry_lane", 170)) };
+        foreach (bool shift in new[] { false, true }) foreach (var o in others)
+        {
+            var p = new Player(Play.Land(0, 1)); p.Pick("Cloverleaf"); if (!p.Place(new V(0, 0))) return "not placed"; string was = p.Choice.Told(); int steps = p.Get<Steps>("m_Steps").Count; p.See(p.tool.Target.at); p.Run(12); var h = p.Points().First(x => x.knob == "loop_radius"); V away = h.at.Flat * (1 / h.at.Flat.Length);
+            if (!p.Pull(h, away * 12, 0.4, shift, false)) return "not caught"; o.act(p); p.Run(3); p.Hold(false); p.Frame(); p.Keys(false, false); p.Rest(); string what = o.name + (shift ? " during a pull with Shift" : " during a pull");
+            if (p.Get<Steps>("m_Steps").Count != steps + 1 || !p.tool.Placed) return $"{what}: {p.Get<Steps>("m_Steps").Count - steps} steps"; if (p.Choice.Told() == was) return what + ": the pull is lost"; p.tool.Set("undo", 1); p.Rest(); if (p.Choice.Told() != was) return what + ": Undo doesn't bring back how it was"; if (!p.Good) return what + ": red after Undo";
+        }
+        foreach (var o in others.Skip(2))
+        {
+            var p = new Player(Play.Land(0, 1)); p.Pick("Stack"); if (!p.Place(new V(0, 0))) return "not placed"; string was = p.Choice.Told(); double from = p.Choice.rotation; p.Over(p.tool.Target.at + new V(400, 300)); p.Frame(); right(p, true); var m = Game.Input.InputManager.instance.mousePosition; p.Point(new V(m.x + 60, m.y)); p.Run(3); o.act(p); p.Run(3); right(p, false); p.Rest();
+            if (!p.tool.Placed || p.Choice.rotation == from) return o.name + " during a turn: the turn is lost"; p.tool.Set("undo", 1); p.Rest(); if (p.Choice.Told() != was) return o.name + " during a turn: Undo doesn't bring back how it was";
+        }
+        return null;
+    }
+
+    /// <summary>With the real tool a Turbine's flyover did not move with Shift at all, in any of these pulls (review of 0.2.0, finding 4), while the test that asks only the solver passed.</summary>
+    private static string Alone()
+    {
+        int moved = 0; string said = ""; foreach (double far in new[] { 30.0, -30, 60, -60 })
+        {
+            var p = new Player(Play.Land(0, 5)); p.Pick("Turbine"); if (!p.Place(new V(0, 0))) return "not placed"; p.See(p.tool.Target.at); p.Run(12); var h = p.Points().First(x => x.knob == "sweep_size"); V away = h.pull ?? h.at.Flat * (1 / h.at.Flat.Length); if (!p.Pull(h, away * far, 0.5, true)) return "not caught"; p.Rest();
+            p.See(p.tool.Target.at); p.Run(12); double by = p.Points().First(x => x.own == h.own).value - h.value; said += $" {far} m: {by:0.0}"; if (p.Good && by * far > 0 && Math.Abs(by) > 8) moved++;
+        }
+        return moved >= 3 ? null : $"{moved} of 4 move:{said}";
     }
 
     /// <summary>On uneven land the search may find nothing that fits, and the game takes what came nearest. After another change Undo has to bring that back, and the map may not stay empty.</summary>
