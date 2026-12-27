@@ -195,6 +195,11 @@ namespace Instachange
                     ["prefab"] = x.Item4.name, ["from"] = number[x.Item1], ["to"] = number[x.Item2], ["curve"] = new JArray(x.Item3.Select(At)), ["flags"] = new JObject { ["general"] = 0, ["left"] = 0, ["right"] = 0 }, ["name"] = FormattableString.Invariant($"stub {i + 1}\t1/1")
                 }))),
                 ["remove"] = new JArray(remove.Select(e => e.ToString())), ["lights"] = new JArray(cut.lights.Select(n => number[n]).Distinct()), ["no_lights"] = new JArray(dark), ["ends"] = ends, ["joined_ends"] = snapped,
+                ["ramp_ends"] = new JArray(Corner.Sliders(plan).Select(s =>
+                {
+                    V on = s.host.At(s.station, out double h), way = V.Along(h) * s.along; if (place.left) { on = new V(-on.x, on.z); way = new V(-way.x, way.z); }
+                    return new JObject { ["setting"] = s.setting, ["ramp"] = s.ramp, ["at"] = At(world(new P(on, s.host.Height(s.station)))), ["further"] = At(world(new P(on + way * 10, s.host.Height(s.station)))), ["value_m"] = Math.Round(s.value, 1) };
+                })),
                 ["lanes"] = new JArray(plan.mouths.Where(m => m.host.kind == Kind.Main && !m.host.collector && m.side != Side.On && m.mate == null && !m.runs && !m.host.both && m.extra > 0).Select(m =>
                 {
                     // Where the extra lane of the highway for this ramp begins, or ends, and which way it gets longer.

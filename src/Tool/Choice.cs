@@ -111,10 +111,14 @@ namespace Instachange
             Hold(plan, true, true); m_Rest = null; m_Single = null; if (to == null) return;
             // The bend and the straights of a right turn that got wider by itself (see Ends.Split) belong together.
             if (one && h.own != null && m_Held != null && plan.ramps.TryGetValue(h.own.Replace("outer_radius@", "lead@"), out double straight)) m_Held[h.own.Replace("outer_radius@", "lead@")] = straight;
+            // An end that is pulled takes its ramp along, so where that ran before doesn't count, unless the player has put it there.
+            bool slides = Settings.Joins(h.knob); if (slides && m_Held != null) foreach (var x in plan.sliders) if (!one || x.track == h.track) foreach (string place in new[] { Settings.kOuter, Settings.kOuterRun }) m_Held.Remove(Solver.One(place, x.track));
             if (one) { Fix(h.own, to.Value, kFine); m_Single = h.own; return; }
             // From the sizes of the plan where the drag began, not from those of the question before.
             var all = new Dictionary<string, double>(); bool alone = h.own != null && m_Own.ContainsKey(h.own); double by = to.Value - h.value;
             if (h.knob == Settings.kOuter) { foreach (var x in plan.ramps) if (x.Key.StartsWith(Settings.kOuter + "@", StringComparison.Ordinal)) all[x.Key] = x.Value; }
+            // Both ends of all right turns, so that the interchange stays alike on all sides.
+            else if (slides) foreach (var x in plan.sliders) all[x.own] = x.value;
             else
             {
                 if (!alone) { all[h.knob] = h.value; if (h.own != null) m_Held?.Remove(h.own); } else if (plan.used.TryGetValue(h.knob, out double usual)) all[h.knob] = usual;
@@ -312,7 +316,7 @@ namespace Instachange
         /// <summary>The setting of one type that says the same.</summary>
         private const string kOver = "road_over";
         /// <summary>The ramps that have this size for themselves. They keep it when the size of all is set.</summary>
-        public List<string> Owned(string name) => m_Own.Keys.Where(k => k.StartsWith(name + "@", StringComparison.Ordinal) || name == "outer_radius" && k.StartsWith(Settings.kOuter, StringComparison.Ordinal)).ToList();
+        public List<string> Owned(string name) => m_Own.Keys.Where(k => k.StartsWith(name + "@", StringComparison.Ordinal) || name == "outer_radius" && (k.StartsWith(Settings.kOuter, StringComparison.Ordinal) || Settings.Joins(k.Substring(0, k.IndexOf('@'))))).ToList();
         /// <summary>How steep the sides of a ditch are, in degrees.</summary>
         public double Sides => Fixed(Ditch.kSides, out double v) ? v : Ditch.kUsual;
         public void LetGo() { Firm(); m_Here = null; m_Held = null; m_Swapped = null; m_HeldType = null; }
@@ -725,6 +729,8 @@ namespace Instachange
         /// <summary>Where the outer ramps run is only set on the map, so it has no line in the panels.</summary>
         private static readonly Row s_Outer = new Row { name = Settings.kOuter, section = "shape", unit = "m", least = 0, most = 3000 };
 
-        public static Row Find(Recipe type, string name) => name == Settings.kOuter && type != null && Settings.Has(type, name) ? s_Outer : Of(type).FirstOrDefault(r => r.name == name);
+        private static readonly Row s_Exit = new Row { name = Settings.kOuterExit, section = "shape", unit = "m", least = Settings.kJointOut, most = Settings.kJointIn }, s_Entry = new Row { name = Settings.kOuterEntry, section = "shape", unit = "m", least = Settings.kJointOut, most = Settings.kJointIn };
+
+        public static Row Find(Recipe type, string name) => Settings.Joins(name) ? type != null && Settings.Has(type, name) ? name == Settings.kOuterExit ? s_Exit : s_Entry : null : name == Settings.kOuter && type != null && Settings.Has(type, name) ? s_Outer : Of(type).FirstOrDefault(r => r.name == name);
     }
 }

@@ -1825,6 +1825,23 @@ internal static class ToolTest
             }
             Check(fits > 0, $"{type}: nothing fits with any other {h.knob}");
         });
+        // The ends of the right turns slide along the flyovers and off them (owner, 27 December 2026: "the ordering must be dynamic").
+        foreach (bool flip in new[] { false, true }) foreach (bool left in new[] { false, true }) Test($"tool: right turns slide off the flyovers{(flip ? ", flipped" : "")}{(left ? ", traffic on the left" : "")}", () =>
+        {
+            var city = new FakeCity(); var c = Pick("Stack"); c.left = left; var a = Aim.At(city, new V(), c); if (flip) c.TurnOver(a, null, true); var p = Plan(city, c, a, "Stack", true); if (p == null) return;
+            Check(p.sliders.Count == 8 && p.sliders.All(x => x.value >= 60), $"{p.sliders.Count} ends, at {string.Join(", ", p.sliders.Select(x => x.value))}"); if (p.sliders.Count != 8) return;
+            foreach (var x in p.sliders) { var ramp = p.roads.Where(r => r.track == x.track).SelectMany(r => new[] { r.curve[0], r.curve[3] }).Min(q => (q.Flat - x.at.Flat).Length); Check(ramp < 5, $"{x.own} lies {ramp:0.0} m from its ramp"); }
+            foreach (bool alone in new[] { false, true }) for (int n = 0; n < 8; n++) foreach (double to in new[] { 90.0, -20, -160, -400 })
+            {
+                var h = p.sliders[n]; if (!alone && n % 3 != 0) continue; c.ForgetOwn(); c.Drag(p, h, alone, to); var r = Ask(city, c.AskOn(a, p, true, 8).ToString()); string what = $"{h.own} to {to}{(alone ? " with Shift" : "")}"; if (!(bool)r["ok"]) { Check(false, what + ": " + r["problems"]); continue; }
+                var d = Drawn.Of(r["plans"][0], a, 0); Whole(city, r, what); foreach (var x in d.sliders)
+                {
+                    var was = p.sliders.First(y => y.own == x.own); double want = alone && x.own != h.own ? was.value : was.value + to - h.value; Check(want > -120 && want < 60 ? Math.Abs(x.value - 60) < 6 || Math.Abs(x.value + 120) < 6 : Math.Abs(x.value - want) < 6, $"{what}: {x.own} is at {x.value}, not {want}");
+                    // Its point goes the way that it is pulled.
+                    if (x.own == h.own && want < -120) Check((x.at.Flat - was.at.Flat).Dot(was.pull.Value) < -50, $"{what}: the point goes {(x.at.Flat - was.at.Flat).Dot(was.pull.Value):0} m");
+                }
+            }
+        });
         Test("tool: right turns go along only while that piece is on", () =>
         {
             var city = new FakeCity(); var c = Pick("Stack"); var a = Aim.At(city, new V(), c); var p = Plan(city, c, a, "Stack", true); if (p == null) return; c.Hold(p, true, true); Check(Calm.s_Turns && Calm.s_Stays && Calm.s_Glide, "a piece is off from the start");

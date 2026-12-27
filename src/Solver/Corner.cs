@@ -19,7 +19,7 @@ namespace RampSolver
         /// </summary>
         public const int kNumbers = 6;
 
-        public Plan plan; public string name; public Track from, to, fa, fb; public double turn, radius, split; public IList<Track> around;
+        public Plan plan; public string name; public Track from, to, fa, fb, fly, into; public double turn, radius, split; public IList<Track> around;
         private double m_Reach = -1, m_Middle;
 
         /// <summary>How far out everything goes that it has to go around, along the middle of its corner. What lies nearly across the middle counts little, or this would jump when a flyover comes over it.</summary>
@@ -52,6 +52,35 @@ namespace RampSolver
             V axis = V.Right(m_Middle), along = V.Along(m_Middle), mid = t.p[0]; foreach (var q in t.without?.p ?? t.p) if (Math.Abs(q.Dot(along)) < Math.Abs(mid.Dot(along))) mid = q;
             plan.ramps[Solver.One(Settings.kOuter, name)] = mid.Dot(axis); plan.ramps[Solver.One(Settings.kOuterRun, name)] = 0; plan.turns[name] = s; fits = Crossings.Free(t, around, a, b) && Crossings.Apart(plan, t); return t;
         }
+
+        /// <summary>
+        /// The same shape with its ends elsewhere on the way that a driver takes: along the flyover, or before its exit on the highway. Null leaves that end where it is. line: how far out it is to cross its corner, or 0.
+        /// Where it doesn't fit like that, the usual shapes are tried between the same two places. One that has no room beside the others still counts: then it looks for the nearest place (see RightTurns).
+        /// </summary>
+        public Track Slide(double[] shown, double? leaves, double? joins, double line)
+        {
+            var s = shown?.Take(kNumbers).ToArray(); if (s == null || !Has((int)s[0])) s = new[] { (fa != null ? 2.0 : 0) + (fb != null ? 1 : 0), kStraight, fa != null ? 1 : -Reach() - 400, fb != null ? 1 : Reach() + 400, 0, 3 }; int way = (int)s[0];
+            if (leaves is double a && fa != null) { a = Side(a); way = a > 0 ? way | 2 : way & ~2; s[2] = a > 0 ? a / split : plan.Out(fa).station + a; }
+            if (joins is double b && fb != null) { b = Side(b); way = b > 0 ? way | 1 : way & ~1; s[3] = b > 0 ? b / split : plan.In(fb).station - b; }
+            s[0] = way; if ((int)s[1] == kBend) { s[1] = kStraight; s[4] = 0; s[5] = 3; if ((way & 2) == 0 && leaves == null) s[2] = -Reach() - 400; if ((way & 1) == 0 && joins == null) s[3] = Reach() + 400; }
+            var tries = new List<double[]>(); if (line > 0) tries.Add(new[] { way, kAround, s[2], s[3], line - Reach(), 1.6 }); tries.Add(s); tries.Add(new[] { way, kStraight, s[2], s[3], 0, 3 }); foreach (double far in new[] { 14.0, 30, 60 }) tries.Add(new[] { way, kAround, s[2], s[3], far, 1.6 });
+            double[] some = null; foreach (var x in tries) { var t = Lay(x, out bool fits); if (t == null) continue; if (fits) return t; some = some ?? x; Crossings.Drop(plan, t); } return some == null ? null : Lay(some, out _);
+        }
+        /// <summary>An end of a right turn that can slide along a flyover and off it: its setting, where it is, and the way along which that gets larger.</summary>
+        public struct Slider { public string setting, ramp; public double value; public Track host; public double station; public int along; }
+        /// <summary>Those of a plan, also of one in the mirror, where all roads run the other way.</summary>
+        public static IEnumerable<Slider> Sliders(Plan plan)
+        {
+            foreach (var x in plan.corners.OrderBy(x => x.Key, StringComparer.Ordinal)) foreach (bool exit in new[] { true, false })
+            {
+                var c = x.Value; Track fly = exit ? c.fly : c.into, road = exit ? c.from : c.to; if (fly == null) continue; var there = plan.mouths.FirstOrDefault(m => m.ramp.name == fly.name && m.host.name == road.name); if (there == null) continue;
+                var end = plan.mouths.FirstOrDefault(m => m.ramp.name == x.Key && (m.host == there.ramp || m.host == there.host)); if (end == null) continue; bool on = end.host == there.ramp; int along = there.leaves ? 1 : -1;
+                double value = on ? (end.station - (there.leaves ? there.ramp.first : there.ramp.Last)) * along : (end.station - there.station) * along;
+                yield return new Slider { setting = Solver.One(exit ? Settings.kOuterExit : Settings.kOuterEntry, x.Key), ramp = x.Key, value = value, host = end.host, station = end.station, along = along };
+            }
+        }
+        /// <summary>Two ends beside each other need room, so from the middle of that it goes to one side or the other.</summary>
+        private static double Side(double at) => at >= Crossings.kSplit || at <= -Crossings.kExits ? at : at > (Crossings.kSplit - Crossings.kExits) / 2 ? Crossings.kSplit : -Crossings.kExits;
 
         /// <summary>The same with a tighter bend, where the usual one has no room between its ends any more. Null when none has.</summary>
         public Track Tighter(double[] s) { foreach (double part in new[] { 0.8, 0.65, 0.5, 0.35, 0.2 }) { var t = s.ToArray(); t[5] *= part; var r = Lay(t, out _); if (r != null) return r; } return null; }

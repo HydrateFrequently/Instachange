@@ -138,13 +138,19 @@ namespace RampSolver
                 Track fa = null, fb = null;
                 for (int j = 0; j < 4; j++) if (lefts[j] != 'L') { if (left[j].Item1 == from) fa = made[j]; if (left[j].Item2 == to) fb = made[j]; }
                 bool share = !site.given.TryGetValue("shared_exits", out var g) || g[0] >= 0.5;
-                if (!share) fa = fb = null;
+                Track ga = fa, gb = fb; if (!share) fa = fb = null;
                 var around = made.Where(m => m != fa && m != fb).ToList(); if (fa != null) around.Add(fa); if (fb != null) around.Add(fb);
                 Func<string, double> least = what => site.given.TryGetValue(Solver.One(what, n), out var own) || site.given.TryGetValue(what, out own) ? own[0] : 0;
                 // Both ends shared saves the most room. Where the shapes do not allow it, one end, or none, gets its own place on the highway.
                 string first = null; Func<List<Track>, Track> pick = others =>
                 {
-                    var c = plan.corners[n] = new Corner { plan = plan, name = n, from = from, to = to, turn = turn, radius = k(Solver.One("outer_radius", n)), fa = fa, fb = fb, split = fa == null && fb == null ? 0 : k("split"), around = others }; plan.carried.Remove(n);
+                    double? leaves = site.Joint(Settings.kOuterExit, n), joins = site.Joint(Settings.kOuterEntry, n);
+                    var c = plan.corners[n] = new Corner { plan = plan, name = n, from = from, to = to, turn = turn, radius = k(Solver.One("outer_radius", n)), fa = fa, fb = fb, fly = ga, into = gb, split = fa == null && fb == null ? 0 : k("split"), around = others }; plan.carried.Remove(n);
+                    if (leaves != null && ga != null || joins != null && gb != null)
+                    {
+                        c.fa = ga; c.fb = gb; c.split = k("split"); double[] was = null; site.turns?.TryGetValue(n, out was); var y = c.Slide(was ?? (share ? null : new[] { 0.0, 0, 0, 0, 0, 1 }), leaves, joins, least(Settings.kOuter));
+                        if (y == null) { first = $"{n} {RightTurns.kNoRoom}"; return null; } plan.carried.Add(n); return y;
+                    }
                     if (site.turns != null && least(Settings.kOuter) <= 0 && site.turns.TryGetValue(n, out var shown))
                     {
                         var y = c.Lay(shown, out _) ?? c.Tighter(shown); if (y != null) { plan.carried.Add(n); return y; } if (site.moving) { first = $"{n} {RightTurns.kOther}"; return null; }
@@ -220,6 +226,8 @@ namespace RampSolver
 
         /// <summary>How soon after leaving the highway a ramp can split, for an outer ramp that is asked to run further out.</summary>
         internal const double kSplit = 60;
+        /// <summary>The least between two exits, or two entries, on one road.</summary>
+        internal const double kExits = 120;
         private static readonly double[] s_Asides = { 14, 24, 40, 65 }, s_Bends = { 1.6, 1, 0.6, 0.4 }, s_Splits = { 1, 1.15, 1.3, 1.45, 1.6, 1.8, 0.8, 0.6, 0.4 }, s_Near = { 0, 4, -4, 9, -9, 16, -16, 26, -26, 40, -40 };
 
         /// <summary>Any: whatever fits first. Direct: in one bend from the one ramp to the other. Around: on the outside of the others, and not between them and the crossing.</summary>
@@ -319,7 +327,7 @@ namespace RampSolver
         /// <summary>Its own exit and entry are far enough from the others on the highway, the exit before every entry and the entry after every exit.</summary>
         internal static bool Apart(Plan plan, Track t)
         {
-            foreach (var m in plan.mouths) if (m.ramp == t && (m.host.kind == Kind.Main || m.host.collector)) foreach (var o in plan.mouths) if (o != m && o.host == m.host && o.side == m.side && (Math.Abs(o.station - m.station) < (o.leaves == m.leaves ? 120 : 20) || o.leaves != m.leaves && o.station < m.station == m.leaves)) return false;
+            foreach (var m in plan.mouths) if (m.ramp == t && (m.host.kind == Kind.Main || m.host.collector)) foreach (var o in plan.mouths) if (o != m && o.host == m.host && o.side == m.side && (Math.Abs(o.station - m.station) < (o.leaves == m.leaves ? kExits : 20) || o.leaves != m.leaves && o.station < m.station == m.leaves)) return false;
             return true;
         }
 
