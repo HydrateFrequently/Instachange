@@ -110,6 +110,7 @@ The End key stops a test. What was found up to then is kept. The button "Next te
 | `symmetry` | for every type: a plain pull at one ramp moves all of its kind, with Shift only that one goes, and a plain pull after that moves all again |
 | `waits` | on eight types: points and road ends pulled quickly, level arrows and sliders. The time from letting go until it can be built may be one second at most, measured as in the `Wait:` lines of the log |
 | `outer ramps` | the right turns pulled in as far as they go: they don't jump back out, the interchange doesn't grow, and it is built and compared |
+| `presets` | every square of the grid: it fits, it alone is lit, it is there within a second, one Undo brings back what was set by hand, and the last one of each type is built |
 | `one undo` | each kind of change once, with the shape of before after one Undo |
 | `cross` | whether the cross at the pointer has an arm for each leg, on free land and on a highway |
 | `panel` | whether window, tabs and buttons stay in place for every type in Simple and Advanced, a click on both tabs as far as a script can click, and that nothing is painted with the switch as it is at first |

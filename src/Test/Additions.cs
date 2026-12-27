@@ -29,6 +29,7 @@ namespace Instachange
                 case "waits": return Each(new[] { "Turbine", "Stack", "Cloverstack", "Cloverleaf", "Pinavia", "Evenly split Y", "Narrow Y", "Diamond" }, t => () => Shape(t, v => Waits_()));
                 case "symmetry": return Each(Catalog.Tiles.Select(t => t.type).Where(t => t != null), t => () => Shape(t, v => Alone(1)));
                 case "outer ramps": return Each(new[] { "Cloverleaf", "Cloverleaf with C-D roads", "Turbine", "Stack" }, t => () => Shape(t, v => Inward()));
+                case "presets": return Each(Catalog.Tiles.Where(t => t.type != null && Preset.Of(t.type).Count > 0).GroupBy(t => Preset.Of(t.type)).Select(g => g.First().type), t => () => Shape(t, v => Squares(t)));
                 case "one undo": return Each(new[] { "Cloverleaf", "Turbine", "Diamond", "Narrow Y" }, t => () => EachBack(t));
                 case "cross": return new[] { C("every type on free land", CrossFree), C("on roads that are there", CrossThere) };
                 case "panel": return new[] { C("one size for all types", PanelSize), C("road paint is off", PaintOff) };
@@ -120,6 +121,26 @@ namespace Instachange
                 m_To.Is(what + ": it does not jump back out", now.value <= last + 3, FormattableString.Invariant($"{last:0} m from the middle, then {now.value:0} m")); last = now.value; yield return Shot(what, m_Tool.Plan, 75);
             }
             if (m_Tool.Plan == null) yield break; m_To.Add("it goes in", last < from - 10 ? Results.kPass : Results.kLook, FormattableString.Invariant($"from {from:0} to {last:0} m")); m_To.Is("the interchange does not grow for it", m_Tool.Plan.across <= across * 1.05, FormattableString.Invariant($"{across:0} m across, then {m_Tool.Plan.across:0} m")); Answer("the game takes it", Told()); yield return Build(false); yield return Empty();
+        }
+
+        // ---- the squares with classic variations ----
+
+        /// <summary>Each square of a type: a click gives a shape that fits, that square alone is lit, and it comes within a second. After a change by hand one Undo brings that back. The last one is built.</summary>
+        private IEnumerator Squares(string type)
+        {
+            var all = Preset.Of(type); double slowest = 0; string which = null; var keys = new Dictionary<string, string>();
+            for (int i = 0; i < all.Count; i++)
+            {
+                var p = all[i]; int n = i; if (i == 0 && all.Count > 1) { yield return SetTo("preset", 1); yield return Rest(20); } m_Tool.Waited = null; Clock = true; yield return SetTo("preset", n); yield return Until(() => m_Tool.Waited != null, 12); Clock = false; yield return Rest(20); if (m_Tool.Waited == null || m_Tool.WaitedFor > slowest) { slowest = m_Tool.Waited == null ? 12 : m_Tool.WaitedFor; which = p.name; }
+                var told = Told(); Answer(p.name + ": the game takes it", told); if (!m_Tool.Buildable) yield return Shot(p.name + " refused", m_Tool.Plan, 75); var lit = all.Where(x => m_Tool.choice.Is(x)).Select(x => x.name).ToList(); m_To.Is(p.name + ": only its square is lit", lit.Count == 1 && lit[0] == p.name, string.Join(", ", lit));
+                if (m_Tool.Plan == null) continue; if (keys.TryGetValue(m_Tool.Plan.key, out string twin)) m_To.Add(p.name + ": a shape of its own", Results.kLook, "the same as " + twin); keys[m_Tool.Plan.key] = p.name;
+            }
+            m_To.Is("the slowest square is there within a second", slowest <= kWait, FormattableString.Invariant($"{which}, {slowest:0.00} s")); yield return Shot("the squares", m_Tool.Plan, 75);
+            string row = Sheet.Few(m_Tool.choice.type).FirstOrDefault(x => m_Tool.Plan != null && m_Tool.Plan.used.ContainsKey(x)); if (row != null)
+            {
+                yield return SetTo("fix:" + row, m_Tool.Plan.used[row] * 1.1 + 2); yield return Rest(20); var was = m_Tool.Plan; yield return SetTo("preset", 0); yield return Rest(20); m_Tool.Set("undo", 1); yield return Frames(3); yield return Rest(20); m_To.Is("one Undo brings back what was set by hand", was != null && m_Tool.Plan != null && m_Tool.Plan.key == was.key);
+            }
+            yield return SetTo("preset", all.Count - 1); yield return Rest(20); yield return Build(false); yield return Empty();
         }
 
         // ---- one step back for each kind of change ----
