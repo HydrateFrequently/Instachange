@@ -2033,9 +2033,9 @@ internal static class ToolTest
             }
             Check(steep > 0, "no pull that gets steeper");
         });
-        foreach (string type in new[] { "Stack", "Turbine", "Cloverstack", "Three flyovers and a loop", "Cloverleaf", "Cloverleaf with C-D roads" }) foreach (bool flip in new[] { false, true }) Test($"interface: right turns go along, {type}{(flip ? ", flipped" : "")}", () =>
+        foreach (string type in new[] { "Stack", "Turbine", "Cloverstack", "Three flyovers and a loop", "Cloverleaf", "Cloverleaf with C-D roads" }) foreach (bool flip in new[] { false, true }) foreach (bool left in new[] { false, true }) Test($"interface: right turns go along, {type}{(flip ? ", flipped" : "")}{(left ? ", on the left" : "")}", () =>
         {
-            var hills = new FakeCity { ground = v => 500 + 5 * Math.Sin(v.x / 190) * Math.Cos(v.z / 160) }; var c = Pick(type); var a = Aim.At(hills, new V(), c); if (flip) c.TurnOver(a, null, true); var p = Plan(hills, c, a, type, true); if (p == null) return;
+            var hills = new FakeCity { left = left, ground = v => 500 + 5 * Math.Sin(v.x / 190) * Math.Cos(v.z / 160) }; var c = Pick(type); c.left = left; var a = Aim.At(hills, new V(), c); if (flip) c.TurnOver(a, null, true); var p = Plan(hills, c, a, type, true); if (p == null) return;
             Check(p.turns != null && p.turns.Count == 4, $"{type}: right_turns has {p.turns?.Count} of 4"); int fits = 0;
             // The same sizes give the same roads, while it is being changed and after.
             c.Hold(p, true, true); foreach (bool moving in new[] { true, false }) { var r = Ask(hills, c.AskOn(a, p, moving, 5).ToString()); if (!(bool)r["ok"]) { Check(false, $"{type}: the shape that is shown does not fit: {r["problems"]}"); continue; } var d = Drawn.Of(r["plans"][0], a, 0); foreach (string ramp in Turns(p)) Check(Shifted(p, d, ramp) < 0.1, $"{type}: {ramp} moves by {Shifted(p, d, ramp):0.0} m with nothing changed"); }
@@ -2200,10 +2200,39 @@ internal static class ToolTest
             var quick = steps(); try { Calm.s_Quick = false; var slow = steps(); Console.WriteLine($"       quick: {string.Join(", ", quick)}; before: {string.Join(", ", slow)}"); Check(quick.Count(x => x.EndsWith("alone")) == 2 && quick[2].EndsWith("alone") && quick[3].EndsWith("alone") && !slow.Any(x => x.EndsWith("alone")), "not one alone first"); Check(slow[1] == "held", "off, and right turns lose their radius at once: " + slow[1]); } finally { Calm.s_Quick = true; }
             Check(quick[0] == "along" && quick[1] == "free", "the first two are " + quick[0] + " and " + quick[1]); c.Drag(p, h, false, h.value); Check(c.AskOn(a, p, true, 1)["right_turns"] != null, "the next pull starts without the right turns");
         });
-        foreach (string type in new[] { "Turbine", "Stack", "Three flyovers and a loop" }) Test("interface: the first fit, " + type, () =>
+        Test("solver: a place in a mirror asks for all that the place asks for", () =>
         {
-            // With first_fit at most one size leaves its place, and it is whole. Where that finds nothing, the whole search may still.
-            var city = new FakeCity(); var c = Pick(type); var a = Aim.At(city, new V(), c); var p = Plan(city, c, a, type, true); if (p == null) return; int fits = 0, all = 0; double one = 0, search = 0; foreach (var h in p.Handles().Where(x => x.knob != Drawn.kBend && p.used.ContainsKey(x.knob)).GroupBy(x => x.knob).Select(g => g.First())) foreach (double by in new[] { -0.4, 0.4, 0.9 })
+            // The solver sees a city with traffic on the left in a mirror. What was not told there made it slow and jumpy (review of 0.2.0). These are set later, on the copy.
+            var later = new[] { "lenient", "turned", "driven", "slopesGiven" }; var site = new Site { a = Highway.Bent("A", new V(), 1), b = Highway.Bent("B", new V(), 2) }; var set = new List<System.Reflection.FieldInfo>();
+            foreach (var f in typeof(Site).GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic).Where(f => !f.IsInitOnly && !f.Name.StartsWith("<") && !later.Contains(f.Name)))
+            {
+                object to = f.FieldType == typeof(bool) ? true : f.FieldType == typeof(int) ? 7 : f.FieldType == typeof(double) ? 7.5 : f.FieldType == typeof(Dictionary<string, double>) || f.FieldType == typeof(Dictionary<string, double[]>) ? Activator.CreateInstance(f.FieldType) : null; if (to == null) continue; f.SetValue(site, to); set.Add(f);
+            }
+            var there = site.Mirrored(); foreach (var f in set) Check(Equals(f.GetValue(site), f.GetValue(there)), f.Name + " is lost"); Check(set.Count > 12, $"only {set.Count} looked at");
+        });
+        Test("solver: legs that are too short or only roads are refused in words", () =>
+        {
+            // Both threw instead, and then the type was missing without a reason (review of 0.2.0).
+            int refused = 0; for (double length = 60; length < 140; length += 1)
+            {
+                var site = new Site { a = Highway.Bent("A", new V(), Math.PI / 2), tries = 1 }; site.spokes.AddRange(Spoke.Of(site.a, 1, 0)); site.spokes.Add(Spoke.New(2, 0, 0, 16, 1, 24, length)); var r = Solver.Run(site, Solver.Find("Roundabout, two levels")); Check(r.fault == null, $"{length} m: {r.fault}"); if (r.Best == null) refused++;
+            }
+            Check(refused > 0, "none too short"); var star = new Site { tries = 10 }; for (int i = 0; i < 4; i++) star.spokes.Add(Spoke.New(i, 0.2 + i * 1.6, 0, 16, 1, 24, 600)); var only = Solver.Run(star, Solver.Find("Pinavia")); Check(only.Best == null && only.fault == null && only.Why.Contains("only highways"), "roads only: " + only.Why);
+        });
+        foreach (double high in new[] { 9.0, 6, -7 }) Test($"solver: a bridge that stands already is in nobody's way, {high} m", () =>
+        {
+            // The rule that new roads pass 11 m above or below others also held for an old bridge over an old highway, and then no type fitted at all.
+            var city = new FakeCity(); var hw = city.Highway(new V(-2400, 0), new V(2400, 0), 24, 100, "Highway Oneway - 3 lanes"); foreach (double x in new[] { -520.0, 480 }) { P[] over = { new P(new V(x, -260), 500), new P(new V(x, -80), 500 + high), new P(new V(x, 80), 500 + high), new P(new V(x, 260), 500) }; city.Road("Small Road", over); }
+            Solving.game = city; foreach (string type in new[] { "=Stack", "=Turbine" })
+            {
+                var o = JObject.Parse(Api.Solve($"{{\"junction\":\"highway_crosses\",\"highway\":\"{hw[0][24]}\",\"t\":0.5,\"second_heading_deg\":0,\"seconds\":20,\"type\":\"{type}\"}}", null, default).Result); Check(o["plans"].Any(), $"{type}: {o["refused"]}"); if (!o["plans"].Any()) continue;
+                // The Stack lifts its highway, and may take it over the old bridge.
+                if (type != "=Stack") Check(o["plans"][0]["roads"].Where(r => ((string)r["prefab"]).Contains("3 lanes")).All(r => r["curve"].All(p => Math.Abs((double)p[0]) < 470 || Math.Abs((double)p[2]) > 40 || Math.Abs((double)p[1] - 500) < 0.3)), $"{type}: the highway is moved under the bridge");
+            }
+        });
+        foreach (string type in new[] { "Turbine", "Stack", "Three flyovers and a loop" }) foreach (bool left in new[] { false, true }) Test("interface: the first fit, " + type + (left ? ", on the left" : ""), () =>
+        {
+            var city = new FakeCity { left = left }; var c = Pick(type); c.left = left; var a = Aim.At(city, new V(), c); var p = Plan(city, c, a, type, true); if (p == null) return; int fits = 0, all = 0; double one = 0, search = 0; foreach (var h in p.Handles().Where(x => x.knob != Drawn.kBend && p.used.ContainsKey(x.knob)).GroupBy(x => x.knob).Select(g => g.First())) foreach (double by in new[] { -0.4, 0.4, 0.9 })
             {
                 c.Drag(p, h, false, h.value * (1 + by)); JObject q; do q = c.AskOn(a, p, true, 5); while (q["first_fit"] == null && c.Again(null, "nothing fits") && c.CanGive); if (q["first_fit"] == null) continue; all++;
                 var time = System.Diagnostics.Stopwatch.StartNew(); var r = Ask(city, q.ToString()); one += time.Elapsed.TotalSeconds; q.Remove("first_fit"); time.Restart(); var s = Ask(city, q.ToString()); search += time.Elapsed.TotalSeconds; if (!(bool)r["ok"]) continue; fits++; Whole(city, r, $"{type}, {h.knob} {by:+0.0;-0.0}"); Check((bool)s["ok"], $"{h.knob} {by}: the whole search finds nothing");
