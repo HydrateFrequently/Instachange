@@ -26,7 +26,7 @@ namespace Instachange
         {
             switch (name)
             {
-                case "waits": return Each(new[] { "Turbine", "Stack", "Cloverstack", "Cloverleaf", "Pinavia", "Evenly split Y", "Narrow Y", "Diamond" }, t => () => Shape(t, v => Waits_()));
+                case "waits": return Each(new[] { "Turbine", "Stack", "Cloverstack", "Cloverleaf", "Pinavia", "Evenly split Y", "Narrow Y", "Diamond" }, t => () => Shape(t, v => Waits_())).Concat(new[] { C("Cloverleaf, red", () => Red("Cloverleaf", new[] { "max_height", "loop_radius" }, new[] { 6.0, 200 })), C("Turbine, red", () => Red("Turbine", new[] { "sweep_size" }, new[] { 0.0 })) });
                 case "symmetry": return Each(Catalog.Tiles.Select(t => t.type).Where(t => t != null), t => () => Shape(t, v => Alone(1)));
                 case "outer ramps": return Each(new[] { "Cloverleaf", "Cloverleaf with C-D roads", "Turbine", "Stack" }, t => () => Shape(t, v => Inward()));
                 case "presets": return Each(Catalog.Tiles.Where(t => t.type != null && Preset.Of(t.type).Count > 0).GroupBy(t => Preset.Of(t.type)).Select(g => g.First().type), t => () => Shape(t, v => Squares(t)));
@@ -76,6 +76,21 @@ namespace Instachange
                 yield return Again(); if (m_Tool.Plan == null || !m_Tool.Plan.used.TryGetValue(row, out double now)) continue; var r = Sheet.Find(m_Tool.choice.type, row); double to = Math.Max(r.least, Math.Min(r.most, now * 1.15 + r.step)); if (Math.Abs(to - now) < 0.1) continue; yield return Clocked("slider " + row, () => SetTo("fix:" + row, to));
             }
             yield return Again(); if (m_Tool.choice.MostAngle > 105) yield return Clocked("slider angle", () => SetTo("angle", 100)); yield return Again();
+        }
+
+        /// <summary>
+        /// One that doesn't fit and so is red goes along with the mouse like any other: the first change comes within half a second. In the owner's first game with the Wait: lines it stood still for the whole pull (27 December 2026).
+        /// </summary>
+        private IEnumerator Red(string type, string[] names, double[] sizes)
+        {
+            const double kFirst = 0.5; yield return Find(false); yield return Empty(); yield return Pick(type); yield return Aim(m_Field); m_Tool.Set("placed", 1); yield return Frames(3); yield return Rest();
+            for (int i = 0; i < names.Length; i++) { var row = Sheet.Find(m_Tool.choice.type, names[i]) ?? throw new InvalidOperationException("no setting " + names[i]); m_Tool.Set("fix:" + names[i], Math.Max(row.least, Math.Min(row.most, sizes[i]))); } yield return Frames(3); yield return Rest();
+            if (m_Tool.Plan == null || !m_Tool.Plan.Broken) { m_To.Add("it is red", Results.kLook, m_Tool.Plan == null ? "there is no shape: " + Why(Told()) : "it fits all the same, so this says nothing"); yield return Empty(); yield break; }
+            var h = m_Tool.Handles.FirstOrDefault(x => x.knob == Settings.kStub); if (h.knob == null) { m_To.Is("its road ends have points", false); yield return Empty(); yield break; }
+            var was = m_Tool.Plan; V by = Outward(was, h) * 150; m_Hand.at = m_Hand.over = h.at; yield return Frames(3); m_Hand.held = true; m_Hand.Click(); yield return Until(() => m_Tool.Taken != null, 1); if (!m_To.Is("it is taken", m_Tool.Taken != null)) { m_Hand.held = false; yield return Empty(); yield break; }
+            float from = Now, last = from; double first = -1, still = 0; Drawn seen = was; int shapes = 0; while (Now - from < 2) { m_Hand.at = m_Hand.over = new P(h.at.Flat + by * ((Now - from) / 2), h.at.y); yield return null; if (m_Tool.Plan == null || m_Tool.Plan == seen) continue; seen = m_Tool.Plan; shapes++; if (first < 0) first = Now - from; still = Math.Max(still, Now - last); last = Now; } still = Math.Max(still, Now - last);
+            m_To.Is("a red one goes along within half a second", first >= 0 && first <= kFirst, first < 0 ? "it stood still for the whole pull" : FormattableString.Invariant($"first change after {first:0.00} s, {shapes} shapes in 2 s, the longest standstill {still:0.00} s")); yield return Shot("red, held", m_Tool.Plan, 75);
+            m_Hand.held = false; yield return Frames(3); yield return Rest(20); yield return Empty();
         }
 
         private IEnumerator Press(Drawn.Arrow a) { m_Hand.at = m_Hand.over = a.at; yield return Frames(3); m_Hand.over = m_Tool.Spot(a, Camera.main); yield return Frames(3); m_Grabbed = m_Tool.OverArrow(out _); if (m_Grabbed) m_Hand.Click(); yield return Frames(2); }
@@ -130,18 +145,25 @@ namespace Instachange
         private IEnumerator Squares(string type)
         {
             var all = Preset.Of(type); double slowest = 0; string which = null; var keys = new Dictionary<string, string>();
-            for (int i = 0; i < all.Count; i++)
+            Func<List<int>> open = () => Enumerable.Range(0, all.Count).Where(i => all[i].Fits(m_Tool.choice, m_Tool.Target)).ToList(); var fit = open(); if (fit.Count < all.Count) m_To.Add("grey squares", Results.kLook, string.Join(", ", all.Where((x, i) => !fit.Contains(i)).Select(x => x.name))); if (fit.Count == 0) { m_To.Is("a square can be clicked", false); yield break; }
+            foreach (int n in fit)
             {
-                var p = all[i]; int n = i; if (i == 0 && all.Count > 1) { yield return SetTo("preset", 1); yield return Rest(20); } m_Tool.Waited = null; Clock = true; yield return SetTo("preset", n); yield return Until(() => m_Tool.Waited != null, 12); Clock = false; yield return Rest(20); if (m_Tool.Waited == null || m_Tool.WaitedFor > slowest) { slowest = m_Tool.Waited == null ? 12 : m_Tool.WaitedFor; which = p.name; }
+                var p = all[n]; if (n == fit[0] && fit.Count > 1) { yield return SetTo("preset", fit[1]); yield return Rest(20); } m_Tool.Waited = null; Clock = true; yield return SetTo("preset", n); yield return Until(() => m_Tool.Waited != null, 12); Clock = false; yield return Rest(20); if (m_Tool.Waited == null || m_Tool.WaitedFor > slowest) { slowest = m_Tool.Waited == null ? 12 : m_Tool.WaitedFor; which = p.name; }
                 var told = Told(); Answer(p.name + ": the game takes it", told); if (!m_Tool.Buildable) yield return Shot(p.name + " refused", m_Tool.Plan, 75); var lit = all.Where(x => m_Tool.choice.Is(x)).Select(x => x.name).ToList(); m_To.Is(p.name + ": only its square is lit", lit.Count == 1 && lit[0] == p.name, string.Join(", ", lit));
                 if (m_Tool.Plan == null) continue; if (keys.TryGetValue(m_Tool.Plan.key, out string twin)) m_To.Add(p.name + ": a shape of its own", Results.kLook, "the same as " + twin); keys[m_Tool.Plan.key] = p.name;
             }
             m_To.Is("the slowest square is there within a second", slowest <= kWait, FormattableString.Invariant($"{which}, {slowest:0.00} s")); yield return Shot("the squares", m_Tool.Plan, 75);
             string row = Sheet.Few(m_Tool.choice.type).FirstOrDefault(x => m_Tool.Plan != null && m_Tool.Plan.used.ContainsKey(x)); if (row != null)
             {
-                yield return SetTo("fix:" + row, m_Tool.Plan.used[row] * 1.1 + 2); yield return Rest(20); var was = m_Tool.Plan; yield return SetTo("preset", 0); yield return Rest(20); m_Tool.Set("undo", 1); yield return Frames(3); yield return Rest(20); m_To.Is("one Undo brings back what was set by hand", was != null && m_Tool.Plan != null && m_Tool.Plan.key == was.key);
+                yield return SetTo("fix:" + row, m_Tool.Plan.used[row] * 1.1 + 2); yield return Rest(20); var was = m_Tool.Plan; yield return SetTo("preset", fit[0]); yield return Rest(20); m_Tool.Set("undo", 1); yield return Frames(3); yield return Rest(20); m_To.Is("one Undo brings back what was set by hand", was != null && m_Tool.Plan != null && m_Tool.Plan.key == was.key);
             }
-            yield return SetTo("preset", all.Count - 1); yield return Rest(20); yield return Build(false); yield return Empty();
+            // Away from a right angle some shapes don't come out as their squares show: those are grey, and a click does nothing.
+            if (m_Tool.choice.MostAngle > 105)
+            {
+                yield return SetTo("angle", 100); yield return Rest(20); var now = open(); foreach (int n in Enumerable.Range(0, all.Count).Where(i => !now.Contains(i)).Take(2).ToList()) { var was = m_Tool.Plan; string told = m_Tool.choice.Told(); yield return SetTo("preset", n); yield return Rest(20); m_To.Is(all[n].name + " is grey at 100 degrees, and a click does nothing", m_Tool.choice.Told() == told && m_Tool.Plan == was); }
+                yield return SetTo("angle", 90); yield return Rest(20);
+            }
+            yield return SetTo("preset", fit[fit.Count - 1]); yield return Rest(20); yield return Build(false); yield return Empty();
         }
 
         // ---- the whole interchange up and down ----
