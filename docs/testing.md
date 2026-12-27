@@ -50,7 +50,7 @@ A build with `GameTest` has one more switch on the mod's page in the game's opti
 
 An order, below, does the same without a hand and can run only a part.
 
-Under the buttons are three switches for the pieces of calm pulling (`src/Tool/Calm.cs`): **Calm right turns**, **Keep the shape** and **Gliding highway ends**. All are on. One that is off makes pulling as it was before that piece, from the next step of the mouse, so one can feel in the game what each of them does. `Calm.All` has numbers for the same purpose: how often the solver is asked, how long other sizes give way, how far right turns move aside, how fast ends glide, and how long a big jump is held back. The log says how all of them are after each change. A build that others get has no switches, and all pieces are on in it.
+With the box **Tuning window** (on at first) a small window stands beside the map while the tool is in the hand (`src/Test/Tuning.cs`, `src/Test/tune.js`; owner, 27 December 2026). It sets the numbers and switches of `src/Tool/Calm.cs`, which decide how pulling feels, and a change counts from the next step of the mouse. On top stand the time of the last answer, how far the shape is behind the mouse, and the largest jump of the last pull. **Usual values** puts everything back, **Copy values** puts all of them on the clipboard in one line. The window moves by its title, and its cross takes the tick away. Each change is written to the log when a slider is let go, and is kept with the settings. An automatic test runs with the usual values. Not seen in the game yet: do the sliders follow the mouse, does the map stay still under the window, and are the values back after a restart?
 
 ## An order
 

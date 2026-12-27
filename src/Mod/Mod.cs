@@ -33,6 +33,7 @@ namespace Instachange
 #if GAMETEST
             updateSystem.UpdateAt<LayTool>(SystemUpdatePhase.ToolUpdate);
             updateSystem.UpdateAt<TestSystem>(SystemUpdatePhase.UIUpdate);
+            updateSystem.UpdateAt<TuneSystem>(SystemUpdatePhase.UIUpdate);
             updateSystem.UpdateAt<TouchSystem>(SystemUpdatePhase.Modification1);
             updateSystem.UpdateBefore<PaintSystem, Game.Net.UpdateCollectSystem>(SystemUpdatePhase.Modification5); // the lanes and lines are made, and neither drawn nor sorted yet
             updateSystem.UpdateBefore<BeforeSaveSystem, Game.Serialization.BeginPrefabSerializationSystem>(SystemUpdatePhase.Serialize);

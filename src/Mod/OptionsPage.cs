@@ -62,6 +62,7 @@ namespace Instachange
 
         /// <summary>What a build with GameTest has more on the page: src/Test/Developer.cs.</summary>
         partial void MoreDefaults();
+        partial void Loaded();
         partial void MoreWords(Dictionary<string, string> words);
 
         public static void Add(IMod mod)
@@ -75,7 +76,7 @@ namespace Instachange
                 foreach (string locale in manager.GetSupportedLocales()) manager.AddSource(locale, words);
                 page.RegisterInOptionsUI(); s_Page = page;
                 try { page.RegisterKeyBindings(); s_Freeze = page.GetAction(kFreeze); } catch (Exception e) { Mod.log.Warn("No key to freeze: " + e); }
-                AssetDatabase.global.LoadSettings("Instachange", page, new OptionsPage(mod)); PaintChoice.Set(page.RoadPaint, page.NewCityRegion);
+                AssetDatabase.global.LoadSettings("Instachange", page, new OptionsPage(mod)); PaintChoice.Set(page.RoadPaint, page.NewCityRegion); page.Loaded();
             }
             catch (Exception e) { Mod.log.Warn("No page in the game's options: " + e); }
         }
