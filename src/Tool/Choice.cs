@@ -571,6 +571,13 @@ namespace Instachange
             if (!Sheet.Tight) s.Remove(Settings.kTight); q["settings"] = s; return q;
         }
 
+        /// <summary>The question for a place that is only looked at: nothing that is kept for the next one changes with it.</summary>
+        public JObject Look(Aim aim)
+        {
+            var held = m_Held; string of = m_HeldType; var swapped = m_Swapped; var here = m_Here; bool star = m_Star; if (here != null && !here.Same(aim)) { m_Held = null; m_HeldType = null; m_Swapped = null; }
+            m_Here = null; try { return Ask(aim, 1); } finally { m_Held = held; m_HeldType = of; m_Swapped = swapped; m_Here = here; m_Star = star; }
+        }
+
         /// <summary>The same question with every size as a plan has it.</summary>
         public JObject AskAs(Aim aim, Drawn plan)
         {

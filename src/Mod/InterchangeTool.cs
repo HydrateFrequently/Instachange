@@ -893,6 +893,8 @@ namespace Instachange
         private static readonly Color s_Thick = new Color(0.45f, 0.75f, 0.95f, 0.9f), s_ThickRoad = new Color(1f, 0.62f, 0.2f, 0.9f), s_Edge = new Color(0.08f, 0.14f, 0.2f, 0.95f);
         private static readonly Color s_Line = new Color(0.55f, 0.85f, 1f, 0.75f), s_Faint = new Color(0.55f, 0.85f, 1f, 0.3f), s_Road = new Color(1f, 0.62f, 0.2f, 0.85f), s_FaintRoad = new Color(1f, 0.62f, 0.2f, 0.4f), s_Past = new Color(1f, 0.4f, 0.35f, 0.5f), s_Handle = new Color(1f, 1f, 1f, 0.95f), s_Touched = new Color(0.3f, 1f, 0.35f, 0.95f), s_Hot = new Color(1f, 0.75f, 0.25f, 1f);
 
+        private readonly Cross m_Cross = new Cross();
+
         private void Paint(Drawn shown)
         {
             if (m_Back) { m_Back = false; if (Camera.main != null) Put(Camera.main, m_Apart.At); }
@@ -906,16 +908,8 @@ namespace Instachange
                 if (m_Ghost != null || m_Preview != null && last == m_Preview) return;
                 b.DrawCircle(s_Line, ground, 24f);
                 // Highways are blue, and the normal road that crosses one is orange.
-                if (choice.Many(aim)) foreach (var s in choice.Spokes())
-                {
-                    var v = V.Along((90 - aim.First(choice) - s.Key) * Math.PI / 180) * 120; b.DrawDashedLine(s.Value ? s_Road : s_Line, new Colossal.Mathematics.Line3.Segment(ground, ground + new float3((float)v.x, 0f, (float)v.z)), 4f, 12f, 8f);
-                }
-                else if (aim.Free) foreach (bool first in new[] { true, false })
-                {
-                    double way = choice.rotation + (first ? 0 : choice.angle);
-                    var v = V.Along((90 - way) * Math.PI / 180) * 120; var d = new float3((float)v.x, 0f, (float)v.z);
-                    b.DrawDashedLine(first || choice.Joins != "road" ? s_Line : s_Road, new Colossal.Mathematics.Line3.Segment(first || choice.Joins != "end" ? ground - d : ground, ground + d), 4f, 12f, 8f);
-                }
+                foreach (var l in m_Cross.At(new City(MainThreadSystem.Instance), choice, aim, (long)Now))
+                    b.DrawDashedLine(l.road ? s_Road : s_Line, new Colossal.Mathematics.Line3.Segment(ground, ground + new float3((float)l.way.x, 0f, (float)l.way.z) * 120f), 4f, 12f, 8f);
             }
             DrawTouched(b);
             Outlined(b);

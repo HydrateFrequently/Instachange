@@ -79,6 +79,9 @@ namespace Instachange
             double x = (c - a).Cross(v) / det, y = (c - a).Cross(u) / det; at = a + u * x; return x >= 0 && x <= 1 && y >= 0 && y <= 1;
         }
 
+        /// <summary>The road as it runs, around the place where it crosses the highway, with distance 0 there.</summary>
+        public Track Line { get { var l = old.line.Part(old.line.first, old.line.Last); l.name = "road"; l.kind = Kind.Road; l.p = l.p.Select(v => v - at).ToArray(); l.first = 0; l.first = -l.Nearest(new V()); return l; } }
+
         /// <summary>The road as the solver sees it, around the place where it crosses the highway: with its heights as the least, and drawn on past its ends, though only past a loose one anything can be built. land: at a place around the crossing.</summary>
         public Track Road(Func<V, double> land, double slope, double dig)
         {
