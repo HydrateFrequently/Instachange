@@ -37,6 +37,12 @@ namespace Instachange
         internal Rules Ruled => m_Rules;
         internal List<P[]> Lit(string name) => Touched.Place(name) is Func<string, bool> road ? Last == null ? null : Touched.Whole(Last.roads, road) : m_Planner.Touched(name);
 
+        /// <summary>Another solver shapes the same type at the same place. all: also what was held and set for single ramps goes, because 0.1.0 has other sizes.</summary>
+        internal void Compare(bool all)
+        {
+            m_Dragged = null; m_Reached = null; m_Relax = false; choice.Settle(); if (all) { choice.LetGo(); choice.ForgetOwn(); } m_Trials.Clear(); m_Old = null; Change();
+        }
+
         /// <summary>As when the tool was never used.</summary>
         internal void Renew()
         {

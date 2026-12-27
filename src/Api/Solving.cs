@@ -163,6 +163,13 @@ namespace Instachange
             }).ConfigureAwait(false);
         }
 
+        /// <summary>Where the roads run for a question with all sizes given, each by its name, seen from above: see Solver.Sketch. It does not wait for a search and ends none. Null when it can't be drawn.</summary>
+        internal static async Task<Dictionary<string, V[]>> Sketch(string question)
+        {
+            var q = Question.Read(question); if (q.problems.Count > 0) return null; var place = await Read(city => Place.Read(q, city)).ConfigureAwait(false); var recipe = place == null ? null : Solver.Types(place.joins, place.type).FirstOrDefault(); if (recipe == null) return null;
+            return Solver.Sketch(place.site, recipe)?.ToDictionary(x => x.Key, x => x.Value.Select(v => v + place.origin).ToArray());
+        }
+
         private static JObject Plans(IEnumerable<JObject> plans, bool stopped)
         {
             var l = new JArray(plans); return new JObject { ["ok"] = l.Count > 0, ["stopped"] = stopped, ["plans"] = l, ["refused"] = new JArray(), ["faults"] = new JArray() };

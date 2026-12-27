@@ -19,6 +19,7 @@
   </PropertyGroup>
   <!-- With -p:GameTest=true the mod can test itself in the game, see docs/testing.md. Never for a build that others get. -->
   <PropertyGroup Condition="'$(GameTest)'=='true'"><DefineConstants>$(DefineConstants);GAMETEST</DefineConstants></PropertyGroup>
+  <PropertyGroup Condition="'$(GameTest)'=='true' And Exists('src/Test/Older/First/Solving.cs')"><DefineConstants>$(DefineConstants);OLDER</DefineConstants></PropertyGroup>
   <ItemGroup>
     <Compile Include="src/**/*.cs" Exclude="src/Test/**/*.cs" />
     <Reference Include="Game;Colossal.Core;Colossal.Logging;Colossal.Mathematics;Colossal.Collections;Colossal.IO.AssetDatabase;Colossal.Localization;Colossal.UI.Binding;Newtonsoft.Json;netstandard;Unity.Burst;Unity.Collections;Unity.Entities;Unity.InputSystem;Unity.Mathematics;UnityEngine.CoreModule;Unity.RenderPipelines.HighDefinition.Runtime;Unity.RenderPipelines.Core.Runtime">
@@ -26,6 +27,7 @@
     </Reference>
   </ItemGroup>
   <ItemGroup Condition="'$(GameTest)'=='true'">
+    <!-- src/Test/Older is made by tests/older.py: older solvers to compare with. -->
     <Compile Include="src/Test/**/*.cs" />
     <EmbeddedResource Include="src/Test/tune.js" LogicalName="tune.js" />
     <None Include="src/Test/new.json" Link="selftest-new.json" CopyToOutputDirectory="PreserveNewest" />
