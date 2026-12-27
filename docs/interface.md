@@ -85,6 +85,7 @@ JSON. `junction`, a place and the directions of new roads are needed. The names 
 | `right_turns` | the entry of the same name of a plan that is shown and is now being changed: its right turns keep their shapes, go along with the roads that they join, and move nothing else. One that gets in the way, or has no room to climb, goes to the nearest place that has room itself. With `moving` nothing fits where it would have to go further than 50 m. Without `moving` right turns are laid anew where they can't be kept. A right turn with an `outer_distance` in `settings` goes there instead. **New** | |
 | `right_turns_aside` | with `right_turns`: so many metres one of them may go to the nearest place that has room, 0 to 300. **New** | `50` |
 | `hurry` | for a question with all sizes held, while something is dragged. The plans are the same, but where nothing fits the answer comes sooner, and `problems` may only say `too steep to fit` in place of the road and the metres. **New** | `false` |
+| `first_fit` | for sizes that should stay near a value: `true` tries only shapes in which at most one of them leaves its value, near ones first, and takes the first that fits. An answer comes much sooner, but often there is none where the whole search finds one. **New** | `false` |
 | `flip` | `true`: the [mirror image](#the-mirror-image) of the interchange on the same roads | `false` |
 
 `dry_run`, `replace_highway` and `list_settings` stay behind in Subcontractor. They are not part of the question.

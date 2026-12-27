@@ -22,6 +22,8 @@ namespace Instachange
         {
             ("turns", "Calm right turns", "Right turns follow the roads they join while you pull. Off: they are laid anew with every step."),
             ("stays", "Keep the shape", "What you pulled stays as it is when you let go. Off: it can settle into a gentler shape."),
+            ("quick", "Quick pulls", "A pull keeps up with a quick mouse. Off: it first makes room for places the mouse has already left."),
+            ("outline", "Outline at the mouse", "The ramp you pull follows the mouse at once as an outline. The solved shape comes after it."),
             ("glide", "Gliding highway ends", "Highway ends glide when they have to move far. Off: they jump.")
         };
 
@@ -50,14 +52,14 @@ namespace Instachange
 
         private static string Text() { using (var r = new StreamReader(typeof(TuneSystem).Assembly.GetManifestResourceStream("tune.js"))) return r.ReadToEnd(); }
 
-        private static bool On(string tick) => tick == "turns" ? Calm.s_Turns : tick == "stays" ? Calm.s_Stays : Calm.s_Glide;
+        private static bool On(string tick) => tick == "turns" ? Calm.s_Turns : tick == "stays" ? Calm.s_Stays : tick == "quick" ? Calm.s_Quick : tick == "outline" ? Calm.s_Outline : Calm.s_Glide;
 
         internal static string State(bool shown)
         {
             string say(double v, string form, string unit) => v.ToString(form, CultureInfo.InvariantCulture) + " " + unit;
             return new JObject
             {
-                ["shown"] = shown, ["live"] = new JObject { ["answer"] = say(Calm.Live.answer, "0.00", "s"), ["behind"] = say(Calm.Live.behind, "0", "m"), ["jump"] = say(Calm.Live.jump, "0", "m") },
+                ["shown"] = shown, ["live"] = new JObject { ["answer"] = say(Calm.Live.answer, "0.00", "s"), ["behind"] = say(Calm.Live.behind, "0", "m"), ["jump"] = say(Calm.Live.jump, "0", "m"), ["after"] = say(Calm.Live.after, "0.00", "s") },
                 ["tunes"] = new JArray(Calm.All.Select(t => new JObject { ["name"] = t.name, ["label"] = t.label, ["about"] = t.about, ["unit"] = t.unit, ["least"] = t.least, ["most"] = t.most, ["step"] = t.step, ["usual"] = t.usual, ["value"] = t.value })),
                 ["ticks"] = new JArray(s_Ticks.Select(t => new JObject { ["name"] = t.name, ["label"] = t.label, ["about"] = t.about, ["on"] = On(t.name) }))
             }.ToString(Formatting.None);
@@ -79,9 +81,11 @@ namespace Instachange
 
         private static void Put(string name, double value)
         {
-            bool on = value > 0.5; if (name == "turns") Calm.s_Turns = on; else if (name == "stays") Calm.s_Stays = on; else if (name == "glide") Calm.s_Glide = on; else { var t = Calm.All.FirstOrDefault(x => x.name == name); if (t != null) t.value = value; }
+            bool on = value > 0.5; if (name == "turns") Calm.s_Turns = on; else if (name == "stays") Calm.s_Stays = on; else if (name == "glide") Calm.s_Glide = on; else if (name == "quick") Calm.s_Quick = on; else if (name == "outline") Calm.s_Outline = on; else { var t = Calm.All.FirstOrDefault(x => x.name == name); if (t != null) t.value = value; }
         }
 
+        /// <summary>The values that are not the usual ones, for the log.</summary>
+        internal static string Values => Write() is var w && w == "" ? "usual values" : w;
         /// <summary>What differs from the usual, as it is kept with the settings: "ask=0.1;glide=0".</summary>
         internal static string Write() => string.Join(";", Calm.All.Where(t => !t.Usual).Select(t => t.name + "=" + t.value.ToString(CultureInfo.InvariantCulture)).Concat(s_Ticks.Where(t => !On(t.name)).Select(t => t.name + "=0")));
         internal static void Read(string kept)
