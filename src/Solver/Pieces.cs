@@ -232,7 +232,8 @@ namespace RampSolver
             for (int i = 0; i + 1 < stops.Count; i++)
             {
                 double a = stops[i].s, b = stops[i + 1].s; int n = stops[i].node; double right; int lanes = m_Plan.Lanes(t, (a + b) / 2, out right, m_Most);
-                if (b - a <= 1) continue;
+                // Both ends are one node where a highway ends within a few metres of the last merge: that rest is left out, a road can't lead from a node to itself.
+                if (b - a <= 1 || b - a < kSame && Root(n) == Root(stops[i + 1].node)) continue;
                 // Beside a ramp, until the two are apart, a road stays one piece: the game makes that stretch one surface.
                 double early = kShortest, late = kShortest;
                 foreach (var m in m_Plan.mouths)

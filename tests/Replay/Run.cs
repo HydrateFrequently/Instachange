@@ -1,5 +1,5 @@
 using System; using System.Collections.Generic; using System.Globalization; using System.IO; using System.Linq; using System.Reflection; using Instachange; using Newtonsoft.Json.Linq; using RampSolver;
-// The same edits with the real tool of any version. "pulls <files>": recorded pulls, each from the shape that was there. "chain <seed> <rough> <type>": edits one after the other. "single": each edit from the first shape.
+// The same edits with the real tool of any version. "pulls <files>": recorded pulls and other changes, each from the shape that was there. "session <files>": the same, one on top of the other. "chain <seed> <rough> <type>": edits one after the other. "single": each edit from the first shape.
 static class Run {
   const BindingFlags A=BindingFlags.Instance|BindingFlags.NonPublic|BindingFlags.Public; static double T=>UnityEngine.Time.realtimeSinceStartup; static string F(FormattableString s)=>FormattableString.Invariant(s);
   static Dictionary<string,List<V>> Roads(Drawn d)=>d.roads.GroupBy(x=>x.track??"").ToDictionary(g=>g.Key,g=>g.SelectMany(x=>{var c=new Curved(x.curve[0],x.curve[1],x.curve[2],x.curve[3]);return Enumerable.Range(0,9).Select(i=>c.At(i/8.0).Flat);}).ToList());
@@ -19,16 +19,19 @@ static class Run {
     Console.WriteLine(F($"{head}\tafter {rest-let:0.00}\t{(ok?State(p):"NOREST")}\tpics {seen.Count(x=>x.t<=let)}\talong {al:0} {alA:0}\tside {si:0} {siA:0}\tover {a50} {s20}\tframe {slowFrame*1000:0}\tstill {Still(t0,let):0.00}{more}")); Console.Out.Flush(); }
   // The time in its name, without the date.
   static string Name(string file){ string n=System.IO.Path.GetFileNameWithoutExtension(file); return n.Substring(n.IndexOf('-')+10); }
+  // "session": one on top of the other, as it was played. That finds states that nothing gets out of. From another place or type on it begins anew.
+  static bool session; static Player on; static string onType; static V onAt;
   // The interchange as it lay there before the pull or the other change. Null when it can't be had again.
   static Player Lay(JObject o,string head,out Drawn first,out string without,out double apart){ first=null; without=""; apart=0; string type=(string)o["type"]; var at=new V((double)o["at"][0],(double)o["at"][1]); var given=o["used"].ToObject<Dictionary<string,double>>();
+    if(session&&on!=null&&onType==type&&(onAt-at).Length<1){ if(on.tool.Plan==null&&on.tool.Undoes=="step"){ on.tool.Set("undo",1); Rest(on,20,out _); without=" after Undo"; } first=on.tool.Plan; if(first==null) Console.WriteLine(head+"\tSKIP the map is empty and stays so"); return first==null?null:on; }
     var land=Ground(o); double mid=land(at); var city=new FakeCity{ground=v=>mid}; var p=new Player(city); p.tool.Set("reset",1); p.Pick(type); if(!p.Place(at)){ Console.WriteLine(head+"\tSKIP not placed"); return null; }
     city.ground=land; city.number++; var c=p.Choice; Set(c,(JObject)o["choice"]); var d=new Drawn{type=type,swapped=o["swapped"]?.ToObject<string[]>(),aim=p.tool.Target}; foreach(var u in given) d.used[u.Key]=u.Value; c.Hold(d,true,true); p.Get<Trials>("m_Trials").Clear(); p.Put("m_Old",null); p.Call("Repoint"); p.Call("Change"); seen.Clear(); Rest(p,15,out _);
     for(int k=0;k<12&&p.tool.Plan==null&&p.tool.Refused!=null&&p.tool.Refused.said.StartsWith("settings: ");k++){ string bad=p.tool.Refused.said.Substring(10).Split(':')[0]; without+=" "+bad; foreach(var fn in new[]{"m_Own","m_Sizes","m_General"}){ var f=typeof(Choice).GetField(fn,A)?.GetValue(c) as System.Collections.IDictionary; if(f!=null&&f.Contains(bad)) f.Remove(bad); } d.used.Remove(bad); c.Hold(d,true,true); p.Call("Change"); Rest(p,15,out _); }
-    var plan=first=p.tool.Plan; if(plan==null){ Console.WriteLine(head+"\tSKIP no first shape: "+p.tool.Refused?.said); return null; } apart=given.Where(u=>plan.used.ContainsKey(u.Key)).Select(u=>Math.Abs(u.Value-plan.used[u.Key])).DefaultIfEmpty(0).Max(); return p; }
+    var plan=first=p.tool.Plan; if(plan==null){ Console.WriteLine(head+"\tSKIP no first shape: "+p.tool.Refused?.said); return null; } apart=given.Where(u=>plan.used.ContainsKey(u.Key)).Select(u=>Math.Abs(u.Value-plan.used[u.Key])).DefaultIfEmpty(0).Max(); on=p; onType=type; onAt=at; return p; }
   static void Pull(string file){ var o=JObject.Parse(File.ReadAllText(file)); if(o["change"]!=null){ Change(o,Name(file)); return; } string knob=(string)o["knob"],track=(string)o["track"],type=(string)o["type"]; var at=new V((double)o["at"][0],(double)o["at"][1]); string head=$"PULL {Name(file)}\t{type}\t{knob}{((bool)o["shift"]?"+Shift":"")}";
     var p=Lay(o,head,out var first,out string without,out double apart); if(p==null) return; string began=State(p);
-    p.See(at); p.Run(12); var pt=new V((double)o["point"][0],(double)o["point"][1]); var hs=p.Points().Where(h=>h.knob==knob).OrderBy(h=>(h.at.Flat-pt).Length).ToList(); if(hs.Count==0){ // a ramp pulled by its road, or a point that shows only near the mouse
-      p.Over(pt); p.Run(12); hs=p.Points().Where(h=>h.knob==knob).OrderBy(h=>(h.at.Flat-pt).Length).ToList(); }
+    p.See(at); p.Run(12); var pt=new V((double)o["point"][0],(double)o["point"][1]); Func<Drawn.Handle,double> near=h=>(h.at.Flat-pt).Length+(session&&track!=null&&h.track!=track?1e5:0); var hs=p.Points().Where(h=>h.knob==knob).OrderBy(near).ToList(); if(hs.Count==0){ // a ramp pulled by its road, or a point that shows only near the mouse
+      p.Over(pt); p.Run(12); hs=p.Points().Where(h=>h.knob==knob).OrderBy(near).ToList(); }
     if(hs.Count==0&&knob!="pull_aside"){ Console.WriteLine(head+"\tSKIP no point "+knob+": "+string.Join(",",p.Points().Select(h=>h.knob).Distinct())); return; }
     V hand=new V((double)o["hand"][0],(double)o["hand"][1]); bool shift=(bool)o["shift"]; bool got=false; string caught="";
     for(int tr=0;tr<3&&!got;tr++){ if(tr==0&&hs.Count>0) p.Point(p.Stands(hs[0])); else p.Over(tr==1?hand:pt); p.Run(8); if(tr==0&&hs.Count>0) p.Point(p.Stands(hs[0])); p.Run(2); p.Keys(shift,false); p.Run(1); p.Hold(true); p.Frame(); var h=p.Get<Drawn.Handle?>("m_Dragged"); caught=h?.knob; if(h!=null&&h.Value.knob==knob) got=true; else { p.Hold(false); p.Keys(false,false); p.Run(4); if(h!=null) Rest(p,5,out _); } }
@@ -71,6 +74,6 @@ static class Run {
 #if !Vbc7f7134 && !Va7ee26f4 && !Vca7f7ecd
     foreach(var x in (Environment.GetEnvironmentVariable("TUNE")??"").Split(';').Where(x=>x.Contains("="))){ var y=x.Split('='); var f=typeof(Calm).GetField("s_"+char.ToUpper(y[0][0])+y[0].Substring(1),BindingFlags.Static|BindingFlags.Public); if(f==null) throw new Exception("no "+y[0]); if(f.FieldType==typeof(bool)) f.SetValue(null,y[1]=="1"); else ((Calm.Tune)f.GetValue(null)).value=double.Parse(y[1],CultureInfo.InvariantCulture); }
 #endif
-    if(a[0]=="pulls") foreach(var f in a.Skip(1)){ try{ Pull(f); }catch(Exception e){ Console.WriteLine("PULL "+System.IO.Path.GetFileNameWithoutExtension(f).Substring(14)+"\tFAULT "+e.ToString().Replace('\n',' ')); } }
+    if(a[0]=="pulls"||(session=a[0]=="session")) foreach(var f in a.Skip(1)){ try{ Pull(f); }catch(Exception e){ Console.WriteLine("PULL "+Name(f)+"\tFAULT "+e.ToString().Replace('\n',' ')); } }
     else foreach(var t in a[3].Split('|')) foreach(var s in a[1].Split(',')){ try{ Chain(int.Parse(s),double.Parse(a[2],CultureInfo.InvariantCulture),t,a[0]=="single"); }catch(Exception e){ Console.WriteLine($"{a[0]} {t} s{s}\tFAULT "+e.ToString().Replace('\n',' ')); } }
     Console.Out.Flush(); Environment.Exit(0); return 0; } }
