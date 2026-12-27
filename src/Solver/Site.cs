@@ -290,6 +290,8 @@ namespace RampSolver
             r.knobs = knobs.Select(x => x.name != "ring_size" ? x : new Knob(x.name, Math.Round(x.from * k), Math.Round(x.usual * k), Math.Round(x.to * k), x.about) { least = Math.Round(x.least * k) }).ToArray(); return r;
         }
         public Func<Site, Func<string, double>, Built> build;
+        /// <summary>For a type that lays the first highway in a way of its own: the directions of its two sides from the crossing. Null: they lie as the place says. See Leg.</summary>
+        internal Func<Site, Func<string, double>, V[]> arms;
         /// <summary>Directions it leaves out on purpose.</summary>
         public int missing;
         public bool weaves;
