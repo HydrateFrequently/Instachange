@@ -11,11 +11,11 @@ namespace RampSolver
     /// </summary>
     internal sealed class Corner
     {
-        /// <summary>One bend between the highways, one line between two roads, one that goes around on a straight line across its corner, and two that pass over or under the loops and sweeps there: one plain curve, and one that folds in.</summary>
-        public const int kBend = 0, kStraight = 1, kAround = 2, kThrough = 3, kInside = 4;
+        /// <summary>One bend between the highways, one line between two roads, one that goes around on a straight line across its corner, and one that folds in, over or under the loops and sweeps there.</summary>
+        public const int kBend = 0, kStraight = 1, kAround = 2, kInside = 3;
         /// <summary>
         /// A shape as six numbers. With 2 it splits off from another ramp, with 1 it merges into one; its kind; from where to where: in metres along the highway, or in parts of the usual distance along the other ramp;
-        /// how far outside of everything the line across the corner lies, or for one inside, where the two lines beside the highways meet; its bend, in parts of the usual one.
+        /// how far outside of everything the line across the corner lies, or for one inside, where its two straights meet; its bend, in parts of the usual one.
         /// </summary>
         public const int kNumbers = 6;
 
@@ -47,7 +47,7 @@ namespace RampSolver
             else
             {
                 double sa = a == fa ? Math.Max(Crossings.kSplit, split * s[2]) : s[2], sb = b == fb ? Math.Min(fb.Last - Crossings.kSplit, fb.Last - split * s[3]) : s[3];
-                t = kind == kStraight || kind == kThrough ? plan.Link(name, a, sa, b, sb, null, new[] { bend }, least, 0.1, out _) : plan.Link(name, a, sa, b, sb, new[] { new Line(V.Right(m_Middle) * line, m_Middle) }, new[] { bend, bend }, least, 0.1, out _);
+                t = kind == kStraight ? plan.Link(name, a, sa, b, sb, null, new[] { bend }, least, 0.1, out _) : plan.Link(name, a, sa, b, sb, new[] { new Line(V.Right(m_Middle) * line, m_Middle) }, new[] { bend, bend }, least, 0.1, out _);
             }
             if (t == null) return null; if (kind == kBend && !(plan.Out(t).station < -40 && plan.In(t).station > 40)) { Crossings.Drop(plan, t); return null; }
             plan.ramps[Solver.One(Settings.kOuter, name)] = Out(t); plan.ramps[Solver.One(Settings.kOuterRun, name)] = Crosses(s) ? held : 0; plan.turns[name] = s; Crossings.Own(plan, name, way == 0, Crosses(s));
@@ -60,33 +60,38 @@ namespace RampSolver
         // ---- inside the loops and sweeps ----
 
         /// <summary>Whether a shape passes over or under the loops and sweeps of its corner.</summary>
-        public static bool Crosses(double[] s) => s[1] >= kThrough;
+        public static bool Crosses(double[] s) => s[1] == kInside;
 
-        /// <summary>It leaves its highway, bends back beside it, turns, and bends out again to join the other one. corner: how far out the two lines beside the highways meet. far: where it leaves and joins.</summary>
+        /// <summary>It leaves its highway, soon bends towards the middle, turns there, and bends out again shortly before it joins the other one. corner: how far out its two straights meet. far: where it leaves and joins.</summary>
         private Track Fold(double corner, double far, double bend)
         {
-            Reach(); V c = V.Right(m_Middle) * corner; double h = m_Middle - turn / 2;
-            return plan.Link(name, from, -far, to, far, new[] { new Line(c, h), new Line(c, h + turn) }, new[] { kBack, bend, kBack }, plan.limits.ramp, 0.1, out _);
+            Reach(); V c = V.Right(m_Middle) * corner; int lanes = plan.limits.RampLanes; plan.Start(from, -far, Side.Right, out var p, out double h0, lanes); plan.Stop(to, far, Side.Right, out var q, out double h1, lanes);
+            V one = c - (p + V.Along(h0) * kEnd), two = q - V.Along(h1) * kEnd - c; double a = Math.Atan2(one.z, one.x), b = Math.Atan2(two.z, two.x);
+            // Where a straight already points the right way it needs no bend near its end.
+            var by = new List<Line>(); var bends = new List<double>(); if (Math.Abs(Track.Wrap(a - h0)) > kEven) { by.Add(new Line(c, a)); bends.Add(kBack); } bends.Add(bend); if (Math.Abs(Track.Wrap(h1 - b)) > kEven) { by.Add(new Line(c, b)); bends.Add(kBack); }
+            return plan.Link(name, from, -far, to, far, by, bends, plan.limits.ramp, kUnder, out _);
         }
-        /// <summary>The bends beside the highways, how much further out than they have to be its ends may lie for them, and how far from where it was asked to run it may lie. Then so much further it stays folded, or plain, once it is, so that it doesn't change back and forth.</summary>
-        private const double kBack = 300, kRoom = 320, kAway = 70, kStride = 10; internal const double kSlack = 4;
-        private static readonly double[] s_Widths = { 1, 0.85, 0.72, 0.6, 0.5, 0.42, 0.35 };
+        /// <summary>The bends near its ends, and how far from the ends they lie.</summary>
+        private const double kBack = 200, kEnd = 60, kEven = 0.0101;
+        /// <summary>Its place among the levels: below all others. A sweep rises on its way, and one that went over its lower half and under its upper half would have to change over within a few metres.</summary>
+        private const double kUnder = -1;
+        /// <summary>How far from where it was asked to run it may lie. Then so much further it stays inside, or outside, once it is, so that it doesn't change back and forth.</summary>
+        private const double kAway = 70, kStride = 10; internal const double kSlack = 4;
+        /// <summary>Where its ends may lie, further out than usual: the first that has room. And its bends, in parts of the usual one.</summary>
+        private static readonly double[] s_Further = { 0, 20, -20, 40, -40 }, s_Widths = { 0.35, 0.28 };
 
         /// <summary>
-        /// The shape inside that crosses the middle of the corner so many metres out, or as near to that as there is room, or null. First one plain curve, which gets smaller. Only where that can't get
-        /// any smaller it folds in, with a bend beside each highway (owner, 27 December 2026). The same place gives the same shape, wherever the pull came from. shown: the shape that it has now, or null.
+        /// The shape inside that crosses the middle of the corner so many metres out, or as near to that as there is room, or null. Its ends stay about where they are outside, and only its middle goes in
+        /// (owner, 27 December 2026: "Fold instead of jumping"). The same place gives the same shape, wherever the pull came from.
         /// </summary>
-        public double[] Inside(double wanted, double[] shown)
+        public double[] Inside(double wanted)
         {
-            double at = wanted, near = Least(), most = near + kRoom; bool folded = shown != null && (int)shown[1] == kInside;
-            Func<double, double[]> look = w => (folded && Plain(w - kSlack) == null ? Folded(w, most) : null) ?? Plain(w) ?? Folded(w, most); var best = look(at);
-            for (double off = kStride; best == null && off <= kAway; off += kStride) foreach (int way in new[] { 1, -1 })
+            double far = Math.Max(Least(), held > 0 ? held : Ring() / Math.Max(0.3, Math.Cos(turn / 2)) + 160), at = wanted; Func<double, double[]> look = w => { foreach (double more in s_Further) if (far + more >= Least() && Folded(w, far + more) is double[] s) return s; return null; };
+            var best = look(at); for (double off = kStride; best == null && off <= kAway; off += kStride) foreach (int way in new[] { 1, -1 })
             {
                 double there = wanted + way * off; if (there < kStride || (best = look(there)) == null) continue; at = there;
                 double no = there - way * kStride; for (int i = 0; i < 5; i++) { double mid = (no + at) / 2; var s = look(mid); if (s == null) no = mid; else { at = mid; best = s; } } break;
             }
-            if (best == null || (int)best[1] == kThrough) return best; var same = Folded(at, near); if (same != null) return same;
-            for (double no = near, yes = most; yes - no > 3;) { double mid = Math.Ceiling((no + yes) / 2); if (mid >= yes) break; var s = Folded(at, mid); if (s == null) no = mid; else { yes = mid; best = s; } }
             return best;
         }
 
@@ -103,36 +108,21 @@ namespace RampSolver
         }
         private double m_Ring = -1;
 
-        /// <summary>One plain curve: the one around the outside, only smaller. Its ends slide in as far as the other exits let them. From there on its bend gets tighter, down to the least.</summary>
-        private double[] Plain(double wanted)
-        {
-            double open = Math.Max(0.3, Math.Cos(turn / 2)), far = Math.Max(Least(), (Ring() / open + 160) * wanted / Ring()), bend = Bend(wanted, far); if (bend < plan.limits.ramp) return null;
-            var s = new[] { 0, kThrough, -far, far, 0, bend / radius }; var t = Curve(far, bend); if (t == null) return null;
-            bool fits = Math.Abs(Out(t) - wanted) < 0.05 && Crossings.Free(t, around, from, to, true) && Crossings.Apart(plan, t); Crossings.Drop(plan, t); return fits ? s : null;
-        }
         /// <summary>From one exit to the next, a little more than the least: see Crossings.Apart.</summary>
         private const double kOwn = 121;
-        private Track Curve(double far, double bend) => plan.Link(name, from, -far, to, far, null, new[] { bend }, plan.limits.ramp, 0.1, out _);
 
-        /// <summary>The bend with which a plain curve between two such places crosses the middle of the corner where it should. How far out it does grows evenly with the bend. 0: with none.</summary>
-        private double Bend(double wanted, double far)
-        {
-            double a = plan.limits.ramp, b = a * 1.5; var t = Curve(far, a); if (t == null) return 0; double oa = Out(t); Crossings.Drop(plan, t); if (oa > wanted + 0.02) return 0; t = Curve(far, b); if (t == null) return 0; double ob = Out(t); Crossings.Drop(plan, t);
-            for (int i = 0; i < 6 && Math.Abs(ob - wanted) > 0.01; i++) { if (Math.Abs(ob - oa) < 1e-6) return 0; double c = Math.Max(plan.limits.ramp, b + (wanted - ob) * (b - a) / (ob - oa)); a = b; oa = ob; b = c; t = Curve(far, b); if (t == null) return 0; ob = Out(t); Crossings.Drop(plan, t); }
-            return Math.Abs(ob - wanted) < 0.05 ? b : 0;
-        }
-
-        /// <summary>Folded in, with the widest bend that has room.</summary>
+        /// <summary>Folded in between two such ends, with the widest bend that has room. How far out it lies grows with where its straights meet.</summary>
         private double[] Folded(double wanted, double far)
         {
             double open = Math.Max(0.3, Math.Cos(turn / 2)), last = 0;
             foreach (double part in s_Widths)
             {
-                double bend = Math.Max(plan.limits.ramp, radius * part), corner = wanted - bend * (1 / open - 1); if (bend == last) break; last = bend;
-                for (int i = 0; i < 6; i++)
+                double bend = Math.Max(plan.limits.ramp, radius * part), corner = wanted - bend * (1 / open - 1), c0 = 0, o0 = 0; if (bend == last) break; last = bend;
+                for (int i = 0; i < 12; i++)
                 {
-                    var t = Fold(corner, far, bend); if (t == null) break; double off = wanted - Out(t); bool fits = Math.Abs(off) < 0.02 && Crossings.Free(t, around, from, to, true) && Crossings.Apart(plan, t);
-                    Crossings.Drop(plan, t); if (fits) return new[] { 0, kInside, -far, far, corner - Reach(), bend / radius }; if (Math.Abs(off) < 0.02) break; corner += off;
+                    var t = Fold(corner, far, bend); if (t == null) break; double o = Out(t), off = wanted - o; bool near = Math.Abs(off) < 0.02, fits = near && Crossings.Free(t, around, from, to, true) && Crossings.Apart(plan, t);
+                    Crossings.Drop(plan, t); if (fits) return new[] { 0, kInside, -far, far, corner - Reach(), bend / radius }; if (near) break;
+                    double grows = i > 0 && Math.Abs(corner - c0) > 1e-6 ? (o - o0) / (corner - c0) : 1; c0 = corner; o0 = o; corner += Math.Max(-40, Math.Min(40, off / (grows > 0.2 && grows < 5 ? grows : 1)));
                 }
             }
             return null;
@@ -146,7 +136,7 @@ namespace RampSolver
         {
             var l = new List<KeyValuePair<double, double[]>>(); double out0 = Reach() / Math.Max(0.3, Math.Cos(turn / 2)) + 160;
             Action<double[]> look = s => { var t = Lay(s, out bool fits); if (t == null) return; double far = Far(t, line); Crossings.Drop(plan, t); if (fits && far <= most) l.Add(new KeyValuePair<double, double[]>(far, s)); };
-            if (plan.turns.TryGetValue(name, out var now) && Crosses(now)) { foreach (double x in s_Beside) foreach (double y in s_Later) foreach (double b in s_Tight) look(new[] { 0, now[1], now[2] - y, now[3] + y, now[1] == kInside ? now[4] + x : 0, now[1] == kInside ? now[5] * b : now[5] * b * (1 + x / 60) }); return l.OrderBy(x => x.Key).Select(x => x.Value).ToList(); }
+            if (plan.turns.TryGetValue(name, out var now) && Crosses(now)) { foreach (double x in s_Beside) foreach (double y in s_Later) foreach (double b in s_Tight) look(new[] { 0, now[1], now[2] - y, now[3] + y, now[4] + x, now[5] * b }); return l.OrderBy(x => x.Key).Select(x => x.Value).ToList(); }
             foreach (double b in s_Bends) look(new[] { 0, kBend, 0, 0, 0, b });
             for (int way = 3; way >= 0; way--)
             {

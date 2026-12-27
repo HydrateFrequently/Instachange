@@ -150,7 +150,7 @@ namespace RampSolver
                     {
                         var y = c.Lay(shown, out _) ?? c.Tighter(shown); if (y != null) { plan.carried.Add(n); return y; } if (site.moving) { first = $"{n} {RightTurns.kOther}"; return null; }
                     }
-                    if (inside.TryGetValue(n, out var within)) { var y = c.Lay(within, out bool lies); if (y == null || !lies) first = $"{n}: no room inside the other ramps"; if (lies) { plan.carried.Add(n); plan.held.Add(n); } return lies ? y : null; }
+                    if (inside.TryGetValue(n, out var within)) { var y = c.Lay(within, out bool lies); if (y == null || !lies) first = $"{n}: no room inside the other ramps"; return lies ? y : null; }
                     Track x = null; if (lefts.IndexOf('S') >= 0 && Math.PI - Math.Abs(turn) < kWide) x = Beside(plan, n, from, to, turn, k(Solver.One("outer_radius", n)), fa, fb, k("split"), others, least(Settings.kOuter), least(Settings.kOuterRun), lefts == "SSSS" && !others.Any(o => o.without != null), out first); if (first != null) return null;
                     foreach (int way in new[] { 3, 2, 1, 0 })
                     {
@@ -188,14 +188,14 @@ namespace RampSolver
             {
                 string n = "right" + (i + 1); double wanted = given(Settings.kOuter, n);
                 var (from, to, turn) = right[i]; if (wanted <= 0 || given(Settings.kInside, n) < 0) continue;
-                var c = new Corner { plan = plan, name = n, from = from, to = to, turn = turn, radius = k(Solver.One("outer_radius", n)), around = made }; if (c.Ring() > 0) asks.Add((n, c, wanted, site.turns != null && site.turns.TryGetValue(n, out var now) ? now : null, wanted - c.Ring()));
+                var c = new Corner { plan = plan, name = n, from = from, to = to, turn = turn, radius = k(Solver.One("outer_radius", n)), around = made, held = Math.Max(0, given(Settings.kOuterRun, n)) }; if (c.Ring() > 0) asks.Add((n, c, wanted, site.turns != null && site.turns.TryGetValue(n, out var now) ? now : null, wanted - c.Ring()));
             }
             var left = asks; while (left.Count > 0)
             {
                 var alike = left.Where(a => Math.Abs(a.off - left[0].off) < kAlike).ToList(); left = left.Except(alike).ToList(); double over = alike.Average(a => a.shown != null ? Corner.Crosses(a.shown) ? -Corner.kSlack : Corner.kSlack : 0) + kOver; if (alike.Average(a => a.off) > -over) continue;
                 // Where there is room for it outside, as in front of a wide loop, it runs there.
-                if (alike.All(a => Outside(plan, a.corner, a.wanted, Math.Max(0, given(Settings.kOuterRun, a.name))))) continue;
-                var shapes = alike.Select(a => a.corner.Inside(Math.Min(a.wanted, a.corner.Ring() - kDeep), a.shown)).ToList(); if (shapes.All(s => s != null)) for (int i = 0; i < alike.Count; i++) r[alike[i].name] = shapes[i];
+                if (alike.All(a => Outside(plan, a.corner, a.wanted, a.corner.held))) continue;
+                var shapes = alike.Select(a => a.corner.Inside(Math.Min(a.wanted, a.corner.Ring() - kDeep))).ToList(); if (shapes.All(s => s != null)) for (int i = 0; i < alike.Count; i++) r[alike[i].name] = shapes[i];
             }
             return r;
         }
@@ -205,9 +205,7 @@ namespace RampSolver
             var t = Outer(plan, c.name, c.from, c.to, c.turn, c.radius, null, null, 0, c.around, wanted, run, out _); if (t == null) return false; Drop(plan, t); plan.turns.Remove(c.name); return true;
         }
         /// <summary>So much closer to the middle than the outside of a loop a right turn goes inside it, and so little apart two of them go alike.</summary>
-        private const double kOver = 25, kAlike = 40;
-        /// <summary>And it lies at least so far inside: closer to the edge of a loop it runs along it, and has no length to get over or under. Between the two it goes to the nearer side.</summary>
-        private const double kDeep = 2 * kOver;
+        private const double kOver = 10, kDeep = 22, kAlike = 40;
 
         /// <summary>Notes whether a right turn has ends of its own on both highways, and then whether it runs inside the others: see Settings.kInside.</summary>
         internal static void Own(Plan plan, string name, bool own, bool inside) { string at = Solver.One(Settings.kInside, name); if (own) plan.ramps[at] = inside ? 1 : 0; else plan.ramps.Remove(at); }
