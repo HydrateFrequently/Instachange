@@ -198,7 +198,7 @@ namespace RampSolver
                 if (Heights(plan) == null) ends = Stack.Ends(plan); set = Stack.Set(plan, out string no); if (no != null) return no; Layers.Dig(plan); plan.rough = null;
                 for (int i = 0; i < zones.Count; i++) if (set.Contains(zones[i])) usual[i] = zones[i].aOver; // asked for, so not swapped by the search
             }
-            plan.rough = null; foreach (var m in zones) m.up = plan.order != null && Joint(m) && plan.order.Contains(Name(plan, zones, m) + kUp);
+            plan.rough = null; foreach (var m in zones) m.up = plan.order != null && Joint(m) && !Halves(m) && plan.order.Contains(Name(plan, zones, m) + kUp);
             string why = Heights(plan); double cost = why == null ? Cost(plan) : 1e12;
             if (flips == kOne && why != null)
             {
@@ -226,7 +226,7 @@ namespace RampSolver
             plan.swapped.Clear(); plan.swapped.AddRange(zones.Where((m, i) => m.aOver != usual[i]).Select(m => Name(plan, zones, m)));
             string last = Heights(plan);
             if (last != null) return why ?? last;
-            plan.swapped.AddRange(zones.Where(m => Joint(m) && OnBridge(plan, m)).Select(m => Name(plan, zones, m) + kUp));
+            plan.swapped.AddRange(zones.Where(m => Joint(m) && !Halves(m) && OnBridge(plan, m)).Select(m => Name(plan, zones, m) + kUp));
             if (set.Count > 0)
             {
                 string lifted = ends == null ? null : Stack.Lifted(plan, ends); if (lifted != null) { if (plan.faults == null) return lifted; plan.Note(lifted, 2); }
@@ -339,8 +339,11 @@ namespace RampSolver
             plan.stuck = above; return $"too steep to fit: {pushed()} at {pusher?.at ?? new V()}, and there is no room to climb{(highest == null ? "" : $": {highest.name} is already {highBy:0} m above the ground at {highest.p[highAt]}")}";
         }
 
-        /// <summary>A new ramp beside the highway or ramp that it leaves or joins.</summary>
-        internal static bool Joint(Meeting m) => m.same && !m.aside && !m.a.level && !m.b.level && m.a.floor == null && m.b.floor == null && (m.a.kind == Kind.Ramp || m.b.kind == Kind.Ramp) && m.a.kind != Kind.Fixed && m.b.kind != Kind.Fixed && m.a.kind != Kind.Road && m.b.kind != Kind.Road;
+        /// <summary>The two halves of a road that part (see Track.loose), or that meet again.</summary>
+        private static bool Halves(Meeting m) => m.a.loose == 2 && m.b.loose == 2 && m.a.kind == Kind.Road && m.b.kind == Kind.Road;
+
+        /// <summary>A new ramp beside the highway or ramp that it leaves or joins, or two halves of a road.</summary>
+        internal static bool Joint(Meeting m) => m.same && !m.aside && !m.a.level && !m.b.level && m.a.floor == null && m.b.floor == null && (Halves(m) || (m.a.kind == Kind.Ramp || m.b.kind == Kind.Ramp) && m.a.kind != Kind.Fixed && m.b.kind != Kind.Fixed && m.a.kind != Kind.Road && m.b.kind != Kind.Road);
 
         /// <summary>A joint that was on a bridge comes down to the ground only from here, some way below the limit. So it does not go up and down while a size is dragged past that.</summary>
         internal const double kDown = 0.5;

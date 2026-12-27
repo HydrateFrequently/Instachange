@@ -78,17 +78,20 @@ internal static class ToolTest
         var r = Ask(city, c.Ask(aim, 20).ToString()); Whole(city, r, what, every); return (bool)r["ok"] ? Drawn.Of(r["plans"][0], aim, c.rotation) : null;
     }
 
-    /// <summary>No road passes 4 m below the land where it and the one that it parts from are still one surface.</summary>
+    /// <summary>No road passes 4 m below the land where it and another one that leaves the same joint the same way are still one surface, whichever way they are driven.</summary>
     private static void Cuts(FakeCity city, Drawn d, string what)
     {
-        const int n = 40; foreach (var joint in d.roads.SelectMany(r => new[] { new { r, node = r.from, first = true }, new { r, node = r.to, first = false } }).GroupBy(x => x.node)) foreach (bool first in new[] { true, false })
+        const int n = 40; foreach (var joint in d.roads.SelectMany(r => new[] { new { r, node = r.from, first = true }, new { r, node = r.to, first = false } }).GroupBy(x => x.node).Where(g => g.Count() > 2))
         {
-            var two = joint.Where(x => x.first == first).ToList(); if (joint.Count() != 3 || two.Count != 2) continue;
-            var p = two.Select(x => { var k = new Curved(x.r.curve[0], x.r.curve[1], x.r.curve[2], x.r.curve[3]); return Enumerable.Range(0, n + 1).Select(i => k.At(first ? i / (double)n : 1 - i / (double)n)).ToArray(); }).ToArray(); double half = two.Sum(x => city.Type(x.r.prefab).width / 2);
-            for (int side = 0; side < 2; side++) for (int i = 1; i <= n; i++)
+            var all = joint.ToList(); var p = all.Select(x => { var k = new Curved(x.r.curve[0], x.r.curve[1], x.r.curve[2], x.r.curve[3]); return Enumerable.Range(0, n + 1).Select(i => k.At(x.first ? i / (double)n : 1 - i / (double)n)).ToArray(); }).ToArray(); Func<int, V> way = i => { var v = p[i][n / 4].Flat - p[i][0].Flat; return v * (1 / v.Length); };
+            for (int a = 0; a < all.Count; a++) for (int b = 0; b < all.Count; b++)
             {
-                P q = p[side][i], was = p[side][i - 1]; if (p[1 - side].Min(o => (o.Flat - q.Flat).Length) > half - 1) break; double up = q.y - city.ground(q.Flat), before = was.y - city.ground(was.Flat);
-                if ((up + 4) * (before + 4) < 0) { Check(false, $"{what}: {two[side].r.track} passes 4 m below the land {(q.Flat - p[side][0].Flat).Length:0} m from where it parts from {two[1 - side].r.track}"); break; }
+                if (a == b || way(a).Dot(way(b)) < (all[a].first == all[b].first ? 0.2 : 0.7)) continue; double half = (city.Type(all[a].r.prefab).width + city.Type(all[b].r.prefab).width) / 2;
+                for (int i = 1; i <= n; i++)
+                {
+                    P q = p[a][i], was = p[a][i - 1]; if (p[b].Min(o => (o.Flat - q.Flat).Length) > half - 1) break; double up = q.y - city.ground(q.Flat), before = was.y - city.ground(was.Flat);
+                    if ((up + 4) * (before + 4) < 0) { Check(false, $"{what}: {all[a].r.track} passes 4 m below the land {(q.Flat - p[a][0].Flat).Length:0} m from where it parts from {all[b].r.track}"); break; }
+                }
             }
         }
     }
@@ -1240,6 +1243,16 @@ internal static class ToolTest
             }
             Check(seen >= 8, "only " + seen + " fit");
         });
+        Test("tool: a crossing road parts in a cutting without a cut in the joint", () =>
+        {
+            // A Diverging diamond in the game on 27 December 2026, refused seven times as "Invalid shape": its road came 4 m below the land right where its two halves part.
+            var city = new FakeCity(); int seen = 0, low = 0; foreach (double tilt in new[] { 0.02, 0.03, 0.04, 0.05, 0.06, 0.08 }) foreach (double turn in new[] { 0.0, 180 }) foreach (double wave in new[] { 0.0, 3 })
+            {
+                city.ground = v => 500 + Math.Max(-15, Math.Min(25, v.x * tilt)) + wave * Math.Sin(v.x / 90) * Math.Cos(v.z / 120); var c = Pick("Diverging diamond"); c.rotation = turn; var a = Aim.At(city, new V(30, 14), c); var r = Ask(city, c.Ask(a, 5).ToString()); if (!(bool)r["ok"]) continue; seen++;
+                var d = Drawn.Of(r["plans"][0], a, c.rotation); if (d.roads.SelectMany(x => x.curve).Any(p => p.y < city.ground(p.Flat) - 4)) low++; Cuts(city, d, $"tilt {tilt}, turned {turn}, waves {wave}");
+            }
+            Console.WriteLine($"       {seen} fit, {low} of them in a cutting"); Check(seen >= 10, "only " + seen + " fit");
+        });
         foreach (string type in new[] { "Narrow Y", "Diamond", "Cloverleaf" }) Test("tool: elevation, inside a Pinavia, " + type, () =>
         {
             // One that is built, and another one above it (owner, 27 December 2026: "i tried to put an interchange inside the pinavia", "thats why i want the elevation control").
@@ -2115,6 +2128,29 @@ internal static class ToolTest
                 foreach (var u in p.used) { bool along = name == "Turbine" && (u.Key == "sweep_size" || u.Key == "split") && d.used[u.Key] < u.Value - 0.1; double least = Sheet.Find(c.Shape, u.Key)?.least ?? 0; Check(along ? Math.Abs(d.used[u.Key] - Math.Max(least, u.Value * v / h.value)) < 0.5 : Math.Abs(d.used[u.Key] - u.Value) < 0.1, $"at {v:0} m {u.Key} changes from {u.Value} to {d.used[u.Key]}"); } now = d; moved++;
             }
             Check(stopped && moved > 0, $"{name}: moved {moved} times, stopped {stopped}");
+        });
+        Test("tool: a pull stops at the tightest bend that is allowed", () =>
+        {
+            // In the game on 27 December 2026 a loop that was pulled below "Tightest loop" left nothing on the map.
+            var city = new FakeCity(); foreach (bool one in new[] { false, true })
+            {
+                var c = Pick("Cloverleaf"); Check(c.Fix("least_loop_radius", 70), "no such setting"); c.Fix("loop_radius", 90); var a = Aim.At(city, new V(), c); var p = Plan(city, c, a, "Cloverleaf", true); if (p == null) return;
+                c.Drag(p, p.Handles().First(x => x.knob == "loop_radius"), one, 50); var d = Plan(city, c, a, "pulled to 50 m", true); if (d != null) Check(Math.Abs((one ? d.ramps.Concat(d.used).Where(x => x.Key.StartsWith("loop_radius@")).Min(x => x.Value) : d.used["loop_radius"]) - 70) < 0.5, $"alone {one}: it stops elsewhere");
+            }
+        });
+        Test("tool: right turns with exits of their own follow a pull inward, Turbine", () =>
+        {
+            // In the game on 27 December 2026 nothing fitted once they ran around the outside, not even the place that they had: "no room beside the left turns".
+            var city = new FakeCity(); var c = Pick("Turbine"); foreach (var v in new Dictionary<string, double> { ["sweep_size"] = 145, ["sweep_roundness"] = 25, ["split"] = 130, ["swing"] = 16, ["swing_radius"] = 177, ["outer_radius"] = 145 }) c.Fix(v.Key, v.Value);
+            var a = Aim.At(city, new V(), c); var q = c.Ask(a, 5); for (int i = 1; i <= 4; i++) { q["settings"][Solver.One(Settings.kOuter, "right" + i)] = 480; q["settings"][Solver.One(Settings.kInside, "right" + i)] = 0; }
+            var first = Ask(city, q.ToString()); Check((bool)first["ok"], "out there: " + first["refused"]); if (!(bool)first["ok"]) return; var p = Drawn.Of(first["plans"][0], a, c.rotation); c.Hold(p, true, true); Func<Drawn, double> exits = d => (double)d.turns["right1"][0], lies = d => d.ramps[Solver.One(Settings.kOuter, "right1")]; Check(exits(p) == 0 && Math.Abs(lies(p) - 480) < 2, $"it starts at {lies(p):0} m, exits shared: {exits(p)}");
+            var h = p.Handles().First(x => x.knob == Settings.kOuter); var now = p; foreach (double v in new[] { 470.0, 400, 330, 260 })
+            {
+                c.Drag(p, h, false, v); JObject r; Drawn d; do { r = Ask(city, c.AskOn(a, now, true, 5).ToString()); d = (bool)r["ok"] ? Drawn.Of(r["plans"][0], a, c.rotation) : null; } while (c.Again(d, d == null ? r["refused"].ToString() : null));
+                Check(d != null, $"at {v:0} m: {r["refused"]}"); if (d == null) continue; Whole(city, r, $"Turbine at {v:0} m"); Check(Math.Abs(lies(d) - v) < 2, $"asked for {v:0} m it runs at {lies(d):0} m"); Check(Math.Abs(d.used["sweep_size"] - p.used["sweep_size"]) < 0.1, "the left turns change"); now = d;
+            }
+            // And another change afterwards, which asks without the shapes that are shown.
+            c.Hold(now, true, true); Check(Plan(city, c, a, "Turbine after the pull", true) != null, "asked anew nothing fits");
         });
         foreach (string name in new[] { "Cloverleaf", "Cloverleaf with C-D roads", "Turbine" }) Test($"tool: outer ramps inside the loops change level, {name}", () =>
         {
