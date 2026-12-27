@@ -116,6 +116,8 @@ namespace Instachange
         public void Drag(Drawn plan, Drawn.Handle h, bool one, double? to)
         {
             Hold(plan, true, true); m_Rest = null; m_Single = null; m_Swung = false; if (to == null) return;
+            // It stops at the tightest bend that the player allows, as it does at the end of its slider: below that nothing fits.
+            if (h.knob.EndsWith("_radius", StringComparison.Ordinal) && h.knob != "ring_radius" && m_General.TryGetValue(h.knob == "loop_radius" ? "least_loop_radius" : "least_ramp_radius", out double tight)) to = Math.Max(to.Value, tight);
             // The bend and the straights of a right turn that got wider by itself (see Ends.Split) belong together.
             if (one && h.own != null && m_Held != null && plan.ramps.TryGetValue(h.own.Replace("outer_radius@", "lead@"), out double straight)) m_Held[h.own.Replace("outer_radius@", "lead@")] = straight;
             if (one) { if (h.knob == kSweep) Pulled(h.own, to.Value); else Fix(h.own, to.Value, kFine); if (h.knob == Settings.kOuter) { Lies(plan, h.own); if (to.Value < h.value) Stop(h.own, h.value, to.Value, true); } m_Single = h.own; return; }
@@ -195,7 +197,7 @@ namespace Instachange
             m_Own[Settings.kLedWas + end] = Fixed(Settings.kStub, out double usual) || Held(Settings.kStub, out usual) || plan.used.TryGetValue(Settings.kStub, out usual) ? usual : Sheet.Find(Shape, Settings.kStub)?.usual ?? 30; return true;
         }
         /// <summary>The same for a plan, with its bridges as well. one: for a change of one ramp alone.</summary>
-        public void Hold(Drawn plan, bool one = false, bool always = false) { Hold(plan.type, plan.used, one ? plan.ramps : null, always); m_Steep = plan.steeper; if (m_Held == null) return; m_Swapped = plan.swapped; if (plan.tighter) m_Held[Settings.kTight] = 2; }
+        public void Hold(Drawn plan, bool one = false, bool always = false) { foreach (string x in m_Own.Keys.Where(x => x.StartsWith(Settings.kOuter + "@", StringComparison.Ordinal) && plan.ramps.ContainsKey(x)).ToList()) Lies(plan, x); Hold(plan.type, plan.used, one ? plan.ramps : null, always); m_Steep = plan.steeper; if (m_Held == null) return; m_Swapped = plan.swapped; if (plan.tighter) m_Held[Settings.kTight] = 2; }
         private string[] m_Swapped;
         /// <summary>Sizes of one ramp alone, by names of Solver.One. They belong to the interchange that is being shaped, so the next one begins without them.</summary>
         private readonly Dictionary<string, double> m_Own = new Dictionary<string, double>();
@@ -365,6 +367,8 @@ namespace Instachange
         private static readonly double[] s_Parts = { 0.2, 0.5, 1 }, s_Quick = { 0.5, 1, 0.5, 1 };
         /// <summary>For quick pulls: in so many steps first only one size alone gives way. That is answered in hundredths of a second, and mostly it is enough. A search through all of them takes up to a second.</summary>
         private const int kAlone = 2;
+        /// <summary>For a ramp that is pulled alone the others may go only this part of the usual way.</summary>
+        private double Room => Single ? Calm.s_Room.value / 100 : 1;
         private static double[] Parts => Calm.Quick ? s_Quick : s_Parts;
         /// <summary>The next question is such a one.</summary>
         private bool m_First;
@@ -430,6 +434,7 @@ namespace Instachange
             if (m_Step < 0 || m_Held == null && m_Firm == null || Calm.s_Like == Calm.Like.First) return false; // 0.1.0 had no sizes that give way
             // First without the right turns that go along: then those are laid anew, also with other radii, before any other size gives way for them.
             if (plan == null && TurnsFirst) { m_Went = false; m_Free = true; return true; }
+            if (Single && plan == null && Calm.s_Room.value <= 0) return false;
             if (plan == null && Inward && m_Grows != 1 && GoAlong(m_Grows)) return true;
             if (Inward || Single && plan != null && m_Firm == null) return false;
             if (plan == null && m_Firm == null && MoveOut(said)) return true;
@@ -449,8 +454,8 @@ namespace Instachange
             if (Calm.Quick && m_Step == 0 && !m_Moving) m_Step = 1; // once it is let go, only time counts: the second step finds all that the first one does
             if (Clicked && m_Step == kAlone) m_Step++; // all at once, half as far: where that fits the next step finds it too
             if (late && m_Step < Parts.Length) m_Step = Parts.Length; // the best step so far, or as it was
-            if (m_Step < Parts.Length) { m_First = Calm.Quick && m_Step < kAlone; m_Part = Parts[m_Step++]; if (m_Part >= 1 && !m_First) m_Swapped = null; return true; }
-            if (m_Fits > 0 && m_Step == Parts.Length) { m_Step++; m_First = Calm.Quick && m_Fits <= kAlone; m_Part = Parts[Math.Min(m_Fits, Parts.Length) - 1]; m_Swapped = m_Part >= 1 && !m_First ? null : m_FirmSwapped; return true; }
+            if (m_Step < Parts.Length) { m_First = Calm.Quick && m_Step < kAlone; m_Part = Parts[m_Step++] * Room; if (m_Part >= 1 && !m_First) m_Swapped = null; return true; }
+            if (m_Fits > 0 && m_Step == Parts.Length) { m_Step++; m_First = Calm.Quick && m_Fits <= kAlone; m_Part = Parts[Math.Min(m_Fits, Parts.Length) - 1] * Room; m_Swapped = m_Part >= 1 && !m_First ? null : m_FirmSwapped; return true; }
             m_Held = m_Firm; m_Swapped = m_FirmSwapped; Firm(); m_Step = -1; return true;
         }
 

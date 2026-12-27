@@ -20,17 +20,19 @@ internal static class Checks
     private static string Both()
     {
         Func<Player, Dictionary<string, string>> points = p => p.tool.Plan.Points().Where(h => h.track != null && p.tool.Plan.can.Contains(h.track)).GroupBy(h => h.track).ToDictionary(g => g.Key, g => string.Join(" ", g.Select(h => h.knob).OrderBy(x => x, StringComparer.Ordinal)));
-        int pulled = 0; string near = ""; foreach (string type in Solver.Recipes.Where(r => !r.drawn && Catalog.Of(r.name) != null).Select(r => r.name))
+        int pulled = 0, kind = 0; string near = ""; foreach (string type in Solver.Recipes.Where(r => !r.drawn && Catalog.Of(r.name) != null).Select(r => r.name))
         {
             var p = new Player(Play.Land(0, 1)); p.Pick(type); if (!p.Place(new V(0, 0))) continue; var before = points(p);
             foreach (string ramp in p.tool.Plan.can.Where(t => p.tool.Plan.roads.Where(r => r.track == t).Sum(r => (r.curve[3].Flat - r.curve[0].Flat).Length) > 130)) if (!before.TryGetValue(ramp, out string has) || !has.Contains(Pull.kAside)) return $"{type}, {ramp}: only {has}";
             foreach (var hold in p.Points().Where(x => x.knob == Pull.kAside)) foreach (var o in p.Points().Where(x => x.own != hold.own && x.track == hold.track)) if ((o.at.Flat - hold.at.Flat).Length < 24) near += $"; {type}, {hold.track}: {(o.at.Flat - hold.at.Flat).Length:0} m to {o.knob}";
             if (!p.Points().Any(x => x.knob == Pull.kAside)) continue; string was = p.tool.Plan.key; p.See(p.Points().First(x => x.knob == Pull.kAside).at.Flat); p.Over(p.Points().First(x => x.knob == Pull.kAside).at.Flat); p.Run(12); p.Rest(); if (p.tool.Plan?.key != was) return $"{type}: pointing at a point changes the shape";
             var h = p.Points().FirstOrDefault(x => x.knob == Pull.kAside && !x.track.StartsWith("right", StringComparison.Ordinal)); if (h.own == null) continue; p.See(h.at.Flat); p.Run(12); h = p.Points().First(x => x.own == h.own); V away = h.at.Flat * (1 / Math.Max(1, h.at.Flat.Length));
-            if (!p.Pull(h, away * 8, 0.4)) continue; p.Rest(); if (!p.Good) continue; pulled++; var after = points(p);
+            bool did = p.Pull(h, away * 25, 0.6); p.Rest(); if (!did) continue; if (!p.Good) continue; pulled++; var after = points(p);
+            // Without Shift all of its kind go along, and by as much.
+            if (p.tool.Plan.pulls.TryGetValue(h.track, out var mine) && Math.Abs(mine.aside) > 4) foreach (var x in Alike.Of(p.tool.Plan, h.track)) if (!p.tool.Plan.pulls.TryGetValue(x.ramp, out var its) || Math.Abs(Math.Abs(its.aside) - Math.Abs(mine.aside)) > 0.5) return $"{type}: {h.track} is pulled {mine.aside:0.0} m aside, {x.ramp} {(its == null ? 0 : its.aside):0.0} m"; else kind++;
             if (after.TryGetValue(h.track, out string now) && now != before[h.track]) return $"{type}, {h.track}: {before[h.track]} before the drag, {now} after it";
         }
-        if (near != "") return "too near" + near; return pulled < 8 ? $"only {pulled} pulls" : null;
+        if (near != "") return "too near" + near; return pulled < 8 || kind < 12 ? $"only {pulled} pulls, {kind} ramps that go along" : null;
     }
 
     /// <summary>On uneven land the search may find nothing that fits, and the game takes what came nearest. After another change Undo has to bring that back, and the map may not stay empty.</summary>
