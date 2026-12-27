@@ -149,7 +149,7 @@ namespace Instachange
             "LANES", "Lanes", "LANES_HINT", "In each direction", "HIGHWAY_LANES", "Highway lanes", "ROAD_LANES", "Road lanes", "ROAD_LANES_HINT", "In each direction", "SPOKES", "Number of roads", "SPOKES_HINT", "How many roads meet", "ANGLE", "Crossing angle", "ANGLE_HINT", "Between the two roads", "GAP", "Middle gap", "GAP_HINT", "Between the highway's directions",
             "BEND_FIRST", "Highway 1 curve", "BEND_SECOND", "Highway 2 curve", "BEND_THROUGH", "Main highway curve", "BEND_ENDING", "Ending highway curve", "BEND_HIGHWAY", "Highway curve", "BEND_ROAD", "Road curve",
             "BEND_HINT", "Middle: straight. Left or right: curved.", "STRAIGHT", "Straight",
-            "PLACE", "Place", "shape", "Shape", "joints", "Ramp ends", "legs", "Road ends", "slopes", "Grades and heights", "limits", "Limits",
+            "shape", "Shape", "joints", "Ramp ends", "legs", "Road ends", "slopes", "Grades and heights", "limits", "Limits",
             "FIXED", "Locked. Click to unlock.", "FREE", "Automatic. Click to lock.", "HELD", "Click to lock for the next interchange too.",
             "SIMPLE", "Simple", "SIMPLE_HINT", "Main settings", "ADVANCED", "Advanced", "ADVANCED_HINT", "All settings",
             "AUTO", "Auto change all", "AUTO_HINT", "Other sizes follow each change",
@@ -207,7 +207,7 @@ namespace Instachange
         /// <summary>The key, on the same page.</summary>
         public const string kFreeze = "Freeze or unfreeze", kFreezeAbout = "Keeps the interchange in place, or lets it follow the pointer again.";
 
-        public const string kCategory = "Instachange Interchanges", kText = "Instachange.TEXT", kSetting = "Instachange.SETTING", kAbout = "Instachange.ABOUT";
+        public const string kCategory = "Instachange Interchanges", kText = "Instachange.TEXT", kSetting = "Instachange.SETTING", kAbout = "Instachange.ABOUT", kPreset = "Instachange.PRESET";
 
         /// <summary>Ids that stand there twice: the last one would win.</summary>
         internal static IEnumerable<string> Twice() => s_Texts.Where((x, i) => i % 2 == 0).GroupBy(x => x).Where(g => g.Count() > 1).Select(g => g.Key);
@@ -220,6 +220,7 @@ namespace Instachange
             var r = new Dictionary<string, string> { [$"SubServices.NAME[{kCategory}]"] = "Instachange", [$"Assets.SUB_SERVICE_DESCRIPTION[{kCategory}]"] = "Interchanges made to fit the spot." };
             foreach (var t in Tiles.Append(Clean)) { r[$"Assets.NAME[{t.Prefab}]"] = t.title; r[$"Assets.DESCRIPTION[{t.Prefab}]"] = t.text; }
             for (int i = 0; i < s_Settings.Length; i += 3) { r[$"{kSetting}[{s_Settings[i]}]"] = s_Settings[i + 1]; r[$"{kAbout}[{s_Settings[i]}]"] = s_Settings[i + 2]; }
+            foreach (var p in Tiles.SelectMany(t => Preset.Of(t.type))) r[$"{kPreset}[{p.name}]"] = p.name;
             for (int i = 0; i < s_Texts.Length; i += 2) r[$"{kText}[{s_Texts[i]}]"] = s_Texts[i + 1];
             return r;
         }

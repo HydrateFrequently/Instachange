@@ -1439,11 +1439,59 @@ internal static class ToolTest
             {
                 ["a size"] = () => c.Fix("loop_radius", 90), ["a general setting"] = () => c.Fix("max_height", 30), ["the size of all"] = () => c.Across = 1200, ["the rotation"] = () => c.rotation = 45, ["the angle"] = () => c.angle = 75, ["the lanes"] = () => c.SetLanes(4, false),
                 ["a bend"] = () => c.Bend(false, 1), ["one side"] = () => c.Bend(true, true, -1), ["the gap"] = () => c.gap = 40, ["a preference"] = () => c.low = false, ["flip"] = () => c.TurnOver(a, d, true), ["the order"] = () => c.Order(3, d.type), ["a ramp"] = () => c.PullRamp(d, ramp, 0.5, 9),
-                ["another kind"] = () => Check(c.Switch(d, "loop1") || c.Switch(d, "loop NE") || d.roads.Select(r => r.track).Distinct().Any(t => c.Switch(d, t)), "no ramp has another kind"), ["traffic rules"] = () => c.tidy = false, ["reset"] = () => c.FreeAll()
+                ["another kind"] = () => Check(c.Switch(d, "loop1") || c.Switch(d, "loop NE") || d.roads.Select(r => r.track).Distinct().Any(t => c.Switch(d, t)), "no ramp has another kind"), ["traffic rules"] = () => c.tidy = false, ["a square"] = () => c.Take(Preset.Of("Cloverleaf")[1]), ["reset"] = () => c.FreeAll()
             };
             c.Fix("ramp_slope", 5); c.Hold(d); var back = new List<Tuple<string, string, string, Action>>();
             foreach (var x in changes) { back.Add(Tuple.Create(x.Key, c.Told(), c.Ask(a, 1).ToString(), c.Keep())); x.Value(); Check(c.Told() != back.Last().Item2, x.Key + ": not seen as a change"); }
             back.Reverse(); foreach (var x in back) for (int twice = 0; twice < 2; twice++) { x.Item4(); Check(c.Told() == x.Item2 && c.Ask(a, 1).ToString() == x.Item3, x.Item1 + ": not as it was"); c.Fix("loop_radius", 70); c.Fix("max_height", 25); c.Bend(false, 0.5); c.PullRamp(d, ramp, 0.4, 5); }
+        });
+
+        Test("tool: the squares of the panel", () =>
+        {
+            var texts = Catalog.Texts(); var icons = new HashSet<string>();
+            foreach (var t in Catalog.Tiles)
+            {
+                var all = Preset.Of(t.type); if (t.type == null) { Check(all.Count == 0, "squares for the best type"); continue; } Check(all.Count >= 3 && all.Count <= 8 && all.Any(p => p.type == t.type && p.sizes.Count == 0), $"{t.title}: {all.Count} squares"); Check(all.Select(p => p.name).Distinct().Count() == all.Count, t.title + ": two squares with one name");
+                foreach (var p in all)
+                {
+                    string what = $"{t.title}, {p.name}"; if (p.type == t.type) Check(icons.Add(p.Icon), what + ": an icon twice"); Check(File.Exists(Path.Combine(Source(), "UI/icons", p.Icon + ".svg")), $"{what}: no icon {p.Icon}, run tests/presets/run.sh"); Check(p.name.Length <= 21 && texts.ContainsKey($"{Catalog.kPreset}[{p.name}]"), what + ": its name");
+                    // A click after much was set: what makes the shape starts anew, all else stays, and one step takes it back.
+                    var c = Pick(t.type); c.SetLanes(4, false); c.angle = 95; c.Bend(false, 0.3); c.gap = 40; c.Fix("max_height", 33); c.Fix("leg_length@A_ahead", 200); c.low = false; var row = Sheet.Of(c.type).First(r => r.section == "shape"); c.Fix(row.name, row.most); c.Across = 900; string before = c.Told(); var back = c.Keep(); double angle = c.angle;
+                    c.Take(p); Check(c.type.name == p.type && c.Is(p) && all.Count(c.Is) == 1, what + ": not the one that is lit"); foreach (var x in p.sizes) Check(c.Fixed(x.Key, out double v) && Math.Abs(v - x.Value) < 1e-9, $"{what}: {x.Key} can't be {x.Value}");
+                    Check(c.lanes == 4 && c.gap == 40 && Math.Abs(c.bend - 0.3) < 1e-9 && !c.low && c.Fixed("max_height", out double h) && h == 33 && c.Fixed("leg_length@A_ahead", out double leg) && leg == 200 && c.Across == null && (p.sizes.ContainsKey("arms") || Math.Abs(c.angle - Math.Max(c.LeastAngle, Math.Min(c.MostAngle, angle))) < 1e-9), what + ": what stays");
+                    var other = Sheet.Of(c.type).FirstOrDefault(r => r.section == "shape" && !p.sizes.ContainsKey(r.name)); if (other != null) { c.Fix(other.name, other.least); Check(!all.Any(q => c.Is(q) && q.sizes.Count == p.sizes.Count), what + ": lit although another size is set"); }
+                    back(); Check(c.Told() == before, what + ": not taken back");
+                }
+            }
+        });
+
+        // What the icons promise: every square is found, with its sizes, where players use it. At other angles some of them have no room, as any shape does.
+        foreach (int part in Enumerable.Range(0, 6)) Test("tool: the shapes of the squares, " + (part + 1), () =>
+        {
+            foreach (var p in Catalog.Tiles.SelectMany(t => Preset.Of(t.type)).Distinct().Where((x, i) => i % 6 == part)) foreach (int lanes in new[] { 2, 3, 4 })
+            {
+                var land = new FakeCity(); var c = Pick(p.type); c.SetLanes(lanes, false); c.Take(p); var a = Aim.At(land, new V(), c); var d = Plan(land, c, a, $"{p.type}, {p.name}, {lanes} lanes", p.type != "Half diamond"); if (d == null) continue;
+                foreach (var x in p.sizes) if (d.used.TryGetValue(x.Key, out double used)) Check(Math.Abs(used - x.Value) < 0.06, $"{p.type}, {p.name}: {x.Key} is {used} and not {x.Value}");
+            }
+        });
+
+        Test("tool: the icons of the squares are turned as the interchange is", () =>
+        {
+            Func<Drawn, List<V>> places = d => d.roads.Where(r => !r.track.StartsWith("A") && !r.track.StartsWith("B") && !r.track.StartsWith("road")).SelectMany(r => new[] { r.curve[0].Flat, r.curve[3].Flat }).ToList();
+            Func<string, bool, bool, List<V>> of = (type, left, flip) =>
+            {
+                var land = new FakeCity { left = left }; var c = Pick(type); c.left = left; var a = Aim.At(land, new V(), c); var d = Plan(land, c, a, type); if (d == null || !flip) return d == null ? null : places(d); c.TurnOver(a, d, true); d = Plan(land, c, a, type + ", flipped"); return d == null ? null : places(d);
+            };
+            foreach (string type in new[] { "Folded diamond", "Trumpet", "Three flyovers and a loop" })
+            {
+                var drawn = of(type, false, false); if (drawn == null) continue;
+                foreach (bool left in new[] { false, true }) foreach (bool flip in new[] { false, true })
+                {
+                    var now = of(type, left, flip); if (now == null) continue; string joins = Solver.Recipes.First(r => r.name == type).joins, turn = Preset.Mirror(joins, left, flip); Func<string, double> off = m => drawn.Average(p => now.Min(q => (q - new V(m.Contains("x") ? -p.x : p.x, m.Contains("y") ? -p.z : p.z)).Length));
+                    // Flipped it is solved anew, so it is only about the same.
+                    double far = off(turn); Check(far < (flip ? 20 : 1), $"{type}{(left ? ", left" : "")}{(flip ? ", flipped" : "")}: {far:0} m from its icon turned \"{turn}\""); if (turn != "" && type != "Three flyovers and a loop") Check(far < off("") / 2, $"{type}: nearer to its icon as it is drawn");
+                }
+            }
         });
 
         Test("tool: undo, one change at a time", () =>

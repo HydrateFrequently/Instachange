@@ -80,3 +80,26 @@
 .instachange-tab-button.instachange-on { background-color: var(--accentColorNormal); }
 .instachange-dot { position: absolute; top: 3rem; right: 3rem; width: 6rem; height: 6rem; border-radius: 3rem; background-color: var(--highlightYellow); }
 .legacy-interface .instachange-dot { background-color: var(--warningColor); }
+/* Two check boxes with their names in one row. */
+.instachange-ticks { display: flex; flex-direction: row; align-items: center; height: 24rem; margin-right: -16rem; }
+.instachange-half { flex: 1 1 0; display: flex; flex-direction: row; align-items: center; }
+.instachange-half .instachange-box { width: 17rem; height: 17rem; box-sizing: border-box; padding: 1rem; }
+.instachange-half-name { margin-left: 5.1rem; font-size: var(--fontSizeXS); color: var(--textColor); white-space: nowrap; }
+/* The variations fill the lower left of Advanced; the settings above them give up that much, so the panel keeps its size. One row where a road crosses, else two with larger squares. */
+.instachange-more.instachange-above-1 { height: 408rem; }
+.instachange-more.instachange-above-2 { height: 336rem; }
+.instachange-squares { flex: 0 0 auto; height: 48rem; box-sizing: border-box; padding: 2rem 12rem; }
+.instachange-above-2 + .instachange-squares { height: 120rem; padding: 4rem 12rem; }
+.instachange-squares-row { display: flex; flex-direction: row; }
+.instachange-squares-row:first-child:not(:last-child) { margin-bottom: 4rem; }
+.instachange-square { width: 44rem; height: 44rem; margin-right: 3rem; }
+.instachange-above-2 + .instachange-squares .instachange-square { width: 54rem; height: 54rem; margin-right: 4rem; }
+/* The seven of a double roundabout have just room in one row. */
+.instachange-squares-many .instachange-square { width: 40rem; }
+.instachange-square-button { width: 100%; height: 100%; box-sizing: border-box; padding: 0; border-radius: 3.4rem; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+.instachange-square-button.instachange-on { background-color: var(--accentColorNormal); }
+.instachange-square-button img { width: 40rem; height: 40rem; }
+.instachange-above-2 + .instachange-squares .instachange-square-button img { width: 52rem; height: 52rem; }
+.instachange-mirror-x { transform: scale(-1, 1); }
+.instachange-mirror-y { transform: scale(1, -1); }
+.instachange-mirror-xy { transform: scale(-1, -1); }

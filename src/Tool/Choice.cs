@@ -489,6 +489,21 @@ namespace Instachange
             variant = 1; angle = Math.Max(LeastAngle, Math.Min(MostAngle, angle)); foreach (bool second in new[] { false, true }) foreach (bool behind in new[] { false, true }) Bend(second, behind, BendOf(second, behind));
         }
 
+        /// <summary>
+        /// Shapes the interchange as one of the squares: all sizes of the type start anew, also those that were locked or belong to one ramp, and only what makes the square is set. Lanes, angle, curves, the general
+        /// settings, the mirror image and the road ends stay. The square can belong to the other tile of the same interchange, and then the type is that one.
+        /// </summary>
+        public void Take(Preset to)
+        {
+            var ends = m_Own.Where(x => IsEnd(x.Key)).ToList(); LetGo(); ForgetOwn(); foreach (var x in ends) m_Own[x.Key] = x.Value;
+            if (type?.name != to.type) type = Solver.Recipes.First(r => r.name == to.type);
+            m_Sizes.Remove(type.name); Across = null; variant = 1; foreach (var x in to.sizes) Fix(x.Key, x.Value); angle = Math.Max(LeastAngle, Math.Min(MostAngle, angle));
+        }
+        /// <summary>The interchange is shaped as this square and nothing of its shape is set beside that.</summary>
+        public bool Is(Preset p) => !IsMixed && type?.name == p.type && layers == 0 && Across == null && m_Own.Keys.All(IsEnd) && (m_Sizes.TryGetValue(type.name, out var l) ? l.Count == p.sizes.Count && p.sizes.All(x => l.TryGetValue(x.Key, out double v) && Math.Abs(v - x.Value) < 1e-6) : p.sizes.Count == 0);
+        /// <summary>A size of one road end, not of the interchange.</summary>
+        private static bool IsEnd(string own) { int at = own.IndexOf('@'); string name = at < 0 ? own : own.Substring(0, at); return name == Settings.kStub || s_Led.Contains(name); }
+
         private Dictionary<string, double> Of(string name)
         {
             if (Sheet.IsGeneral(name)) return m_General;
