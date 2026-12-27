@@ -1706,6 +1706,18 @@ internal static class ToolTest
             }
             Check(new Glide().Now(p, p, 0) == p && new Glide().Now(p, null, 0) == p, "nothing to glide, and it does");
         });
+        Test("tool: what was pulled stays when it is let go", () =>
+        {
+            var city = new FakeCity(); var c = Pick("Cloverstack"); var a = Aim.At(city, new V(), c); var p = Plan(city, c, a, "Cloverstack", true); if (p == null) return; int steep = 0;
+            foreach (var h in p.Handles().Where(x => x.knob != Drawn.kBend && x.knob != Settings.kStub).GroupBy(x => x.knob).Select(g => g.First())) foreach (double by in new[] { -20.0, 20 })
+            {
+                c.Hold(p, true, true); c.Drag(p, h, false, h.value + by); var q = c.AskOn(a, p, true, 8); q["nearest"] = false; var r = Ask(city, q.ToString()); if (!(bool)r["ok"]) continue; var on = Drawn.Of(r["plans"][0], a, 0); if (!on.steeper) continue; steep++;
+                var kept = c.Keep(); Check(p.steeper || c.Again(on, null), $"{h.knob} {by}: nothing gives way for gentler slopes, so this shows nothing"); kept(); c.Stays(); Check(!c.Again(on, null), $"{h.knob} {by}: sizes give way after the pull");
+                r = Ask(city, c.AskOn(a, on, false, 8).ToString()); Check((bool)r["ok"], $"{h.knob} {by}: does not fit at rest"); if (!(bool)r["ok"]) continue; var d = Drawn.Of(r["plans"][0], a, 0);
+                foreach (string ramp in on.roads.Select(x => x.track).Where(x => x.StartsWith("right") || x.StartsWith("left")).Distinct()) Check(Shifted(on, d, ramp) < 1, $"{h.knob} {by}: {ramp} moves by {Shifted(on, d, ramp):0} m when it is let go");
+            }
+            Check(steep > 0, "no pull that gets steeper");
+        });
         foreach (string type in new[] { "Cloverleaf", "Turbine", "Stack" }) Test("interface: in a hurry the same plans, " + type, () =>
         {
             var hills = new FakeCity { ground = v => 500 + 7 * Math.Sin(v.x / 170) * Math.Cos(v.z / 140) }; var c = Pick(type); var a = Aim.At(hills, new V(), c); var p = Plan(hills, c, a, type, true); if (p == null) return; int fits = 0, not = 0;

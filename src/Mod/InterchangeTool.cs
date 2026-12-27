@@ -571,7 +571,7 @@ namespace Instachange
                 if ((hand?.held ?? applyAction.IsPressed()) || (m_Alone || m_Slow) && button != null && button.isPressed) return false;
                 if (m_Click) { m_Click = false; m_Dragged = null; Switch(m_DragPlan, m_DragTrack); return false; }
                 if (m_Still) { m_Dragged = null; return false; }
-                Follow(true); if (m_LiveFor == null) { m_Dragged = null; return false; }
+                Follow(true); if (m_LiveFor == null) { m_Dragged = null; return false; } choice.Stays();
                 // The last question of the drag goes on as one like any other. Until it has its answer the newest plan stays. What the held sizes do not allow makes them give way, as with a slider.
                 End(); m_Old = m_Live; m_Trials.Clear(); m_Dragged = null; m_Bending = false; if (m_GrabKey != null) m_Apart.Drop(m_GrabKey); Change(); m_MovedAt -= kRest; m_Relax = choice.Holds; return false;
             }

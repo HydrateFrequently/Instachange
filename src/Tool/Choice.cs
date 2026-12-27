@@ -301,6 +301,10 @@ namespace Instachange
         private int m_Fits = -1;
         /// <summary>The plan that is held has steep slopes itself, so another one with them is no worse.</summary>
         private bool m_Steep;
+        /// <summary>
+        /// A pull is over. Shapes with steeper slopes than usual are taken now as they were on the way: gentler ones would take other sizes, and right turns would jump by hundreds of metres to a place that nobody chose.
+        /// </summary>
+        public void Stays() { m_Steep = true; }
         private void Firm() { m_Step = 0; m_Part = 0; m_Firm = null; m_FirmSwapped = null; m_Fits = -1; }
         /// <summary>While sizes give way, nobody needs to see what comes nearest to a try on the way.</summary>
         private bool Giving => m_Firm != null;
