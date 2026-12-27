@@ -254,8 +254,8 @@ function Panel({ s }) {
     // Simple also keeps what the player has set and what the advice speaks of, so nothing works out of sight. At the end it moves nothing.
     const extra = s.advanced ? [] : [...left.filter(x => x.key === "bend" && s.hasBend && (s.bend || s.bendSplit) || x.key === "secondBend" && s.hasSecondBend && (s.secondBend || s.secondBendSplit)), ...rest.filter(r => r.fixed || r.advised).map(sized)];
     const part = section => rest.filter(r => r.section === section); // one title for a few settings of the highways, so that all of them have room
-    // Below them, on the tab of the highways, the squares. A road that crosses has more settings of its own, so there they stand in one row.
-    const squares = s.advanced && highways && s.presets ? (road ? 1 : 2) : 0;
+    // Below them, on the tab of the highways, the squares. A road that crosses and a highway that ends have more settings of their own, so there they stand in one row.
+    const squares = s.advanced && highways && s.presets ? (road || s.joins === "end" ? 1 : 2) : 0;
     const wanted = name => name !== tab && rows.some(r => HIGHWAYS.has(r.name) === (name === "HIGHWAYS") && (r.advised || r.name === s.over));
     return h("div", { className: "instachange-panel" + (s.advanced ? " instachange-tall" : ""), ref: edge },
         h("div", { className: "instachange-top" },
@@ -283,8 +283,8 @@ function Panel({ s }) {
             shown,
             extra),
         s.advanced && h(Scrollable, { key: tab, className: "instachange-more" + (squares ? " instachange-above-" + squares : ""), vertical: true, trackVisibility: "reserve" },
-            left.length + (highways ? part("shape") : []).length > 0 && h("div", { className: "instachange-part" }, left, part("shape").map(sized)), // they go on from the rows above, so they need no title
-            (highways ? [["legs"], ["slopes", "limits"]] : [["shape"], ["joints"], ["slopes"], ["limits"]]).map(k => { const these = k.flatMap(part); return these.length > 0 && h(Group, { key: k[0], title: t(k[0]) }, these.map(sized)); }),
+            left.length + part("shape").length > 0 && h("div", { className: "instachange-part" }, left, part("shape").map(sized)), // they go on from the rows above, so they need no title
+            (highways ? [["legs"], ["slopes", "limits"]] : [["joints"], ["limits", "slopes"]]).map(k => { const these = k.flatMap(part); return these.length > 0 && h(Group, { key: k[0], title: t(k[0]) }, these.map(sized)); }),
             highways && h("div", { className: "instachange-part instachange-ticks" }, ["tidy", "realistic"].map(n => h(Tick, { key: n, on: s[n], name: t(n.toUpperCase()), about: t(n.toUpperCase() + "_HINT"), onSet: v => click(n, v) })))),
         squares > 0 && h(Squares, { key: "squares", s, texts, rows: squares }),
         h("div", { className: "instachange-foot" },
