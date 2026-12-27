@@ -258,6 +258,14 @@ namespace Instachange
         private IEnumerator Alone()
         {
             yield return Again(); var all = m_Tool.Handles.Where(h => h.own != null && h.knob != Settings.kStub).ToList(); if (all.Count == 0) yield break; yield return Drag(all[0], 15, $"dragging {all[0].own} alone", true, 0); m_Hand.alone = false;
+            // Without Shift all of its kind go, also at the second pull, and also the one that was changed alone (owner, 27 December 2026).
+            string knob = all[0].knob; Func<Dictionary<string, double>> sizes = () => m_Tool.Handles.Where(h => h.knob == knob && h.own != null).GroupBy(h => h.own).ToDictionary(g => g.Key, g => g.First().value);
+            foreach (string which in new[] { "first", "second" })
+            {
+                var h = m_Tool.Handles.FirstOrDefault(x => x.own == all[0].own); if (h.own == null) yield break; var before = sizes(); yield return Drag(h, 10, $"{which} pull of {h.own} without Shift", false, 0); var after = sizes(); if (!after.TryGetValue(h.own, out double now)) continue;
+                double by = now - before[h.own]; var stay = before.Where(x => after.TryGetValue(x.Key, out double to) && Math.Abs(to - x.Value - by) > 1.1).Select(x => FormattableString.Invariant($"{x.Key} {after[x.Key] - x.Value:0.#} m")).ToList();
+                m_To.Add($"{which} pull of {h.own} without Shift: all of its kind go along", stay.Count == 0 ? Results.kPass : Results.kLook, stay.Count == 0 ? null : FormattableString.Invariant($"it went {by:0.#} m, but ") + string.Join(", ", stay));
+            }
         }
 
         private IEnumerator Drag(Drawn.Handle was, double by, string what, bool alone, double view)

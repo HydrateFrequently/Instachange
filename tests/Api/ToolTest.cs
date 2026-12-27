@@ -375,6 +375,38 @@ internal static class ToolTest
                 finally { Sheet.Tight = false; }
             }
         });
+        // Only Shift + drag moves one ramp alone (owner, 27 December 2026: "shift+click drag should make asymetric moves only"). A plain pull moves all of its kind, also after a pull before it, and by as much where one was changed alone.
+        foreach (string type in new[] { "Stack", "Turbine", "Cloverstack", "Cloverleaf", "Three flyovers and a loop", "Diamond" }) Test("tool: a plain pull moves all of its kind, " + type, () =>
+        {
+            var city = new FakeCity(); var c = Pick(type); var a = Aim.At(city, new V(), c); var first = Plan(city, c, a, type, true); if (first == null) return; int pulls = 0, twins = 0;
+            foreach (string knob in first.Handles().Where(h => h.own != null && h.knob != Drawn.kBend).Select(h => h.knob).Distinct().ToList())
+            {
+                c.FreeAll(); var p = first; Func<Drawn, List<Drawn.Handle>> kind = d => d.Handles().Concat(d.ends).Where(h => h.knob == knob && h.own != null).GroupBy(h => h.own).Select(g => g.First()).ToList();
+                // Four pulls of points in turn, the third with Shift. Each in two steps, as the tool asks while the mouse moves.
+                for (int n = 0; n < 5; n++)
+                {
+                    var all = kind(p); if (all.Count < 2) break; var h = all[n % all.Count]; bool alone = n == 2; Drawn d = null; JObject said = null; var start = p; double by = 0;
+                    foreach (double sign in new[] { 1.0, -1 })
+                    {
+                        var back = c.Keep(); foreach (double part in new[] { 2.0, 4 }) { by = part * sign; c.Drag(start, h, alone, h.value + by); var q = c.AskOn(a, start, true, 8); said = (JObject)q["settings"]; var r = Ask(city, q.ToString()); d = (bool)r["ok"] ? Drawn.Of(r["plans"][0], a, 0) : null; }
+                        if (d != null) break; back();
+                    }
+                    if (d == null) continue; pulls++; var now = kind(d); foreach (var x in all)
+                    {
+                        bool moves = !alone || x.own == h.own; string pull = $"{type}, pull {n + 1}{(alone ? " with Shift" : "")} of {h.own} by {by}"; double asked = (double)(said[x.own] ?? said[knob] ?? x.value), goes = (double)(said[h.own] ?? said[knob]) - h.value; var row = Sheet.Find(c.type, knob);
+                        // At the end of the slider of one all stop, so that they stay as different as they were.
+                        if (moves || knob != Settings.kOuter) Check(Math.Abs(asked - x.value - (moves ? goes : 0)) < 0.2, $"{pull}: {x.own} is to go {asked - x.value:0.0} m, not {(moves ? goes : 0):0.0}");
+                        if (x.own == h.own) Check(Math.Abs(goes - by) < 0.2 || goes * by >= 0 && all.Any(z => Math.Min(Math.Abs(z.value + goes - row.least), Math.Abs(z.value + goes - row.most)) < 0.2), $"{pull}: goes {goes:0.0} m");
+                        // What fits can be less than what was asked for, but opposite ramps are alike until one is changed alone.
+                        var y = now.FirstOrDefault(z => z.own == x.own); var twin = all.FirstOrDefault(z => z.own != x.own && Math.Abs(z.value - x.value) < 0.1 && (z.at.Flat + x.at.Flat).Length < 1); if (n >= 2 || twin.own == null || y.own == null) continue;
+                        var other = now.FirstOrDefault(z => z.own == twin.own); if (other.own != null) { twins++; Check(Math.Abs(y.value - other.value) < 0.2, $"{pull}: {x.own} is {y.value:0.0} m and {twin.own} {other.value:0.0}"); }
+                    }
+                    p = d;
+                }
+            }
+            Check(pulls > 3, type + ": hardly any pull fits: " + pulls); Console.WriteLine($"       {type}: {pulls} pulls, {twins} pairs");
+        });
+
         Test("tool: texts beside the pointer cover no point", () =>
         {
             var random = new Random(5); int free = 0, none = 0;

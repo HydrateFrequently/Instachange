@@ -237,7 +237,8 @@ namespace Instachange
         internal bool Alone => One(m_Dragged ?? m_Under);
         /// <summary>Whether this handle could stand for one ramp.</summary>
         internal bool CanAlone => (m_Dragged ?? m_Under)?.own != null;
-        private bool One(Drawn.Handle? h) => h?.own != null && (m_Alone || choice.Fixed(h.Value.own, out _));
+        /// <summary>Only with Shift held. A size of its own from before doesn't count: a plain pull moves all of its kind (owner, 27 December 2026).</summary>
+        private bool One(Drawn.Handle? h) => h?.own != null && m_Alone;
 
         /// <summary>From now on the sizes of the plan that is shown stay. Always true.</summary>
         private bool Hold(bool one = false) { var plan = Shaped; if (plan != null) choice.Hold(plan, one); return true; }
@@ -888,7 +889,7 @@ namespace Instachange
             Shine(b); if (m_Dragged != null && OverRamp && m_Alone) { V by = m_Hand - m_Pulled; Point(b, new P(m_Dragged.Value.at.Flat + by, m_Dragged.Value.at.y), s_Hot); return; }
             foreach (var h in m_Handles) if (m_Dragged == null ? m_Marks.Any(x => x.point.at.Equals(h.at)) || Pointed.Shows(h, null) : mine != null && mine.Value.at.Flat.Equals(h.at.Flat))
             {
-                bool own = mine != null && mine.Value.at.Flat.Equals(h.at.Flat), hot = own || held != null && held.Value.knob == h.knob && !Alone && (h.own == null || !choice.Fixed(h.own, out _)); var at = Definitions.To(h.at) + new float3(0, 1f, 0); var spot = at; float size = 1;
+                bool own = mine != null && mine.Value.at.Flat.Equals(h.at.Flat), hot = own || held != null && held.Value.knob == h.knob && !Alone; var at = Definitions.To(h.at) + new float3(0, 1f, 0); var spot = at; float size = 1;
                 if (m_Dragged == null) { var seen = Stands(h); spot = Definitions.To(seen.place) + new float3(0, 1f, 0); size = (float)seen.zoom; }
                 else if (own && eye != null && m_GrabOff.Length * (1 - Apart.Ease(Now - m_GrabAt)) is double left && left > 0.5) { spot = Definitions.To(OnMap(eye, h.at, OnScreen(h.at) + m_GrabOff * (left / m_GrabOff.Length), 1, out double zoom)) + new float3(0, 1f, 0); size = (float)zoom; }
                 b.DrawCircle(new Color(0.1f, 0.15f, 0.2f, 0.9f), hot ? s_Hot : s_Handle, 1.5f * size, 0, new float2(0f, 1f), spot, 14f * size);

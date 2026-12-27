@@ -101,17 +101,29 @@ namespace Instachange
         }
         /// <summary>
         /// For a point that is dragged on the map: everything as this plan has it, also where its outer ramps run. They make way only where they have to.
-        /// Then, with a size for the point, that one: of one ramp, or of all. The outer ramps can lie at different distances, and all go in or out by as much.
+        /// Then, with a size for the point, that one: of one ramp, or of all of its kind. Only Shift moves one alone (owner, 27 December 2026). All go by as much, so what
+        /// one was changed alone before stays between them. The outer ramps can lie at different distances anyway.
         /// </summary>
         public void Drag(Drawn plan, Drawn.Handle h, bool one, double? to)
         {
             Hold(plan, true, true); m_Rest = null; if (to == null) return;
             // The bend and the straights of a right turn that got wider by itself (see Ends.Split) belong together.
             if (one && h.own != null && m_Held != null && plan.ramps.TryGetValue(h.own.Replace("outer_radius@", "lead@"), out double straight)) m_Held[h.own.Replace("outer_radius@", "lead@")] = straight;
-            // What is dragged goes along, also when it had a size of its own before.
-            if (!one && h.own != null) { m_Own.Remove(h.own); m_Held?.Remove(h.own); }
-            if (one || h.knob != Settings.kOuter) { Fix(one ? h.own : h.knob, to.Value, kFine); return; }
-            foreach (var x in plan.ramps) if (x.Key.StartsWith(Settings.kOuter + "@", StringComparison.Ordinal)) Fix(x.Key, x.Value + to.Value - h.value, kFine);
+            if (one) { Fix(h.own, to.Value, kFine); return; }
+            // From the sizes of the plan where the drag began, not from those of the question before.
+            var all = new Dictionary<string, double>(); bool alone = h.own != null && m_Own.ContainsKey(h.own); double by = to.Value - h.value;
+            if (h.knob == Settings.kOuter) { foreach (var x in plan.ramps) if (x.Key.StartsWith(Settings.kOuter + "@", StringComparison.Ordinal)) all[x.Key] = x.Value; }
+            else
+            {
+                if (!alone) { all[h.knob] = h.value; if (h.own != null) m_Held?.Remove(h.own); } else if (plan.used.TryGetValue(h.knob, out double usual)) all[h.knob] = usual;
+                foreach (string own in m_Own.Keys.Where(k => k.StartsWith(h.knob + "@", StringComparison.Ordinal)))
+                {
+                    double? was = own == h.own ? h.value : plan.used.TryGetValue(own, out double v) || plan.ramps.TryGetValue(own, out v) ? v : plan.ends.Concat(plan.snapped).Where(e => e.own == own).Select(e => (double?)e.value).FirstOrDefault(); if (was != null) all[own] = was.Value;
+                }
+            }
+            // Where the first of them reaches the end of its slider all stop, or the difference would be lost.
+            var row = Sheet.Find(Shape, h.knob); if (row != null) foreach (double was in all.Values) if (was >= row.least && was <= row.most) by = Math.Max(row.least - was, Math.Min(row.most - was, by));
+            foreach (var x in all) Fix(x.Key, x.Value + by, kFine);
         }
         /// <summary>The same for a plan, with its bridges as well. one: for a change of one ramp alone.</summary>
         public void Hold(Drawn plan, bool one = false, bool always = false) { Hold(plan.type, plan.used, one ? plan.ramps : null, always); m_Steep = plan.steeper; if (m_Held == null) return; m_Swapped = plan.swapped; if (plan.tighter) m_Held[Settings.kTight] = 2; }
