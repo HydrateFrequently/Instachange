@@ -106,8 +106,6 @@ namespace Instachange
         public readonly List<Handle> snapped = new List<Handle>();
         /// <summary>Where the extra lanes of the highways begin and end.</summary>
         public readonly List<Handle> lanes = new List<Handle>();
-        /// <summary>Where right turns leave flyovers and join them. Pulled along the flyover, or off it onto the highway.</summary>
-        public readonly List<Handle> sliders = new List<Handle>();
         public readonly List<Joint> nodes = new List<Joint>();
         public readonly List<Road> roads = new List<Road>();
         public readonly List<Id> remove = new List<Id>();
@@ -139,10 +137,6 @@ namespace Instachange
             });
             foreach (var e in p["joined_ends"] ?? new JArray()) if (Id.Read((string)e["joins"], out var to)) d.snapped.Add(new Handle { knob = Settings.kStub, own = (string)e["setting"], value = (double)e["length_m"], perMetre = 1, at = Place(e["at"]), leg = (string)e["leg"], joins = to, twoWay = (string)e["two_way"], way = V.Along((90 - (double)e["heading_deg"]) * Math.PI / 180) });
             for (int i = 0; i < d.ends.Count; i++) { var h = d.ends[i]; h.still = d.snapped.Any(s => s.End[0] == h.End[0]); d.ends[i] = h; }
-            foreach (var e in p["ramp_ends"] ?? new JArray())
-            {
-                P at = Place(e["at"]); V way = Place(e["further"]).Flat - at.Flat; string name = (string)e["setting"]; d.sliders.Add(new Handle { knob = name.Substring(0, name.IndexOf('@')), own = name, track = (string)e["ramp"], value = (double)e["value_m"], perMetre = 1, at = at, pull = way * (1 / Math.Max(1e-6, way.Length)) });
-            }
             foreach (var l in p["lanes"] ?? new JArray()) { P at = Place(l["at"]); V away = Place(l["away"]).Flat - at.Flat; d.lanes.Add(new Handle { knob = (bool)l["entry"] ? kEntry : kLane, track = (string)l["ramp"], value = (double)l["length_m"], perMetre = 1, at = at, pull = away * (1 / Math.Max(1e-6, away.Length)) }); }
             foreach (var r in p["remove"]) if (Id.Read((string)r, out var id)) d.remove.Add(id);
             d.lights.AddRange(p["lights"].Select(l => (int)l)); if (p["no_lights"] is JArray dark) d.dark.AddRange(dark.Select(l => (int)l)); return d;
@@ -279,7 +273,7 @@ namespace Instachange
             }
             // Where a ramp is held.
             foreach (var u in pulls) if (Math.Abs(u.Value.came) > 0.5 && tracks.TryGetValue(u.Key, out var held)) r.Add(new Handle { knob = RampSolver.Pull.kAside, own = Solver.One(RampSolver.Pull.kAside, u.Key), track = u.Key, value = u.Value.aside, perMetre = 1, at = new P(u.Value.place, held.SelectMany(x => { var c = new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]); return Enumerable.Range(0, 9).Select(i => c.At(i / 8.0)); }).OrderBy(q => (q.Flat - u.Value.place).Length).First().y) });
-            r.AddRange(Junctions(tracks)); r.AddRange(lanes); foreach (var b in Bends(0)) { string bend = b.bend, track = b.track; other[r.Count] = by => Bends(by).Where(x => x.bend == bend && x.track == track).Select(x => (P?)x.at).FirstOrDefault(); r.Add(b); } r.AddRange(ends); r.AddRange(snapped); r.AddRange(sliders);
+            r.AddRange(Junctions(tracks)); r.AddRange(lanes); foreach (var b in Bends(0)) { string bend = b.bend, track = b.track; other[r.Count] = by => Bends(by).Where(x => x.bend == bend && x.track == track).Select(x => (P?)x.at).FirstOrDefault(); r.Add(b); } r.AddRange(ends); r.AddRange(snapped);
             // No point lies on another one: then the one that can stand elsewhere goes along its road.
             foreach (var x in other)
             {

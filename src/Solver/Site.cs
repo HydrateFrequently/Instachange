@@ -153,7 +153,6 @@ namespace RampSolver
         internal HashSet<string> set = new HashSet<string>();
 
         /// <summary>How large the whole should be, in metres, or 0.</summary>
-        internal double? Joint(string name, string ramp) => given.TryGetValue(Solver.One(name, ramp), out var v) || given.TryGetValue(name, out v) ? v[0] : (double?)null;
         internal double Wanted => given.TryGetValue(Settings.kSize, out var v) ? v[0] : 0;
         /// <summary>Whether a plan is small enough for that, or nearly.</summary>
         internal bool Reaches(Plan p) => p != null && (Wanted <= 0 || p.across <= Wanted * 1.05);

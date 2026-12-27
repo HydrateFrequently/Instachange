@@ -96,8 +96,6 @@ namespace Instachange
             "weave_distance", "Entry to exit", "Shortest distance from an entry to the next exit.",
             "outer_radius", "Outer ramp curve", "Radius of the ramps around the outside.",
             "outer_distance", "Outer ramp distance", "From the crossing to the outer ramps.",
-            "outer_exit", "Outer ramp exit", "Along the flyover, or before it on the highway.",
-            "outer_entry", "Outer ramp entry", "Along the flyover, or after it on the highway.",
             "sweep_size", "Flyover distance", "From the middle to the flyovers that curve around it.",
             "flyover_radius", "Flyover curve", "Radius of the flyovers.",
             "left_radius", "Flyover curve", "Radius of the flyovers.",

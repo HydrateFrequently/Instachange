@@ -83,7 +83,6 @@ namespace RampSolver
                 if (at >= 0 || v.Length != 1 || v[0] != 0 && (v[0] < 100 || v[0] > 5000)) return "size: 100 to 5000 metres, or 0 for what suits best";
                 if (v[0] > 0) site.given[name] = v; else site.given.Remove(name); return null;
             }
-            if (Joins(name)) { if (v.Length != 1 || v[0] < kJointOut || v[0] > kJointIn) return $"{whole}: one number, {kJointOut:0} to {kJointIn:0}"; site.given[whole] = v; return null; }
             if (s_Places.Contains(name)) { if (v.Length != 1 || v[0] < 0 || v[0] > kFarthest) return $"{whole}: one number, 0 to {kFarthest:0}"; site.given[whole] = v; return null; }
             switch (name)
             {
@@ -120,13 +119,6 @@ namespace RampSolver
         /// </summary>
         public const string kOuter = "outer_distance", kOuterRun = "outer_run";
         internal const double kFarthest = 3000;
-        /// <summary>
-        /// Where a right turn leaves a flyover and where it joins one: metres along the flyover from its own end on the highway, or below 0 so many metres further out on the highway itself.
-        /// For one ramp alone, or without its name for all. There is no place for it close to the end of the flyover: then it goes to the nearest side of that.
-        /// </summary>
-        public const string kOuterExit = "outer_exit", kOuterEntry = "outer_entry";
-        public const double kJointOut = -1500, kJointIn = 600;
-        public static bool Joins(string name) => name == kOuterExit || name == kOuterEntry;
         private static readonly string[] s_Places = { kOuter, kOuterRun };
         /// <summary>Whether a name says where one right turn runs.</summary>
         public static bool Places(string name) => name.StartsWith(kOuter + "@", StringComparison.Ordinal) || name.StartsWith(kOuterRun + "@", StringComparison.Ordinal);
@@ -141,7 +133,7 @@ namespace RampSolver
         public static bool Has(Recipe type, string name)
         {
             int at = name.IndexOf('@'); if (at > 0) name = name.Substring(0, at); if (at > 0 && (name == Stack.kLevel || Pulls(name) || Leads(name))) return true;
-            return type.knobs.Any(k => k.name == name && (at < 0 || !k.whole)) || Joins(name) && type.knobs.Any(k => k.name == "split") || s_Places.Contains(name) && type.knobs.Any(k => k.name == "outer_radius");
+            return type.knobs.Any(k => k.name == name && (at < 0 || !k.whole)) || s_Places.Contains(name) && type.knobs.Any(k => k.name == "outer_radius");
         }
 
         private static string Weight(string name, double[] v, Action<double> set) { if (v[0] < 0 || v[0] > 10) return $"{name}: 0 to 10, 1 is usual"; set(v[0]); return null; }

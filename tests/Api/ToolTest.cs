@@ -501,7 +501,7 @@ internal static class ToolTest
                     var r = Ask(city, c.AskOn(a, p, true, 8).ToString()); int tries = 0; while (!(bool)r["ok"] && c.Again(null, null)) { tries++; r = Ask(city, c.AskOn(a, p, true, 8).ToString()); } string what = $"{type}: {h.own} by {by}";
                     Check(tries <= 1, $"{what}: {tries} tries to make room"); if (!(bool)r["ok"]) { stopped++; back(); continue; } fit++; var d = Drawn.Of(r["plans"][0], a, 0); Check(!c.Again(d, null), what + ": other sizes give way");
                     var now = d.Handles().Where(x => x.own != null).GroupBy(x => x.own).ToDictionary(g => g.Key, g => g.First().value); bool own = turn(h.track);
-                    foreach (var x in p.Handles().Where(x => x.own != null && x.track != null && x.own != h.own && x.knob != Drawn.kBend && (own || !turn(x.track)) && !(x.track == h.track && (Settings.Joins(x.knob) || Settings.Joins(h.knob))) /* the ends of a right turn and where it runs belong together */).GroupBy(x => x.own).Select(g => g.First())) if (now.TryGetValue(x.own, out double v)) Check(Math.Abs(v - x.value) < 0.2, $"{what}: {x.own} goes from {x.value:0.0} to {v:0.0}");
+                    foreach (var x in p.Handles().Where(x => x.own != null && x.track != null && x.own != h.own && x.knob != Drawn.kBend && (own || !turn(x.track))).GroupBy(x => x.own).Select(g => g.First())) if (now.TryGetValue(x.own, out double v)) Check(Math.Abs(v - x.value) < 0.2, $"{what}: {x.own} goes from {x.value:0.0} to {v:0.0}");
                     // The right turns beside it may have to come along, and nothing else: the ends of a flyover can slide by a little. A C-D road takes the loops on it along.
                     if (!h.knob.StartsWith("cd_")) foreach (string ramp in p.roads.Select(x => x.track).Where(x => x != null && whole(x) != whole(h.track) && (x.StartsWith("left") || x.StartsWith("loop") || x.StartsWith("on ") || x.StartsWith("off ") || own && turn(x))).Distinct()) Check(Shifted(p, d, ramp) < 6, $"{what}: {ramp} moves by {Shifted(p, d, ramp):0.0} m");
                     back();
@@ -1085,7 +1085,7 @@ internal static class ToolTest
                         c.Hold(p, true); to = Math.Round(h.value * by); c.Fix(h.own, to); if (!c.Fixed(h.own, out to) || Math.Abs(to - h.value) < 1) { c.FreeAll(); continue; }
                         var r = Ask(land, c.Ask(a, 5).ToString()); c.FreeAll(); if (!(bool)r["ok"]) continue; d = Drawn.Of(r["plans"][0], a, 0);
                         // An outer ramp goes as far that way as it finds room; every other size is what was asked for.
-                        double got = d.ramps.TryGetValue(h.own, out double now) ? now : Settings.Joins(h.knob) ? d.sliders.First(x => x.own == h.own).value : d.used[h.own]; bool outer = h.knob == Settings.kOuter || Settings.Joins(h.knob); Check(outer ? Math.Abs(got - to) <= Math.Abs(h.value - to) + 1 : Math.Abs(got - Math.Max(to, h.knob == "reach" ? got : 0)) < 0.06, $"{recipe.name}: {h.own} is {got} and not {to}, was {h.value}"); foreach (var x in p.used) Check(Math.Abs(d.used[x.Key] - x.Value) < 1e-6, $"{recipe.name}: {x.Key} went with {h.own}");
+                        double got = d.ramps.TryGetValue(h.own, out double now) ? now : d.used[h.own]; bool outer = h.knob == Settings.kOuter; Check(outer ? Math.Abs(got - to) <= Math.Abs(h.value - to) + 1 : Math.Abs(got - Math.Max(to, h.knob == "reach" ? got : 0)) < 0.06, $"{recipe.name}: {h.own} is {got} and not {to}, was {h.value}"); foreach (var x in p.used) Check(Math.Abs(d.used[x.Key] - x.Value) < 1e-6, $"{recipe.name}: {x.Key} went with {h.own}");
                         if (outer && Math.Abs(got - h.value) < 1) { d = null; continue; } // no room at all on that side
                         break;
                     }
@@ -1735,8 +1735,8 @@ internal static class ToolTest
                 c.auto = h.knob != Settings.kStub; c.ForgetOwn(); double was = -1;
                 foreach (double by in new[] { 0.0, 0.1, 0.4, 5, 25, 60 })
                 {
-                    c.Drag(p, h, false, by == 0 ? (double?)null : h.value + by); Check(c.Holds, "not held while dragging"); double want = h.value; if (by > 0 && !c.Fixed(h.knob == Settings.kOuter || Settings.Joins(h.knob) ? h.own : h.knob, out want)) { Check(false, $"{type.name}: {h.knob} can't be set"); break; }
-                    var watch = System.Diagnostics.Stopwatch.StartNew(); var r = Ask(city, (Settings.Joins(h.knob) ? c.AskOn(a, p, true, 2) : c.Ask(a, 2)).ToString()); /* the end of a right turn needs to know how that ran, as the tool tells it */ double ms = watch.Elapsed.TotalMilliseconds; if ((bool)r["ok"]) times.Add(ms); else most.Add(ms);
+                    c.Drag(p, h, false, by == 0 ? (double?)null : h.value + by); Check(c.Holds, "not held while dragging"); double want = h.value; if (by > 0 && !c.Fixed(h.knob == Settings.kOuter ? h.own : h.knob, out want)) { Check(false, $"{type.name}: {h.knob} can't be set"); break; }
+                    var watch = System.Diagnostics.Stopwatch.StartNew(); var r = Ask(city, c.Ask(a, 2).ToString()); double ms = watch.Elapsed.TotalMilliseconds; if ((bool)r["ok"]) times.Add(ms); else most.Add(ms);
                     var n = (bool)r["ok"] ? r["plans"][0] : r["nearest"]; if (n == null) { none++; Check(by >= 5, $"{type.name}: {h.knob} {want}: nothing to see. {Said(r)}"); continue; } /* so far out the ramps lie on each other */ var d = Drawn.Of(n, a, 0); Check(d.type == p.type, type.name + ": another type");
                     if (by > 0 && d.used.TryGetValue(h.knob, out double got)) { Check(Math.Abs(got - want) < 0.06, $"{type.name}: {h.knob} is {got} and not {want}"); if (by < 1) Check(got > was - 1e-9 && (was < 0 || want >= Sheet.Find(type, h.knob).most || got > was), $"{type.name}: {h.knob} jumps from {was} to {got}"); was = got; }
                     // It begins with exactly what is on the map, bridges and road ends too, and a small step moves nothing far.
@@ -1826,23 +1826,6 @@ internal static class ToolTest
             }
             Check(fits > 0, $"{type}: nothing fits with any other {h.knob}");
         });
-        // The ends of the right turns slide along the flyovers and off them (owner, 27 December 2026: "the ordering must be dynamic").
-        foreach (bool flip in new[] { false, true }) foreach (bool left in new[] { false, true }) Test($"tool: right turns slide off the flyovers{(flip ? ", flipped" : "")}{(left ? ", traffic on the left" : "")}", () =>
-        {
-            var city = new FakeCity(); var c = Pick("Stack"); c.left = left; var a = Aim.At(city, new V(), c); if (flip) c.TurnOver(a, null, true); var p = Plan(city, c, a, "Stack", true); if (p == null) return;
-            Check(p.sliders.Count == 8 && p.sliders.All(x => x.value >= 60), $"{p.sliders.Count} ends, at {string.Join(", ", p.sliders.Select(x => x.value))}"); if (p.sliders.Count != 8) return;
-            foreach (var x in p.sliders) { var ramp = p.roads.Where(r => r.track == x.track).SelectMany(r => new[] { r.curve[0], r.curve[3] }).Min(q => (q.Flat - x.at.Flat).Length); Check(ramp < 5, $"{x.own} lies {ramp:0.0} m from its ramp"); }
-            foreach (bool alone in new[] { false, true }) for (int n = 0; n < 8; n++) foreach (double to in new[] { 90.0, -20, -160, -400 })
-            {
-                var h = p.sliders[n]; if (!alone && n % 3 != 0) continue; c.ForgetOwn(); c.Drag(p, h, alone, to); var r = Ask(city, c.AskOn(a, p, true, 8).ToString()); string what = $"{h.own} to {to}{(alone ? " with Shift" : "")}"; if (!(bool)r["ok"]) { Check(false, what + ": " + r["problems"]); continue; }
-                var d = Drawn.Of(r["plans"][0], a, 0); Whole(city, r, what); foreach (var x in d.sliders)
-                {
-                    var was = p.sliders.First(y => y.own == x.own); double want = alone && x.own != h.own ? was.value : was.value + to - h.value; Check(want > -120 && want < 60 ? Math.Abs(x.value - 60) < 6 || Math.Abs(x.value + 120) < 6 : Math.Abs(x.value - want) < 6, $"{what}: {x.own} is at {x.value}, not {want}");
-                    // Its point goes the way that it is pulled.
-                    if (x.own == h.own && want < -120) Check((x.at.Flat - was.at.Flat).Dot(was.pull.Value) < -50, $"{what}: the point goes {(x.at.Flat - was.at.Flat).Dot(was.pull.Value):0} m");
-                }
-            }
-        });
         Test("tool: right turns go along only while that piece is on", () =>
         {
             var city = new FakeCity(); var c = Pick("Stack"); var a = Aim.At(city, new V(), c); var p = Plan(city, c, a, "Stack", true); if (p == null) return; c.Hold(p, true, true); Check(Calm.s_Turns && Calm.s_Stays && Calm.s_Glide, "a piece is off from the start");
@@ -1918,7 +1901,7 @@ internal static class ToolTest
             {
                 back(); set(); string ask = c.AskOn(a, plan, true, 8).ToString(); var sketch = Solving.Sketch(ask).Result; var q = Ask(city, ask); if (!(bool)q["ok"]) { none++; return; } var now = Drawn.Of(q["plans"][0], a, c.rotation);
                 // The end of a right turn can come to lie elsewhere than it was asked for.
-                if (size != null && now.sliders.Any(x => x.own == h.own && Math.Abs(x.value - size.Value) > 5)) { none++; return; } all++;
+                all++;
                 // An end that is only swung stays as long as it was, and how far out that is comes with the shape.
                 if (h.knob == Settings.kStub && what.StartsWith("turned", StringComparison.Ordinal)) to = a.at + (to - a.at) * ((now.ends.First(e => e.own == h.own).at.Flat - a.at).Length / (to - a.at).Length);
                 var lines = Outline.Of(sketch, now, h, track, to, alone); if (lines == null) { Check(false, $"{type}, {what}: no outline"); return; } double off = Outline.Off(lines, now, Outline.Thing(h, track)); most = Math.Max(most, off); foreach (var l in lines) { var thin = Outline.Thin(l); pieces = Math.Max(pieces, thin.Length); Check(thin[0].Equals(l[0]) && thin[thin.Length - 1].Equals(l[l.Length - 1]) && l.All(p => Enumerable.Range(1, thin.Length - 1).Any(i => Beside(p.Flat, thin[i - 1].Flat, thin[i].Flat) < 0.5)), $"{type}, {what}: thinned it is another line"); } Check(off < 12, $"{type}, {what}: the outline lies {off:0} m beside the shape");
