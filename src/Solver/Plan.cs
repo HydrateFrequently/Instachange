@@ -557,7 +557,9 @@ namespace RampSolver
         {
             if (t.kind != Kind.Main || t.floor == null || Loose(t) || !Needs(t, false, out _, out _)) return 0;
             // Also where something needs it right up to its end: it met the rest with a step of 10 m and more there.
-            Func<int, double> off = i => Math.Abs(t.y[i] - t.floor[i]) > 0.5 ? Math.Abs(t.y[i] - t.floor[i]) / (Rise(t, i) / t.step) : 0; return Math.Max(off(0), off(t.Count - 1));
+            Func<int, double> off = i => Math.Abs(t.y[i] - t.floor[i]) > 0.5 ? Math.Abs(t.y[i] - t.floor[i]) / (Rise(t, i) / t.step) : 0;
+            // One that ends in the middle, like a leg of a roundabout, has only one end that goes on.
+            int middle = t.Index(t.Nearest(new V())), near = Math.Min((int)(20 / t.step), (t.Count - 1) / 2 - 1); return Math.Max(middle > near ? off(0) : 0, middle < t.Count - 1 - near ? off(t.Count - 1) : 0);
         }
 
         /// <summary>By how many metres a normal road that is there is too short, or 0: it has to be back on its own height before it ends.</summary>
