@@ -2072,6 +2072,23 @@ internal static class ToolTest
             Console.WriteLine($"       {type}: {size(near):0} m, from anywhere {size(far):0} m, before {p.across:0} m"); Check(size(near) < 1.25 * size(far), "not much larger than from anywhere");
         });
         Test("interface: where a search begins has to be sizes", () => { var city = new FakeCity(); Solving.game = city; var c = Pick("Diamond"); var a = Aim.At(city, new V(), c); var q = c.Ask(a, 2); q["begin_at"] = "large"; Check(!(bool)Ask(city, q.ToString())["ok"], "a word"); q["begin_at"] = new JObject { ["no_such_size"] = 3, ["ramp_radius"] = 1e9 }; Check((bool)Ask(city, q.ToString())["ok"], "unknown and far too large sizes do no harm"); });
+        Test("tool: a level arrow asks nothing twice in a row", () =>
+        {
+            // Also where only a steep shape fits, as the last step finds it.
+            var city = new FakeCity { ground = v => 500 + 14 * Math.Sin(v.x / 170) + 11 * Math.Cos(v.z / 230) }; Solving.game = city; int most = 0, fits = 0, all = 0;
+            foreach (string type in new[] { "Turbine", "Evenly split Y" })
+            {
+                var c = Pick(type); c.lanes = 2; var a = Aim.At(city, new V(), c); var p = Plan(city, c, a, type, false); if (p == null) return;
+                foreach (var l in p.levels.Where(x => x.Value[0] < x.Value[2]).Take(2))
+                {
+                    c.Settle(); c.Hold(p, false, true); c.By(Choice.kArrow); c.Lift(l.Key, l.Value[0] + 1, type); var asked = new List<string>(); Drawn got = null; bool more; all++;
+                    do { var q = c.AskOn(a, p, false, 8); asked.Add(q.ToString()); var r = Ask(city, q.ToString()); got = (bool)r["ok"] ? Drawn.Of(r["plans"][0], a, c.rotation) : null; more = c.Again(got, got == null ? "nothing fits" : null); } while (more && c.Holds && asked.Count < 9);
+                    // One that was steep can be asked for again at the end, when no later step has anything better, but never at once.
+                    Check(Enumerable.Range(1, asked.Count - 1).All(i => asked[i] != asked[i - 1]), $"{l.Key}: the same question twice in a row, {asked.Count} questions"); most = Math.Max(most, asked.Count); if (got != null) fits++; c.Settle(); c.ForgetOwn();
+                }
+            }
+            Console.WriteLine($"       {fits} of {all} fit, at most {most} questions"); Check(fits > 0, "none fits");
+        });
         Test("tool: tries on the way", () =>
         {
             // Without a shape, or with the slider at its end, every better one is shown; with 0 only the last; and in between those near enough to what is shown.
