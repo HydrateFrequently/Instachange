@@ -412,7 +412,7 @@ internal static class ToolTest
             var random = new Random(5); int free = 0, none = 0;
             for (int n = 0; n < 4000; n++)
             {
-                var a = new Aside(); V p = new V(random.NextDouble() * 1920, random.NextDouble() * 1080); double wide = random.Next(2) == 0 ? 85 : 300, high = 27 * random.Next(1, 4); var points = Enumerable.Range(0, random.Next(1, 6)).Select(_ => p + new V(random.NextDouble() * 200 - 100, random.NextDouble() * 200 - 100)).ToList();
+                var a = new Aside(); V p = new V(random.NextDouble() * 1920, random.NextDouble() * 1080); double wide = random.Next(2) == 0 ? 85 : 300, high = 27 * random.Next(1, 7); var points = Enumerable.Range(0, random.Next(1, 6)).Select(_ => p + new V(random.NextDouble() * 200 - 100, random.NextDouble() * 200 - 100)).ToList();
                 Func<bool, bool, int> covered = (left, above) => { double x0 = left ? p.x - wide : p.x, y1 = above ? p.z + Aside.kAbove + high : p.z - Aside.kBelow; if (x0 < 0 || x0 + wide > 1920 || y1 - high < 0 || y1 > 1080) return 1000; return points.Count(q => q.x > x0 - 12 && q.x < x0 + wide + 12 && q.z > y1 - high - 12 && q.z < y1 + 12); };
                 var c = a.Of(p, wide, high, points, 1920); int least = new[] { covered(false, false), covered(true, false), covered(false, true), covered(true, true) }.Min(); if (least < 1000) Check(covered(c.left, c.above) == least, $"{covered(c.left, c.above)} points are covered, and {least} would do"); if (least == 0) free++; else none++; if (covered(false, false) == 0 && points.All(q => q.z > p.z)) Check(!c.left && !c.above, "it leaves the game's own place");
             }
