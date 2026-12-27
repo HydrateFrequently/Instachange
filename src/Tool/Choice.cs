@@ -118,7 +118,7 @@ namespace Instachange
             Hold(plan, true, true); m_Rest = null; m_Single = null; m_Swung = false; if (to == null) return;
             // The bend and the straights of a right turn that got wider by itself (see Ends.Split) belong together.
             if (one && h.own != null && m_Held != null && plan.ramps.TryGetValue(h.own.Replace("outer_radius@", "lead@"), out double straight)) m_Held[h.own.Replace("outer_radius@", "lead@")] = straight;
-            if (one) { Fix(h.own, to.Value, kFine); if (h.knob == Settings.kOuter) { Lies(plan, h.own); if (to.Value < h.value) Stop(h.own, h.value, to.Value, true); } m_Single = h.own; return; }
+            if (one) { if (h.knob == kSweep) Pulled(h.own, to.Value); else Fix(h.own, to.Value, kFine); if (h.knob == Settings.kOuter) { Lies(plan, h.own); if (to.Value < h.value) Stop(h.own, h.value, to.Value, true); } m_Single = h.own; return; }
             // From the sizes of the plan where the drag began, not from those of the question before.
             var all = new Dictionary<string, double>(); bool alone = h.own != null && m_Own.ContainsKey(h.own); double by = to.Value - h.value;
             if (h.knob == Settings.kOuter) { foreach (var x in plan.ramps) if (x.Key.StartsWith(Settings.kOuter + "@", StringComparison.Ordinal)) all[x.Key] = x.Value; }
@@ -132,9 +132,36 @@ namespace Instachange
             }
             // Where the first of them reaches the end of its slider all stop, or the difference would be lost.
             var row = Sheet.Find(Shape, h.knob); if (row != null) foreach (double was in all.Values) if (was >= row.least && was <= row.most) by = Math.Max(row.least - was, Math.Min(row.most - was, by));
-            foreach (var x in all) Fix(x.Key, x.Value + by, kFine);
+            foreach (var x in all) if (x.Key.StartsWith(kSweep, StringComparison.Ordinal)) Pulled(x.Key, x.Value + by); else Fix(x.Key, x.Value + by, kFine);
+            if (h.knob == Settings.kOuter && h.value > 1) Grow(plan, h.own, (h.value + by) / h.value);
             if (h.knob == Settings.kOuter) foreach (var x in all) { Lies(plan, x.Key); if (by < 0) Stop(x.Key, x.Value, x.Value + by, x.Key == h.own); }
         }
+        /// <summary>How many times as far out the right turns are pulled, all alike, until the left turns went along with them. 1 at other times.</summary>
+        private double m_Grows = 1;
+        /// <summary>The sizes of a Turbine's left turns when the pull of its right turns began, and how far behind the exit the right turns split off. That grows too, or they would no longer reach around larger left turns.</summary>
+        private Dictionary<string, double> m_Lefts;
+        /// <summary>Those of them that hold because the player has pulled a left turn, with that value, and not because they were set in the panel.</summary>
+        private Dictionary<string, double> m_Pulled = new Dictionary<string, double>();
+        /// <summary>
+        /// Right turns that share their exits with a Turbine's left turns lie right beside those: further out there is no room for them alone, only a few metres. So the left turns grow with them, and the
+        /// whole Turbine keeps its shape, as when a left turn is pulled. Inward the right turns first go as far as they can alone. What the player has set in the panel stays.
+        /// One that runs around the outside, as on curved highways, has room of its own and moves alone.
+        /// </summary>
+        private void Grow(Drawn plan, string own, double by)
+        {
+            m_Grows = 1; m_Lefts = null; var lies = plan.turns?[own.Substring(own.IndexOf('@') + 1)]; if (by == 1 || lies == null || !Corner.Beside(lies.Select(x => (double)x).ToArray()) || !plan.used.ContainsKey(kSweep) || Fixed(kSweep, out _) && !WasPulled(kSweep)) return;
+            m_Lefts = plan.used.Concat(plan.ramps).Where(x => (x.Key == kSweep || x.Key == "split" || x.Key.StartsWith(kSweep + "@", StringComparison.Ordinal)) && (!Fixed(x.Key, out _) || WasPulled(x.Key))).GroupBy(x => x.Key).ToDictionary(g => g.Key, g => g.First().Value);
+            GoAlong(1); m_Grows = by; if (by > 1) GoAlong(by);
+        }
+        private bool WasPulled(string name) => m_Pulled.TryGetValue(name, out double to) && Fixed(name, out double now) && now == to;
+        private bool GoAlong(double by)
+        {
+            m_Grows = 1; var knobs = m_Lefts == null ? null : Solver.Find(type?.name ?? m_HeldType)?.At(between).knobs; if (knobs == null) return false;
+            foreach (var x in m_Lefts) { var knob = knobs.FirstOrDefault(k => k.name == x.Key.Split('@')[0]); if (knob == null) continue; double to = Math.Max(knob.least, Math.Min(knob.to, x.Value * by)); if (WasPulled(x.Key)) Pulled(x.Key, to); if (m_Held != null && m_Held.ContainsKey(x.Key)) m_Held[x.Key] = Math.Round(to, 3); }
+            return by != 1;
+        }
+        private void Pulled(string name, double to) { if (Fix(name, to, kFine) && Fixed(name, out double now)) m_Pulled[name] = now; }
+        private const string kSweep = "sweep_size";
         /// <summary>An outer ramp that is pulled inward stops where it has no room any more, and doesn't jump out again. Others of its kind that are stuck already may stay where they were.</summary>
         private void Stop(string own, double was, double to, bool taken) { if (m_Held != null) m_Held[own.Replace(Settings.kOuter, Settings.kOuterMost)] = Math.Round(Math.Max(taken ? 0 : was + 1, to + kSpare), 2); }
         private const double kSpare = 10;
@@ -401,6 +428,7 @@ namespace Instachange
             if (m_Step < 0 || m_Held == null && m_Firm == null || Calm.s_Like == Calm.Like.First) return false; // 0.1.0 had no sizes that give way
             // First without the right turns that go along: then those are laid anew, also with other radii, before any other size gives way for them.
             if (plan == null && m_Went && !SingleTurn) { m_Went = false; m_Free = true; return true; }
+            if (plan == null && !Single && Inward && m_Grows != 1 && GoAlong(m_Grows)) return true;
             if (Single || Inward) return false;
             if (plan == null && m_Firm == null && MoveOut(said)) return true;
             // Steep from the last step, it would only be asked for once more, and the answer would be the same.
@@ -547,7 +575,7 @@ namespace Instachange
         public bool Fix(string name, double value, double step = 0)
         {
             int one = name.IndexOf('@'); var row = Sheet.Find(Shape, one < 0 ? name : name.Substring(0, one)); if (row == null || double.IsNaN(value) || double.IsInfinity(value)) return false;
-            if (step <= 0) step = row.step; value = Math.Round(Math.Round(Math.Max(row.least, Math.Min(row.most, value)) / step) * step, 3); if (one >= 0 || name == Settings.kOuter) { m_Own[name] = value; return true; }
+            m_Pulled.Remove(name); if (step <= 0) step = row.step; value = Math.Round(Math.Round(Math.Max(row.least, Math.Min(row.most, value)) / step) * step, 3); if (one >= 0 || name == Settings.kOuter) { m_Own[name] = value; return true; }
             if (name == kOver) Order(0, null); Of(name)[name] = value; if (name == RampSolver.Ends.kArms) angle = Math.Max(LeastAngle, Math.Min(MostAngle, angle)); return true;
         }
         /// <summary>
@@ -632,7 +660,7 @@ namespace Instachange
 
         private static readonly System.Reflection.FieldInfo[] s_Fields = typeof(Choice).GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
         /// <summary>What is held or worked out for the plan that is shown: no change of the player's.</summary>
-        private static readonly HashSet<string> s_Own = new HashSet<string> { nameof(m_Held), nameof(m_Along), nameof(m_Went), nameof(m_Free), nameof(m_Swung), nameof(m_First), nameof(m_Moving), nameof(m_HeldType), nameof(m_Swapped), nameof(m_Here), nameof(m_Before), nameof(m_After), nameof(m_Next), nameof(m_Back), nameof(m_Take), nameof(m_Loose), nameof(m_Step), nameof(m_Part), nameof(m_Firm), nameof(m_Seen), nameof(m_SeenSwapped), nameof(m_By), nameof(m_Single), nameof(m_Rest), nameof(m_RestSwapped), nameof(m_FirmSwapped), nameof(m_Fits), nameof(m_Steep), nameof(m_Star), nameof(between), nameof(left) };
+        private static readonly HashSet<string> s_Own = new HashSet<string> { nameof(m_Held), nameof(m_Along), nameof(m_Grows), nameof(m_Lefts), nameof(m_Pulled), nameof(m_Went), nameof(m_Free), nameof(m_Swung), nameof(m_First), nameof(m_Moving), nameof(m_HeldType), nameof(m_Swapped), nameof(m_Here), nameof(m_Before), nameof(m_After), nameof(m_Next), nameof(m_Back), nameof(m_Take), nameof(m_Loose), nameof(m_Step), nameof(m_Part), nameof(m_Firm), nameof(m_Seen), nameof(m_SeenSwapped), nameof(m_By), nameof(m_Single), nameof(m_Rest), nameof(m_RestSwapped), nameof(m_FirmSwapped), nameof(m_Fits), nameof(m_Steep), nameof(m_Star), nameof(between), nameof(left) };
 
         internal static bool Passing(string field) => s_Own.Contains(field);
 

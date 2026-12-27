@@ -1999,6 +1999,31 @@ internal static class ToolTest
             c.Settle(); c.Hold(p); c.Fix(Settings.kStub, 209); Check(!fits(), "a longer road end makes room for a right turn"); // that is why it has to go back
             before(); c.Hold(p); c.Fix(Settings.kStub, 209); Check(fits(), "red after it went back");
         });
+        Test("tool: a Turbine's left turns go along with its right turns", () =>
+        {
+            // The owner, 27 December 2026: "i often get no solution when dragging a right turning ramp on the turbine". They share their exits, so alone a right turn has only a few metres.
+            var city = new FakeCity(); var c = Pick("Turbine"); var a = Aim.At(city, new V(), c); var p = Plan(city, c, a, "Turbine", true); if (p == null) return; const string sweep = "sweep_size", right = Settings.kOuter + "@right1"; double was = p.used[sweep], from = p.ramps[right];
+            Func<Drawn, string, bool, double, Drawn> pull = (at, knob, one, by) =>
+            {
+                var h = at.Handles().First(x => x.knob == knob); c.Drag(at, h, one, h.value + by); JObject r = null;
+                for (int i = 0; i < 12; i++) { var q = c.AskOn(a, at, true, 5); q["nearest"] = false; r = Ask(city, q.ToString()); if ((bool)r["ok"] || !c.Again(null, (string)r["refused"]?.First?["text"])) break; }
+                return (bool)r["ok"] ? Drawn.Of(r["plans"][0], a, 0) : null;
+            };
+            var start = c.Keep();
+            foreach (double by in new[] { 20.0, 60, -40 })
+            {
+                start(); var n = pull(p, Settings.kOuter, false, by); Check(n != null, $"no room for {by:0} m"); if (n == null) continue; Check(Math.Abs(n.ramps[right] - from - by) < 4, $"right turn at {n.ramps[right]:0} from {from:0}, pulled by {by:0} m");
+                Check(Math.Sign(n.used[sweep] - was) == Math.Sign(by) && Math.Abs(n.used[sweep] / was - (from + by) / from) < 0.03, $"left turns {was:0} to {n.used[sweep]:0} for {by:0} m"); Check(!c.Fixed(sweep, out _), "it is held for good now");
+            }
+            start(); var same = pull(p, Settings.kOuter, false, -2); Check(same != null && Math.Abs(same.used[sweep] - was) < 0.1, "the left turns move where the right turns have room alone");
+            // With Shift nothing else moves, and it goes up to its limit.
+            start(); var one = pull(p, Settings.kOuter, true, 25); Check(one != null && Math.Abs(one.used[sweep] - was) < 0.1 && one.ramps[right] > from - 0.5 && Math.Abs(one.ramps[Settings.kOuter + "@right2"] - from) < 1, "with Shift");
+            // A left turn that was pulled before goes along. A size from the panel stays.
+            start(); var first = pull(p, sweep, false, 20); if (first != null) { c.Settle(); var n = pull(first, Settings.kOuter, false, 40); Check(n != null && n.used[sweep] > first.used[sweep] + 20 && Math.Abs(n.ramps[right] - first.ramps[right] - 40) < 4, "after a pull at a left turn"); } else Check(false, "no room for the left turns");
+            start(); c.Hold(p); Check(c.Fix(sweep, Math.Round(was)), "sweep_size"); var set = pull(p, Settings.kOuter, false, 40); Check(set == null || Math.Abs(set.used[sweep] - Math.Round(was)) < 0.6, "a size that was set in the panel moves"); c.Fixed(sweep, out double still); Check(Math.Abs(Math.Round(was) - still) < 0.01, "the size in the panel moves");
+            // On a curved highway right turns lie around the outside and have room of their own.
+            start(); c.Bend(false, 1); var bent = Plan(city, c, a, "Turbine, curved", true); if (bent == null) return; var far = pull(bent, Settings.kOuter, false, 30); Check(far != null && Math.Abs(far.used[sweep] - bent.used[sweep]) < 0.1, "on a curved highway the left turns move too");
+        });
         Test("tool: no lane begins right behind another exit", () =>
         {
             // The square "Loop, corner 3" in the game on 27 December 2026: 25 m of highway with three lanes between two exits, which the game refused as InvalidShape, so that another shape came after it.

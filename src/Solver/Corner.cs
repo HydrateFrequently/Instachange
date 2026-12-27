@@ -31,6 +31,8 @@ namespace RampSolver
         }
         private const double kSide = 60;
 
+        /// <summary>Whether a right turn goes from the exit of one left turn straight to the entry of another one, close by both.</summary>
+        public static bool Beside(double[] shape) => shape.Length > 1 && shape[0] == 3 && shape[1] == kStraight;
         /// <summary>The numbers for a shape that was laid some other way. sa, sb: from where to where; line: how far out it crosses its corner, or 0.</summary>
         public double[] Tell(bool leaves, bool joins, int kind, double sa, double sb, double line, double bend) =>
             new[] { (leaves ? 2 : 0) + (joins ? 1 : 0), kind, leaves ? sa / split : sa, joins ? (fb.Last - sb) / split : sb, kind == kAround ? line - Reach() : 0, bend / radius };
