@@ -148,10 +148,10 @@ function SizeRow({ row, texts, name, about, onSet, onFree, auto, off }) {
     // The tool shows on the map what this setting changes, while the pointer is on it or it is being moved. Not for a pointer that only passes.
     const [over, point] = useState(false), shows = over || moving;
     useEffect(() => { if (!shows || row.silent) return; let sent = false; const id = setTimeout(() => { sent = true; set("point:" + row.name, 1); }, 80); return () => { clearTimeout(id); if (sent) set("point:" + row.name, 0); }; }, [shows, row.name]);
-    return h("div", { className: "instachange-row" + (row.toggle ? " instachange-check" : "") + (off ? " instachange-off" : ""), onMouseEnter: () => point(true), onMouseLeave: () => point(false) },
+    return h("div", { className: "instachange-row" + (off ? " instachange-off" : ""), onMouseEnter: () => point(true), onMouseLeave: () => point(false) },
         h(Tooltip, { tooltip: [about || texts.about(row.name), row.fresh && texts.t("REACH", { A: shown({ ...row, value: row.from }), B: shown({ ...row, value: row.to }) })].filter(Boolean).join(" ") }, h("div", { className: "instachange-name" }, title)),
         row.toggle
-            ? h("div", { className: "instachange-slider" }, h(Checkbox, { checked: value > 0.5, onChange: v => put(v ? 1 : 0) }))
+            ? h("div", { className: "instachange-slider instachange-tick" }, h(Checkbox, { className: "instachange-box", checked: value > 0.5, onChange: v => put(v ? 1 : 0) }))
             : h(Fragment, null, h(Nudge, { sign: "\u2212", off: value <= row.least, onSelect: () => put(less), onRun: () => send(less) }),
                 h("div", { className: "instachange-slider instachange-narrow" }, h(Marks, { row }), h(Slider, { className: "instachange-bar", value, start: row.least, end: row.most, onChange: send })),
                 h(Nudge, { sign: "+", off: value >= row.most, onSelect: () => put(more), onRun: () => send(more) })),
@@ -160,7 +160,8 @@ function SizeRow({ row, texts, name, about, onSet, onFree, auto, off }) {
             : h(Tooltip, { tooltip: texts.t(row.fixed ? "FIXED" : auto ? "FREE" : "HELD") }, h("div", { className: "instachange-lock" }, h(Button, { variant: "icon", tinted: true, src: row.fixed ? LOCK : OPEN, className: "instachange-lock-button" + (row.fixed ? " instachange-on" : ""), onSelect: () => onFree ? (row.fixed ? onFree() : onSet(row.value, click)) : click((row.fixed ? "free:" : "fix:") + row.name, row.value) }))));
 }
 
-function Group({ title, children }) { return h("div", { className: "instachange-group" }, h("div", { className: "instachange-title" }, title), children); }
+/** Its title stands in the line above it (owner, 27 December 2026). */
+function Group({ title, children }) { return h("div", { className: "instachange-part" }, h("div", { className: "instachange-title" }, h("div", { className: "instachange-rule instachange-short" }), title, h("div", { className: "instachange-rule" })), children); }
 
 function Status({ s, texts }) {
     const { t } = texts, p = s.plan, word = x => isNaN(x) ? texts.setting(x) : x; // a number, or a setting's name
