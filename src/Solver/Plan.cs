@@ -518,13 +518,13 @@ namespace RampSolver
         private double Over(double aside) => Math.Abs(aside) > 0.3 ? Math.Max(60, Math.Sqrt(6 * Math.Abs(aside) * limits.legBend)) : 0;
 
         /// <summary>From where to where a road is built, without what comes after: as far as something needs it, and on until it has come down, or up, to where it would lie by itself.
-        /// With legToGround 0 a new highway may end on a bridge, but still not in a cutting or a tunnel.</summary>
+        /// With legToGround 0 a new highway or road may end on a bridge, but still not in a cutting or a tunnel.</summary>
         private bool Built(Track t, out double lo, out double hi)
         {
             if (!Needs(t, true, out lo, out hi)) return false;
             if (t.y != null)
             {
-                bool high = limits.legToGround < 0.5 && t.kind == Kind.Main && t.floor == null; Func<int, bool> off = n => { double d = t.y[n] - Floor(t, n); return d < -0.3 || d > 0.3 && !high; };
+                bool high = limits.legToGround < 0.5 && t.floor == null; Func<int, bool> off = n => { double d = t.y[n] - Floor(t, n); return d < -0.3 || d > 0.3 && !high; };
                 bool there = real != null && t.floor != null; // raised or lowered, one that is there always goes back to its own height
                 // On level land a high one goes on past kDown to where it is down; on hills the land may only fall away from it.
                 Func<int, int, int> down = (from, way) => { int far = (int)(kDown / t.step), n = from; while ((way < 0 ? n > 0 : n < t.Count - 1) && Math.Abs(n - from) < (there ? t.Count : Uneven ? far : 2 * far) && off(n)) n += way; return there || !off(n) || Math.Abs(n - from) <= far ? n : from + way * far; };
@@ -739,8 +739,8 @@ namespace RampSolver
     {
         public Limits Copy() => (Limits)MemberwiseClone();
         public double lane = 4, border = 4;
-        /// <summary>Metres that a new highway or road goes on after the last thing that needs it, and whether highways come down to the ground before they end (1) or may end on a bridge (0).</summary>
-        public double leg = 30, legToGround = 1;
+        /// <summary>Metres that a new highway or road goes on after the last thing that needs it, and whether they come down to the ground before they end (1) or may end on a bridge (0). R, 27 December 2026: shorter ends after the last ramp, so 0.</summary>
+        public double leg = 30, legToGround = 0;
         /// <summary>The joint of a ramp: a short straight at an angle from the node where the highway loses its extra lane.</summary>
         /// <summary>The bend with which the two directions of a highway go over to another gap at the end of a leg.</summary>
         public double legBend = 700;

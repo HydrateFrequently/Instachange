@@ -9,9 +9,9 @@ internal static class Checks
 {
     public static int Run()
     {
-        int wrong = 0; foreach (var c in new (string name, Func<string> run)[] { ("an interchange that the search only came near to comes back too", Near), ("the end of a road over a two-way highway can be pulled aside", Aside), ("a pull never leaves the map empty", Empty), ("a placed interchange joins only close road ends, and only with the option on", Close), ("a pulled road end joins with the option off", Joins), ("a pull with Shift that has no room stays without trace", NoRoom), ("a square keeps its shape while the interchange follows the mouse", Follows), ("each kind of change is kept in a file, and can be read again", Recorded), ("all points of a ramp show before the first drag", Both) })
+        int wrong = 0; foreach (var c in new (string name, Func<string> run)[] { ("an interchange that the search only came near to comes back too", Near), ("the end of a road over a two-way highway can be pulled aside", Aside), ("a pull never leaves the map empty", Empty), ("a placed interchange joins only close road ends, and only with the option on", Close), ("a pulled road end joins with the option off", Joins), ("no road end reaches for another by itself with the option off", Apart), ("a pull with Shift that has no room stays without trace", NoRoom), ("a square keeps its shape while the interchange follows the mouse", Follows), ("each kind of change is kept in a file, and can be read again", Recorded), ("all points of a ramp show before the first drag", Both) })
         {
-            string said; try { said = c.run(); } catch (Exception e) { said = e.ToString(); } Console.WriteLine((said == null ? "ok    " : "WRONG ") + c.name + (said == null ? "" : ": " + said)); if (said != null) wrong++;
+            if (Environment.GetEnvironmentVariable("JUST") != null && !c.name.Contains(Environment.GetEnvironmentVariable("JUST"))) continue; string said; try { said = c.run(); } catch (Exception e) { said = e.ToString(); } Console.WriteLine((said == null ? "ok    " : "WRONG ") + c.name + (said == null ? "" : ": " + said)); if (said != null) wrong++;
         }
         return wrong;
     }
@@ -96,6 +96,22 @@ internal static class Checks
         {
             var p = new Player(new FakeCity()); p.Pick("Cloverleaf"); if (!p.Place(new V(0, 0))) return "a Cloverleaf can't be placed"; var e = p.tool.Plan.ends.First(x => x.First); V u = e.at.Flat * (1 / e.at.Flat.Length), at = e.at.Flat - u * 60; var city = new FakeCity(); city.Highway(at, at + u * 700); var q = new Player(city); q.Pick("Cloverleaf"); if (!q.Place(new V(0, 0))) return "it can't be placed on the end of another road"; q.See(new V(0, 0)); q.Run(12); bool red = q.tool.Plan == null || q.tool.Plan.Broken;
             var h = q.Points().FirstOrDefault(x => x.own == e.own); if (h.own == null) return "the red leg has no point"; if (!q.Pull(h, at - h.at.Flat, 0.5)) return "the red end can't be taken"; q.Rest(); if (!q.Good || q.tool.Plan.snapped.Count != 1) return $"{(red ? "red" : "blue")}, pulled back: {q.tool.Plan?.snapped.Count} joined: {q.Why}";
+        }
+        return null;
+    }
+
+    /// <summary>Open highways all around, close to every end. R, 27 December 2026: "i don't want them to reach out for anything, player connects". So whatever is changed, for each type, nothing joins until an end is pulled. ALL=1 takes every type, about 7 minutes.</summary>
+    private static string Apart()
+    {
+        foreach (var r in Solver.Recipes.Where(x => (Environment.GetEnvironmentVariable("ALL") != null || new[] { "Cloverstack", "Cloverleaf", "Diamond" }.Contains(x.name)) && !x.drawn && Catalog.Of(x.name) != null && Catalog.Of(x.name).type == x.name))
+        {
+            var p = new Player(new FakeCity()); p.Pick(r.name); if (!p.Place(new V(0, 0)) || p.tool.Plan == null) return r.name + " can't be placed"; var plan = p.tool.Plan; double least = plan.ends.Min(h => h.at.Flat.Length);
+            var city = new FakeCity(); for (int i = 0; i < 24; i++) { V u = V.Along((i * 15 + 5) * Math.PI / 180), at = u * (least + 15 + i % 3 * 12); city.Highway(at, at + u * 500); } // 15 to 39 m past the nearest end, at every angle
+            var q = new Player(city); q.Pick(r.name); if (q.Choice.snapEnds) return "the option is on"; if (Environment.GetEnvironmentVariable("ON") != null) q.tool.Set("snapEnds", 1); string did = "placed"; if (!q.Place(new V(0, 0))) return r.name + " can't be placed between the roads";
+            Func<string> joined = () => { q.Rest(); if (Environment.GetEnvironmentVariable("SAY") != null) Console.WriteLine($"{r.name}, {did}: {q.Good} {q.Why}".Split(new[] { " [raw" }, StringSplitOptions.None)[0]); q.Run(6); int n = q.tool.Plan?.snapped.Count ?? 0, links = q.Get<Aim>("m_Aim")?.links.Count ?? 0; return n + links == 0 ? null : $"{r.name}, {did}: {n} joined, {links} asked for"; }; string bad = joined(); if (bad != null) return bad;
+            var all = new List<(string what, Action act)> { ("turned", () => q.tool.Set("rotation", 35)), ("turned back", () => q.tool.Set("undo", 1)), ("longer ends", () => q.tool.Set("fix:leg_length", 60)), ("larger", () => q.tool.Set("size", 1.2 * q.tool.Plan?.across ?? 600)), ("undone", () => q.tool.Set("undo", 1)), ("reset", () => q.tool.Set("reset", 1)), ("flipped", () => q.tool.Set("flip", 1)),
+                ("a level arrow", () => { q.See(q.tool.Target.at); q.Run(12); var a = q.Arrows().Where(x => !x.off).ToList(); if (a.Count > 0) q.Arrow(a[0]); }), ("all undone", () => { for (int i = 0; i < 6; i++) q.tool.Set("undo", 1); }), ("a preset", () => { int k = Preset.Of(r.name).Count - 1; if (k >= 0) q.tool.Set("preset", k); }), ("moved", () => { q.tool.Set("placed", 0); q.Place(new V(25, 10)); }) };
+            foreach (var (what, act) in all) { did = what; act(); bad = joined(); if (bad != null) return bad; }
         }
         return null;
     }
