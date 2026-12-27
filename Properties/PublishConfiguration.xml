@@ -29,7 +29,7 @@ Instachange builds highway interchanges made to measure. Pick one of 25 types, p
 - **A road crosses a highway:** diamond, half diamond, folded diamond, diverging diamond, single point, double roundabout, dogbone, two-level roundabout, partial cloverleafs (three kinds), road cloverleaf
 
 ## Options
-- **Allow tight bends:** lets you shrink interchanges below realistic sizes.
+- **Allow tight curves:** lets you shrink interchanges below realistic sizes.
 - **Performance rendering:** draws thick lines instead of the full preview while you drag.
 - **Road paint (experimental):** lane lines, arrows and words like on real motorways, in the style of the USA, England, Germany, Japan or China. **It is off by default and not finished.** Some lines are missing or wrong, and arrows are drawn from separate lines. Switch it off and all roads have the game's own lines again.
 
@@ -64,6 +64,6 @@ Instachange is a fan project. It is not made or endorsed by Colossal Order or Pa
   <GameVersion Value="1.7.*" />
   <!-- At most 1000 characters. -->
   <Disclosure>The mod's code and texts were written with Claude, an AI model by Anthropic, directed by the author. The mod itself uses no AI.</Disclosure>
-  <ChangeLog Value="0.2.0&#10;&#10;- New types: diverging diamond, cloverleaf with C-D roads, road cloverleaf, evenly split Y, narrow Y&#10;- One panel. A click places the interchange, Build builds it&#10;- Undo, also for interchanges you have built&#10;- Drag road ends, ramps and bends, and join road ends to each other&#10;- Flip, a size slider, and more lanes for ramps and roads&#10;- Levels for every road and ramp: bridge, raised land, ground, ditch, tunnel&#10;- Works on two-way highways, avenues and junctions you already have, and keeps their lanes&#10;- Sets the traffic rules, also in Traffic and Traffic Manager when they are installed&#10;- Shapes that do not fit are shown in red, with the reason&#10;- Shorter road ends, and several interchanges close together on one highway&#10;- Much faster search&#10;- Road paint: experimental and off by default. Switch it on in the options" />
+  <ChangeLog Value="0.2.0&#10;&#10;- New types: diverging diamond, cloverleaf with C-D roads, road cloverleaf, evenly split Y, narrow Y&#10;- One panel. A click places the interchange, Build builds it&#10;- Undo, also for interchanges you have built&#10;- Drag road ends, ramps and curves, and join road ends to each other&#10;- Flip, a size slider, and more lanes for ramps and roads&#10;- Levels for every road and ramp: bridge, raised land, ground, ditch, tunnel&#10;- Works on two-way highways, avenues and junctions you already have, and keeps their lanes&#10;- Sets the traffic rules, also in Traffic and Traffic Manager when they are installed&#10;- Shapes that do not fit are shown in red, with the reason&#10;- Shorter road ends, and several interchanges close together on one highway&#10;- Much faster search&#10;- Road paint: experimental and off by default. Switch it on in the options" />
   <ExternalLink Type="github" Url="https://github.com/HydrateFrequently/Instachange" />
 </Publish>

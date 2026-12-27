@@ -20,6 +20,7 @@ The solver works out an interchange for one particular place. It bends one of 25
 | [docs/game.md](docs/game.md) | what the game accepts and refuses, and how to preview, build and undo |
 | [docs/movements.md](docs/movements.md) | who may go where at each junction of each type, and what sets it |
 | [docs/interface.md](docs/interface.md) | what other mods call, and how one mod depends on another |
+| [docs/words.md](docs/words.md) | what each part and setting is called, and why |
 
 ```
 tests/example.sh     # one question answered, with timings

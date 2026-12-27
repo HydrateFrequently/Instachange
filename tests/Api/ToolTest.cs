@@ -1163,7 +1163,7 @@ internal static class ToolTest
             var city = new FakeCity(); var road = Crossed(city, "Medium Road", out var h); c = Pick("Folded diamond"); var there = Aim.At(city, new V(20, 3), c); c.angle = 75; c.Bend(true, 1); c.TurnOver(there, null, true); Check(there.crossing != null && c.angle == 75 && c.secondBend == 1, "a road that is there is turned");
             // A leg that was turned comes to lie on the other side.
             c = Pick("Pinavia"); c.spokes = 5; c.TurnSpoke(1, 10); var before = c.Spokes().Select(s => s.Key).ToList(); c.TurnOver(free, null, true); Check(c.SpokeTurn(4) == -10 && c.SpokeTurn(1) == 0, "the legs stay"); c.TurnOver(free, null, true); Check(c.Spokes().Select(s => s.Key).SequenceEqual(before), "the legs do not come back");
-            Check(Catalog.Title("Partial cloverleaf A", true) == "Partial cloverleaf B" && Catalog.Title("Partial cloverleaf A", false) == "Partial cloverleaf A" && Catalog.Title("Trumpet", true) == "Trumpet", "titles");
+            Check(Catalog.Title("Partial cloverleaf A4", true) == "Partial cloverleaf B4" && Catalog.Title("Partial cloverleaf A4", false) == "Partial cloverleaf A4" && Catalog.Title("Partial cloverleaf A2", true) == "Partial cloverleaf B2" && Catalog.Title("Trumpet", true) == "Trumpet", "titles");
         });
 
         // Every type as its mirror image, on free land exactly, with all that the player can change on one side only: the size, kind and level of one ramp, one road end, and roads that bend and cross at a slant.
@@ -1430,8 +1430,16 @@ internal static class ToolTest
             foreach (var x in Catalog.Texts().Where(x => !x.Key.Contains("[CLEAN_WARN")).Append(new KeyValuePair<string, string>("option", Catalog.kLinesAbout)).Append(new KeyValuePair<string, string>("option", Catalog.kTightAbout)))
             {
                 Check(x.Value.Length <= 90, $"{x.Key}: {x.Value.Length} letters"); Check(!Regex.IsMatch(x.Value, @"\b(solver|workshop|stubs?|although|the game takes)\b", RegexOptions.IgnoreCase), x.Key + ": " + x.Value);
+                // docs/words.md: ramps are named by their shape. Turns to the left and right swap where traffic drives on the left.
+                Check(!Regex.IsMatch(x.Value, @"\b(left|right)[ -]turns?\b|\bsweeps?\b|\bspokes?\b|\bbends?\b", RegexOptions.IgnoreCase), $"{x.Key}: not one of our words: {x.Value}");
                 if (x.Value.Contains("your limit")) Check(x.Key == $"{Catalog.kText}[OVER]", x.Key + " speaks of a limit that nobody may have set");
             }
+        });
+
+        Test("tool: names of settings fit and are told apart", () =>
+        {
+            var texts = Catalog.Texts(); foreach (var x in texts.Where(x => x.Key.StartsWith(Catalog.kSetting + "[", StringComparison.Ordinal))) Check(x.Value.Length <= 21, $"{x.Key}: {x.Value}"); // the panel cuts off longer ones
+            foreach (var type in Solver.Recipes) { var twice = type.knobs.Select(k => texts[$"{Catalog.kSetting}[{k.name}]"]).GroupBy(n => n).FirstOrDefault(g => g.Count() > 1); Check(twice == null, $"{type.name}: two settings are called {twice?.Key}"); }
         });
 
         Test("tool: cautions", () =>
