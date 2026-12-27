@@ -11,3 +11,6 @@ obj/
 build.sh
 publish.sh
 C:/
+pull-*.json
+# Older solvers for the switch in builds with GameTest, made by tests/older.py
+src/Test/Older/

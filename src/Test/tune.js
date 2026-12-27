@@ -33,6 +33,15 @@
     var live = add(box, "display:flex;flex-direction:row;height:36rem;margin-bottom:6rem;border-bottom:1rem solid " + FAINT + ";"), facts = {};
     [["answer", "Last answer"], ["behind", "Behind mouse"], ["jump", "Largest jump"], ["after", "After letting go"]].forEach(function (f) { var c = add(live, "flex:1;display:flex;flex-direction:column;white-space:nowrap;"); add(c, "font-size:11rem;color:" + DIM + ";", f[1]); facts[f[0]] = add(c, "", ""); });
 
+    // ---- whose solver: only in a build that has the older ones (tests/older.py) ----
+    var likes = add(box, "display:none;flex-direction:column;margin-bottom:6rem;padding-bottom:6rem;border-bottom:1rem solid " + FAINT + ";"), choices = [], likeUntil = 0;
+    add(likes, "height:18rem;white-space:nowrap;", "Solver"); var likeRow = add(likes, "display:flex;flex-direction:row;"), likeSaid = add(likes, "height:32rem;margin-top:4rem;font-size:12rem;color:" + DIM + ";overflow:hidden;", "");
+    var paint = function (at) { choices.forEach(function (c, i) { c.on = i === at; c.b.style.backgroundColor = c.on ? BLUE : FAINT; }); };
+    var like = function (s) {
+        if (!s.likes) return; if (!choices.length) { likes.style.display = "flex"; s.likes.forEach(function (name, i) { var c = { b: button(likeRow, name, "flex:1;height:24rem;font-size:12rem;" + (i ? "margin-left:6rem;" : ""), function () { likeUntil = Date.now() + 700; paint(i); send("like", i); }) }; c.b.onmouseleave = function () { c.b.style.backgroundColor = c.on ? BLUE : FAINT; }; choices.push(c); }); paint(s.like); }
+        put(likeSaid, s.likeSaid); if (Date.now() > likeUntil && !(choices[s.like] || {}).on) paint(s.like);
+    };
+
     var rows = {}, body = add(box, "display:flex;flex-direction:column;"), ticks = add(box, "display:flex;flex-direction:column;margin-top:6rem;padding-top:6rem;border-top:1rem solid " + FAINT + ";");
     var about = add(box, "height:62rem;margin-top:6rem;font-size:12rem;color:" + DIM + ";overflow:hidden;", HINT);
     var tells = function (e, r) { e.onmouseenter = function () { put(about, r.about); }; e.onmouseleave = function () { if (!held) put(about, HINT); }; };
@@ -71,7 +80,7 @@
     // The tool answers some frames later: until then a line stays as it was set here. A reset comes from here too, and counts at once.
     window.instachangeTune = function (s) {
         if (!document.getElementById(ID)) return false; box.style.display = s.shown ? "flex" : "none"; if (!s.shown) return true;
-        for (var f in facts) put(facts[f], s.live[f]);
+        for (var f in facts) put(facts[f], s.live[f]); like(s);
         s.tunes.forEach(function (t) { var r = rows[t.name]; if (!r) return slider(t); if (held && held.row === r || Date.now() < r.until) return; if (r.value !== t.value) { r.value = t.value; draw(r); } });
         s.ticks.forEach(function (t) { var r = rows[t.name]; if (!r) return tick(t); if (Date.now() < r.until || r.on === t.on) return; r.on = t.on; r.draw(); });
         return true;

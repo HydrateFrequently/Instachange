@@ -27,6 +27,18 @@ namespace Instachange
         /// <summary>A right turn that is pulled inward goes inside the loops and flyovers of its corner.</summary>
         public static bool s_Inside = true;
 
+        /// <summary>
+        /// How the tool behaves while something is shaped, and whose solver it asks, to compare them (src/Test/Older.cs). Evening: as on 26 December 2026 before the calming (bc7f7134), every try is drawn at once.
+        /// First: as in 0.1.0, the solver is only asked once something is let go. Always Now in the build that everyone gets.
+        /// </summary>
+        public enum Like { Now, Evening, First }
+        public static volatile Like s_Like = Like.Now;
+        /// <summary>The older ways to pull did without these. 0.1.0 had a dashed line at the mouse, and the outline stands in for it.</summary>
+        public static bool Quick => s_Quick && s_Like == Like.Now;
+        public static bool Outlined => s_Outline && s_Like != Like.Evening;
+        /// <summary>The solver that is asked for the player's plans, or null for Api.Solve.</summary>
+        public static volatile Func<string, Action<string>, System.Threading.CancellationToken, System.Threading.Tasks.Task<string>> s_Solver;
+
         /// <summary>One number that can be tuned. A value beyond its ends goes to the nearest end.</summary>
         public sealed class Tune
         {
@@ -49,7 +61,7 @@ namespace Instachange
         /// <summary>Everything as everyone has it.</summary>
         public static void Reset() { s_Turns = s_Stays = s_Glide = s_Quick = s_Outline = s_Inside = true; foreach (var t in All) t.value = t.usual; }
         /// <summary>All values in one line, to send them to someone.</summary>
-        public static string Copy() => "Instachange pulling: " + string.Join(", ", All.Select(t => t.name + " " + t.value.ToString("0.###", CultureInfo.InvariantCulture) + " " + t.unit)) + $", calm right turns {On(s_Turns)}, keep the shape {On(s_Stays)}, glide {On(s_Glide)}, quick pulls {On(s_Quick)}, outline {On(s_Outline)}, inside loops {On(s_Inside)}";
+        public static string Copy() => "Instachange pulling: " + string.Join(", ", All.Select(t => t.name + " " + t.value.ToString("0.###", CultureInfo.InvariantCulture) + " " + t.unit)) + $", calm right turns {On(s_Turns)}, keep the shape {On(s_Stays)}, glide {On(s_Glide)}, quick pulls {On(s_Quick)}, outline {On(s_Outline)}, inside loops {On(s_Inside)}" + (s_Like == Like.Now ? "" : ", solver of " + (s_Like == Like.First ? "0.1.0" : "26 December"));
         public static string Words => Copy();
         private static string On(bool on) => on ? "on" : "off";
 
@@ -64,7 +76,7 @@ namespace Instachange
         {
             private double m_From = -1; private const double kBack = 0.25, kLate = 0.05;
             public bool On => m_From >= 0;
-            public void Begin(double now) { m_From = s_Quick && s_Wait.value < s_Wait.most ? now : -1; }
+            public void Begin(double now) { m_From = Quick && s_Wait.value < s_Wait.most ? now : -1; }
             public void Stop() { m_From = -1; }
             private double End => m_From + s_Wait.value;
             /// <summary>The seconds for the next question, of so many usual ones.</summary>

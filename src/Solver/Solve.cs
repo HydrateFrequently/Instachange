@@ -165,6 +165,20 @@ namespace RampSolver
             return r;
         }
 
+        /// <summary>
+        /// Where the roads of one type run with the sizes that are given, seen from above, or null when not even that can be drawn. Nothing is checked and there are no heights, so it takes only
+        /// some milliseconds, and it can lie where nothing fits: it shows what is asked for. Each road by its name, in the coordinates of the site. A highway goes on further than it is built.
+        /// </summary>
+        public static Dictionary<string, V[]> Sketch(Site site, Recipe recipe)
+        {
+            if (site.tight && site.Tighter() is Site tighter) site = tighter; if (site.Star) recipe = recipe.At(site.Between(out _).Min() * 180 / Math.PI); var knobs = Knobs(site, recipe, out _); if (knobs == null) return null;
+            Func<string, double> get = name => { int one = name.IndexOf('@'); if (one >= 0 && site.given.TryGetValue(name, out var own)) return own[own.Length == 3 ? 1 : 0]; string all = one < 0 ? name : name.Substring(0, one); return knobs.First(k => k.name == all).usual; };
+            var inner = site.flipped ? site.Turned() : site; var plan = recipe.build(inner, get).plan; if (plan == null) { inner = Nearest.Tight(inner); inner.turns = null; inner.moving = false; plan = recipe.build(inner, get).plan; }
+            if (plan != null) { if (site.flipped) plan = plan.Flipped(); return plan.tracks.Where(t => t.kind != Kind.Fixed).ToDictionary(t => t.name, t => t.p.Where((_, i) => i % 2 == 0 || i == t.Count - 1).ToArray()); }
+            // The roads go on from there whatever the ramps do.
+            var r = new Dictionary<string, V[]>(); foreach (var h in new[] { site.a, site.b }) if (h != null) foreach (int side in new[] { 1, -1 }) r[h.middle.name + (side > 0 ? "+" : "-")] = h.middle.Beside("", side * h.gap / 2, false).p; if (site.road != null) r["road"] = site.road.p; return r;
+        }
+
         /// <summary>Takes in a try that fits. True when it is the best so far.</summary>
         private static bool Keep(Search search, Answer r, double[] at, Look b, Action<Plan> seen)
         {

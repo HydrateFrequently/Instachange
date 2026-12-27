@@ -37,6 +37,12 @@ namespace Instachange
         internal Rules Ruled => m_Rules;
         internal List<P[]> Lit(string name) => Touched.Place(name) is Func<string, bool> road ? Last == null ? null : Touched.Whole(Last.roads, road) : m_Planner.Touched(name);
 
+        /// <summary>Another solver shapes the same type at the same place. all: also what was held and set for single ramps goes, because 0.1.0 has other sizes.</summary>
+        internal void Compare(bool all)
+        {
+            m_Dragged = null; m_Reached = null; m_Relax = false; choice.Settle(); if (all) { choice.LetGo(); choice.ForgetOwn(); } m_Trials.Clear(); m_Old = null; Change();
+        }
+
         /// <summary>As when the tool was never used.</summary>
         internal void Renew()
         {
@@ -54,6 +60,16 @@ namespace Instachange
                 if (icon.m_Priority >= IconPriority.Error) r.Add(new KeyValuePair<string, float3>(EntityManager.GetComponentData<ToolErrorData>(prefab).m_Error.ToString(), icon.m_Location));
             }
             return r;
+        }
+
+        /// <summary>The kinds of error, how often each stands there, and where the first of each is, from the middle of the interchange. Never a place in the city.</summary>
+        partial void Refusing(ref string marked)
+        {
+            try
+            {
+                var all = Marked(); V at = m_Aim?.at ?? new V(); marked = "; " + (all.Count == 0 ? "no mark" : string.Join(", ", all.GroupBy(x => x.Key).Select(g => { var p = g.First().Value; return FormattableString.Invariant($"{g.Count()} {g.Key} at {p.x - at.x:0},{p.z - at.z:0}"); }))) + $", {Red()} roads red";
+            }
+            catch (Exception e) { marked = "; marks: " + e.Message; }
         }
 
         /// <summary>What the game marked when it last refused the way back.</summary>
