@@ -161,6 +161,8 @@ The tool for players:
 
 ### What to look at first in the game
 
+- **Elevation** (owner, 27 December 2026: "page up raises the WHOLE intersection by one increment step"). The game's own keys and step size, one row in the panel, -20 to 50 m. Never seen in the game: whether the keys arrive while the pointer is on the map; whether the game takes a second interchange above one that is built; the ditch of a lowered one; whether road ends in the air look right.
+
 - Does the tab stand after Intersections, with 23 interchange tiles and the one that cleans up, and does it unlock with the highways?
 - The Y: does the game take an evenly split and a narrow one, from 25 to 180 degrees with the slider, also with traffic on the left? Do the places where all of a highway goes over into two ramps look right?
 - **Arrows at single ramps, asked for by the owner on 26 December 2026:** each ramp that crosses other roads has them about halfway, where it is highest. A click takes it over or under one more road (`level@...`) and the others keep their levels. The sizes are held first; where the level does not fit with them, those that the player has not set give way once, as with the arrows of the highways. A level belongs to the interchange that is being shaped, like the sizes of one ramp. They are 0.7 times as large as those of the highways. Where many ramps cross, as in a stack, are there too many of them, and can each be told from its neighbour?

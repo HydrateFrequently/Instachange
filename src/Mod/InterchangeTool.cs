@@ -217,7 +217,7 @@ namespace Instachange
         internal int Variant => choice.type == null && m_Trials.Plans.Count > 1 ? (choice.variant - 1) * Solving.kPlans + m_Trials.Which + 1 : choice.variant;
         internal string Tile => m_Prefab?.tile.title;
         internal string TileType => m_Prefab?.tile.type;
-        internal Reason Refused { get { var r = Fresh ? m_Planner.Refused : null; return r == null || m_Relax || m_Dragged != null || m_Trials.Now != null ? null : choice.layers != 0 && choice.layers != Last?.layers ? r.Ordered() : !choice.Lifts(Last) ? r.Lifted() : r; } }
+        internal Reason Refused { get { var r = Fresh ? m_Planner.Refused : null; return r == null || m_Relax || m_Dragged != null || m_Trials.Now != null ? null : choice.layers != 0 && choice.Layer != Last?.layers ? r.Ordered() : !choice.Lifts(Last) ? r.Lifted() : r; } }
         /// <summary>The bend of the side that is dragged, as in Choice, or null while its end was not pulled to the side.</summary>
         internal double? Bending => m_Dragged?.knob == Drawn.kBend && m_Bending ? m_BendNow : (double?)null;
         /// <summary>The angle between the two roads while the end of one is pulled to the side, or null.</summary>
@@ -257,7 +257,7 @@ namespace Instachange
             bool on = v > 0.5; if (name.StartsWith(kPoint, StringComparison.Ordinal)) { string row = name.Substring(kPoint.Length); if (on) m_Pointed = row; else if (m_Pointed == row) m_Pointed = null; return; }
             if (name != "advanced") { m_Relax = false; choice.Settle(); }
             // One setting changes and the others stay. While it still follows the pointer every place needs other sizes, so there they are free.
-            if (m_Placed && (name == "angle" || name == "lanes" || name == "through" || name == "roadLanes" || name == "gap" || name == "bend" || name == "secondBend" || name == "rotation" || name.IndexOf(':') > 0)) Hold(); if (name != "advanced") choice.By(name.Substring(name.IndexOf(':') + 1));
+            if (m_Placed && (name == "angle" || name == "lanes" || name == "through" || name == "roadLanes" || name == "gap" || name == "elevation" || name == "bend" || name == "secondBend" || name == "rotation" || name.IndexOf(':') > 0)) Hold(); if (name != "advanced") choice.By(name.Substring(name.IndexOf(':') + 1));
             switch (name)
             {
                 case "placed": if (on == m_Placed || on && !CanPlace) return; if (on && !Fresh) { m_Aim = Look(m_Aim.at, false); m_LookedAt = Now; m_MovedAt = Now - kRest; } m_Placed = on; m_Pointed = null; m_Steady.Forget(); m_Apart.Forget(); m_ArrowsFrom = null; if (m_Dragged != null) Change(); m_Dragged = null; m_Under = null; if (!on) { m_Pointer = null; choice.LetGo(); } return;
@@ -277,6 +277,7 @@ namespace Instachange
                 case "through": choice.through = (Through)Math.Max(0, Math.Min(2, (int)v)); break;
                 case "roadLanes": choice.roadLanes = Math.Max(1, Math.Min(Choice.kRoads.Length, (int)v)); break;
                 case "gap": choice.gap = v <= 0 ? (double?)null : Math.Min(80, v); break;
+                case "elevation": double was = choice.elevation; choice.Raise(on, World.GetOrCreateSystemManaged<NetToolSystem>().elevationStep); if (choice.elevation == was) return; break;
                 case "bend": case "secondBend": choice.Bend(name == "secondBend", v); break;
                 case "compact": choice.compact = on; choice.LetGo(); break; case "flow": choice.flow = on; choice.LetGo(); break; case "low": choice.low = on; choice.LetGo(); break;
                 case "size": choice.Across = v <= 0 ? (double?)null : v; choice.LetGo(); break;
@@ -890,7 +891,7 @@ namespace Instachange
         private void Stand(Drawn plan)
         {
             if (plan != null) m_ArrowsFrom = plan; else if (m_ArrowsFrom != null && m_Aim != null && m_ArrowsFrom.aim.Near(m_Aim) && (choice.type == null || choice.type.name == m_ArrowsFrom.type)) plan = m_ArrowsFrom;
-            int now = choice.layers != 0 ? choice.layers : plan?.layers ?? 0; if (plan == m_ArrowsOf && now == m_ArrowsNow && m_ArrowsHeld == m_Steady.Held) return;
+            int now = choice.layers != 0 ? choice.Layer : plan?.layers ?? 0; if (plan == m_ArrowsOf && now == m_ArrowsNow && m_ArrowsHeld == m_Steady.Held) return;
             m_ArrowsOf = plan; m_ArrowsNow = now; m_ArrowsHeld = m_Steady.Held; m_Arrows = plan?.Arrows(now) ?? new List<Drawn.Arrow>(); if (plan == null) return; m_Arrows.AddRange(plan.RampArrows(choice.Lifted, m_Arrows)); var city = new City(MainThreadSystem.Instance);
             m_Arrows = m_Steady.Place(m_Arrows.Select(a => { a.at = new P(a.at.Flat, Math.Max(a.at.y, city.Ground(a.at.Flat))); return a; }).ToList(), plan, now); // above a tunnel on the ground
         }

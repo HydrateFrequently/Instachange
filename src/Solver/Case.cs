@@ -36,10 +36,11 @@ namespace RampSolver
             foreach (var s in site.spokes) { var h = s.highway; Line(h == null ? $"spoke {s.half} road {N(s.roadWidth)}" : $"spoke {s.half} highway {h.lanes} {N(h.gap)} {(h.stays ? 1 : 0)}"); Put(h?.middle ?? s.road, Line); }
             foreach (var t in site.through) { Line("through"); Put(t, Line); }
             if (site.inside != null) Line($"inside {(site.mustStayInside ? 1 : 0)} {string.Join(" ", site.inside.Select(v => N(v.x) + " " + N(v.z)))}");
-            if (site.land != null)
+            var ground = site.real ?? site.land;
+            if (ground != null)
             {
                 int n = (int)(reach / cell); Line($"land {N(cell)} {n}");
-                for (int z = -n; z <= n; z++) Line("row " + string.Join(" ", Enumerable.Range(-n, 2 * n + 1).Select(x => site.land(new V(x * cell, z * cell)).ToString("0.0", CultureInfo.InvariantCulture))));
+                for (int z = -n; z <= n; z++) Line("row " + string.Join(" ", Enumerable.Range(-n, 2 * n + 1).Select(x => ground(new V(x * cell, z * cell)).ToString("0.0", CultureInfo.InvariantCulture))));
             }
             return b.ToString();
         }
@@ -74,7 +75,7 @@ namespace RampSolver
                     case "row": rows[row++] = w.Select(D).ToArray(); break;
                 }
             }
-            return site;
+            site.Raise(); return site;
         }
 
         private static double Height(double[][] rows, double cell, int n, V v)

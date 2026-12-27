@@ -61,7 +61,7 @@ namespace Instachange
                     double spare = kind.Key == "GRADE" ? 1 : 0, turn = RampSolver.Solver.Recipes.FirstOrDefault(x => x.name == plan.type)?.knobs.Where(k => k.street).Select(k => k.usual).DefaultIfEmpty(1e9).Min() ?? 1e9;
                     var all = kind.Value.Where(plan.extremes.ContainsKey).Select(n =>
                     {
-                        var row = Sheet.General(n); double end = least ? row.least : row.most, v = plan.extremes[n]; var x = new Value { text = kind.Key, setting = n, value = v, usual = least ? Math.Min(row.usual, turn) : row.usual + spare, most = locked(n) ?? end };
+                        var row = Sheet.General(n); double on = n == "max_height" ? plan.elevation : 0, end = (least ? row.least : row.most) + on, v = plan.extremes[n]; /* the limit counts from where the whole was raised to */ var x = new Value { text = kind.Key, setting = n, value = v, usual = least ? Math.Min(row.usual, turn) : row.usual + spare + on, most = locked(n) + on ?? end };
                         x.state = broken.Contains(n) || (v - end) * sign > spare + 0.5 ? 2 : (v - x.usual) * sign > 0.05 ? 1 : 0; return x;
                     }).OrderByDescending(x => x.state).ThenByDescending(x => x.value * sign).ToList();
                     if (all.Count > 0) r.Add(all[0]);

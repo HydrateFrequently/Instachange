@@ -71,6 +71,8 @@
 /* Everything is one step smaller than in the game's own panels: letters of the next size, and all measures times 6 / 7 (owner, 27 December 2026). These are the game's parts in it. */
 .instachange-lines > * { --size: 17rem; height: 24rem; box-sizing: border-box; padding: 0 10rem; }
 .instachange-lines button, .instachange-back > button:first-child { --size: 17rem; --iconSize: 14.6rem; width: 17rem; height: 17rem; }
+/* The bars of the step size: the game draws them for a larger button. */
+.instachange-lines svg { flex-shrink: 0; width: 12.5rem; height: 10rem; }
 .instachange-lines .instachange-value { height: 17rem; font-size: var(--fontSizeXS); }
 .instachange-slider .instachange-bar > div { --thumbSize: 11.4rem; --trackMargin: 5.7rem; --trackSize: 6.9rem; }
 .instachange-tabs { display: flex; flex-direction: row; align-items: center; height: 24rem; margin-right: -16rem; }

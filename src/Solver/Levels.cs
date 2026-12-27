@@ -311,7 +311,7 @@ namespace RampSolver
                             // The points just outside are as high as they have to be for the road to be up at the edge.
                             double rise = plan.Slope(up) * up.step; from = eu[0] - wider / up.step; to = eu[1] + wider / up.step;
                             for (int i = Math.Max(0, (int)Math.Floor(from)), e = Math.Min(up.Count - 1, (int)Math.Ceiling(to)); i <= e; i++) { double d = Lift(up, i, top - rise * Math.Max(0, Math.Max(from - i, i - to))); if (d > moved) moved = d; }
-                            if (bridge != null) { int more = (int)Math.Ceiling(kSmooth / up.step); for (int i = Math.Max(0, known[n].upFrom - more), e = Math.Min(up.Count - 1, known[n].upTo + more); i <= e; i++) moved = Math.Max(moved, Lift(up, i, plan.Ground(up, i) + bridge.Value)); }
+                            if (bridge != null) { int more = (int)Math.Ceiling(kSmooth / up.step); for (int i = Math.Max(0, known[n].upFrom - more), e = Math.Min(up.Count - 1, known[n].upTo + more); i <= e; i++) moved = Math.Max(moved, Lift(up, i, plan.Real(up, i) + bridge.Value)); }
                         }
                     }
                     if (moved > before) { pusher = m; join = false; if (!m.same) above = m; }
@@ -345,8 +345,14 @@ namespace RampSolver
         /// <summary>A joint that was on a bridge comes down to the ground only from here, some way below the limit. So it does not go up and down while a size is dragged past that.</summary>
         internal const double kDown = 0.5;
         /// <summary>So far above the land a joint still lies on the ground, and from there on it is a bridge. The land is known every 40 m only, so where it is uneven the real one can lie higher or lower than this by about a metre.</summary>
-        internal static double OnGround(Plan plan) => plan.Uneven ? 0.8 : 1.2;
+        internal static double OnGround(Plan plan) => Least(plan) + Lifted(plan);
+        private static double Least(Plan plan) => plan.Uneven ? 0.8 : 1.2;
         internal static double OnBridge(Plan plan) => plan.Uneven ? 5.5 : 5;
+        /// <summary>Raised by about as much as the lowest bridge is high, the roads that would lie on the ground are bridges just so. Then a joint may be lifted a little until all of it is one, and needs not go up to the next kind for that.</summary>
+        private static double Lifted(Plan plan)
+        {
+            double by = plan.real == null || Layers.Heaps(plan) ? 0 : plan.limits.raise, least = Least(plan), bridge = OnBridge(plan); return by <= kCut - least || by >= bridge + least ? 0 : bridge + least - by;
+        }
 
         /// <summary>
         /// The game cuts a road where it goes from the ground onto a bridge or into a cutting: 2, 4 and 12 m above or below the land. It refuses a joint
@@ -367,13 +373,29 @@ namespace RampSolver
         /// <summary>From how far above the land on all of such a stretch has to lie, or null where it is of one kind already.</summary>
         private static double? Wants(Plan plan, Meeting m, int[] ra, int[] rb)
         {
-            double kGround = m.up ? kDown : OnGround(plan), kBridge = OnBridge(plan), lo = 1e9, hi = -1e9;
+            double kGround = m.up ? OnGround(plan) - Least(plan) + kDown : OnGround(plan), kBridge = OnBridge(plan), lo = 1e9, hi = -1e9;
             for (int side = 0; side < 2; side++)
             {
                 Track t = side == 0 ? m.a : m.b; var r = side == 0 ? ra : rb; double[] h = t.y, g = plan.Grounds(t);
                 for (int i = r[0]; i <= r[1]; i++) { double y = h[i] - g[i]; if (y < lo) lo = y; if (y > hi) hi = y; }
             }
-            double least = hi <= kGround ? -kGround : kBridge; if (lo >= least || hi <= -kBridge && lo > -11.5 || hi <= -Layers.kTunnel - 0.3) return null; return least;
+            double least = hi <= kGround ? -kGround : kBridge; double? want = lo >= least || hi <= -kBridge && lo > -11.5 || hi <= -Layers.kTunnel - 0.3 ? (double?)null : least;
+            return plan.real == null || Layers.Heaps(plan) ? want : Really(plan, m, ra, rb, want);
+        }
+
+        /// <summary>
+        /// The same for an interchange that is raised or lowered: what is of one kind by the heights that it was worked out for need not be so above the real land. want: what those ask for, and in what this gives, heights count as there.
+        /// Below the ground the mod tells the game that a road lies on it, so there is no cut (see Ditch); from about 4 m up a road is a bridge as always.
+        /// </summary>
+        private static double? Really(Plan plan, Meeting m, int[] ra, int[] rb, double? want)
+        {
+            double lo = 1e9, hi = -1e9, off = -1e9; for (int side = 0; side < 2; side++)
+            {
+                Track t = side == 0 ? m.a : m.b; var r = side == 0 ? ra : rb; double[] h = t.y, g = plan.Reals(t), f = plan.Grounds(t);
+                for (int i = r[0]; i <= r[1]; i++) { double y = h[i] - g[i]; if (y < lo) lo = y; if (y > hi) hi = y; if (g[i] - f[i] > off) off = g[i] - f[i]; }
+            }
+            double spare = plan.Uneven ? 0.4 : 0, up = kCut - spare, bridge = OnBridge(plan), least = hi > up && lo < bridge ? bridge : !Layers.Shapes(plan) && lo < -up && hi > -bridge ? -up : -1e9;
+            return least < -1e8 ? want : Math.Max(want ?? -1e9, least + off);
         }
 
         /// <summary>Whether the stretch of a joint where the two are one surface is all on the ground or all on a bridge.</summary>
@@ -393,12 +415,12 @@ namespace RampSolver
                 if (m.side == Side.On || m.host.kind != Kind.Main || m.host.floor == null) continue; double far = plan.Beside(m), worst = 0;
                 foreach (var t in new[] { m.ramp, m.host })
                 {
-                    double s = t == m.host ? m.station : m.leaves ? t.first : t.Last; int from = t.Index(s), way = m.leaves ? 1 : -1, n = (int)(far / t.step); double y = t.y[from] - plan.Ground(t, from), low = -1e9, high = 1e9;
-                    foreach (double cut in new[] { -Layers.kTunnel, -kCut, kCut }) if (y < cut) high = Math.Min(high, cut); else low = Math.Max(low, cut);
+                    double s = t == m.host ? m.station : m.leaves ? t.first : t.Last; int from = t.Index(s), way = m.leaves ? 1 : -1, n = (int)(far / t.step); double y = t.y[from] - plan.Real(t, from), low = -1e9, high = 1e9;
+                    foreach (double cut in Layers.Lowered(plan) ? s_Up : s_Cuts) if (y < cut) high = Math.Min(high, cut); else low = Math.Max(low, cut);
                     for (int j = 1; j <= n; j++)
                     {
-                        int i = from + j * way; if (i < 0 || i >= t.Count) break; y = t.y[i] - plan.Ground(t, i);
-                        if (y > low + sure && y < high - sure || Math.Abs(y - t.y[from] + plan.Ground(t, from)) < 0.1) continue;
+                        int i = from + j * way; if (i < 0 || i >= t.Count) break; y = t.y[i] - plan.Real(t, i);
+                        if (y > low + sure && y < high - sure || Math.Abs(y - t.y[from] + plan.Real(t, from)) < 0.1) continue;
                         worst = Math.Max(worst, 2 - (double)j / n); break;
                     }
                 }
@@ -409,6 +431,7 @@ namespace RampSolver
 
         /// <summary>So far above or below the land the game cuts a road in two.</summary>
         private const double kCut = 3.8;
+        private static readonly double[] s_Cuts = { -Layers.kTunnel, -kCut, kCut }, s_Up = { kCut };
 
         /// <summary>The part of a road that has to stay of one kind at a joint: where the two are one surface, and on until their borders have met.</summary>
         internal static int[] Stretch(Plan plan, Meeting m, Track t, Track other, int[] at)

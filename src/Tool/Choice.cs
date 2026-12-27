@@ -46,6 +46,13 @@ namespace Instachange
         public int roadLanes = 2;
         /// <summary>Between the two directions of new highways, or null for the usual.</summary>
         public double? gap;
+        /// <summary>So much higher, or lower, the whole interchange lies, in metres.</summary>
+        public double elevation;
+        /// <summary>One step up or down, as with the roads of the game: to the next multiple of the step.</summary>
+        public void Raise(bool up, double step)
+        {
+            if (!(step > 0)) step = 10; double to = up ? Math.Floor(elevation / step + 1.00001) * step : Math.Ceiling(elevation / step - 1.00001) * step; elevation = Math.Round(Math.Max(Limits.kLowest, Math.Min(Limits.kHighest, to)), 2);
+        }
         /// <summary>How much new highways bend, in 1 / km: 2 is a radius of 500 m. Above 0 to the right, 0 is straight. The second one is seen from the crossing.</summary>
         public double bend => m_Bends[0];
         public double secondBend => m_Bends[1];
@@ -266,6 +273,8 @@ namespace Instachange
 
         /// <summary>Which of the two roads lies on top, or in a tunnel (see Layers), or 0 for what is usual. As with the sizes of one ramp the next interchange begins without it.</summary>
         public int layers { get; private set; }
+        /// <summary>The same as the solver takes it where the whole interchange is raised or lowered.</summary>
+        public int Layer => Layers.With(layers, elevation);
         /// <summary>The type whose roads were put in another order: it stays, also with the tile that takes the best one.</summary>
         private string m_OrderType;
         public void Order(int to, string planType) { layers = to; m_Swapped = null; m_OrderType = to == 0 ? null : planType; if (to != 0) Free(kOver); if (Joins == "end") foreach (string own in Owned(Stack.kLevel)) { m_Own.Remove(own); m_Held?.Remove(own); } }
@@ -542,7 +551,7 @@ namespace Instachange
             if (name == Settings.kStub) foreach (string own in s_Led.SelectMany(Owned).ToList()) m_Own.Remove(own);
         }
         /// <summary>Lets go of everything that is fixed for this type.</summary>
-        public void FreeAll() { LetGo(); ForgetOwn(); ForgetLanes(); flip = false; m_General.Clear(); if (type != null) m_Sizes.Remove(type.name); gap = null; m_Turns = null; Array.Clear(m_Bends, 0, 4); Across = null; }
+        public void FreeAll() { LetGo(); ForgetOwn(); ForgetLanes(); flip = false; m_General.Clear(); if (type != null) m_Sizes.Remove(type.name); gap = null; m_Turns = null; Array.Clear(m_Bends, 0, 4); Across = null; elevation = 0; }
         /// <summary>After tight bends were switched off: every size that lies below the realistic ones goes up to the least of those.</summary>
         public void Raise()
         {
@@ -553,7 +562,7 @@ namespace Instachange
             raise(m_Own, Shape); foreach (var x in m_Sizes) raise(x.Value, x.Key == type?.name ? Shape : Solver.Find(x.Key));
             foreach (string name in m_Across.Keys.ToList()) m_Across[name] = Math.Max(m_Across[name], name == (type?.name ?? "") ? Ends[0] : Sheet.Across(name == "" ? null : Solver.Find(name))[0]);
         }
-        public bool AnyFixed => IsMixed || flip || m_General.Count > 0 || m_Own.Count > 0 || layers != 0 || m_Turns != null || gap != null || m_Bends.Any(b => b != 0) || Across != null || type != null && m_Sizes.TryGetValue(type.name, out var l) && l.Count > 0;
+        public bool AnyFixed => IsMixed || flip || m_General.Count > 0 || m_Own.Count > 0 || layers != 0 || elevation != 0 || m_Turns != null || gap != null || m_Bends.Any(b => b != 0) || Across != null || type != null && m_Sizes.TryGetValue(type.name, out var l) && l.Count > 0;
 
         /// <summary>
         /// The same for a place where a plan is shown and being shaped: its road ends stay, and when other sizes have to give way they go on from what is shown (see Again), so that nothing jumps back and forth.
@@ -578,7 +587,7 @@ namespace Instachange
             var q = new JObject { ["junction"] = Question.Word(aim.Joins(this)), ["seconds"] = seconds, ["nearest"] = round == 0 && !Giving }; string name = type?.name ?? m_HeldType ?? m_OrderType; if (name != null) q["type"] = "=" + name;
             m_Star = aim.star != null; aim.Tell(q, this); if (flip) q["flip"] = true; if (m_Swapped != null) q["swapped"] = new JArray(m_Swapped);
             var s = new JObject { ["compact"] = Weight(compact), ["flow"] = Weight(flow), ["low"] = Weight(low), ["variant"] = variant + 1000 * round };
-            if (Across != null) s[Settings.kSize] = Across.Value; if (Sheet.Tight) s[Settings.kTight] = 1;
+            if (Across != null) s[Settings.kSize] = Across.Value; if (Sheet.Tight) s[Settings.kTight] = 1; if (elevation != 0) s["elevation"] = elevation;
             foreach (var x in m_General) if (x.Key != Ditch.kSides) s[x.Key] = x.Value;
             if (m_Held != null) foreach (var x in m_Held) if (m_Part <= 0 && !m_Along && !(m_Free && Calm.Quick) || !x.Key.StartsWith(Settings.kOuter, StringComparison.Ordinal)) s[x.Key] = Give(x.Key, x.Value);
             if (type != null && m_Sizes.TryGetValue(type.name, out var sizes)) foreach (var x in sizes) s[x.Key] = x.Value;
@@ -681,9 +690,9 @@ namespace Instachange
         /// The few settings of the simple view: up to three sizes and the highest road. Where two highways cross, the outer ramps go around the others,
         /// so there the bend of the outer ramps changes next to nothing.
         /// </summary>
-        public static HashSet<string> Few(Recipe type, int layers = 0)
+        public static HashSet<string> Few(Recipe type, int layers = 0, double elevation = 0)
         {
-            var r = new HashSet<string> { "max_height" }; if (layers >= Layers.kFirstDitch) r.Add(Ditch.kSides);
+            var r = new HashSet<string> { "max_height" }; if (layers >= Layers.kFirstDitch || elevation < 0) r.Add(Ditch.kSides);
             if (type != null) r.UnionWith(s_Main.Where(n => type.knobs.Any(k => k.name == n) && (n != "outer_radius" || type.joins != "cross")).Take(3));
             return r;
         }

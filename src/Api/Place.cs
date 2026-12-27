@@ -152,8 +152,8 @@ namespace Instachange
             if (q.problems.Count > 0) return null; p.Led(q); if (lines) return p;
             foreach (var h in new[] { p.site.a, p.site.b }) if (h != null && !h.stays && (h.whole != null || h.one > 0)) p.site.limits.legToGround = 1; // side by side, so at one height
             p.Land(city); var lim = p.site.limits;
-            foreach (var x in p.m_Loose) x.Key.middle = Mainline.Longer(x.Key.middle, x.Value[0], x.Value[1], p.site.land, Math.Min(0.035, lim.highwaySlope), lim.dig);
-            if (p.street != null) p.site.road = p.street.Road(p.site.land, Math.Min(0.05, lim.roadSlope), lim.dig);
+            foreach (var x in p.m_Loose) x.Key.middle = Mainline.Longer(x.Key.middle, x.Value[0], x.Value[1], p.site.real ?? p.site.land, Math.Min(0.035, lim.highwaySlope), lim.dig);
+            if (p.street != null) p.site.road = p.street.Road(p.site.real ?? p.site.land, Math.Min(0.05, lim.roadSlope), lim.dig);
             p.Rest(q, city); return p;
         }
 
@@ -217,7 +217,7 @@ namespace Instachange
             Land(city); foreach (var x in m_Loose) x.Key.middle = Longer(x.Key.middle, x.Value[0], x.Value[1]); star.Longer(site, Longer); Rest(q, city); return this;
         }
 
-        private Track Longer(Track line, bool first, bool last) => !first && !last ? line : Mainline.Longer(line, first, last, site.land, Math.Min(0.035, line.kind == Kind.Road ? site.limits.roadSlope : site.limits.highwaySlope), site.limits.dig);
+        private Track Longer(Track line, bool first, bool last) => !first && !last ? line : Mainline.Longer(line, first, last, site.real ?? site.land, Math.Min(0.035, line.kind == Kind.Road ? site.limits.roadSlope : site.limits.highwaySlope), site.limits.dig);
 
         private static double Compass(double heading) => ((90 - heading * 180 / Math.PI) % 360 + 360) % 360;
 
@@ -449,13 +449,14 @@ namespace Instachange
 
         private void Land(ICity city)
         {
-            int m = (int)(kReach / kCell); var y = new double[2 * m + 1, 2 * m + 1];
-            for (int i = 0; i <= 2 * m; i++) for (int k = 0; k <= 2 * m; k++) { var p = origin + new V((i - m) * kCell, (k - m) * kCell); y[i, k] = city.Water(p) is double w ? w + 3 : city.Ground(p); }
-            site.land = v =>
+            int m = (int)(kReach / kCell); var y = new double[2 * m + 1, 2 * m + 1]; double by = site.limits.raise; var to = by == 0 ? null : new double[2 * m + 1, 2 * m + 1];
+            for (int i = 0; i <= 2 * m; i++) for (int k = 0; k <= 2 * m; k++) { var p = origin + new V((i - m) * kCell, (k - m) * kCell); var w = city.Water(p); y[i, k] = w != null ? w.Value + 3 : city.Ground(p); if (to != null) to[i, k] = y[i, k] + (w != null ? Math.Max(0, by) : by); } // nothing goes down into the water
+            Func<double[,], Func<V, double>> read = y2 => v =>
             {
                 double x = Clamp(v.x / kCell + m, 0, 2 * m - 1e-6), z = Clamp(v.z / kCell + m, 0, 2 * m - 1e-6); int i = (int)x, k = (int)z; x -= i; z -= k;
-                return (y[i, k] * (1 - x) + y[i + 1, k] * x) * (1 - z) + (y[i, k + 1] * (1 - x) + y[i + 1, k + 1] * x) * z;
+                return (y2[i, k] * (1 - x) + y2[i + 1, k] * x) * (1 - z) + (y2[i, k + 1] * (1 - x) + y2[i + 1, k + 1] * x) * z;
             };
+            site.land = read(y); if (to != null) site.Raise(read(to));
         }
 
         private void Through(Question q, ICity city)

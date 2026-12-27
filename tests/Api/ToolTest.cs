@@ -78,6 +78,27 @@ internal static class ToolTest
         var r = Ask(city, c.Ask(aim, 20).ToString()); Whole(city, r, what, every); return (bool)r["ok"] ? Drawn.Of(r["plans"][0], aim, c.rotation) : null;
     }
 
+    /// <summary>
+    /// Whether the game takes every crossing of a plan: the upper road is a bridge there, 8 m or more above the land by the game's own count, or by what the mod tells it for a ditch or raised land. Two roads that both count as lying on the ground overlap, whatever their heights.
+    /// A lower one more than 12 m deep is a tunnel.
+    /// </summary>
+    internal static void Crossings(FakeCity city, Drawn d, string what)
+    {
+        var ditch = Ditch.Of(d, city.ground, n => city.Type(n).width); const int n = 24; Func<P, double> up = p => { double h = p.y - city.ground(p.Flat); return Math.Abs(h) < 4 ? 0 : h; };
+        var all = d.roads.Select(r => { var c = new Curved(r.curve[0], r.curve[1], r.curve[2], r.curve[3]); var p = Enumerable.Range(0, n + 1).Select(i => c.At(i / (double)n)).ToArray(); return new { r, p, half = city.Type(r.prefab).width / 2 }; }).ToList();
+        for (int i = 0; i < all.Count; i++) for (int k = 0; k < i; k++)
+        {
+            var a = all[i]; var b = all[k]; if (new[] { a.r.from, a.r.to }.Intersect(new[] { b.r.from, b.r.to }).Any() || (a.p[n / 2].Flat - b.p[n / 2].Flat).Length > 250) continue; double near = 1e9; int x = 0, y = 0;
+            for (int s = 0; s <= n; s++) for (int t = 0; t <= n; t++) { double l = (a.p[s].Flat - b.p[t].Flat).Length; if (l < near) { near = l; x = s; y = t; } } if (near > a.half + b.half - 1.5 || Math.Abs(a.p[x].y - b.p[y].y) < 5) continue;
+            // A road that ends before the other one does not reach it with its width.
+            V ways(P[] p, int at) => p[Math.Min(n, at + 1)].Flat - p[Math.Max(0, at - 1)].Flat; V apart = b.p[y].Flat - a.p[x].Flat; if (Layers.Away(apart, ways(a.p, x), a.half) > b.half - 1.5 || Layers.Away(apart, ways(b.p, y), b.half) > a.half - 1.5) continue;
+            bool first = a.p[x].y > b.p[y].y; var over = first ? a : b; var under = first ? b : a; int o = first ? x : y, u = first ? y : x; if (up(under.p[u]) <= -12 && ditch == null) continue;
+            // The game cuts it where it comes 4 m above the land: only the part around the crossing counts.
+            int from = o, to = o; while (from > 0 && up(over.p[from - 1]) >= 4 == up(over.p[o]) >= 4) from--; while (to < n && up(over.p[to + 1]) >= 4 == up(over.p[o]) >= 4) to++; double own = Enumerable.Range(from, to - from + 1).Max(m => up(over.p[m])); if (ditch != null) own = new[] { ditch.Middle(over.p.Skip(from).Take(to - from + 1).ToList(), own, over.half), from > 0 ? 0 : ditch.Node(over.p[0], up(over.p[0]), over.p[1].Flat - over.p[0].Flat, over.half), to < n ? 0 : ditch.Node(over.p[n], up(over.p[n]), over.p[n].Flat - over.p[n - 1].Flat, over.half) }.Max();
+            Check(own >= 8, $"{what}: {over.r.track} is no bridge over {under.r.track} at {over.p[o].Flat}, {over.p[o].y - city.ground(over.p[o].Flat):0.0} and {under.p[u].y - city.ground(under.p[u].Flat):0.0} m above the ground{(ditch != null ? ", in a ditch" : "")}");
+        }
+    }
+
     /// <summary>How far a road of the first plan is from where it runs in the second, seen from above.</summary>
     private static double Off(Drawn a, Drawn b, string track)
     {
@@ -1157,6 +1178,61 @@ internal static class ToolTest
             r = Ask(city, c.Ask(a, 5).ToString()); Check((bool)r["ok"], $"{what}, on a highway: {r["error"]}"); if ((bool)r["ok"]) Check(Math.Abs((double)r["plans"][0]["settings_used"][Ends.kArms] - 180) < 1, $"{what}, on a highway: arms {r["plans"][0]["settings_used"][Ends.kArms]}");
         });
 
+        Test("tool: elevation, steps", () =>
+        {
+            // As the game counts them: to the next multiple of the step, which can be changed on the way.
+            var c = Pick("Cloverleaf"); Check(c.Ask(new Aim(), 1)["settings"]["elevation"] == null, "asked for without a change"); var was = new List<double>(); foreach (var x in new[] { new { up = true, step = 10.0 }, new { up = true, step = 2.5 }, new { up = false, step = 10.0 }, new { up = false, step = 1.25 }, new { up = false, step = 5.0 } }) { c.Raise(x.up, x.step); was.Add(c.elevation); }
+            Check(was.SequenceEqual(new[] { 10, 12.5, 10, 8.75, 5 }), string.Join(" ", was)); Check(c.AnyFixed && (double)c.Ask(new Aim(), 1)["settings"]["elevation"] == 5, "not in the question"); for (int i = 0; i < 9; i++) c.Raise(true, 10); Check(c.elevation == Limits.kHighest, "too high"); for (int i = 0; i < 9; i++) c.Raise(false, 10); Check(c.elevation == Limits.kLowest, "too low");
+            c.Pick(Solver.Recipes.First(x => x.name == "Stack")); Check(c.elevation == Limits.kLowest, "another type forgets it"); Check(Sheet.Few(c.type, c.Layer, c.elevation).Contains(Ditch.kSides), "no sides for the land"); c.FreeAll(); Check(c.elevation == 0 && !c.AnyFixed, "still there after a reset");
+            // The numbers of the panel say how high it is in the end, and the limit goes along.
+            var d = new Drawn { elevation = 20 }; d.extremes["max_height"] = 45; var v = Caution.Value.Of(d, n => null).Single(); Check(v.state == 0 && v.usual == 60 && v.most == 120, $"{v.state} {v.usual} {v.most}"); v = Caution.Value.Of(d, n => 30).Single(); Check(v.most == 50, "the player's limit"); d.elevation = 0; Check(Caution.Value.Of(d, n => null).Single().state == 1, "without it that is high");
+        });
+        Test("tool: elevation, while pulling", () =>
+        {
+            // The outline at the mouse runs where it runs without it, at the heights of the raised shape, and so do the points and the shape while they are pulled.
+            var city = new FakeCity(); var c = Pick("Cloverleaf"); var a = Aim.At(city, new V(), c); var usual = Plan(city, c, a, "usual"); c.Hold(usual); foreach (double by in new[] { 10.0, -5 })
+            {
+                c.elevation = by; var q = c.AskOn(a, usual, false, 1); var d = Drawn.Of(Ask(city, q.ToString())["plans"][0], a, c.rotation); c.elevation = 0; var flat = Solving.Sketch(c.AskOn(a, usual, true, 1).ToString()).Result; c.elevation = by; var now = Solving.Sketch(c.AskOn(a, d, true, 1).ToString()).Result;
+                Check(flat.Count == now.Count && flat.All(x => now[x.Key].Length == x.Value.Length && x.Value.Zip(now[x.Key], (p, r) => (p - r).Length).Max() < 0.5), $"{by}: another outline");
+                foreach (var h in d.Handles()) Check(d.roads.Min(r => { var u = new Curved(r.curve[0], r.curve[1], r.curve[2], r.curve[3]); return Enumerable.Range(0, 21).Min(i => { var p = u.At(i / 20.0); return (p.Flat - h.at.Flat).Length < 12 ? Math.Abs(p.y - h.at.y) : 1e3; }); }) is double off && (off < 2 || off > 900), $"{by}: a point {h.knob} beside its road");
+                var g = d.Handles().First(h => h.knob != Settings.kStub && h.track != null); var kept = c.Note(); c.Drag(d, g, false, g.value * 1.1); var pulled = Drawn.Of(Ask(city, c.AskOn(a, d, true, 1).ToString())["plans"][0], a, c.rotation); kept(); Check(pulled.elevation == by && Math.Abs(pulled.top - d.top) < 1, $"{by}: the pulled shape is at {pulled.top}, not {d.top}");
+            }
+        });
+        foreach (var type in Solver.Recipes.Where(x => !x.drawn && x.joins != "star" && x.missing == 0)) Test("tool: elevation, " + type.name, () =>
+        {
+            foreach (double by in new[] { 5.0, 10, 2.5, -2.5, -5, -10 }) foreach (int at in new[] { 0, 1, 2, 3 })
+            {
+                // On free land, on a highway that is there, where two highways or a street and a highway cross, and into the open ends of others.
+                var city = new FakeCity(); var c = Pick(type.name); V p = new V(30, 14); if (at == 1) city.Highway(new V(0, -1500), new V(0, 1500)); if (at == 2) { if (type.joins == "end") continue; if (type.joins == "road") { Crossed(city, "Medium Road", out _, 1500, 1500); p = new V(50, 8); } else Level(city, "Highway Oneway - 3 lanes", "Highway Oneway - 3 lanes", 1500, 1500, 1500, 1500); }
+                if (at == 3) { city.Highway(new V(0, -1500), new V(0, -900)); city.Highway(new V(0, 900), new V(0, 1500)); p = new V(); }
+                string what = FormattableString.Invariant($"by {by}, {new[] { "free land", "a highway", "a crossing", "open ends" }[at]}"); var a = Aim.At(city, p, c); var r0 = Ask(city, c.Ask(a, 8).ToString()); if (!(bool)r0["ok"]) continue; var usual = Drawn.Of(r0["plans"][0], a, c.rotation);
+                c.Hold(usual); c.elevation = by; var q = c.AskOn(a, usual, false, 8); var r = Ask(city, q.ToString()); if (!(bool)r["ok"]) { Console.WriteLine($"       {type.name} {what}: {Said(r)}"); continue; }
+                Whole(city, r, what); var d = Drawn.Of(r["plans"][0], a, c.rotation); Check(d.elevation == by, what + ": it says " + d.elevation); Crossings(city, d, what);
+                foreach (var n in d.nodes.Where(n => n.joins != null)) Check((city.Node(n.joins.Value).at.Flat - n.at.Flat).Length < 9 && Math.Abs(city.Node(n.joins.Value).at.y - n.at.y) < 0.6, $"{what}: at a road that is there it is {n.at.y - city.Node(n.joins.Value).at.y:0.0} m too high");
+                foreach (var e in d.ends) Check(Math.Abs(e.at.y - 500 - by) < 1, $"{what}: a road end is {e.at.y - 500:0.0} m high");
+                // The whole goes along and keeps its shape. A bridge can come out up to 4 m higher or lower, where a joint would lie half on the ground for the game.
+                double low = d.roads.SelectMany(x => x.curve).Min(x => x.y) - usual.roads.SelectMany(x => x.curve).Min(x => x.y), high = d.top - usual.top; Check(Math.Abs(high - by) < 4.2 || by < 0 && usual.top < 1, $"{what}: the highest road is {high:0.0} m higher"); if (at == 0) { Check(Math.Abs(low - by) < 1.6, $"{what}: the lowest road is {low:0.0} m higher"); Check(Math.Abs(d.across - usual.across) < 2, $"{what}: {usual.across} m became {d.across} m"); }
+            }
+        });
+        foreach (string type in new[] { "Narrow Y", "Diamond", "Cloverleaf" }) Test("tool: elevation, inside a Pinavia, " + type, () =>
+        {
+            // One that is built, and another one above it (owner, 27 December 2026: "i tried to put an interchange inside the pinavia", "thats why i want the elevation control").
+            var city = new FakeCity(); var c = Pick("Pinavia"); var below = Plan(city, c, Aim.At(city, new V(), c), "the Pinavia"); city.Put(below); c = Pick(type); c.rotation = 45; var a = Aim.At(city, new V(3, 5), c); Drawn first = null; int fit = 0;
+            foreach (double by in new[] { 0.0, 5, 10, 20, 30 })
+            {
+                c.elevation = by; var r = Ask(city, (first == null ? c.Ask(a, 8) : c.AskOn(a, first, false, 8)).ToString()); if (!(bool)r["ok"]) { Check(by < 10, $"{by}: {Said(r)}"); Check(Reason.Of((string)r["error"]?["code"] ?? "in_the_way", Said(r), 0).advice != null, "no advice"); continue; }
+                fit++; var d = Drawn.Of(r["plans"][0], a, c.rotation); first = first ?? d; string what = $"by {by}"; Check(d.remove.Count == 0 && d.nodes.All(n => n.joins == null), what + ": it changes the one below"); foreach (var e in d.ends) Check(Math.Abs(e.at.y - 500 - by) < 1, $"{what}: a road end is {e.at.y - 500:0.0} m high"); double least = 99;
+                foreach (var x in d.roads) foreach (var y in below.roads)
+                {
+                    Curved u = new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]), v = new Curved(y.curve[0], y.curve[1], y.curve[2], y.curve[3]); double half = (city.Type(x.prefab).width + city.Type(y.prefab).width) / 2; if ((u.At(0.5).Flat - v.At(0.5).Flat).Length > (u.Length + v.Length) / 2 + half) continue;
+                    for (int i = 0; i <= 16; i++) for (int k = 0; k <= 16; k++) { P p = u.At(i / 16.0), q = v.At(k / 16.0); if ((p.Flat - q.Flat).Length < half - 1) least = Math.Min(least, Math.Abs(p.y - q.y)); }
+                    // The game puts a pillar at each node that is high enough.
+                    foreach (var n in new[] { x.curve[0], x.curve[3] }) if (n.y - 500 > 4) for (int k = 0; k <= 16; k++) { P q = v.At(k / 16.0); if (q.y < n.y - 4 && (q.Flat - n.Flat).Length < city.Type(y.prefab).width / 2) Check(false, $"{what}: a pillar at {n.Flat} on a road below"); }
+                }
+                Check(least > 7, $"{what}: only {least:0.0} m above or below a road that is there");
+            }
+            Check(fit >= 3, $"only {fit} of 5 fit");
+        });
         Test("tool: ditch", () =>
         {
             // A road 11 m deep under one on the ground, on level land.
@@ -1438,7 +1514,7 @@ internal static class ToolTest
             var changes = new Dictionary<string, Action>
             {
                 ["a size"] = () => c.Fix("loop_radius", 90), ["a general setting"] = () => c.Fix("max_height", 30), ["the size of all"] = () => c.Across = 1200, ["the rotation"] = () => c.rotation = 45, ["the angle"] = () => c.angle = 75, ["the lanes"] = () => c.SetLanes(4, false),
-                ["a bend"] = () => c.Bend(false, 1), ["one side"] = () => c.Bend(true, true, -1), ["the gap"] = () => c.gap = 40, ["a preference"] = () => c.low = false, ["flip"] = () => c.TurnOver(a, d, true), ["the order"] = () => c.Order(3, d.type), ["a ramp"] = () => c.PullRamp(d, ramp, 0.5, 9),
+                ["a bend"] = () => c.Bend(false, 1), ["one side"] = () => c.Bend(true, true, -1), ["the gap"] = () => c.gap = 40, ["the elevation"] = () => c.Raise(true, 5), ["a preference"] = () => c.low = false, ["flip"] = () => c.TurnOver(a, d, true), ["the order"] = () => c.Order(3, d.type), ["a ramp"] = () => c.PullRamp(d, ramp, 0.5, 9),
                 ["another kind"] = () => Check(c.Switch(d, "loop1") || c.Switch(d, "loop NE") || d.roads.Select(r => r.track).Distinct().Any(t => c.Switch(d, t)), "no ramp has another kind"), ["traffic rules"] = () => c.tidy = false, ["a square"] = () => c.Take(Preset.Of("Cloverleaf")[1]), ["reset"] = () => c.FreeAll()
             };
             c.Fix("ramp_slope", 5); c.Hold(d); var back = new List<Tuple<string, string, string, Action>>();

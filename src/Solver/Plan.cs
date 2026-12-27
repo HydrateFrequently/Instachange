@@ -62,6 +62,8 @@ namespace RampSolver
         public Limits limits;
         /// <summary>Height of the land, or null for flat land at 0.</summary>
         public Func<V, double> land;
+        /// <summary>The land as it really is, where the whole interchange is raised or lowered (Limits.raise): land is so much higher or lower then, and all heights are worked out from that. Null when it is the same.</summary>
+        public Func<V, double> real;
         /// <summary>The land as it is shaped for these roads: they lie on it, and only cut so deep into the real one as the limits allow.</summary>
         public Func<V, double> graded;
         /// <summary>The crossings where the road that is usually the lower one passes over the other, as upper/lower, with #2 for the second time that the same two meet.</summary>
@@ -204,12 +206,12 @@ namespace RampSolver
 
         public Track Add(Track t, double rank) { tracks.Add(t); ranks[t.name] = (x, i) => rank; return t; }
         public Track Add(Track t, Func<Track, int, double> rank) { tracks.Add(t); ranks[t.name] = rank; return t; }
-        public double Rank(Track t, int i) => t.kind == Kind.Fixed && !ranks.ContainsKey(t.name) ? (land != null && t.y[i] - land(t.p[i]) > 5 ? 50 : -1) : ranks[t.name](t, i);
+        public double Rank(Track t, int i) => t.kind == Kind.Fixed && !ranks.ContainsKey(t.name) ? (land != null && t.y[i] - Math.Max(Ground(t.p[i]), Real(t.p[i])) > 5 ? 50 : -1) : ranks[t.name](t, i);
         public void Join(V at, double reach, params string[] names) => joints.Add(new Joint { at = at, reach = reach, names = names });
 
         public double Slope(Track t) => t.level ? 0 : t.kind == Kind.Main ? limits.highwaySlope : t.kind == Kind.Ramp ? limits.rampSlope : limits.roadSlope;
         private double[] Land(Track t) { if (!m_Land.TryGetValue(t, out var y) || y.Length != t.Count) m_Land[t] = y = t.p.Select(q => land == null ? 0 : land(q)).ToArray(); return y; }
-        private readonly Dictionary<Track, double[]> m_Land = new Dictionary<Track, double[]>();
+        private readonly Dictionary<Track, double[]> m_Land = new Dictionary<Track, double[]>(), m_Real = new Dictionary<Track, double[]>();
         /// <summary>Whether the land around the middle is anything but level.</summary>
         public bool Uneven { get { if (m_Uneven == null) { double y = Ground(new V()); m_Uneven = land != null && Enumerable.Range(0, 48).Any(i => Math.Abs(Ground(V.Along(i % 12 * Math.PI / 6) * (100 + i / 12 * 120)) - y) > 0.5); } return m_Uneven.Value; } }
         private bool? m_Uneven;
@@ -217,15 +219,23 @@ namespace RampSolver
         public double Ground(Track t, int i) => t.kind == Kind.Fixed ? t.y[i] : Land(t)[i];
         /// <summary>Ground and Low for all places of a track at once.</summary>
         internal double[] Grounds(Track t) => t.kind == Kind.Fixed ? t.y : Land(t);
-        internal double[] Lows(Track t) => sunk.TryGetValue(t, out var y) ? y : Floors(t);
+        internal double[] Lows(Track t) => sunk.TryGetValue(t, out var y) || lifted.TryGetValue(t, out y) ? y : Floors(t);
         public double Floor(Track t, int i) => Floors(t)[i];
+        /// <summary>Like Ground, for the land as it really is. What the game takes a road for depends on this: on the ground, in a cutting, or a bridge.</summary>
+        public double Real(V q) => real == null ? Ground(q) : real(q);
+        public double Real(Track t, int i) => Reals(t)[i];
+        internal double[] Reals(Track t) { if (real == null || t.kind == Kind.Fixed) return Grounds(t); if (!m_Real.TryGetValue(t, out var y) || y.Length != t.Count) m_Real[t] = y = t.p.Select(real).ToArray(); return y; }
+        /// <summary>Highways and roads that are there, where they are raised or lowered with the interchange. See Layers.Lift.</summary>
+        internal readonly Dictionary<Track, double[]> lifted = new Dictionary<Track, double[]>();
+        /// <summary>How low a road lies before anything is dug: its floor, or the height that it is raised or lowered to.</summary>
+        internal double Base(Track t, int i) => lifted.TryGetValue(t, out var y) ? y[i] : Floors(t)[i];
         /// <summary>What the heights begin with: the floor, or lower on the way into a tunnel. See Layers.Dig.</summary>
-        public double Low(Track t, int i) => sunk.TryGetValue(t, out var y) ? y[i] : Floors(t)[i];
+        public double Low(Track t, int i) => Lows(t)[i];
         internal readonly Dictionary<Track, double[]> sunk = new Dictionary<Track, double[]>();
         private readonly Dictionary<Track, double[]> m_Ends = new Dictionary<Track, double[]>();
         private readonly Dictionary<Track, double[]> m_Floor = new Dictionary<Track, double[]>();
         /// <summary>Whether two carriageways are the two directions of one highway: A+ and A-, also where one goes on as "A+ on" behind the interchange.</summary>
-        private static bool Opposite(Track a, Track b) => a.kind == Kind.Main && b.kind == Kind.Main && a.name.Length > 1 && b.name.Length > 1 && a.name[0] == b.name[0] && (a.name[1] == '+' && b.name[1] == '-' || a.name[1] == '-' && b.name[1] == '+');
+        internal static bool Opposite(Track a, Track b) => a.kind == Kind.Main && b.kind == Kind.Main && a.name.Length > 1 && b.name.Length > 1 && a.name[0] == b.name[0] && (a.name[1] == '+' && b.name[1] == '-' || a.name[1] == '-' && b.name[1] == '+');
 
         /// <summary>The lowest that a road may lie. Far out a new highway is as high as where the interchange ends: that part is cut away later.</summary>
         internal double[] Floors(Track t)
@@ -507,8 +517,9 @@ namespace RampSolver
             if (t.y != null)
             {
                 bool high = limits.legToGround < 0.5 && t.kind == Kind.Main && t.floor == null; Func<int, bool> off = n => { double d = t.y[n] - Floor(t, n); return d < -0.3 || d > 0.3 && !high; };
+                bool there = real != null && t.floor != null; // raised or lowered, one that is there always goes back to its own height
                 // On level land a high one goes on past kDown to where it is down; on hills the land may only fall away from it.
-                Func<int, int, int> down = (from, way) => { int far = (int)(kDown / t.step), n = from; while ((way < 0 ? n > 0 : n < t.Count - 1) && Math.Abs(n - from) < (Uneven ? far : 2 * far) && off(n)) n += way; return !off(n) || Math.Abs(n - from) <= far ? n : from + way * far; };
+                Func<int, int, int> down = (from, way) => { int far = (int)(kDown / t.step), n = from; while ((way < 0 ? n > 0 : n < t.Count - 1) && Math.Abs(n - from) < (there ? t.Count : Uneven ? far : 2 * far) && off(n)) n += way; return there || !off(n) || Math.Abs(n - from) <= far ? n : from + way * far; };
                 lo = Math.Min(lo, t.Station(down(t.Index(lo), -1))); hi = Math.Max(hi, t.Station(down(t.Index(hi), 1)));
             }
             return true;
@@ -681,7 +692,7 @@ namespace RampSolver
         /// <summary>The same interchange in a mirror with all traffic going the other way, which keeps it on the right.</summary>
         public Plan Flipped()
         {
-            var r = new Plan(limits) { type = type, highest = highest, score = score }; if (land != null) r.land = q => land(new V(-q.x, q.z)); if (graded != null) r.graded = q => graded(new V(-q.x, q.z));
+            var r = new Plan(limits) { type = type, highest = highest, score = score }; if (land != null) r.land = q => land(new V(-q.x, q.z)); if (graded != null) r.graded = q => graded(new V(-q.x, q.z)); if (real != null) r.real = q => real(new V(-q.x, q.z));
             var to = new Dictionary<Track, Track>();
             foreach (var t in tracks) { var f = to[t] = t.Flipped(Other(t.name)); r.tracks.Add(f); if (ranks.TryGetValue(t.name, out var k)) { var was = t; r.ranks[f.name] = (x, i) => k(was, was.Count - 1 - i); } }
             foreach (var j in joints) r.joints.Add(j.Flipped());
@@ -700,6 +711,8 @@ namespace RampSolver
 
         public IEnumerable<Track> Ramps => tracks.Where(t => t.kind == Kind.Ramp);
         public double Top => tracks.Where(t => t.kind != Kind.Fixed).Max(t => Enumerable.Range(0, t.Count).Max(i => Counts(t, i) ? t.y[i] - Ground(t, i) : 0));
+        /// <summary>The highest road above the land as it really is.</summary>
+        public double High => real == null ? Top : tracks.Where(t => t.kind != Kind.Fixed).Max(t => Enumerable.Range(0, t.Count).Max(i => Counts(t, i) ? t.y[i] - Real(t, i) : 0));
         /// <summary>How wide and how deep all ramps together are.</summary>
         public V Size { get { var q = Ramps.SelectMany(t => t.p).ToList(); return new V(q.Max(v => v.x) - q.Min(v => v.x), q.Max(v => v.z) - q.Min(v => v.z)); } }
         /// <summary>The same along and across a highway with this heading, and of the two the larger: one number for how large the interchange is.</summary>
@@ -730,6 +743,10 @@ namespace RampSolver
         public double clear = 11, clearFixed = 11, highest = 40;
         /// <summary>How deep a road may lie below the ground. From about 12 m the game makes a tunnel of it.</summary>
         public double dig = 9;
+        /// <summary>So much higher, or lower, the whole interchange lies than it would by itself. See Site.Raise.</summary>
+        public double raise;
+        /// <summary>So far it can be lowered and raised.</summary>
+        public const double kLowest = -20, kHighest = 50;
         /// <summary>Which through road lies above the other, and whether the lower one is a tunnel: see Layers. 0: as the type has it.</summary>
         public double layers = 0;
         /// <summary>The longest piece of a bridge, and how far beside a road below a pillar has to stand.</summary>
