@@ -66,6 +66,11 @@ internal static class ToolTest
 
     private static Choice Pick(string type) { var c = new Choice(); c.Pick(type == null ? null : Solver.Recipes.First(r => r.name == type)); return c; }
 
+    /// <summary>How far one ramp lies from where it was, in metres.</summary>
+    private static double Shifted(Drawn a, Drawn b, string ramp)
+    {
+        Func<Drawn, List<V>> line = d => d.roads.Where(r => r.track == ramp).SelectMany(r => { var c = new Curved(r.curve[0], r.curve[1], r.curve[2], r.curve[3]); return Enumerable.Range(0, 21).Select(i => c.At(i / 20.0).Flat); }).ToList(); var to = line(b); return to.Count == 0 ? 1e9 : line(a).Max(v => to.Min(w => (v - w).Length));
+    }
     private static Drawn Plan(FakeCity city, Choice c, Aim aim, string what, bool every = true)
     {
         var r = Ask(city, c.Ask(aim, 20).ToString()); Whole(city, r, what, every); return (bool)r["ok"] ? Drawn.Of(r["plans"][0], aim, c.rotation) : null;
@@ -1681,6 +1686,16 @@ internal static class ToolTest
             // Larger and back again, however often, leaves no long ends.
             var flat = new FakeCity(); r = Ask(flat, c.Ask(a, 4).ToString()); if ((bool)r["ok"]) { var x = Drawn.Of(r["plans"][0], a, 0); var s = x; foreach (double by in Enumerable.Range(0, 6).SelectMany(i => new[] { 12.0, 25, 12, 0 })) { c.Drag(x, h, false, x.used.TryGetValue(h.knob, out double v) ? v + by : h.value + by); r = Ask(flat, c.AskOn(a, s, false, 2).ToString()); if ((bool)r["ok"]) s = Drawn.Of(r["plans"][0], a, 0); } bool other = !x.swapped.OrderBy(o => o).SequenceEqual(s.swapped.OrderBy(o => o)); /* bridges change only where they have to, so not back again */ Console.WriteLine($"       {name}: larger and back again six times leaves it {Apart(x, s):0.0} m off"); Check(!(bool)r["ok"] || Apart(x, s) < (other ? 30 : 15), $"{name}: larger and back again leaves it {Apart(x, s):0} m off"); c.Drag(p, h, false, h.value + 16); }
             r = Ask(city, c.AskOn(a, shown, false, 4).ToString()); if (!(bool)r["ok"]) return; var last = Drawn.Of(r["plans"][0], a, 0); r = Ask(city, c.AskOn(a, last, false, 4).ToString()); Check((bool)r["ok"] && Apart(last, Drawn.Of(r["plans"][0], a, 0)) < 0.1, name + ": asked again it moves once more");
+        });
+        foreach (string type in new[] { "Cloverleaf", "Turbine", "Stack" }) Test("interface: in a hurry the same plans, " + type, () =>
+        {
+            var hills = new FakeCity { ground = v => 500 + 7 * Math.Sin(v.x / 170) * Math.Cos(v.z / 140) }; var c = Pick(type); var a = Aim.At(hills, new V(), c); var p = Plan(hills, c, a, type, true); if (p == null) return; int fits = 0, not = 0;
+            foreach (var h in p.Handles().Where(x => x.knob != Drawn.kBend && x.knob != Settings.kStub).GroupBy(x => x.knob).Select(g => g.First())) foreach (double by in new[] { -30.0, -8, 5, 20 })
+            {
+                c.Drag(p, h, false, h.value + by); var q = c.AskOn(a, p, true, 30); q["nearest"] = false; Check((bool)q["hurry"], "not in a hurry"); var x = Ask(hills, q.ToString()); q.Remove("hurry"); var y = Ask(hills, q.ToString());
+                Check((bool)x["ok"] == (bool)y["ok"], $"{h.knob} {by:+0;-0}: {(bool)y["ok"]} without the hurry"); if (!(bool)x["ok"]) { not++; continue; } fits++; var one = Drawn.Of(x["plans"][0], a, 0); var two = Drawn.Of(y["plans"][0], a, 0); Check(one.roads.Select(r => r.track).Distinct().All(n => Shifted(one, two, n) < 0.01), $"{h.knob} {by:+0;-0}: another plan");
+            }
+            Console.WriteLine($"       {type}: {fits} fit, {not} don't");
         });
         Test("tool: sizes give way from what is shown", () =>
         {

@@ -103,6 +103,8 @@ namespace RampSolver
         public Func<V, double> land;
         /// <summary>The land as roads would like it, or null for as it is. See Grade.</summary>
         public Func<V, double> graded;
+        /// <summary>It is enough to know that nothing fits, without the whole reason: a try that can't fit ends as soon as that is seen. The answers are the same.</summary>
+        public bool hurry;
         /// <summary>Railways and roads that pass through without joining. They keep their place and height.</summary>
         public readonly List<Track> through = new List<Track>();
         /// <summary>An outline that ramps should stay inside, and whether they must.</summary>

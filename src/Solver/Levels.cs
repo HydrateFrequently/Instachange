@@ -186,16 +186,16 @@ namespace RampSolver
                 double ra = plan.Rank(m.a, m.ia[m.ia.Length / 2]), rb = plan.Rank(m.b, m.ib[m.ib.Length / 2]);
                 m.aOver = ra > rb;
             }
-            Layers.Dig(plan); var usual = zones.Select(m => m.aOver).ToArray();
+            Layers.Dig(plan); plan.rough = null; var usual = zones.Select(m => m.aOver).ToArray();
             if (plan.order != null) foreach (var m in zones) if (!Sure(plan, m)) { m.aOver = !m.aOver; if (!plan.order.Contains(Name(plan, zones, m))) m.aOver = !m.aOver; }
             var set = new HashSet<Meeting>(); Dictionary<Mouth, double> ends = null; plan.arches.Clear();
             if (plan.stack.Count > 0)
             {
                 // Without the levels first, to see how high the ends of those ramps lie by themselves.
-                if (Heights(plan) == null) ends = Stack.Ends(plan); set = Stack.Set(plan, out string no); if (no != null) return no; Layers.Dig(plan);
+                if (Heights(plan) == null) ends = Stack.Ends(plan); set = Stack.Set(plan, out string no); if (no != null) return no; Layers.Dig(plan); plan.rough = null;
                 for (int i = 0; i < zones.Count; i++) if (set.Contains(zones[i])) usual[i] = zones[i].aOver; // asked for, so not swapped by the search
             }
-            foreach (var m in zones) m.up = plan.order != null && Joint(m) && plan.order.Contains(Name(plan, zones, m) + kUp);
+            plan.rough = null; foreach (var m in zones) m.up = plan.order != null && Joint(m) && plan.order.Contains(Name(plan, zones, m) + kUp);
             string why = Heights(plan); double cost = why == null ? Cost(plan) : 1e12;
             if (flips == kOne && why != null)
             {
@@ -227,8 +227,8 @@ namespace RampSolver
             if (set.Count > 0)
             {
                 string lifted = ends == null ? null : Stack.Lifted(plan, ends); if (lifted != null) { if (plan.faults == null) return lifted; plan.Note(lifted, 2); }
-                foreach (var x in Stack.Arches(plan)) plan.arches[x.Key] = x.Value;
-                if (plan.arches.Count > 0 && (Heights(plan) != null || ends != null && lifted == null && Stack.Lifted(plan, ends) != null)) { plan.arches.Clear(); Heights(plan); }
+                foreach (var x in Stack.Arches(plan)) plan.arches[x.Key] = x.Value; plan.rough = null;
+                if (plan.arches.Count > 0 && (Heights(plan) != null || ends != null && lifted == null && Stack.Lifted(plan, ends) != null)) { plan.arches.Clear(); plan.rough = null; Heights(plan); }
             }
             Smooth(plan);
             string low = Layers.Reached(plan); if (plan.faults == null) return low; plan.Note(low, 3); return null;
@@ -258,9 +258,14 @@ namespace RampSolver
 
         private static void Span(int[] l, out int from, out int to) { from = to = l[0]; foreach (int i in l) { if (i < from) from = i; if (i > to) to = i; } }
 
+        /// <summary>The reason when a plan is turned down in a hurry.</summary>
+        internal const string kHopeless = "too steep to fit";
+
         // This is where a search spends most of its time, so nothing here makes a text or a list before it is needed: only what was the last to push is noted.
         private static string Heights(Plan plan)
         {
+            // Most tries of a search fail, and this sees it in a small part of the time.
+            if (plan.hurry && plan.faults == null && Rough.Hopeless(plan, Wider(plan))) return kHopeless;
             foreach (var t in plan.tracks)
             {
                 if (t.kind == Kind.Fixed) continue;
@@ -325,16 +330,20 @@ namespace RampSolver
                     return over == null ? null : FormattableString.Invariant($"{over.name} is {Math.Ceiling(top - 1e-6):0} m above the ground at {over.p[at]}, and {plan.highest:0.#} m is the most");
                 }
                 foreach (var t in tracks) if (t.kind != Kind.Fixed) { double[] y = t.y, f = plan.Floors(t); for (int i = 0; i < y.Length; i++) { double d = y[i] - f[i]; if (d > most && plan.Counts(t, i)) { most = highBy = d; highest = t; highAt = i; } } }
-                if (most > plan.highest + 15) break; most = 0;
+                if (most > plan.highest + (plan.hurry && plan.faults == null ? 0.02 : 15)) break; // heights never come down again; further up it only says better by how much
+                most = 0;
             }
             plan.stuck = above; return $"too steep to fit: {pushed()} at {pusher?.at ?? new V()}, and there is no room to climb{(highest == null ? "" : $": {highest.name} is already {highBy:0} m above the ground at {highest.p[highAt]}")}";
         }
 
         /// <summary>A new ramp beside the highway or ramp that it leaves or joins.</summary>
-        private static bool Joint(Meeting m) => m.same && !m.aside && !m.a.level && !m.b.level && m.a.floor == null && m.b.floor == null && (m.a.kind == Kind.Ramp || m.b.kind == Kind.Ramp) && m.a.kind != Kind.Fixed && m.b.kind != Kind.Fixed && m.a.kind != Kind.Road && m.b.kind != Kind.Road;
+        internal static bool Joint(Meeting m) => m.same && !m.aside && !m.a.level && !m.b.level && m.a.floor == null && m.b.floor == null && (m.a.kind == Kind.Ramp || m.b.kind == Kind.Ramp) && m.a.kind != Kind.Fixed && m.b.kind != Kind.Fixed && m.a.kind != Kind.Road && m.b.kind != Kind.Road;
 
         /// <summary>A joint that was on a bridge comes down to the ground only from here, some way below the limit. So it does not go up and down while a size is dragged past that.</summary>
-        private const double kDown = 0.5;
+        internal const double kDown = 0.5;
+        /// <summary>So far above the land a joint still lies on the ground, and from there on it is a bridge. The land is known every 40 m only, so where it is uneven the real one can lie higher or lower than this by about a metre.</summary>
+        internal static double OnGround(Plan plan) => plan.Uneven ? 0.8 : 1.2;
+        internal static double OnBridge(Plan plan) => plan.Uneven ? 5.5 : 5;
 
         /// <summary>
         /// The game cuts a road where it goes from the ground onto a bridge or into a cutting: 2, 4 and 12 m above or below the land. It refuses a joint
@@ -343,8 +352,7 @@ namespace RampSolver
         /// </summary>
         private static double OneKind(Plan plan, Meeting m, int[] ra, int[] rb)
         {
-            // The land is known every 40 m only, so where it is uneven the real one can lie higher or lower than this by about a metre.
-            double kGround = m.up ? kDown : plan.Uneven ? 0.8 : 1.2, kBridge = plan.Uneven ? 5.5 : 5, lo = 1e9, hi = -1e9;
+            double kGround = m.up ? kDown : OnGround(plan), kBridge = OnBridge(plan), lo = 1e9, hi = -1e9;
             for (int side = 0; side < 2; side++)
             {
                 Track t = side == 0 ? m.a : m.b; var r = side == 0 ? ra : rb; double[] h = t.y, g = plan.Grounds(t);

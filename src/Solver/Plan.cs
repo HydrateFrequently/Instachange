@@ -106,6 +106,8 @@ namespace RampSolver
 
         /// <summary>What is wrong with a plan that is shown although it does not fit, or null for a plan that has to fit. See Nearest.</summary>
         public List<Fault> faults;
+        /// <summary>See Site.hurry. rough: what Rough works with, until the lowest heights change.</summary>
+        internal bool hurry; internal Rough rough;
         /// <summary>For such a plan: the crossing that keeps the heights from coming to an end, and those where one road runs through the other for that.</summary>
         internal Meeting stuck; internal readonly List<Meeting> through = new List<Meeting>();
         internal bool Runs(Meeting m) => through.Any(x => x.a.name == m.a.name && x.b.name == m.b.name && (x.at - m.at).Length < 60);

@@ -263,7 +263,7 @@ namespace RampSolver
             Func<Track, double, double, bool> done = (t, far, at) =>
             {
                 if (at == 0) at = Out(t); if (Math.Abs(at - wanted) > 1 && wanted > 0) return false;
-                plan.ramps[Solver.One(Settings.kOuter, name)] = at; plan.ramps[Solver.One(Settings.kOuterRun, name)] = far; return true;
+                plan.ramps[Solver.One(Settings.kOuter, name)] = at; plan.ramps[Solver.One(Settings.kOuterRun, name)] = Math.Max(0, Math.Min(Settings.kFarthest, far)); return true;
             };
             if (fa == null && fb == null && how != How.Around)
                 foreach (double r in new[] { radius, radius * 1.4, radius * 0.7, l.ramp })
@@ -290,7 +290,7 @@ namespace RampSolver
                         t = plan.Link(name, a, sa, b, sb, null, new[] { radius * 3 }, l.ramp, 0.1, out why);
                         // Further out it is the same shape, only larger. Where it splits from another ramp, that is closer to the highway then.
                         double size = radius * 3;
-                        for (int i = 0; i < 10 && t != null && wanted > 0 && Math.Abs(Out(t) - wanted) > 0.5; i++)
+                        for (int i = 0; i < 10 && t != null && wanted > 0 && Out(t) > 1 && Math.Abs(Out(t) - wanted) > 0.5; i++)
                         {
                             double by = wanted / Out(t), step = (wanted - Out(t)) / Math.Max(0.3, Math.Cos(turn / 2)); Drop(plan, t); size *= by; far *= by;
                             sa = fa == null ? -far : Math.Max(kSplit, sa - step); sb = fb == null ? far : Math.Min(fb.Last - kSplit, sb + step); t = plan.Link(name, a, sa, b, sb, null, new[] { size }, l.ramp, 0.1, out why);

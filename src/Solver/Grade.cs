@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 
 namespace RampSolver
@@ -12,6 +13,11 @@ namespace RampSolver
         private const double kCell = 40, kReach = 1600, kNear = 700;
         private const int kHalf = (int)(kReach / kCell), kSize = 2 * kHalf + 1;
         private readonly double[,] m_Y;
+        /// <summary>The last few pieces of land and what became of them. Nothing changes them afterwards.</summary>
+        private sealed class Known { public double slope; public double[,] y, w, smooth; }
+        private static readonly List<Known> s_Known = new List<Known>();
+        private const int kKnown = 6;
+        private static bool Same(double[,] a, double[,] b) { for (int i = 0; i < kSize; i++) for (int k = 0; k < kSize; k++) if (a[i, k] != b[i, k]) return false; return true; }
 
         /// <summary>slope: what the land should not exceed near the middle.</summary>
         public Grade(Site site, double slope)
@@ -27,7 +33,10 @@ namespace RampSolver
                     if (Math.Abs(t.y[n] - y[i, k]) > 0.01) level = false; y[i, k] = t.y[n]; w[i, k] = 12;
                 }
             m_Y = y; if (level) return;
+            // While a size is dragged one question after the other comes for the same land. It is read each time, but smoothing it takes much longer than that.
+            lock (s_Known) { var known = s_Known.FirstOrDefault(k => k.slope == slope && Same(k.y, y) && Same(k.w, w)); if (known != null) { m_Y = known.smooth; return; } }
             foreach (double wide in new[] { 60.0, 90, 130, 180, 240, 320, 420, 560, 750 }) { m_Y = Smooth(y, w, wide); if (Steepest() <= slope) break; }
+            lock (s_Known) { s_Known.Add(new Known { slope = slope, y = y, w = w, smooth = m_Y }); if (s_Known.Count > kKnown) s_Known.RemoveAt(0); }
         }
 
         private static double Far(int i, int k) => Math.Sqrt((i - kHalf) * (i - kHalf) + (k - kHalf) * (k - kHalf)) * kCell;

@@ -82,6 +82,7 @@ JSON. `junction`, a place and the directions of new roads are needed. The names 
 | `swapped` | the entry of the same name of a plan that came before: its roads then pass over each other in the same order. Without it, a question with all sizes of that plan can get other bridges. Where nothing fits that way, one crossing changes, and only where that is not enough the order is chosen anew: compare `swapped` of the new plan | |
 | `road_ends` | the entry of the same name of a plan that is shown and is now being changed: new roads then end as far past what needs them as they did, or at the nearest place on the ground, instead of jumping to the first place where they reach it | |
 | `moving` | with `road_ends`: the change is not over yet, so an end stays also where it hangs in the air for now. Ask once without it before you build | `false` |
+| `hurry` | for a question with all sizes held, while something is dragged. The plans are the same, but where nothing fits the answer comes sooner, and `problems` may only say `too steep to fit` in place of the road and the metres. **New** | `false` |
 | `flip` | `true`: the [mirror image](#the-mirror-image) of the interchange on the same roads | `false` |
 
 `dry_run`, `replace_highway` and `list_settings` stay behind in Subcontractor. They are not part of the question.

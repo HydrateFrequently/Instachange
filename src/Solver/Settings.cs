@@ -70,7 +70,7 @@ namespace RampSolver
                 if (at >= 0 || v.Length != 1 || v[0] != 0 && (v[0] < 100 || v[0] > 5000)) return "size: 100 to 5000 metres, or 0 for what suits best";
                 if (v[0] > 0) site.given[name] = v; else site.given.Remove(name); return null;
             }
-            if (s_Places.Contains(name)) { if (v.Length != 1 || v[0] < 0 || v[0] > 3000) return $"{whole}: one number, 0 to 3000"; site.given[whole] = v; return null; }
+            if (s_Places.Contains(name)) { if (v.Length != 1 || v[0] < 0 || v[0] > kFarthest) return $"{whole}: one number, 0 to {kFarthest:0}"; site.given[whole] = v; return null; }
             switch (name)
             {
                 case "compact": return Weight(name, v, x => site.size = x); case "flow": return Weight(name, v, x => site.flow = x); case "low": return Weight(name, v, x => site.height = x);
@@ -105,7 +105,10 @@ namespace RampSolver
         /// goes as close around the others as it can, so it moves when one of those changes. For one ramp alone, or without its name for all.
         /// </summary>
         public const string kOuter = "outer_distance", kOuterRun = "outer_run";
+        internal const double kFarthest = 3000;
         private static readonly string[] s_Places = { kOuter, kOuterRun };
+        /// <summary>Whether a name says where one right turn runs.</summary>
+        public static bool Places(string name) => name.StartsWith(kOuter + "@", StringComparison.Ordinal) || name.StartsWith(kOuterRun + "@", StringComparison.Ordinal);
 
         /// <summary>How large the whole interchange should be, in metres: see Plan.Across.</summary>
         public const string kSize = "size";
