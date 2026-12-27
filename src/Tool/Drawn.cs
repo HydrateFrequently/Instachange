@@ -423,7 +423,7 @@ namespace Instachange
 
         /// <summary>Most sizes are metres. A ring gets rounder when its corner is pulled in: from a square one to a circle that is about 0.4 of what the ring is larger than the bend at its corners.
         /// A sweep reaches further out halfway than where it crosses the highways, and all of it grows alike.</summary>
-        private double PerMetre(string knob, double value, P at) => knob == "sweep_size" ? Math.Min(1, value / Math.Max(1, (at.Flat - (aim?.at ?? new V())).Length)) : PerMetre(knob);
+        private double PerMetre(string knob, double value, P at) => knob == "sweep_size" && Calm.s_Like != Calm.Like.First ? Math.Min(1, value / Math.Max(1, (at.Flat - (aim?.at ?? new V())).Length)) : PerMetre(knob);
         private double PerMetre(string knob) => knob == "ring_roundness" && used.TryGetValue("ring_size", out double size) ? -100 / Math.Max(30, 0.41 * (size - 115)) : 1;
 
         private static double Long(Road x) => new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]).Length;

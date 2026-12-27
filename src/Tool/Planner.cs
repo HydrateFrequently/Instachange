@@ -31,7 +31,7 @@ namespace Instachange
         /// <summary>calm: a shape is on the map already and would jump with every better one on the way, so only the last answer counts, and with shown, that shape, also those near enough to it: see Calm.s_Tries.</summary>
         public void Start(JObject question, Aim aim, double rotation, bool calm = false, Drawn shown = null)
         {
-            Asking?.Invoke(question); var s = new Search { aim = aim, rotation = rotation, shown = calm ? shown : null, near = Calm.s_Tries.value >= Calm.s_Tries.most ? double.MaxValue : Calm.s_Tries.value };
+            Asking?.Invoke(question); var s = new Search { aim = aim, rotation = rotation, shown = calm && Calm.s_Like == Calm.Like.Now ? shown : null, near = Calm.s_Tries.value >= Calm.s_Tries.most ? double.MaxValue : Calm.s_Tries.value };
             lock (m_Lock) { m_Marking?.Cancel(); m_Marking = null; m_Now?.stop.Cancel(); m_Now = s; m_New = null; m_Near = null; m_Done = false; m_Reason = null; }
             Run(s, question.ToString(Formatting.None), calm && (shown == null || s.near <= 0));
         }
@@ -40,8 +40,8 @@ namespace Instachange
 
         private async void Run(Search s, string question, bool calm)
         {
-            string text; var time = System.Diagnostics.Stopwatch.StartNew();
-            try { text = await Api.Solve(question, calm ? (Action<string>)null : better => Take(s, better, false), s.stop.Token).ConfigureAwait(false); if (calm) Calm.Live.answer = time.Elapsed.TotalSeconds; Take(s, text, true); }
+            string text; var time = System.Diagnostics.Stopwatch.StartNew(); calm &= Calm.s_Like == Calm.Like.Now; var solve = Calm.s_Solver ?? Api.Solve;
+            try { text = await solve(question, calm ? (Action<string>)null : better => Take(s, better, false), s.stop.Token).ConfigureAwait(false); if (calm || Calm.s_Like != Calm.Like.Now) Calm.Live.answer = time.Elapsed.TotalSeconds; Take(s, text, true); }
             catch (Exception e) { Solving.warn("tool: " + e); lock (m_Lock) if (m_Now == s) { m_Reason = Reason.Of("fault", null, 0); m_Done = true; } }
         }
 

@@ -42,6 +42,8 @@ The tests in `tests/` run outside the game with a made-up city. Whether the game
 dotnet build -c Release -p:GameTest=true -p:ManagedPath="<the game's Managed folder>"
 ```
 
+To compare solvers in the game, run `python3 tests/older.py` before that build. It takes the solvers of 0.1.0 (81da12c) and of the evening of 26 December 2026 (bc7f7134) from the history into `src/Test/Older/`, which git ignores, and the tuning window gets a row **Solver** with three buttons. Without the script the build is the same, only without that row. The older ones answer the player's own plans and pulls; the marks on the sliders and the automatic test use today's solver. `src/Test/Older.cs` translates between them and says in the window what an older one doesn't know. The game always starts with today's.
+
 Without `GameTest` nothing of `src/Test/` is compiled, and **a build that others get never has it**. What stays in every build is `InterchangeTool.hand`, which is null there. With `GameTest` the mod still behaves as usual until there is an order.
 
 ## The two buttons
