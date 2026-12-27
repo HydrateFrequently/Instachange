@@ -87,6 +87,7 @@ JSON. `junction`, a place and the directions of new roads are needed. The names 
 | `hurry` | for a question with all sizes held, while something is dragged. The plans are the same, but where nothing fits the answer comes sooner, and `problems` may only say `too steep to fit` in place of the road and the metres. **New** | `false` |
 | `first_fit` | for sizes that should stay near a value: `true` tries only shapes in which at most one of them leaves its value, near ones first, and takes the first that fits. An answer comes much sooner, but often there is none where the whole search finds one. **New** | `false` |
 | `as_found` | for sizes that should stay near a value: `true` leaves a size that had to give way where the first shape that fits has it, instead of bringing it as near to its value as it goes. The answer comes sooner. **New** | `false` |
+| `begin_at` | the sizes of a shape that is shown, by their names as in `settings_used`, where all of them may change. The search begins there, and once something fits it ends after 30 tries instead of 120. The answer comes in half of the time and lies nearer to that shape, but the interchange can be a little larger. Without effect together with held sizes or a wanted size. **New** | none |
 | `flip` | `true`: the [mirror image](#the-mirror-image) of the interchange on the same roads | `false` |
 
 `dry_run`, `replace_highway` and `list_settings` stay behind in Subcontractor. They are not part of the question.

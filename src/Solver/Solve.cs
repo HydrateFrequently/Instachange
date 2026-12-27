@@ -149,9 +149,11 @@ namespace RampSolver
             // Among all the tight sizes those of real roads are only a corner, and a small plan often has just one or two bends that are tight.
             if (wanted > 0 && site.tighter) starts.AddRange(new[] { 0.0, 0.2, 0.4 }.Select(x => knobs.Select((k, i) => k.whole || !k.Grows ? k.usual : Math.Max(k.from, Math.Min(k.to, recipe.knobs[i].least + (recipe.knobs[i].to - recipe.knobs[i].least) * x))).ToArray()));
             var wishes = Wishes(site, recipe, knobs); int[] rungs = null; if (site.firstFit && wishes != null && !site.lenient) starts.InsertRange(0, Rungs(knobs, wishes, out rungs));
-            var search = new Search { site = site, inner = inner, recipe = recipe, knobs = knobs, starts = starts, random = new Tape(site.seed), wanted = wanted, ahead = ahead, slant = slant, slanted = slanted, wishes = wishes }; var good = search.good;
+            var search = new Search { site = site, inner = inner, recipe = recipe, knobs = knobs, starts = starts, random = new Tape(site.seed), wanted = wanted, ahead = ahead, slant = slant, slanted = slanted, wishes = wishes, tries = site.tries }; var good = search.good;
             int tries = knobs.All(k => k.from >= k.to) ? 1 : site.tries; // With everything given all are the same, except that the first also looks at who passes over whom. Later ones scored better in 9 of 882 cases, by less than 1 %.
-            int now = 0; Func<int> end = () => rungs != null ? rungs[rungs.Length - 1] : (tries > 1 && r.Best != null && r.Best.onRoads > 0 ? 2 : 1) * tries;
+            // From a shape that is shown a shorter search will do, unless nothing fits.
+            bool brief = site.beginAt != null && wishes == null && wanted <= 0 && tries > kBrief; if (brief) { search.tries = kBrief; starts.Insert(0, knobs.Select(k => site.beginAt.TryGetValue(k.name, out double v) ? Math.Max(k.from, Math.Min(k.to, v)) : k.usual).ToArray()); }
+            int now = 0; Func<int> end = () => rungs != null ? rungs[rungs.Length - 1] : brief && r.Best != null && r.Best.onRoads == 0 ? Math.Min(tries, kBrief) : (tries > 1 && r.Best != null && r.Best.onRoads > 0 ? 2 : 1) * tries;
             using (var tasks = tries > 1 ? new Ahead<Look>(search.Try) : null) for (int n = 0; n < end() && !(stop != null && stop()); n++)
             {
                 if (rungs != null && r.Best != null && r.Best.onRoads == 0 && Array.IndexOf(rungs, n) >= 0) break; // none that comes later is as near
@@ -214,6 +216,8 @@ namespace RampSolver
             }
             ends = after.ToArray(); return r;
         }
+        /// <summary>How many tries are enough from a shape that is shown. With 50 the interchange gets 1 % smaller, and with 120 from anywhere 2 %, but that takes twice as long and moves the roads further.</summary>
+        private const int kBrief = 30;
         /// <summary>How long those steps are, as parts of how far a size goes.</summary>
         private static readonly double[] s_Rungs = { 0.05, 0.1, 0.17, 0.27, 0.4, 0.6 };
 
@@ -252,6 +256,8 @@ namespace RampSolver
             public readonly List<KeyValuePair<double, double[]>> good = new List<KeyValuePair<double, double[]>>();
             public double least = 1e9, wanted, ahead, slant;
             public string slanted;
+            /// <summary>How many tries lead from anywhere to close around the best.</summary>
+            public int tries;
             /// <summary>See Wishes.</summary>
             public KeyValuePair<double, double>[] wishes;
             /// <summary>How far a size is from its wish, as a part of how far it goes.</summary>
@@ -261,11 +267,11 @@ namespace RampSolver
             /// alone. A step changes only some of the values: with six or seven at once nearly every step from a good place leads to a worse one.</summary>
             public double[] Pick(int n, ref int place)
             {
-                bool anywhere = good.Count == 0 || n < site.tries * kLook || n >= site.tries; double left = 1 - (double)n / site.tries; double[] at;
+                bool anywhere = good.Count == 0 || n < tries * kLook || n >= tries; double left = 1 - (double)n / tries; double[] at;
                 if (n > 0 && n <= starts.Count) at = starts[n - 1];
                 else if (anywhere) { at = new double[knobs.Length]; for (int i = 0; i < at.Length; i++) { var k = knobs[i]; at[i] = n == 0 ? k.usual : k.whole ? k.from + n % (int)(k.to - k.from + 1) : k.from + random.Next(ref place) * (k.to - k.from); }
                     // Near to what was wished for at first, and further away with each try.
-                    if (wishes != null) { double far = Math.Min(1, (n + 1) / (site.tries * kLook)); for (int i = 0; i < at.Length; i++) if (wishes[i].Value > 0 && !knobs[i].whole) at[i] = wishes[i].Key + (at[i] - wishes[i].Key) * far; } }
+                    if (wishes != null) { double far = Math.Min(1, (n + 1) / (tries * kLook)); for (int i = 0; i < at.Length; i++) if (wishes[i].Value > 0 && !knobs[i].whole) at[i] = wishes[i].Key + (at[i] - wishes[i].Key) * far; } }
                 else
                 {
                     var from = good[left < kLast ? 0 : random.Next(ref place, Math.Min(good.Count, kFew))].Value; double near = kNear * left + 0.03; at = from.ToArray(); int sure = random.Next(ref place, at.Length);
