@@ -63,7 +63,7 @@ namespace Instachange
         }
 
         /// <summary>Entries of the question that came later.</summary>
-        private static readonly string[] s_Later = { "road_ends", "moving", "hurry", "right_turns", "right_turns_aside" }, s_LaterThanFirst = { "nearest", "star", "spokes", "swapped", "flip", "existing_road" };
+        private static readonly string[] s_Later = { "road_ends", "moving", "hurry", "right_turns", "right_turns_aside", "as_found" }, s_LaterThanFirst = { "nearest", "star", "spokes", "swapped", "flip", "existing_road" };
 
         /// <summary>The question as the older solver can read it. no: the answer, when it knows nothing of the type.</summary>
         internal static string Ask(string question, bool first, out string no)
