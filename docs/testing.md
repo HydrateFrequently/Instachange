@@ -23,7 +23,7 @@ Whoever adds or changes something that shows in the game adds a line to `src/Tes
 }
 ```
 
-`what` is shown to the player. `types` takes a new or changed type through empty land, roads that are there, a hill, other angles, and its points and arrows. `run` names groups (see below) and `only` words in the names of their cases. `tests/api.sh "game test"` says when a group or a type does not exist.
+`what` is shown to the player. `types` takes a new or changed type through empty land, roads that are there, a hill, other angles, and its points and arrows. `run` names groups (see below) and `only` words in the names of their cases. `cases` takes single cases by their whole names, as `results.jsonl` gives them ("flip / Trumpet"), to run again only what failed before. `tests/api.sh "game test"` says when a group or a type does not exist.
 
 ## The test in the game
 
