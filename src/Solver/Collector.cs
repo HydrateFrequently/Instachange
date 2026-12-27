@@ -36,11 +36,16 @@ namespace RampSolver
             // Both ends of the way over: as long as the slanted piece takes from beside the highway to the line, and the bend at its end.
             double over = (t.At(0, out _) - host.At(host.Nearest(t.At(0, out _)), out _)).Length - plan.Aside(host, t.lanes), room = over / tan + kBend * Path.Tangent(plan.limits.stubAngle) + kSpare;
             if (lead < room + kLeft) return FormattableString.Invariant($"{Lead.name} has to be at least {Math.Ceiling(room + kLeft):0} m with a {Gap.name} as wide as this");
-            double a = Along(host, t.At(from, out _)), b = Along(host, t.At(to, out _));
-            plan.Start(host, a, Side.Right, out var p, out double h0, t.lanes); plan.Stop(host, b, Side.Right, out var q, out double h1, t.lanes);
-            double s0 = from + room, s1 = to - room; V p0 = t.At(s0, out double g0), q0 = t.At(s1, out double g1); var radius = new[] { kBend };
-            var into = Path.Corners(t.name, new[] { new KeyValuePair<V, double>(p, h0), new KeyValuePair<V, double>(p0, g0) }, radius, plan.limits.ramp, out string why); if (into == null) return why;
-            var back = Path.Corners(t.name, new[] { new KeyValuePair<V, double>(q0, g1), new KeyValuePair<V, double>(q, h1) }, radius, plan.limits.ramp, out why); if (back == null) return why;
+            double a = 0, b = 0, s0 = 0, s1 = 0, h0 = 0, h1 = 0, g0 = 0, g1 = 0; Track into = null, back = null; var radius = new[] { kBend };
+            for (int round = 0; round < 2; round++)
+            {
+                a = Along(host, t.At(from, out _)); b = Along(host, t.At(to, out _)); plan.Start(host, a, Side.Right, out var p, out h0, t.lanes); plan.Stop(host, b, Side.Right, out var q, out h1, t.lanes);
+                s0 = from + room; s1 = to - room; V p0 = t.At(s0, out g0), q0 = t.At(s1, out g1);
+                into = Path.Corners(t.name, new[] { new KeyValuePair<V, double>(p, h0), new KeyValuePair<V, double>(p0, g0) }, radius, plan.limits.ramp, out string why); if (into == null) return why;
+                back = Path.Corners(t.name, new[] { new KeyValuePair<V, double>(q0, g1), new KeyValuePair<V, double>(q, h1) }, radius, plan.limits.ramp, out why); if (back == null) return why;
+                // Pillars are looked for at every step. Between the roads below there may be 3 m for one, so the steps are counted from the middle, and not from the ends, which go along with the ramps: both ends lie a little further out for that.
+                if (round == 0) { double first = s0 - into.Length, last = s1 + back.Length; from -= first - Math.Floor(first / t.step + 1e-6) * t.step; to += Math.Ceiling(last / t.step - 1e-6) * t.step - last; }
+            }
             int n = Math.Max(1, (int)Math.Round((s1 - s0) / t.step)); var line = into.p.Concat(Enumerable.Range(1, n - 1).Select(i => t.At(s0 + (s1 - s0) * i / n, out _))).Concat(back.p).ToList();
             var r = Track.Through(t.name, Kind.Ramp, line, t.step); double turn = 2 * Math.PI * Math.Round((g0 - r.heading[r.Index(into.Length)]) / (2 * Math.PI));
             for (int i = 0; i < r.Count; i++) r.heading[i] += turn; r.heading[0] = g0 + Track.Wrap(h0 - g0); r.heading[r.Count - 1] = g1 + Track.Wrap(h1 - g1);

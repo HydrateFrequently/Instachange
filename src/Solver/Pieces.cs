@@ -129,7 +129,9 @@ namespace RampSolver
                             x = (t.Station(i) - m.station) * way; bool high = rise[i] > kHigh;
                             // With too little left behind it the lane would get no end of its own, and run on to the end of the leg.
                             bool last = t.floor == null && (m.leaves ? t.Station(i) - t.first : t.Last - t.Station(i)) <= kShortest || plan.narrows.Any(w => w.track == t.name && w.end == way && w.at.Any(s => (s - t.Station(i)) * way <= kShortest));
-                            double bad = by + (!high || wide[i] ? 0 : free[i] ? 100 : 1000) + (last ? 500 : 0); if (bad < least - 0.01) { least = bad; best = by == 0 && bad == 0 ? m.extra : x; }
+                            // Right behind another exit, or right before another entry, the piece between the two would be all joint, and the game refuses it as InvalidShape.
+                            double from = t.Station(i); bool close = g.Any(o => o != m && o.leaves == m.leaves && (from - o.station) * -way > 0.01 && (from - o.station) * -way < plan.Beside(o));
+                            double bad = by + (!high || wide[i] ? 0 : free[i] ? 100 : 1000) + (last ? 500 : 0) + (close ? 300 : 0); if (bad < least - 0.01) { least = bad; best = by == 0 && bad == 0 ? m.extra : x; }
                         }
                     m.extra = best;
                 }

@@ -1989,6 +1989,35 @@ internal static class ToolTest
             var alone = pull(p, deep, true); if (alone == null) return; Check(inside(alone) == 1 && alone.ramps[at(first)] == 1, $"with Shift {inside(alone)} go inside"); c.ForgetOwn();
             try { Calm.s_Inside = false; var off = pull(p, deep + 1, false); Check(off == null, "off, and it does not stop at the loops"); } finally { Calm.s_Inside = true; }
         });
+        Test("tool: no lane begins right behind another exit", () =>
+        {
+            // The square "Loop, corner 3" in the game on 27 December 2026: 25 m of highway with three lanes between two exits, which the game refused as InvalidShape, so that another shape came after it.
+            var city = new FakeCity(); foreach (string type in new[] { "Three flyovers and a loop", "Cloverstack", "Turbine" }) foreach (var square in Preset.Of(type).Where(x => x.type == type))
+            {
+                var c = Pick(type); c.Take(square); var a = Aim.At(city, new V(), c); var p = Plan(city, c, a, type + ", " + square.name, true); if (p == null) continue;
+                foreach (string way in new[] { "A+", "A-", "B+", "B-" })
+                {
+                    var l = p.roads.Where(r => r.track == way).ToList(); foreach (var r in l)
+                    {
+                        var was = l.FirstOrDefault(x => x.to == r.from); var next = l.FirstOrDefault(x => x.from == r.to); if (was == null || next == null || was.prefab == r.prefab || next.prefab == r.prefab) continue;
+                        double far = (r.curve[3].Flat - r.curve[0].Flat).Length; Check(far > 40, $"{type}, {square.name}: {way} has {far:0} m of {r.prefab} at {r.curve[0].Flat}");
+                    }
+                }
+            }
+        });
+        foreach (double angle in new[] { 90.0, 75 }) Test($"tool: a C-D road has room for its pillars wherever the outer ramps leave it, {angle:0}", () =>
+        {
+            // Seen in the game on 27 December 2026: folded in, the ramp left the road some metres further on, and "side B+" had no place for a pillar between the two roads below.
+            var city = new FakeCity(); var c = Pick("Cloverleaf with C-D roads"); c.angle = angle; var a = Aim.At(city, new V(), c); var p = Plan(city, c, a, "C-D roads", true); if (p == null) return;
+            var h = p.Handles().First(x => x.knob == Settings.kOuter); c.Drag(p, h, false, h.value * 0.75); var q = c.AskOn(a, p, true, 5); q["nearest"] = false; double was = p.ramps[Settings.kOuterRun + "@right1"];
+            for (double by = -24; by <= 8; by += 4)
+            {
+                foreach (var x in p.ramps.Where(x => x.Key.StartsWith(Settings.kOuterRun + "@", StringComparison.Ordinal))) q["settings"][x.Key] = was + by;
+                foreach (var x in p.ramps.Where(x => x.Key.StartsWith(Settings.kInside + "@", StringComparison.Ordinal))) q["settings"][x.Key] = 1;
+                foreach (var x in p.ramps.Where(x => x.Key.StartsWith(Settings.kOuter + "@", StringComparison.Ordinal))) ((JObject)q["settings"]).Remove(x.Key.Replace(Settings.kOuter, Settings.kOuterMost));
+                var r = Ask(city, q.ToString()); Check((bool)r["ok"], $"{was + by:0} m from the middle: {r["refused"]}");
+            }
+        });
         foreach (string name in new[] { "Stack", "Turbine", "Three flyovers and a loop" }) Test("tool: outer ramps that share an exit stop at their limit, " + name, () =>
         {
             // They don't fold. Pulled too far they stay where they are, and neither they nor the other sizes jump.
