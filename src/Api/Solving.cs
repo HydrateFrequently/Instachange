@@ -34,10 +34,45 @@ namespace Instachange
             }
         }
 
+        /// <summary>For the player's own panel: the best plan for a question in the open, on level land with nothing in the way, or null when nothing fits even there.</summary>
+        internal static async Task<JObject> Open(string question, CancellationToken stop)
+        {
+            try { return (JObject)(await Ask(question, null, stop, true).ConfigureAwait(false))["plans"]?.FirstOrDefault(); }
+            catch (Refusal) { return null; } // the question for the place itself says why
+        }
+
+        /// <summary>
+        /// A question that keeps to the shape of a plan: each size that the question leaves open stays as near to that of the plan as it can and never goes far from it, numbers without steps between stay as they are, and
+        /// bridges and right turns begin as they are there. one: only one of the sizes changes, or none.
+        /// </summary>
+        internal static JObject Near(JObject question, JObject plan, bool one)
+        {
+            var q = (JObject)question.DeepClone(); var s = (JObject)q["settings"]; var recipe = Solver.Find((string)plan["type"]); if (recipe == null || s == null) return q;
+            foreach (var x in ((JObject)plan["settings_used"]).Properties())
+            {
+                var k = s[x.Name] != null ? null : recipe.knobs.FirstOrDefault(y => y.name == x.Name); if (k == null) continue; double v = (double)x.Value;
+                double by = kGive * Math.Max(Math.Abs(v), (k.to - k.from) / 4); s[x.Name] = k.whole || k.preset ? (JToken)v : new JArray(Math.Max(Math.Min(v, k.least), v - by), v, Math.Min(Math.Max(v, k.to), v + by));
+            }
+            foreach (string part in new[] { "swapped", "right_turns" }) if (q[part] == null && plan[part] != null && plan[part].HasValues) q[part] = plan[part].DeepClone();
+            q["hurry"] = true; if (one) { q["first_fit"] = true; q["nearest"] = false; } return q;
+        }
+
+        /// <summary>By which part of its value a size may change. With more a Turbine or flyovers find room on steep land too, but as quite another shape, and there nothing fits instead (owner, 27 December 2026).</summary>
+        private const double kGive = 0.5;
+
+        /// <summary>The city as if nothing stood there and all land were level.</summary>
+        private sealed class Meadow : ICity
+        {
+            private readonly ICity m_City; public Meadow(ICity city) { m_City = city; }
+            public int Number => m_City.Number; public bool Left => m_City.Left; public bool Alive(Id id) => m_City.Alive(id); public Segment Segment(Id id) => m_City.Segment(id); public Node Node(Id id) => m_City.Node(id);
+            public List<Segment> Near(V from, V to) => new List<Segment>(); public double Ground(V p) => 500; public double? Water(V p) => null;
+            public IReadOnlyList<RoadType> Roads => m_City.Roads; public RoadType Named(string name, out bool locked) => m_City.Named(name, out locked); public TurnFlags Turns => m_City.Turns;
+        }
+
         private static string Text(JObject o) => o.ToString(Formatting.None);
         private static void Warn(string m) { try { warn(m); } catch (Exception) { } }
 
-        private static async Task<JObject> Ask(string question, Action<string> better, CancellationToken stop)
+        private static async Task<JObject> Ask(string question, Action<string> better, CancellationToken stop, bool open = false)
         {
             var q = Question.Read(question);
             if (q.problems.Count > 0)
@@ -52,7 +87,7 @@ namespace Instachange
             try { await s_One.WaitAsync(stop).ConfigureAwait(false); } catch (OperationCanceledException) { return Plans(new JObject[0], true); }
             try
             {
-                var place = await Read(city => Place.Read(q, city)).ConfigureAwait(false);
+                var place = await Read(city => Place.Read(q, open ? new Meadow(city) : city)).ConfigureAwait(false);
                 return place == null ? Problems(q.problems) : await Solve(q, place, better, stop).ConfigureAwait(false);
             }
             finally { s_One.Release(); }

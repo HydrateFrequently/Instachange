@@ -270,7 +270,17 @@ namespace Instachange
         /// <summary>The angle between two highways that are there.</summary>
         private double? m_Apart;
         /// <summary>By how many degrees the crossing is off a right angle: that of the highways that are there, or the one that the player has set.</summary>
-        public static double Slant(Aim aim, Choice c) => Math.Abs((aim?.m_Apart ?? (aim?.secondHeading == null || aim.heading == null && aim.highway == null ? c.angle : Choice.Turn(aim.secondHeading.Value - (aim.heading ?? aim.m_Way)) % 180)) - 90);
+        public static double Slant(Aim aim, Choice c) => Math.Abs(Crossing(aim, c) - 90);
+        private static double Crossing(Aim aim, Choice c) => aim?.m_Apart ?? (aim?.secondHeading == null || aim.heading == null && aim.highway == null ? c.angle : Choice.Turn(aim.secondHeading.Value - (aim.heading ?? aim.m_Way)) % 180);
+
+        private static readonly string[] s_Kept = { "junction", "type", "seconds", "settings", "flip", "swapped", "bend_radius", "bend_behind_radius", "second_bend_radius", "second_bend_behind_radius", "crossing_road", "prefab", "second_prefab", "carriageway_gap" };
+        /// <summary>A question for this place, as one for the same interchange alone in the open, always at the same spot and turned the same way: with the angle and the lanes that it has here.</summary>
+        public JObject Open(JObject q, Choice c)
+        {
+            var o = new JObject(q.Properties().Where(x => s_Kept.Contains(x.Name)).Select(x => new JProperty(x.Name, x.Value.DeepClone()))); double? to = (double?)q["second_heading_deg"], from = (double?)q["heading_deg"] ?? (highway == null ? (double?)null : m_Way % 180);
+            o["at"] = new JArray(0, 0); o["heading_deg"] = 0; o["second_heading_deg"] = Math.Round(Choice.Turn(to != null && from != null ? to.Value - from.Value : Crossing(this, c)), 2);
+            if (o["prefab"] == null && there != null) o["prefab"] = there; if (m_Gap != null) o["carriageway_gap"] = Math.Round(Math.Max(20, Math.Min(80, m_Gap.Value)), 1); return o;
+        }
 
         /// <summary>Whether the player's angle and lanes count here, or the highways that are there have both already.</summary>
         public bool TakesAngle => TakesSecondBend && links.All(l => l.end[0] == 'A');

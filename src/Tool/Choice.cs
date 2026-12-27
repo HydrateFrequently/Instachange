@@ -511,7 +511,7 @@ namespace Instachange
 
         public void Pick(Recipe recipe)
         {
-            LetGo(); ForgetOwn(); ForgetLanes(); m_Turns = null; flip = false; type = recipe; if (type != null) foreach (var k in type.knobs.Where(k => k.preset)) Free(k.name); // a tile always begins as what its picture shows
+            LetGo(); ForgetOwn(); ForgetLanes(); m_Turns = null; m_Square = null; flip = false; type = recipe; if (type != null) foreach (var k in type.knobs.Where(k => k.preset)) Free(k.name); // a tile always begins as what its picture shows
             variant = 1; angle = Math.Max(LeastAngle, Math.Min(MostAngle, angle)); foreach (bool second in new[] { false, true }) foreach (bool behind in new[] { false, true }) Bend(second, behind, BendOf(second, behind));
         }
 
@@ -523,7 +523,19 @@ namespace Instachange
         {
             var ends = m_Own.Where(x => IsEnd(x.Key)).ToList(); LetGo(); ForgetOwn(); foreach (var x in ends) m_Own[x.Key] = x.Value;
             if (type?.name != to.type) type = Solver.Recipes.First(r => r.name == to.type);
-            m_Sizes.Remove(type.name); Across = null; variant = 1; foreach (var x in to.sizes) Fix(x.Key, x.Value); angle = Math.Max(LeastAngle, Math.Min(MostAngle, angle));
+            m_Sizes.Remove(type.name); Across = null; variant = 1; foreach (var x in to.sizes) Fix(x.Key, x.Value); angle = Math.Max(LeastAngle, Math.Min(MostAngle, angle)); m_Square = to;
+        }
+        /// <summary>The square that was clicked last, or null. Its shape stays while the interchange follows the pointer over other land (owner, 27 December 2026), until the player shapes it otherwise.</summary>
+        private Preset m_Square;
+        /// <summary>The sizes come from a square: none are held from a plan, and what makes the square is still set. Others may be set beside it.</summary>
+        private bool Shapes => m_Square != null && m_Held == null && m_Firm == null && !IsMixed && type?.name == m_Square.type && Across == null && m_Own.Keys.All(IsEnd) && (m_Square.sizes.Count == 0 || m_Sizes.TryGetValue(type.name, out var l) && m_Square.sizes.All(x => l.TryGetValue(x.Key, out double v) && Math.Abs(v - x.Value) < 1e-6));
+        /// <summary>
+        /// The question for the shape on the icon of the square that was clicked: the same interchange alone on open, level land. The plan for this place stays as near to it as the land lets it, see Planner.Start.
+        /// Null when no square was clicked, and at a junction of many roads, which has no such shape.
+        /// </summary>
+        public JObject Like(Aim aim)
+        {
+            if (!Shapes || aim == null || aim.star != null || Many(aim)) return null; var q = aim.Open(Ask(aim, 8), this); var s = (JObject)q["settings"]; s["variant"] = variant; foreach (string own in m_Own.Keys) s.Remove(own); return q;
         }
         /// <summary>The interchange is shaped as this square and nothing of its shape is set beside that.</summary>
         public bool Is(Preset p) => !IsMixed && type?.name == p.type && layers == 0 && Across == null && m_Own.Keys.All(IsEnd) && (m_Sizes.TryGetValue(type.name, out var l) ? l.Count == p.sizes.Count && p.sizes.All(x => l.TryGetValue(x.Key, out double v) && Math.Abs(v - x.Value) < 1e-6) : p.sizes.Count == 0);
@@ -566,7 +578,7 @@ namespace Instachange
             if (name == Settings.kStub) foreach (string own in s_Led.SelectMany(Owned).ToList()) m_Own.Remove(own);
         }
         /// <summary>Lets go of everything that is fixed for this type.</summary>
-        public void FreeAll() { LetGo(); ForgetOwn(); ForgetLanes(); flip = false; m_General.Clear(); if (type != null) m_Sizes.Remove(type.name); gap = null; m_Turns = null; Array.Clear(m_Bends, 0, 4); Across = null; elevation = 0; }
+        public void FreeAll() { LetGo(); ForgetOwn(); ForgetLanes(); flip = false; m_Square = null; m_General.Clear(); if (type != null) m_Sizes.Remove(type.name); gap = null; m_Turns = null; Array.Clear(m_Bends, 0, 4); Across = null; elevation = 0; }
         /// <summary>After tight bends were switched off: every size that lies below the realistic ones goes up to the least of those.</summary>
         public void Raise()
         {
@@ -587,6 +599,11 @@ namespace Instachange
         {
             // An outer ramp that was put on a level inside the loops, and was pulled out again, crosses nothing any more: with the end of the pull its level is gone.
             if (!moving && shown != null) foreach (string own in Owned(Stack.kLevel).Where(x => x.StartsWith(Stack.kLevel + "@right", StringComparison.Ordinal) && !shown.levels.ContainsKey(x)).ToList()) m_Own.Remove(own);
+            if (Shapes && !moving)
+            {
+                // The shape before a square has no say in what comes: with its right turns, or begun at its sizes, something between the two came out. Only its road ends stay. See Like.
+                m_Went = false; m_Seen = null; m_SeenSwapped = null; var f = Ask(aim, seconds, round); if (shown?.rests != null && shown.aim.Near(aim) && shown.flipped == flip) f["road_ends"] = shown.rests.DeepClone(); return f;
+            }
             m_Went = false; m_Seen = null; m_SeenSwapped = null; if (Calm.s_Like != Calm.Like.Now || shown == null || !shown.aim.Near(aim) || shown.flipped != flip) return Ask(aim, seconds, round);
             if (shown.type == m_HeldType) { m_Seen = new Dictionary<string, double>(shown.used); foreach (var x in shown.ramps) if (Settings.Places(x.Key)) m_Seen[x.Key] = x.Value; if (shown.tighter) m_Seen[Settings.kTight] = 2; m_SeenSwapped = shown.swapped; }
             // Bridges change only where they have to, and not back again at once.
@@ -658,19 +675,20 @@ namespace Instachange
                 case double[] a: return a.Clone();
                 case Dictionary<string, double> d: return new Dictionary<string, double>(d);
                 case Dictionary<string, Dictionary<string, double>> d: return d.ToDictionary(x => x.Key, x => new Dictionary<string, double>(x.Value));
-                case null: case string _: case ValueType _: case string[] _: case Recipe _: case Aim _: case Delegate _: return o; // nobody changes one of these
+                case null: case string _: case ValueType _: case string[] _: case Recipe _: case Aim _: case Preset _: case Delegate _: return o; // nobody changes one of these
                 default: throw new NotSupportedException("Choice can't keep a " + o.GetType());
             }
         }
 
         /// <summary>Whether Copy knows this kind.</summary>
-        internal static bool Keeps(Type t) => t.IsValueType || typeof(Delegate).IsAssignableFrom(t) || new[] { typeof(double[]), typeof(string[]), typeof(string), typeof(Recipe), typeof(Aim), typeof(Dictionary<string, double>), typeof(Dictionary<string, Dictionary<string, double>>) }.Contains(t);
+        internal static bool Keeps(Type t) => t.IsValueType || typeof(Delegate).IsAssignableFrom(t) || new[] { typeof(double[]), typeof(string[]), typeof(string), typeof(Recipe), typeof(Aim), typeof(Preset), typeof(Dictionary<string, double>), typeof(Dictionary<string, Dictionary<string, double>>) }.Contains(t);
 
         private static string Text(object o)
         {
             switch (o)
             {
                 case Recipe r: return r.name;
+                case Preset p: return p.name;
                 case double[] a: return string.Join(" ", a.Select(x => Text(x)));
                 case Dictionary<string, double> d: return string.Join(" ", d.OrderBy(x => x.Key, StringComparer.Ordinal).Select(x => x.Key + "=" + Text(x.Value)));
                 case Dictionary<string, Dictionary<string, double>> d: return string.Join(" ", d.Where(x => x.Value.Count > 0).OrderBy(x => x.Key, StringComparer.Ordinal).Select(x => x.Key + "(" + Text(x.Value) + ")"));
