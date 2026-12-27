@@ -70,10 +70,10 @@ function useEdge() {
         const place = () => {
             const at = column.getBoundingClientRect(), edge = column.parentElement.getBoundingClientRect().left; let left = edge;
             for (const e of document.querySelectorAll('[class*="infoview-menu_"], [class*="active-infoview-panel_"]')) { const b = e.getBoundingClientRect(); if (b.width > 0 && b.height > 0 && b.left < edge + at.width) left = Math.max(left, b.right + (at.width / 380) * 6); }
-            const by = `${Math.round(Math.min(left, at.left) - at.left)}px`; if (panel.style.left !== by) panel.style.left = by;
+            const by = `${Math.round(Math.min(left, at.left) - at.left)}px`; if (panel.style.left !== by) panel.style.left = by; panel.style.width = `${Math.round((at.width * 6) / 7)}px`;
         };
         place(); const id = setInterval(place, 250); window.addEventListener("resize", place);
-        return () => { clearInterval(id); window.removeEventListener("resize", place); panel.style.left = ""; }; // other tools use the same panel
+        return () => { clearInterval(id); window.removeEventListener("resize", place); panel.style.left = panel.style.width = ""; }; // other tools use the same panel
     }, []);
     return ref;
 }
@@ -108,7 +108,7 @@ function Clean() { const s = useClean(); return s && h(CleanPanel, { s }); }
 function CleanPanel({ s }) {
     const texts = useTexts(), edge = useEdge();
     const { t } = texts, busy = s.stage !== null, says = busy ? [t(s.stage) + (s.percent > 0 ? ` ${s.percent}%` : "")] : s.result === "CLEAN_DONE" ? [t("CLEAN_DONE", { N: s.cleaned }), s.kept > 0 && t("CLEAN_KEPT", { N: s.kept }), s.missed > 0 && t("CLEAN_MISSED", { N: s.missed })] : [s.result && t(s.result)];
-    return h("div", { ref: edge },
+    return h("div", { ref: edge, className: "instachange-lines" },
         h(Line, { title: t("TRAFFIC") }, toggle(texts, s, "tidy", icon("tidy"), "TIDY_HINT"), toggle(texts, s, "realistic", icon("realistic"), "REALISTIC_HINT")),
         h(Line, { title: t("CLEAN_CITY") }, h(ToolButton, { src: icon("whole-city"), disabled: busy, tooltip: t("CLEAN_CITY_HINT"), onSelect: () => click("city", 1) })),
         h("div", { className: "instachange-result" }, says.filter(Boolean).map((x, i) => h("div", { key: i }, x))));
