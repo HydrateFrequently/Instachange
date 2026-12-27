@@ -94,17 +94,19 @@ namespace Instachange
 
         /// <summary>
         /// The time for all searches of one change in the panel or at an arrow together. Up to seven of them follow each other while sizes give way, and each could take its eight seconds:
-        /// a Stack with pulled ramps was searched for 30 seconds when it was turned (owner's recording, 27 December 2026).
+        /// a Stack with pulled ramps was searched for 30 seconds when it was turned (owner's recording, 27 December 2026). The owner picked eight seconds in all; with four, 6 of 336 changes ended red that fit after a longer search.
         /// </summary>
         public sealed class Span
         {
-            private double m_From = -1; public static double s_Most = 4; private const double kLeast = 0.5;
+            private double m_From = -1; public static double s_Most = 8; private const double kLeast = 0.5;
             public void Begin(double now) { m_From = Quick ? now : -1; }
             public void Stop() { m_From = -1; }
-            /// <summary>The seconds for the next question, of so many usual ones.</summary>
-            public double Seconds(double now, double usual) => m_From < 0 ? usual : Math.Max(kLeast, Math.Min(usual, m_From + s_Most - now));
+            /// <summary>The last question, which asks for the best step once more, has to fit in as well.</summary>
+            private double End => m_From + s_Most - kLeast;
+            /// <summary>The seconds for the next question, of so many usual ones. nearest: it looks for the plan that comes nearest too, for half as long again.</summary>
+            public double Seconds(double now, double usual, bool nearest = false) => m_From < 0 ? usual : Math.Max(kLeast, Math.Min(usual, (End - now) / (nearest ? 1.5 : 1)));
             /// <summary>No further step is tried.</summary>
-            public bool Over(double now) => m_From >= 0 && now >= m_From + s_Most;
+            public bool Over(double now) => m_From >= 0 && now >= End;
         }
 
         /// <summary>How far a road moves from one shape to the other, at most, in metres. Roads that only one of them has don't count.</summary>
