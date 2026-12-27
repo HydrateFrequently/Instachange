@@ -222,6 +222,12 @@ namespace Instachange
             return p => { var v = p.Flat - from; return new P(to + new V(v.x * c + v.z * s, v.z * c - v.x * s), p.y + up); };
         }
 
+        /// <summary>The same roads in the same city, to be changed a little and drawn. See Glide.</summary>
+        public Drawn OnlyRoads()
+        {
+            var d = new Drawn { aim = aim, rotation = rotation, type = type, layers = layers, flipped = flipped }; d.nodes.AddRange(nodes); d.roads.AddRange(roads); d.remove.AddRange(remove); d.lights.AddRange(lights); d.dark.AddRange(dark); return d;
+        }
+
         /// <summary>The same roads at another place: only for asking where they lie.</summary>
         public Drawn Moved(Func<P, P> move) { var d = new Drawn { layers = layers, type = type }; d.roads.AddRange(roads.Select(r => new Road { prefab = r.prefab, track = r.track, from = r.from, to = r.to, curve = r.curve.Select(move).ToArray() })); return d; }
 

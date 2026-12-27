@@ -1687,6 +1687,25 @@ internal static class ToolTest
             var flat = new FakeCity(); r = Ask(flat, c.Ask(a, 4).ToString()); if ((bool)r["ok"]) { var x = Drawn.Of(r["plans"][0], a, 0); var s = x; foreach (double by in Enumerable.Range(0, 6).SelectMany(i => new[] { 12.0, 25, 12, 0 })) { c.Drag(x, h, false, x.used.TryGetValue(h.knob, out double v) ? v + by : h.value + by); r = Ask(flat, c.AskOn(a, s, false, 2).ToString()); if ((bool)r["ok"]) s = Drawn.Of(r["plans"][0], a, 0); } bool other = !x.swapped.OrderBy(o => o).SequenceEqual(s.swapped.OrderBy(o => o)); /* bridges change only where they have to, so not back again */ Console.WriteLine($"       {name}: larger and back again six times leaves it {Apart(x, s):0.0} m off"); Check(!(bool)r["ok"] || Apart(x, s) < (other ? 30 : 15), $"{name}: larger and back again leaves it {Apart(x, s):0} m off"); c.Drag(p, h, false, h.value + 16); }
             r = Ask(city, c.AskOn(a, shown, false, 4).ToString()); if (!(bool)r["ok"]) return; var last = Drawn.Of(r["plans"][0], a, 0); r = Ask(city, c.AskOn(a, last, false, 4).ToString()); Check((bool)r["ok"] && Apart(last, Drawn.Of(r["plans"][0], a, 0)) < 0.1, name + ": asked again it moves once more");
         });
+        double FromNode(Drawn d, Drawn.Road x) => Math.Max(Math.Max((x.curve[0].Flat - d.nodes[x.from].at.Flat).Length, (x.curve[3].Flat - d.nodes[x.to].at.Flat).Length), Math.Max(Math.Abs(x.curve[0].y - d.nodes[x.from].at.y), Math.Abs(x.curve[3].y - d.nodes[x.to].at.y)));
+        foreach (bool left in new[] { false, true }) foreach (string name in new[] { "Stack", "Cloverleaf", "Turbine", "Trumpet" }) Test($"tool: road ends glide, {name}{(left ? ", on the left" : "")}", () =>
+        {
+            var city = new FakeCity { left = left }; var c = Pick(name); var a = Aim.At(city, new V(), c); var p = Plan(city, c, a, name, true); if (p == null) return; c.Hold(p, true, true);
+            var far = Drawn.Of(Ask(city, c.Ask(a, 3).ToString())["plans"][0], a, 0); foreach (var e in ((JObject)far.rests).Properties()) { e.Value[0] = (double)e.Value[0] - 230; e.Value[1] = (double)e.Value[1] + 140; }
+            var r = Ask(city, c.AskOn(a, far, true, 3).ToString()); Check((bool)r["ok"], "no longer shape: " + r["refused"]); if (!(bool)r["ok"]) return; far = Drawn.Of(r["plans"][0], a, 0);
+            Func<Drawn, double> length = d => d.roads.Sum(x => new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]).Length); double near = length(p), most = length(far), apart = Math.Max(p.roads.Max(x => FromNode(p, x)), far.roads.Max(x => FromNode(far, x))); Check(most > near + 300, $"only {most - near:0} m longer");
+            foreach (bool longer in new[] { true, false })
+            {
+                Drawn from = longer ? p : far, to = longer ? far : p, shown = from; var g = new Glide(); int n = 0; double was = length(from), t = 0;
+                for (; t < 3; t += 0.02)
+                {
+                    var d = g.Now(to, shown, t); if (d == shown) { if (d == to) break; continue; } n++; double now = length(d); Check(longer ? now > was - 15 : now < was + 15, $"it goes back: {was:0} to {now:0} m"); Check(Math.Abs(now - was) < 8 * (Glide.kFast * 0.06 + 15), $"it jumps: {was:0} to {now:0} m"); was = now; shown = d;
+                    foreach (var x in d.roads) { Check(FromNode(d, x) < apart + 0.1, $"{x.track} lies {FromNode(d, x):0.0} m from its node, in the plans {apart:0.0} m"); if (d != to) Check(new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]).Length > 7, $"{x.track}: a very short piece"); }
+                }
+                Check(shown == to && !g.On, "it does not arrive"); Check(n >= 4, $"only {n} pictures"); Check(t < 1.2, $"it takes {t:0.0} s"); if (longer) Console.WriteLine($"       {name}: {most - near:0} m in all, {n} pictures, {t:0.00} s");
+            }
+            Check(new Glide().Now(p, p, 0) == p && new Glide().Now(p, null, 0) == p, "nothing to glide, and it does");
+        });
         foreach (string type in new[] { "Cloverleaf", "Turbine", "Stack" }) Test("interface: in a hurry the same plans, " + type, () =>
         {
             var hills = new FakeCity { ground = v => 500 + 7 * Math.Sin(v.x / 170) * Math.Cos(v.z / 140) }; var c = Pick(type); var a = Aim.At(hills, new V(), c); var p = Plan(hills, c, a, type, true); if (p == null) return; int fits = 0, not = 0;

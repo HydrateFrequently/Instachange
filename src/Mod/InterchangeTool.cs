@@ -51,7 +51,7 @@ namespace Instachange
         /// <summary>The pointer was not on the map in the last frame.</summary>
         private bool m_Off;
 
-        private Drawn m_Preview;
+        private Drawn m_Preview; private readonly Glide m_Glide = new Glide();
         /// <summary>The ditch of what is shown, or null. DitchSystem asks for it while the game makes the preview.</summary>
         internal Ditch Ditch { get; private set; }
         private Ditch DitchOf(Drawn plan, City city) => Ditch.Of(plan, city.Ground, n => city.Named(n, out _)?.width ?? 12, plan != null && plan.layers >= Layers.kFirstRaised ? Others(plan, city) : null);
@@ -413,9 +413,11 @@ namespace Instachange
                 m_Placed = false; m_Preview = m_Ghost = null; m_Aim = null; Forget(); return DestroyDefinitions(m_Definitions, m_Barrier, deps);
             }
             if (Lines && (plan ?? Last) != null) return Clear(deps);
-            if (plan == m_Preview && plan != null)
+            // An end of a road that lies far from where it lay goes there in a glide. Only what is drawn glides: plan is worked out already. An end that is pulled itself stays at the pointer.
+            var show = plan != null && m_Placed && (m_Dragged == null || m_Snap == null) && m_Ghost == null && m_Preview != null ? m_Glide.Now(plan, m_Preview, Now) : plan; if (show == plan) m_Glide.Stop();
+            if (show == m_Preview && show != null)
             {
-                applyMode = ApplyMode.None; m_Frames++; if (m_Frames == 3 || m_Frames % 60 == 0) Count(); if (Shown && m_Frames >= 5 && !plan.Broken && m_Dragged == null) Judge(plan);
+                applyMode = ApplyMode.None; if (show != plan) return deps; m_Frames++; if (m_Frames == 3 || m_Frames % 60 == 0) Count(); if (Shown && m_Frames >= 5 && !plan.Broken && m_Dragged == null) Judge(plan);
                 return deps;
             }
             if (plan == null)
@@ -431,8 +433,8 @@ namespace Instachange
             deps = Clear(deps);
             if (!Alive(plan)) { m_Changed = true; return deps; }
             var city = new City(MainThreadSystem.Instance); m_Rules = null;
-            try { m_Rules = Rules.Of(plan, name => city.Named(name, out _), city.Left); } catch (Exception e) when (plan.Broken) { Mod.log.Warn("tool, rules of a plan that does not fit: " + e); }
-            Ditch = DitchOf(plan, city); Definitions.Write(EntityManager, m_Barrier.CreateCommandBuffer(), city, plan, m_Seed, p => p, choice.tidy ? m_Rules : null); m_Preview = plan; m_Frames = 0; return deps;
+            try { m_Rules = show != plan ? null : Rules.Of(plan, name => city.Named(name, out _), city.Left); } catch (Exception e) when (plan.Broken) { Mod.log.Warn("tool, rules of a plan that does not fit: " + e); }
+            Ditch = DitchOf(show, city); Definitions.Write(EntityManager, m_Barrier.CreateCommandBuffer(), city, show, m_Seed, p => p, choice.tidy ? m_Rules : null); m_Preview = show; m_Frames = 0; return deps;
         }
 
         /// <summary>The preview stands, and the game has said whether it takes it. When it took none of all plans, the search begins again elsewhere.</summary>
