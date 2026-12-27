@@ -55,14 +55,28 @@ namespace Instachange
 
         private static DropdownItem<int>[] Regions() => Region.All.Select(r => new DropdownItem<int> { value = PaintPick.Number(r), displayName = LocalizedString.Value(r.name) }).ToArray();
 
+        /// <summary>For players who want to try things out (owner, 27 December 2026: "some people might wanna play around with settings"), so it is off until the player wants it.</summary>
+        public bool DeveloperTools { get; set; }
+
+        /// <summary>The window beside the map that sets how pulling feels: Tuning.cs. Its cross takes the tick away.</summary>
+        [SettingsUIHideByCondition(typeof(OptionsPage), nameof(DeveloperTools), true)]
+        public bool TuningWindow { get; set; } = true;
+
+        /// <summary>What the window has set. Not on the page, only kept with the settings.</summary>
+        [SettingsUIHidden]
+        public string TunedValues { get; set; } = "";
+
+        internal static bool Develops => s_Page != null && s_Page.DeveloperTools;
+        internal static bool Tunes => s_Page != null && s_Page.DeveloperTools && s_Page.TuningWindow;
+        internal static void CloseTuning() { if (s_Page == null) return; s_Page.TuningWindow = false; s_Page.ApplyAndSave(); }
+        internal static string Tuned { get => s_Page?.TunedValues; set { if (s_Page == null || s_Page.TunedValues == value) return; s_Page.TunedValues = value; s_Page.ApplyAndSave(); } }
+
         /// <summary>The game calls this after each change on the page.</summary>
         public override void Apply() { base.Apply(); PaintChoice.Set(RoadPaint, NewCityRegion); }
 
-        public override void SetDefaults() { PerformanceRendering = TightBends = RoadPaint = false; NewCityRegion = PaintPick.kFirst; MoreDefaults(); }
+        public override void SetDefaults() { PerformanceRendering = TightBends = RoadPaint = false; NewCityRegion = PaintPick.kFirst; DeveloperTools = false; TuningWindow = true; TunedValues = ""; Calm.Reset(); }
 
         /// <summary>What a build with GameTest has more on the page: src/Test/Developer.cs.</summary>
-        partial void MoreDefaults();
-        partial void Loaded();
         partial void MoreWords(Dictionary<string, string> words);
 
         public static void Add(IMod mod)
@@ -71,12 +85,12 @@ namespace Instachange
             {
                 var page = new OptionsPage(mod); page.SetDefaults(); var manager = GameManager.instance.localizationManager; var texts = new Dictionary<string, string> { [page.GetSettingsLocaleID()] = Name.kShown };
                 Action<string, string, string> line = (name, label, about) => { texts[page.GetOptionLabelLocaleID(name)] = label; texts[page.GetOptionDescLocaleID(name)] = about; };
-                line(nameof(PerformanceRendering), Catalog.kLines, Catalog.kLinesAbout); line(nameof(TightBends), Catalog.kTight, Catalog.kTightAbout); line(nameof(Freeze), Catalog.kFreeze, Catalog.kFreezeAbout); line(nameof(RoadPaint), Catalog.kPaint, Catalog.kPaintAbout); line(nameof(PaintRegion), Catalog.kRegion, Catalog.kRegionAbout);
+                line(nameof(PerformanceRendering), Catalog.kLines, Catalog.kLinesAbout); line(nameof(TightBends), Catalog.kTight, Catalog.kTightAbout); line(nameof(Freeze), Catalog.kFreeze, Catalog.kFreezeAbout); line(nameof(RoadPaint), Catalog.kPaint, Catalog.kPaintAbout); line(nameof(PaintRegion), Catalog.kRegion, Catalog.kRegionAbout); line(nameof(DeveloperTools), Catalog.kDeveloper, Catalog.kDeveloperAbout); line(nameof(TuningWindow), Catalog.kTuning, Catalog.kTuningAbout);
                 texts[page.GetBindingKeyLocaleID(kFreeze)] = Catalog.kFreeze; texts[page.GetBindingMapLocaleID()] = Name.kShown; page.MoreWords(texts); var words = new MemorySource(texts);
                 foreach (string locale in manager.GetSupportedLocales()) manager.AddSource(locale, words);
                 page.RegisterInOptionsUI(); s_Page = page;
                 try { page.RegisterKeyBindings(); s_Freeze = page.GetAction(kFreeze); } catch (Exception e) { Mod.log.Warn("No key to freeze: " + e); }
-                AssetDatabase.global.LoadSettings("Instachange", page, new OptionsPage(mod)); PaintChoice.Set(page.RoadPaint, page.NewCityRegion); page.Loaded();
+                AssetDatabase.global.LoadSettings("Instachange", page, new OptionsPage(mod)); PaintChoice.Set(page.RoadPaint, page.NewCityRegion);
             }
             catch (Exception e) { Mod.log.Warn("No page in the game's options: " + e); }
         }

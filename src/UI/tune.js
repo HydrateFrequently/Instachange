@@ -1,8 +1,8 @@
-// The window that tunes how pulling feels, only in a build with GameTest: src/Test/Tuning.cs puts it into the page of the game's panels. It is not in Instachange.mjs, which others get too.
+// The window that tunes how pulling feels. src/Mod/Tuning.cs puts it into the page of the game's panels when "Developer tools" is on, and it lies in the DLL, so it is not in Instachange.mjs.
 // It goes on with instachangeTune(state) about four times a second. Everything in it has a fixed place, and it can be pulled elsewhere by its title.
 (function () {
     var ID = "instachange-tuning", old = document.getElementById(ID); if (old) old.parentNode.removeChild(old);
-    var BLUE = "#4bc3f1", DIM = "rgba(255,255,255,0.7)", FAINT = "rgba(255,255,255,0.16)", HINT = "Point at a line to read what it does.";
+    var BLUE = "#4bc3f1", DIM = "rgba(255,255,255,0.7)", FAINT = "rgba(255,255,255,0.16)", HINT = "For trying things out. \u201cUsual values\u201d brings everything back. Point at a line to read what it does.";
     var send = function (name, value) { engine.trigger("instachange.tune", name, Number(value)); };
     var add = function (to, css, text) { var e = document.createElement("div"); e.style.cssText = css; if (text !== undefined) e.textContent = text; to.appendChild(e); return e; };
     var put = function (e, text) { if (e.textContent !== text) e.textContent = text; };

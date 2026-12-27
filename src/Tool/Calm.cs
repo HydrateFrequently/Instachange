@@ -7,7 +7,7 @@ using RampSolver;
 namespace Instachange
 {
     /// <summary>
-    /// What decides how pulling feels. Everyone gets the usual values. Only a build with GameTest can change them while one plays, to find out what feels best (src/Test/Developer.cs).
+    /// What decides how pulling feels. The usual values count, unless the player has "Developer tools" on in the options and sets others in the tuning window (src/Mod/Tuning.cs).
     /// They are set by the game's main thread. The solver gets what it needs of them with the question.
     /// </summary>
     internal static class Calm
@@ -48,10 +48,10 @@ namespace Instachange
         }
         private static Tune New(string name, string label, string about, string unit, double least, double most, double step, double usual) => new Tune { name = name, label = label, about = about, unit = unit, least = least, most = most, step = step, usual = usual, value = usual };
 
-        public static readonly Tune s_Ask = New("ask", "Time between questions", "How soon the solver is asked again while you pull. It never gets a new question before it has answered the last one.", "s", 0.02, 0.5, 0.01, 0.05),
+        public static readonly Tune s_Ask = New("ask", "Time between searches", "How soon a new shape is looked for while you pull. Less follows the mouse more closely. A search always ends before the next one.", "s", 0.02, 0.5, 0.01, 0.05),
             s_Give = New("give", "Time to give way", "How long other sizes may look for a way to make room while you pull. After that the last shape stays until you let go.", "s", 0, 5, 0.1, 1.5),
             s_Aside = New("aside", "Right turns move aside", "How far a right turn may go to where it has room. Beyond that all right turns are laid anew.", "m", 0, 300, 5, RightTurns.kFar),
-            s_Speed = New("speed", "Glide speed", "How fast the ends of highways glide.", "m/s", 100, 3000, 50, Instachange.Glide.kFast),
+            s_Speed = New("speed", "Glide speed", "How fast the ends of highways glide.", "m/s", 300, 3000, 50, Instachange.Glide.kFast),
             s_Hold = New("hold", "Hold back big jumps", "How long a big jump waits, in case the next shape doesn't need it. 0 is off.", "s", 0, 1, 0.05, 0),
             s_Big = New("big", "Big jump from", "A road that moves further than this at once makes a big jump.", "m", 10, 300, 5, 50),
             s_Tries = New("tries", "Show tries up to", "A shape that is not finished yet is shown when no road in it moves further than this. 0 shows only finished ones, 300 shows all.", "m", 0, 300, 5, 0),
@@ -61,7 +61,7 @@ namespace Instachange
         /// <summary>Everything as everyone has it.</summary>
         public static void Reset() { s_Turns = s_Stays = s_Glide = s_Quick = s_Outline = s_Inside = true; foreach (var t in All) t.value = t.usual; }
         /// <summary>All values in one line, to send them to someone.</summary>
-        public static string Copy() => "Instachange pulling: " + string.Join(", ", All.Select(t => t.name + " " + t.value.ToString("0.###", CultureInfo.InvariantCulture) + " " + t.unit)) + $", calm right turns {On(s_Turns)}, keep the shape {On(s_Stays)}, glide {On(s_Glide)}, quick pulls {On(s_Quick)}, outline {On(s_Outline)}, inside loops {On(s_Inside)}" + (s_Like == Like.Now ? "" : ", solver of " + (s_Like == Like.First ? "0.1.0" : "26 December"));
+        public static string Copy() => Name.kShown + ", pulling: " + string.Join(", ", All.Select(t => t.name + " " + t.value.ToString("0.###", CultureInfo.InvariantCulture) + " " + t.unit)) + $", calm right turns {On(s_Turns)}, keep the shape {On(s_Stays)}, glide {On(s_Glide)}, quick pulls {On(s_Quick)}, outline {On(s_Outline)}, inside loops {On(s_Inside)}" + (s_Like == Like.Now ? "" : ", solver of " + (s_Like == Like.First ? "0.1.0" : "26 December"));
         public static string Words => Copy();
         private static string On(bool on) => on ? "on" : "off";
 

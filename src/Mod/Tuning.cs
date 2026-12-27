@@ -28,18 +28,23 @@ namespace Instachange
             ("inside", "Outer ramps inside loops", "An outer ramp you pull inward goes inside the loop. Off: it stays outside.")
         };
 
+        /// <summary>An automatic test runs, so the usual values count. Only a build with GameTest has such a test.</summary>
+        internal static bool Usual { get; set; }
+
         private InterchangeTool m_Tool;
         private float m_At;
-        /// <summary>there: the window is in the page. bound: it can answer. testing: a test runs, with the usual values.</summary>
-        private bool m_There, m_Bound, m_Shown, m_Testing, m_Off;
+        /// <summary>there: the window is in the page. bound: it can answer.</summary>
+        private bool m_There, m_Bound, m_Shown, m_Off;
+        /// <summary>The usual values count: a test runs, or the player has "Developer tools" off. What was set comes back with them.</summary>
+        private bool? m_Plain;
 
         protected override void OnCreate() { base.OnCreate(); m_Tool = World.GetOrCreateSystemManaged<InterchangeTool>(); }
 
         protected override void OnUpdate()
         {
             if (m_Off) return;
-            if (TestSystem.Running != m_Testing) { m_Testing = TestSystem.Running; if (m_Testing) { Calm.Reset(); Like(); } else Read(OptionsPage.Tuned); }
-            bool shows = !m_Testing && m_Tool.Active && OptionsPage.Tunes; if (!shows && !m_Shown) return; float now = UnityEngine.Time.realtimeSinceStartup; if (shows == m_Shown && now - m_At < kEvery) return; m_At = now;
+            bool plain = Usual || !OptionsPage.Develops; if (plain != m_Plain) { m_Plain = plain; if (plain) { Calm.Reset(); Like(); } else Read(OptionsPage.Tuned); }
+            bool shows = !plain && m_Tool.Active && OptionsPage.Tunes; if (!shows && !m_Shown) return; float now = UnityEngine.Time.realtimeSinceStartup; if (shows == m_Shown && now - m_At < kEvery) return; m_At = now;
             try
             {
                 var ui = GameManager.instance.userInterface;

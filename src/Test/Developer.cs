@@ -11,12 +11,10 @@ using Game.UI.Localization;
 
 namespace Instachange
 {
-    // The switch for developers on the mod's page in the options, and the button that it shows. Like all of this folder only in a build with GameTest.
+    // The buttons of the automatic tests below "Developer tools" on the mod's page in the options. Like all of this folder only in a build with GameTest.
 
     public sealed partial class OptionsPage
     {
-        public bool DeveloperTools { get; set; }
-
         /// <summary>The game shows a property that can only be set as a button.</summary>
         [SettingsUIButton, SettingsUIHideByCondition(typeof(OptionsPage), nameof(DeveloperTools), true), SettingsUIDisableByCondition(typeof(OptionsPage), nameof(NothingNew))]
         public bool TestRelease { set { if (DeveloperTools) TestSystem.Press(TestSystem.Kind.Release); } }
@@ -24,29 +22,12 @@ namespace Instachange
         [SettingsUIButton, SettingsUIHideByCondition(typeof(OptionsPage), nameof(DeveloperTools), true), SettingsUIDisableByCondition(typeof(OptionsPage), nameof(Busy))]
         public bool TestPublish { set { if (DeveloperTools) TestSystem.Press(TestSystem.Kind.Publish); } }
 
-        /// <summary>The window beside the map that sets how pulling feels: Tuning.cs. Its cross takes the tick away.</summary>
-        [SettingsUIHideByCondition(typeof(OptionsPage), nameof(DeveloperTools), true)]
-        public bool TuningWindow { get; set; } = true;
-
-        /// <summary>What the window has set. Not on the page, only kept with the settings.</summary>
-        [SettingsUIHidden]
-        public string TunedValues { get; set; } = "";
-
-        internal static bool Tunes => s_Page != null && s_Page.DeveloperTools && s_Page.TuningWindow;
-        internal static void CloseTuning() { if (s_Page == null) return; s_Page.TuningWindow = false; s_Page.ApplyAndSave(); }
-        internal static string Tuned { get => s_Page?.TunedValues; set { if (s_Page == null || s_Page.TunedValues == value) return; s_Page.TunedValues = value; s_Page.ApplyAndSave(); } }
-
         private static bool NothingNew() => TestSystem.Running || TestSystem.Fresh == null;
         private static bool Busy() => TestSystem.Running;
 
-        partial void MoreDefaults() { DeveloperTools = false; TuningWindow = true; TunedValues = ""; Calm.Reset(); }
-
-        partial void Loaded() => TuneSystem.Read(TunedValues);
-
         partial void MoreWords(Dictionary<string, string> words)
         {
-            words[GetOptionLabelLocaleID(nameof(DeveloperTools))] = "Developer tools"; words[GetOptionDescLocaleID(nameof(DeveloperTools))] = "Shows two buttons that let the mod test itself, and a window to tune how pulling feels.";
-            words[GetOptionLabelLocaleID(nameof(TuningWindow))] = "Tuning window"; words[GetOptionDescLocaleID(nameof(TuningWindow))] = "Shows a window beside the map while you shape an interchange.";
+            words[GetOptionDescLocaleID(nameof(DeveloperTools))] = Catalog.kDeveloperAbout + " In this build also two buttons that let the mod test itself.";
             words[GetOptionLabelLocaleID(nameof(TestRelease))] = "Release candidate test" + TestSystem.Beside_(TestSystem.Kind.Release);
             words[GetOptionDescLocaleID(nameof(TestRelease))] = TestSystem.Fresh == null ? "Nothing is listed as new in this build, so there is nothing to test." : $"Tests only what is new since {TestSystem.Fresh.since}: {TestSystem.Fresh.Words}. Uses a new test city and asks before it starts.";
             words[GetOptionLabelLocaleID(nameof(TestPublish))] = "Before publishing test" + TestSystem.Beside_(TestSystem.Kind.Publish);
@@ -79,7 +60,7 @@ namespace Instachange
         /// <summary>The time it takes, for the name of its button.</summary>
         internal static string Beside_(Kind kind) { try { var o = Of(kind, null); return o == null ? "" : $" ({s_Here.Takes(o)})"; } catch (Exception e) { Mod.log.Warn("Test, its time: " + e.Message); return ""; } }
 
-        internal static bool Running { get; private set; }
+        internal static bool Running { get => TuneSystem.Usual; private set => TuneSystem.Usual = value; }
         internal static void Press(Kind kind) { s_Kind = kind; s_Pressed = true; }
 
         /// <summary>The folder of the DLL, or null.</summary>

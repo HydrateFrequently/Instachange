@@ -1676,7 +1676,7 @@ internal static class ToolTest
         {
             Check(!Catalog.Twice().Any(), "two texts with one id: " + string.Join(", ", Catalog.Twice()));
             // docs/controls.md, "Words": labels, not sentences. The two questions before a clean-up may be longer.
-            foreach (var x in Catalog.Texts().Where(x => !x.Key.Contains("[CLEAN_WARN")).Append(new KeyValuePair<string, string>("option", Catalog.kLinesAbout)).Append(new KeyValuePair<string, string>("option", Catalog.kTightAbout)))
+            foreach (var x in Catalog.Texts().Where(x => !x.Key.Contains("[CLEAN_WARN")).Append(new KeyValuePair<string, string>("option", Catalog.kLinesAbout)).Append(new KeyValuePair<string, string>("option", Catalog.kTightAbout)).Append(new KeyValuePair<string, string>("option", Catalog.kDeveloperAbout)).Append(new KeyValuePair<string, string>("option", Catalog.kTuningAbout)))
             {
                 Check(x.Value.Length <= 90, $"{x.Key}: {x.Value.Length} letters"); Check(!Regex.IsMatch(x.Value, @"\b(solver|workshop|stubs?|although|the game takes)\b", RegexOptions.IgnoreCase), x.Key + ": " + x.Value);
                 // docs/words.md: ramps are named by their shape. Turns to the left and right swap where traffic drives on the left.

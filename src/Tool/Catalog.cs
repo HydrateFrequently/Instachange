@@ -204,6 +204,8 @@ namespace Instachange
         /// <summary>The lines on the mod's page in the game's options.</summary>
         public const string kLines = "Performance rendering", kLinesAbout = "Draws thick lines instead of the full preview while you drag. Faster in large cities.";
         public const string kPaint = "Road paint (experimental)", kPaintAbout = "Lane lines like on real motorways. Not finished yet. Off: the game's own lines.";
+        public const string kDeveloper = "Developer tools", kDeveloperAbout = "For trying things out. Adds a window that changes how pulling roads and ramps feels.";
+        public const string kTuning = "Tuning window", kTuningAbout = "Shows the window beside the map while you shape an interchange.";
         public const string kRegion = "Road paint region", kRegionAbout = "How roads are painted. Saved with the city. In the main menu: for new cities.";
 
         /// <summary>The key, on the same page.</summary>

@@ -33,6 +33,7 @@ Parametric Interchanges, formerly Instachange, builds highway interchanges made 
 ## Options
 - **Allow tight curves:** lets you shrink interchanges below realistic sizes.
 - **Performance rendering:** draws thick lines instead of the full preview while you drag.
+- **Developer tools:** a window for trying out how pulling roads and ramps feels. "Usual values" brings everything back.
 - **Road paint (experimental):** lane lines, arrows and words like on real motorways, in the style of the USA, England, Germany, Japan or China. **It is off by default and not finished.** Some lines are missing or wrong, and arrows are drawn from separate lines. Switch it off and all roads have the game's own lines again.
 
 ## Known problems
