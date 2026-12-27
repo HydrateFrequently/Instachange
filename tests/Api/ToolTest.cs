@@ -1084,7 +1084,7 @@ internal static class ToolTest
                         c.Hold(p, true); to = Math.Round(h.value * by); c.Fix(h.own, to); if (!c.Fixed(h.own, out to) || Math.Abs(to - h.value) < 1) { c.FreeAll(); continue; }
                         var r = Ask(land, c.Ask(a, 5).ToString()); c.FreeAll(); if (!(bool)r["ok"]) continue; d = Drawn.Of(r["plans"][0], a, 0);
                         // An outer ramp goes as far that way as it finds room; every other size is what was asked for.
-                        double got = d.ramps.TryGetValue(h.own, out double now) ? now : d.used[h.own]; bool outer = h.knob == Settings.kOuter; Check(outer ? Math.Abs(got - to) <= Math.Abs(h.value - to) + 1 : Math.Abs(got - Math.Max(to, h.knob == "reach" ? got : 0)) < 0.06, $"{recipe.name}: {h.own} is {got} and not {to}, was {h.value}"); foreach (var x in p.used) Check(Math.Abs(d.used[x.Key] - x.Value) < 1e-6, $"{recipe.name}: {x.Key} went with {h.own}");
+                        double got = d.ramps.TryGetValue(h.own, out double now) ? now : Settings.Joins(h.knob) ? d.sliders.First(x => x.own == h.own).value : d.used[h.own]; bool outer = h.knob == Settings.kOuter || Settings.Joins(h.knob); Check(outer ? Math.Abs(got - to) <= Math.Abs(h.value - to) + 1 : Math.Abs(got - Math.Max(to, h.knob == "reach" ? got : 0)) < 0.06, $"{recipe.name}: {h.own} is {got} and not {to}, was {h.value}"); foreach (var x in p.used) Check(Math.Abs(d.used[x.Key] - x.Value) < 1e-6, $"{recipe.name}: {x.Key} went with {h.own}");
                         if (outer && Math.Abs(got - h.value) < 1) { d = null; continue; } // no room at all on that side
                         break;
                     }
