@@ -117,12 +117,14 @@ namespace Instachange
 
         /// <summary>
         /// The sizes that are no longer as they were, as "name 100 > 120". except: the one that was changed, with or without the name of a ramp behind it.
+        /// A Turbine's left turns go along with its right turns (Choice.Grow).
         /// </summary>
         public static List<string> Changed(IDictionary<string, double> before, IDictionary<string, double> after, string except)
         {
-            int one = except?.IndexOf('@') ?? -1; string whole = one > 0 ? except.Substring(0, one) : except; var r = new List<string>();
+            int one = except?.IndexOf('@') ?? -1; string whole = one > 0 ? except.Substring(0, one) : except; bool lefts = whole == "outer_distance" && before.ContainsKey("sweep_size"); var r = new List<string>();
             foreach (var x in before)
             {
+                if (lefts && (x.Key == "split" || x.Key.StartsWith("sweep_size", StringComparison.Ordinal))) continue;
                 if (x.Key == except || x.Key == whole || one < 0 && whole != null && x.Key.StartsWith(whole + "@", StringComparison.Ordinal)) continue;
                 if (!after.TryGetValue(x.Key, out double now) || Math.Abs(now - x.Value) > Math.Max(0.6, Math.Abs(x.Value) * 0.01)) r.Add(string.Format(CultureInfo.InvariantCulture, "{0} {1:0.#} > {2}", x.Key, x.Value, after.ContainsKey(x.Key) ? now.ToString("0.#", CultureInfo.InvariantCulture) : "gone"));
             }
