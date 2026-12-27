@@ -19,14 +19,14 @@
 .instachange-title { display: flex; flex-direction: row; align-items: center; height: 15.4rem; margin: 2rem -12rem; text-transform: uppercase; white-space: nowrap; font-size: var(--fontSizeXXS); color: var(--textColorDim); }
 .instachange-rule { flex: 1 1 0; height: 1rem; margin-left: 6.9rem; background-color: rgba(255, 255, 255, 0.1); }
 .instachange-rule.instachange-short { flex: 0 0 125.2rem; margin: 0 6.9rem 0 0; }
-/* As large as the buttons beside a slider, and in line with them (owner, 27 December 2026). The game adds the border to the size otherwise. */
-.instachange-row .instachange-box { width: 20.6rem; height: 20.6rem; box-sizing: border-box; padding: 1rem; }
+/* As large as the buttons beside a slider, and in line with them; both a little larger than the letters (owner, 27 December 2026). The game adds the border to the size otherwise. */
+.instachange-row .instachange-box { width: 17rem; height: 17rem; box-sizing: border-box; padding: 1rem; }
 .instachange-slider.instachange-tick { margin-left: 0; }
 .instachange-row { display: flex; flex-direction: row; align-items: center; height: 24rem; margin-right: -12rem; }
 .instachange-name { width: 120rem; font-size: var(--fontSizeXS); color: var(--textColor); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .instachange-slider { flex: 1; display: flex; flex-direction: row; align-items: center; margin: 0 8.6rem 0 5.1rem; }
 .instachange-slider.instachange-narrow { margin: 0 2rem; }
-.instachange-nudge { width: 20.6rem; height: 20.6rem; padding: 0; display: flex; align-items: center; justify-content: center; border-radius: 3.4rem; font-size: var(--fontSizeS); }
+.instachange-nudge { width: 17rem; height: 17rem; padding: 0; display: flex; align-items: center; justify-content: center; border-radius: 3.4rem; font-size: var(--fontSizeS); }
 .instachange-number { width: 48rem; text-align: right; font-size: var(--fontSizeXS); color: var(--textColor); }
 .instachange-lock { width: 20.6rem; margin-left: 2rem; display: flex; justify-content: center; }
 .instachange-lock-button { width: 20.6rem; height: 20.6rem; opacity: 0.5; }
