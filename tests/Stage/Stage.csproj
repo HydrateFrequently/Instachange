@@ -1,0 +1,21 @@
+<Project>
+  <!-- Runs the real InterchangeTool and panel code outside the game, on a stand-in for the game (Game.cs, Mod.cs). Run it with tests/stage.sh. -->
+  <PropertyGroup><BaseIntermediateOutputPath>../../obj/stage/</BaseIntermediateOutputPath></PropertyGroup>
+  <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
+  <PropertyGroup>
+    <NoWarn>$(NoWarn);CS0649;CS0169;CS0414;CS8981;CS0660;CS0661</NoWarn>
+    <TargetFramework>net8.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <LangVersion>latest</LangVersion>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <OutputPath>../../bin/stage/</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="*.cs;../Api/FakeCity.cs;../../src/Tool/**/*.cs;../../src/Api/**/*.cs;../../src/Solver/**/*.cs;../../src/Mod/InterchangeTool.cs;../../src/Mod/Panels.cs;../../src/Mod/Hand.cs;../../src/Mod/Arrows3D.cs" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+  </ItemGroup>
+  <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
+</Project>
