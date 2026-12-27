@@ -14,7 +14,7 @@
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="*.cs;../Api/FakeCity.cs;../../src/Tool/**/*.cs;../../src/Api/**/*.cs;../../src/Solver/**/*.cs;../../src/Mod/InterchangeTool.cs;../../src/Mod/Panels.cs;../../src/Mod/Hand.cs;../../src/Mod/Arrows3D.cs" />
+    <Compile Include="*.cs;../Api/FakeCity.cs;../../src/Tool/**/*.cs;../../src/Api/**/*.cs;../../src/Solver/**/*.cs;../../src/Mod/InterchangeTool.cs;../../src/Mod/Panels.cs;../../src/Mod/Hand.cs;../../src/Mod/Arrows3D.cs;../../src/Test/Edits.cs" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
   </ItemGroup>
   <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />

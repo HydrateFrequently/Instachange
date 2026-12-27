@@ -25,7 +25,7 @@ internal static class Play
 
     private static int Main(string[] args)
     {
-        if (args.Length > 0 && args[0] == "checks") { int n = Checks.Run(); Environment.Exit(n); return n; }
+        if (args.Length > 0 && args[0] == "checks") { int n = Checks.Run(); Environment.Exit(n); return n; } if (args.Length > 0 && args[0] == "chains") { int n = Chains.Run(args); Environment.Exit(n); return n; }
         int seed = args.Length > 0 ? int.Parse(args[0]) : 1; double seconds = args.Length > 1 ? double.Parse(args[1], CultureInfo.InvariantCulture) : 60, rough = args.Length > 2 ? double.Parse(args[2], CultureInfo.InvariantCulture) : 0; string only = args.Length > 3 ? args[3] : null;
         var random = new Random(seed); Func<double> chance = random.NextDouble; var city = Land(rough, seed); double end = UnityEngine.Time.realtimeSinceStartup + seconds; double refuse = double.TryParse(Environment.GetEnvironmentVariable("REFUSE"), NumberStyles.Float, CultureInfo.InvariantCulture, out double rf) ? rf : 0;
         var p = new Player(city); p.takes = d => refuse <= 0 || (uint)(d.key ?? "").GetHashCode() % 1000 >= refuse * 1000; var tool = p.tool; var c = p.Choice; int spot = 0;
