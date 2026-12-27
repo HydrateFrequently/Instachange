@@ -185,6 +185,9 @@ internal static class ToolTest
         foreach (var r in mine) for (int i = 0; i <= 10; i++) { var c = new Curved(r.curve[0], r.curve[1], r.curve[2], r.curve[3]); if (i == 0) continue; P p = c.At((i - 1) / 10.0), q = c.At(i / 10.0); double far = (q.Flat - p.Flat).Length; Check(far < 0.5 || Math.Abs(q.y - p.y) / far < 0.12, $"{what}: {r.track} climbs {Math.Abs(q.y - p.y) / far * 100:0} %"); }
     }
 
+    /// <summary>How far from the middle the ends and the middle of a ramp lie, added up: the same for two that are alike.</summary>
+    private static double Reach(Drawn d, string ramp) { var l = d.Without(ramp); return (l[0] - d.aim.at).Length + (l[l.Length - 1] - d.aim.at).Length + (l[l.Length / 2] - d.aim.at).Length; }
+
     public static void Run()
     {
         foreach (bool left in new[] { false, true }) foreach (string type in new[] { "Cloverleaf", "Diamond", "Trumpet" }) Test($"tool: a ramp is taken and pulled, {type}{(left ? ", traffic on the left" : "")}", () =>
@@ -201,8 +204,8 @@ internal static class ToolTest
                 c.TakeRamp(pulled, ramp, line[line.Count / 2].at.Flat, by * -0.5, false); var half = ask(); Check(half != null && half.pulls.TryGetValue(ramp, out var q) && Math.Abs(q.came) < Math.Abs(p.came), ramp + ": does not go back halfway");
                 c.TakeRamp(pulled, ramp, at, at - p.place, false); var back = ask(); Check(back != null && !back.pulls.ContainsKey(ramp), ramp + ": still pulled"); if (back != null) Check(line.Max(x => off(back, ramp, x.at.Flat)) < 6, $"{ramp}: {line.Max(x => off(back, ramp, x.at.Flat)):0.0} m from where it was");
                 // As a whole.
-                c.FreeAll(); c.TakeRamp(plan, ramp, at, by, true); var moved = ask(); if (moved == null) { Check(false, ramp + ": no plan when moved"); continue; } Check(moved.pulls.TryGetValue(ramp, out var m) && m.move.Length > 19, ramp + ": not moved"); V mid = line[line.Count / 2].at.Flat; Check(off(moved, ramp, mid + by) < 13, $"{ramp}: its middle is {off(moved, ramp, mid + by):0.0} m from where it should be");
-                if (m != null) { c.TakeRamp(moved, ramp, at + by, by * -1, true); var home = ask(); Check(home != null && !home.pulls.ContainsKey(ramp), ramp + ": still moved"); }
+                c.FreeAll(); c.TakeWhole(plan, ramp, by); var moved = ask(); if (moved == null) { Check(false, ramp + ": no plan when moved"); continue; } Check(moved.pulls.TryGetValue(ramp, out var m) && m.move.Length > 19, ramp + ": not moved"); V mid = line[line.Count / 2].at.Flat; Check(off(moved, ramp, mid + by) < 13, $"{ramp}: its middle is {off(moved, ramp, mid + by):0.0} m from where it should be");
+                if (m != null) { c.TakeWhole(moved, ramp, by * -1); var home = ask(); Check(home != null && !home.pulls.ContainsKey(ramp), ramp + ": still moved"); }
             }
         });
         foreach (string type in new[] { "Cloverleaf", "Diamond", "Single point (SPUI)", "Trumpet", "Turbine", "Stack" }) Test("tool: a road swings by its end, " + type, () =>
@@ -1438,6 +1441,37 @@ internal static class ToolTest
                 Check(!Regex.IsMatch(x.Value, @"\b(left|right)[ -]turns?\b|\bsweeps?\b|\bspokes?\b|\bbends?\b", RegexOptions.IgnoreCase), $"{x.Key}: not one of our words: {x.Value}");
                 if (x.Value.Contains("your limit")) Check(x.Key == $"{Catalog.kText}[OVER]", x.Key + " speaks of a limit that nobody may have set");
             }
+        });
+
+        // The same rule where a ramp is taken itself, away from its point.
+        foreach (string type in Solver.Recipes.Select(r => r.name)) Test("tool: a ramp that is pulled takes its kind along, " + type, () =>
+        {
+            var city = new FakeCity(); var c = Pick(type); var a = Aim.At(city, new V(), c); var first = Plan(city, c, a, type, type != "Half diamond"); if (first == null) return; int fits = 0; var kinds = new List<string>(); var none = new List<string>(); var done = new HashSet<string>();
+            foreach (string ramp in first.can.OrderBy(x => x, StringComparer.Ordinal))
+            {
+                if (!done.Add(ramp)) continue; var alike = Alike.Of(first, ramp); done.UnionWith(alike.Select(x => x.ramp)); if (alike.Count == 0) continue; kinds.Add($"{ramp} + {alike.Count}"); foreach (var x in alike) Check(Alike.Of(first, x.ramp).Count == alike.Count, $"{type}: {x.ramp} has other ramps of its kind than {ramp}");
+                c.FreeAll(); var p = first; int fit = 0;
+                // Pulled, pulled on, one of them with Shift, and all again.
+                for (int n = 0; n < 4; n++)
+                {
+                    bool alone = n == 2; string which = n % 2 == 0 ? ramp : alike[0].ramp; var line = Pointed.Spots(p).Where(x => x.thing == which).ToList(); if (line.Count < 4) break; int i = (int)(line.Count * 0.4); if (p.pulls.TryGetValue(which, out var held)) i = Enumerable.Range(1, line.Count - 2).OrderBy(k => (line[k].at.Flat - held.place).Length).First(); V at = line[i].at.Flat, way = line[i + 1].at.Flat - line[i - 1].at.Flat; Drawn d = null; JObject said = null;
+                    foreach (double by in new[] { 8.0, -8 })
+                    {
+                        var back = c.Keep(); c.TakeRamp(p, which, at, new V(way.z, -way.x) * (by / way.Length), alone); var q = c.AskOn(a, p, true, 8); said = (JObject)q["settings"]; var r = Ask(city, q.ToString()); for (int k = 0; k < 6 && !(bool)r["ok"] && c.Again(null, null) && c.CanGive; k++) r = Ask(city, c.AskOn(a, p, true, 8).ToString());
+                        d = (bool)r["ok"] ? Drawn.Of(r["plans"][0], a, 0) : null; if (d != null) break; back();
+                    }
+                    if (d == null) continue; fits++; fit++; Func<Drawn, string, double> aside = (e, x) => e.pulls.TryGetValue(x, out var u) ? u.aside : 0; double moved = aside(d, which) - aside(p, which); string what = $"{type}, pull {n + 1}{(alone ? " with Shift" : "")} of {which}"; bool tight = p.pulls.TryGetValue(which, out var before) && Math.Abs(before.aside - before.came) > 3; /* there was no room for all of the last pull */ Check(Math.Abs(moved) > (tight ? 0.5 : 3), $"{what}: it isn't pulled, {aside(p, which):0.0} m aside before and {aside(d, which):0.0} m now");
+                    foreach (var x in Alike.Of(p, which))
+                    {
+                        double goes = aside(d, x.ramp) - aside(p, x.ramp), want = alone ? 0 : x.Aside(moved); Check(Math.Abs(goes - want) < 1.2, $"{what}: {x.ramp} goes {goes:0.0} m, not {want:0.0}"); if (n >= 2) continue;
+                        // Until one is changed alone they lie as in a mirror, or turned about the middle.
+                        d.pulls.TryGetValue(which, out var u); d.pulls.TryGetValue(x.ramp, out var v); if (u == null || v == null || Math.Abs(Reach(first, which) - Reach(first, x.ramp)) > 0.5) continue; Check(Math.Abs((u.place - a.at).Length - (v.place - a.at).Length) < 2, $"{what}: {(u.place - a.at).Length:0.0} m from the middle, and {x.ramp} {(v.place - a.at).Length:0.0}");
+                    }
+                    p = d;
+                }
+                if (fit == 0) none.Add(ramp);
+            }
+            Check(none.Count == 0, $"{type}: no pull fits at {string.Join(", ", none)}"); Console.WriteLine($"       {type}: {fits} pulls, {(first.can.Count == 0 ? "no ramp can be pulled" : kinds.Count == 0 ? "one ramp of each kind" : string.Join(", ", kinds))}");
         });
 
         Test("tool: hints at points are alike", () =>

@@ -260,15 +260,22 @@ namespace Instachange
             m_Own[Solver.One(Pull.kMoveAside, ramp)] = Math.Round(Math.Max(-Pull.kMost, Math.Min(Pull.kMost, aside)), 1); m_Own[Solver.One(Pull.kMoveAhead, ramp)] = Math.Round(Math.Max(-Pull.kMost, Math.Min(Pull.kMost, ahead)), 1);
         }
         /// <summary>
-        /// The player has taken a ramp and gone that way with it. plan: how it was then. from: where on the ramp it was taken. whole: all of it moves. A ramp that is held already goes along by as much, wherever it was taken.
-        /// Brought back close to where it would run by itself, it does that again.
+        /// The player has taken a ramp and gone that way with it. plan: how it was then. from: where on the ramp it was taken. A ramp that is held already goes along by as much, wherever it was taken.
+        /// Brought back close to where it would run by itself, it does that again. All of its kind bend alike and what was different between them stays, unless it is alone: that is Shift (owner, 27 December 2026).
         /// </summary>
-        public void TakeRamp(Drawn plan, string ramp, V from, V by, bool whole)
+        public void TakeRamp(Drawn plan, string ramp, V from, V by, bool alone)
         {
-            if (whole) { plan.Along(ramp, by, left, out double right, out double ahead); if (plan.pulls.ContainsKey(ramp) && new V(right, ahead).Length < kBack) right = ahead = 0; MoveRamp(plan, ramp, right, ahead); return; }
-            double? near; double at; if (plan.pulls.TryGetValue(ramp, out var p) && Math.Abs(p.came) > 0.5) { near = p.at; from = p.place; } else { plan.Through(ramp, from, left, null, out at, out _); near = at; }
-            plan.Through(ramp, from + by, left, near, out at, out double aside); PullRamp(plan, ramp, at, p != null && Math.Abs(aside) < kBack ? 0 : aside);
+            double? near; double at; bool held = plan.pulls.TryGetValue(ramp, out var p) && Math.Abs(p.came) > 0.5; if (held) { near = p.at; from = p.place; } else { plan.Through(ramp, from, left, null, out at, out _); near = at; }
+            plan.Through(ramp, from + by, left, near, out at, out double aside); if (p != null && Math.Abs(aside) < kBack) aside = 0; PullRamp(plan, ramp, at, aside); if (alone) return;
+            double more = aside - (held ? p.aside : 0);
+            foreach (var x in Alike.Of(plan, ramp))
+            {
+                bool was = plan.pulls.TryGetValue(x.ramp, out var q) && Math.Abs(q.aside) >= 1; bool same = !was || held && Math.Abs(q.at - x.At(p.at)) < 0.02;
+                PullRamp(plan, x.ramp, same ? x.At(at) : q.at, (was ? q.aside : 0) + x.Aside(more));
+            }
         }
+        /// <summary>All of a ramp goes that way. No gesture does this now: Shift had it until 27 December 2026.</summary>
+        public void TakeWhole(Drawn plan, string ramp, V by) { plan.Along(ramp, by, left, out double right, out double ahead); if (plan.pulls.ContainsKey(ramp) && new V(right, ahead).Length < kBack) right = ahead = 0; MoveRamp(plan, ramp, right, ahead); }
         private const double kBack = 4;
         /// <summary>The ramp runs again as if it had never been pulled or moved.</summary>
         public void LetRampGo(string ramp) { foreach (string what in new[] { Pull.kAt, Pull.kAside, Pull.kMoveAside, Pull.kMoveAhead }) m_Own.Remove(Solver.One(what, ramp)); }

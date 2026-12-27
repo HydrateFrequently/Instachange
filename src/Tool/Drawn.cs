@@ -179,7 +179,7 @@ namespace Instachange
         /// <summary>A ramp is pulled no further along itself than this from where it was taken, as a part of its length: on a loop the nearest place could else be on the other side.</summary>
         private const double kAlong = 0.2;
         /// <summary>How a ramp would run without a pull, in the direction of its traffic.</summary>
-        private V[] Without(string ramp)
+        internal V[] Without(string ramp)
         {
             if (pulls.TryGetValue(ramp, out var p)) return p.without; var r = new List<V>();
             foreach (var x in roads.Where(x => x.track == ramp)) { var c = new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]); int n = Math.Max(2, (int)(c.Length / 5)); for (int i = r.Count == 0 ? 0 : 1; i <= n; i++) r.Add(c.At(i / (double)n).Flat); }

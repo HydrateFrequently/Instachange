@@ -224,16 +224,18 @@ namespace Instachange
             }
         }
 
-        /// <summary>Ramps that are taken themselves: one is pulled aside, one is moved as a whole with Shift, and brought back it runs as before.</summary>
+        /// <summary>Ramps that are taken themselves: pulled aside, all of its kind go along, and with Shift none does.</summary>
         private IEnumerator Ramps(double view)
         {
-            foreach (bool whole in new[] { false, true }) foreach (string ramp in m_Tool.Plan.can.OrderBy(x => x, StringComparer.Ordinal).Take(2).ToList())
+            foreach (bool alone in new[] { false, true }) foreach (string ramp in m_Tool.Plan.can.OrderBy(x => x, StringComparer.Ordinal).Take(2).ToList())
             {
-                yield return Again(); var plan = m_Tool.Plan; if (plan == null) yield break; string what = whole ? $"{ramp} moved with Shift" : $"{ramp} pulled"; var line = Pointed.Spots(plan).Where(x => x.thing == ramp).ToList(); if (line.Count < 4) continue; int i = (int)(line.Count * 0.35); P at = line[i].at; V way = line[i + 1].at.Flat - line[i - 1].at.Flat; way = way * (1 / Math.Max(1e-3, way.Length));
-                m_Hand.alone = whole; m_Hand.at = m_Hand.over = at; yield return Frames(3); if (!m_Tool.OverRamp) { m_To.Add(what, Results.kLook, "the pointer does not find it"); continue; }
+                yield return Again(); var plan = m_Tool.Plan; if (plan == null) yield break; string what = alone ? $"{ramp} pulled with Shift" : $"{ramp} pulled"; var alike = Alike.Of(plan, ramp).Select(x => x.ramp).ToList(); var line = Pointed.Spots(plan).Where(x => x.thing == ramp).ToList(); if (line.Count < 4) continue; int i = (int)(line.Count * 0.35); P at = line[i].at; V way = line[i + 1].at.Flat - line[i - 1].at.Flat; way = way * (1 / Math.Max(1e-3, way.Length));
+                m_Hand.alone = alone; m_Hand.at = m_Hand.over = at; yield return Frames(3); if (!m_Tool.OverRamp) { m_To.Add(what, Results.kLook, "the pointer does not find it"); continue; }
                 m_Hand.held = true; m_Hand.Click(); yield return Until(() => m_Tool.Taken != null, 2); if (!m_To.Is(what + ": it is taken", m_Tool.Taken != null)) { m_Hand.held = false; continue; }
                 V by = new V(way.z, -way.x) * 25; if ((at.Flat + by - plan.aim.at).Length < (at.Flat - plan.aim.at).Length) by = by * -1; yield return Pull(new Drawn.Handle { at = at }, by, what); yield return Shot(what + " held", m_Tool.Plan, 75);
-                m_Hand.held = false; yield return Frames(3); yield return Rest(); var told = Told(); bool done = m_Tool.Plan != null && m_Tool.Plan.pulls.TryGetValue(ramp, out var p) && (whole ? p.move.Length : Math.Abs(p.came)) > 5; m_To.Is(what + " is set", done, done ? null : Why(told), told); m_To.Add(what + ": the game takes it", m_Tool.Buildable && !m_Tool.Plan.Broken ? Results.kPass : Results.kLook, m_Tool.Buildable ? null : Why(told)); yield return Shot(what + " let go", m_Tool.Plan, 75);
+                m_Hand.held = false; yield return Frames(3); yield return Rest(); var told = Told(); bool done = m_Tool.Plan != null && m_Tool.Plan.pulls.TryGetValue(ramp, out var p) && Math.Abs(p.came) > 5; m_To.Is(what + " is set", done, done ? null : Why(told), told);
+                if (done && alike.Count > 0) { var along = alike.Where(m_Tool.Plan.pulls.ContainsKey).ToList(); bool right = along.Count == (alone ? 0 : alike.Count); m_To.Is(what + (alone ? ": no other goes along" : ": all of its kind go along"), right, right ? null : $"{along.Count} of {alike.Count} do"); }
+                m_To.Add(what + ": the game takes it", m_Tool.Buildable && !m_Tool.Plan.Broken ? Results.kPass : Results.kLook, m_Tool.Buildable ? null : Why(told)); yield return Shot(what + " let go", m_Tool.Plan, 75);
             }
             m_Hand.alone = false;
         }

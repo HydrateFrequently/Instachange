@@ -620,7 +620,7 @@ namespace Instachange
 
         private V m_Pulled;
 
-        /// <summary>While a ramp itself is dragged. Shift, when it was taken: all of it moves.</summary>
+        /// <summary>While a ramp itself is dragged. All of its kind bend with it, or with Shift only this one.</summary>
         private void FollowRamp(bool last)
         {
             if (!last && (m_LiveFor != null && m_Planner.Busy || Now - m_LiveAt < kLive)) return; var h = m_Dragged.Value; V by = m_Hand - m_Pulled; if (by.Length < 1 && m_LiveFor == null) return;
@@ -886,7 +886,7 @@ namespace Instachange
             var held = m_Dragged ?? m_Under; Drawn.Handle? mine = null;
             // On the newest plan the point that is dragged is the one of the same ramp, or else the nearest for the same size.
             if (held != null) foreach (var h in m_Handles.Where(h => h.knob == held.Value.knob && h.own == held.Value.own)) if (mine == null || (h.at.Flat - held.Value.at.Flat).Length < (mine.Value.at.Flat - held.Value.at.Flat).Length) mine = h;
-            Shine(b); if (m_Dragged != null && OverRamp && m_Alone) { V by = m_Hand - m_Pulled; Point(b, new P(m_Dragged.Value.at.Flat + by, m_Dragged.Value.at.y), s_Hot); return; }
+            Shine(b);
             foreach (var h in m_Handles) if (m_Dragged == null ? m_Marks.Any(x => x.point.at.Equals(h.at)) || Pointed.Shows(h, null) : mine != null && mine.Value.at.Flat.Equals(h.at.Flat))
             {
                 bool own = mine != null && mine.Value.at.Flat.Equals(h.at.Flat), hot = own || held != null && held.Value.knob == h.knob && !Alone; var at = Definitions.To(h.at) + new float3(0, 1f, 0); var spot = at; float size = 1;

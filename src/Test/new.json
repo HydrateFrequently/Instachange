@@ -1,6 +1,7 @@
 {
   "since": "a7ee26f4",
   "new": [
-    { "what": "A plain pull moves all ramps of a kind, Shift moves one alone", "run": ["shaping"], "only": ["cloverleaf", "stack"] }
+    { "what": "A plain pull moves all ramps of a kind, Shift moves one alone", "run": ["shaping"], "only": ["cloverleaf", "stack"] },
+    { "what": "A ramp pulled by its road takes its kind along, and with Shift goes alone", "run": ["ramps"] }
   ]
 }

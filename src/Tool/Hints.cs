@@ -11,9 +11,9 @@ namespace Instachange
         /// <summary>ramp: a ramp itself, not a point on it. bend: a road's bend. end: a road's end. alone: Shift takes only this one. turns: pulled sideways it turns. becomes: the text for its next kind, or null. The texts are in Catalog.</summary>
         public static List<string> Of(bool ramp, bool bend, bool end, bool alone, bool turns, string becomes)
         {
-            var r = new List<string> { ramp ? "DRAG_RAMP" : bend ? "DRAG_CURVE" : !alone ? "DRAG_THIS" : end ? "DRAG_STUBS" : "DRAG_ALL" };
+            var r = new List<string> { ramp ? "DRAG_ALL_RAMPS" : bend ? "DRAG_CURVE" : !alone ? "DRAG_THIS" : end ? "DRAG_STUBS" : "DRAG_ALL" };
             if (turns && !ramp && !bend) r.Add("DRAG_SPOKE");
-            if (ramp) r.Add("DRAG_MOVE"); else if (alone && !bend) r.Add(end ? "DRAG_STUB_ALONE" : "DRAG_ALONE");
+            if (ramp) r.Add("DRAG_RAMP"); else if (alone && !bend) r.Add(end ? "DRAG_STUB_ALONE" : "DRAG_ALONE");
             r.Add("DRAG_FINE"); if (becomes != null) r.Add(becomes); return r;
         }
     }
