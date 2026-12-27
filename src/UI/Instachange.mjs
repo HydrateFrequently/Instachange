@@ -250,7 +250,7 @@ function Panel({ s }) {
         !many && line(own("angle", s.leastAngle, s.mostAngle, 1, "°", s.angle), t("ANGLE"), t("ANGLE_HINT"), !s.hasAngle), ...bends, line(own("gap", 20, 80, 1, "m", s.gap || 24), t("GAP"), t("GAP_HINT"), !s.hasGap)].filter(Boolean);
     const rows = s.rows.filter(r => r !== height), here = rows.filter(r => HIGHWAYS.has(r.name) === highways), most = [...here.filter(r => r.main), ...here.filter(r => !r.main && r.section === "shape")], ordered = [...most, ...here.filter(r => !most.includes(r))];
     // What stands below the tabs, and what is left of the place and of the solver's settings.
-    const room = kRows - 9 - (road ? 1 : 0) - (s.type ? 0 : 1), all = [...(highways ? place : []), ...ordered.map(sized)], shown = all.slice(0, room), left = highways ? place.slice(room) : [], rest = ordered.slice(Math.max(0, room - (all.length - ordered.length)));
+    const room = kRows - 10 - (road && !s.type ? 1 : 0), all = [...(highways ? place : []), ...ordered.map(sized)], shown = all.slice(0, room), left = highways ? place.slice(room) : [], rest = ordered.slice(Math.max(0, room - (all.length - ordered.length)));
     // Simple also keeps what the player has set and what the advice speaks of, so nothing works out of sight. At the end it moves nothing.
     const extra = s.advanced ? [] : [...left.filter(x => x.key === "bend" && s.hasBend && (s.bend || s.bendSplit) || x.key === "secondBend" && s.hasSecondBend && (s.secondBend || s.secondBendSplit)), ...rest.filter(r => r.fixed || r.advised).map(sized)];
     const part = section => rest.filter(r => r.section === section); // one title for a few settings of the highways, so that all of them have room
@@ -272,8 +272,8 @@ function Panel({ s }) {
             h(Line, { title: t(fixed ? "FLIP" : sides ? "SIDE" : "ROTATION") }, flip,
                 !fixed && (sides ? h(ToolButton, { src: TURN, tooltip: t("SIDE_HINT"), onSelect: turns(180) }) : h(Stepper, { value: `${s.rotation}°`, less: LEFT, more: RIGHT, tip: t("ROTATION_HINT"), onLess: turns(-15), onMore: turns(15) }))),
             h(Elevation, { s, texts, mouse }),
-            // Another go at a picked type finds nearly the same again, so this is only for "Best fit".
-            !s.type && h(Line, { title: t("VARIANT") }, h(Stepper, { value: s.variant, less: LEFT, more: RIGHT, tip: t("VARIANT_HINT"), lessTip: t("PREVIOUS"), moreTip: t("NEXT"), lessOff: s.variant <= 1, onLess: () => click("variant", -1), onMore: () => click("variant", 1) }))),
+            // Another go at a picked type finds nearly the same again, so this works only for "Best fit". For other types it is grey and keeps the place that the roads' choice above has where one runs through, so the tabs stay where they are.
+            (!s.type || !road) && h(Line, { title: t("VARIANT") }, h(Stepper, { value: s.variant, less: LEFT, more: RIGHT, tip: t("VARIANT_HINT"), lessTip: t("PREVIOUS"), moreTip: t("NEXT"), lessOff: !!s.type || s.variant <= 1, moreOff: !!s.type, dim: !!s.type, onLess: () => click("variant", -1), onMore: () => click("variant", 1) }))),
         h(Scrollable, { className: "instachange-group instachange-sizes", vertical: true, trackVisibility: "reserve" },
             line({ ...own("auto", 0, 1, 1, "", s.auto ? 1 : 0), toggle: true, silent: true }, t("AUTO"), t("AUTO_HINT")),
             h(SizeRow, { key: s.type + "size", row: { ...s.size, name: "size", step: 10, unit: "m", silent: true }, texts, auto: true, name: t("SIZE"), about: t("SIZE_HINT"), onSet: (v, by = set) => by("size", v), onFree: () => click("size", 0) }),
