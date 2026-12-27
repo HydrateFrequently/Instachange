@@ -35,9 +35,9 @@
 .legacy-interface .instachange-mark { background-color: var(--warningColor); }
 .instachange-back { display: flex; flex-direction: row; align-items: center; }
 /* One size each, whatever is in it. The screen is 1080rem high; the game's buttons above and its toolbar below leave 910rem. */
-.instachange-panel { display: flex; flex-direction: column; height: 612rem; }
+.instachange-panel { display: flex; flex-direction: column; height: 584rem; }
 .instachange-panel.instachange-tall { height: 890rem; }
-.instachange-more { height: 278rem; }
+.instachange-more { height: 306rem; }
 .instachange-top, .instachange-status, .instachange-lines, .instachange-foot, .instachange-more { flex: 0 0 auto; }
 .instachange-sizes { flex: 1 1 0; min-height: 0; }
 .instachange-off { opacity: 0.3; pointer-events: none; }
@@ -45,8 +45,10 @@
 .instachange-back .instachange-button { margin-left: 6rem; }
 .instachange-top { display: flex; flex-direction: row; align-items: center; justify-content: space-between; padding: 6rem 14rem 8rem 14rem; border-top: 2rem solid transparent; }
 .instachange-top.instachange-below { border-top-color: var(--accentColorNormal); }
-/* Always the same height: more text than fits scrolls. */
-.instachange-status { height: 66rem; padding: 0 14rem 6rem 14rem; font-size: var(--fontSizeS); color: var(--textColor); }
+/* Always the same height, two lines: more text than fits scrolls. */
+.instachange-status { height: 44rem; padding: 0 14rem 4rem 14rem; font-size: var(--fontSizeS); color: var(--textColor); }
+.instachange-first { display: flex; flex-direction: row; flex-wrap: wrap; }
+.instachange-found { margin-right: 8rem; }
 .instachange-lines { padding: 0 2rem 6rem 2rem; }
 .instachange-foot { display: flex; flex-direction: column; padding: 8rem 14rem 6rem 14rem; border-top: 1rem solid rgba(255, 255, 255, 0.1); }
 .instachange-facts { display: flex; flex-direction: row; justify-content: space-between; min-height: 18rem; margin-bottom: 8rem; white-space: nowrap; font-size: var(--fontSizeXS); color: var(--textColorDim); }

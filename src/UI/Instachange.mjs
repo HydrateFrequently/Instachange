@@ -167,8 +167,7 @@ function Status({ s, texts }) {
     const [kind, text] = s.over ? ["bad", s.overLocked ? t("OVER", { A: texts.setting(s.over) }) : t({ GRADE: "too_steep", BEND: "too_tight", HEIGHT: "too_high" }[p?.values.find(v => v.setting === s.over)?.text] || "too_steep")] : s.near && s.ready ? ["good", t(p && !p.clear ? "POSSIBLE" : "NEAR_READY")] : s.refused && s.holds ? ["bad", t("HOLDS")] : s.refused ? ["bad", t(s.refused) + (s.missing > 0 ? ` (${t("MISSING", { N: s.missing })})` : "")] : s.place === "built" ? [s.done === "UNDO_NOT" ? "bad" : "good", t(s.done || "BUILT")] : s.place === "none" ? ["", t("POINT")] : s.searching ? ["", t(p ? "BETTER" : "SEARCHING")] : s.ready ? ["good", t(s.placed ? "READY" : "PIN")] : ["", ""];
     const what = [s.found, s.mixed && t("MIXED")].filter(Boolean).join(", ");
     return h(Scrollable, { className: "instachange-status", vertical: true, trackVisibility: "scrollable" },
-        what && h("div", null, what),
-        h("div", { className: "instachange-says " + kind }, text),
+        h("div", { className: "instachange-first" }, what && h("div", { className: "instachange-found" }, what), h("div", { className: "instachange-says " + kind }, text)),
         s.overLocked ? h("div", { className: "instachange-why" }, t("DO_OVER")) : s.advice && !s.ready && h("div", { className: "instachange-why" }, t(s.advice, { A: word(s.a), B: word(s.b) })),
         s.near && s.placed && !s.ready && !s.over && h("div", { className: "instachange-why" }, t("NEAR")),
         s.place === "built" && s.lost > 0 && h("div", { className: "instachange-warn" }, t("UNDO_LOST", { N: s.lost })),
@@ -185,11 +184,14 @@ function Fact({ v, texts }) {
         h("div", { className: "instachange-fact" }, h("div", { className: "instachange-fact-name" }, t(v.text)), h("div", { className: COLOURS[v.state] }, (v.state ? "! " : "") + with_(v.value))));
 }
 
+/** So many settings have room below the lines with buttons, and so many of them are as high as one such line. As in Instachange.css. */
+const kRoom = 12.6, kLine = 1.4;
+
 function Settings() { const s = useTool(); return s && h(Panel, { s }); }
 
 /**
  * The one panel. It has one size for Simple and one for Advanced, whatever comes and goes in it: the lines of text have a fixed place, and the settings scroll in theirs.
- * What Simple shows never moves: Advanced puts the other settings above it.
+ * What Simple shows never moves: Advanced puts the other settings above it. No part of it is empty (owner, 27 December 2026): where a type has few settings of its own, those of the place fill it.
  */
 function Panel({ s }) {
     const texts = useTexts(), edge = useEdge(), { t } = texts, p = s.plan, sides = s.place === "highway" || s.place === "ends", crossing = s.place === "crossing", fixed = crossing || s.place === "joined", turns = v => () => click("rotation", s.rotation + v);
@@ -199,15 +201,17 @@ function Panel({ s }) {
     const many = s.many; // legs instead of two roads, with angles of their own
     // Bends come as 1 / km and are shown as a radius.
     const radius = v => Math.abs(v) < 0.1 ? t("STRAIGHT") : `${number(Math.round(100 / Math.abs(v)) * 10)} m`;
-    const bend = (name, has, title) => (s.advanced ? !many : has && (s[name] !== 0 || s[name + "Split"])) && line({ ...own(name, -s.mostBend, s.mostBend, 0.05, "", s[name]), text: v => s[name + "Split"] && v === s[name] ? t("BEND_SPLIT") : radius(v) }, title, t("BEND_HINT"), !has);
+    const bend = (name, has, title) => !many && line({ ...own(name, -s.mostBend, s.mostBend, 0.05, "", s[name]), text: v => s[name + "Split"] && v === s[name] ? t("BEND_SPLIT") : radius(v) }, title, t("BEND_HINT"), !has);
     const bends = [bend("bend", s.hasBend, s.joins === "road" ? t("BEND_HIGHWAY") : s.joins === "end" ? t("BEND_THROUGH") : t("BEND_FIRST")), bend("secondBend", s.hasSecondBend, s.joins === "road" ? t("BEND_ROAD") : s.joins === "end" ? t("BEND_ENDING") : t("BEND_SECOND"))].filter(Boolean);
     const other = s.advanced ? "SIMPLE" : "ADVANCED"; // the button names what it leads to
     const flip = h(ToolButton, { key: "flip", src: icon("flip"), tooltip: t("FLIP_HINT"), onSelect: () => click("flip", 1) });
-    const rest = s.rows.filter(r => !r.main), place = [!many && line(own("angle", s.leastAngle, s.mostAngle, 1, "°", s.angle), t("ANGLE"), t("ANGLE_HINT"), !s.hasAngle), ...bends, line(own("gap", 20, 80, 1, "m", s.gap || 24), t("GAP"), t("GAP_HINT"), !s.hasGap)].filter(Boolean);
-    const extra = s.advanced ? [] : [...bends, ...rest.filter(r => r.fixed || r.advised).map(sized)];
+    const place = [!many && line(own("angle", s.leastAngle, s.mostAngle, 1, "°", s.angle), t("ANGLE"), t("ANGLE_HINT"), !s.hasAngle), ...bends, line(own("gap", 20, 80, 1, "m", s.gap || 24), t("GAP"), t("GAP_HINT"), !s.hasGap)].filter(Boolean);
+    const road = s.joins === "road", main = s.rows.filter(r => r.main), rest = s.rows.filter(r => !r.main);
+    const free = Math.max(0, Math.floor(kRoom - kLine * (3 + (road ? 1 : 0) + (s.type ? 0 : 1)) - 2 - (road ? 1 : 0) - (s.hasSpokes ? 1 : 0) - main.length)), filled = place.slice(0, free), left = place.slice(free);
+    const extra = s.advanced ? [] : [...left.filter(x => x.key === "bend" && s.hasBend && (s.bend || s.bendSplit) || x.key === "secondBend" && s.hasSecondBend && (s.secondBend || s.secondBendSplit)), ...rest.filter(r => r.fixed || r.advised).map(sized)];
     return h("div", { className: "instachange-panel" + (s.advanced ? " instachange-tall" : ""), ref: edge },
         s.advanced && h(Scrollable, { className: "instachange-more", vertical: true, trackVisibility: "scrollable" },
-            place.length > 0 && h(Group, { title: t("PLACE") }, place),
+            left.length > 0 && h(Group, { title: t("PLACE") }, left),
             ["shape", "joints", "legs", "slopes", "limits"].map(k => { const rows = rest.filter(r => r.section === k); return rows.length > 0 && h(Group, { key: k, title: t(k) }, rows.map(sized)); }),
             h(Group, { title: t("TRAFFIC") }, ["tidy", "realistic"].map(n => line({ ...own(n, 0, 1, 1, "", s[n] ? 1 : 0), toggle: true }, t(n.toUpperCase()), t(n.toUpperCase() + "_HINT"))))),
         h("div", { className: "instachange-top" + (s.advanced ? " instachange-below" : "") },
@@ -218,7 +222,7 @@ function Panel({ s }) {
         h(Status, { s, texts }),
         h("div", { className: "instachange-lines" },
             h(Line, { title: t("SNAP") }, toggle(texts, s, "snapRoads", "Media/Tools/Snap Options/ExistingGeometry.svg", "SNAP_ROADS"), toggle(texts, s, "snapEnds", icon("ends"), "SNAP_ENDS")),
-            s.joins === "road" && h(Line, { title: t("THROUGH") }, [[icon("through-highway"), t("THROUGH_HIGHWAY")], [icon("through-single"), t("THROUGH_SINGLE")], [icon("through-avenue"), t("THROUGH_AVENUE")]].map(([src, tooltip], i) =>
+            road && h(Line, { title: t("THROUGH") }, [[icon("through-highway"), t("THROUGH_HIGHWAY")], [icon("through-single"), t("THROUGH_SINGLE")], [icon("through-avenue"), t("THROUGH_AVENUE")]].map(([src, tooltip], i) =>
                 h(ToolButton, { key: i, src, selected: s.through === i, disabled: s.place === "highway" || crossing, tooltip, onSelect: () => click("through", i) }))),
             h(Line, { title: t("PREFER") }, toggle(texts, s, "compact", icon("compact")), toggle(texts, s, "flow", icon("flow")), toggle(texts, s, "low", icon("low"))),
             h(Line, { title: t(fixed ? "FLIP" : sides ? "SIDE" : "ROTATION") }, flip,
@@ -229,9 +233,10 @@ function Panel({ s }) {
             line({ ...own("auto", 0, 1, 1, "", s.auto ? 1 : 0), toggle: true, silent: true }, t("AUTO"), t("AUTO_HINT")),
             s.hasSpokes && line(own("spokes", s.leastSpokes, s.mostSpokes, 1, "", s.spokes), t("SPOKES"), t("SPOKES_HINT")),
             line(own("lanes", s.leastLanes, s.mostLanes, 1, "", s.lanes), s.joins === "road" ? t(s.onAvenue ? "AVENUE_LANES" : "HIGHWAY_LANES") : t("LANES"), t("LANES_HINT"), !s.hasLanes),
-            s.joins === "road" && line(own("roadLanes", 1, Math.max(2, s.roadMost), 1, "", s.roadMost > 1 ? Math.min(s.roadLanes, s.roadMost) : s.roadLanes), t("ROAD_LANES"), t("ROAD_LANES_HINT"), s.roadMost <= 1),
+            road && line(own("roadLanes", 1, Math.max(2, s.roadMost), 1, "", s.roadMost > 1 ? Math.min(s.roadLanes, s.roadMost) : s.roadLanes), t("ROAD_LANES"), t("ROAD_LANES_HINT"), s.roadMost <= 1),
             h(SizeRow, { key: s.type + "size", row: { ...s.size, name: "size", step: 10, unit: "m", silent: true }, texts, auto: true, name: t("SIZE"), about: t("SIZE_HINT"), onSet: (v, by = set) => by("size", v), onFree: () => click("size", 0) }),
-            s.rows.filter(r => r.main).map(sized),
+            main.map(sized),
+            filled,
             // Simple also keeps what the player has set and what the advice speaks of, so nothing works out of sight. At the end it moves nothing.
             extra),
         h("div", { className: "instachange-foot" },
