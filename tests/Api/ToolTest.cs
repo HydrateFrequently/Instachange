@@ -194,6 +194,15 @@ internal static class ToolTest
     /// <summary>How far from the middle the ends and the middle of a ramp lie, added up: the same for two that are alike.</summary>
     private static double Reach(Drawn d, string ramp) { var l = d.Without(ramp); return (l[0] - d.aim.at).Length + (l[l.Length - 1] - d.aim.at).Length + (l[l.Length / 2] - d.aim.at).Length; }
 
+    /// <summary>How far anything moved from one plan to another, except for the leg of one end.</summary>
+    private static string s_Moved; private static double Moved(Drawn from, Drawn to, Drawn.Handle h)
+    {
+        double most = 0; foreach (var e in from.ends) if (e.own != h.own) { var o = to.ends.Concat(to.snapped).FirstOrDefault(x => x.own == e.own); double by = o.own == null ? 1e6 : (o.at.Flat - e.at.Flat).Length; if (by > most) { most = by; s_Moved = e.End; } }
+        Func<Drawn, string, List<V>> line = (d, track) => d.roads.Where(x => x.track == track).SelectMany(x => { var c = new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]); int n = Math.Max(2, (int)(c.Length / 4)); return Enumerable.Range(0, n + 1).Select(i => c.At(i / (double)n).Flat); }).ToList();
+        foreach (string track in from.roads.Select(x => x.track).Distinct().Where(x => x.IndexOf(' ') > 0 && !h.End.StartsWith(x.Replace(' ', '_')) && !(x.EndsWith(" on") && x[0] == h.End[0]))) { var l = line(to, track); foreach (V p in line(from, track)) { double near = l.Count == 0 ? 1e6 : l.Count == 1 ? (l[0] - p).Length : Enumerable.Range(1, l.Count - 1).Min(i => { V u = l[i] - l[i - 1]; double k = u.Length < 1e-6 ? 0 : Math.Max(0, Math.Min(1, (p - l[i - 1]).Dot(u) / u.Dot(u))); return (l[i - 1] + u * k - p).Length; }); if (near > most) { most = near; s_Moved = track; } } }
+        return most;
+    }
+
     public static void Run()
     {
         foreach (bool left in new[] { false, true }) foreach (string type in new[] { "Cloverleaf", "Diamond", "Trumpet" }) Test($"tool: a ramp is taken and pulled, {type}{(left ? ", traffic on the left" : "")}", () =>
@@ -251,6 +260,64 @@ internal static class ToolTest
             }
             // One end alone, and then all of them: the one that is held goes along.
             var one = plan.ends[0]; c.Drag(plan, one, true, one.value + 50); c.Drag(plan, one, false, one.value + 100); var r = Ask(city, c.Ask(a, 8).ToString()); Check((bool)r["ok"] && Drawn.Of(r["plans"][0], a, c.rotation).ends.Where(e => e.own == one.own).All(e => Math.Abs(e.value - one.value - 100) < 1), recipe.name + ": the end that had a length of its own stays behind");
+        });
+        foreach (var recipe in Solver.Recipes.Where(r => !r.drawn)) foreach (bool left in new[] { false, true }) Test($"tool: Shift bends one road end alone, {recipe.name}{(left ? ", left" : "")}", () =>
+        {
+            // The end is where the pointer is, and nothing else moves.
+            foreach (bool flip in new[] { false, true })
+            {
+                var city = new FakeCity { left = left }; var c = Pick(recipe.name); c.left = left; c.rotation = 20; var a = Aim.At(city, new V(), c); if (flip) c.TurnOver(a, null, true); var plan = Plan(city, c, a, recipe.name, recipe.name != "Half diamond"); if (plan == null) return; var back = c.Keep(); double worst = 0, farthest = 0;
+                foreach (var h in plan.ends)
+                {
+                    back(); string what = $"{recipe.name}{(flip ? ", flipped" : "")}, {h.End}"; if (!c.Leads(plan, a, h)) { Check(h.First && plan.used.TryGetValue(Ends.kArms, out double arms) && arms < 179.5, what + ": can't bend alone"); continue; }
+                    V u = (h.at.Flat - a.at) * (1 / (h.at.Flat - a.at).Length), side = new V(u.z, -u.x); Drawn last = null;
+                    foreach (var by in new[] { new V(-120, 250), new V(120, 250), new V(30, 100), new V(300, 420) })
+                    {
+                        V to = h.at.Flat + side * by.x + u * by.z; if ((to - a.at).Length > Settings.kLedFar) continue; back(); Check(c.Lead(plan, h, a.at, to, h.value) && c.Led(h), what + ": not bent"); var q = Ask(city, c.Ask(a, 8).ToString()); if (!(bool)q["ok"] && recipe.name == "Narrow Y") { c.LetGo(); q = Ask(city, c.Ask(a, 8).ToString()); Check((bool)q["ok"], $"{what} by {by}: no plan, whatever gives way: {Said(q)}"); continue; } Check((bool)q["ok"], $"{what} by {by}: no plan: {Said(q)}"); if (!(bool)q["ok"]) continue; Whole(city, q, what, recipe.name != "Half diamond");
+                        var d = last = Drawn.Of(q["plans"][0], a, c.rotation); double off = (d.ends.First(e => e.own == h.own).at.Flat - to).Length, moved = Moved(plan, d, h); if (recipe.name == "Full Y" && moved < 5.1) moved = 0; farthest = Math.Max(farthest, off); worst = Math.Max(worst, moved); Check(off < (recipe.name == "Half diamond" ? 20 : 4), $"{what} by {by}: {off:0.0} m beside the pointer, {(d.ends.First(e => e.own == h.own).at.Flat - a.at).Length:0} instead of {(to - a.at).Length:0} m out, needs {plan.Needs(h.End):0}, then {d.Needs(h.End):0}, was {(h.at.Flat - a.at).Length:0}"); Check(moved < 0.6, $"{what} by {by}: {s_Moved} moved {moved:0.0} m");
+                    }
+                    if (last == null) continue;
+                    // Pulled without Shift all ends get longer, this one too, and it stays bent. Flipped it is the mirror image. Back on its road, or freed, it is as it was.
+                    c.Drag(last, last.ends.First(e => e.own == h.own), false, h.value + 60); var r = Ask(city, c.Ask(a, 8).ToString()); Check((bool)r["ok"] || recipe.name == "Narrow Y", what + ": longer, no plan"); if ((bool)r["ok"]) { var d = Drawn.Of(r["plans"][0], a, c.rotation); foreach (var e in last.ends) { double more = (d.ends.First(x => x.own == e.own).at.Flat - e.at.Flat).Length; Check(Math.Abs(more - 60) < 6, $"{what}: {e.End} got {more:0} m longer"); } }
+                    back(); c.Lead(plan, h, a.at, h.at.Flat + u * 30 + side * 5, h.value + 30); Check(!c.Led(h), what + ": still bent"); r = Ask(city, c.Ask(a, 8).ToString()); if ((bool)r["ok"]) { var d = Drawn.Of(r["plans"][0], a, c.rotation); double off = (d.ends.First(e => e.own == h.own).at.Flat - h.at.Flat - u * 30).Length; Check(off < 4 && Moved(plan, d, h) < 0.6, $"{what}: straight again, {off:0.0} m"); } else Check(false, what + ": straight again, no plan");
+                    c.Lead(plan, h, a.at, h.at.Flat + u * 250 + side * 100, h.value); c.Free(Settings.kStub); Check(!c.Led(h), what + ": bent after its length was freed");
+                }
+                Console.WriteLine($"       {recipe.name}{(left ? ", left" : "")}{(flip ? ", flipped" : "")}: at most {farthest:0.0} m from the pointer, others moved {worst:0.00} m");
+            }
+        });
+        foreach (string type in new[] { "Cloverleaf", "Turbine", "Stack", "Trumpet", "Evenly split Y", "Diamond", "Dogbone", "Cloverstack" }) foreach (int two in new[] { 0, 2 }) foreach (bool left in new[] { false, true }) Test($"tool: with Shift a road end joins another one and nothing turns, {type}{(two > 0 ? ", two-way" : "")}{(left ? ", left" : "")}", () =>
+        {
+            foreach (bool flip in new[] { false, true })
+            {
+                var bare = new FakeCity { left = left }; var c = Pick(type); c.left = left; c.rotation = 20; var a = Aim.At(bare, new V(), c); if (flip) c.TurnOver(a, null, true); var plan = Plan(bare, c, a, type); if (plan == null) return; var back = c.Keep(); double worst = 0; int sharp = 0;
+                // A highway that joins a two-way one becomes such a road itself, and has to come down to the ground at both ends, so there more than this leg changes.
+                foreach (var h in plan.ends) foreach (var to in new[] { new V(150, 350), new V(-150, 350), new V(0, 300) })
+                {
+                    back(); string what = $"{(flip ? "flipped, " : "")}{h.End} to {to}"; if (!c.Leads(plan, a, h)) continue; bool road = c.Joins == "road" && !h.First; if (road && two > 0) continue;
+                    V u = h.at.Flat * (1 / h.at.Flat.Length), side = new V(u.z, -u.x), at = h.at.Flat + u * to.z + side * to.x, on = u.Turn(-Math.Sign(to.x) * 30 * Math.PI / 180); var city = new FakeCity { left = left };
+                    if (road) city.Road("Medium Road", new P(at, 500), new P(at + on * 300, 500)); else if (two > 0) Two(city, $"Highway Twoway - {two} lanes", at, at + on * 300, false); else city.Highway(at, at + on * 300);
+                    double turned = c.rotation, angle = c.angle; var s = new Snap(c, plan, h, a, true); s.To(city, at - u * 20); Check(s.Link != null, $"{what}: does not join, {s.No}"); if (s.Link == null) { sharp++; continue; }
+                    var b = s.Put(); c.Drag(plan, h, false, null); Check(c.rotation == turned && c.angle == angle, what + ": the interchange turns"); var q = Ask(city, c.Ask(b, 8).ToString()); if (two > 0 && !(bool)q["ok"]) { c.LetGo(); q = Ask(city, c.Ask(b, 8).ToString()); } Check((bool)q["ok"], $"{what}: no plan: {Said(q)}"); if (!(bool)q["ok"]) continue; Whole(city, q, what);
+                    var d = Drawn.Of(q["plans"][0], b, c.rotation); double moved = Moved(plan, d, h); worst = Math.Max(worst, moved); Check(d.snapped.Count == 1 && d.snapped[0].End == h.End && (d.snapped[0].at.Flat - at).Length < 1, what + ": not joined"); Check(two > 0 || moved < 0.6, $"{what}: {s_Moved} moved {moved:0.0} m");
+                    // Pulled away again with Shift it comes loose, and goes along alone. Without Shift the road turns, and this leg is straight.
+                    var j = d.snapped.FirstOrDefault(); if (j.own == null) continue; V away = at - u * 60 + side * (Snap.kLoose + 20) * (to.x < 0 ? 1 : -1); s = new Snap(c, d, j, b, true); s.To(city, away); Check(s.Loosened && s.Link == null, what + ": a firm pull"); var e = s.Put(); c.Lead(d, j, e.at, away, j.value); q = Ask(city, c.Ask(e, 8).ToString()); Check((bool)q["ok"], $"{what}: loose, no plan: {Said(q)}");
+                    if ((bool)q["ok"]) { var f = Drawn.Of(q["plans"][0], e, c.rotation); double off = (f.ends.First(x => x.own == h.own).at.Flat - away).Length; moved = Moved(plan, f, h); Check(f.snapped.Count == 0 && (two > 0 || off < 6 && moved < 0.6), $"{what}: loose, {off:0.0} m beside the pointer, {s_Moved} moved {moved:0.0} m"); }
+                }
+                Console.WriteLine($"       {type}: others moved {worst:0.00} m at most");
+            }
+        });
+        foreach (string type in new[] { "Cloverleaf", "Trumpet", "Diamond", "Turbine" }) foreach (bool left in new[] { false, true }) Test($"tool: a leg that was bent with Shift is flipped and taken back, {type}{(left ? ", left" : "")}", () =>
+        {
+            var city = new FakeCity { left = left }; var c = Pick(type); c.left = left; var a = Aim.At(city, new V(), c); var plan = Plan(city, c, a, type); if (plan == null) return; var back = c.Keep(); string told = c.Told();
+            foreach (var h in plan.ends)
+            {
+                back(); V u = h.at.Flat * (1 / h.at.Flat.Length), first = plan.ends.First(e => e.First).way; c.Lead(plan, h, a.at, h.at.Flat + u * 250 + new V(u.z, -u.x) * 120, h.value); Check(c.Told() != told && c.AnyFixed, h.End + ": no change to take back"); var q = Ask(city, c.Ask(a, 8).ToString()); if (!(bool)q["ok"]) { Check(false, h.End + ": no plan"); continue; } var d = Drawn.Of(q["plans"][0], a, c.rotation);
+                // The first highway's two ends change places, the other road stays where it is.
+                c.TurnOver(a, d, true); q = Ask(city, c.Ask(a, 8).ToString()); Check((bool)q["ok"], $"{h.End}: flipped, no plan: {Said(q)}"); if (!(bool)q["ok"]) continue; var f = Drawn.Of(q["plans"][0], a, c.rotation); Func<V, V> mirror = v => v - first * (2 * v.Dot(first));
+                foreach (var e in d.ends) { double off = f.ends.Min(x => (x.at.Flat - mirror(e.at.Flat)).Length); Check(off < 6, $"{h.End}: flipped, {e.End} is {off:0} m from its mirror image"); }
+                c.TurnOver(a, f, true); q = Ask(city, c.Ask(a, 8).ToString()); if ((bool)q["ok"]) { var g = Drawn.Of(q["plans"][0], a, c.rotation); foreach (var e in d.ends) Check(g.ends.Min(x => (x.at.Flat - e.at.Flat).Length) < 1, $"{h.End}: {e.End} is elsewhere after two flips"); } else Check(false, h.End + ": flipped twice, no plan");
+                back(); Check(c.Told() == told && !c.Led(h), h.End + ": not taken back"); c.Lead(plan, h, a.at, h.at.Flat + u * 250 + new V(u.z, -u.x) * 120, h.value); c.FreeAll(); Check(!c.Led(h), h.End + ": still bent after a reset");
+            }
         });
         foreach (string type in new[] { "Cloverleaf", "Turbine", "Stack", "Trumpet", "Semi-directional T", "Evenly split Y", "Diamond", "Single point (SPUI)", "Double roundabout", "Pinavia", "Roundabout, two levels", null }) foreach (bool left in new[] { false, true }) Test($"tool: a road end joins another one, {type ?? "best fit"}{(left ? ", left" : "")}", () =>
         {
@@ -1765,13 +1832,86 @@ internal static class ToolTest
             try { Calm.s_Turns = false; var q = c.AskOn(a, p, true, 5); Check(q["right_turns"] == null, "off, but they are in the question"); Check((bool)Ask(city, q.ToString())["ok"], "off, and the shape that is shown does not fit"); } finally { Calm.s_Turns = true; }
             Check(c.AskOn(a, p, true, 5)["right_turns"] != null, "on again, but they are not in the question");
         });
+        Test("tool: quick pulls let one size alone give way first", () =>
+        {
+            // What each question lets go of after a refusal: the right turns that go along, then where they run, then other sizes, first one of them alone. With how far another size may go, as a part of itself.
+            var city = new FakeCity(); var c = Pick("Turbine"); var a = Aim.At(city, new V(), c); var p = Plan(city, c, a, "Turbine", true); if (p == null) return; var h = p.Handles().First(x => x.knob == "sweep_size"); const string kOther = "swing_radius";
+            Func<List<string>> steps = () =>
+            {
+                c.Drag(p, h, false, h.value + 20); var l = new List<string>(); do { var q = c.AskOn(a, p, true, 1); var s = q["settings"]; l.Add((q["right_turns"] != null ? "along" : ((JObject)s).Properties().Any(x => x.Name.StartsWith(Settings.kOuter, StringComparison.Ordinal)) ? "held" : "free") + (s[kOther] is JArray r ? $" {((double)r[2] - (double)r[0]) / 2 / p.used[kOther]:0.0}" : "") + (q["first_fit"] != null ? " alone" : "")); } while (c.Again(null, "nothing fits") && c.CanGive && l.Count < 9); return l;
+            };
+            var quick = steps(); try { Calm.s_Quick = false; var slow = steps(); Console.WriteLine($"       quick: {string.Join(", ", quick)}; before: {string.Join(", ", slow)}"); Check(quick.Count(x => x.EndsWith("alone")) == 2 && quick[2].EndsWith("alone") && quick[3].EndsWith("alone") && !slow.Any(x => x.EndsWith("alone")), "not one alone first"); Check(slow[1] == "held", "off, and right turns lose their radius at once: " + slow[1]); } finally { Calm.s_Quick = true; }
+            Check(quick[0] == "along" && quick[1] == "free", "the first two are " + quick[0] + " and " + quick[1]); c.Drag(p, h, false, h.value); Check(c.AskOn(a, p, true, 1)["right_turns"] != null, "the next pull starts without the right turns");
+        });
+        foreach (string type in new[] { "Turbine", "Stack", "Three flyovers and a loop" }) Test("interface: the first fit, " + type, () =>
+        {
+            // With first_fit at most one size leaves its place, and it is whole. Where that finds nothing, the whole search may still.
+            var city = new FakeCity(); var c = Pick(type); var a = Aim.At(city, new V(), c); var p = Plan(city, c, a, type, true); if (p == null) return; int fits = 0, all = 0; double one = 0, search = 0; foreach (var h in p.Handles().Where(x => x.knob != Drawn.kBend && p.used.ContainsKey(x.knob)).GroupBy(x => x.knob).Select(g => g.First())) foreach (double by in new[] { -0.4, 0.4, 0.9 })
+            {
+                c.Drag(p, h, false, h.value * (1 + by)); JObject q; do q = c.AskOn(a, p, true, 5); while (q["first_fit"] == null && c.Again(null, "nothing fits") && c.CanGive); if (q["first_fit"] == null) continue; all++;
+                var time = System.Diagnostics.Stopwatch.StartNew(); var r = Ask(city, q.ToString()); one += time.Elapsed.TotalSeconds; q.Remove("first_fit"); time.Restart(); var s = Ask(city, q.ToString()); search += time.Elapsed.TotalSeconds; if (!(bool)r["ok"]) continue; fits++; Whole(city, r, $"{type}, {h.knob} {by:+0.0;-0.0}"); Check((bool)s["ok"], $"{h.knob} {by}: the whole search finds nothing");
+                var d = Drawn.Of(r["plans"][0], a, 0); var other = d.used.Where(u => q["settings"][u.Key] is JArray w && Math.Abs(u.Value - (double)w[1]) > 0.002).Select(u => u.Key).ToList(); Check(other.Count <= 1, $"{h.knob} {by}: {string.Join(", ", other)} give way");
+            }
+            c.Settle(); Check(fits > 0, "it never fits"); Console.WriteLine($"       {type}: {fits} of {all} fit, {one:0.00} s, the whole search {search:0.00} s");
+        });
+        Test("tool: the time after letting go", () =>
+        {
+            try
+            {
+                var l = new Calm.Limit(); Check(!l.On && l.Seconds(5, 8) == 8 && !l.Back(5) && !l.Over(99), "it runs before anything was let go"); l.Begin(10); Check(l.On && Math.Abs(l.Seconds(10, 8) - 0.75) < 1e-9 && Math.Abs(l.Seconds(10.5, 8) - 0.25) < 1e-9 && l.Seconds(10.2, 0.3) == 0.3, $"{l.Seconds(10, 8)} s, {l.Seconds(10.5, 8)} s");
+                Check(!l.Back(10.79) && l.Back(10.81) && !l.Over(10.99) && l.Over(11) && l.Seconds(10.85, 8) < 0.16 && l.Seconds(10.99, 8) == 0.1, "the end"); l.Stop(); Check(!l.On && !l.Over(99), "it goes on");
+                Calm.s_Wait.value = 8; l.Begin(10); Check(!l.On, "off, and it runs"); Calm.s_Wait.value = 0.5; l.Begin(10); Check(l.Over(10.5) && !l.Over(10.4), "half a second"); Calm.s_Quick = false; l.Begin(10); Check(!l.On, "quick pulls are off, and it runs");
+            }
+            finally { Calm.Reset(); }
+        });
+        Test("tool: tries on the way", () =>
+        {
+            // Without a shape, or with the slider at its end, every better one is shown; with 0 only the last; and in between those near enough to what is shown.
+            var city = new FakeCity(); Solving.game = city; var c = Pick("Stack"); var a = Aim.At(city, new V(), c); var shown = Plan(city, c, a, "Stack", true); if (shown == null) return; var p = new Planner(); try
+            {
+                Func<Drawn, List<double>> run = s =>
+                {
+                    var far = new List<double>(); var last = s ?? shown; p.Start(c.Ask(a, 3), a, 0, s != null, s); for (int i = 0; i < 1000; i++) { bool busy = p.Busy; var news = p.News(out bool done); if (news != null && !done) { far.Add(Calm.Jump(last, news[0])); last = news[0]; } if (!busy) break; Thread.Sleep(10); } return far;
+                };
+                c.Fix("flyover_radius", shown.used["flyover_radius"] + 40); int all = run(null).Count, none = run(shown).Count; Calm.s_Tries.value = 50; var some = run(shown); Calm.s_Tries.value = Calm.s_Tries.most; int most = run(shown).Count;
+                Console.WriteLine($"       {all} tries, with 0 m {none}, 50 m {some.Count}, all {most}"); Check(none == 0 && some.All(x => x <= 50), $"0 m: {none}, 50 m: {string.Join(", ", some.Select(x => $"{x:0}"))}"); Check(all == 0 || most > 0, "at its end it shows none");
+            }
+            finally { Calm.Reset(); p.Stop(); }
+        });
+        Test("tool: the outline at the mouse", () =>
+        {
+            // Of each point of each type: the place that was taken lies at the mouse, the ends of the ramp stay, and nothing kinks.
+            var city = new FakeCity(); int all = 0; double slow = 0; foreach (string type in new[] { "Turbine", "Stack", "Cloverleaf", "Roundabout, two levels" })
+            {
+                var c = Pick(type); var a = Aim.At(city, new V(), c); var p = Plan(city, c, a, type, true); if (p == null) continue; foreach (var h in p.Handles())
+                {
+                    V by = new V(60, 25); var time = System.Diagnostics.Stopwatch.StartNew(); var l = Outline.Of(p, h.track, h.at.Flat, by); slow = Math.Max(slow, all == 0 ? 0 : time.Elapsed.TotalMilliseconds); var still = Outline.Of(p, h.track, h.at.Flat, new V()); all++; if (l == null || still == null) { Check(false, $"{type}, {h.knob} on {h.track}: no outline"); continue; }
+                    double off = l.Min(x => (x.Flat - (h.at.Flat + by)).Length), was = still.Min(x => (x.Flat - h.at.Flat).Length); bool ring = (l[0].Flat - l[l.Length - 1].Flat).Length < 1; Check(off < was + 12, $"{type}, {h.knob} on {h.track}: {off:0} m beside the mouse, {was:0} before"); if (ring) continue;
+                    double first = (l[0].Flat - still[0].Flat).Length, last = (l[l.Length - 1].Flat - still[l.Length - 1].Flat).Length; Check(Math.Min(first, last) < 0.01, $"{type}, {h.knob} on {h.track}: both ends move"); var e = Outline.Edges(l, 10); Check(e.Length == 2 && Enumerable.Range(0, l.Length).All(i => Math.Abs((e[0][i].Flat - e[1][i].Flat).Length - 10) < 0.01), "its width");
+                }
+            }
+            Console.WriteLine($"       {all} points, at most {slow:0.0} ms"); Check(all > 10 && Outline.Of(new Drawn(), null, new V(), new V(1, 1)) == null, "points");
+        });
+        Test("tool: how long one waits", () =>
+        {
+            // A pull of 100 m in 0.5 s, with a step each 0.1 s: the shape stands still from 0.3 to 0.7 s, it is let go at 0.8, the solver takes until 1.0 and the game until 1.2 s.
+            var w = new Waits(); object s0 = "0", s1 = "1", s2 = "2"; Check(w.Begin(0, "Stack, pull x", true, s0) == null && w.Runs, "it begins with a line"); string line = null;
+            for (int i = 1; i <= 12; i++)
+            {
+                double t = i / 10.0; w.Hand(t, Math.Min(100, 200 * t)); if (i == 8) w.LetGo(t); line = w.Step(new Waits.Frame { now = t, shown = i < 2 ? s0 : i < 7 ? s1 : s2, jump = i == 2 ? 12 : i == 7 ? 40 : 0, behind = i > 2 && i < 7 ? 20 : 0, solves = i > 8 && i <= 10, builds = i == 12 }); Check(line == null == i < 12, $"{t} s: {line}");
+            }
+            Console.WriteLine("       " + line); Check(line == "Stack, pull x; mouse 100 m in 0.50 s, held 0.80 s; first change 0.20 s; longest standstill 0.40 s; after letting go 0.40 s (solver 0.20, game 0.20); 0 m short; largest jump 40 m; can be built; 10 frames a second, slowest 100 ms", line); Check(!w.Runs && Math.Abs(w.After - 0.4) < 1e-9, "it goes on");
+            // A slider that moves on is one change, and what comes before it rests ends it.
+            w.Begin(2, "Stack, slider y", false, s2); w.Step(new Waits.Frame { now = 2.1, shown = s2 }); Check(w.Begin(2.1, "Stack, slider y", false, s2) == null, "each step is a change"); w.Step(new Waits.Frame { now = 2.2, shown = s2, solves = true }); string cut = w.Begin(2.3, "Stack, level arrow", false, s2); Console.WriteLine("       " + cut); Check(cut != null && cut.Contains("2 steps") && cut.Contains("before the next change"), cut ?? "no line");
+            Check(w.Step(new Waits.Frame { now = 2.4, shown = s1, rests = true })?.Contains("can't be built") == true, "red"); w.Begin(3, "Stack, pull x", true, s1); w.Forget(); Check(!w.Runs && w.Step(new Waits.Frame { now = 4 }) == null, "a click"); 
+        });
         Test("tool: values for pulling", () =>
         {
             var city = new FakeCity(); var c = Pick("Stack"); var a = Aim.At(city, new V(), c); var p = Plan(city, c, a, "Stack", true); if (p == null) return; c.Hold(p, true, true); try
             {
                 foreach (var t in Calm.All) { Check(t.Usual && t.least <= t.usual && t.usual <= t.most, $"{t.name}: {t.value} is not the usual {t.usual}"); t.value = 1e9; Check(t.value == t.most, $"{t.name} goes to {t.value}, over {t.most}"); t.value = -5; Check(t.value == t.least, $"{t.name} goes to {t.value}, below {t.least}"); t.value = double.NaN; Check(t.Usual, t.name + " takes no number"); }
                 Check(c.AskOn(a, p, true, 5)["right_turns_aside"] == null, "the usual question is another one"); Calm.s_Aside.value = 120; var q = c.AskOn(a, p, true, 5); Check((double)q["right_turns_aside"] == 120 && (bool)Ask(city, q.ToString())["ok"], "right turns that may go further"); q["right_turns_aside"] = 301; Check(!(bool)Ask(city, q.ToString())["ok"], "301 m are taken");
-                Calm.s_Ask.value = 0.2; Calm.s_Glide = false; Check(Calm.Copy().Contains("ask 0.2 s") && Calm.Copy().Contains("glide off"), Calm.Copy()); Calm.Reset(); Check(Calm.All.All(t => t.Usual) && Calm.s_Glide, "not all as usual again");
+                Calm.s_Ask.value = 0.2; Calm.s_Glide = false; Check(Calm.Copy().Contains("ask 0.2 s") && Calm.Copy().Contains("glide off") && Calm.Copy().Contains("quick pulls on"), Calm.Copy()); Calm.s_Quick = false; Calm.Reset(); Check(Calm.All.All(t => t.Usual) && Calm.s_Glide && Calm.s_Quick, "not all as usual again");
                 // A big jump waits its time, a small one doesn't, and one that is gone again is never seen. When it is let go nothing waits.
                 c.LetGo(); c.Fix("flyover_radius", p.used["flyover_radius"] + 15); var far = Plan(city, c, a, "Stack", true); if (far == null) return; double jump = Calm.Jump(p, far); Check(jump > 11 && jump < 299 && Math.Abs(Calm.Jump(far, p) - jump) < 1e-6 && Calm.Jump(p, p) == 0, $"a jump of {jump:0} m"); Calm.s_Big.value = 10;
                 var wait = new Calm.Patience(); wait.Now(p, true, 0); Check(wait.Now(far, true, 1) == far, "off, and it waits"); wait.Stop(); Calm.s_Hold.value = 0.2; wait.Now(p, true, 0); Check(wait.Now(far, true, 1) == p && wait.Now(far, true, 1.1) == p && wait.Now(far, true, 1.21) == far, "0.2 s"); Check(wait.Now(p, true, 2) == far && wait.Now(far, true, 2.1) == far && wait.Now(p, true, 2.25) == far, "one that is gone again"); Check(wait.Now(p, false, 2.26) == p, "let go, and it waits");

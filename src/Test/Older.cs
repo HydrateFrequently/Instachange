@@ -26,11 +26,11 @@ namespace Instachange
         {
             get
             {
-                var m = s_Missing; string left = m.Length == 0 ? "" : "Not in it, left out: " + string.Join(", ", m.Take(3).Select(Name)) + (m.Length > 3 ? $" and {m.Length - 3} more" : "");
-                return Calm.s_Like == Calm.Like.Now ? "The solver we work on." : left != "" ? left : Calm.s_Like == Calm.Like.First ? "Searches only once you let go." : "Shows every try while you pull.";
+                var names = s_Missing.Select(Name).Distinct().ToArray(); string left = names.Length == 0 ? "" : "Not in it, left out: " + string.Join(", ", names.Take(3)) + (names.Length > 3 ? $" and {names.Length - 3} more" : "");
+                return Calm.s_Like == Calm.Like.Now ? "The solver we work on." : left != "" ? left : Calm.s_Like == Calm.Like.First ? "Searches only once you let go. What is set below doesn't count." : "Shows every try while you pull. What is set below hardly counts.";
             }
         }
-        private static string Name(string id) => Catalog.Texts().TryGetValue($"{Catalog.kSetting}[{id}]", out string text) ? text : id == "flip" ? "Flip" : id;
+        private static string Name(string id) => Catalog.Texts().TryGetValue($"{Catalog.kSetting}[{id}]", out string text) ? text : id == "flip" ? "Flip" : id.StartsWith("leg_", StringComparison.Ordinal) ? "one road end alone" : id;
 
         public static void Use(Calm.Like like)
         {

@@ -10,7 +10,7 @@ namespace Instachange
         /// <summary>Seconds that a case of each group usually takes. From the first run in the game.</summary>
         private static readonly Dictionary<string, double> s_Usual = new Dictionary<string, double>
         {
-            { "first", 17 }, { "types", 10 }, { "roads there", 9 }, { "spokes", 7 }, { "does not fit", 15 }, { "clean-up", 12 }, { "saved", 20 }, { "shaping", 65 }, { "other kinds", 54 }, { "options", 10 }, { "flip", 30 }, { "ramps", 25 }, { "lanes", 5 }, { "hill", 5 }, { "angles", 6 }, { "joined ends", 35 }, { "undo", 25 }, { "tight", 12 }, { "ditches", 21 }, { "paint", 75 }
+            { "first", 17 }, { "types", 10 }, { "roads there", 9 }, { "spokes", 7 }, { "does not fit", 15 }, { "clean-up", 12 }, { "saved", 20 }, { "shaping", 65 }, { "other kinds", 54 }, { "options", 10 }, { "flip", 30 }, { "ramps", 25 }, { "lanes", 5 }, { "hill", 5 }, { "angles", 6 }, { "joined ends", 43 }, { "undo", 25 }, { "tight", 12 }, { "ditches", 21 }, { "paint", 75 }
         };
         /// <summary>The names of the groups as a player reads them.</summary>
         private static readonly Dictionary<string, string> s_Names = new Dictionary<string, string>

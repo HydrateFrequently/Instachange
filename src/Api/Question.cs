@@ -53,11 +53,13 @@ namespace Instachange
         public Dictionary<string, double[]> turns, homes;
         /// <summary>Asked while something is dragged or sizes give way: when nothing fits, a short reason will do.</summary>
         public bool hurry;
+        /// <summary>See Site.firstFit.</summary>
+        public bool firstFit;
 
         public readonly List<Refusal> problems = new List<Refusal>();
 
         private static readonly string[] s_Names = { "junction", "highway", "t", "second_highway", "at", "heading_deg", "second_heading_deg", "bend_radius", "second_bend_radius", "bend_behind_radius", "second_bend_behind_radius", "type", "settings", "prefab", "second_prefab",
-            "crossing_road", "existing_road", "ring_road", "carriageway_gap", "legs", "keep_roads", "look_around", "planned", "inside", "seconds", "diagnostics", "nearest", "star", "spokes", "swapped", "flip", "road_ends", "moving", "hurry", "right_turns", "right_turns_aside" };
+            "crossing_road", "existing_road", "ring_road", "carriageway_gap", "legs", "keep_roads", "look_around", "planned", "inside", "seconds", "diagnostics", "nearest", "star", "spokes", "swapped", "flip", "road_ends", "moving", "hurry", "first_fit", "right_turns", "right_turns_aside" };
         private const double kFar = 30000; // the map is 57 km wide
 
         /// <summary>The names whose values cannot be used, so that nothing else complains about them.</summary>
@@ -103,7 +105,7 @@ namespace Instachange
             if (!None(o["bend_behind_radius"])) q.bendBehind = q.Bend(o, "bend_behind_radius"); if (!None(o["second_bend_behind_radius"])) q.secondBendBehind = q.Bend(o, "second_bend_behind_radius");
             q.prefab = q.Text(o, "prefab"); q.secondPrefab = q.Text(o, "second_prefab"); q.crossingRoad = q.Text(o, "crossing_road"); q.ringRoad = q.Text(o, "ring_road");
             q.gap = q.Number(o, "carriageway_gap", 8, 80);
-            q.keepRoads = q.Switch(o, "keep_roads", true); q.diagnostics = q.Switch(o, "diagnostics", false); q.nearest = q.Switch(o, "nearest", false); q.flip = q.Switch(o, "flip", false); q.moving = q.Switch(o, "moving", false); q.hurry = q.Switch(o, "hurry", false);
+            q.keepRoads = q.Switch(o, "keep_roads", true); q.diagnostics = q.Switch(o, "diagnostics", false); q.nearest = q.Switch(o, "nearest", false); q.flip = q.Switch(o, "flip", false); q.moving = q.Switch(o, "moving", false); q.hurry = q.Switch(o, "hurry", false); q.firstFit = q.Switch(o, "first_fit", false);
             if (!None(o["swapped"])) { if (o["swapped"] is JArray w && w.All(x => x.Type == JTokenType.String)) q.swapped = w.Select(x => (string)x).ToArray(); else q.Bad("swapped: a list of texts, as a plan has it."); }
             if (!None(o["road_ends"])) { if (o["road_ends"] is JObject e && e.Properties().All(x => x.Value is JArray a && a.Count == 4 && a.All(v => v.Type == JTokenType.Integer || v.Type == JTokenType.Float))) q.rests = e.Properties().ToDictionary(x => x.Name, x => x.Value.Select(v => (double)v).ToArray()); else q.Bad("road_ends: as a plan has it, four numbers for each road."); }
             if (!None(o["right_turns"])) { if (o["right_turns"] is JObject e && e.Properties().All(x => x.Value is JArray a && (a.Count == Corner.kNumbers || a.Count == 2 * Corner.kNumbers) && a.All(v => v.Type == JTokenType.Integer || v.Type == JTokenType.Float))) { Func<IEnumerable<JProperty>, int, Dictionary<string, double[]>> part = (l, from) => l.ToDictionary(x => x.Name, x => x.Value.Skip(from).Take(Corner.kNumbers).Select(v => (double)v).ToArray()); q.turns = part(e.Properties(), 0); q.homes = part(e.Properties().Where(x => ((JArray)x.Value).Count > Corner.kNumbers), Corner.kNumbers); } else q.Bad($"right_turns: as a plan has it, {Corner.kNumbers} or {2 * Corner.kNumbers} numbers for each ramp."); }

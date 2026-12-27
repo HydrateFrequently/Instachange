@@ -31,7 +31,7 @@
 
     // ---- how the pull goes ----
     var live = add(box, "display:flex;flex-direction:row;height:36rem;margin-bottom:6rem;border-bottom:1rem solid " + FAINT + ";"), facts = {};
-    [["answer", "Last answer"], ["behind", "Behind the mouse"], ["jump", "Largest jump"]].forEach(function (f) { var c = add(live, "flex:1;display:flex;flex-direction:column;white-space:nowrap;"); add(c, "font-size:11rem;color:" + DIM + ";", f[1]); facts[f[0]] = add(c, "", ""); });
+    [["answer", "Last answer"], ["behind", "Behind mouse"], ["jump", "Largest jump"], ["after", "After letting go"]].forEach(function (f) { var c = add(live, "flex:1;display:flex;flex-direction:column;white-space:nowrap;"); add(c, "font-size:11rem;color:" + DIM + ";", f[1]); facts[f[0]] = add(c, "", ""); });
 
     // ---- whose solver: only in a build that has the older ones (tests/older.py) ----
     var likes = add(box, "display:none;flex-direction:column;margin-bottom:6rem;padding-bottom:6rem;border-bottom:1rem solid " + FAINT + ";"), choices = [], likeUntil = 0;

@@ -42,6 +42,8 @@ The tests in `tests/` run outside the game with a made-up city. Whether the game
 dotnet build -c Release -p:GameTest=true -p:ManagedPath="<the game's Managed folder>"
 ```
 
+To compare solvers in the game, run `python3 tests/older.py` before that build. It takes the solvers of 0.1.0 (81da12c) and of the evening of 26 December 2026 (bc7f7134) from the history into `src/Test/Older/`, which git ignores, and the tuning window gets a row **Solver** with three buttons. Without the script the build is the same, only without that row. The older ones answer the player's own plans and pulls; the marks on the sliders and the automatic test use today's solver. `src/Test/Older.cs` translates between them and says in the window what an older one doesn't know. The game always starts with today's.
+
 Without `GameTest` nothing of `src/Test/` is compiled, and **a build that others get never has it**. What stays in every build is `InterchangeTool.hand`, which is null there. With `GameTest` the mod still behaves as usual until there is an order.
 
 ## The two buttons
@@ -50,7 +52,9 @@ A build with `GameTest` has one more switch on the mod's page in the game's opti
 
 An order, below, does the same without a hand and can run only a part.
 
-With the box **Tuning window** (on at first) a small window stands beside the map while the tool is in the hand (`src/Test/Tuning.cs`, `src/Test/tune.js`; owner, 27 December 2026). It sets the numbers and switches of `src/Tool/Calm.cs`, which decide how pulling feels, and a change counts from the next step of the mouse. On top stand the time of the last answer, how far the shape is behind the mouse, and the largest jump of the last pull. **Usual values** puts everything back, **Copy values** puts all of them on the clipboard in one line. The window moves by its title, and its cross takes the tick away. Each change is written to the log when a slider is let go, and is kept with the settings. An automatic test runs with the usual values. Not seen in the game yet: do the sliders follow the mouse, does the map stay still under the window, and are the values back after a restart?
+With the box **Tuning window** (on at first) a small window stands beside the map while the tool is in the hand (`src/Test/Tuning.cs`, `src/Test/tune.js`; owner, 27 December 2026). It sets the numbers and switches of `src/Tool/Calm.cs`, which decide how pulling feels, and a change counts from the next step of the mouse. On top stand the time of the last answer, how far the shape is behind the mouse, the largest jump of the last pull, and how long the last change took after it was let go, until it could be built. **Usual values** puts everything back, **Copy values** puts all of them on the clipboard in one line. The window moves by its title, and its cross takes the tick away. Each change is written to the log when a slider is let go, and is kept with the settings. An automatic test runs with the usual values. Not seen in the game yet: do the sliders follow the mouse, does the map stay still under the window, and are the values back after a restart?
+
+Such a build also writes one line that begins with `Wait:` to the log for each pull, slider, level arrow and switch of a ramp's kind (`src/Test/Waits.cs`; owner, 27 December 2026: "we need more in game data"): what was changed, how far and how quickly the mouse went, the first change, the longest standstill, the time after letting go with the parts of the solver and of the game, how much is missing, the largest jump, the frames a second and the values of `Calm` that are not the usual ones. No line says where on the map it was. The owner's limit is one second after letting go, better half a second, measured with these lines and not only outside the game. Not seen in the game yet.
 
 ## An order
 

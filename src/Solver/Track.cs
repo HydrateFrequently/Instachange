@@ -49,6 +49,8 @@ namespace RampSolver
         public double begin = -1e9, end = 1e9;
         /// <summary>The tightest bend, and how much its bends change per metre, squared and added up: less looks and drives better.</summary>
         public double radius = 1e9, rough;
+        /// <summary>One of its ends was led somewhere alone (see Stumps.Lead): lines beside it keep the length of its steps.</summary>
+        public bool keeps;
         /// <summary>All its bends added up, to the left and to the right.</summary>
         public double turned;
         /// <summary>A short turn at a junction: one piece, also when that is so many metres beside the line.</summary>
@@ -171,7 +173,15 @@ namespace RampSolver
                 if (y != null) t.y[i] = y[k];
             }
             // On a bend the inner line is shorter: its places are not 5 m apart. Even steps again, with 0 where it was.
-            if (radius < 1e6)
+            if (radius < 1e6 && keeps)
+            {
+                // Only one end bends: from the middle on every step as long as before, so that nothing on the straight part moves.
+                int zero = Math.Max(0, Math.Min(n - 1, (int)Math.Round(-t.first / step))); var far = new double[n]; for (int i = 1; i < n; i++) far[i] = far[i - 1] + (t.p[i] - t.p[i - 1]).Length;
+                int lo = (int)Math.Round((far[0] - far[zero]) / step), hi = (int)Math.Round((far[n - 1] - far[zero]) / step), k = 1; var q = new V[hi - lo + 1]; var turned = new double[q.Length]; var up = y == null ? null : new double[q.Length];
+                for (int i = lo; i <= hi; i++) { double s = far[zero] + i * step; while (k < n - 1 && far[k] < s) k++; double f = (s - far[k - 1]) / Math.Max(1e-9, far[k] - far[k - 1]); q[i - lo] = t.p[k - 1] * (1 - f) + t.p[k] * f; turned[i - lo] = t.heading[k - 1] * (1 - f) + t.heading[k] * f; if (up != null) up[i - lo] = t.y[k - 1] * (1 - f) + t.y[k] * f; }
+                t.first = t.first + zero * step + lo * step; t.p = q; t.heading = turned; if (up != null) t.y = up; t.keeps = true; t.radius = Math.Max(1, radius - Math.Abs(right));
+            }
+            else if (radius < 1e6)
             {
                 double before = 0, all = 0; int zero = Math.Max(0, Math.Min(n - 1, (int)Math.Round(-t.first / step)));
                 for (int i = 1; i < n; i++) { double d = (t.p[i] - t.p[i - 1]).Length; all += d; if (i <= zero) before += d; }

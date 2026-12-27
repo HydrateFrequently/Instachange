@@ -83,6 +83,9 @@ namespace RampSolver
         public int Passed(double s) => at.Count(x => end < 0 ? s < x : s > x);
     }
 
+    /// <summary>Where a leg ends that the player bent by itself, on the middle line of its road. was: how far the roads went on after what needs them when it was put there. Legs that get longer from then on take it along.</summary>
+    public struct Goal { public V at; public double was; public Goal Mirrored() => new Goal { at = new V(-at.x, at.z), was = was }; }
+
     /// <summary>Legs that run into highways that are there.</summary>
     public static class Stumps
     {
@@ -99,9 +102,9 @@ namespace RampSolver
         }
 
         /// <summary>The same as below for a normal road. Its new middle line is in road.</summary>
-        public static string Join(ref Track road, IList<Stump> stumps)
+        public static string Join(ref Track road, IList<Stump> stumps, double keepAhead = 0, double keepBehind = 0)
         {
-            var h = new Highway { middle = road }; string no = Join(h, stumps, 1500, true); road = h.middle; return no;
+            var h = new Highway { middle = road, keepAhead = keepAhead, keepBehind = keepBehind }; string no = Join(h, stumps, 1500, true); road = h.middle; return no;
         }
 
         /// <summary>
@@ -120,7 +123,7 @@ namespace RampSolver
                 if (mine.Count == 0) { for (double s = 5; s <= half; s += 5) line.Add(At(s).Key); continue; }
                 var to = mine[0]; double far = (to.at - At(0).Key).Length; List<V> found = null;
                 // Straight for long and a wide bend first; then less of both.
-                foreach (double least in new[] { 400.0, 0 })
+                double keep = way > 0 ? h.keepAhead : h.keepBehind; foreach (double least in keep > 0 ? new[] { keep, 400.0, 0 } : new[] { 400.0, 0 })
                 {
                     foreach (double radius in road ? s_Road : s_Wide)
                     {
@@ -133,9 +136,48 @@ namespace RampSolver
                 line.AddRange(found); for (double s = 5; s <= kPast; s += 5) line.Add(to.at + V.Along(to.heading) * s);
                 h.stumps.Add(to);
             }
+            if (h.keepAhead > 0 || h.keepBehind > 0) { h.middle = Steps(h.middle, sides); return null; }
             var m = Track.Through(h.middle.name, h.middle.kind, Enumerable.Reverse(sides[0]).Concat(new[] { h.middle.At(0, out _) }).Concat(sides[1]).ToList());
             var middle = h.middle.At(0, out _); m.first = -m.Nearest(middle); m.lanes = h.middle.lanes; m.width = h.middle.width; m.twoWay = h.middle.twoWay; h.middle = m;
             return null;
+        }
+
+        /// <summary>The bend of a leg that is led to a place: so wide where there is room, for highways and for normal roads. And how far such a leg goes on at least after its bend begins, and at most behind its end.</summary>
+        private const double kLed = 700, kLedRoad = 250, kLedLeast = 20, kLedOn = 700;
+
+        /// <summary>
+        /// Bends one leg alone: up to a distance from the crossing the road stays as it is, then it goes in one bend, and straight on from there, to a place. way: 1 for the leg ahead, -1 for the one behind.
+        /// ahead and aside: that place as seen from the crossing along this leg, aside to the right. Where the bend would be too tight, it goes as near to it as it can. Gives where it ends.
+        /// </summary>
+        public static V Lead(ref Track middle, int way, double from, double ahead, double aside, bool road)
+        {
+            var was = middle; V at = was.At(0, out double u); if (way < 0) u += Math.PI; V to = at + V.Along(u) * ahead + V.Right(u) * aside; from = Math.Max(5, Math.Min(from, 1300));
+            V p = was.At(way * from, out double h); double there = h; if (way < 0) h += Math.PI; V along = V.Along(h), side = V.Right(h); double x = Math.Max(kLedLeast, (to - p).Dot(along)), z = (to - p).Dot(side), left = z < 0 ? -1 : 1, turn = 0, on = x, r = 0; z = Math.Abs(z); side = side * left;
+            if (z > 0.1)
+            {
+                double least = (road ? s_Road : s_Wide).Last(); r = Math.Min(road ? kLedRoad : kLed, Math.Max(least, (x * x + z * z) / (2 * z))); double far = Math.Sqrt(x * x + (z - r) * (z - r));
+                on = Math.Sqrt(Math.Max(0, far * far - r * r)); turn = Math.Max(0, Math.Atan2(z - r, x) + Math.Atan2(r, on));
+            }
+            double bend = r * turn; Func<double, V> After = s => { double a = s >= bend ? turn : s / r, more = Math.Max(0, s - bend); return p + along * (r * Math.Sin(a) + more * Math.Cos(a)) + side * (r * (1 - Math.Cos(a)) + more * Math.Sin(a)); };
+            // The rest keeps every one of its places, or the other end would move by a few metres.
+            double all = Math.Max(from + bend + on + kLedOn, way > 0 ? was.Last : -was.first); int first = way > 0 ? 0 : Math.Min(0, (int)Math.Floor((-all - was.first) / was.step)), last = way > 0 ? Math.Max(was.Count - 1, (int)Math.Ceiling((all - was.first) / was.step)) : was.Count - 1;
+            var m = new Track { name = was.name, kind = was.kind, step = was.step, first = was.first + first * was.step, lanes = was.lanes, width = was.width, twoWay = was.twoWay, keeps = true, p = new V[last - first + 1], heading = new double[last - first + 1] };
+            for (int i = first; i <= last; i++) { double s = (was.first + i * was.step) * way; m.p[i - first] = s <= from ? was.p[i] : After(s - from); m.heading[i - first] = s <= from ? was.heading[i] : there - left * (s - from >= bend ? turn : (s - from) / r); }
+            m.radius = bend > 0 ? Math.Min(was.radius, r) : was.radius; middle = m; return After(bend + on);
+        }
+
+        /// <summary>A new line for a road through the places behind and ahead of its middle, with its steps as they were, so that what does not bend stays where it is.</summary>
+        private static Track Steps(Track was, List<V>[] sides)
+        {
+            V at = was.At(0, out double h); var l = new V[2][];
+            for (int k = 0; k < 2; k++)
+            {
+                var r = new List<V>(); V from = at; double left = was.step; foreach (V to in sides[k]) { double d = (to - from).Length, on = left; while (on <= d + 1e-6) { r.Add(from + (to - from) * (on / Math.Max(1e-9, d))); on += was.step; } left = on - d; from = to; }
+                if (left > 1e-3 && r.Count > 1) r.Add(r[r.Count - 1] * 2 - r[r.Count - 2]); // not shorter than it was
+                l[k] = r.ToArray();
+            }
+            var m = new Track { name = was.name, kind = was.kind, step = was.step, first = -l[0].Length * was.step, lanes = was.lanes, width = was.width, twoWay = was.twoWay, keeps = true, p = l[0].Reverse().Concat(new[] { at }).Concat(l[1]).ToArray() };
+            m.heading = new double[m.p.Length]; m.Head(); double turn = 2 * Math.PI * Math.Round((h - m.heading[l[0].Length]) / (2 * Math.PI)); for (int i = 0; i < m.heading.Length; i++) m.heading[i] += turn; return m;
         }
 
         /// <summary>Two bends, one after the other, from a place to another with the headings given there. Null when one of them is too tight or turns too far.</summary>
