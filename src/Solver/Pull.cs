@@ -48,11 +48,15 @@ namespace RampSolver
         private void Line(double[] x, int fine, out V[] p, out double[] h)
         {
             var s = start(x[m_Parts + 3] * 100); int n = m_Parts * fine; p = new V[n + 1]; h = new double[n + 1]; p[0] = s.Key; h[0] = s.Value; double w = 1.0 / m_Parts, step = w / fine, length = x[m_Parts + 1] * 100;
+            V last = V.Along(h[0]); // each step begins as the one before ended
             for (int i = 0; i < m_Parts; i++)
             {
                 double a = m_Was[i] + x[i], b = m_Was[i + 1] + x[i + 1], from = h[i * fine];
-                Func<double, double> head = f => from + (a * f + (b - a) * f * f / 2) * w;
-                for (int k = 1; k <= fine; k++) { double f0 = (k - 1.0) / fine, f1 = (double)k / fine; int j = i * fine + k; h[j] = head(f1); p[j] = p[j - 1] + (V.Along(h[j - 1]) + V.Along(head((f0 + f1) / 2)) * 4 + V.Along(h[j])) * (length * step / 6); }
+                for (int k = 1; k <= fine; k++)
+                {
+                    double f0 = (k - 1.0) / fine, f1 = (double)k / fine, half = (f0 + f1) / 2; int j = i * fine + k; h[j] = from + (a * f1 + (b - a) * f1 * f1 / 2) * w;
+                    V now = V.Along(h[j]); p[j] = p[j - 1] + (last + V.Along(from + (a * half + (b - a) * half * half / 2) * w) * 4 + now) * (length * step / 6); last = now;
+                }
             }
         }
 
@@ -92,43 +96,46 @@ namespace RampSolver
         private bool Solve(V to, double stiff)
         {
             const int kLong = 0, kWhere = 1, kOut = 2, kIn = 3, kMiss = 4; int kOther = kMiss + 3 + Rows; const double hard = 20000; double w = 1.0 / m_Parts;
+            // The added bend goes together with the length and with what it has to do, but not with the other three values: those columns of b would be 0.
+            var filled = new[] { kLong }.Concat(Enumerable.Range(kMiss, kOther + 1 - kMiss)).ToArray();
             var x = Pack(); int soft = Math.Max(1, (int)Math.Ceiling(stub / m_Length * m_Parts)); Line(x, 1, out var p, out var h); var miss = Miss(x, to, p, h);
             for (int pass = 0; pass < 60; pass++)
             {
                 // What is wanted of the added bend (main and side: a matrix with three diagonals), of the other values, and between the two.
-                var main = new double[m_Parts + 1]; var side = new double[m_Parts]; var b = new double[m_Parts + 1, kOther + 1]; var d = new double[kOther, kOther + 1];
+                var main = new double[m_Parts + 1]; var side = new double[m_Parts]; var b = new double[kOther + 1][]; foreach (int c in filled) b[c] = new double[m_Parts + 1]; var d = new double[kOther, kOther + 1];
                 // How fast the added bend changes.
-                for (int i = 0; i < m_Parts; i++) { double v = x[i + 1] - x[i]; main[i] += m_Parts; main[i + 1] += m_Parts; side[i] -= m_Parts; b[i, kOther] += m_Parts * v; b[i + 1, kOther] -= m_Parts * v; }
+                for (int i = 0; i < m_Parts; i++) { double v = x[i + 1] - x[i]; main[i] += m_Parts; main[i + 1] += m_Parts; side[i] -= m_Parts; b[kOther][i] += m_Parts * v; b[kOther][i + 1] -= m_Parts * v; }
                 // Too tight, or round the other way than the ramp as a whole.
                 for (int i = 1; i < m_Parts; i++)
                 {
                     double k = m_Was[i] + x[i], sign = Math.Sign(k), most = sign * m_Full < 0 ? back : least; if (!(most > 0)) continue; double c = -100 / most, over = Math.Abs(k) + x[m_Parts + 1] * c; if (over <= 0) continue;
-                    main[i] += hard; b[i, kLong] += hard * sign * c; d[kLong, kLong] += hard * c * c; b[i, kOther] -= hard * sign * over; d[kLong, kOther] -= hard * c * over;
+                    main[i] += hard; b[kLong][i] += hard * sign * c; d[kLong, kLong] += hard * c * c; b[kOther][i] -= hard * sign * over; d[kLong, kOther] -= hard * c * over;
                 }
                 // The straight pieces at the ends stay.
-                for (int i = 0; i <= m_Parts; i++) if (i < (joinsOut ? soft : 1) || i > m_Parts - (joinsIn ? soft : 1)) { main[i] += 1e9; b[i, kOther] -= 1e9 * x[i]; }
+                for (int i = 0; i <= m_Parts; i++) if (i < (joinsOut ? soft : 1) || i > m_Parts - (joinsIn ? soft : 1)) { main[i] += 1e9; b[kOther][i] -= 1e9 * x[i]; }
                 foreach (int s in new[] { kOut, kIn }) { double? stay = s == kOut ? m_StayOut : m_StayIn; double firm = stay != null ? 1e9 : stiff; d[s, s] = firm; d[s, kOther] = -firm * (x[m_Parts + 1 + s] - (stay ?? 0) / 100); } d[kLong, kLong] += 1e-3; d[kWhere, kWhere] += 1e-3;
                 // More bend at one place turns all that comes after it around that place.
                 double f = Math.Max(0, Math.Min(x[m_Parts + 2], 0.99999)) * m_Parts; int n = (int)f; f -= n; V end = p[m_Parts]; double l = x[m_Parts + 1];
-                for (int i = 1; i < m_Parts; i++) { V e = end - p[i]; b[i, kMiss] = -e.z * w / 100; b[i, kMiss + 1] = e.x * w / 100; b[i, kMiss + 2] = w; }
+                for (int i = 1; i < m_Parts; i++) { V e = end - p[i]; b[kMiss][i] = -e.z * w / 100; b[kMiss + 1][i] = e.x * w / 100; b[kMiss + 2][i] = w; }
                 Action<int, int, double> set = (r, c, v) => { d[r, kMiss + c] = v; d[kMiss + c, r] = v; };
                 set(kLong, 0, (end.x - p[0].x) / l / 100); set(kLong, 1, (end.z - p[0].z) / l / 100);
                 // A place on it that is held one way.
                 Action<int, double, V> hold = (row, along, way) =>
                 {
-                    V at = Lies(x, along, p, h); int last = (int)(Math.Max(0, Math.Min(along, 0.99999)) * m_Parts); for (int i = 1; i <= last; i++) { V a = at - p[i]; b[i, kMiss + row] = (a.x * way.z - a.z * way.x) * w / 100; } set(kLong, row, (at - p[0]).Dot(way) / l / 100);
+                    V at = Lies(x, along, p, h); int last = (int)(Math.Max(0, Math.Min(along, 0.99999)) * m_Parts); for (int i = 1; i <= last; i++) { V a = at - p[i]; b[kMiss + row][i] = (a.x * way.z - a.z * way.x) * w / 100; } set(kLong, row, (at - p[0]).Dot(way) / l / 100);
                 };
                 if (m_Places == null) { hold(3, x[m_Parts + 2], new V(1, 0)); hold(4, x[m_Parts + 2], new V(0, 1)); V along = V.Along(h[n] + (h[n + 1] - h[n]) * f) * l; set(kWhere, 3, along.x); set(kWhere, 4, along.z); }
                 else for (int k = 0; k < m_Places.Length; k++) { hold(3 + k, s_Along[k], m_Asides[k]); d[kMiss + 3 + k, kMiss + 3 + k] = -1 / kRigid; }
-                foreach (int s in new[] { kOut, kIn }) { var y = (double[])x.Clone(); y[m_Parts + 1 + s] += 0.01; var there = Miss(y, to); for (int i = 0; i < miss.Length; i++) set(s, i, (there[i] - miss[i]) / 0.01); }
+                // Where its last end slides to does not change the line.
+                foreach (int s in new[] { kOut, kIn }) { var y = (double[])x.Clone(); y[m_Parts + 1 + s] += 0.01; var there = s == kOut ? Miss(y, to) : Miss(y, to, p, h); for (int i = 0; i < miss.Length; i++) set(s, i, (there[i] - miss[i]) / 0.01); }
                 for (int i = 0; i < miss.Length; i++) d[kMiss + i, kOther] = -miss[i];
                 // First without the added bend, then that.
-                for (int i = 1; i <= m_Parts; i++) { double q = side[i - 1] / main[i - 1]; main[i] -= q * side[i - 1]; for (int c = 0; c <= kOther; c++) b[i, c] -= q * b[i - 1, c]; }
-                var inner = new double[m_Parts + 1, kOther + 1]; for (int c = 0; c <= kOther; c++) for (int i = m_Parts; i >= 0; i--) inner[i, c] = (b[i, c] - (i < m_Parts ? side[i] * inner[i + 1, c] : 0)) / main[i];
+                for (int i = 1; i <= m_Parts; i++) { double q = side[i - 1] / main[i - 1]; main[i] -= q * side[i - 1]; foreach (int c in filled) { var l1 = b[c]; l1[i] -= q * l1[i - 1]; } }
+                var inner = new double[kOther + 1][]; foreach (int c in filled) { var from = b[c]; var l1 = inner[c] = new double[m_Parts + 1]; for (int i = m_Parts; i >= 0; i--) l1[i] = (from[i] - (i < m_Parts ? side[i] * l1[i + 1] : 0)) / main[i]; }
                 // b went through the same steps, so that its columns times inner are what they were before them.
-                for (int r = 0; r < kOther; r++) for (int c = 0; c <= kOther; c++) { double sum = 0; for (int i = 0; i <= m_Parts; i++) sum += b[i, r] * b[i, c] / main[i]; d[r, c] -= sum; }
+                foreach (int r in filled) foreach (int c in filled) { if (r == kOther || c < r) continue; double sum = 0; var l1 = b[r]; var l2 = b[c]; for (int i = 0; i <= m_Parts; i++) sum += l1[i] * l2[i] / main[i]; d[r, c] -= sum; if (c != r && c != kOther) d[c, r] -= sum; }
                 var o = Gauss(d); if (o == null) return false; double step = Math.Max(Math.Abs(o[kLong]) / Math.Max(0.3, l * 0.3), Math.Abs(o[kWhere]) / 0.1); var more = new double[m_Parts + 1];
-                for (int i = 0; i <= m_Parts; i++) { more[i] = inner[i, kOther]; for (int c = 0; c < kOther; c++) more[i] -= inner[i, c] * o[c]; step = Math.Max(step, Math.Abs(more[i]) / 1.5); }
+                for (int i = 0; i <= m_Parts; i++) { more[i] = inner[kOther][i]; foreach (int c in filled) if (c != kOther) more[i] -= inner[c][i] * o[c]; step = Math.Max(step, Math.Abs(more[i]) / 1.5); }
                 double go = Math.Min(1, 1 / Math.Max(1e-9, step)); for (int i = 0; i <= m_Parts; i++) x[i] += more[i] * go; for (int i = 0; i < 4; i++) x[m_Parts + 1 + i] += o[i] * go;
                 if (!(x[m_Parts + 1] > 0.2)) return false; Line(x, 1, out p, out h); miss = Miss(x, to, p, h);
                 if (go == 1 && step < 1e-3 && miss.Take(m_Places == null ? 5 : 3).All(v => Math.Abs(v) * 100 < kClose)) { Unpack(x); return true; }
