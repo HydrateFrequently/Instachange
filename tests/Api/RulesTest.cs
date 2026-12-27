@@ -71,6 +71,19 @@ internal static class RulesTest
             }
         });
 
+        // The last merge can lie a few metres before the end of the highway. Both ends of that rest are one node, and the rules can't be made for a road from a node to itself.
+        Test("rules: a highway that ends right behind its last merge", () =>
+        {
+            var city = new FakeCity(); int plans = 0;
+            for (int by = -4; by <= 4; by++)
+            {
+                string q = "{'junction':'highway_crosses','at':[0,0],'heading_deg':0,'second_heading_deg':90,'type':'=Turbine','nearest':false,'settings':{'outer_radius':255.729,'sweep_size':200.5,'sweep_size@left4':226.7,'outer_run@right4':1434.0776,'pull_at@left4':0.4942,'pull_aside@left4':127.7,'outer_distance@right2':" + (604.63795 + by) + ",'outer_distance@right4':" + (602.83795 + by) + "}}";
+                var r = Ask(city, q.Replace('\'', '"')); if (!(bool)r["ok"]) continue; Whole(city, r, $"{by} m", false); var c = new Choice(); c.Pick(Solver.Recipes.First(t => t.name == "Turbine")); var aim = Aim.At(city, new V(0, 0), c);
+                foreach (var p in r["plans"]) { plans++; try { Check(Rules.Of(Drawn.Of(p, aim, c.rotation), city.Type, false).Reached().Count > 0, $"{by} m: leads nowhere"); } catch (Exception e) { Check(false, $"{by} m: {e.GetType().Name}"); } }
+            }
+            Check(plans > 0, "no plan to look at");
+        });
+
         Test("rules: a junction cleaned up by hand", () =>
         {
             // Where the right turns of a single point meet the road. The road has two lanes each way; seen from the road in the south, the way out is on the right.

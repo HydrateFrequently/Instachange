@@ -141,7 +141,7 @@ namespace RampSolver
             // An ordinary right turn, which crosses none of the others.
             Func<Corner, IList<Track>, double, double, (Track, string)> plain = (c, others, wanted, run) =>
             {
-                string n = c.name, first = null; Track from = c.from, to = c.to, fa = c.fa, fb = c.fb, x = null; double turn = c.turn, split = c.split; double radius = k(Solver.One("outer_radius", n)); if (lefts.IndexOf('S') >= 0 && Math.PI - Math.Abs(turn) < kWide) x = Beside(plan, n, from, to, turn, radius, fa, fb, k("split"), others, wanted, run, lefts == "SSSS" && !others.Any(o => o.without != null), out first); if (first != null) return (null, first);
+                string n = c.name, first = null; Track from = c.from, to = c.to, fa = c.fa, fb = c.fb, x = null; double turn = c.turn, split = c.split; double radius = k(Solver.One("outer_radius", n)); if (lefts.IndexOf('S') >= 0 && Math.PI - Math.Abs(turn) < kWide) x = Beside(plan, n, from, to, turn, radius, fa, fb, k("split"), others, wanted, run, lefts == "SSSS" && !others.Any(o => o.without != null), Outside(site, n), out first); if (first != null) return (null, first);
                 foreach (int way in new[] { 3, 2, 1, 0 })
                 {
                     if (x != null) break;
@@ -218,6 +218,8 @@ namespace RampSolver
         private const double kStays = 5;
         /// <summary>The value of Settings.kInside for one beside a sweep.</summary>
         private const double kBeside = 2;
+        /// <summary>Whether a right turn has exits of its own already, in the interchange that is shown or where the player has pulled it. Not one that is folded in: pulled outward it stops where it would have to unfold, because its exits would jump then.</summary>
+        private static bool Outside(Site site, string n) => site.turns != null && site.turns.TryGetValue(n, out var lies) ? lies[0] == 0 && !Corner.Crosses(lies) : site.given.TryGetValue(Solver.One(Settings.kInside, n), out var held) && held[0] != 1;
         /// <summary>So much closer to the middle than the outside of a loop a right turn goes inside it, at least so far inside it lies then, and so little apart two of them go alike.
         /// Further in than kDeepest of the way it does not go: there two of them come so close to the middle that a highway between them has no room for its pillars.</summary>
         private const double kDeepest = 0.55, kOver = 10, kDeep = 22, kAlike = 40;
@@ -282,10 +284,12 @@ namespace RampSolver
         /// A right turn beside sweeps, or null. One of them goes around its corner, and passes close by the two that it shares its ends with. The rounder they are, the later. So it splits off
         /// a little later too, or before that, or else it goes around on the shortest way with ends of its own.
         /// wanted, run: where it was asked to run, or 0. compact: not around the outside where that can be avoided. It gets there from the nearest of the same shapes, so asked for the place it already has, it stays as it is.
+        /// outside: it has exits of its own already. Then it keeps them wherever it finds room with them, or it would not even find the place that it has.
         /// </summary>
-        private static Track Beside(Plan plan, string name, Track from, Track to, double turn, double radius, Track fa, Track fb, double split, IList<Track> around, double wanted, double run, bool compact, out string why)
+        private static Track Beside(Plan plan, string name, Track from, Track to, double turn, double radius, Track fa, Track fb, double split, IList<Track> around, double wanted, double run, bool compact, bool outside, out string why)
         {
-            why = null; Func<double, double> later = part => Math.Max(kSplit, split * part); Func<double, double, Track> direct = (part, at) => Outer(plan, name, from, to, turn, radius, fa, fb, later(part), around, at, 0, out _, How.Direct);
+            why = null; Func<int, double, Track> go = (way, at) => Outer(plan, name, from, to, turn, radius, (way & 2) != 0 ? fa : null, (way & 1) != 0 ? fb : null, way == 0 ? 0 : split, around, at, at > 0 ? run : 0, out _, How.Around);
+            Func<double, double> later = part => Math.Max(kSplit, split * part); Func<double, double, Track> direct = (part, at) => Outer(plan, name, from, to, turn, radius, fa, fb, later(part), around, at, 0, out _, How.Direct);
             Func<double> runs = () => plan.ramps[Solver.One(Settings.kOuter, name)];
             if (fa != null && fb != null)
             {
@@ -298,10 +302,11 @@ namespace RampSolver
                     if (t != null && most == 1) return t; double low = most, high = most + 0.25;
                     if (t != null) { while ((high - low) * Math.Abs(wanted - was) > 0.5) { Drop(plan, t); double way = (low + high) / 2; if ((t = there(way)) != null) low = way; else { high = way; t = there(low); } } return t; }
                 }
+                if (outside && wanted > 0) { var t = go(0, wanted); if (t != null) return t; }
                 // Beside straight highways other sizes of a Turbine have room for that, and they are far smaller than one with ramps around the outside. A level for one of the left turns can need those, and ramps with two lanes too.
                 if (compact && plan.limits.RampLanes < 2 && Straight(from) && Straight(to) && plan.stack.Keys.All(x => x.StartsWith("right", StringComparison.Ordinal))) { why = $"{name}: no room beside the left turns"; return null; }
             }
-            Func<int, double, Track> go = (way, at) => Outer(plan, name, from, to, turn, radius, (way & 2) != 0 ? fa : null, (way & 1) != 0 ? fb : null, way == 0 ? 0 : split, around, at, at > 0 ? run : 0, out _, How.Around); int best = -1; double least = 1e9, place = 0;
+            int best = -1; double least = 1e9, place = 0;
             for (int way = 3; way >= 0; way--) { if ((way & 2) != 0 && fa == null || (way & 1) != 0 && fb == null) continue; var t = go(way, 0); if (t == null) continue; double far = t.p.Max(q => q.Length); if (far < least) { least = far; best = way; place = runs(); } Drop(plan, t); }
             return best < 0 ? null : go(best, wanted <= 0 || Math.Abs(place - wanted) < 0.5 ? 0 : wanted);
         }

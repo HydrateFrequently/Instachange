@@ -116,6 +116,8 @@ namespace Instachange
         public void Drag(Drawn plan, Drawn.Handle h, bool one, double? to)
         {
             Hold(plan, true, true); m_Rest = null; m_Single = null; m_Swung = false; if (to == null) return;
+            // It stops at the tightest bend that the player allows, as it does at the end of its slider: below that nothing fits.
+            if (h.knob.EndsWith("_radius", StringComparison.Ordinal) && h.knob != "ring_radius" && m_General.TryGetValue(h.knob == "loop_radius" ? "least_loop_radius" : "least_ramp_radius", out double tight)) to = Math.Max(to.Value, tight);
             // The bend and the straights of a right turn that got wider by itself (see Ends.Split) belong together.
             if (one && h.own != null && m_Held != null && plan.ramps.TryGetValue(h.own.Replace("outer_radius@", "lead@"), out double straight)) m_Held[h.own.Replace("outer_radius@", "lead@")] = straight;
             if (one) { if (h.knob == kSweep) Pulled(h.own, to.Value); else Fix(h.own, to.Value, kFine); if (h.knob == Settings.kOuter) { Lies(plan, h.own); if (to.Value < h.value) Stop(h.own, h.value, to.Value, true); } m_Single = h.own; return; }
@@ -195,7 +197,7 @@ namespace Instachange
             m_Own[Settings.kLedWas + end] = Fixed(Settings.kStub, out double usual) || Held(Settings.kStub, out usual) || plan.used.TryGetValue(Settings.kStub, out usual) ? usual : Sheet.Find(Shape, Settings.kStub)?.usual ?? 30; return true;
         }
         /// <summary>The same for a plan, with its bridges as well. one: for a change of one ramp alone.</summary>
-        public void Hold(Drawn plan, bool one = false, bool always = false) { Hold(plan.type, plan.used, one ? plan.ramps : null, always); m_Steep = plan.steeper; if (m_Held == null) return; m_Swapped = plan.swapped; if (plan.tighter) m_Held[Settings.kTight] = 2; }
+        public void Hold(Drawn plan, bool one = false, bool always = false) { foreach (string x in m_Own.Keys.Where(x => x.StartsWith(Settings.kOuter + "@", StringComparison.Ordinal) && plan.ramps.ContainsKey(x)).ToList()) Lies(plan, x); Hold(plan.type, plan.used, one ? plan.ramps : null, always); m_Steep = plan.steeper; if (m_Held == null) return; m_Swapped = plan.swapped; if (plan.tighter) m_Held[Settings.kTight] = 2; }
         private string[] m_Swapped;
         /// <summary>Sizes of one ramp alone, by names of Solver.One. They belong to the interchange that is being shaped, so the next one begins without them.</summary>
         private readonly Dictionary<string, double> m_Own = new Dictionary<string, double>();
@@ -391,13 +393,15 @@ namespace Instachange
         /// <summary>While sizes give way, nobody needs to see what comes nearest to a try on the way.</summary>
         private bool Giving => m_Firm != null;
         /// <summary>Sizes are held that have not tried to give way yet.</summary>
-        public bool CanGive => (!Single || m_Went && !SingleTurn) && m_Step >= 0 && (m_Held != null || m_Firm != null);
+        public bool CanGive => m_Step >= 0 && (m_Held != null || m_Firm != null);
         /// <summary>
-        /// The last change was a pull of one ramp alone, with Shift. Then no size gives way for it: where it has no room it stops, as in 0.1.0. Only the right turns beside it are laid anew, unless it is one of them.
+        /// The last change was a pull of one ramp alone, with Shift. While that ramp has room no other one moves, also where it only fits with steeper slopes than usual. Where it has none, first the right turns beside it are laid anew, and then other sizes give way as after any other change (owner, 27 December 2026: "Other ramps make room").
         /// </summary>
         public bool Single => m_Single != null;
         /// <summary>The last change was a pull of outer ramps inward. Those stop at their limit too: with other sizes the whole interchange would grow or collapse.</summary>
         private bool Inward => Calm.s_Like == Calm.Like.Now && m_Held != null && m_Held.Keys.Any(x => x.StartsWith(Settings.kOuterMost + "@", StringComparison.Ordinal));
+        /// <summary>When nothing fits now, the right turns are laid anew first, before any other size gives way.</summary>
+        public bool TurnsFirst => m_Went && !SingleTurn;
         private bool SingleTurn => Single && (m_Single.StartsWith("outer_", StringComparison.Ordinal) || m_Single.StartsWith("right", StringComparison.Ordinal) || m_Single.IndexOf("@right", StringComparison.Ordinal) >= 0);
         /// <summary>The ramp that was pulled, or its size, or null.</summary>
         private string m_Single;
@@ -427,9 +431,9 @@ namespace Instachange
         {
             if (m_Step < 0 || m_Held == null && m_Firm == null || Calm.s_Like == Calm.Like.First) return false; // 0.1.0 had no sizes that give way
             // First without the right turns that go along: then those are laid anew, also with other radii, before any other size gives way for them.
-            if (plan == null && m_Went && !SingleTurn) { m_Went = false; m_Free = true; return true; }
-            if (plan == null && !Single && Inward && m_Grows != 1 && GoAlong(m_Grows)) return true;
-            if (Single || Inward) return false;
+            if (plan == null && TurnsFirst) { m_Went = false; m_Free = true; return true; }
+            if (plan == null && Inward && m_Grows != 1 && GoAlong(m_Grows)) return true;
+            if (Inward || Single && plan != null && m_Firm == null) return false;
             if (plan == null && m_Firm == null && MoveOut(said)) return true;
             // Steep from the last step, it would only be asked for once more, and the answer would be the same.
             bool latest = Clicked && m_Fits < 0 && m_Step == Parts.Length;

@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Repeats pulls and other changes that were recorded in the game (src/Test/Reel.cs) with the real tool of two builds, and says where the second one is worse than the first. Needs the .NET SDK 8 and python3, not the game.
 #   tests/replay.sh <commit before> <commit after, or . for the files as they are> <recorded: pull-*.json, change-*.json ...>
+# REPLAY_MODE=session makes them one on top of the other, as they were played: that finds states that nothing gets out of. Then nothing is repeated, because each run goes its own way.
 # The recordings hold the land of somebody's city, so they never go into the repository. A pull that looks worse is repeated before it counts. Ends with 1 when something got worse.
 set -euo pipefail
 here="$(cd "$(dirname "$0")/.." && pwd)"; before="$1"; after="$2"; shift 2; files=(); for f in "$@"; do files+=("$(realpath "$f")"); done
-work="${REPLAY_WORK:-$(mktemp -d)}"; mkdir -p "$work"
+mode="${REPLAY_MODE:-pulls}"; work="${REPLAY_WORK:-$(mktemp -d)}"; mkdir -p "$work"
 build() { # name, commit
   local tree="$here" sign; if [ "$2" != . ]; then tree="$work/$1-tree"; [ -d "$tree" ] || git -C "$here" worktree add -q --detach "$tree" "$2"; fi; sign="V$(git -C "$tree" rev-parse --short=8 HEAD)"; mkdir -p "$work/$1"
   cat > "$work/$1/s.csproj" <<X
@@ -13,7 +14,7 @@ X
   (cd "$work/$1" && dotnet build -c Release -v quiet -nologo -o bin s.csproj 1>&2)
 }
 build before "$before"; build after "$after"
-both() { dotnet "$work/before/bin/s.dll" pulls "$@" >> "$work/before.txt" & dotnet "$work/after/bin/s.dll" pulls "$@" >> "$work/after.txt" & wait; } # side by side, so that both have the same computer
+both() { dotnet "$work/before/bin/s.dll" "$mode" "$@" >> "$work/before.txt" & dotnet "$work/after/bin/s.dll" "$mode" "$@" >> "$work/after.txt" & wait; } # side by side, so that both have the same computer
 rm -f "$work/before.txt" "$work/after.txt"; both "${files[@]}"
-for again in 1 2; do mapfile -t worse < <(python3 "$here/tests/Replay/compare.py" "$work/before.txt" "$work/after.txt" --names); [ ${#worse[@]} -gt 0 ] || break; some=(); for f in "${files[@]}"; do for w in "${worse[@]}"; do case "$f" in *"$w"*) some+=("$f");; esac; done; done; both "${some[@]}"; done
+[ "$mode" = session ] || for again in 1 2; do mapfile -t worse < <(python3 "$here/tests/Replay/compare.py" "$work/before.txt" "$work/after.txt" --names); [ ${#worse[@]} -gt 0 ] || break; some=(); for f in "${files[@]}"; do for w in "${worse[@]}"; do case "$f" in *"$w"*) some+=("$f");; esac; done; done; both "${some[@]}"; done
 echo "Lines of both: $work/before.txt, $work/after.txt"; python3 "$here/tests/Replay/compare.py" "$work/before.txt" "$work/after.txt"
