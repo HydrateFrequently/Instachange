@@ -85,6 +85,9 @@ namespace Instachange
         private CleanTool m_Clean;
         private readonly StringTooltip m_Main = new StringTooltip { path = "instachange" }, m_Kind = new StringTooltip { path = "instachangeKind", color = TooltipColor.Info }, m_Note = new StringTooltip { path = "instachangeNote", color = TooltipColor.Warning }, m_Size = new StringTooltip { path = "instachangeSize" }, m_Bend = new StringTooltip { path = "instachangeBend" };
 
+        /// <summary>The lines of Hints.</summary>
+        private readonly List<StringTooltip> m_Hints = new List<StringTooltip>();
+
         protected override void OnCreate() { base.OnCreate(); m_Tool = World.GetOrCreateSystemManaged<InterchangeTool>(); m_Clean = World.GetOrCreateSystemManaged<CleanTool>(); }
 
         private static LocalizedString Say(string id) => LocalizedString.Id($"{Catalog.kText}[{id}]");
@@ -126,11 +129,16 @@ namespace Instachange
             }
             if (t.OverArrow(out string way)) { m_Main.color = TooltipColor.Info; m_Main.icon = "Media/Mouse/LMB.svg"; m_Main.value = Say(way); AddMouseTooltip(m_Main); return; }
             if (t.KindSaid is string only) { m_Kind.value = Say(only); AddMouseTooltip(m_Kind); return; }
-            if (t.OverRamp) { m_Main.color = TooltipColor.Info; m_Main.icon = null; m_Main.value = Say("DRAG_RAMP"); AddMouseTooltip(m_Main); if (t.Becomes is string next) { m_Kind.value = Say(next); AddMouseTooltip(m_Kind); } return; }
-            if (t.Joined is string to) { m_Main.color = TooltipColor.Info; m_Main.icon = null; m_Main.value = Say(to); AddMouseTooltip(m_Main); return; }
-            if (t.OverHandle && t.CanAlone) { m_Main.color = TooltipColor.Info; m_Main.icon = null; m_Main.value = Say(t.AtStub ? t.Alone ? "DRAG_STUB" : "DRAG_STUBS" : t.Alone ? "DRAG_ONE" : "DRAG_ALL"); AddMouseTooltip(m_Main); if (t.CanTurn) { m_Bend.value = Say("DRAG_SPOKE"); AddMouseTooltip(m_Bend); } if (t.Becomes is string kind) { m_Kind.value = Say(kind); AddMouseTooltip(m_Kind); } return; }
-            if (t.CanBend) { m_Main.color = TooltipColor.Info; m_Main.icon = null; m_Main.value = Say("DRAG_CURVE"); AddMouseTooltip(m_Main); return; }
-            if (t.OverHandle) { m_Main.color = TooltipColor.Info; m_Main.icon = null; m_Main.value = new LocalizedString($"{Catalog.kText}[DRAG_THIS]", null, new Dictionary<string, ILocElement> { ["NAME"] = LocalizedString.Id($"{Catalog.kSetting}[{t.Knob}]") }); AddMouseTooltip(m_Main); return; }
+            if (!t.OverRamp && t.Joined is string to) { m_Main.color = TooltipColor.Info; m_Main.icon = null; m_Main.value = Say(to); AddMouseTooltip(m_Main); return; }
+            if (t.OverRamp || t.OverHandle || t.CanBend)
+            {
+                int n = 0; foreach (string id in Hints.Of(t.OverRamp, t.CanBend && !t.CanAlone, t.AtStub, t.CanAlone, t.Sized, t.CanTurn, t.Becomes))
+                {
+                    if (n == m_Hints.Count) m_Hints.Add(new StringTooltip { path = "instachangeHint" + n, color = TooltipColor.Info }); var hint = m_Hints[n++];
+                    hint.value = id == "DRAG_THIS" ? new LocalizedString($"{Catalog.kText}[{id}]", null, new Dictionary<string, ILocElement> { ["NAME"] = LocalizedString.Id($"{Catalog.kSetting}[{t.Knob}]") }) : Say(id); AddMouseTooltip(hint);
+                }
+                return;
+            }
             var why = t.Refused; bool near = why != null && t.Plan != null; if (near && t.Placed) return; // the game and the panel say what is wrong
             string code = why?.title; int missing = why?.missing ?? 0; m_Main.color = code != null ? TooltipColor.Error : TooltipColor.Info; m_Main.icon = null;
             if (t.Target == null) m_Main.value = Say(t.Done(out _) ?? "POINT");

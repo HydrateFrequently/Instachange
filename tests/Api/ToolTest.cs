@@ -1436,6 +1436,18 @@ internal static class ToolTest
             }
         });
 
+        Test("tool: hints at points are alike", () =>
+        {
+            var texts = Catalog.Texts(); var order = new[] { "Drag:", "Drag sideways:", "Shift + drag:", "Ctrl + drag:", "Ctrl + click:" };
+            foreach (bool ramp in new[] { false, true }) foreach (bool bend in new[] { false, true }) foreach (bool end in new[] { false, true }) foreach (bool alone in new[] { false, true }) foreach (bool sized in new[] { false, true }) foreach (bool turns in new[] { false, true }) foreach (string kind in new[] { null, "KIND_LOOP", "KIND_FLYOVER", "KIND_SWEEP", "KIND_RAMP" })
+            {
+                var says = Hints.Of(ramp, bend, end, alone, sized, turns, kind).Select(id => { Check(Catalog.HasText(id), id + ": no text"); return texts[$"{Catalog.kText}[{id}]"]; }).ToList(); var at = says.Select(x => Array.FindIndex(order, o => x.StartsWith(o, StringComparison.Ordinal))).ToList();
+                Check(at[0] == 0 && at.All(i => i >= 0) && at.Zip(at.Skip(1), (a, b) => a < b).All(x => x) && at.Contains(3), "one line for each action, in one order: " + string.Join(" | ", says)); Check((alone && !bend || ramp) == at.Contains(2), "Shift: " + string.Join(" | ", says)); Check((kind != null) == at.Contains(4), "its next kind: " + string.Join(" | ", says));
+            }
+            // A flyover and an outer ramp differ only in what another kind can be.
+            Check(Hints.Of(false, false, false, true, false, false, "KIND_SWEEP").Take(3).SequenceEqual(Hints.Of(false, false, false, true, false, false, null)), "two ramps, two hints");
+        });
+
         Test("tool: names of settings fit and are told apart", () =>
         {
             var texts = Catalog.Texts(); foreach (var x in texts.Where(x => x.Key.StartsWith(Catalog.kSetting + "[", StringComparison.Ordinal))) Check(x.Value.Length <= 21, $"{x.Key}: {x.Value}"); // the panel cuts off longer ones
