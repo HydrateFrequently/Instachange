@@ -159,7 +159,16 @@ namespace Instachange
             add("Road cloverleaf", "a corner without loop", "open_corner", 1, null);
             foreach (string t in new[] { "Diamond", "Cloverstack" }) { add(t, "lane ends at exit", "lane_drop", 1, null); add(t, "lane ends at exit for good", "lane_drop", 1, () => m_Tool.Set("fix:lane_back", 0)); }
             foreach (string t in new[] { "Diamond", "Cloverleaf" }) add(t, "a longer entry lane", "entry_lane", 310, null);
-            r.Add(C("Diamond, one lane through two of them", Near)); return r;
+            // From there the key goes on to the next multiple of the game's own step.
+            foreach (string t in new[] { "Diamond", "Cloverleaf", "Turbine" }) foreach (bool up in new[] { true, false }) if (Catalog.Tiles.Any(x => x.type == t)) r.Add(C($"{t}, {(up ? "raised" : "lowered")}", () => With(t, () => { m_Tool.choice.elevation = up ? 9 : -4; m_Tool.Set("elevation", up ? 1 : 0); })));
+            r.Add(C("Diamond, raised inside a Pinavia", Inside)); r.Add(C("Diamond, one lane through two of them", Near)); return r;
+        }
+
+        /// <summary>One interchange above another one that is built (owner, 27 December 2026).</summary>
+        private IEnumerator Inside()
+        {
+            yield return Find(false); yield return Empty(); yield return Pick("Pinavia"); yield return Aim(m_Field); Answer("the game takes the Pinavia", Told()); yield return Build(true, false);
+            yield return Pick("Diamond"); m_Tool.Set("rotation", 45); m_Tool.choice.elevation = 15; m_Tool.Set("elevation", 1); yield return Aim(m_Field); var told = Told(); Answer("the game takes the one above it", told); yield return Shot("preview", m_Tool.Plan); yield return Build(true); yield return Empty();
         }
 
         private IEnumerator With(string type, Action set)

@@ -7,6 +7,7 @@
     { "what": "Right turns go along with the roads that they join", "run": ["shaping"], "only": ["stack"] },
     { "what": "Outer ramps pulled inward go inside the loops", "run": ["shaping"], "only": ["cloverleaf"] },
     { "what": "A road end pulled with Shift bends that leg alone and joins without turning the rest", "run": ["joined ends"], "only": ["cloverleaf", "diamond"] },
-    { "what": "Squares with variations: a click shapes it, undo brings it back", "run": ["undo"], "only": ["while shaping"] }
+    { "what": "Squares with variations: a click shapes it, undo brings it back", "run": ["undo"], "only": ["while shaping"] },
+    { "what": "Elevation: the whole interchange raised and lowered, and one above a Pinavia", "run": ["options"], "only": ["raised", "lowered"] }
   ]
 }

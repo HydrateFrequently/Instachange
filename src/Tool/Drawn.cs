@@ -76,6 +76,8 @@ namespace Instachange
         public bool flipped;
         /// <summary>Which of the two roads lies on top, as in Layers, or 0 when they do not cross.</summary>
         public int layers;
+        /// <summary>So much higher, or lower, the whole lies than it would by itself.</summary>
+        public double elevation;
         public readonly Dictionary<string, double> used = new Dictionary<string, double>();
         /// <summary>Sizes of one ramp alone as they came out, by names of Solver.One.</summary>
         public readonly Dictionary<string, double> ramps = new Dictionary<string, double>();
@@ -115,7 +117,7 @@ namespace Instachange
 
         public static Drawn Of(JToken p, Aim aim, double rotation)
         {
-            var d = new Drawn { aim = aim, rotation = rotation, key = p.ToString(Newtonsoft.Json.Formatting.None), type = (string)p["type"], width = (double)p["size_m"][0], depth = (double)p["size_m"][1], across = (double)p["across_m"], top = (double)p["highest_road_m"], tight = (double)p["tightest_ramp_m"], steeper = (bool)p["steeper"], tighter = (bool?)p["tighter"] ?? false, weaves = (bool)p["weaves"], flipped = (bool?)p["flipped"] ?? false, layers = (int?)p["layers"] ?? 0 };
+            var d = new Drawn { aim = aim, rotation = rotation, key = p.ToString(Newtonsoft.Json.Formatting.None), type = (string)p["type"], width = (double)p["size_m"][0], depth = (double)p["size_m"][1], across = (double)p["across_m"], top = (double)p["highest_road_m"], tight = (double)p["tightest_ramp_m"], steeper = (bool)p["steeper"], tighter = (bool?)p["tighter"] ?? false, weaves = (bool)p["weaves"], flipped = (bool?)p["flipped"] ?? false, layers = (int?)p["layers"] ?? 0, elevation = (double?)p["elevation_m"] ?? 0 };
             foreach (var u in (JObject)p["settings_used"]) d.used[u.Key] = (double)u.Value;
             if (p["extremes"] is JObject extremes) foreach (var u in extremes) d.extremes[u.Key] = (double)u.Value; d.extremes["max_height"] = d.top;
             d.swapped = p["swapped"]?.Select(x => (string)x).ToArray(); d.rests = p["road_ends"]; d.turns = p["right_turns"] as JObject;
@@ -236,11 +238,11 @@ namespace Instachange
         /// <summary>The same roads in the same city, to be changed a little and drawn. See Glide.</summary>
         public Drawn OnlyRoads()
         {
-            var d = new Drawn { aim = aim, rotation = rotation, type = type, layers = layers, flipped = flipped }; d.nodes.AddRange(nodes); d.roads.AddRange(roads); d.remove.AddRange(remove); d.lights.AddRange(lights); d.dark.AddRange(dark); return d;
+            var d = new Drawn { aim = aim, rotation = rotation, type = type, layers = layers, elevation = elevation, flipped = flipped }; d.nodes.AddRange(nodes); d.roads.AddRange(roads); d.remove.AddRange(remove); d.lights.AddRange(lights); d.dark.AddRange(dark); return d;
         }
 
         /// <summary>The same roads at another place: only for asking where they lie.</summary>
-        public Drawn Moved(Func<P, P> move) { var d = new Drawn { layers = layers, type = type }; d.roads.AddRange(roads.Select(r => new Road { prefab = r.prefab, track = r.track, from = r.from, to = r.to, curve = r.curve.Select(move).ToArray() })); return d; }
+        public Drawn Moved(Func<P, P> move) { var d = new Drawn { layers = layers, elevation = elevation, type = type }; d.roads.AddRange(roads.Select(r => new Road { prefab = r.prefab, track = r.track, from = r.from, to = r.to, curve = r.curve.Select(move).ToArray() })); return d; }
 
         // ---- handles ----
 
@@ -320,7 +322,7 @@ namespace Instachange
         /// <summary>The arrows at both roads. now: the order from which they lead on. Each stands beside the crossing where the sizes leave most room.</summary>
         public List<Arrow> Arrows(int now)
         {
-            var r = new List<Arrow>(); var can = Solver.Find(type)?.layers; if (can != null && used.TryGetValue("dogbone", out double open) && open > 0) can = can.Where(l => l != Layers.kSecondTunnel).ToArray(); if (layers == 0 || can == null) return r; var taken = Handles().Select(h => h.at.Flat).ToList();
+            var r = new List<Arrow>(); var can = Solver.Find(type)?.layers; if (can != null && used.TryGetValue("dogbone", out double open) && open > 0) can = can.Where(l => l != Layers.kSecondTunnel).ToArray(); if (layers == 0 || can == null) return r; if (elevation != 0) can = can.Where(l => Layers.With(l, elevation) == l).ToArray(); var taken = Handles().Select(h => h.at.Flat).ToList();
             foreach (bool first in new[] { true, false })
             {
                 int up = Layers.Step(now, first, true, can), down = Layers.Step(now, first, false, can); if (up == 0 && down == 0) continue;

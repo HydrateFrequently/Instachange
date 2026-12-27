@@ -103,6 +103,18 @@ namespace RampSolver
         }
         public Limits limits = new Limits();
         public Func<V, double> land;
+        /// <summary>The land as it really is, or null when it is the same. See Raise.</summary>
+        public Func<V, double> real;
+
+        /// <summary>
+        /// Raises or lowers the whole interchange by Limits.raise. It is worked out for land that lies so much higher or lower, so it keeps its shape, and its road ends go along. Only what the game
+        /// makes of each road depends on the real land: Plan.real. Call it once land and limits are there. to: that other land, where it is not simply so much higher everywhere.
+        /// </summary>
+        public void Raise(Func<V, double> to = null)
+        {
+            if (limits.raise == 0 || real != null) return; var was = land; double by = limits.raise; real = was ?? (v => 0); land = to ?? (v => real(v) + by); graded = null;
+            limits.layers = Layers.With((int)limits.layers, by);
+        }
         /// <summary>The land as roads would like it, or null for as it is. See Grade.</summary>
         public Func<V, double> graded;
         /// <summary>Where single legs end that were bent by themselves. The middle lines lead there already.</summary>
@@ -232,7 +244,7 @@ namespace RampSolver
         public Site Mirrored()
         {
             var r = new Site { a = Mirrored(a), b = Mirrored(b), road = road?.Mirrored(), roadWidth = roadWidth, limits = limits, mustStayInside = mustStayInside, ends = ends, tries = tries, seed = seed, flow = flow, size = size, height = height, slopesGiven = slopesGiven, tight = tight, atOnce = atOnce, tighter = tighter, set = set };
-            if (land != null) { var l = land; r.land = v => l(new V(-v.x, v.z)); }
+            if (land != null) { var l = land; r.land = v => l(new V(-v.x, v.z)); } if (real != null) { var l = real; r.real = v => l(new V(-v.x, v.z)); }
             foreach (var t in through) r.through.Add(t.Mirrored());
             r.swapped = swapped; r.flipped = flipped;
             foreach (var g in given) r.given[g.Key] = g.Value;
@@ -259,7 +271,7 @@ namespace RampSolver
 
         public Plan Begin(string type)
         {
-            var p = new Plan(limits) { type = type, moving = moving, land = land, graded = graded, turned = turned, tightest = tighter ? limits : Tighter()?.limits }; p.goals.AddRange(goals);
+            var p = new Plan(limits) { type = type, moving = moving, land = land, real = real, graded = graded, turned = turned, tightest = tighter ? limits : Tighter()?.limits }; p.goals.AddRange(goals);
             foreach (var t in through) { var c = t.Part(t.first, t.Last); c.kind = Kind.Fixed; p.tracks.Add(c); }
             foreach (var g in given) if (g.Key.StartsWith(Settings.kStub + "@", StringComparison.Ordinal)) p.stubs[g.Key.Substring(Settings.kStub.Length + 1)] = g.Value[0];
             foreach (var g in given) if (g.Key.StartsWith(Stack.kLevel + "@", StringComparison.Ordinal)) p.stack[g.Key.Substring(Stack.kLevel.Length + 1)] = (int)g.Value[0];

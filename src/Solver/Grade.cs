@@ -30,7 +30,8 @@ namespace RampSolver
                 for (int n = 0; n < t.Count; n++)
                 {
                     int i = (int)Math.Round(t.p[n].x / kCell) + kHalf, k = (int)Math.Round(t.p[n].z / kCell) + kHalf; if (i < 0 || k < 0 || i >= kSize || k >= kSize) continue;
-                    if (Math.Abs(t.y[n] - y[i, k]) > 0.01) level = false; y[i, k] = t.y[n]; w[i, k] = 12;
+                    var at = new V((i - kHalf) * kCell, (k - kHalf) * kCell); double h = t.y[n] + (site.real == null ? 0 : site.land(at) - site.real(at)); // it is raised with the rest
+                    if (Math.Abs(h - y[i, k]) > 0.01) level = false; y[i, k] = h; w[i, k] = 12;
                 }
             m_Y = y; if (level) return;
             // While a size is dragged one question after the other comes for the same land. It is read each time, but smoothing it takes much longer than that.

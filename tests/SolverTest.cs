@@ -71,7 +71,7 @@ internal static class SolverTest
         // The game refuses a joint where a road goes onto a bridge or into a cutting beside it.
         foreach (var m in p.meetings.Where(m => m.same && !m.aside && !m.a.level && !m.b.level && (m.a.kind == Kind.Ramp || m.b.kind == Kind.Ramp) && m.a.kind != Kind.Road && m.b.kind != Kind.Road))
         {
-            var kinds = new HashSet<int>(); double lo = 1e9, hi = -1e9; Action<Track, int[]> add = (t, at) => { for (int i = at.Min(); i <= at.Max(); i++) { double y = t.y[i] - p.Ground(t, i); lo = Math.Min(lo, y); hi = Math.Max(hi, y); kinds.Add(new[] { -12.0, -4, -2, 2, 4 }.Count(x => y > x)); } };
+            var kinds = new HashSet<int>(); double lo = 1e9, hi = -1e9; Action<Track, int[]> add = (t, at) => { for (int i = at.Min(); i <= at.Max(); i++) { double y = t.y[i] - p.Real(t, i); lo = Math.Min(lo, y); hi = Math.Max(hi, y); kinds.Add((p.real == null || Layers.Heaps(p) ? new[] { -12.0, -4, -2, 2, 4 } : Layers.Shapes(p) ? new[] { 4.0 } : new[] { -4.0, 4 }).Count(x => y > x)); } }; // raised or lowered it may lie from 2 to 4 m high: that is on the ground too, and only beside a bridge the game cuts it there
             add(m.a, m.ia); add(m.b, m.ib); Check(kinds.Count == 1, $"{what}: {m.a.name} and {m.b.name} join from {lo:0.0} to {hi:0.0} m above the ground at {m.at}");
         }
         // Ramps reach a roundabout from outside and end on it.
@@ -103,10 +103,10 @@ internal static class SolverTest
     /// <summary>What passes under another road is a tunnel, or that one is a bridge: the game can't lead a road on the ground over an open cutting.</summary>
     private static void Under(string what, Plan p)
     {
-        if (Layers.Open(p) || Layers.Heaps(p)) return; // there every road that crosses another is made a bridge
+        if (Layers.Shapes(p)) return; // there every road that crosses another is made a bridge
         foreach (var m in p.meetings.Where(m => !m.same && m.a.kind != Kind.Fixed && m.b.kind != Kind.Fixed))
         {
-            Track low = m.Under, up = m.Over; double lo = (m.aOver ? m.ib : m.ia).Min(i => low.y[i] - p.Ground(low, i)), hi = (m.aOver ? m.ib : m.ia).Max(i => low.y[i] - p.Ground(low, i)), top = (m.aOver ? m.ia : m.ib).Min(i => up.y[i] - p.Ground(up, i));
+            Track low = m.Under, up = m.Over; double lo = (m.aOver ? m.ib : m.ia).Min(i => low.y[i] - p.Real(low, i)), hi = (m.aOver ? m.ib : m.ia).Max(i => low.y[i] - p.Real(low, i)), top = (m.aOver ? m.ia : m.ib).Min(i => up.y[i] - p.Real(up, i));
             Check(lo > -2.2 || hi < -11.9 || top > 8, $"{what}: {low.name} lies {-hi:0.0} to {-lo:0.0} m deep under {up.name}, which is {top:0.0} m above the ground at {m.at}");
         }
     }
@@ -122,7 +122,7 @@ internal static class SolverTest
         Func<int, double> up = i =>
         {
             V at = b.At(i / (double)n), way = b.At(Math.Min(n, i + 1) / (double)n) - b.At(Math.Max(0, i - 1) / (double)n), side = new V(way.z, -way.x) * (b.width / 2 / Math.Max(0.01, way.Length));
-            double y = b.Height(i / (double)n), l = y - p.Ground(at + side), r = y - p.Ground(at - side); return l * r <= 0 ? 0 : Math.Abs(l) < Math.Abs(r) ? l : r;
+            double y = b.Height(i / (double)n), l = y - p.Real(at + side), r = y - p.Real(at - side); return l * r <= 0 ? 0 : Math.Abs(l) < Math.Abs(r) ? l : r;
         };
         Func<int, int> kind = i => up(i) >= 4 ? 1 : up(i) <= -12 ? -2 : up(i) <= -4 ? -1 : 0;
         int from = (int)Math.Round(t * n), to = from, k = kind(from); while (from > 0 && kind(from - 1) == k) from--; while (to < n && kind(to + 1) == k) to++;
@@ -133,7 +133,7 @@ internal static class SolverTest
     /// <summary>Two roads that count as roads on the ground may not cross: the game refuses that, whatever their heights.</summary>
     private static void Grounded(string what, Pieces c, Plan p)
     {
-        if (!p.Uneven && p.limits.layers < 3) return; if (Layers.Open(p) || Layers.Heaps(p)) { Bridged(what, c, p); return; }
+        if (!p.Uneven && p.limits.layers < 3 && p.real == null) return; if (Layers.Shapes(p)) { Bridged(what, c, p); return; }
         for (int i = 0; i < c.bits.Count; i++) for (int k = 0; k < i; k++)
         {
             Bit a = c.bits[i], b = c.bits[k]; if (a.from == b.from || a.from == b.to || a.to == b.from || a.to == b.to || (a.At(0.5) - b.At(0.5)).Length > (a.length + b.length) / 2 + 30) continue;
@@ -267,6 +267,8 @@ internal static class SolverTest
         }
         return false;
     }
+
+    private static readonly List<string> s_Raised = new List<string>(), s_Moved = new List<string>();
 
     private static int Main(string[] args)
     {
@@ -755,7 +757,22 @@ internal static class SolverTest
                 var q = Run(s, r); if (q.Best == null) { lock (s_Lock) buried.Add($"{what}: {q.Why}"); return; } var p = q.Best; Check(Layers.Of(p) == layers, $"{what}: it has {Layers.Of(p)}"); Sound(what, p); Under(what, p); p.Trim(); Cut(what, r, p);
             });
         }
-        if (args.Contains("stars")) work = stars; else if (args.Contains("roads")) work = work.Skip(wide).ToList(); else if (args.Contains("layers")) work = work.Skip(ordered).Take(wide - ordered).ToList();
+        // Raised and lowered as a whole: every type, by the steps of the game, on level land and on hills, and with each order that it takes.
+        var raised = new List<Action>(); double[] lifts = { 1.25, 2.5, 3.75, 5, 7.5, 10, 30, 50, -1.25, -3.75, -5, -10, -20 };
+        foreach (var x in kinds.Where(x => !x.drawn)) foreach (double up in lifts) foreach (int at in new[] { 0, 1, 2, 3 })
+        {
+            var r = x; double lift = up; int kind = at; if (kind == 3 && r.layers.Length == 0) continue; raised.Add(() =>
+            {
+                int order = kind < 3 ? 0 : r.layers[Array.IndexOf(lifts, lift) % r.layers.Length]; string what = FormattableString.Invariant($"{r.name}, raised by {lift}, {(kind == 0 ? "level" : kind == 1 ? "hills" : kind == 2 ? "a road below" : "layers " + order)}");
+                Func<double, Site> raise = to => { var s = Place(r, 90, 0, 24); s.ends = r.joins == "end"; s.limits.layers = order; if (kind == 1) s.land = v => 7 * (Math.Sin(v.x / 310) * Math.Cos(v.z / 360 + 1) + Math.Sin((v.x + v.z) / 430 + 2)); if (kind == 2) s.through.Add(Track.Through("street", Kind.Fixed, new[] { new V(260, -900), new V(260, 900) }, 5, new[] { 0.0, 0 })); Check(Settings.Set(s, "elevation", new[] { to }) == null, what); s.Raise(); return s; };
+                var q = Run(raise(lift), r); var usual = Run(raise(0), r); if (usual.Best == null) return; if (q.Best == null) { lock (s_Lock) s_Raised.Add($"{what}: {q.Why}"); return; }
+                var p = q.Best; Sound(what, p); Under(what, p); p.Trim(); Level(what, p); Cut(what, r, p); Under(what + ", cut", p); if (kind != 0) return;
+                foreach (var t in p.tracks.Where(t => t.kind == Kind.Main || t.kind == Kind.Road && !t.level)) foreach (int i in new[] { 0, t.Count - 1 }) if (t.p[i].Length > 300 && !p.joints.Any(j => j.names.Length > 1 && j.names.Contains(t.name) && (j.at - t.p[i]).Length < 5)) Check(Math.Abs(t.y[i] - lift) < 1, $"{what}: {t.name} ends {t.y[i]:0.0} m high");
+                // It keeps its shape: the same sizes, and every road just so much higher.
+                var was = usual.Best; was.Trim(); double off = was.used.Max(u => Math.Abs(u.Value - p.used[u.Key]) / Math.Max(1, Math.Abs(u.Value))), apart2 = p.tracks.Zip(was.tracks, (a, b) => a.Count != b.Count ? 99 : a.y.Zip(b.y, (y, z) => Math.Abs(y - z - lift)).Max()).Max(); if (off > 0.001 || apart2 > 0.1) lock (s_Lock) s_Moved.Add($"{what}: sizes {off:P0}, heights {apart2:0.0} m");
+            });
+        }
+        if (args.Contains("raised")) work = raised; else if (args.Contains("stars")) work = stars; else if (args.Contains("roads")) work = work.Skip(wide).ToList(); else if (args.Contains("layers")) work = work.Skip(ordered).Take(wide - ordered).ToList();
         if (args.Contains("stumps")) work = work.Skip(hilly - 33).Take(33).ToList();
         if (args.Contains("slopes")) work = work.Skip(hilly).Skip(Solver.Recipes.Count(x => !x.drawn) * 10).Take(21).ToList();
         if (args.Contains("hills")) work = work.Skip(hilly).Take(ordered - hilly).ToList(); if (args.Contains("guide")) work = work.Skip(guide).Take(guideTo - guide).ToList(); if (args.Contains("place")) work = work.Skip(hilly).Take(Solver.Recipes.Count(x => !x.drawn)).ToList();
@@ -772,6 +789,7 @@ internal static class SolverTest
             };
             string one = found(1), more = found(4); Check(one == more, $"{r.name}, {set}: {one} on one processor, and {more} on four"); n++;
         }
+        foreach (string x in s_Raised.OrderBy(x => x)) Console.WriteLine("raised, nothing fits: " + x); foreach (string x in s_Moved.OrderBy(x => x)) Console.WriteLine("raised, another shape: " + x);
         foreach (string x in slow) Console.WriteLine("slow: " + x);
         foreach (string x in hills) Console.WriteLine("hills, nothing fits: " + x);
         foreach (string x in buried) Console.WriteLine("layers, nothing fits: " + x); Check(buried.Count < 35, buried.Count + " orders give nothing");

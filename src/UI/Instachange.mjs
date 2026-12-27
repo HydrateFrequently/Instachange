@@ -18,7 +18,7 @@ const { getModule } = window["cs2/modding"];
 
 const OPTIONS = "game-ui/game/components/tool-options/";
 const { Section } = parts(OPTIONS + "mouse-tool-options/mouse-tool-options.tsx", "Section");
-const { ToolButton } = parts(OPTIONS + "tool-button/tool-button.tsx", "ToolButton");
+const { ToolButton, StepToolButton } = parts(OPTIONS + "tool-button/tool-button.tsx", "ToolButton", "StepToolButton");
 const { Slider } = parts("game-ui/common/input/slider/slider.tsx", "Slider");
 const { Checkbox } = parts("game-ui/common/input/toggle/checkbox/checkbox.tsx", "Checkbox");
 const { AutoNavigationScope } = parts("game-ui/common/focus/auto-navigation-scope.tsx", "AutoNavigationScope");
@@ -28,7 +28,7 @@ const UP = "Media/Glyphs/ThickStrokeArrowUp.svg", DOWN = "Media/Glyphs/ThickStro
 const LOCK = "Media/Glyphs/Lock.svg", OPEN = "Media/Glyphs/OpenLock.svg", TURN = "Media/Glyphs/ArrowCircular.svg", MONEY = "Media/Game/Icons/Money.svg";
 const icon = name => `coui://ui-mods/instachange/${name}.svg`;
 
-const state$ = bindValue("instachange", "state", "{}");
+const state$ = bindValue("instachange", "state", "{}"), step$ = bindValue("tool", "elevationStep", 10);
 const set = (name, value) => trigger("instachange", "set", name, Number(value));
 /** For everything that one click changes: the second click of a double one doesn't count. Sliders and hovering use set. */
 const click = (name, value) => trigger("instachange", "click", name, Number(value));
@@ -90,6 +90,21 @@ function Stepper({ value, less, more, onLess, onMore, lessTip, moreTip, tip, les
         h(Tooltip, { tooltip: tip }, h("div", { className: `${field.numberField} instachange-value${dim ? " instachange-dim" : ""}` }, value)),
         h(ToolButton, { className: field.endButton, src: more || UP, tooltip: moreTip, disabled: moreOff, onSelect: onMore }));
 }
+
+/**
+ * Raises or lowers the whole interchange, with the parts of the game's own Elevation row: its keys, its step sizes and its sounds. The step is the game's own too, so it is the same here as for roads.
+ * A key counts each time it is pressed. Only of two clicks in a row the second one doesn't.
+ */
+function Elevation({ s, texts, mouse }) {
+    const { t } = texts, step = useValue(step$), go = up => () => { (mouse.current ? click : set)("elevation", up); mouse.current = false; };
+    const button = (up, shortcut, sound, end) => h(ToolButton, { className: up ? field.endButton : field.startButton, src: up ? UP : DOWN, tooltip: t(up ? "RAISE" : "LOWER"), shortcut, selectSound: sound, disabled: end, onSelect: go(up) });
+    return h(Line, { title: t("ELEVATION") },
+        button(0, "Decrease Elevation", "decrease-elevation", s.elevation <= s.lowest),
+        h(Tooltip, { tooltip: t("ELEVATION_HINT") }, h("div", { className: `${field.numberField} instachange-value` }, `${String(s.elevation).replace("-", "\u2212")} m`)),
+        button(1, "Increase Elevation", "increase-elevation", s.elevation >= s.highest),
+        h(StepToolButton, { tooltip: t("STEP"), values: STEPS, selectedValue: step, onSelect: v => trigger("tool", "setElevationStep", v) }));
+}
+const STEPS = [10, 5, 2.5, 1.25];
 
 /** The value of a slider while it moves, and what to call when it does. The tool answers some frames later: until then the slider stays where it was put. */
 function useSlide(value, step, onSet) {
@@ -215,7 +230,7 @@ function Settings() { const s = useTool(); return s && h(Panel, { s }); }
  * (owner, 27 December 2026). As many settings of the open tab as have room stand below the tabs, the most used first, and the others follow in Advanced. A dot on the other tab says that the advice speaks of a setting there.
  */
 function Panel({ s }) {
-    const [tab, open] = useState(opened), show = name => { opened = name; open(name); };
+    const mouse = useRef(false), [tab, open] = useState(opened), show = name => { opened = name; open(name); };
     const texts = useTexts(), edge = useEdge(), { t } = texts, p = s.plan, sides = s.place === "highway" || s.place === "ends", crossing = s.place === "crossing", fixed = crossing || s.place === "joined", turns = v => () => click("rotation", s.rotation + v);
     const own = (name, least, most, step, unit, value) => ({ name, least, most, step, unit, value, fixed: true });
     const line = (row, name, about, off) => h(SizeRow, { key: row.name, row, texts, name, about, off, onSet: (v, by = set) => by(row.name, v) });
@@ -235,7 +250,7 @@ function Panel({ s }) {
         !many && line(own("angle", s.leastAngle, s.mostAngle, 1, "°", s.angle), t("ANGLE"), t("ANGLE_HINT"), !s.hasAngle), ...bends, line(own("gap", 20, 80, 1, "m", s.gap || 24), t("GAP"), t("GAP_HINT"), !s.hasGap)].filter(Boolean);
     const rows = s.rows.filter(r => r !== height), here = rows.filter(r => HIGHWAYS.has(r.name) === highways), most = [...here.filter(r => r.main), ...here.filter(r => !r.main && r.section === "shape")], ordered = [...most, ...here.filter(r => !most.includes(r))];
     // What stands below the tabs, and what is left of the place and of the solver's settings.
-    const room = kRows - 8 - (road ? 1 : 0) - (s.type ? 0 : 1), all = [...(highways ? place : []), ...ordered.map(sized)], shown = all.slice(0, room), left = highways ? place.slice(room) : [], rest = ordered.slice(Math.max(0, room - (all.length - ordered.length)));
+    const room = kRows - 9 - (road ? 1 : 0) - (s.type ? 0 : 1), all = [...(highways ? place : []), ...ordered.map(sized)], shown = all.slice(0, room), left = highways ? place.slice(room) : [], rest = ordered.slice(Math.max(0, room - (all.length - ordered.length)));
     // Simple also keeps what the player has set and what the advice speaks of, so nothing works out of sight. At the end it moves nothing.
     const extra = s.advanced ? [] : [...left.filter(x => x.key === "bend" && s.hasBend && (s.bend || s.bendSplit) || x.key === "secondBend" && s.hasSecondBend && (s.secondBend || s.secondBendSplit)), ...rest.filter(r => r.fixed || r.advised).map(sized)];
     const part = section => rest.filter(r => r.section === section); // one title for a few settings of the highways, so that all of them have room
@@ -249,13 +264,14 @@ function Panel({ s }) {
                 h(Button, { variant: "flat", className: "instachange-button", disabled: !s.anyFixed, onSelect: () => click("reset", 1) }, t("RESET"))),
             h(Status, { s, texts }),
             h(Tooltip, { tooltip: t(other + "_HINT") }, h("div", null, h(Button, { variant: "flat", className: "instachange-button", onSelect: () => click("advanced", s.advanced ? 0 : 1) }, t(other))))),
-        h("div", { className: "instachange-lines" },
+        h("div", { className: "instachange-lines", onMouseDown: () => { mouse.current = true; } },
             h(Line, { title: t("SNAP") }, toggle(texts, s, "snapRoads", "Media/Tools/Snap Options/ExistingGeometry.svg", "SNAP_ROADS"), toggle(texts, s, "snapEnds", icon("ends"), "SNAP_ENDS")),
             road && h(Line, { title: t("THROUGH") }, [[icon("through-highway"), t("THROUGH_HIGHWAY")], [icon("through-single"), t("THROUGH_SINGLE")], [icon("through-avenue"), t("THROUGH_AVENUE")]].map(([src, tooltip], i) =>
                 h(ToolButton, { key: i, src, selected: s.through === i, disabled: s.place === "highway" || crossing, tooltip, onSelect: () => click("through", i) }))),
             h(Line, { title: t("PREFER") }, toggle(texts, s, "compact", icon("compact")), toggle(texts, s, "flow", icon("flow")), toggle(texts, s, "low", icon("low"))),
             h(Line, { title: t(fixed ? "FLIP" : sides ? "SIDE" : "ROTATION") }, flip,
                 !fixed && (sides ? h(ToolButton, { src: TURN, tooltip: t("SIDE_HINT"), onSelect: turns(180) }) : h(Stepper, { value: `${s.rotation}°`, less: LEFT, more: RIGHT, tip: t("ROTATION_HINT"), onLess: turns(-15), onMore: turns(15) }))),
+            h(Elevation, { s, texts, mouse }),
             // Another go at a picked type finds nearly the same again, so this is only for "Best fit".
             !s.type && h(Line, { title: t("VARIANT") }, h(Stepper, { value: s.variant, less: LEFT, more: RIGHT, tip: t("VARIANT_HINT"), lessTip: t("PREVIOUS"), moreTip: t("NEXT"), lessOff: s.variant <= 1, onLess: () => click("variant", -1), onMore: () => click("variant", 1) }))),
         h(Scrollable, { className: "instachange-group instachange-sizes", vertical: true, trackVisibility: "reserve" },

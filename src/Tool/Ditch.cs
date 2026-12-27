@@ -8,7 +8,7 @@ namespace Instachange
     /// <summary>
     /// The open ditch of a plan whose lower road lies in one (Layers.kFirstDitch and kSecondDitch): which height above the ground the game has to take
     /// each road for, and how the land beside the ditch is to be shaped. The same for a plan whose upper roads lie on raised land (kFirstRaised and
-    /// kSecondRaised), which is a ditch upside down. Knows nothing of the game.
+    /// kSecondRaised), which is a ditch upside down. An interchange that is lowered as a whole lies in a ditch too, with all of its roads. Knows nothing of the game.
     /// </summary>
     internal sealed class Ditch
     {
@@ -31,6 +31,8 @@ namespace Instachange
         private double m_Deep, m_Apart;
         /// <summary>The roads lie on raised land, and in no ditch.</summary>
         public readonly bool raised;
+        /// <summary>The whole interchange is lowered. Then a border over a road below counts too, not only the middle.</summary>
+        private bool m_Lowered;
         private Ditch(bool raised) { this.raised = raised; from = new V(1e9, 1e9); to = new V(-1e9, -1e9); }
         /// <summary>The roads of the plan that lie in it, or on the raised land.</summary>
         public readonly List<Drawn.Road> roads = new List<Drawn.Road>();
@@ -43,14 +45,15 @@ namespace Instachange
         /// </summary>
         public static Ditch Of(Drawn plan, Func<V, double> ground, Func<string, double> width, IEnumerable<KeyValuePair<Curved, double>> others = null)
         {
-            if (plan == null) return null; if (plan.layers == Layers.kFirstRaised || plan.layers == Layers.kSecondRaised) return Heap(plan, ground, width, others); if (plan.layers != Layers.kFirstDitch && plan.layers != Layers.kSecondDitch) return null;
-            var r = new Ditch(false);
+            if (plan == null) return null; if (plan.layers == Layers.kFirstRaised || plan.layers == Layers.kSecondRaised) return Heap(plan, ground, width, others); bool lowered = plan.elevation < 0; if (!lowered && plan.layers != Layers.kFirstDitch && plan.layers != Layers.kSecondDitch) return null;
+            // Raised as a whole, the lower road of a ditch can come up above the ground. It still counts for the roads that pass over it, though nothing is dug for it.
+            double spare = Math.Max(0, plan.elevation); var r = new Ditch(false) { m_Lowered = lowered };
             foreach (var x in plan.roads)
             {
                 var c = new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]); int n = Math.Max(2, (int)Math.Ceiling(((x.curve[1].Flat - x.curve[0].Flat).Length + (x.curve[2].Flat - x.curve[1].Flat).Length + (x.curve[3].Flat - x.curve[2].Flat).Length) / kStep)); double half = width(x.prefab) / 2; bool any = false;
                 for (int i = 0; i <= n; i++)
                 {
-                    var p = c.At(i / (double)n); double deep = ground(p.Flat) - p.y; if (deep < 0.5) continue; if (deep > 2) any = true; r.m_Deep = Math.Max(r.m_Deep, deep);
+                    var p = c.At(i / (double)n); double deep = ground(p.Flat) - p.y; if (deep + spare < 0.5) continue; if (deep + spare > (lowered ? 0.5 : 2)) any = true; r.m_Deep = Math.Max(r.m_Deep, deep);
                     r.Add(new Spot { at = p.Flat, y = p.y, half = half });
                     r.from = new V(Math.Min(r.from.x, p.x), Math.Min(r.from.z, p.z)); r.to = new V(Math.Max(r.to.x, p.x), Math.Max(r.to.z, p.z));
                 }
@@ -108,10 +111,10 @@ namespace Instachange
         private static long Cell(int x, int z) => ((long)x << 32) ^ (uint)z;
 
         /// <summary>The lowest that the sides of the ditch lie at a place, seen from the roads in it below a height, or a very large number.</summary>
-        private double Side(V at, double rise, double below)
+        private double Side(V at, double rise, double below, V way = default, double half = 0)
         {
-            double r = 1e9, far = Reach(rise); for (int x = Floor(at.x - far), e = Floor(at.x + far); x <= e; x++) for (int z = Floor(at.z - far), f = Floor(at.z + far); z <= f; z++)
-                if (m_Cells.TryGetValue(Cell(x, z), out var l)) foreach (var s in l) if (s.y <= below) r = Math.Min(r, s.y + rise * Math.Max(0, (s.at - at).Length - s.half - kFlat));
+            double r = 1e9, far = Reach(rise) + half; for (int x = Floor(at.x - far), e = Floor(at.x + far); x <= e; x++) for (int z = Floor(at.z - far), f = Floor(at.z + far); z <= f; z++)
+                if (m_Cells.TryGetValue(Cell(x, z), out var l)) foreach (var s in l) if (s.y <= below) r = Math.Min(r, s.y + rise * Math.Max(0, (half > 0 ? Layers.Away(s.at - at, way, half) : (s.at - at).Length) - s.half - kFlat));
             return r;
         }
 
@@ -123,10 +126,10 @@ namespace Instachange
         /// that is none, because the road lies on the ground there, and over the ditch it is a bridge. On raised land it is none too, and a bridge over other
         /// roads. way, half: the direction of the road there and half its width.
         /// </summary>
-        public double Node(P at, double own, V way = default, double half = 0) => raised ? Over(at.Flat, at.y, way, half, kHigh) ? kBridge : 0 : at.y - Side(at.Flat, kOwn, at.y - kApart) >= kHigh ? Math.Max(own, kBridge) : Math.Max(own, 0);
+        public double Node(P at, double own, V way = default, double half = 0) => raised ? Over(at.Flat, at.y, way, half, kHigh) ? kBridge : 0 : at.y - Side(at.Flat, kOwn, at.y - kApart, way, m_Lowered ? half : 0) >= kHigh ? Math.Max(own, kBridge) : Math.Max(own, 0);
 
         /// <summary>The same for the middle of a piece: a bridge as soon as any place of it is.</summary>
-        public double Middle(IList<P> along, double own, double half = 0) => raised ? Enumerable.Range(0, along.Count).Any(i => Over(along[i].Flat, along[i].y, along[Math.Min(along.Count - 1, i + 1)].Flat - along[Math.Max(0, i - 1)].Flat, half, kBridge)) ? kBridge : 0 : along.Any(p => p.y - Side(p.Flat, kOwn, p.y - kApart) >= kBridge) ? Math.Max(own, kBridge) : Math.Max(own, 0);
+        public double Middle(IList<P> along, double own, double half = 0) => raised ? Enumerable.Range(0, along.Count).Any(i => Over(along[i].Flat, along[i].y, along[Math.Min(along.Count - 1, i + 1)].Flat - along[Math.Max(0, i - 1)].Flat, half, kBridge)) ? kBridge : 0 : Enumerable.Range(0, along.Count).Any(i => along[i].y - Side(along[i].Flat, kOwn, along[i].y - kApart, along[Math.Min(along.Count - 1, i + 1)].Flat - along[Math.Max(0, i - 1)].Flat, m_Lowered ? half : 0) >= kBridge) ? Math.Max(own, kBridge) : Math.Max(own, 0);
 
         /// <summary>The corners of the land that the sides reach, with these degrees.</summary>
         public void Area(double sides, out V from, out V to) { double far = Reach(Rise(sides)); from = this.from - new V(far, far); to = this.to + new V(far, far); }

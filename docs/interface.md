@@ -146,6 +146,7 @@ The numbers are made up. What each part means:
 - **`right_turns`:** the shape of each right turn between two highways that cross, as six numbers. Twelve for one that had to go elsewhere: the last six are the shape that it had before, and it goes back there at rest once there is room again. Only for giving back as `right_turns` in the question. **New**
 - **`road_ends`:** for each new highway and road from where to where it is built, before `leg_length` is added, and from where to where something needs it. Only for giving back as `road_ends` in the question.
 - **`flipped`:** it is the mirror image, as `flip` asked for.
+- **`elevation_m`:** how far the whole interchange is raised or lowered, see [below](#raised-and-lowered-as-a-whole). **New**
 - **`ramp_settings`:** sizes of single ramps as they came out: how far out an outer ramp runs, and a `reach` that had to be longer than asked. Only to show, they are not needed to get the same plan again.
 - **`layers`:** which road lies on top, 0 when no through roads cross: 1 the second road on a bridge over the first, 2 the first over the second, 3 the first in a tunnel under the second, 4 the second in a tunnel under the first. The same numbers as the general setting `layers`; left out or 0, the type decides, as before. `Describe` lists for each type which it takes. 5 is the first in an open ditch under the second, 6 the second in one under the first, 7 the first on raised land over the second, and 8 the second on it over the first. **Only the player's tool can build these four:** the game refuses them unless it is told which roads are bridges (docs/game.md, "Open ditches" and "Raised land"), and nothing in the answer says that yet. So leave `layers` at 0 to 4.
 - **`ramp_levels`:** for each ramp that crosses other roads `[now, least, most]`: over how many of them it passes, the lowest first, and what the order of the highways allows it. Whether it fits there only trying shows: often the ramp needs other sizes for it. The setting `"level@left_out": 1` puts that ramp on such a level; without it the type decides. The ramp keeps the height of the roads at its ends and is highest halfway along.
@@ -255,6 +256,17 @@ For both:
 - On empty land the question itself has to be turned too: 180 degrees less the angle between the roads, `bend_radius` and `bend_behind_radius` of the first highway swapped, those of the second with the other sign. Roads that are there stay as they are, so where they cross at a slant other sizes may be needed.
 - Where a highway ends, the image can differ by a few metres, up to about 35 m at the Y types: lanes always end and begin on the side that the traffic rules want.
 - The image of a partial cloverleaf A is a partial cloverleaf B; `type` stays the one that was asked for.
+
+### Raised and lowered as a whole
+
+**New since 0.1.0.** The setting `elevation`, from -20 to 50 m, usual 0, raises or lowers everything, so that one interchange can stand above another one.
+
+- All heights and limits count from the raised level: `max_height`, `max_cutting`, `leg_to_ground`. Only `highest_road_m` is measured from the land as it is. A plan says its `elevation_m`.
+- New road ends stop at the raised level, in the air. Ends that join a road, and highways that are there, go back to the height of the road that is there, as steeply as they may. Without room for that the answer is `too_short` or `too_steep`.
+- `clearance_existing` counts between the raised roads and those that are there.
+- A lowered interchange lies in an open ditch that Instachange digs when the player builds. **For a plan that you build yourself use 0 or more.** With another value than 0 there are no tunnels: `layers` 3 and 4 become the ditches 5 and 6.
+- At some values an upper bridge comes out up to 4 m higher or lower than the rest, because the game refuses a joint that lies half on the ground and half on a bridge.
+- Over water nothing is lowered.
 
 ### `joints` and `posts`
 

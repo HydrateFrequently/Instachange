@@ -26,6 +26,8 @@ var roads = new Pieces(plan);      // roads.bits: one game road each; roads.node
 - The solver only knows traffic on the right. For traffic on the left, solve `site.Mirrored()` and call `Mirror()` on the `Pieces`.
 - `site.flipped` gives the mirror image of any interchange. The recipe works in the mirrored place with the first highway driven the other way (`Site.Turned`), and `Plan.Flipped` turns the plan back, so traffic keeps to its side. Heights, lanes and the score are worked out on the real place. The player's "Flip" button and `flip` in the interface use it, so no type needs a tile for its other side.
 
+- `limits.raise` (setting `elevation`) lifts or lowers everything. `site.Raise()` then moves the **land** that the solver works with (`site.land`, `Plan.Ground`) and keeps the land as it is in `site.real` (`Plan.Real`), which is null at 0. Shapes, limits and road ends count from the first. Whatever the game decides by height counts from the second: which piece is a bridge, pillars, joints, ditches. Use `Real` for every new rule of that sort. Highways that are there are lifted where ramps need it (`Layers.Lift`) and come back to their own height.
+
 ## The question: `Site`
 
 | Field | Meaning |
@@ -126,6 +128,7 @@ General settings, in metres, degrees and percent:
 | `extra_lane`, `entry_lane` | 140 each | | `max_height` | 40 |
 | `leg_length` | 30 | | `leg_to_ground` | 1 |
 | `leg_radius` | 700 | | `max_cutting` | 9 |
+| `elevation` | 0 | | | |
 | `ramp_slope` | 6 | | `longest_span` | 80 |
 | `highway_slope` | 4 | | `pillar_gap` | 3.5 |
 | `road_slope` | 6 | | `weave_distance` | 600 |
