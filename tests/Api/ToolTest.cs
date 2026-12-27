@@ -1475,6 +1475,17 @@ internal static class ToolTest
             }
         });
 
+        Test("tool: the Stack through the middle, opposite flyovers side by side", () =>
+        {
+            // Where highways cross squarely. On a slant, or with four lanes, there is no room for it and they cross as in the usual one.
+            foreach (int lanes in new[] { 2, 3 })
+            {
+                var land = new FakeCity(); var c = Pick("Stack"); c.SetLanes(lanes, false); c.Take(Preset.Of("Stack").First(p => p.name == "Through the middle")); var d = Plan(land, c, Aim.At(land, new V(), c), $"through the middle, {lanes} lanes"); if (d == null) continue;
+                Func<string, List<V>> along = t => d.roads.Where(r => r.track == t).SelectMany(r => Enumerable.Range(0, 21).Select(i => { double k = i / 20.0, u = 1 - k; return r.curve[0].Flat * (u * u * u) + r.curve[1].Flat * (3 * u * u * k) + r.curve[2].Flat * (3 * u * k * k) + r.curve[3].Flat * (k * k * k); })).ToList();
+                foreach (var pair in new[] { ("left1", "left3"), ("left2", "left4") }) { var a = along(pair.Item1); var b = along(pair.Item2); double near = a.Min(p => b.Min(q => (p - q).Length)); Check(a.Count > 0 && b.Count > 0 && near > 20, $"{lanes} lanes: {pair.Item1} and {pair.Item2} come within {near:0} m"); }
+            }
+        });
+
         Test("tool: the icons of the squares are turned as the interchange is", () =>
         {
             Func<Drawn, List<V>> places = d => d.roads.Where(r => !r.track.StartsWith("A") && !r.track.StartsWith("B") && !r.track.StartsWith("road")).SelectMany(r => new[] { r.curve[0].Flat, r.curve[3].Flat }).ToList();

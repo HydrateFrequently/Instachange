@@ -33,7 +33,7 @@ namespace Instachange
         {
             For("Turbine", null, P("Usual", ""), P("Round", "sweep_roundness=100"), P("Long ovals", "sweep_roundness=0,sweep_size=300"), P("Wide", "sweep_size=400"), P("Separate exits", "shared_exits=0")),
             For("Cloverstack", null, P("Usual", ""), P("Loops inside", "flyover_lead=0"), P("Low ring", "loop_stretch=140"), P("Wide flyovers", "flyover_radius=320"), P("Separate exits", "shared_exits=0")),
-            For("Stack", null, P("Usual", ""), P("Wide ring", "swing=25"), P("Through the middle", "flyover_radius=320,flyover_lead=20"), P("Separate exits", "shared_exits=0"), P("Ring, separate exits", "shared_exits=0,swing=20"), P("Wide, separate exits", "shared_exits=0,flyover_radius=320")),
+            For("Stack", null, P("Usual", ""), P("Wide ring", "swing=25"), P("Through the middle", "flyover_radius=300,flyover_lead=20"), P("Separate exits", "shared_exits=0"), P("Ring, separate exits", "shared_exits=0,swing=20"), P("Wide, separate exits", "shared_exits=0,flyover_radius=320")),
             For("Three flyovers and a loop", null, P("Usual", ""), P("Loop, corner 1", "corners=0"), P("Loop, corner 2", "corners=1"), P("Loop, corner 3", "corners=2"), P("Large loop", "loop_radius=90"), P("Wide flyovers", "flyover_radius=320"), P("Separate exits", "shared_exits=0")),
             For("Pinavia", null, P("Usual", ""), P("Round", "ring_roundness=100"), P("Small", "ring_size=200"), P("Large", "ring_size=420"), P("Large, round", "ring_size=420,ring_roundness=100")),
             For("Roundabout, three levels", null, P("Usual", ""), P("Large ring", "ring_radius=160"), P("Small, long ramps", "ring_radius=70,reach=350")),
