@@ -105,6 +105,11 @@ namespace RampSolver
         public Func<V, double> graded;
         /// <summary>It is enough to know that nothing fits, without the whole reason: a try that can't fit ends as soon as that is seen. The answers are the same.</summary>
         public bool hurry;
+        /// <summary>By its name the shape of each right turn of the interchange that is shown, as Plan.turns has them: they stay so and move nothing else (see RightTurns). moving: that one is being changed right now.</summary>
+        public Dictionary<string, double[]> turns;
+        /// <summary>The same for those that once had to go elsewhere: the shapes that they had before. They go back there once there is room again, or an interchange that grows and shrinks would keep its long ways around.</summary>
+        public Dictionary<string, double[]> homes;
+        public bool moving;
         /// <summary>Railways and roads that pass through without joining. They keep their place and height.</summary>
         public readonly List<Track> through = new List<Track>();
         /// <summary>An outline that ramps should stay inside, and whether they must.</summary>
@@ -229,7 +234,7 @@ namespace RampSolver
         /// <summary>The same place as the recipes see it when the interchange is flipped: in a mirror, with the first highway driven the other way.</summary>
         internal Site Turned()
         {
-            var r = Mirrored(); r.flipped = false; r.turned = !turned; r.driven = !driven; r.lenient = lenient; r.a = Turned(a); if (graded != null) { var g = graded; r.graded = v => g(new V(-v.x, v.z)); }
+            var r = Mirrored(); r.flipped = false; r.turns = turns; r.homes = homes; r.moving = moving; r.turned = !turned; r.driven = !driven; r.lenient = lenient; r.a = Turned(a); if (graded != null) { var g = graded; r.graded = v => g(new V(-v.x, v.z)); }
             foreach (var x in given) r.given[x.Key] = x.Value.Select(v => Pull.Turned(x.Key, v)).ToArray(); return r;
         }
         internal static Highway Turned(Highway h)

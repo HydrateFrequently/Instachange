@@ -22,7 +22,7 @@ namespace RampSolver
         private const double kHighest = 90, kLonger = 1200;
 
         /// <summary>The same place for a search that takes plans with faults too. Whether one has any, Plan.faults says.</summary>
-        public static Site Of(Site site, Func<bool> dropped = null) { var r = site.Copy(); r.lenient = true; r.dropped = dropped; r.tries = Math.Min(site.tries, kTries); return r; }
+        public static Site Of(Site site, Func<bool> dropped = null) { var r = site.Copy(); r.lenient = true; r.turns = null; r.dropped = dropped; r.tries = Math.Min(site.tries, kTries); return r; }
 
         /// <summary>For a plan whose bends have no room at this place: with the tightest ones that there are.</summary>
         internal static Site Tight(Site site) { var r = site.Copy(); r.limits.ramp = Math.Min(site.limits.ramp, 25); r.limits.loop = Math.Min(site.limits.loop, 25); return r; }

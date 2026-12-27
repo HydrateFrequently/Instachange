@@ -81,6 +81,8 @@ namespace Instachange
         public string[] swapped;
         /// <summary>Where its new roads end, as the answer has it: given back with the next question they stay there.</summary>
         public JToken rests;
+        /// <summary>The shapes of its right turns, as the answer has them: given back with the next question they keep them.</summary>
+        public JObject turns;
         /// <summary>By the setting of each ramp that crosses other roads: over how many of them it passes now, at least and at most (see Stack).</summary>
         public readonly Dictionary<string, int[]> levels = new Dictionary<string, int[]>();
         /// <summary>The ramps that can be pulled aside as a whole, and those that are: see Pull. Without a pull the line is null, and the ramp runs as it is drawn.</summary>
@@ -114,7 +116,7 @@ namespace Instachange
             var d = new Drawn { aim = aim, rotation = rotation, key = p.ToString(Newtonsoft.Json.Formatting.None), type = (string)p["type"], width = (double)p["size_m"][0], depth = (double)p["size_m"][1], across = (double)p["across_m"], top = (double)p["highest_road_m"], tight = (double)p["tightest_ramp_m"], steeper = (bool)p["steeper"], tighter = (bool?)p["tighter"] ?? false, weaves = (bool)p["weaves"], flipped = (bool?)p["flipped"] ?? false, layers = (int?)p["layers"] ?? 0 };
             foreach (var u in (JObject)p["settings_used"]) d.used[u.Key] = (double)u.Value;
             if (p["extremes"] is JObject extremes) foreach (var u in extremes) d.extremes[u.Key] = (double)u.Value; d.extremes["max_height"] = d.top;
-            d.swapped = p["swapped"]?.Select(x => (string)x).ToArray(); d.rests = p["road_ends"];
+            d.swapped = p["swapped"]?.Select(x => (string)x).ToArray(); d.rests = p["road_ends"]; d.turns = p["right_turns"] as JObject;
             if (p["ramp_settings"] is JObject own) foreach (var u in own) d.ramps[u.Key] = (double)u.Value;
             if (p["ramp_levels"] is JObject levels) foreach (var u in levels) d.levels[Solver.One(Stack.kLevel, u.Key)] = u.Value.Select(x => (int)x).ToArray();
             if (p["can_pull"] is JArray can) d.can.UnionWith(can.Select(x => (string)x));

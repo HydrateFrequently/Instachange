@@ -89,6 +89,8 @@ namespace Instachange
         public bool auto;
         private string m_HeldType;
         private Dictionary<string, double> m_Held;
+        /// <summary>The right turns come along as they are shown, so the places that were held for them don't count.</summary>
+        private bool m_Along;
         public bool Holds => m_Held != null;
         /// <summary>
         /// Keeps the sizes of a plan for the next questions, except where the player fixes another value. ramps: also where the outer ramps run, for a
@@ -305,7 +307,9 @@ namespace Instachange
         /// A pull is over. Shapes with steeper slopes than usual are taken now as they were on the way: gentler ones would take other sizes, and right turns would jump by hundreds of metres to a place that nobody chose.
         /// </summary>
         public void Stays() { m_Steep = true; }
-        private void Firm() { m_Step = 0; m_Part = 0; m_Firm = null; m_FirmSwapped = null; m_Fits = -1; }
+        /// <summary>Whether the last question had the right turns that are shown, and whether they are laid anew because nothing fitted with them.</summary>
+        private bool m_Went, m_Free;
+        private void Firm() { m_Free = false; m_Step = 0; m_Part = 0; m_Firm = null; m_FirmSwapped = null; m_Fits = -1; }
         /// <summary>While sizes give way, nobody needs to see what comes nearest to a try on the way.</summary>
         private bool Giving => m_Firm != null;
         /// <summary>Sizes are held that have not tried to give way yet.</summary>
@@ -330,6 +334,8 @@ namespace Instachange
         public bool Again(Drawn plan, string said)
         {
             if (m_Step < 0 || m_Held == null && m_Firm == null) return false;
+            // First without the right turns that go along: then those are laid anew, before any other size gives way for them.
+            if (plan == null && m_Went) { m_Went = false; m_Free = true; return true; }
             if (plan == null && m_Firm == null && MoveOut(said)) return true;
             if (plan != null && (!plan.steeper || m_Steep || m_Step > kLast || Caution.s_Slopes.Any(n => Fixed(n, out _)))) { if (m_Firm != null) { m_Rest = m_Firm; m_RestSwapped = m_FirmSwapped; Hold(plan, false, true); } return false; }
             if (plan != null && m_Fits < 0) m_Fits = m_Step; // steep, but better than nothing
@@ -493,11 +499,11 @@ namespace Instachange
         /// </summary>
         public JObject AskOn(Aim aim, Drawn shown, bool moving, double seconds, int round = 0)
         {
-            m_Seen = null; m_SeenSwapped = null; if (shown == null || !shown.aim.Near(aim) || shown.flipped != flip) return Ask(aim, seconds, round);
+            m_Went = false; m_Seen = null; m_SeenSwapped = null; if (shown == null || !shown.aim.Near(aim) || shown.flipped != flip) return Ask(aim, seconds, round);
             if (shown.type == m_HeldType) { m_Seen = new Dictionary<string, double>(shown.used); foreach (var x in shown.ramps) if (Settings.Places(x.Key)) m_Seen[x.Key] = x.Value; if (shown.tighter) m_Seen[Settings.kTight] = 2; m_SeenSwapped = shown.swapped; }
             // Bridges change only where they have to, and not back again at once.
             if (moving && m_Seen != null && m_Swapped != null) m_Swapped = shown.swapped;
-            var q = Ask(aim, seconds, round); if (shown.rests != null) q["road_ends"] = shown.rests.DeepClone(); if (moving) q["moving"] = true; if (moving || Giving) q["hurry"] = true; return q;
+            m_Along = !m_Free && shown.turns != null && shown.turns.Count > 0 && shown.type == (type?.name ?? m_HeldType); var q = Ask(aim, seconds, round); if (m_Along) q["right_turns"] = shown.turns.DeepClone(); m_Went = m_Along; m_Along = false; if (shown.rests != null) q["road_ends"] = shown.rests.DeepClone(); if (moving) q["moving"] = true; if (moving || Giving) q["hurry"] = true; return q;
         }
         /// <summary>The sizes and bridges of the plan that is shown, or null.</summary>
         private Dictionary<string, double> m_Seen;
@@ -512,7 +518,7 @@ namespace Instachange
             var s = new JObject { ["compact"] = Weight(compact), ["flow"] = Weight(flow), ["low"] = Weight(low), ["variant"] = variant + 1000 * round };
             if (Across != null) s[Settings.kSize] = Across.Value; if (Sheet.Tight) s[Settings.kTight] = 1;
             foreach (var x in m_General) if (x.Key != Ditch.kSides) s[x.Key] = x.Value;
-            if (m_Held != null) foreach (var x in m_Held) if (m_Part <= 0 || !x.Key.StartsWith(Settings.kOuter, StringComparison.Ordinal)) s[x.Key] = Give(x.Key, x.Value);
+            if (m_Held != null) foreach (var x in m_Held) if (m_Part <= 0 && !m_Along || !x.Key.StartsWith(Settings.kOuter, StringComparison.Ordinal)) s[x.Key] = Give(x.Key, x.Value);
             if (type != null && m_Sizes.TryGetValue(type.name, out var sizes)) foreach (var x in sizes) s[x.Key] = x.Value;
             foreach (var x in m_Own) s[x.Key] = x.Value;
             // The setting of one type is an order too, and as one it keeps the lower road on the ground.
@@ -523,14 +529,14 @@ namespace Instachange
         /// <summary>The same question with every size as a plan has it.</summary>
         public JObject AskAs(Aim aim, Drawn plan)
         {
-            var q = Ask(aim, 1); q["type"] = "=" + plan.type; if (plan.tighter && Sheet.Tight) q["settings"][Settings.kTight] = 2; if (plan.swapped != null) q["swapped"] = new JArray(plan.swapped); if (plan.rests != null) q["road_ends"] = plan.rests.DeepClone(); foreach (var x in plan.used) if (q["settings"]["layers"] == null || x.Key != kOver) q["settings"][x.Key] = x.Value; return q;
+            var q = Ask(aim, 1); q["type"] = "=" + plan.type; if (plan.tighter && Sheet.Tight) q["settings"][Settings.kTight] = 2; if (plan.swapped != null) q["swapped"] = new JArray(plan.swapped); if (plan.rests != null) q["road_ends"] = plan.rests.DeepClone(); if (plan.turns != null && plan.turns.Count > 0) q["right_turns"] = plan.turns.DeepClone(); foreach (var x in plan.used) if (q["settings"]["layers"] == null || x.Key != kOver) q["settings"][x.Key] = x.Value; return q;
         }
 
         // ---- taking back ----
 
         private static readonly System.Reflection.FieldInfo[] s_Fields = typeof(Choice).GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
         /// <summary>What is held or worked out for the plan that is shown: no change of the player's.</summary>
-        private static readonly HashSet<string> s_Own = new HashSet<string> { nameof(m_Held), nameof(m_HeldType), nameof(m_Swapped), nameof(m_Here), nameof(m_Before), nameof(m_After), nameof(m_Next), nameof(m_Back), nameof(m_Take), nameof(m_Loose), nameof(m_Step), nameof(m_Part), nameof(m_Firm), nameof(m_Seen), nameof(m_SeenSwapped), nameof(m_By), nameof(m_Rest), nameof(m_RestSwapped), nameof(m_FirmSwapped), nameof(m_Fits), nameof(m_Steep), nameof(m_Star), nameof(between), nameof(left) };
+        private static readonly HashSet<string> s_Own = new HashSet<string> { nameof(m_Held), nameof(m_Along), nameof(m_Went), nameof(m_Free), nameof(m_HeldType), nameof(m_Swapped), nameof(m_Here), nameof(m_Before), nameof(m_After), nameof(m_Next), nameof(m_Back), nameof(m_Take), nameof(m_Loose), nameof(m_Step), nameof(m_Part), nameof(m_Firm), nameof(m_Seen), nameof(m_SeenSwapped), nameof(m_By), nameof(m_Rest), nameof(m_RestSwapped), nameof(m_FirmSwapped), nameof(m_Fits), nameof(m_Steep), nameof(m_Star), nameof(between), nameof(left) };
 
         /// <summary>Notes everything as it is now. What it returns puts all of it back, as often as it is called. A new field needs nothing here, unless it is of a kind that Copy does not know: a test says so.</summary>
         public Action Keep()

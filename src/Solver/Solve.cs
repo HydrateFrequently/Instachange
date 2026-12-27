@@ -36,6 +36,21 @@ namespace RampSolver
         /// </summary>
         public static List<KeyValuePair<Recipe, Answer>> Choose(Site site, string joins, string word, Action<Plan> seen = null, Func<bool> stop = null)
         {
+            // Once the change is over, right turns that can't stay where they are shown are laid like new ones, and the others make room.
+            var held = Chosen(site, joins, word, seen, stop); if (site.turns == null) return held; var homes = new Dictionary<string, double[]>(site.turns); if (site.homes != null) foreach (var x in site.homes) homes[x.Key] = x.Value;
+            bool fits = held.Any(f => f.Value.Best != null); if (site.moving || site.hurry || stop != null && stop() || fits && !Homes(held, homes).Any(f => f.Value.plans.Any(p => p.homes.Count > 0))) return Homes(held, homes);
+            // Those that went elsewhere go back once there is room again.
+            var other = site.Copy(); other.turns = fits ? homes : null; var found = Chosen(other, joins, word, fits ? null : seen, stop); return Homes(found.Any(f => f.Value.Best != null) || !fits ? found : held, homes);
+        }
+
+        /// <summary>Notes with each plan the shapes that its right turns had before they went elsewhere.</summary>
+        private static List<KeyValuePair<Recipe, Answer>> Homes(List<KeyValuePair<Recipe, Answer>> found, IEnumerable<KeyValuePair<string, double[]>> homes)
+        {
+            foreach (var p in found.SelectMany(f => f.Value.plans)) foreach (var x in homes) if (p.turns.TryGetValue(x.Key, out var now) && Enumerable.Range(0, Corner.kNumbers).Any(i => Math.Abs(now[i] - x.Value[i]) > 0.01)) p.homes[x.Key] = x.Value; return found;
+        }
+
+        private static List<KeyValuePair<Recipe, Answer>> Chosen(Site site, string joins, string word, Action<Plan> seen, Func<bool> stop)
+        {
             var tight = site.Tighter(); if (tight == null) return Real(site, joins, word, seen, stop);
             if (site.atOnce) { var now = Sized(tight, joins, word, seen, stop); if (now.Any(f => f.Value.Best != null)) return now; }
             // Realistic first. For a size a short look says whether that gets small enough: a search over all of the time would leave none for the tight bends.
@@ -340,10 +355,13 @@ namespace RampSolver
                 return to == null ? $"{m.ramp.name} would need {m.host.name} to be longer" : FormattableString.Invariant($"{m.host.name} is {Math.Max(m.host.first - m.station, m.station - m.host.Last):0} m too short for {m.ramp.name}: the interchange needs more room before the highway {to.stump.id}");
             }
             Whole.Meet(p); string both = Whole.Wrong(p) ?? Whole.Near(p); if (both != null) return both; p.Mate();
-            if (!(p.weaves ?? recipe.weaves)) { string w = Weaves(p); if (w != null) return w; }
-            string why = Levels.Solve(p, flips); if (why != null) return why;
-            why = Stumps.Reached(p) ?? Spans(p); if (why != null) return why;
+            bool weaves = p.weaves ?? recipe.weaves, back = false; var turns = p.carried.Count > 0 ? new RightTurns(p, site.moving ? RightTurns.kFar : RightTurns.kFar * 1.2, weaves) : null; string why = turns?.Aside(); if (why != null) return why;
+            if (!weaves) { string w = Weaves(p); if (w != null) return w; }
+            Func<string> climb = () => Levels.Solve(p, flips) ?? Stumps.Reached(p) ?? Spans(p); var order = p.order; why = climb();
+            // What stops it can be a right turn. Then the others go without them, and those find their own way between.
+            if (why != null && turns != null) { p.order = order; turns.Out(); why = climb(); back = true; } if (why != null) return why;
             foreach (var t in p.tracks) { double lacks = Math.Max(p.Lacks(t), p.Short(t)); if (lacks > 0) return FormattableString.Invariant($"the road that is there is {Math.Ceiling(lacks):0} m too short: it has to come down again before its next junction"); }
+            if (back) { why = turns.Back(); if (why != null) return why; p.Mate(); }
             // Rounding the heights where roads part can make a slope steeper than it was solved.
             foreach (var t in p.tracks) if (t.kind != Kind.Fixed && !t.level) for (int i = 1; i < t.Count; i++) if (Math.Abs(t.y[i] - t.y[i - 1]) > (p.Slope(t) + 0.015) * t.step) return FormattableString.Invariant($"too steep: {t.name} climbs {Math.Abs(t.y[i] - t.y[i - 1]) / t.step * 100:0.0}% at {t.p[i]}");
             // Only where a road crosses: a turbine or stack can get hundreds of metres longer for it.

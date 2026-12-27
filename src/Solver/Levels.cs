@@ -103,6 +103,9 @@ namespace RampSolver
         }
         [ThreadStatic] private static Buckets s_Buckets;
 
+        /// <summary>Adds where one road meets another.</summary>
+        internal static void With(Plan plan, Track a, Track b, List<Meeting> to) => Pair(plan, a, b, (a.width + b.width) / 2 + 1.5, to);
+
         private static void Pair(Plan plan, Track a, Track b, double near, List<Meeting> to)
         {
             // Buckets of b, as wide as the reach. Only its places near the box around a count, and most pairs have none.
@@ -352,14 +355,7 @@ namespace RampSolver
         /// </summary>
         private static double OneKind(Plan plan, Meeting m, int[] ra, int[] rb)
         {
-            double kGround = m.up ? kDown : OnGround(plan), kBridge = OnBridge(plan), lo = 1e9, hi = -1e9;
-            for (int side = 0; side < 2; side++)
-            {
-                Track t = side == 0 ? m.a : m.b; var r = side == 0 ? ra : rb; double[] h = t.y, g = plan.Grounds(t);
-                for (int i = r[0]; i <= r[1]; i++) { double y = h[i] - g[i]; if (y < lo) lo = y; if (y > hi) hi = y; }
-            }
-            double least = hi <= kGround ? -kGround : kBridge; if (lo >= least || hi <= -kBridge && lo > -11.5 || hi <= -Layers.kTunnel - 0.3) return 0;
-            double moved = 0;
+            double? want = Wants(plan, m, ra, rb); if (want == null) return 0; double least = want.Value, moved = 0;
             foreach (bool a in new[] { true, false })
             {
                 Track t = a ? m.a : m.b; var r = a ? ra : rb;
@@ -367,6 +363,21 @@ namespace RampSolver
             }
             return moved;
         }
+
+        /// <summary>From how far above the land on all of such a stretch has to lie, or null where it is of one kind already.</summary>
+        private static double? Wants(Plan plan, Meeting m, int[] ra, int[] rb)
+        {
+            double kGround = m.up ? kDown : OnGround(plan), kBridge = OnBridge(plan), lo = 1e9, hi = -1e9;
+            for (int side = 0; side < 2; side++)
+            {
+                Track t = side == 0 ? m.a : m.b; var r = side == 0 ? ra : rb; double[] h = t.y, g = plan.Grounds(t);
+                for (int i = r[0]; i <= r[1]; i++) { double y = h[i] - g[i]; if (y < lo) lo = y; if (y > hi) hi = y; }
+            }
+            double least = hi <= kGround ? -kGround : kBridge; if (lo >= least || hi <= -kBridge && lo > -11.5 || hi <= -Layers.kTunnel - 0.3) return null; return least;
+        }
+
+        /// <summary>Whether the stretch of a joint where the two are one surface is all on the ground or all on a bridge.</summary>
+        internal static bool Sound(Plan plan, Meeting m) { var k = Know(plan, m); return k.ra == null || Wants(plan, m, k.ra, k.rb) == null; }
 
         /// <summary>
         /// How badly the ramps lie at their joints with a highway that is there already. That one can't be moved, so OneKind leaves those joints alone, and

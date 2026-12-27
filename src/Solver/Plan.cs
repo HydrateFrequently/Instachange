@@ -13,6 +13,7 @@ namespace RampSolver
         /// <summary>One junction for several ramps: they end beside the middle of the road, each on its own side, and not in it.</summary>
         public bool beside;
         public bool Has(Track a, Track b) => Array.IndexOf(names, a.name) >= 0 && Array.IndexOf(names, b.name) >= 0;
+        internal Joint Flipped() => new Joint { at = new V(-at.x, at.z), reach = reach, beside = beside, names = names.ToArray() };
     }
 
     /// <summary>Which side of a road a ramp leaves or joins on. On: the road ends there and the ramp is its continuation.</summary>
@@ -21,6 +22,8 @@ namespace RampSolver
     /// <summary>Where a ramp leaves (or joins) another road: that road has extra lanes before (or after) it.</summary>
     public sealed class Mouth
     {
+        /// <summary>The same in the mirror of the plan, where all tracks run the other way.</summary>
+        internal Mouth Flipped(Track ramp, Track host) => new Mouth { ramp = ramp, host = host, station = -station, leaves = !leaves, side = side, lanes = lanes };
         public Track ramp, host;
         public double station;
         public bool leaves;
@@ -108,6 +111,11 @@ namespace RampSolver
         public List<Fault> faults;
         /// <summary>See Site.hurry. rough: what Rough works with, until the lowest heights change.</summary>
         internal bool hurry; internal Rough rough;
+        /// <summary>The shape of each right turn that has one of its own, see Corner. carried: those that kept the shape that is shown. unfit: and that are in the way of something now, or have no room.</summary>
+        public readonly Dictionary<string, double[]> turns = new Dictionary<string, double[]>();
+        /// <summary>See Site.homes.</summary>
+        public readonly Dictionary<string, double[]> homes = new Dictionary<string, double[]>();
+        internal readonly Dictionary<string, Corner> corners = new Dictionary<string, Corner>(); internal readonly HashSet<string> carried = new HashSet<string>(), unfit = new HashSet<string>();
         /// <summary>For such a plan: the crossing that keeps the heights from coming to an end, and those where one road runs through the other for that.</summary>
         internal Meeting stuck; internal readonly List<Meeting> through = new List<Meeting>();
         internal bool Runs(Meeting m) => through.Any(x => x.a.name == m.a.name && x.b.name == m.b.name && (x.at - m.at).Length < 60);
@@ -657,10 +665,10 @@ namespace RampSolver
             var r = new Plan(limits) { type = type, highest = highest, score = score }; if (land != null) r.land = q => land(new V(-q.x, q.z)); if (graded != null) r.graded = q => graded(new V(-q.x, q.z));
             var to = new Dictionary<Track, Track>();
             foreach (var t in tracks) { var f = to[t] = t.Flipped(Other(t.name)); r.tracks.Add(f); if (ranks.TryGetValue(t.name, out var k)) { var was = t; r.ranks[f.name] = (x, i) => k(was, was.Count - 1 - i); } }
-            foreach (var j in joints) r.joints.Add(new Joint { at = new V(-j.at.x, j.at.z), reach = j.reach, beside = j.beside, names = j.names.Select(Other).ToArray() });
-            foreach (var m in mouths) r.mouths.Add(new Mouth { ramp = to[m.ramp], host = to[m.host], station = -m.station, leaves = !m.leaves, side = m.side, lanes = m.lanes });
+            foreach (var j in joints) r.joints.Add(j.Flipped());
+            foreach (var m in mouths) r.mouths.Add(m.Flipped(to[m.ramp], to[m.host]));
             foreach (var x in bent) r.bent[Other(x.Key)] = x.Value; foreach (var x in outer) r.outer[Other(x.Key)] = (x.Value & 1) << 1 | x.Value >> 1; foreach (var x in stubs) r.stubs[x.Key] = x.Value; foreach (var x in stack) r.stack[x.Key] = x.Value; foreach (var x in pulled) r.pulled[Other(x.Key)] = x.Value.Flipped(); foreach (string x in can) r.can.Add(Other(x)); r.faults = faults?.ToList(); r.swapped.AddRange(swapped);
-            foreach (var x in ramps) r.ramps[x.Key] = x.Value; foreach (var x in lies) r.lies[x.Key] = x.Value; r.malus = malus; r.low = low; r.weaves = weaves; r.three = three; r.bow = bow; r.mirror = mirror; r.legs.AddRange(legs.Select(Site.Turned)); r.roadEnds.AddRange(roadEnds.Select(s => s.Mirrored())); r.locked.UnionWith(locked);
+            foreach (var x in ramps) r.ramps[x.Key] = x.Value; foreach (var x in turns) r.turns[x.Key] = x.Value; foreach (var x in corners) r.corners[x.Key] = x.Value; r.carried.UnionWith(carried); r.unfit.UnionWith(unfit); foreach (var x in lies) r.lies[x.Key] = x.Value; r.malus = malus; r.low = low; r.weaves = weaves; r.three = three; r.bow = bow; r.mirror = mirror; r.legs.AddRange(legs.Select(Site.Turned)); r.roadEnds.AddRange(roadEnds.Select(s => s.Mirrored())); r.locked.UnionWith(locked);
             foreach (var v in lights) r.lights.Add(new V(-v.x, v.z));
             // Who may not turn left where the exit ends may not where the entry begins: in the mirror the one is the other.
             foreach (var x in bans) r.bans.Add(new Ban { track = x.track.StartsWith("off ", StringComparison.Ordinal) ? "on " + x.track.Substring(4) : x.track.StartsWith("on ", StringComparison.Ordinal) ? "off " + x.track.Substring(3) : x.track, at = new V(-x.at.x, x.at.z), turns = x.turns, heading = Math.PI - x.heading });

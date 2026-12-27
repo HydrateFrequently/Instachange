@@ -66,6 +66,7 @@ internal static class ToolTest
 
     private static Choice Pick(string type) { var c = new Choice(); c.Pick(type == null ? null : Solver.Recipes.First(r => r.name == type)); return c; }
 
+    private static IEnumerable<string> Turns(Drawn d) => d.roads.Select(r => r.track).Where(t => t != null && t.StartsWith("right", StringComparison.Ordinal)).Distinct();
     /// <summary>How far one ramp lies from where it was, in metres.</summary>
     private static double Shifted(Drawn a, Drawn b, string ramp)
     {
@@ -1718,13 +1719,33 @@ internal static class ToolTest
             }
             Check(steep > 0, "no pull that gets steeper");
         });
+        foreach (string type in new[] { "Stack", "Turbine", "Cloverstack", "Three flyovers and a loop", "Cloverleaf", "Cloverleaf with C-D roads" }) foreach (bool flip in new[] { false, true }) Test($"interface: right turns go along, {type}{(flip ? ", flipped" : "")}", () =>
+        {
+            var hills = new FakeCity { ground = v => 500 + 5 * Math.Sin(v.x / 190) * Math.Cos(v.z / 160) }; var c = Pick(type); var a = Aim.At(hills, new V(), c); if (flip) c.TurnOver(a, null, true); var p = Plan(hills, c, a, type, true); if (p == null) return;
+            Check(p.turns != null && p.turns.Count == 4, $"{type}: right_turns has {p.turns?.Count} of 4"); int fits = 0;
+            // The same sizes give the same roads, while it is being changed and after.
+            c.Hold(p, true, true); foreach (bool moving in new[] { true, false }) { var r = Ask(hills, c.AskOn(a, p, moving, 5).ToString()); if (!(bool)r["ok"]) { Check(false, $"{type}: the shape that is shown does not fit: {r["problems"]}"); continue; } var d = Drawn.Of(r["plans"][0], a, 0); foreach (string ramp in Turns(p)) Check(Shifted(p, d, ramp) < 0.1, $"{type}: {ramp} moves by {Shifted(p, d, ramp):0.0} m with nothing changed"); }
+            // With another size none of them jumps, and what comes of it is a whole plan like any other.
+            var h = p.Handles().First(x => x.knob != Settings.kOuter && x.knob != Settings.kStub && x.knob != Drawn.kBend && p.used.ContainsKey(x.knob)); for (int i = -5; i <= 5; i++)
+            {
+                if (i == 0) continue;
+                h.value = p.used[h.knob]; c.Drag(p, h, false, h.value + i * 9); var r = Ask(hills, c.AskOn(a, p, true, 5).ToString()); if (!(bool)r["ok"]) continue; fits++; var d = Drawn.Of(r["plans"][0], a, 0); Check(!d.Broken, "broken");
+                foreach (string ramp in Turns(p)) Check(Shifted(p, d, ramp) < RightTurns.kFar + Math.Abs(i) * 36, $"{type}: {ramp} jumps {Shifted(p, d, ramp):0} m for {i * 9} m"); Whole(hills, r, $"{type} {h.knob} {i * 9}");
+            }
+            Check(fits > 0, $"{type}: nothing fits with any other {h.knob}");
+        });
+        Test("interface: right turns that can't be kept", () =>
+        {
+            var c = Pick("Stack"); var a = Aim.At(new FakeCity(), new V(), c); foreach (string bad in new[] { "3", "{'right1':1}", "{'right1':[1,2]}", "{'right1':['x',2,3,4,5,6]}" }) { var q = c.Ask(a, 1); q["right_turns"] = JToken.Parse(bad.Replace('\'', '"')); Check(!(bool)Ask(new FakeCity(), q.ToString())["ok"], "taken: " + bad); }
+            var o = c.Ask(a, 5); o["right_turns"] = JObject.Parse("{\"right9\":[0,0,0,0,0,1],\"right1\":[3,2,-90000,90000,-500,0.001],\"right2\":[7,9,0,0,0,-3]}"); Check((bool)Ask(new FakeCity(), o.ToString())["ok"], "numbers that make no ramp");
+        });
         foreach (string type in new[] { "Cloverleaf", "Turbine", "Stack" }) Test("interface: in a hurry the same plans, " + type, () =>
         {
             var hills = new FakeCity { ground = v => 500 + 7 * Math.Sin(v.x / 170) * Math.Cos(v.z / 140) }; var c = Pick(type); var a = Aim.At(hills, new V(), c); var p = Plan(hills, c, a, type, true); if (p == null) return; int fits = 0, not = 0;
             foreach (var h in p.Handles().Where(x => x.knob != Drawn.kBend && x.knob != Settings.kStub).GroupBy(x => x.knob).Select(g => g.First())) foreach (double by in new[] { -30.0, -8, 5, 20 })
             {
                 c.Drag(p, h, false, h.value + by); var q = c.AskOn(a, p, true, 30); q["nearest"] = false; Check((bool)q["hurry"], "not in a hurry"); var x = Ask(hills, q.ToString()); q.Remove("hurry"); var y = Ask(hills, q.ToString());
-                Check((bool)x["ok"] == (bool)y["ok"], $"{h.knob} {by:+0;-0}: {(bool)y["ok"]} without the hurry"); if (!(bool)x["ok"]) { not++; continue; } fits++; var one = Drawn.Of(x["plans"][0], a, 0); var two = Drawn.Of(y["plans"][0], a, 0); Check(one.roads.Select(r => r.track).Distinct().All(n => Shifted(one, two, n) < 0.01), $"{h.knob} {by:+0;-0}: another plan");
+                Check((bool)x["ok"] == (bool)y["ok"], $"{h.knob} {by:+0;-0}: {(bool)y["ok"]} without the hurry"); if (!(bool)x["ok"]) { not++; continue; } fits++; { var one = Drawn.Of(x["plans"][0], a, 0); var two = Drawn.Of(y["plans"][0], a, 0); Check(one.roads.Select(r => r.track).Distinct().All(t => Shifted(one, two, t) < 0.01), $"{h.knob} {by:+0;-0}: another plan"); }
             }
             Console.WriteLine($"       {type}: {fits} fit, {not} don't");
         });
