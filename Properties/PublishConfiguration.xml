@@ -1,15 +1,15 @@
 <Publish>
   <!-- Filled in after the first upload. Needed for every later one, and for Subcontractor's own page. -->
   <ModId Value="174177" />
-  <DisplayName Value="Instachange" />
+  <DisplayName Value="Parametric Interchanges" />
   <ShortDescription Value="Highway interchanges made to measure: 25 types that bend to the angle, the land and the highways you have. Shape them on the map or with sliders." />
   <LongDescription>
-# Instachange
+# Parametric Interchanges
 
-Instachange builds highway interchanges made to measure. Pick one of 25 types, point at a place, and it works out the ramps, bridges and heights for that spot, instead of stamping a ready-made shape.
+Parametric Interchanges, formerly Instachange, builds highway interchanges made to measure. Pick one of 25 types, point at a place, and it works out the ramps, bridges and heights for that spot, instead of stamping a ready-made shape.
 
 ## How to use it
-1. Open the road menu and choose the **Instachange** tab. It unlocks together with the highways.
+1. Open the road menu and choose the **Parametric Interchanges** tab. It unlocks together with the highways.
 2. Pick a type, or **Best fit** to let the mod choose.
 3. Point at a crossing of two highways, at one highway, or at free land. The preview uses the game's own roads and shows the price.
 4. Click to place it, shape it, then press **Build**.
@@ -19,6 +19,8 @@ Instachange builds highway interchanges made to measure. Pick one of 25 types, p
 - Drag the points on ramps and loops to pull them aside or change their size. Hold Shift to change only one ramp.
 - Ctrl + click on a ramp's point gives that ramp another type.
 - The arrows set the level of a road or ramp: bridge, raised land, ground, ditch or tunnel.
+- **Elevation** raises or lowers the whole interchange.
+- The pictures in **Advanced** switch between classic variations of a type.
 - **Flip** makes the mirror image. **Undo** takes back the last change, and also interchanges you have built.
 - H freezes the interchange in place. You can change the key in the options.
 - The panel starts simple. **Advanced** opens all settings.
@@ -44,9 +46,9 @@ Instachange builds highway interchanges made to measure. Pick one of 25 types, p
 - The texts are in English only.
 
 ## Other mods
-- None are needed. With **Traffic** or **Traffic Manager** installed, Instachange also sets lane connections, right of way and traffic lights there. The **Clean up traffic rules** tile does that for interchanges you already have, and saves the city first.
+- None are needed. With **Traffic** or **Traffic Manager** installed, the mod also sets lane connections, right of way and traffic lights there. The **Clean up traffic rules** tile does that for interchanges you already have, and saves the city first.
 - Medians from **Median Controller** stay on roads of the same type. This is new and has been tried little.
-- Other mods can ask Instachange for interchanges. Subcontractor needs it from version 0.5.0 on.
+- Other mods can ask this mod for interchanges. Subcontractor needs it from version 0.5.0 on.
 
 ## Good to know
 It sends nothing over the internet.
@@ -54,7 +56,7 @@ It sends nothing over the internet.
 ## Open source
 The source code is public, and problems can be reported there: https://github.com/HydrateFrequently/Instachange
 
-Instachange is a fan project. It is not made or endorsed by Colossal Order or Paradox Interactive.
+Parametric Interchanges is a fan project. It is not made or endorsed by Colossal Order or Paradox Interactive.
   </LongDescription>
   <Thumbnail Value="Properties/Thumbnail.png" />
   <Screenshot Value="Properties/Screenshots/cloverleaf.png" />
@@ -64,6 +66,6 @@ Instachange is a fan project. It is not made or endorsed by Colossal Order or Pa
   <GameVersion Value="1.7.*" />
   <!-- At most 1000 characters. -->
   <Disclosure>The mod's code and texts were written with Claude, an AI model by Anthropic, directed by the author. The mod itself uses no AI.</Disclosure>
-  <ChangeLog Value="0.2.0&#10;&#10;- New types: diverging diamond, cloverleaf with C-D roads, road cloverleaf, evenly split Y, narrow Y&#10;- One panel. A click places the interchange, Build builds it&#10;- Undo, also for interchanges you have built&#10;- Drag road ends, ramps and curves, and join road ends to each other&#10;- Flip, a size slider, and more lanes for ramps and roads&#10;- Levels for every road and ramp: bridge, raised land, ground, ditch, tunnel&#10;- Works on two-way highways, avenues and junctions you already have, and keeps their lanes&#10;- Sets the traffic rules, also in Traffic and Traffic Manager when they are installed&#10;- Shapes that do not fit are shown in red, with the reason&#10;- Shorter road ends, and several interchanges close together on one highway&#10;- Much faster search&#10;- Road paint: experimental and off by default. Switch it on in the options" />
+  <ChangeLog Value="0.2.0&#10;&#10;- New name: Instachange is now Parametric Interchanges&#10;- New types: diverging diamond, cloverleaf with C-D roads, road cloverleaf, evenly split Y, narrow Y&#10;- One panel. A click places the interchange, Build builds it&#10;- Undo, also for interchanges you have built&#10;- Drag road ends, ramps and curves, and join road ends to each other&#10;- Raise or lower the whole interchange, and pick classic variations of a type&#10;- Flip, a size slider, and more lanes for ramps and roads&#10;- Levels for every road and ramp: bridge, raised land, ground, ditch, tunnel&#10;- Works on two-way highways, avenues and junctions you already have, and keeps their lanes&#10;- Sets the traffic rules, also in Traffic and Traffic Manager when they are installed&#10;- Shapes that do not fit are shown in red, with the reason&#10;- Shorter road ends, and several interchanges close together on one highway&#10;- Much faster search&#10;- Road paint: experimental and off by default. Switch it on in the options" />
   <ExternalLink Type="github" Url="https://github.com/HydrateFrequently/Instachange" />
 </Publish>

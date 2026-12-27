@@ -219,7 +219,7 @@ namespace Instachange
         /// <summary>All texts by the ids that the game's interface asks for.</summary>
         public static Dictionary<string, string> Texts()
         {
-            var r = new Dictionary<string, string> { [$"SubServices.NAME[{kCategory}]"] = "Instachange", [$"Assets.SUB_SERVICE_DESCRIPTION[{kCategory}]"] = "Interchanges made to fit the spot." };
+            var r = new Dictionary<string, string> { [$"SubServices.NAME[{kCategory}]"] = Name.kShown, [$"Assets.SUB_SERVICE_DESCRIPTION[{kCategory}]"] = "Interchanges made to fit the spot." };
             foreach (var t in Tiles.Append(Clean)) { r[$"Assets.NAME[{t.Prefab}]"] = t.title; r[$"Assets.DESCRIPTION[{t.Prefab}]"] = t.text; }
             for (int i = 0; i < s_Settings.Length; i += 3) { r[$"{kSetting}[{s_Settings[i]}]"] = s_Settings[i + 1]; r[$"{kAbout}[{s_Settings[i]}]"] = s_Settings[i + 2]; }
             foreach (var p in Tiles.SelectMany(t => Preset.Of(t.type))) r[$"{kPreset}[{p.name}]"] = p.name;

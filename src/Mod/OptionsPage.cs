@@ -69,10 +69,10 @@ namespace Instachange
         {
             try
             {
-                var page = new OptionsPage(mod); page.SetDefaults(); var manager = GameManager.instance.localizationManager; var texts = new Dictionary<string, string> { [page.GetSettingsLocaleID()] = "Instachange" };
+                var page = new OptionsPage(mod); page.SetDefaults(); var manager = GameManager.instance.localizationManager; var texts = new Dictionary<string, string> { [page.GetSettingsLocaleID()] = Name.kShown };
                 Action<string, string, string> line = (name, label, about) => { texts[page.GetOptionLabelLocaleID(name)] = label; texts[page.GetOptionDescLocaleID(name)] = about; };
                 line(nameof(PerformanceRendering), Catalog.kLines, Catalog.kLinesAbout); line(nameof(TightBends), Catalog.kTight, Catalog.kTightAbout); line(nameof(Freeze), Catalog.kFreeze, Catalog.kFreezeAbout); line(nameof(RoadPaint), Catalog.kPaint, Catalog.kPaintAbout); line(nameof(PaintRegion), Catalog.kRegion, Catalog.kRegionAbout);
-                texts[page.GetBindingKeyLocaleID(kFreeze)] = Catalog.kFreeze; texts[page.GetBindingMapLocaleID()] = "Instachange"; page.MoreWords(texts); var words = new MemorySource(texts);
+                texts[page.GetBindingKeyLocaleID(kFreeze)] = Catalog.kFreeze; texts[page.GetBindingMapLocaleID()] = Name.kShown; page.MoreWords(texts); var words = new MemorySource(texts);
                 foreach (string locale in manager.GetSupportedLocales()) manager.AddSource(locale, words);
                 page.RegisterInOptionsUI(); s_Page = page;
                 try { page.RegisterKeyBindings(); s_Freeze = page.GetAction(kFreeze); } catch (Exception e) { Mod.log.Warn("No key to freeze: " + e); }

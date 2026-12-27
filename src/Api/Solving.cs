@@ -30,7 +30,7 @@ namespace Instachange
             catch (Exception e)
             {
                 if (e is Refusal r) return Text(Problems(new[] { r }));
-                Warn("solver: " + e); return Text(Problems(new[] { new Refusal("fault", $"Instachange failed on this question, which is a fault of the mod: {e.GetType().Name}, {e.Message}") }));
+                Warn("solver: " + e); return Text(Problems(new[] { new Refusal("fault", $"{Name.kShown} failed on this question, which is a fault of the mod: {e.GetType().Name}, {e.Message}") }));
             }
         }
 
@@ -58,7 +58,7 @@ namespace Instachange
             finally { s_One.Release(); }
         }
 
-        private static Task<T> Read<T>(Func<ICity, T> f) => (game ?? throw new Refusal("no_city", "Instachange is not loaded yet, or no city is.")).Read(f);
+        private static Task<T> Read<T>(Func<ICity, T> f) => (game ?? throw new Refusal("no_city", Name.kShown + " is not loaded yet, or no city is.")).Read(f);
 
         private static async Task<JObject> Solve(Question q, Place place, Action<string> better, CancellationToken stop)
         {

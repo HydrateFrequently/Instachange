@@ -1,8 +1,8 @@
-# Instachange
+# Parametric Interchanges
 
-Parametric interchange builder for Cities: Skylines II.
+Parametric interchange builder for Cities: Skylines II, formerly called Instachange. The repository, the assembly, the namespace and the log keep the old name, so that other mods and saved settings still find them.
 
-**State:** the interchange solver, a first mod around it that answers other mods, and a tool for players with a tab in the road menu. The tool ran in the game for the first time on 25 December 2026. The mod [Subcontractor](https://github.com/HydrateFrequently/Subcontractor) will need Instachange from its version 0.5.0 on.
+**State:** the interchange solver, a first mod around it that answers other mods, and a tool for players with a tab in the road menu. The tool ran in the game for the first time on 25 December 2026. The mod [Subcontractor](https://github.com/HydrateFrequently/Subcontractor) will need it from its version 0.5.0 on.
 
 The solver works out an interchange for one particular place. It bends one of 25 types to the angle, the curves and the land there, and answers with finished roads. It is plain C# without any game types.
 

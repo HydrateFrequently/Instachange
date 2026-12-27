@@ -45,7 +45,7 @@ namespace Instachange
 
         partial void MoreWords(Dictionary<string, string> words)
         {
-            words[GetOptionLabelLocaleID(nameof(DeveloperTools))] = "Developer tools"; words[GetOptionDescLocaleID(nameof(DeveloperTools))] = "Shows two buttons that let Instachange test itself, and a window to tune how pulling feels.";
+            words[GetOptionLabelLocaleID(nameof(DeveloperTools))] = "Developer tools"; words[GetOptionDescLocaleID(nameof(DeveloperTools))] = "Shows two buttons that let the mod test itself, and a window to tune how pulling feels.";
             words[GetOptionLabelLocaleID(nameof(TuningWindow))] = "Tuning window"; words[GetOptionDescLocaleID(nameof(TuningWindow))] = "Shows a window beside the map while you shape an interchange.";
             words[GetOptionLabelLocaleID(nameof(TestRelease))] = "Release candidate test" + TestSystem.Beside_(TestSystem.Kind.Release);
             words[GetOptionDescLocaleID(nameof(TestRelease))] = TestSystem.Fresh == null ? "Nothing is listed as new in this build, so there is nothing to test." : $"Tests only what is new since {TestSystem.Fresh.since}: {TestSystem.Fresh.Words}. Uses a new test city and asks before it starts.";
