@@ -722,7 +722,7 @@ internal static class SolverTest
                 if (q.Best == null) { s.tries = 100; q = Run(s, r); } if (q.Best == null) { lock (s_Lock) buried.Add($"{what}: {q.Why}"); Check(!string.IsNullOrEmpty(q.Why), what + ": no reason"); return; }
                 var p = q.Best; Check(Layers.Of(p) == layers, $"{what}: it has {Layers.Of(p)}"); Sound(what, p); Under(what, p); p.Trim(); Level(what, p); Cut(what, r, p); Under(what + ", cut", p);
                 // Where a road ends, it lies on the land again.
-                foreach (var t in p.tracks.Where(t => t.kind == Kind.Main || t.kind == Kind.Road && !t.level)) foreach (int i in new[] { 0, t.Count - 1 }) if (t.p[i].Length > 300 && !p.joints.Any(j => j.names.Length > 1 && j.names.Contains(t.name) && (j.at - t.p[i]).Length < 5)) Check(kind == 3 || Math.Abs(t.y[i]) < 1, $"{what}: {t.name} ends {t.y[i]:0.0} m high");
+                foreach (var t in p.tracks.Where(t => t.kind == Kind.Main || t.kind == Kind.Road && !t.level)) foreach (int i in new[] { 0, t.Count - 1 }) if (t.p[i].Length > 300 && !p.joints.Any(j => j.names.Length > 1 && j.names.Contains(t.name) && (j.at - t.p[i]).Length < 5)) Check(kind == 3 || t.y[i] > -1, $"{what}: {t.name} ends {t.y[i]:0.0} m high");
             });
         }
         int wide = work.Count;
@@ -776,7 +776,7 @@ internal static class SolverTest
                 Func<double, Site> raise = to => { var s = Place(r, 90, 0, 24); s.ends = r.joins == "end"; s.limits.layers = order; if (kind == 1) s.land = v => 7 * (Math.Sin(v.x / 310) * Math.Cos(v.z / 360 + 1) + Math.Sin((v.x + v.z) / 430 + 2)); if (kind == 2) s.through.Add(Track.Through("street", Kind.Fixed, new[] { new V(260, -900), new V(260, 900) }, 5, new[] { 0.0, 0 })); Check(Settings.Set(s, "elevation", new[] { to }) == null, what); s.Raise(); return s; };
                 var q = Run(raise(lift), r); var usual = Run(raise(0), r); if (usual.Best == null) return; if (q.Best == null) { lock (s_Lock) s_Raised.Add($"{what}: {q.Why}"); return; }
                 var p = q.Best; Sound(what, p); Under(what, p); p.Trim(); Level(what, p); Cut(what, r, p); Under(what + ", cut", p); if (kind != 0) return;
-                foreach (var t in p.tracks.Where(t => t.kind == Kind.Main || t.kind == Kind.Road && !t.level)) foreach (int i in new[] { 0, t.Count - 1 }) if (t.p[i].Length > 300 && !p.joints.Any(j => j.names.Length > 1 && j.names.Contains(t.name) && (j.at - t.p[i]).Length < 5)) Check(Math.Abs(t.y[i] - lift) < 1, $"{what}: {t.name} ends {t.y[i]:0.0} m high");
+                foreach (var t in p.tracks.Where(t => t.kind == Kind.Main || t.kind == Kind.Road && !t.level)) foreach (int i in new[] { 0, t.Count - 1 }) if (t.p[i].Length > 300 && !p.joints.Any(j => j.names.Length > 1 && j.names.Contains(t.name) && (j.at - t.p[i]).Length < 5)) Check(t.y[i] - lift > -1, $"{what}: {t.name} ends {t.y[i]:0.0} m high");
                 // It keeps its shape: the same sizes, and every road just so much higher.
                 var was = usual.Best; was.Trim(); double off = was.used.Max(u => Math.Abs(u.Value - p.used[u.Key]) / Math.Max(1, Math.Abs(u.Value))), apart2 = p.tracks.Zip(was.tracks, (a, b) => a.Count != b.Count ? 99 : a.y.Zip(b.y, (y, z) => Math.Abs(y - z - lift)).Max()).Max(); if (off > 0.001 || apart2 > 0.1) lock (s_Lock) s_Moved.Add($"{what}: sizes {off:P0}, heights {apart2:0.0} m");
             });

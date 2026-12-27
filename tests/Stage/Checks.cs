@@ -95,7 +95,7 @@ internal static class Checks
         foreach (string type in new[] { "Cloverleaf", "Trumpet", "Diamond" })
         {
             var p = new Player(new FakeCity()); p.Pick(type); if (!p.Place(new V(0, 0))) return type + " can't be placed"; var plan = p.tool.Plan; double turned = p.Choice.rotation; Func<double, bool, Player> placed = (ahead, on) => { var q = new Player(Around(plan, ahead)); q.Pick(type); q.tool.Set("snapEnds", on ? 1 : 0); q.Place(new V(0, 0)); return q; };
-            int near = type == "Trumpet" ? 2 : plan.ends.Count; // with roads around it the Trumpet stops its longest leg earlier, out of reach
+            int near = type == "Trumpet" ? 2 : plan.ends.Count(h => !High(h)); // with roads around it the Trumpet stops its longest leg earlier, out of reach
             foreach (var (ahead, on, joined) in new[] { (20.0, false, 0), (70.0, false, 0), (-60.0, true, near), (20.0, true, near), (70.0, true, 0), (300.0, true, 0) })
             {
                 if (ahead < 0 && type != "Cloverleaf") continue; // the others have no room for a shorter leg
@@ -110,9 +110,12 @@ internal static class Checks
         return null;
     }
 
+    /// <summary>It ends on a bridge. A road on the ground close to it is out of its reach then, because there is no room to come down.</summary>
+    private static bool High(Drawn.Handle h) => h.at.y > 501;
+
     private static FakeCity Around(Drawn plan, double ahead)
     {
-        var city = new FakeCity(); bool road = Solver.Find(plan.type).joins == "road"; foreach (var h in plan.ends) { V u = h.at.Flat * (1 / h.at.Flat.Length), at = h.at.Flat + u * ahead, to = at + u * 600; if (road && !h.First) city.Road("Medium Road", new P(at, 500), new P(to, 500)); else city.Highway(at, to); } return city;
+        var city = new FakeCity(); bool road = Solver.Find(plan.type).joins == "road"; foreach (var h in plan.ends) { V u = h.at.Flat * (1 / h.at.Flat.Length), at = h.at.Flat + u * (ahead + (High(h) ? 250 : 0)), to = at + u * 600; if (road && !h.First) city.Road("Medium Road", new P(at, 500), new P(to, 500)); else city.Highway(at, to); } return city;
     }
 
     /// <summary>A pull says what the player wants, so it needs no option.</summary>
