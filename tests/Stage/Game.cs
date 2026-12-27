@@ -104,7 +104,7 @@ namespace Game.Rendering
         public struct Buffer
         {
             public static int drawn; private static void Good(params Unity.Mathematics.float3[] all) { drawn++; foreach (var p in all) if (!float.IsFinite(p.x) || !float.IsFinite(p.y) || !float.IsFinite(p.z)) throw new InvalidOperationException("something is drawn at a place that is none"); }
-            public void DrawCurve(UnityEngine.Color c, Colossal.Mathematics.Bezier4x3 b, float w) => Good(b.a, b.b, b.c, b.d); public void DrawCurve(UnityEngine.Color c, UnityEngine.Color e, float o, StyleFlags f, Colossal.Mathematics.Bezier4x3 b, float w) => Good(b.a, b.b, b.c, b.d);
+            public static int red; public void DrawCurve(UnityEngine.Color c, Colossal.Mathematics.Bezier4x3 b, float w) { if (c.r > 0.9f && c.g < 0.5f) red++; Good(b.a, b.b, b.c, b.d); } public void DrawCurve(UnityEngine.Color c, UnityEngine.Color e, float o, StyleFlags f, Colossal.Mathematics.Bezier4x3 b, float w) => Good(b.a, b.b, b.c, b.d);
             public void DrawDashedCurve(UnityEngine.Color c, Colossal.Mathematics.Bezier4x3 b, float w, float d, float g) => Good(b.a, b.b, b.c, b.d);
             public void DrawLine(UnityEngine.Color c, Colossal.Mathematics.Line3.Segment s, float w) => Good(s.a, s.b); public void DrawLine(UnityEngine.Color c, UnityEngine.Color e, float o, StyleFlags f, Colossal.Mathematics.Line3.Segment s, float w, Unity.Mathematics.float2 r) => Good(s.a, s.b);
             public void DrawDashedLine(UnityEngine.Color c, Colossal.Mathematics.Line3.Segment s, float w, float d, float g) => Good(s.a, s.b);

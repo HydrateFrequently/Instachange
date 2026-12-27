@@ -9,7 +9,7 @@ internal static class Checks
 {
     public static int Run()
     {
-        int wrong = 0; foreach (var c in new (string name, Func<string> run)[] { ("an interchange that the search only came near to comes back too", Near), ("the end of a road over a two-way highway can be pulled aside", Aside), ("a pull never leaves the map empty", Empty), ("a pull with Shift that has no room stays without trace", NoRoom), ("a square keeps its shape while the interchange follows the mouse", Follows), ("each kind of change is kept in a file, and can be read again", Recorded), ("all points of a ramp show before the first drag", Both) })
+        int wrong = 0; foreach (var c in new (string name, Func<string> run)[] { ("an interchange that the search only came near to comes back too", Near), ("the end of a road over a two-way highway can be pulled aside", Aside), ("a pull never leaves the map empty", Empty), ("a pull with Shift that has no room stays without trace", NoRoom), ("a square keeps its shape while the interchange follows the mouse", Follows), ("each kind of change is kept in a file, and can be read again", Recorded), ("all points of a ramp show before the first drag", Both), ("what the game takes and the mod does not build is red", Barred) })
         {
             string said; try { said = c.run(); } catch (Exception e) { said = e.ToString(); } Console.WriteLine((said == null ? "ok    " : "WRONG ") + c.name + (said == null ? "" : ": " + said)); if (said != null) wrong++;
         }
@@ -33,6 +33,18 @@ internal static class Checks
             if (after.TryGetValue(h.track, out string now) && now != before[h.track]) return $"{type}, {h.track}: {before[h.track]} before the drag, {now} after it";
         }
         if (near != "") return "too near" + near; return pulled < 8 || kind < 12 ? $"only {pulled} pulls, {kind} ramps that go along" : null;
+    }
+
+    /// <summary>At the open end of a highway nothing fits, and the game draws what came nearest like any other. On the highway itself the same type is built, and nothing is red.</summary>
+    private static string Barred()
+    {
+        int met = 0; foreach (string type in new[] { "Cloverleaf", "Stack", "Diamond" }) foreach (bool open in new[] { true, false })
+        {
+            var city = Play.Land(0, 1); city.Highway(new V(-2000, 0), new V(open ? 0 : 2000, 0), 24, open ? 20 : 40); var p = new Player(city); p.tool.takes = () => true; p.Pick(type); p.See(new V()); p.Over(new V(-60, 0)); p.Run(3); p.Over(new V(open ? -4 : 0, 0)); p.Rest(); p.Run(10); if (p.tool.Plan == null) { if (open) continue; return $"{type}: nothing is shown. {p.Why}"; }
+            int before = Game.Rendering.OverlayRenderSystem.Buffer.red; p.Run(5); bool red = Game.Rendering.OverlayRenderSystem.Buffer.red > before; if (red == p.tool.Buildable) return $"{type}{(open ? " at the open end" : "")}: {(red ? "red" : "not red")}, and it can{(p.tool.Buildable ? "" : "'t")} be built. {p.Why}"; if (red) met++;
+            if (!red) continue; p.tool.takes = () => false; p.Run(5); before = Game.Rendering.OverlayRenderSystem.Buffer.red; p.Run(5); if (Game.Rendering.OverlayRenderSystem.Buffer.red > before) return $"{type}: red twice, the game marks it already";
+        }
+        return met == 0 ? "never came to it" : null;
     }
 
     /// <summary>On uneven land the search may find nothing that fits, and the game takes what came nearest. After another change Undo has to bring that back, and the map may not stay empty.</summary>

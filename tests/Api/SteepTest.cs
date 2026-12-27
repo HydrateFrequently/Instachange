@@ -40,6 +40,17 @@ internal static class SteepTest
             }
         });
 
+        // With one highway in a tunnel or a ditch, a ramp that joins the other one, which stays on the ground, has no reason to go down there (owner's recording of a cloverleaf, 27 December 2026).
+        foreach (bool left in new[] { false, true }) Test($"steep: a ramp stays up beside the highway that is not lowered{(left ? ", on the left" : "")}", () =>
+        {
+            foreach (int layers in new[] { 3, 4, 5, 6 })
+            {
+                var city = new FakeCity { left = left }; var h = city.Highway(new V(-2000, 0), new V(2000, 0), 24, 40); double level = city.ground(new V()); var r = Ask(city, $"{{'junction':'highway_crosses','highway':'{h[0][20]}','t':0,'second_heading_deg':0,'type':'=Cloverleaf','seconds':8,'settings':{{'layers':{layers}}}}}");
+                Check((bool)r["ok"], $"layers {layers}: no plan. {Said(r)}"); if (!(bool)r["ok"]) continue; double low = r["plans"][0]["roads"].Where(o => ((string)o["name"]).StartsWith("right")).SelectMany(o => new[] { P3(o["curve"][0]), P3(o["curve"][3]) }).Min(p => p.y) - level;
+                Check(low > -1.5, $"layers {layers}: a right turn runs {-low:0.0} m deep");
+            }
+        });
+
         // The next interchange begins 240 to 640 m away, or the land falls all along: where the new highway ends it lies as high as the one that goes on, without a step on the way (review of 0.2.0).
         foreach (bool left in new[] { false, true }) Test($"steep: no step where a new highway meets the one that is there{(left ? ", on the left" : "")}", () =>
         {

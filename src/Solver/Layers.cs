@@ -177,7 +177,8 @@ namespace RampSolver
             p.sunk.Clear(); Lift(p); if (p.limits.layers < 1) return; Land(p); if (!Digs(p)) return;
             var deep = p.tracks.Where(t => t.kind != Kind.Fixed).ToDictionary(t => t, t => Enumerable.Repeat(1e9, t.Count).ToArray()); double aim = Open(p) ? p.limits.clear + kSpare + (p.Uneven ? kAimUneven - kAim : 0) : Math.Max(p.Uneven ? kAimUneven : kAim, p.limits.clear);
             Func<Track, int, double> at = (t, i) => Math.Min(p.Base(t, i), deep[t][i]) - p.Ground(t, i);
-            foreach (var m in p.meetings) if (Core(p, m)) Seed(p, deep, m, aim);
+            // Where a ramp joins the upper road it passes under nothing: dug there too, every right turn of a cloverleaf dived beside the highway that stays on the ground (owner's recording, 27 December 2026).
+            foreach (var m in p.meetings) if (!m.same && Core(p, m)) Seed(p, deep, m, aim);
             var sides = p.tracks.Where(t => t.kind == Kind.Main).SelectMany(t => p.tracks.Where(o => o.kind == Kind.Main && o != t && o.name[0] == t.name[0]).Select(o => Tuple.Create(t, o))).ToList();
             // The trench is dug again for every order of the levels, and the highways stay where they are meanwhile.
             var beside = sides.ToDictionary(x => x, x =>
