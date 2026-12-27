@@ -39,13 +39,15 @@ namespace RampSolver
             var r = new HashSet<Meeting>(); why = null;
             foreach (var x in p.stack)
             {
-                var t = p.tracks.FirstOrDefault(q => q.kind == Kind.Ramp && !q.collector && Plain(q.name) == x.Key); var all = t == null ? null : Crossed(p, t);
+                var t = p.tracks.FirstOrDefault(q => q.kind == Kind.Ramp && !q.collector && Plain(q.name) == x.Key); var all = t == null ? null : Crossed(p, t); int to = x.Value;
+                // A right turn that was put on a level inside the loops crosses nothing while it is pulled outside again. The level waits until it goes back in.
+                if (t != null && p.corners.ContainsKey(t.name)) { if (all.Count == 0 && p.moving) continue; to = Math.Min(to, Math.Max(1, all.Count)); }
                 if (all == null || all.Count == 0) { why = $"{kLevel}@{x.Key}: {(t == null ? "there is no ramp with this name here" : "this ramp crosses no other road")}"; return r; }
-                if (x.Value > all.Count) { why = $"{kLevel}@{x.Key}: 0 to {all.Count}, because it crosses {all.Count} road{(all.Count == 1 ? "" : "s")}"; return r; }
+                if (to > all.Count) { why = $"{kLevel}@{x.Key}: 0 to {all.Count}, because it crosses {all.Count} road{(all.Count == 1 ? "" : "s")}"; return r; }
                 int n = 0;
                 foreach (var g in Sorted(p, t, all))
                 {
-                    bool over = n++ < x.Value;
+                    bool over = n++ < to;
                     foreach (var m in g.Value)
                     {
                         bool a = over == (m.a == t); if (m.aOver != a && (r.Contains(m) || Layers.Keeps(p, m))) { var o = m.a == t ? m.b : m.a; why = $"{kLevel}@{x.Key}: {t.name} can't pass {(over ? "over" : "under")} {o.name}, because the order of the two is set otherwise"; return r; }

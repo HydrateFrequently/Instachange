@@ -99,7 +99,7 @@ namespace Instachange
         public void Hold(string planType, IDictionary<string, double> used, IDictionary<string, double> ramps = null, bool always = false)
         {
             if (auto && ramps == null && !always) { LetGo(); return; }
-            Firm(); m_Here = null; m_HeldType = planType; m_Swapped = null; m_Held = new Dictionary<string, double>(used); if (ramps != null) foreach (var x in ramps) if (Settings.Places(x.Key) && (Calm.s_Inside || !x.Key.StartsWith(Settings.kInside, StringComparison.Ordinal))) m_Held[x.Key] = x.Value;
+            Firm(); m_Here = null; m_HeldType = planType; m_Swapped = null; m_Held = new Dictionary<string, double>(used); if (ramps != null) foreach (var x in ramps) if (Settings.Places(x.Key) && !x.Key.StartsWith(Settings.kInside, StringComparison.Ordinal)) m_Held[x.Key] = x.Value;
         }
         /// <summary>
         /// For a point that is dragged on the map: everything as this plan has it, also where its outer ramps run. They make way only where they have to.
@@ -247,8 +247,8 @@ namespace Instachange
         /// </summary>
         public void Lift(string ramp, int to, string planType) { m_Own[ramp] = to; if (layers == 0) m_OrderType = planType; }
         public int? Lifted(string ramp) => m_Own.TryGetValue(ramp, out double v) ? (int)v : (int?)null;
-        /// <summary>Whether a plan has every ramp on the level that it was put on.</summary>
-        public bool Lifts(Drawn plan) => Owned(Stack.kLevel).All(k => plan != null && plan.levels.TryGetValue(k, out var l) && l[0] == (int)m_Own[k]);
+        /// <summary>Whether a plan has every ramp on the level that it was put on. One that crosses nothing any more has none.</summary>
+        public bool Lifts(Drawn plan) => plan != null && Owned(Stack.kLevel).All(k => !plan.levels.TryGetValue(k, out var l) || l[0] == (int)m_Own[k]);
         /// <summary>Holds a ramp so many metres aside of where it would run (see Pull), and everything else as the plan has it. It belongs to the interchange that is being shaped.</summary>
         public void PullRamp(Drawn plan, string ramp, double at, double aside)
         {
@@ -499,6 +499,8 @@ namespace Instachange
         /// </summary>
         public JObject AskOn(Aim aim, Drawn shown, bool moving, double seconds, int round = 0)
         {
+            // An outer ramp that was put on a level inside the loops, and was pulled out again, crosses nothing any more: with the end of the pull its level is gone.
+            if (!moving && shown != null) foreach (string own in Owned(Stack.kLevel).Where(x => x.StartsWith(Stack.kLevel + "@right", StringComparison.Ordinal) && !shown.levels.ContainsKey(x)).ToList()) m_Own.Remove(own);
             m_Went = false; m_Seen = null; m_SeenSwapped = null; if (shown == null || !shown.aim.Near(aim) || shown.flipped != flip) return Ask(aim, seconds, round);
             if (shown.type == m_HeldType) { m_Seen = new Dictionary<string, double>(shown.used); foreach (var x in shown.ramps) if (Settings.Places(x.Key)) m_Seen[x.Key] = x.Value; if (shown.tighter) m_Seen[Settings.kTight] = 2; m_SeenSwapped = shown.swapped; }
             // Bridges change only where they have to, and not back again at once.
@@ -521,6 +523,8 @@ namespace Instachange
             if (m_Held != null) foreach (var x in m_Held) if (m_Part <= 0 && !m_Along || !x.Key.StartsWith(Settings.kOuter, StringComparison.Ordinal)) s[x.Key] = Give(x.Key, x.Value);
             if (type != null && m_Sizes.TryGetValue(type.name, out var sizes)) foreach (var x in sizes) s[x.Key] = x.Value;
             foreach (var x in m_Own) s[x.Key] = x.Value;
+            // An outer ramp that the player has pulled may go inside the loops. The others stay outside, whatever else is changed.
+            if (Calm.s_Inside) foreach (string own in m_Own.Keys.Where(x => x.StartsWith(Settings.kOuter + "@", StringComparison.Ordinal))) s[own.Replace(Settings.kOuter, Settings.kInside)] = 0;
             // The setting of one type is an order too, and as one it keeps the lower road on the ground.
             int order = layers != 0 ? layers : Fixed(kOver, out double over) ? over > 0 ? Layers.kSecondOver : Layers.kFirstOver : 0; if (order != 0) { s["layers"] = order; s.Remove(kOver); }
             if (!Sheet.Tight) s.Remove(Settings.kTight); q["settings"] = s; return q;

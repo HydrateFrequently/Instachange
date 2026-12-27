@@ -251,7 +251,7 @@ namespace RampSolver
 
         public Plan Begin(string type)
         {
-            var p = new Plan(limits) { type = type, land = land, graded = graded, turned = turned, tightest = tighter ? limits : Tighter()?.limits };
+            var p = new Plan(limits) { type = type, moving = moving, land = land, graded = graded, turned = turned, tightest = tighter ? limits : Tighter()?.limits };
             foreach (var t in through) { var c = t.Part(t.first, t.Last); c.kind = Kind.Fixed; p.tracks.Add(c); }
             foreach (var g in given) if (g.Key.StartsWith(Settings.kStub + "@", StringComparison.Ordinal)) p.stubs[g.Key.Substring(Settings.kStub.Length + 1)] = g.Value[0];
             foreach (var g in given) if (g.Key.StartsWith(Stack.kLevel + "@", StringComparison.Ordinal)) p.stack[g.Key.Substring(Stack.kLevel.Length + 1)] = (int)g.Value[0];

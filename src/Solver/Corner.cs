@@ -75,6 +75,8 @@ namespace RampSolver
         private const double kBack = 200, kEnd = 60, kEven = 0.0101;
         /// <summary>Its place among the levels: below all others. A sweep rises on its way, and one that went over its lower half and under its upper half would have to change over within a few metres.</summary>
         private const double kUnder = -1;
+        /// <summary>So much further out its ends lie when it was put on a level above the ground: it needs the way to climb.</summary>
+        private const double kClimb = 100;
         /// <summary>How far from where it was asked to run it may lie. Then so much further it stays inside, or outside, once it is, so that it doesn't change back and forth.</summary>
         private const double kAway = 70, kStride = 10; internal const double kSlack = 4;
         /// <summary>Where its ends may lie, further out than usual: the first that has room. And its bends, in parts of the usual one.</summary>
@@ -86,10 +88,12 @@ namespace RampSolver
         /// </summary>
         public double[] Inside(double wanted)
         {
-            double far = Math.Max(Least(), held > 0 ? held : Ring() / Math.Max(0.3, Math.Cos(turn / 2)) + 160), at = wanted; Func<double, double[]> look = w => { foreach (double more in s_Further) if (far + more >= Least() && Folded(w, far + more) is double[] s) return s; return null; };
-            var best = look(at); for (double off = kStride; best == null && off <= kAway; off += kStride) foreach (int way in new[] { 1, -1 })
+            double usual = Ring() / Math.Max(0.3, Math.Cos(turn / 2)) + 160; bool climbs = plan.stack.TryGetValue(name, out int level) && level > 0;
+            double far = Math.Max(Least(), climbs ? Math.Max(held, usual + kClimb) : held > 0 ? held : usual), at = wanted; Func<double, double[]> look = w => { foreach (double more in s_Further) if (far + more >= Least() && Folded(w, far + more) is double[] s) return s; return null; };
+            // Asked further in than it can go it stays at the last place that has room, however far that is.
+            double most = Math.Max(kAway, Ring() - wanted); var best = look(at); for (double off = kStride; best == null && off <= most; off += kStride) foreach (int way in new[] { 1, -1 })
             {
-                double there = wanted + way * off; if (there < kStride || (best = look(there)) == null) continue; at = there;
+                double there = wanted + way * off; if (way < 0 && off > kAway || there < kStride || (best = look(there)) == null) continue; at = there;
                 double no = there - way * kStride; for (int i = 0; i < 5; i++) { double mid = (no + at) / 2; var s = look(mid); if (s == null) no = mid; else { at = mid; best = s; } } break;
             }
             return best;

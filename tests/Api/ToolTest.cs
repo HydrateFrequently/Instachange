@@ -1753,6 +1753,26 @@ internal static class ToolTest
             var alone = pull(p, deep, true); if (alone == null) return; Check(inside(alone) == 1 && alone.ramps[at(first)] == 1, $"with Shift {inside(alone)} go inside"); c.ForgetOwn();
             try { Calm.s_Inside = false; var off = pull(p, deep, false); if (off != null) Check(inside(off) == 0, "off, but it goes inside"); } finally { Calm.s_Inside = true; }
         });
+        foreach (string name in new[] { "Cloverleaf", "Turbine" }) Test($"tool: outer ramps inside the loops change level, {name}", () =>
+        {
+            var city = new FakeCity(); var c = Pick(name); var a = Aim.At(city, new V(), c); var p = Plan(city, c, a, name, true); if (p == null) return; string level = Solver.One(Stack.kLevel, "right1");
+            // As the tool does it: first with the sizes held, and then others give way.
+            Func<string, Drawn, bool, Drawn> ask = (what, shown, moving) =>
+            {
+                JObject r; Drawn now; do { r = Ask(city, c.AskOn(a, shown, moving, 5).ToString()); now = (bool)r["ok"] ? Drawn.Of(r["plans"][0], a, c.rotation) : null; } while (c.Again(now, now == null ? r["refused"].ToString() : null));
+                Check(now != null, $"{what}: {r["refused"]}"); if (now != null) Whole(city, r, $"{name}, {what}"); return now;
+            };
+            Func<string, Drawn, double, Drawn> pull = (what, d, part) => { var h = d.Handles().First(x => x.knob == Settings.kOuter); c.Drag(d, h, false, h.value * part); return ask(what, d, true); };
+            Func<string, Drawn, int, Drawn> lift = (what, d, to) => { c.Stays(); c.Hold(d); c.Lift(level, to, name); return ask(what, d, false); };
+            Func<Drawn, int> inside = d => d.ramps.Count(x => x.Key.StartsWith(Settings.kInside, StringComparison.Ordinal) && x.Value == 1);
+            Check(!p.levels.ContainsKey(level), "it crosses something from the start"); var folded = pull("folded", p, 0.75); if (folded == null) return; Check(inside(folded) == 4 && folded.levels[level][0] == 0, $"{inside(folded)} of 4 inside, on level {folded.levels[level][0]}");
+            var up = lift("up", folded, 1); if (up == null) return; Check(inside(up) == 4 && up.levels[level][0] == 1 && c.Lifts(up), $"up: {inside(up)} of 4 inside, on level {up.levels[level][0]}");
+            var down = lift("down again", up, 0); if (down == null) return; Check(inside(down) == 4 && down.levels[level][0] == 0, $"down: {inside(down)} of 4 inside, on level {down.levels[level][0]}");
+            up = lift("up again", down, 1); if (up == null) return; c.Stays(); var back = pull("out", p, 1.02); if (back == null) return; Check(inside(back) == 0 && !back.levels.ContainsKey(level) && c.Lifts(back), $"out: {inside(back)} inside");
+            c.Stays(); var rest = ask("let go outside", back, false); if (rest != null) Check(inside(rest) == 0 && c.Lifted(level) == null, "let go outside, and the level is kept");
+            // The order of the two highways first, and then they fold.
+            c = Pick(name); c.Order(2, name); a = Aim.At(city, new V(), c); p = Plan(city, c, a, name, true); if (p == null) return; folded = pull("other order, folded", p, 0.75); if (folded != null) Check(inside(folded) == 4 && folded.layers == 2, $"other order: {inside(folded)} of 4 inside, order {folded.layers}");
+        });
         Test("tool: values for pulling", () =>
         {
             var city = new FakeCity(); var c = Pick("Stack"); var a = Aim.At(city, new V(), c); var p = Plan(city, c, a, "Stack", true); if (p == null) return; c.Hold(p, true, true); try
