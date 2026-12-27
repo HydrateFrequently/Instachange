@@ -165,14 +165,15 @@ function Group({ title, children }) { return h("div", { className: "instachange-
 function Status({ s, texts }) {
     const { t } = texts, p = s.plan, word = x => isNaN(x) ? texts.setting(x) : x; // a number, or a setting's name
     const [kind, text] = s.over ? ["bad", s.overLocked ? t("OVER", { A: texts.setting(s.over) }) : t({ GRADE: "too_steep", BEND: "too_tight", HEIGHT: "too_high" }[p?.values.find(v => v.setting === s.over)?.text] || "too_steep")] : s.near && s.ready ? ["good", t(p && !p.clear ? "POSSIBLE" : "NEAR_READY")] : s.refused && s.holds ? ["bad", t("HOLDS")] : s.refused ? ["bad", t(s.refused) + (s.missing > 0 ? ` (${t("MISSING", { N: s.missing })})` : "")] : s.place === "built" ? [s.done === "UNDO_NOT" ? "bad" : "good", t(s.done || "BUILT")] : s.place === "none" ? ["", t("POINT")] : s.searching ? ["", t(p ? "BETTER" : "SEARCHING")] : s.ready ? ["good", t(s.placed ? "READY" : "PIN")] : ["", ""];
+    const advised = s.advice && !s.ready; // it says what to do, so what the red parts and lines are can wait: there is room for four short lines
     const what = [s.found, s.mixed && t("MIXED")].filter(Boolean).join(", ");
-    return h(Scrollable, { className: "instachange-status", vertical: true, trackVisibility: "scrollable" },
+    return h(Scrollable, { className: "instachange-status", vertical: true, trackVisibility: "scrollable" }, h("div", { className: "instachange-says-all" },
         h("div", { className: "instachange-first" }, what && h("div", { className: "instachange-found" }, what), h("div", { className: "instachange-says " + kind }, text)),
-        s.overLocked ? h("div", { className: "instachange-why" }, t("DO_OVER")) : s.advice && !s.ready && h("div", { className: "instachange-why" }, t(s.advice, { A: word(s.a), B: word(s.b) })),
-        s.near && s.placed && !s.ready && !s.over && h("div", { className: "instachange-why" }, t("NEAR")),
+        s.overLocked ? h("div", { className: "instachange-why" }, t("DO_OVER")) : advised && h("div", { className: "instachange-why" }, t(s.advice, { A: word(s.a), B: word(s.b) })),
+        !advised && s.near && s.placed && !s.ready && !s.over && h("div", { className: "instachange-why" }, t("NEAR")),
         s.place === "built" && s.lost > 0 && h("div", { className: "instachange-warn" }, t("UNDO_LOST", { N: s.lost })),
-        s.past && h("div", { className: "instachange-why" }, t("PAST")),
-        p && (s.ready || s.over || !s.near) && p.cautions.filter(c => !s.over || c.limit !== s.over).map(c => h("div", { key: c.text + c.limit, className: c.limit ? "instachange-says bad" : "instachange-warn" }, t(c.text, { A: c.limit && texts.setting(c.limit) }))), p && p.zoned > 0 && h("div", { className: "instachange-warn" }, t("ZONED", { N: p.zoned })));
+        !advised && s.past && h("div", { className: "instachange-why" }, t("PAST")),
+        p && (s.ready || s.over || !s.near) && p.cautions.filter(c => !s.over || c.limit !== s.over).map(c => h("div", { key: c.text + c.limit, className: c.limit ? "instachange-says bad" : "instachange-warn" }, t(c.text, { A: c.limit && texts.setting(c.limit) }))), p && p.zoned > 0 && h("div", { className: "instachange-warn" }, t("ZONED", { N: p.zoned }))));
 }
 
 const COLOURS = ["", "instachange-beyond", "instachange-says bad"];
@@ -190,7 +191,7 @@ const kRoom = 12.6, kLine = 1.4;
 function Settings() { const s = useTool(); return s && h(Panel, { s }); }
 
 /**
- * The one panel. It has one size for Simple and one for Advanced, whatever comes and goes in it: the lines of text have a fixed place, and the settings scroll in theirs.
+ * The one panel. The numbers of the plan stand beside the buttons at the bottom, two in a row (owner, 27 December 2026). It has one size for Simple and one for Advanced, whatever comes and goes in it: the lines of text have a fixed place, and the settings scroll in theirs.
  * What Simple shows never moves: Advanced puts the other settings above it. No part of it is empty (owner, 27 December 2026): where a type has few settings of its own, those of the place fill it.
  */
 function Panel({ s }) {
@@ -203,6 +204,7 @@ function Panel({ s }) {
     const radius = v => Math.abs(v) < 0.1 ? t("STRAIGHT") : `${number(Math.round(100 / Math.abs(v)) * 10)} m`;
     const bend = (name, has, title) => !many && line({ ...own(name, -s.mostBend, s.mostBend, 0.05, "", s[name]), text: v => s[name + "Split"] && v === s[name] ? t("BEND_SPLIT") : radius(v) }, title, t("BEND_HINT"), !has);
     const bends = [bend("bend", s.hasBend, s.joins === "road" ? t("BEND_HIGHWAY") : s.joins === "end" ? t("BEND_THROUGH") : t("BEND_FIRST")), bend("secondBend", s.hasSecondBend, s.joins === "road" ? t("BEND_ROAD") : s.joins === "end" ? t("BEND_ENDING") : t("BEND_SECOND"))].filter(Boolean);
+    const others = s.refused && s.holds; // its button takes the place of the numbers
     const other = s.advanced ? "SIMPLE" : "ADVANCED"; // the button names what it leads to
     const flip = h(ToolButton, { key: "flip", src: icon("flip"), tooltip: t("FLIP_HINT"), onSelect: () => click("flip", 1) });
     const place = [!many && line(own("angle", s.leastAngle, s.mostAngle, 1, "°", s.angle), t("ANGLE"), t("ANGLE_HINT"), !s.hasAngle), ...bends, line(own("gap", 20, 80, 1, "m", s.gap || 24), t("GAP"), t("GAP_HINT"), !s.hasGap)].filter(Boolean);
@@ -218,8 +220,8 @@ function Panel({ s }) {
             h("div", { className: "instachange-back" },
                 h(ToolButton, { src: icon("undo"), disabled: !s.undo, tooltip: t(s.undo === "built" ? "UNDO_BUILT" : s.undo ? "UNDO" : "UNDO_NONE"), onSelect: () => click("undo", 1) }),
                 h(Button, { variant: "flat", className: "instachange-button", disabled: !s.anyFixed, onSelect: () => click("reset", 1) }, t("RESET"))),
+            h(Status, { s, texts }),
             h(Tooltip, { tooltip: t(other + "_HINT") }, h("div", null, h(Button, { variant: "flat", className: "instachange-button", onSelect: () => click("advanced", s.advanced ? 0 : 1) }, t(other))))),
-        h(Status, { s, texts }),
         h("div", { className: "instachange-lines" },
             h(Line, { title: t("SNAP") }, toggle(texts, s, "snapRoads", "Media/Tools/Snap Options/ExistingGeometry.svg", "SNAP_ROADS"), toggle(texts, s, "snapEnds", icon("ends"), "SNAP_ENDS")),
             road && h(Line, { title: t("THROUGH") }, [[icon("through-highway"), t("THROUGH_HIGHWAY")], [icon("through-single"), t("THROUGH_SINGLE")], [icon("through-avenue"), t("THROUGH_AVENUE")]].map(([src, tooltip], i) =>
@@ -240,9 +242,9 @@ function Panel({ s }) {
             // Simple also keeps what the player has set and what the advice speaks of, so nothing works out of sight. At the end it moves nothing.
             extra),
         h("div", { className: "instachange-foot" },
-            h("div", { className: "instachange-facts" }, p && h("div", { className: "instachange-values" }, p.values.map(v => h(Fact, { key: v.text, v, texts }))), p && p.price > 0 && h("div", { className: "instachange-price" }, h("img", { src: MONEY }), number(p.price))),
+            !others && h("div", { className: "instachange-facts" }, p && p.values.map(v => h(Fact, { key: v.text, v, texts })), p && p.price > 0 && h("div", { className: "instachange-price" }, h("img", { src: MONEY }), number(p.price))),
             h("div", { className: "instachange-buttons" }, h(AutoNavigationScope, null,
-                s.refused && s.holds && h(Button, { variant: "flat", className: "instachange-button", onSelect: () => click("others", 1) }, t("OTHERS")),
+                others && h(Button, { variant: "flat", className: "instachange-button", onSelect: () => click("others", 1) }, t("OTHERS")),
                 h(Tooltip, { tooltip: [t(s.placed ? "UNFREEZE_HINT" : "FREEZE_HINT") + ".", s.key && t("KEY", { A: s.key })].filter(Boolean).join(" ") }, h("div", null, h(Button, { variant: "flat", className: "instachange-button", disabled: !s.placed && !s.placeable, onSelect: () => click("placed", s.placed ? 0 : 1) }, t(s.placed ? "UNFREEZE" : "FREEZE")))),
                 h(Button, { variant: "primary", className: "instachange-button", disabled: !s.placed || !s.ready, onSelect: () => click("build", 1) }, t("BUILD"))))));
 }
