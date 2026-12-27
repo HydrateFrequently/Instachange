@@ -596,10 +596,10 @@ namespace Instachange
                 if (m_Still) { Noted("click"); m_Dragged = null; return false; }
                 bool refused = m_None || m_Halves; Follow(true); if (m_LiveFor == null) { m_Dragged = null; Noted("click"); return false; } if (Calm.s_Stays && Calm.s_Like == Calm.Like.Now) choice.Stays(); Noted("let go");
                 // The last question of the drag goes on as one like any other. Until it has its answer the newest plan stays. What the held sizes do not allow makes them give way, as with a slider.
-                bool stuck = m_Reached == null && !m_DragPlan.Broken && m_Dragged.Value.knob == Settings.kOuter && Calm.s_Like == Calm.Like.Now && Dragged() < m_Dragged.Value.value; int steps = m_Steps.Count;
+                var grabbed = m_Dragged.Value; bool stuck = m_Reached == null && !m_DragPlan.Broken && Calm.s_Like == Calm.Like.Now && Calm.Stays(grabbed.knob), firm = Calm.Firm(grabbed.knob, Alone, OverRamp ? 0 : Dragged() - grabbed.value); int steps = m_Steps.Count;
                 End(); m_Old = m_Live; m_Trials.Clear(); m_Dragged = null; m_Bending = false; if (m_GrabKey != null) m_Apart.Drop(m_GrabKey); Change(); m_MovedAt -= kRest; m_Relax = choice.Holds; m_Home = null; m_Short = Calm.Live.behind >= kGone; m_Wait.Begin(Now);
-                // An outer ramp that is at its limit already: nothing fitted on the whole way inward. If the last place doesn't fit either, all is as before the pull.
-                if (stuck) { m_Reached = m_DragPlan; m_Counted = m_Steps.Count > steps; if (refused) GoBack(); } return false;
+                // Nothing fitted on the whole way of a ramp. If nothing fits now that it is let go either, all is as before the pull. Otherwise it would stay red, with a size of its own in the way of every other change.
+                if (stuck) { m_Reached = m_DragPlan; m_Counted = m_Steps.Count > steps; if (refused && firm) GoBack(); } return false;
             }
             var plan = Shaped; if (plan != m_HandlesOf) { m_HandlesOf = plan; m_Handles = plan?.Handles() ?? new List<Drawn.Handle>(); }
             Stand(plan); Spread(plan); Pointed.Spot? on = null; bool back = pressed && Moves;

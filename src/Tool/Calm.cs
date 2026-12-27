@@ -27,6 +27,11 @@ namespace Instachange
         /// <summary>A right turn that is pulled inward goes inside the loops and flyovers of its corner.</summary>
         public static bool s_Inside = true;
 
+        /// <summary>A pull of this point on which nothing fitted leaves everything as it was. The ends and bends of a road can snap to another one, and say themselves why they can't.</summary>
+        public static bool Stays(string knob) => knob != Settings.kStub && knob != Drawn.kBend;
+        /// <summary>No other size gives way for it, so there is nothing more to look for once the last question of the pull was refused: one ramp alone (Shift), or an outer ramp that goes inward. by: how much larger the size was to get.</summary>
+        public static bool Firm(string knob, bool alone, double by) => alone || knob == Settings.kOuter && by < 0;
+
         /// <summary>
         /// How the tool behaves while something is shaped, and whose solver it asks, to compare them (src/Test/Older.cs). Evening: as on 26 December 2026 before the calming (bc7f7134), every try is drawn at once.
         /// First: as in 0.1.0, the solver is only asked once something is let go. Always Now in the build that everyone gets.

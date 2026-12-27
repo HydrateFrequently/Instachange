@@ -1989,6 +1989,16 @@ internal static class ToolTest
             var alone = pull(p, deep, true); if (alone == null) return; Check(inside(alone) == 1 && alone.ramps[at(first)] == 1, $"with Shift {inside(alone)} go inside"); c.ForgetOwn();
             try { Calm.s_Inside = false; var off = pull(p, deep + 1, false); Check(off == null, "off, and it does not stop at the loops"); } finally { Calm.s_Inside = true; }
         });
+        Test("tool: a pull on which nothing fits leaves no size behind", () =>
+        {
+            // Seen in the game on 27 December 2026: one right turn of a Turbine was pulled with Shift where it has no room. It stayed red with that size, and no other change could make it fit again.
+            var city = new FakeCity(); var c = Pick("Turbine"); var a = Aim.At(city, new V(), c); var p = Plan(city, c, a, "Turbine", true); if (p == null) return; var before = c.Keep();
+            var h = p.Handles().First(x => x.knob == Settings.kOuter); Check(Calm.Stays(h.knob) && Calm.Firm(h.knob, true, 50) && Calm.Firm(h.knob, false, -50) && !Calm.Firm(h.knob, false, 50), "an outer ramp"); Check(Calm.Stays("sweep_size") && Calm.Stays(Pull.kAside) && !Calm.Firm("sweep_size", false, -50), "a flyover"); Check(!Calm.Stays(Settings.kStub) && !Calm.Stays(Drawn.kBend), "a road end");
+            Func<bool> fits = () => { var q = c.AskOn(a, p, false, 5); q["nearest"] = false; return (bool)Ask(city, q.ToString())["ok"]; };
+            c.Drag(p, h, true, h.value + 50); if (fits()) { Check(false, "there is room for it, so this shows nothing"); return; }
+            c.Settle(); c.Hold(p); c.Fix(Settings.kStub, 209); Check(!fits(), "a longer road end makes room for a right turn"); // that is why it has to go back
+            before(); c.Hold(p); c.Fix(Settings.kStub, 209); Check(fits(), "red after it went back");
+        });
         Test("tool: no lane begins right behind another exit", () =>
         {
             // The square "Loop, corner 3" in the game on 27 December 2026: 25 m of highway with three lanes between two exits, which the game refused as InvalidShape, so that another shape came after it.

@@ -5,7 +5,7 @@ static class Sim { static int lanes; static bool quiet,last,ends; static HashSet
   class Tool {
     public Choice c=new Choice(); public Aim aim; Planner pl=new Planner(); Trials tr=new Trials(); public List<Shown> log=new List<Shown>(); Stopwatch w=Stopwatch.StartNew(); FakeCity city;
     bool changed=true, relax; Drawn old, live, dragPlan; public Drawn preview; Drawn.Handle? drag; string liveFor; double liveAt,moved; public double hand; bool gives, none; Drawn reached; Action backTo; double asked, good; int frames; string say="";
-    public int asks, gaveSteps;
+    public int asks, gaveSteps; public bool alone; // with Shift
     public Tool(FakeCity city,string type){ this.city=city; Solving.game=city; c.Pick(Solver.Recipes.First(r=>r.name==type)); if(lanes>0) c.lanes=lanes; aim=Aim.At(city,new V(),c); }
     // From a pull that was recorded in the game: everything that the player had set, with the shape that was there.
     public Tool(FakeCity city,JObject reel){ this.city=city; Solving.game=city; c=Reel.Chosen(reel); if(c.type==null) c.Pick(Solver.Recipes.First(x=>x.name==(string)reel["type"])); var used=reel["used"].ToObject<Dictionary<string,double>>(); aim=Aim.At(city,new V((double)reel["at"][0],(double)reel["at"][1]),c); var d=new Drawn{type=(string)reel["type"],swapped=reel["swapped"]?.ToObject<string[]>(),aim=aim}; foreach(var u in used) d.used[u.Key]=u.Value; c.Hold(d,true,true); }
@@ -38,7 +38,7 @@ static class Sim { static int lanes; static bool quiet,last,ends; static HashSet
     // A road's end goes to a place: how long it gets and by how much the road swings, as in the tool.
     public V to; double bend,askedBend,goodBend,highBend,rotWas,angWas; bool bending,longer;
     double Pulled(Drawn.Handle h){ var row=Sheet.Find(c.Shape,h.knob); if(h.knob!=Settings.kStub) return Math.Max(row.least,Math.Min(row.most,h.value+hand)); double by=dragPlan.Swing(h,to,out double turn); bending|=turn!=0; bend=Math.Round(turn,1); if(bending&&!longer&&Math.Abs(by)<30) return h.value; return Math.Max(row.least,Math.Min(row.most,dragPlan.Reach(h,to,live,good))); }
-    void Put(Drawn.Handle h,double v){ if(h.knob!=Settings.kStub){ c.Drag(dragPlan,h,false,v); return; } if(Math.Abs(v-h.value)>=0.5) longer=true; c.Drag(dragPlan,h,false,longer?v:(double?)null); if(bending) c.Swing(h.Second,rotWas,angWas,bend); }
+    void Put(Drawn.Handle h,double v){ if(h.knob!=Settings.kStub){ c.Drag(dragPlan,h,alone,v); return; } if(Math.Abs(v-h.value)>=0.5) longer=true; c.Drag(dragPlan,h,alone,longer?v:(double?)null); if(bending) c.Swing(h.Second,rotWas,angWas,bend); }
     // Where the mouse rests and nothing fits there, places between that and the last one that fitted, half of the way each time.
     bool near,stuck; double high; void No(){ high=asked; highBend=askedBend; stuck=true; none=!near; }
     static bool NEAR=Environment.GetEnvironmentVariable("NEARER")!="0"; bool Nearer(Drawn.Handle h){ if(!NEAR||!Calm.s_Quick||!stuck||h.knob==Settings.kStub||Math.Abs(high-good)<8) return false; near=true; stuck=false; liveAt=Now; asked=Math.Round((high+good)/2,1); Put(h,asked); gives=true; gaveNow=0; tried=0; askedAt=hand; Live(); return true; }
@@ -50,7 +50,7 @@ static class Sim { static int lanes; static bool quiet,last,ends; static HashSet
       gives=c.Again(null,pl.Refused.said); if(gives){gaveNow++;gaveSteps++;Live();} return gives; }
     static double KEEP=double.TryParse(Environment.GetEnvironmentVariable("KEEP"),out double keep0)?keep0:0.35;
     Drawn.Handle drag0; public void Drop(){ double let=Now; drag0=drag.Value; if(Calm.s_Quick&&KEEP<9){ string at()=>Pulled(drag.Value).ToString("0.0")+" "+bend.ToString("0.0"); int calm=0; while(Now-let<Calm.s_Wait.value-KEEP&&calm<2&&!(liveFor==null&&Math.Abs(hand)<0.05)){ Frame(); calm=pl.Busy||at()!=liveFor?0:calm+1; if(calm<2) Thread.Sleep(12); } if(WHY) Console.WriteLine(FormattableString.Invariant($"   kept on for {Now-let:0.00}, none {none}")); }
-      bool refused=none||near; Follow(true); if(liveFor==null){drag=null;return;} bool atEnd=reached==null&&!dragPlan.Broken&&drag0.knob==Settings.kOuter&&Pulled(drag0)<drag0.value; old=live; tr.Clear(); drag=null; Change(); relax=c.Holds; gaveNow=0; home=null; lates=0; { double v=Pulled(drag0); shrt=drag0.knob!=Settings.kStub&&live.used.TryGetValue(drag0.knob,out double lu)&&Math.Abs(v-lu)>=3; } lim.Begin(let); if(atEnd){ reached=dragPlan; if(refused) GoBack(); } }
+      bool refused=none||near; Follow(true); if(liveFor==null){drag=null;return;} bool atEnd=reached==null&&!dragPlan.Broken&&Calm.Stays(drag0.knob),firm=Calm.Firm(drag0.knob,alone,Pulled(drag0)-drag0.value); old=live; tr.Clear(); drag=null; Change(); relax=c.Holds; gaveNow=0; home=null; lates=0; { double v=Pulled(drag0); shrt=drag0.knob!=Settings.kStub&&live.used.TryGetValue(drag0.knob,out double lu)&&Math.Abs(v-lu)>=3; } lim.Begin(let); if(atEnd){ reached=dragPlan; if(refused&&firm) GoBack(); } }
     public void Run(double s){ double e=Now+s; while(Now<e){Frame();Thread.Sleep(12);} }
     public bool Settle(double most){ double e=Now+most; while(Now<e){Frame(); if(Idle) return true; Thread.Sleep(12);} return false; }
   }
