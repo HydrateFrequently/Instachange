@@ -29,7 +29,7 @@ namespace Instachange
         internal IReadOnlyList<Drawn.Handle> Handles => m_Handles;
         internal bool Opened => m_Placed;
         /// <summary>The line that the log got last about a wait, and its seconds after letting go. Only while TestSystem.Clock is on.</summary>
-        internal string Waited; internal double WaitedFor;
+        internal string Waited; internal double WaitedFor; internal int WaitedShapes;
         /// <summary>Lines at the mouse show what is pulled, and how far they lie beside the road of the shape. Null while there is nothing to compare, or when nothing can be drawn where the mouse is.</summary>
         internal bool HasLines => m_Outline != null;
         internal double? LinesOff => m_Dragged == null || m_Outline == null || m_Live == null || m_None || m_Snap != null ? (double?)null : Outline.Off(m_Outline, m_Live, Outline.Thing(m_Dragged.Value, m_Dragged.Value.track ?? m_DragTrack));
