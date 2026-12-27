@@ -2245,6 +2245,15 @@ internal static class ToolTest
             foreach (var v in new[] { at, at + new V(333, -217), at + new V(-801, 640) }) Check(Math.Abs(other.ground(v) - city.ground(v)) < 1, $"{v.x} {v.z}: {other.ground(v):0.0} m, not {city.ground(v):0.0}");
             var was = Ask(city, o["asked"][0]["q"].ToString()); var now = Ask(other, o["asked"][0]["q"].ToString()); Check((bool)was["ok"] == (bool)now["ok"], "another answer"); if ((bool)was["ok"]) { var d = Drawn.Of(was["plans"][0], a, 0); var e = Drawn.Of(now["plans"][0], a, 0); Check(d.used.All(u => Math.Abs(u.Value - e.used[u.Key]) < 0.2), "another shape: " + string.Join(", ", d.used.Select(u => $"{u.Key} {u.Value:0.0} {e.used[u.Key]:0.0}"))); }
         });
+        Test("tool: a refused shape in a file", () =>
+        {
+            // The same question on the land from the file gives the same roads as those in it, and the marks are kept with their kind.
+            var city = new FakeCity { ground = v => 500 + 6 * Math.Sin(v.x / 170) + 5 * Math.Cos(v.z / 230) }; Solving.game = city; var c = Pick("Turbine"); c.lanes = 2; var a = Aim.At(city, new V(120, -60), c); var q = c.Ask(a, 5); var r = Ask(city, q.ToString()); if (!(bool)r["ok"]) { Check(false, Said(r)); return; } var p = Drawn.Of(r["plans"][0], a, c.rotation);
+            var marks = new[] { new KeyValuePair<string, P>("InvalidShape", new P(new V(73, 128), 501.234)) }; var reel = new Reel(5, a, c, p, q, marks, new KeyValuePair<string, P>[0]); while (!reel.Land(city, 4)) { }
+            string text = reel.Done("a line").ToString(Newtonsoft.Json.Formatting.None); var o = Newtonsoft.Json.Linq.JObject.Parse(text); Console.WriteLine($"       {text.Length / 1000} KB"); Check((string)o["marks"][0][0] == "InvalidShape" && (double)o["marks"][0][2] == 501.23 && (double)o["marks"][0][3] == 128 && !o["wrong"].Any(), "the marks: " + o["marks"]);
+            Check(Reel.Chosen(o).Told() == c.Told(), "other settings"); var other = new FakeCity { ground = Reel.Ground(o) }; var now = Ask(other, o["asked"][0]["q"].ToString()); if (!(bool)now["ok"]) { Check(false, Said(now)); return; } var d = Drawn.Of(now["plans"][0], a, c.rotation); Check(d.roads.Count == o["roads"].Count(), $"{d.roads.Count} roads, not {o["roads"].Count()}");
+            Check(p.roads.Zip(o["roads"], (x, y) => x.prefab == (string)y["prefab"] && x.track == (string)y["track"] && x.from == (int)y["from"] && y["curve"].Count() == 12 && Math.Abs(x.curve[3].z - (double)y["curve"][11]) < 0.01).All(x => x), "the roads are not as they were laid");
+        });
         Test("tool: how long one waits", () =>
         {
             // A pull of 100 m in 0.5 s, with a step each 0.1 s: the shape stands still from 0.3 to 0.7 s, it is let go at 0.8, the solver takes until 1.0 and the game until 1.2 s.

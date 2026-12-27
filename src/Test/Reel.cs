@@ -28,6 +28,22 @@ namespace Instachange
             };
         }
 
+        /// <summary>
+        /// A shape that the game refused, whatever was changed before (owner, 27 December 2026: "im getting a lot of failure for solutions i feel should work"): the last question, the roads as they were laid, and what the game marked.
+        /// marks: the kind of each error and where it is. wrong: each road or thing that the game holds for wrong, whether it is of the plan or of the city, and where.
+        /// </summary>
+        public Reel(double now, Aim aim, Choice choice, Drawn plan, JObject question, IEnumerable<KeyValuePair<string, P>> marks, IEnumerable<KeyValuePair<string, P>> wrong)
+        {
+            Func<IEnumerable<KeyValuePair<string, P>>, JArray> places = all => new JArray(all.Select(x => new JArray(x.Key, Math.Round(x.Value.x, 2), Math.Round(x.Value.y, 2), Math.Round(x.Value.z, 2))));
+            m_From = now; m_At = aim.at; m_All = new JObject
+            {
+                ["reel"] = 1, ["type"] = plan.type, ["free"] = aim.Free, ["at"] = new JArray(aim.at.x, aim.at.z), ["choice"] = Set(choice), ["used"] = JObject.FromObject(plan.used), ["swapped"] = plan.swapped == null ? null : new JArray(plan.swapped), ["values"] = Calm.Copy(),
+                ["marks"] = places(marks), ["wrong"] = places(wrong), ["asked"] = m_Asked, ["land"] = m_Land,
+                ["roads"] = new JArray(plan.roads.Select(r => new JObject { ["prefab"] = r.prefab, ["track"] = r.track, ["from"] = r.from, ["to"] = r.to, ["curve"] = new JArray(r.curve.SelectMany(c => new[] { c.x, c.y, c.z }).Select(v => Math.Round(v, 2))) }))
+            };
+            if (question != null) Asked(now, question);
+        }
+
         private double Since(double now) => Math.Round(now - m_From, 3);
         public void Mouse(double now, V hand) { double x = Math.Round(hand.x, 2), z = Math.Round(hand.z, 2); if (x == m_X && z == m_Z) return; m_X = x; m_Z = z; m_Mouse.Add(new JArray(Since(now), x, z)); }
         public void Asked(double now, JObject question) => m_Asked.Add(new JObject { ["t"] = Since(now), ["q"] = question.DeepClone() });

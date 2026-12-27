@@ -58,6 +58,8 @@ Such a build also writes one line that begins with `Wait:` to the log for each p
 
 Each pull is also kept in a file of about 40 KB, `ModsData/Instachange/pulls` in the game's user folder, the newest 200 (`src/Test/Reel.cs`): the way of the mouse, each question to the solver, each shape that was drawn, the player's settings and the heights of the land. It is written after the pull, a few rows of the land in each frame. `Sim.dll reel <files>` (`tests/trial`) asks the same questions again and moves the mouse in the same way, so two solvers can be compared on what was really played. Pulls of an interchange that joins roads of the city, of single ramps and of road ends are kept but can't be replayed yet. The files hold the player's land: **never put one into the repository**. Not seen in the game yet.
 
+A shape that the game refuses is kept there too, as `refused-*.json`, whatever was changed before: a slider, the angle, a bend, the elevation, a level arrow or a pull. The file holds the last question, the settings, the roads as they were laid, each error that the game marked and each road or thing that it holds for wrong, of the plan or of the city, and the heights of the land. At most five wait at a time while their land is read, and nothing is kept while an automatic test runs. The same rule holds: never into the repository. Not seen in the game yet.
+
 ## An order
 
 A file `selftest.json` beside `Instachange.dll`. The mod reads it in the main menu and deletes it at once, so the next start of the game is a normal one.

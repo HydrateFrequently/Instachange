@@ -72,7 +72,7 @@ namespace Instachange
         {
             try
             {
-                var all = Marked(); V at = m_Aim?.at ?? new V(); marked = "; " + (all.Count == 0 ? "no mark" : string.Join(", ", all.GroupBy(x => x.Key).Select(g => { var p = g.First().Value; return FormattableString.Invariant($"{g.Count()} {g.Key} at {p.x - at.x:0},{p.z - at.z:0}"); }))) + $", {Red()} roads red";
+                var all = Marked(); V at = m_Aim?.at ?? new V(); marked = "; " + (all.Count == 0 ? "no mark" : string.Join(", ", all.GroupBy(x => x.Key).Select(g => { var p = g.First().Value; return FormattableString.Invariant($"{g.Count()} {g.Key} at {p.x - at.x:0},{p.z - at.z:0}"); }))) + $", {Red()} roads red"; Keep(m_Preview, marked, all);
             }
             catch (Exception e) { marked = "; marks: " + e.Message; }
         }
