@@ -456,7 +456,7 @@ namespace Instachange
             deps = Clear(deps);
             if (!Alive(plan)) { m_Changed = true; return deps; }
             var city = new City(MainThreadSystem.Instance); m_Rules = null;
-            try { m_Rules = show != plan ? null : Rules.Of(plan, name => city.Named(name, out _), city.Left); } catch (Exception e) when (plan.Broken) { Mod.log.Warn("tool, rules of a plan that does not fit: " + e); }
+            try { m_Rules = show != plan ? null : Rules.Of(plan, name => city.Named(name, out _), city.Left); } catch (Exception e) { Mod.log.Warn($"tool, rules of a plan that {(plan.Broken ? "does not fit" : "fits, it goes without them")}: {e}"); } // never worth losing the interchange: the tool would close
             Ditch = DitchOf(show, city); Definitions.Write(EntityManager, m_Barrier.CreateCommandBuffer(), city, show, m_Seed, p => p, choice.tidy ? m_Rules : null); m_Preview = show; m_Frames = 0; return deps;
         }
 
