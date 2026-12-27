@@ -178,8 +178,28 @@ namespace Instachange
                 if (old.nodes.Count == 0) { old.nodes.Add(Place(with ? e.start : e.end)); old.ways.Add(way(0)); } old.nodes.Add(Place(with ? e.end : e.start)); old.ways.Add(way(1)); old.edges.Add(e.id);
                 for (int i = pts.Count == 0 ? 0 : 1; i <= 12; i++) pts.Add(e.curve.At(with ? i / 12.0 : 1 - i / 12.0));
             }
-            old.line = Track.Through("", Kind.Main, pts.Select(p => p.Flat).ToList(), 5, pts.Select(p => p.y).ToList());
+            Forward(pts); old.line = Track.Through("", Kind.Main, pts.Select(p => p.Flat).ToList(), 5, pts.Select(p => p.y).ToList());
             return old;
+        }
+
+        /// <summary>
+        /// Takes out where a line runs back on itself. Roads of a city can overlap where they follow each other: the new highway ran forward, some metres back and forward again there,
+        /// and a road beside it swung to the other side. The game refused every type at such a place (20 of the 64 shapes that it refused on the evening of 27 December 2026).
+        /// </summary>
+        private static void Forward(List<P> pts)
+        {
+            const double far = 200, least = 3, near = 12; // the two sides of a hairpin are farther apart
+            for (int guard = 0; guard < 20; guard++)
+            {
+                double most = 0; bool folds = false; Action<Action<int, int, double, double>> each = see =>
+                {
+                    for (int i = 0; i < pts.Count; i++) { double way = 0; for (int k = i + 1; k < pts.Count; k++) { way += (pts[k].Flat - pts[k - 1].Flat).Length; if (way > far) break; see(i, k, way, (pts[k].Flat - pts[i].Flat).Length); } }
+                };
+                each((i, k, way, line) => { if (line < near && line < way / 2 && way - line > least) { folds = true; most = Math.Max(most, way - line); } }); if (!folds) return;
+                // The shortest stretch that holds nearly all of the way back.
+                int from = 0, to = 0; double shortest = 1e9; each((i, k, way, line) => { if (way - line > 0.9 * most && way < shortest) { shortest = way; from = i; to = k; } });
+                if (to - from < 2) return; pts.RemoveRange(from + 1, to - from - 1);
+            }
         }
     }
 }
