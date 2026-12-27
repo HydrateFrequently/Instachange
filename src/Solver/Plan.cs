@@ -544,7 +544,7 @@ namespace RampSolver
             if (t.y != null)
             {
                 bool high = limits.legToGround < 0.5 && t.kind == Kind.Main && t.floor == null; Func<int, bool> off = n => { double d = t.y[n] - Floor(t, n); return d < -0.3 || d > 0.3 && !high; };
-                bool there = real != null && t.floor != null; // raised or lowered, one that is there always goes back to its own height
+                bool there = t.floor != null; // one that is there always goes back to its own height, or it would meet the rest with a step
                 // On level land a high one goes on past kDown to where it is down; on hills the land may only fall away from it.
                 Func<int, int, int> down = (from, way) => { int far = (int)(kDown / t.step), n = from; while ((way < 0 ? n > 0 : n < t.Count - 1) && Math.Abs(n - from) < (there ? t.Count : Uneven ? far : 2 * far) && off(n)) n += way; return there || !off(n) || Math.Abs(n - from) <= far ? n : from + way * far; };
                 lo = Math.Min(lo, t.Station(down(t.Index(lo), -1))); hi = Math.Max(hi, t.Station(down(t.Index(hi), 1)));
@@ -555,8 +555,9 @@ namespace RampSolver
         /// <summary>By how many metres a highway that is there is too short, or 0: where the next interchange begins it has to be back on its own height.</summary>
         internal double Short(Track t)
         {
-            if (t.kind != Kind.Main || t.floor == null || Loose(t) || !Needs(t, false, out double lo, out double hi)) return 0;
-            Func<int, bool, double> off = (i, on) => on && Math.Abs(t.y[i] - t.floor[i]) > 0.5 ? Math.Abs(t.y[i] - t.floor[i]) / (Rise(t, i) / t.step) : 0; return Math.Max(off(0, lo > t.first + 20), off(t.Count - 1, hi < t.Last - 20));
+            if (t.kind != Kind.Main || t.floor == null || Loose(t) || !Needs(t, false, out _, out _)) return 0;
+            // Also where something needs it right up to its end: it met the rest with a step of 10 m and more there.
+            Func<int, double> off = i => Math.Abs(t.y[i] - t.floor[i]) > 0.5 ? Math.Abs(t.y[i] - t.floor[i]) / (Rise(t, i) / t.step) : 0; return Math.Max(off(0), off(t.Count - 1));
         }
 
         /// <summary>By how many metres a normal road that is there is too short, or 0: it has to be back on its own height before it ends.</summary>
