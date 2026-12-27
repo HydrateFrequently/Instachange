@@ -19,6 +19,8 @@ namespace Instachange
         private const double kSideways = 0.72;
         /// <summary>The two directions of a highway end so far beside each other at most, and one so much further on.</summary>
         private const double kBeside = 70, kAhead = 25;
+        /// <summary>Where a leg is looked along for open ends: no nearer to the middle than this, every so many metres.</summary>
+        private const double kLeast = 150, kStep = 30;
 
         private readonly Choice m_Choice;
         private readonly Drawn m_Plan;
@@ -48,7 +50,7 @@ namespace Instachange
         }
 
         /// <summary>Whether this end can join others: only one of a new road at a crossing of two, and not the arm of a Y, which would become a T.</summary>
-        private bool Takes => m_Choice.snapEnds && m_First.second == null && m_Choice.Leads(m_Plan, m_First, m_Handle);
+        private bool Takes => m_First.second == null && m_Choice.Leads(m_Plan, m_First, m_Handle);
 
         /// <summary>The end was pulled to this place.</summary>
         public void To(ICity city, V to)
@@ -66,6 +68,21 @@ namespace Instachange
         {
             m_Back(); if (link == null && !Loosened || link != null && m_Handle.joins != null && !Loosened) return m_First;
             var a = m_First.Own(m_Plan, m_Choice).Without(m_Handle.End); if (!alone) m_Choice.Unlead(m_Handle); if (link == null) return a; if (alone) m_Choice.Straight(m_Plan, m_Handle, m_First.at); else Swing(link.at); return a.With(link);
+        }
+
+        /// <summary>
+        /// A plan whose road ends stop close to open ends of other roads, or whose legs lie on them: each of those joins, as if it was pulled there with Shift, so the interchange neither turns nor
+        /// moves (owner, 27 December 2026). Gives the place with them, or the same one when nothing is close enough, and sets the choice for the question. Everything else is held as the plan has it.
+        /// </summary>
+        public static Aim Close(ICity city, Choice choice, Drawn plan, Aim aim)
+        {
+            foreach (var h in plan.ends)
+            {
+                // From the end inwards, because a leg that lies on another road goes on beyond its open end.
+                var s = new Snap(choice, plan, h, aim, true); V leg = h.at.Flat - aim.at; double far = leg.Length; for (double d = far; d > kLeast && s.Link == null; d -= kStep) s.To(city, aim.at + leg * (d / far));
+                var to = s.Put(); if (s.Link == null) continue; aim = to; choice.Drag(plan, h, false, null);
+            }
+            return aim;
         }
 
         /// <summary>The road swings so that its end points at a place, as far as its type allows. Not when its other end is joined.</summary>

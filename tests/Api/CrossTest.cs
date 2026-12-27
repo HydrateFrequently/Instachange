@@ -88,10 +88,12 @@ internal static class CrossTest
                 bool road = type?.joins == "road"; var city = new FakeCity { left = left }; if (road) ToolTest.Crossed(city, "Medium Road", out _, 1200, 1200, null, 0.2); else { city.Highway(new V(0, -2400), new V(0, 2400)); city.Highway(new V(-2400, -400), new V(2400, 400)); }
                 var c = Pick(type, left); var a = Aim.At(city, new V(0, 0), c); Check(road ? a.crossing != null : a.second != null, "no crossing under the pointer"); look(city, c, a, road ? "in place of a crossing with a road" : "where two highways cross");
             }
-            // Between open ends of highways, which say where the legs go.
+            // Where road ends have joined open ends close by.
             {
-                var city = new FakeCity { left = left }; V u = V.Along(0.3), v = V.Along(0.3 + Math.PI * 0.52); city.Highway(u * -2000, u * -600); city.Highway(u * 600, u * 2000); if (type?.joins != "road") city.Highway(v * -2000, v * -600); if (type != null && type.joins == "cross") city.Highway(v * 600, v * 2000);
-                var c = Pick(type, left); var a = Aim.At(city, new V(), c); Check(a.legs.Count > 1, "no open ends found"); look(city, c, a, "between open ends");
+                var c = Pick(type, left); c.rotation = 40; var a = Aim.At(land, new V(), c); var r = Ask(land, c.Ask(a, 3).ToString()); if ((bool)r["ok"])
+                {
+                    var plan = Drawn.Of(r["plans"][0], a, c.rotation); var city = ToolTest.Around(plan, left, plan.ends.Any(h => !h.First) && Solver.Find(plan.type).joins == "road", null, 20, 0); var b = Snap.Close(city, c, plan, a); if (b != a) look(city, c, b, "joined to open ends");
+                }
             }
             // Where many roads meet already.
             if (type == null || type.spokes > 0)

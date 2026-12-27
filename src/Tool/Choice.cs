@@ -64,8 +64,8 @@ namespace Instachange
         public bool compact = true, flow = true, low = true;
         /// <summary>What an interchange gets when it is built (see Rules): only the ways that are meant at its junctions, and who gives way, lights and speeds.</summary>
         public bool tidy = true, realistic = true;
-        /// <summary>Whether to use highways under the pointer, and to run into open ends nearby.</summary>
-        public bool snapRoads = true, snapEnds = true;
+        /// <summary>Whether to use highways under the pointer, and whether the ends of an interchange that was just placed join open ends close by without being pulled. The owner wants that off from the start (27 December 2026).</summary>
+        public bool snapRoads = true, snapEnds;
         /// <summary>Another number gives other solutions.</summary>
         public int variant = 1;
 

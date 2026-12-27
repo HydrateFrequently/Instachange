@@ -33,7 +33,7 @@ namespace Instachange
                 case "flip": return new[] { "Trumpet", "Narrow Y", "Folded diamond", "Partial cloverleaf A", "Single point (SPUI)", "Cloverstack", "Three flyovers and a loop", "Pinavia" }.Where(n => Catalog.Tiles.Any(t => t.type == n)).Select(n => C(n, () => Flipped(n)));
                 case "tight": return Catalog.Tiles.Where(t => t.type != null).Select(t => C(t.title, () => Tightest(t.type)));
                 case "ditches": return new[] { C("Diamond, highway in a ditch", () => InDitch("Diamond", 5, -1)), C("Diamond, road in a ditch", () => InDitch("Diamond", 6, 1)), C("Diamond, road on raised land", () => InDitch("Diamond", 8, 0)) };
-                case "joined ends": return new[] { C("Diamond, its road", () => Joining("Diamond", true, "Medium Road", 0)), C("Diamond, its highway", () => Joining("Diamond", false, Lay.kHighway, 24)), C("Trumpet, a highway with two lanes", () => Joining("Trumpet", false, "Highway Oneway - 2 lanes", 24)), C("Cloverleaf, a two-way highway", () => Joining("Cloverleaf", false, Lay.kTwoway, 0)), C("Cloverleaf, one end alone with Shift", () => Bending("Cloverleaf")) };
+                case "joined ends": return new[] { C("Diamond, its road", () => Joining("Diamond", true, "Medium Road", 0)), C("Diamond, its highway", () => Joining("Diamond", false, Lay.kHighway, 24)), C("Trumpet, a highway with two lanes", () => Joining("Trumpet", false, "Highway Oneway - 2 lanes", 24)), C("Cloverleaf, a two-way highway", () => Joining("Cloverleaf", false, Lay.kTwoway, 0)), C("Cloverleaf, one end alone with Shift", () => Bending("Cloverleaf")), C("Cloverleaf, close ends join when it is placed", () => Closing("Cloverleaf")) };
                 case "undo": return Undos();
                 case "lanes": return Lanes();
                 case "angles": return Angles();
@@ -131,12 +131,9 @@ namespace Instachange
             foreach (double radius in new[] { 1500.0, 900 }) foreach (int n in new[] { 2, 3 }) r.Add(C($"{spui} on a bend of {radius} m on a slope, road with {n} lanes each way", () => On(spui, () => new[] { New().Way(h, m_Hill, 0, -640, 640, 24, radius) }, () => m_Tool.Set("roadLanes", n), true)));
             foreach (int a in kSix) add(spui, $" on a highway, six-lane road at {a} degrees", () => new[] { New().Way(h, m_Field, 0, -Out, Out) }, () => { m_Tool.Set("roadLanes", 3); m_Tool.Set("angle", a); });
             add(spui, " on an avenue", () => new[] { New().Way("Large Road", m_Field, 0, -Out, Out, 0) }, null);
-            // Highways that end around the place: the new ones run into them.
-            add("Cloverstack", " between four open ends", () => new[] { New().Way(h, m_Field, 0, kEnds, Out).Way(h, m_Field, 180, kEnds, Out).Way(h, m_Field, 90, kEnds, Out).Way(h, m_Field, 270, kEnds, Out) }, null); return r;
+            return r;
         }
 
-        /// <summary>From the middle to the open ends. The tool looks for them up to 700 m away.</summary>
-        private const double kEnds = 640;
         private Lay New() => new Lay(p => Here.Ground(p), m_Tool.choice.left);
 
         /// <summary>Lays roads, one lot after the other so that they meet as when a player draws them, points at the middle of the field, builds and compares.</summary>
@@ -144,7 +141,7 @@ namespace Instachange
         {
             yield return Find(hill); V at = hill ? m_Hill : m_Field; yield return Empty(); foreach (var l in roads()) { yield return Put(l.roads); if (m_Layer.Built) continue; m_To.Add("the test's own roads stand", Results.kLook, "the game refused them, so this case says nothing about the mod"); yield return Empty(); yield break; }
             yield return Pick(type); set?.Invoke(); yield return Aim(at); var told = Told(); var aim = m_Tool.Target;
-            m_To.Is("the tool sees the roads that are there", aim != null && (!aim.Free || aim.star != null), aim == null ? "it points at nothing" : $"highway {(aim.highway != null ? "yes" : "no")}, second {(aim.second != null ? "yes" : "no")}, open ends {aim.legs.Count}");
+            m_To.Is("the tool sees the roads that are there", aim != null && (!aim.Free || aim.star != null), aim == null ? "it points at nothing" : $"highway {(aim.highway != null ? "yes" : "no")}, second {(aim.second != null ? "yes" : "no")}");
             yield return Shot("preview", m_Tool.Plan); Answer("the game takes it", told); yield return Build(true); yield return Empty();
         }
 
@@ -255,7 +252,7 @@ namespace Instachange
         /// <summary>The end of a road is pulled to the open end of another one and joins it, stays through a small pull, comes loose with a firm one and joins again. Then all of it is built.</summary>
         private IEnumerator Joining(string type, bool second, string prefab, double gap)
         {
-            const double kOut = 760; // further out than the tool looks for open ends by itself
+            const double kOut = 760;
             yield return Find(false); yield return Empty(); yield return Pick(type); yield return Aim(m_Field); var h = m_Tool.Handles.FirstOrDefault(x => x.knob == Settings.kStub && x.Second == second && !x.turns); if (h.knob == null) { Answer("there is an end to pull", Told()); yield break; }
             V way = h.at.Flat - m_Tool.Plan.aim.at; way = way * (1 / way.Length); V end = m_Field + way * kOut; yield return Put(New().Way(prefab, end, Instachange.Aim.Compass(way), 0, 240, gap).roads); if (!m_Layer.Built) { m_To.Add("the test's own roads stand", Results.kLook, "the game refused them, so this case says nothing about the mod"); yield return Empty(); yield break; }
             yield return Pick(type); yield return Aim(m_Field); m_Tool.Set("placed", 1); yield return Frames(3); yield return Rest(); m_Framed = null; Turn(m_Field + way * 400, 1200, 75); yield return Wait(1);
@@ -266,6 +263,18 @@ namespace Instachange
                 int n = m_Tool.Plan?.snapped.Count ?? 0; m_To.Is(x.what + (x.joined ? ": it is joined" : ": it is loose"), n == (x.joined ? 1 : 0), $"{n} joined ends, the pointer says {said ?? "nothing"}"); if (m_Tool.Plan == null) break;
             }
             Answer("the game takes it", Told()); yield return Shot("joined", m_Tool.Plan, 75); yield return Build(false); yield return Empty();
+        }
+
+        /// <summary>Open ends 20 m beyond the road ends: with the option off, as it is from the start, they stay apart, and with it on they join when it is placed. Then it is built.</summary>
+        private IEnumerator Closing(string type)
+        {
+            yield return Find(false); yield return Empty(); yield return Pick(type); yield return Aim(m_Field); var plan = m_Tool.Plan; if (plan == null || plan.ends.Count == 0) { Answer("there are ends", Told()); yield break; }
+            var lay = New(); foreach (var e in plan.ends) { V way = e.at.Flat - plan.aim.at; way = way * (1 / way.Length); lay = lay.Way(Lay.kHighway, e.at.Flat + way * 20, Instachange.Aim.Compass(way), 0, 240); } yield return Put(lay.roads); if (!m_Layer.Built) { m_To.Add("the test's own roads stand", Results.kLook, "the game refused them, so this case says nothing about the mod"); yield return Empty(); yield break; }
+            foreach (bool on in new[] { false, true })
+            {
+                yield return Pick(type); m_Tool.Set("snapEnds", on ? 1 : 0); yield return Aim(m_Field); m_Tool.Set("placed", 1); yield return Frames(3); yield return Rest(); int n = m_Tool.Plan?.snapped.Count ?? 0; m_To.Is(on ? "with the option on they join" : "with the option off nothing joins", on ? n == plan.ends.Count : n == 0, $"{n} of {plan.ends.Count} joined"); if (!on) m_Tool.Set("placed", 0);
+            }
+            Answer("the game takes it", Told()); yield return Shot("joined", m_Tool.Plan, 75); yield return Build(false); m_Tool.Set("snapEnds", 0); yield return Empty();
         }
 
         /// <summary>The end of a road pulled aside with Shift: only that leg goes along, and the interchange does not turn. Then it is built.</summary>
