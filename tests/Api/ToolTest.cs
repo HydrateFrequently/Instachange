@@ -1741,6 +1741,20 @@ internal static class ToolTest
             try { Calm.s_Turns = false; var q = c.AskOn(a, p, true, 5); Check(q["right_turns"] == null, "off, but they are in the question"); Check((bool)Ask(city, q.ToString())["ok"], "off, and the shape that is shown does not fit"); } finally { Calm.s_Turns = true; }
             Check(c.AskOn(a, p, true, 5)["right_turns"] != null, "on again, but they are not in the question");
         });
+        Test("tool: values for pulling", () =>
+        {
+            var city = new FakeCity(); var c = Pick("Stack"); var a = Aim.At(city, new V(), c); var p = Plan(city, c, a, "Stack", true); if (p == null) return; c.Hold(p, true, true); try
+            {
+                foreach (var t in Calm.All) { Check(t.Usual && t.least <= t.usual && t.usual <= t.most, $"{t.name}: {t.value} is not the usual {t.usual}"); t.value = 1e9; Check(t.value == t.most, $"{t.name} goes to {t.value}, over {t.most}"); t.value = -5; Check(t.value == t.least, $"{t.name} goes to {t.value}, below {t.least}"); t.value = double.NaN; Check(t.Usual, t.name + " takes no number"); }
+                Check(c.AskOn(a, p, true, 5)["right_turns_aside"] == null, "the usual question is another one"); Calm.s_Aside.value = 120; var q = c.AskOn(a, p, true, 5); Check((double)q["right_turns_aside"] == 120 && (bool)Ask(city, q.ToString())["ok"], "right turns that may go further"); q["right_turns_aside"] = 301; Check(!(bool)Ask(city, q.ToString())["ok"], "301 m are taken");
+                Calm.s_Ask.value = 0.2; Calm.s_Glide = false; Check(Calm.Copy().Contains("ask 0.2 s") && Calm.Copy().Contains("glide off"), Calm.Copy()); Calm.Reset(); Check(Calm.All.All(t => t.Usual) && Calm.s_Glide, "not all as usual again");
+                // A big jump waits its time, a small one doesn't, and one that is gone again is never seen. When it is let go nothing waits.
+                c.LetGo(); c.Fix("flyover_radius", p.used["flyover_radius"] + 15); var far = Plan(city, c, a, "Stack", true); if (far == null) return; double jump = Calm.Jump(p, far); Check(jump > 11 && jump < 299 && Math.Abs(Calm.Jump(far, p) - jump) < 1e-6 && Calm.Jump(p, p) == 0, $"a jump of {jump:0} m"); Calm.s_Big.value = 10;
+                var wait = new Calm.Patience(); wait.Now(p, true, 0); Check(wait.Now(far, true, 1) == far, "off, and it waits"); wait.Stop(); Calm.s_Hold.value = 0.2; wait.Now(p, true, 0); Check(wait.Now(far, true, 1) == p && wait.Now(far, true, 1.1) == p && wait.Now(far, true, 1.21) == far, "0.2 s"); Check(wait.Now(p, true, 2) == far && wait.Now(far, true, 2.1) == far && wait.Now(p, true, 2.25) == far, "one that is gone again"); Check(wait.Now(p, false, 2.26) == p, "let go, and it waits");
+                Calm.s_Big.value = 300; wait.Now(p, true, 3); Check(wait.Now(far, true, 3.1) == far, "a small one waits");
+            }
+            finally { Calm.Reset(); }
+        });
         Test("interface: right turns that can't be kept", () =>
         {
             var c = Pick("Stack"); var a = Aim.At(new FakeCity(), new V(), c); foreach (string bad in new[] { "3", "{'right1':1}", "{'right1':[1,2]}", "{'right1':['x',2,3,4,5,6]}" }) { var q = c.Ask(a, 1); q["right_turns"] = JToken.Parse(bad.Replace('\'', '"')); Check(!(bool)Ask(new FakeCity(), q.ToString())["ok"], "taken: " + bad); }

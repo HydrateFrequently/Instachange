@@ -110,6 +110,8 @@ namespace RampSolver
         /// <summary>The same for those that once had to go elsewhere: the shapes that they had before. They go back there once there is room again, or an interchange that grows and shrinks would keep its long ways around.</summary>
         public Dictionary<string, double[]> homes;
         public bool moving;
+        /// <summary>So many metres a right turn may go to where it has room while it is shaped, see RightTurns.</summary>
+        public double aside = RightTurns.kFar;
         /// <summary>Railways and roads that pass through without joining. They keep their place and height.</summary>
         public readonly List<Track> through = new List<Track>();
         /// <summary>An outline that ramps should stay inside, and whether they must.</summary>
@@ -234,7 +236,7 @@ namespace RampSolver
         /// <summary>The same place as the recipes see it when the interchange is flipped: in a mirror, with the first highway driven the other way.</summary>
         internal Site Turned()
         {
-            var r = Mirrored(); r.flipped = false; r.turns = turns; r.homes = homes; r.moving = moving; r.turned = !turned; r.driven = !driven; r.lenient = lenient; r.a = Turned(a); if (graded != null) { var g = graded; r.graded = v => g(new V(-v.x, v.z)); }
+            var r = Mirrored(); r.flipped = false; r.turns = turns; r.homes = homes; r.moving = moving; r.aside = aside; r.turned = !turned; r.driven = !driven; r.lenient = lenient; r.a = Turned(a); if (graded != null) { var g = graded; r.graded = v => g(new V(-v.x, v.z)); }
             foreach (var x in given) r.given[x.Key] = x.Value.Select(v => Pull.Turned(x.Key, v)).ToArray(); return r;
         }
         internal static Highway Turned(Highway h)

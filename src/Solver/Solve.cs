@@ -355,7 +355,7 @@ namespace RampSolver
                 return to == null ? $"{m.ramp.name} would need {m.host.name} to be longer" : FormattableString.Invariant($"{m.host.name} is {Math.Max(m.host.first - m.station, m.station - m.host.Last):0} m too short for {m.ramp.name}: the interchange needs more room before the highway {to.stump.id}");
             }
             Whole.Meet(p); string both = Whole.Wrong(p) ?? Whole.Near(p); if (both != null) return both; p.Mate();
-            bool weaves = p.weaves ?? recipe.weaves, back = false; var turns = p.carried.Count > 0 ? new RightTurns(p, site.moving ? RightTurns.kFar : RightTurns.kFar * 1.2, weaves) : null; string why = turns?.Aside(); if (why != null) return why;
+            bool weaves = p.weaves ?? recipe.weaves, back = false; var turns = p.carried.Count > 0 ? new RightTurns(p, site.moving ? site.aside : site.aside * 1.2, weaves) : null; string why = turns?.Aside(); if (why != null) return why;
             if (!weaves) { string w = Weaves(p); if (w != null) return w; }
             Func<string> climb = () => Levels.Solve(p, flips) ?? Stumps.Reached(p) ?? Spans(p); var order = p.order; why = climb();
             // What stops it can be a right turn. Then the others go without them, and those find their own way between.

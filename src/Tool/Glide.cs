@@ -35,7 +35,7 @@ namespace Instachange
                 if (m_Tails.Count == 0) { Stop(); return to; } return m_Shown = Part() ?? End();
             }
             if (!On) return to; double since = now - m_Last; if (since < kEvery) return m_Shown; m_Last = now; since = Math.Min(since, 0.1);
-            foreach (var t in m_Tails) t.left = Math.Max(0, t.left - Math.Min(kFast, t.left / kSoft) * since); return m_Tails.All(t => t.left < kShort) ? End() : m_Shown = Part() ?? End();
+            foreach (var t in m_Tails) t.left = Math.Max(0, t.left - Math.Min(Calm.s_Speed.value, t.left / kSoft) * since); return m_Tails.All(t => t.left < kShort) ? End() : m_Shown = Part() ?? End();
         }
         private Drawn End() { var to = m_To; Stop(); return to; }
 

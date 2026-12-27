@@ -51,7 +51,7 @@ namespace Instachange
         /// <summary>The pointer was not on the map in the last frame.</summary>
         private bool m_Off;
 
-        private Drawn m_Preview; private readonly Glide m_Glide = new Glide();
+        private Drawn m_Preview; private readonly Glide m_Glide = new Glide(); private readonly Calm.Patience m_Patience = new Calm.Patience(); private Drawn m_Drawn;
         /// <summary>The ditch of what is shown, or null. DitchSystem asks for it while the game makes the preview.</summary>
         internal Ditch Ditch { get; private set; }
         private Ditch DitchOf(Drawn plan, City city) => Ditch.Of(plan, city.Ground, n => city.Named(n, out _)?.width ?? 12, plan != null && plan.layers >= Layers.kFirstRaised ? Others(plan, city) : null);
@@ -119,7 +119,7 @@ namespace Instachange
         /// <summary>Whether the interchange is drawn as lines now: see OptionsPage.</summary>
         private bool Lines => OptionsPage.Lines && m_Placed && (m_Dragged != null || Now - m_SetAt < kSettled);
         private readonly Dictionary<string, float> m_Widths = new Dictionary<string, float>();
-        private const float kLive = 0.05f, kSlow = 0.1f;
+        private const float kSlow = 0.1f;
         private const double kLiveSeconds = 2;
         private List<Drawn.Arrow> m_Arrows = new List<Drawn.Arrow>();
         private Drawn m_ArrowsOf;
@@ -175,7 +175,7 @@ namespace Instachange
         private static float Now => UnityEngine.Time.realtimeSinceStartup;
 
         /// <summary>The plans are for something else from now on.</summary>
-        private void Forget() { m_KindSaid = null; m_Reached = null; m_Steady.Forget(); m_Apart.Forget(); m_ArrowsFrom = null; m_Planner.Stop(); m_Planner.ForgetMarks(); m_Marked = null; choice.LetGo(); choice.ForgetOwn(); choice.ForgetLanes(); m_Trials.Clear(); m_Steps.Clear(); m_Taking = null; Laid = null; m_Old = null; m_Asked = null; Change(); }
+        private void Forget() { m_KindSaid = null; m_Patience.Stop(); m_Drawn = null; m_Reached = null; m_Steady.Forget(); m_Apart.Forget(); m_ArrowsFrom = null; m_Planner.Stop(); m_Planner.ForgetMarks(); m_Marked = null; choice.LetGo(); choice.ForgetOwn(); choice.ForgetLanes(); m_Trials.Clear(); m_Steps.Clear(); m_Taking = null; Laid = null; m_Old = null; m_Asked = null; Change(); }
         private void Change() { m_Changed = true; m_MovedAt = Now; }
 
         // ---- what the panels show and set ----
@@ -414,6 +414,7 @@ namespace Instachange
             }
             if (Lines && (plan ?? Last) != null) return Clear(deps);
             // An end of a road that lies far from where it lay goes there in a glide. Only what is drawn glides: plan is worked out already. An end that is pulled itself stays at the pointer.
+            var next = m_Patience.Now(plan, m_Dragged != null, Now); if (next != plan && next == m_Drawn) { applyMode = ApplyMode.None; return deps; } if (m_Dragged != null && plan != null && plan != m_Drawn) Calm.Live.jump = Math.Max(Calm.Live.jump, Calm.Jump(m_Drawn, plan)); m_Drawn = plan;
             var show = Calm.s_Glide && plan != null && m_Placed && (m_Dragged == null || m_Snap == null) && m_Ghost == null && m_Preview != null ? m_Glide.Now(plan, m_Preview, Now) : plan; if (show == plan) m_Glide.Stop();
             if (show == m_Preview && show != null)
             {
@@ -586,7 +587,7 @@ namespace Instachange
             // The ramp itself can be taken anywhere.
             if (m_Under == null && on is Pointed.Spot spot && plan.can.Contains(spot.thing)) m_Under = new Drawn.Handle { knob = Pull.kAside, own = Solver.One(Pull.kAside, spot.thing), track = spot.thing, at = spot.at, perMetre = 1 };
             if (m_Under == null || p == null || !pressed && !((m_Alone || m_Slow) && !m_Twice && button != null && button.wasPressedThisFrame)) return pressed;
-            m_Pointer = p; m_DragFrom = (p.Value - plan.aim.at).Length; m_Hand = m_HandAt = p.Value; m_DragPlan = m_Live = plan; m_LiveFor = null; m_LiveAt = 0; m_Relax = m_Bending = m_Longer = m_None = false;
+            m_Pointer = p; m_DragFrom = (p.Value - plan.aim.at).Length; m_Hand = m_HandAt = p.Value; m_DragPlan = m_Live = plan; Calm.Live.Begin(); m_LiveFor = null; m_LiveAt = 0; m_Relax = m_Bending = m_Longer = m_None = false;
             var taken = m_Under.Value; m_Pulled = p.Value; m_BendFrom = m_BendNow = m_GoodBend = taken.knob != Drawn.kBend ? 0 : choice.BendOf(taken.Second, taken.Behind); m_RotationWas = choice.rotation; m_AngleWas = choice.angle; if (taken.turns) { m_Spoke = choice.SpokeAt(Aim.Compass(taken.way) - m_Aim.First(choice)); m_SpokeFrom = choice.SpokeTurn(m_Spoke); } m_Snap = taken.knob == Settings.kStub ? new Snap(choice, plan, taken, m_Aim) : null; { var kept = choice.Keep(); var was = m_Aim; m_GoodEnd = m_AskedEnd = () => { kept(); m_Aim = was; }; } m_GoodSize = taken.value; m_GoodBy = m_AskedBy = new V(); m_Dragged = m_Under; m_DragTrack = taken.track; Grab(eye, taken); choice.By("drag"); m_Click = m_Slow && taken.track != null; m_ClickAt = Pointer(eye); m_Still = hand == null; choice.Settle(); Begin("drag", plan); return false;
         }
 
@@ -625,7 +626,7 @@ namespace Instachange
         /// <summary>While a ramp itself is dragged. All of its kind bend with it, or with Shift only this one.</summary>
         private void FollowRamp(bool last)
         {
-            if (!last && (m_LiveFor != null && m_Planner.Busy || Now - m_LiveAt < kLive)) return; var h = m_Dragged.Value; V by = m_Hand - m_Pulled; if (by.Length < 1 && m_LiveFor == null) return;
+            if (!last && (m_LiveFor != null && m_Planner.Busy || Now - m_LiveAt < Calm.s_Ask.value)) return; var h = m_Dragged.Value; V by = m_Hand - m_Pulled; if (by.Length < 1 && m_LiveFor == null) return;
             string now = FormattableString.Invariant($"{by.x:0.0} {by.z:0.0}"); if (now == m_LiveFor && !last) return;
             // Let go where nothing can even be drawn, it goes back to where something could.
             if (last && m_None && now == m_LiveFor) by = m_GoodBy;
@@ -635,8 +636,6 @@ namespace Instachange
 
         /// <summary>While something is dragged: the sizes may still give way for the last question.</summary>
         private bool m_Gives;
-        /// <summary>For so many seconds they do that before the next question. What takes longer is worked out once it is let go; until then the last shape stays.</summary>
-        private const float kGives = 1.5f;
 
         /// <summary>The last shape of the drag that fitted, and what brings the choice and the place back to how they were for it.</summary>
         private Drawn m_Reached;
@@ -655,7 +654,7 @@ namespace Instachange
         /// <summary>After a question of a drag that nothing fits. False when there is nothing to draw either.</summary>
         private bool Gives()
         {
-            if (!m_Gives) return false; if (Now - m_LiveAt > kGives) { m_None = false; return true; }
+            if (!m_Gives) return false; if (Now - m_LiveAt > Calm.s_Give.value) { m_None = false; return true; }
             m_Gives = choice.Again(null, m_Planner.Refused.said); if (m_Gives) Live(); return m_Gives;
         }
 
@@ -663,7 +662,7 @@ namespace Instachange
         private void Follow(bool last)
         {
             if (OverRamp) { FollowRamp(last); return; } if (m_Snap != null) { FollowEnd(last); return; }
-            if (!last && (m_LiveFor != null && m_Planner.Busy || Now - m_LiveAt < kLive)) return; var h = m_Dragged.Value; double v = Dragged(); bool one = Alone, longer = Math.Abs(v - h.value) >= Choice.kFine / 2; if (!longer && !m_Bending && m_LiveFor == null) return;
+            if (!last && (m_LiveFor != null && m_Planner.Busy || Now - m_LiveAt < Calm.s_Ask.value)) return; var h = m_Dragged.Value; double v = Dragged(); bool one = Alone, longer = Math.Abs(v - h.value) >= Choice.kFine / 2; if (!longer && !m_Bending && m_LiveFor == null) return;
             string now = FormattableString.Invariant($"{one} {v:0.0} {m_BendNow:0.00}"); if (now == m_LiveFor && !last) return;
             // Let go where nothing can even be drawn, it goes back to where something could.
             if (last && m_None && now == m_LiveFor) { v = m_GoodSize; m_BendNow = m_GoodBend; }
@@ -683,7 +682,7 @@ namespace Instachange
         /// </summary>
         private void FollowEnd(bool last)
         {
-            if (!last && (m_LiveFor != null && m_Planner.Busy || Now - m_LiveAt < kLive)) return; var h = m_Dragged.Value; V to = h.at.Flat + (m_Hand - m_Pulled); m_Snap.To(new City(MainThreadSystem.Instance), to);
+            if (!last && (m_LiveFor != null && m_Planner.Busy || Now - m_LiveAt < Calm.s_Ask.value)) return; var h = m_Dragged.Value; V to = h.at.Flat + (m_Hand - m_Pulled); m_Snap.To(new City(MainThreadSystem.Instance), to);
             double v = Dragged(); bool one = Alone || m_Snap.Loosened, longer = m_Snap.Loosened || Math.Abs(v - h.value) >= Choice.kFine / 2, joined = m_Snap.Link != null; if (m_LiveFor == null && (joined ? !m_Snap.Changed : !longer && !m_Bending)) return;
             string now = joined ? "at " + m_Snap.Link.id : FormattableString.Invariant($"{one} {v:0.0} {m_BendNow:0.00}{(m_Snap.Loosened ? $" {to.x:0} {to.z:0}" : "")}"); if (now == m_LiveFor && !last) return;
             // Let go where nothing can even be drawn, it goes back to where something could. Joined or come loose it stays so, and the sizes that were held make way.
@@ -898,7 +897,7 @@ namespace Instachange
                 if (m_Dragged == null || !own) continue;
                 // How far the plan is still behind the pointer.
                 V to; if (h.knob == Settings.kStub) to = m_Dragged.Value.at.Flat + (m_Hand - m_Pulled); else if (h.knob == Pull.kAside) to = (m_DragPlan.pulls.TryGetValue(h.track, out var from) && Math.Abs(from.came) > 0.5 ? from.place : m_Dragged.Value.at.Flat) + (m_Hand - m_Pulled); else { var u = h.pull ?? h.at.Flat - m_DragPlan.aim.at; to = h.at.Flat + (u.Length > 0.5 ? u * ((Dragged() - h.value) / h.perMetre / u.Length) : new V()); }
-                if ((to - h.at.Flat).Length < 3) continue; var there = at + new float3((float)(to.x - h.at.x), 0f, (float)(to.z - h.at.z));
+                Calm.Live.behind = (to - h.at.Flat).Length; if (Calm.Live.behind < 3) continue; var there = at + new float3((float)(to.x - h.at.x), 0f, (float)(to.z - h.at.z));
                 b.DrawDashedLine(s_Hot, new Colossal.Mathematics.Line3.Segment(at, there), 2f, 5f, 3f); b.DrawCircle(new Color(0.1f, 0.15f, 0.2f, 0.9f), s_Hot, 1.5f, 0, new float2(0f, 1f), there, 14f);
             }
         }
