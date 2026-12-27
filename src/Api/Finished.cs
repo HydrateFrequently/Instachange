@@ -64,6 +64,8 @@ namespace Instachange
                 Func<int, double> to = i => { var v = place.Local(o.nodes[i].Value.Flat); return t.Nearest(place.left ? new V(-v.x, v.z) : v); };
                 if (o.entry && !o.looseFirst) plan.Tie(t, -1, to(0), o.nodes[0].Value.y, place.most); if (o.exit && !o.looseLast) plan.Tie(t, 1, to(o.nodes.Count - 1), o.nodes[o.nodes.Count - 1].Value.y, place.most);
             }
+            // Where a road runs back over itself, only the last node of that place, seen from the middle, has nothing of the old road left on what is new.
+            Func<Track, Old, Func<int, double>, int, int, bool> last = (t, o, to, i, way) => !o.folded || Enumerable.Range(0, o.nodes.Count).All(k => (k - i) * (along(t, o) ? way : -way) <= 0 || (to(k) - to(i)) * way > 0);
             plan.Trim((t, s, way) =>
             {
                 if (!own.TryGetValue(t.name, out var o)) return s;
@@ -71,11 +73,12 @@ namespace Instachange
                 {
                     Func<int, double> to = i => { var v = place.Local(o.nodes[i].Value.Flat); return t.Nearest(place.left ? new V(-v.x, v.z) : v); }; var end = Tuple.Create(o, along(t, o) == way > 0); s += way * (most[o] - room(t));
                     if (taken.TryGetValue(end, out int was) && (to(was) - s) * way > -10) return to(was);
-                    int next = Enumerable.Range(0, o.nodes.Count).Where(i => (to(i) - s) * way >= 0).OrderBy(i => (to(i) - s) * way).DefaultIfEmpty(-1).First(); if (next < 0) return s; // too short, which is told below
+                    int next = Enumerable.Range(0, o.nodes.Count).Where(i => (to(i) - s) * way >= 0 && last(t, o, to, i, way)).OrderBy(i => (to(i) - s) * way).DefaultIfEmpty(-1).First(); if (next < 0) return s; // too short, which is told below
                     taken[end] = next; return to(next);
                 }
                 double best = 1e9;
-                foreach (var n in o.nodes) { var v = place.Local(n.Value.Flat); double x = (t.Nearest(place.left ? new V(-v.x, v.z) : v) - s) * way; if (x >= 0 && x < best) best = x; }
+                Func<int, double> at = i => { var v = place.Local(o.nodes[i].Value.Flat); return t.Nearest(place.left ? new V(-v.x, v.z) : v); };
+                for (int i = 0; i < o.nodes.Count; i++) { double x = (at(i) - s) * way; if (x >= 0 && x < best && last(t, o, at, i, way)) best = x; }
                 return s + way * (best < 1e9 ? best : 0);
             }, aside, into, place.rests, place.moving);
             string near = Short(place, plan); if (near != null && !Apart(plan, near)) return near;
@@ -103,7 +106,7 @@ namespace Instachange
                     int node = start ? b.from : b.to; if (cut.bits.Count(o => o.from == node || o.to == node) > 1) continue; // only the ends of what is new
                     if (own.TryGetValue(b.track, out var o2))
                     {
-                        var place2 = (start ? x.a : x.d).Flat; int i = o2.nodes.FindIndex(n => (n.Value.Flat - place2).Length < 9); if (i < 0) continue;
+                        var place2 = (start ? x.a : x.d).Flat; int i = Enumerable.Range(0, o2.nodes.Count).OrderBy(k => (o2.nodes[k].Value.Flat - place2).Length).First(); if ((o2.nodes[i].Value.Flat - place2).Length >= 9) continue;
                         if (!used.TryGetValue(o2, out var at)) used[o2] = at = new List<int>();
                         var node2 = o2.nodes[i].Value; var end = node2;
                         if (o2.Both && !b.twoWay)

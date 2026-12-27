@@ -42,10 +42,10 @@ namespace RampSolver
             m_Low = new double[m_Count]; m_Ground = new double[m_Count]; m_Rise = new double[m_Count]; m_Y = new double[m_Count]; m_Counts = new bool[m_Count]; m_Lines = m_Places.Values.Select(l => l.Values.ToArray()).ToArray(); int at = 0;
             foreach (var t in m_Places)
             {
-                double g = plan.Slope(t.Key) * t.Key.step; double[] low = plan.Lows(t.Key), ground = plan.Grounds(t.Key); plan.arches.TryGetValue(t.Key, out var arch); var ks = t.Value.Keys.ToArray(); var ns = m_Lines[at++];
-                for (int k = 0; k < ks.Length; k++) { m_Ground[ns[k]] = ground[ks[k]]; m_Counts[ns[k]] = plan.Counts(t.Key, ks[k]); m_Rise[ns[k]] = k == 0 ? 0 : g * (ks[k] - ks[k - 1]); }
-                int q = 0; double y = -1e9; for (int i = 0; i < low.Length && q < ks.Length; i++) { y = Math.Max(y - g, arch == null ? low[i] : Math.Max(arch[i], low[i])); if (i == ks[q]) m_Low[ns[q++]] = y; }
-                q = ks.Length - 1; y = -1e9; for (int i = low.Length - 1; i >= 0 && q >= 0; i--) { y = Math.Max(y - g, low[i]); if (i == ks[q]) { m_Low[ns[q]] = Math.Max(m_Low[ns[q]], y); q--; } }
+                double usual = plan.Slope(t.Key) * t.Key.step; var own = plan.Own(t.Key); Func<int, double> g = i => own == null || i >= own.Length ? usual : own[i]; double[] low = plan.Lows(t.Key), ground = plan.Grounds(t.Key); plan.arches.TryGetValue(t.Key, out var arch); var ks = t.Value.Keys.ToArray(); var ns = m_Lines[at++];
+                for (int k = 0; k < ks.Length; k++) { m_Ground[ns[k]] = ground[ks[k]]; m_Counts[ns[k]] = plan.Counts(t.Key, ks[k]); m_Rise[ns[k]] = k == 0 ? 0 : own == null ? usual * (ks[k] - ks[k - 1]) : Enumerable.Range(ks[k - 1] + 1, ks[k] - ks[k - 1]).Sum(g); }
+                int q = 0; double y = -1e9; for (int i = 0; i < low.Length && q < ks.Length; i++) { y = Math.Max(y - g(i), arch == null ? low[i] : Math.Max(arch[i], low[i])); if (i == ks[q]) m_Low[ns[q++]] = y; }
+                q = ks.Length - 1; y = -1e9; for (int i = low.Length - 1; i >= 0 && q >= 0; i--) { y = Math.Max(y - g(i + 1), low[i]); if (i == ks[q]) { m_Low[ns[q]] = Math.Max(m_Low[ns[q]], y); q--; } }
             }
         }
 

@@ -295,7 +295,7 @@ namespace RampSolver
                         for (int e = 0; e < 2; e++)
                         {
                             double sa = m.alongIa[e], sb = m.beside[e], ha = At(a, sa), hb = At(b, sb); int oa = e == 0 ? (int)Math.Floor(sa) : (int)Math.Ceiling(sa), ob = sb < m.ib[e == 0 ? 0 : m.ib.Length - 1] ? (int)Math.Floor(sb) : (int)Math.Ceiling(sb);
-                            if (hb > ha && oa >= 0 && oa < a.Length) moved = Math.Max(moved, Lift(m.a, oa, hb - plan.Slope(m.a) * m.a.step * Math.Abs(oa - sa))); if (ha > hb && ob >= 0 && ob < b.Length) moved = Math.Max(moved, Lift(m.b, ob, ha - plan.Slope(m.b) * m.b.step * Math.Abs(ob - sb)));
+                            if (hb > ha && oa >= 0 && oa < a.Length) moved = Math.Max(moved, Lift(m.a, oa, hb - plan.Rise(m.a, oa) * Math.Abs(oa - sa))); if (ha > hb && ob >= 0 && ob < b.Length) moved = Math.Max(moved, Lift(m.b, ob, ha - plan.Rise(m.b, ob) * Math.Abs(ob - sb)));
                         }
                     }
                     else
@@ -309,8 +309,8 @@ namespace RampSolver
                         else
                         {
                             // The points just outside are as high as they have to be for the road to be up at the edge.
-                            double rise = plan.Slope(up) * up.step; from = eu[0] - wider / up.step; to = eu[1] + wider / up.step;
-                            for (int i = Math.Max(0, (int)Math.Floor(from)), e = Math.Min(up.Count - 1, (int)Math.Ceiling(to)); i <= e; i++) { double d = Lift(up, i, top - rise * Math.Max(0, Math.Max(from - i, i - to))); if (d > moved) moved = d; }
+                            from = eu[0] - wider / up.step; to = eu[1] + wider / up.step;
+                            for (int i = Math.Max(0, (int)Math.Floor(from)), e = Math.Min(up.Count - 1, (int)Math.Ceiling(to)); i <= e; i++) { double d = Lift(up, i, top - plan.Rise(up, i) * Math.Max(0, Math.Max(from - i, i - to))); if (d > moved) moved = d; }
                             if (bridge != null) { int more = (int)Math.Ceiling(kSmooth / up.step); for (int i = Math.Max(0, known[n].upFrom - more), e = Math.Min(up.Count - 1, known[n].upTo + more); i <= e; i++) moved = Math.Max(moved, Lift(up, i, plan.Real(up, i) + bridge.Value)); }
                         }
                     }
@@ -320,7 +320,8 @@ namespace RampSolver
                 foreach (var t in tracks)
                 {
                     if (t.kind == Kind.Fixed) continue;
-                    double g = plan.Slope(t) * t.step; var y = t.y;
+                    double g = plan.Slope(t) * t.step; var y = t.y; var own = plan.Own(t);
+                    if (own != null) { for (int i = 1; i < y.Length; i++) y[i] = Math.Max(y[i], y[i - 1] - own[i]); for (int i = y.Length - 2; i >= 0; i--) y[i] = Math.Max(y[i], y[i + 1] - own[i + 1]); continue; }
                     for (int i = 1; i < y.Length; i++) { double least = y[i - 1] - g; if (y[i] < least) y[i] = least; }
                     for (int i = y.Length - 2; i >= 0; i--) { double least = y[i + 1] - g; if (y[i] < least) y[i] = least; }
                 }
