@@ -524,18 +524,20 @@ internal static class ToolTest
             foreach (string knob in kinds) Check(fits.Contains(knob), $"{type}: no pull of {knob} fits, so nothing is known about it"); Console.WriteLine($"       {type}: {pulls} pulls, {twins} pairs, points of {(kinds.Count == 0 ? "one ramp each" : string.Join(", ", kinds))}");
         });
 
-        // The other half of that rule: with Shift no other ramp changes. One without room stops, and nothing gives way for it (the Turbine let all of its flyovers change until 27 December 2026).
+        // The other half of that rule: with Shift no other ramp changes while the one that is pulled has room. Where it has none others make room (owner, 27 December 2026), and what fits then is counted.
         foreach (string type in Solver.Recipes.Where(r => !r.drawn).Select(r => r.name)) Test("tool: Shift moves one ramp alone, " + type, () =>
         {
-            int fit = 0, stopped = 0; Func<string, string> whole = ramp => ramp.Split(' ').First() + ramp.Split(' ').Last(); /* "off A+" and its branch "off right A+" are one ramp */ bool turn(string ramp) => ramp.StartsWith("right", StringComparison.Ordinal);
+            int fit = 0, stopped = 0, made = 0; Func<string, string> whole = ramp => ramp.Split(' ').First() + ramp.Split(' ').Last(); /* "off A+" and its branch "off right A+" are one ramp */ bool turn(string ramp) => ramp.StartsWith("right", StringComparison.Ordinal);
             foreach (var city in new[] { new FakeCity(), new FakeCity { ground = v => 500 + 8 * Math.Sin(v.x / 170) + 6 * Math.Cos(v.z / 210) } })
             {
                 var c = Pick(type); var a = Aim.At(city, new V(), c); var p = Plan(city, c, a, type, type != "Half diamond"); if (p == null) continue; c.Hold(p, true, true);
                 foreach (var h in p.Handles().Where(h => h.own != null && h.track != null && h.knob != Drawn.kBend && h.knob != Settings.kStub).GroupBy(h => h.knob).Select(g => g.First()).ToList()) foreach (double by in new[] { -40.0, -8, 8, 40 })
                 {
                     var row = Sheet.Find(c.type, h.knob); double to = h.value + by * h.perMetre; if (row == null || to < row.least || to > row.most) continue; var back = c.Keep(); c.By("drag"); c.Drag(p, h, true, to);
-                    var r = Ask(city, c.AskOn(a, p, true, 8).ToString()); int tries = 0; while (!(bool)r["ok"] && c.Again(null, null)) { tries++; r = Ask(city, c.AskOn(a, p, true, 8).ToString()); } string what = $"{type}: {h.own} by {by}";
-                    Check(tries <= 1, $"{what}: {tries} tries to make room"); if (!(bool)r["ok"]) { stopped++; back(); continue; } fit++; var d = Drawn.Of(r["plans"][0], a, 0); Check(!c.Again(d, null), what + ": other sizes give way");
+                    var r = Ask(city, c.AskOn(a, p, true, 8).ToString()); int tries = 0; string what = $"{type}: {h.own} by {by}";
+                    // The first try more is for the right turns beside it. After that others make room, and the pull ends with a shape or as it was.
+                    if (!(bool)r["ok"] && c.TurnsFirst && c.Again(null, null)) { tries++; r = Ask(city, c.AskOn(a, p, true, 8).ToString()); }
+                    if (!(bool)r["ok"]) { while (!(bool)r["ok"] && tries < 40 && c.Again(null, null)) { tries++; r = Ask(city, c.AskOn(a, p, true, 8).ToString()); } Check(tries < 40, what + ": it never ends"); if ((bool)r["ok"]) made++; else stopped++; back(); continue; } fit++; var d = Drawn.Of(r["plans"][0], a, 0); Check(!c.Again(d, null), what + ": other sizes give way");
                     var now = d.Handles().Where(x => x.own != null).GroupBy(x => x.own).ToDictionary(g => g.Key, g => g.First().value); bool own = turn(h.track);
                     foreach (var x in p.Handles().Where(x => x.own != null && x.track != null && x.own != h.own && x.knob != Drawn.kBend && (own || !turn(x.track))).GroupBy(x => x.own).Select(g => g.First())) if (now.TryGetValue(x.own, out double v)) Check(Math.Abs(v - x.value) < 0.2, $"{what}: {x.own} goes from {x.value:0.0} to {v:0.0}");
                     // The right turns beside it may have to come along, and nothing else: the ends of a flyover can slide by a little. A C-D road takes the loops on it along.
@@ -543,7 +545,8 @@ internal static class ToolTest
                     back();
                 }
             }
-            Console.WriteLine($"       {type}: {fit} pulls fit, {stopped} stop");
+            if (type == "Turbine") Check(made > 0, "no other ramp makes room: a flyover pulled with Shift stops at once");
+            Console.WriteLine($"       {type}: {fit} pulls fit alone, {made} because others make room, {stopped} stop");
         });
 
         Test("tool: texts beside the pointer cover no point", () =>

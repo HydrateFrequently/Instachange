@@ -778,7 +778,7 @@ namespace Instachange
             else if (h.turns && m_Bending) { choice.TurnSpoke(m_Spoke, m_SpokeFrom + m_BendNow); choice.between = choice.Between(m_Aim); }
         }
 
-        /// <summary>The ramp that is pulled alone has no room to go on with the mouse.</summary>
+        /// <summary>The ramp that is pulled alone has no room to go on with the mouse, also not when other sizes give way.</summary>
         internal bool Stopped => m_Dragged != null && m_Snap == null && m_None && choice.Single;
         /// <summary>The text about the end that is dragged or under the pointer: what it is joined to, or why it does not join what is close to it. Null when there is nothing to say.</summary>
         internal string Joined => m_Dragged != null ? m_Snap?.Link != null ? m_None ? "SNAP_ROOM" : "SNAPPED" : m_Snap?.No : m_Under?.joins != null ? "SNAP_HOLD" : null;
