@@ -782,7 +782,10 @@ namespace Instachange
         }
 
         /// <summary>The ramp that is pulled alone has no room to go on with the mouse, also not when other sizes give way.</summary>
-        internal bool Stopped => m_Dragged != null && m_Snap == null && m_None && choice.Single;
+        internal bool Stopped => m_Dragged != null && m_Snap == null && choice.Single && (m_None || Behind);
+        /// <summary>An outer ramp that has no room further out is laid as far out as it can be, and that counts as an answer.</summary>
+        private bool Behind => m_Dragged.Value.knob == Settings.kOuter && m_LiveFor != null && m_Live != null && m_Live.ramps.TryGetValue(m_Dragged.Value.own, out double at) && Math.Abs(m_GoodSize - m_Dragged.Value.value) > kBehind && Math.Abs(at - m_GoodSize) > kBehind;
+        private const double kBehind = 5;
         /// <summary>The text about the end that is dragged or under the pointer: what it is joined to, or why it does not join what is close to it. Null when there is nothing to say.</summary>
         internal string Joined => m_Dragged != null ? m_Snap?.Link != null ? m_None ? "SNAP_ROOM" : "SNAPPED" : m_Snap?.No : m_Under?.joins != null ? "SNAP_HOLD" : null;
         /// <summary>The end that is dragged is joined to another road now.</summary>

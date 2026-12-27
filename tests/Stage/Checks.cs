@@ -9,7 +9,7 @@ internal static class Checks
 {
     public static int Run()
     {
-        int wrong = 0; foreach (var c in new (string name, Func<string> run)[] { ("nothing else changes while a point is held or the interchange is turned", OneAtATime), ("on a new Turbine a flyover that is pulled with Shift moves", Alone), ("an interchange that the search only came near to comes back too", Near), ("the end of a road over a two-way highway can be pulled aside", Aside), ("a pull never leaves the map empty", Empty), ("a pull with Shift that has no room stays without trace", NoRoom), ("a square keeps its shape while the interchange follows the mouse", Follows), ("each kind of change is kept in a file, and can be read again", Recorded), ("all points of a ramp show before the first drag", Both) })
+        int wrong = 0; foreach (var c in new (string name, Func<string> run)[] { ("nothing else changes while a point is held or the interchange is turned", OneAtATime), ("on a new Turbine a flyover that is pulled with Shift moves", Alone), ("a right turn that has no room with Shift says so", Says), ("an interchange that the search only came near to comes back too", Near), ("the end of a road over a two-way highway can be pulled aside", Aside), ("a pull never leaves the map empty", Empty), ("a pull with Shift that has no room stays without trace", NoRoom), ("a square keeps its shape while the interchange follows the mouse", Follows), ("each kind of change is kept in a file, and can be read again", Recorded), ("all points of a ramp show before the first drag", Both) })
         {
             string said; try { said = c.run(); } catch (Exception e) { said = e.ToString(); } Console.WriteLine((said == null ? "ok    " : "WRONG ") + c.name + (said == null ? "" : ": " + said)); if (said != null) wrong++;
         }
@@ -51,6 +51,17 @@ internal static class Checks
         {
             var p = new Player(Play.Land(0, 1)); p.Pick("Stack"); if (!p.Place(new V(0, 0))) return "not placed"; string was = p.Choice.Told(); double from = p.Choice.rotation; p.Over(p.tool.Target.at + new V(400, 300)); p.Frame(); right(p, true); var m = Game.Input.InputManager.instance.mousePosition; p.Point(new V(m.x + 60, m.y)); p.Run(3); o.act(p); p.Run(3); right(p, false); p.Rest();
             if (!p.tool.Placed || p.Choice.rotation == from) return o.name + " during a turn: the turn is lost"; p.tool.Set("undo", 1); p.Rest(); if (p.Choice.Told() != was) return o.name + " during a turn: Undo doesn't bring back how it was";
+        }
+        return null;
+    }
+
+    /// <summary>Outward the solver answers with the place that the ramp has already, and nothing told the player why it stood still (review of 0.2.0, finding 4).</summary>
+    private static string Says()
+    {
+        foreach (double far in new[] { 30.0, -30, 3 })
+        {
+            var p = new Player(Play.Land(0, 5)); p.Pick("Turbine"); if (!p.Place(new V(0, 0))) return "not placed"; p.See(p.tool.Target.at); p.Run(12); var h = p.Points().First(x => x.knob == RampSolver.Settings.kOuter); V away = h.pull ?? h.at.Flat * (1 / h.at.Flat.Length);
+            if (!p.Pull(h, away * far, 0.4, true, false)) return "not caught"; p.Run(1.5); bool said = p.tool.Stopped; p.Hold(false); p.Frame(); p.Keys(false, false); if (said != Math.Abs(far) > 5) return $"{far} m: {(said ? "says that there is no room" : "says nothing")}"; if (p.tool.Stopped) return "still says so after letting go";
         }
         return null;
     }
