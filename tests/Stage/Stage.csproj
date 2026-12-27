@@ -6,7 +6,7 @@
     <NoWarn>$(NoWarn);CS0649;CS0169;CS0414;CS8981;CS0660;CS0661</NoWarn>
     <TargetFramework>net8.0</TargetFramework>
     <OutputType>Exe</OutputType>
-    <LangVersion>latest</LangVersion>
+    <LangVersion>12.0</LangVersion>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
     <InvariantGlobalization>true</InvariantGlobalization>

@@ -6,7 +6,7 @@
     <NoWarn>$(NoWarn);CS0649</NoWarn>
     <TargetFramework Condition="$(NET)==''">net8.0</TargetFramework><TargetFramework Condition="$(NET)!=''">$(NET)</TargetFramework>
     <OutputType>Exe</OutputType>
-    <LangVersion>latest</LangVersion>
+    <LangVersion>12.0</LangVersion>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
     <InvariantGlobalization>true</InvariantGlobalization>
