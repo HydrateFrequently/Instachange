@@ -258,7 +258,7 @@ function Panel({ s }) {
     // Below them the squares, on both tabs and in one row, so they are always in sight and always in the same place (owner, 27 December 2026: "they can disappear").
     const squares = s.advanced && !!s.presets;
     // The ramps of a few types have so many settings that the titles between them would make them scroll.
-    const titles = highways || !squares || rest.length < 17;
+    const titles = highways || !squares || rest.length < 16;
     const wanted = name => name !== tab && rows.some(r => HIGHWAYS.has(r.name) === (name === "HIGHWAYS") && (r.advised || r.name === s.over));
     return h("div", { className: "instachange-panel" + (s.advanced ? " instachange-tall" : ""), ref: edge },
         h("div", { className: "instachange-top" },
