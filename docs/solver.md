@@ -146,6 +146,8 @@ General settings, in metres, degrees and percent:
 
 `leg_length@A_ahead` and the like set one end alone (`Plan.Stub` has the names, `Plan.tips` the open ends of a trimmed plan). Both directions of a highway end together.
 
+**One leg led away alone** (`leg_from@` and the like, Shift + drag at a road end): `Stumps.Lead` lays the middle line of that road anew before the recipes run, and `Site.goals` says where the leg ends, without a name, because flips and types turn the names around. `Plan.Ends` cuts the road off there. Such a line has `Track.keeps`: lines beside it keep steps of exactly 5 m from the crossing, otherwise the bend at one end would move everything else by up to 5 m. `Plan.Fit` tries other places to begin on such roads, because its search can stray onto the bend.
+
 `layers` says which of the two through roads lies on top. The first is highway A.
 
 | `layers` | First road | Second road |

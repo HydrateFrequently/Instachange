@@ -14,7 +14,9 @@ namespace Instachange
         /// <summary>So near the end has to come to another one, and so far it has to be pulled to come loose, in metres.</summary>
         public const double kSnap = 40, kLoose = 80;
         /// <summary>Further out no leg reaches: see Place.kMeet. And the most that the two roads may lie at an angle, as its cosine.</summary>
-        private const double kFar = 1290, kAngle = 0.76;
+        private const double kFar = 1290, kAngle = 0.76, kAngleAlone = 0.5;
+        /// <summary>A leg that bends alone finds its road only when it does not end further to the side than this, as the cosine: see Site.Leg.</summary>
+        private const double kSideways = 0.72;
         /// <summary>The two directions of a highway end so far beside each other at most, and one so much further on.</summary>
         private const double kBeside = 70, kAhead = 25;
 
@@ -30,21 +32,23 @@ namespace Instachange
         public Aim.Link Link { get; private set; }
         /// <summary>The text that says why it does not join the end that it is close to, or null.</summary>
         public string No { get; private set; }
+        /// <summary>This leg bends alone (Shift): the interchange does not turn for it.</summary>
+        public readonly bool alone;
         /// <summary>It was joined when it was taken, and has come loose.</summary>
         public bool Loosened { get; private set; }
         /// <summary>It is joined to something else than when it was taken.</summary>
         public bool Changed => Loosened || Link != null && m_Handle.joins == null;
 
         /// <summary>plan: what is shown, and aim: the place, both when the end was taken.</summary>
-        public Snap(Choice choice, Drawn plan, Drawn.Handle handle, Aim aim)
+        public Snap(Choice choice, Drawn plan, Drawn.Handle handle, Aim aim, bool alone = false)
         {
             // Where nothing fitted with an end joined, the plan before that is shown, and there it is free.
-            m_Choice = choice; m_Plan = plan; m_Handle = handle; m_First = handle.joins == null && aim.links.Any(l => l.end == handle.End) ? aim.Without(handle.End) : aim; m_Back = choice.Keep(); aim.Own(plan, choice); m_Rotation = choice.rotation; m_Angle = choice.angle; m_Back();
+            this.alone = alone && choice.Leads(plan, aim, handle); m_Choice = choice; m_Plan = plan; m_Handle = handle; m_First = handle.joins == null && aim.links.Any(l => l.end == handle.End) ? aim.Without(handle.End) : aim; m_Back = choice.Keep(); aim.Own(plan, choice); m_Rotation = choice.rotation; m_Angle = choice.angle; m_Back();
             if (handle.joins != null) Link = aim.links.FirstOrDefault(l => l.end == handle.End) ?? new Aim.Link { id = handle.joins.Value, end = handle.End, at = handle.at.Flat };
         }
 
         /// <summary>Whether this end can join others: only one of a new road at a crossing of two, and not the arm of a Y, which would become a T.</summary>
-        private bool Takes => m_Choice.snapEnds && m_Handle.knob == Settings.kStub && !m_Handle.turns && m_First.star == null && m_First.second == null && m_First.crossing == null && !m_Choice.Many(m_First) && !(m_Handle.First && (m_First.highway != null || m_Plan.used.TryGetValue(Ends.kArms, out double arms) && arms < 179.5));
+        private bool Takes => m_Choice.snapEnds && m_First.second == null && m_Choice.Leads(m_Plan, m_First, m_Handle);
 
         /// <summary>The end was pulled to this place.</summary>
         public void To(ICity city, V to)
@@ -52,7 +56,7 @@ namespace Instachange
             No = null; if (Link != null && (to - Link.at).Length < kLoose) return;
             if (Link != null && m_Handle.joins != null) Loosened = true; Link = null; if (!Takes || (to - m_First.at).Length > kFar) return;
             var best = Nearest(city, to, out string no); No = no; if (best == null) return;
-            Put(best); double way = Way(); No = Math.Cos(way - best.on) < kAngle || !Stumps.Bends(m_First.at, way, best.at, best.on, best.road) ? "SNAP_SHARP" : null; if (No == null) Link = best;
+            Put(best); double way = Way(); V off = best.at - m_First.at; No = Math.Cos(way - best.on) < (alone ? kAngleAlone : kAngle) || alone && off.Dot(V.Along(way)) < kSideways * off.Length || !Stumps.Bends(m_First.at, way, best.at, best.on, best.road) ? "SNAP_SHARP" : null; if (No == null) Link = best;
         }
 
         /// <summary>Sets the choice to how it was when the end was taken, except for what is joined now, and gives the place for the question. How long the end is and how far it swings while it is free is not set here.</summary>
@@ -61,7 +65,7 @@ namespace Instachange
         private Aim Put(Aim.Link link)
         {
             m_Back(); if (link == null && !Loosened || link != null && m_Handle.joins != null && !Loosened) return m_First;
-            var a = m_First.Own(m_Plan, m_Choice).Without(m_Handle.End); if (link == null) return a; Swing(link.at); return a.With(link);
+            var a = m_First.Own(m_Plan, m_Choice).Without(m_Handle.End); if (!alone) m_Choice.Unlead(m_Handle); if (link == null) return a; if (alone) m_Choice.Straight(m_Plan, m_Handle, m_First.at); else Swing(link.at); return a.With(link);
         }
 
         /// <summary>The road swings so that its end points at a place, as far as its type allows. Not when its other end is joined.</summary>

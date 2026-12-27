@@ -5,6 +5,7 @@
     { "what": "A ramp pulled by its road takes its kind along, and with Shift goes alone", "run": ["ramps"] },
     { "what": "Pulling a point there and back, and past its limit", "run": ["shaping"], "only": ["cloverleaf", "turbine"] },
     { "what": "Right turns go along with the roads that they join", "run": ["shaping"], "only": ["stack"] },
-    { "what": "Outer ramps pulled inward go inside the loops", "run": ["shaping"], "only": ["cloverleaf", "turbine"] }
+    { "what": "Outer ramps pulled inward go inside the loops", "run": ["shaping"], "only": ["cloverleaf", "turbine"] },
+    { "what": "A road end pulled with Shift bends that leg alone and joins without turning the rest", "run": ["joined ends"], "only": ["cloverleaf", "diamond"] }
   ]
 }

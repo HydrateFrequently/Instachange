@@ -148,11 +148,13 @@ namespace RampSolver
             if (wanted > 0) starts.AddRange(new[] { 0.0, 0.25, 0.5, 0.75, 1 }.Select(x => knobs.Select(k => k.whole || !k.Grows ? k.usual : k.from + (k.to - k.from) * x).ToArray()));
             // Among all the tight sizes those of real roads are only a corner, and a small plan often has just one or two bends that are tight.
             if (wanted > 0 && site.tighter) starts.AddRange(new[] { 0.0, 0.2, 0.4 }.Select(x => knobs.Select((k, i) => k.whole || !k.Grows ? k.usual : Math.Max(k.from, Math.Min(k.to, recipe.knobs[i].least + (recipe.knobs[i].to - recipe.knobs[i].least) * x))).ToArray()));
-            var search = new Search { site = site, inner = inner, recipe = recipe, knobs = knobs, starts = starts, random = new Tape(site.seed), wanted = wanted, ahead = ahead, slant = slant, slanted = slanted, wishes = Wishes(site, recipe, knobs) }; var good = search.good;
+            var wishes = Wishes(site, recipe, knobs); int[] rungs = null; if (site.firstFit && wishes != null && !site.lenient) starts.InsertRange(0, Rungs(knobs, wishes, out rungs));
+            var search = new Search { site = site, inner = inner, recipe = recipe, knobs = knobs, starts = starts, random = new Tape(site.seed), wanted = wanted, ahead = ahead, slant = slant, slanted = slanted, wishes = wishes }; var good = search.good;
             int tries = knobs.All(k => k.from >= k.to) ? 1 : site.tries; // With everything given all are the same, except that the first also looks at who passes over whom. Later ones scored better in 9 of 882 cases, by less than 1 %.
-            int now = 0; Func<int> end = () => (tries > 1 && r.Best != null && r.Best.onRoads > 0 ? 2 : 1) * tries;
+            int now = 0; Func<int> end = () => rungs != null ? rungs[rungs.Length - 1] : (tries > 1 && r.Best != null && r.Best.onRoads > 0 ? 2 : 1) * tries;
             using (var tasks = tries > 1 ? new Ahead<Look>(search.Try) : null) for (int n = 0; n < end() && !(stop != null && stop()); n++)
             {
+                if (rungs != null && r.Best != null && r.Best.onRoads == 0 && Array.IndexOf(rungs, n) >= 0) break; // none that comes later is as near
                 var at = search.Pick(n, ref now); int flips = search.Flips(n); r.tried++;
                 var b = tasks == null ? search.Try(at, flips) : tasks.Get(n, at, flips, search.After(n, now, Math.Min(end(), n + 1 + Ahead<Look>.Far))); string why = b.why;
                 if (b.fault != null && r.fault == null && !site.lenient) { r.fault = b.fault; broke?.Invoke(recipe.name, b.fault); } if (b.crash != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(b.crash).Throw();
@@ -183,6 +185,23 @@ namespace RampSolver
             if (!site.given.Values.Any(g => g.Length == 3)) return null;
             return knobs.Select(k => { var own = recipe.knobs.First(x => x.name == k.name); return site.given.TryGetValue(k.name, out var g) && g.Length == 3 && own.to > own.from ? new KeyValuePair<double, double>(g[1], 1 / (own.to - own.from)) : new KeyValuePair<double, double>(k.usual, 0); }).ToArray();
         }
+
+        /// <summary>
+        /// Each size by itself a little further from its wish, all others as they were wished for, and then further and further. Often one size is what stops a change, and one that goes on finds that in a few tries.
+        /// ends: the numbers of the tries before which all steps of one length are through. The first try of all has every size as it was wished for.
+        /// </summary>
+        private static List<double[]> Rungs(Knob[] knobs, KeyValuePair<double, double>[] wishes, out int[] ends)
+        {
+            var r = new List<double[]>(); var after = new List<int>(); var wish = knobs.Select((k, i) => wishes[i].Value > 0 ? Math.Max(k.from, Math.Min(k.to, wishes[i].Key)) : k.usual).ToArray();
+            double last = 0; foreach (double part in s_Rungs)
+            {
+                for (int i = 0; i < knobs.Length; i++) if (wishes[i].Value > 0 && !knobs[i].whole) foreach (int way in new[] { 1, -1 }) { double v = Math.Max(knobs[i].from, Math.Min(knobs[i].to, wish[i] + way * part / wishes[i].Value)); if (Math.Abs(v - wish[i]) <= last / wishes[i].Value + 0.001) continue; var at = wish.ToArray(); at[i] = v; r.Add(at); }
+                after.Add(r.Count + 1); last = part;
+            }
+            ends = after.ToArray(); return r;
+        }
+        /// <summary>How long those steps are, as parts of how far a size goes.</summary>
+        private static readonly double[] s_Rungs = { 0.05, 0.1, 0.17, 0.27, 0.4, 0.6 };
 
         /// <summary>Takes the best plan back towards the values that were wished for, one size after the other, each as far as it goes. What the search moved without need is as before then.</summary>
         private static void Back(Search search, Answer r, Action<Plan> seen, Func<bool> stop)

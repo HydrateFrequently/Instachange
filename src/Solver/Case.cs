@@ -32,6 +32,7 @@ namespace RampSolver
             foreach (var h in new[] { site.a, site.b }) if (h != null) { Line($"highway {h.lanes} {N(h.gap)} {(h.loose ? 2 : h.stays ? 1 : 0)} {N(h.ahead)} {N(h.behind)}{(h.one > 0 ? $" {h.one} {N(h.oneAt)}" : "")}"); Put(h.middle, Line); if (h.whole != null) { var w = h.whole; Line($"whole {N(w.width)} {w.ahead} {w.back} {N(w.aheadAt)} {N(w.backAt)} {N(w.lane)} {(w.street ? 1 : 0)} {w.lanes} {N(w.gap)}"); } foreach (var s in h.stumps) Line("stump " + string.Join(" ", new[] { s.at.x, s.at.z, s.heading, s.grade, s.right.x, s.right.z, s.rightY, s.left.x, s.left.z, s.leftY }.Select(N)) + " " + s.id + (s.One ? $" one {s.rightLanes} {s.leftLanes}" : "")); }
             if (site.road != null) { Line("road " + N(site.roadWidth) + (site.road.floor != null ? $" {N(site.road.begin)} {N(site.road.end)}" : "")); Put(site.road, Line); }
             foreach (var s in site.roadEnds) Line("roadend " + string.Join(" ", new[] { s.at.x, s.at.z, s.heading, s.grade, s.rightY }.Select(N)) + " " + s.id);
+            foreach (var g in site.goals) Line($"goal {N(g.at.x)} {N(g.at.z)} {N(g.was)}");
             foreach (var s in site.spokes) { var h = s.highway; Line(h == null ? $"spoke {s.half} road {N(s.roadWidth)}" : $"spoke {s.half} highway {h.lanes} {N(h.gap)} {(h.stays ? 1 : 0)}"); Put(h?.middle ?? s.road, Line); }
             foreach (var t in site.through) { Line("through"); Put(t, Line); }
             if (site.inside != null) Line($"inside {(site.mustStayInside ? 1 : 0)} {string.Join(" ", site.inside.Select(v => N(v.x) + " " + N(v.z)))}");
@@ -64,6 +65,7 @@ namespace RampSolver
                     case "stump": var v10 = w.Take(10).Select(D).ToArray(); (site.b ?? site.a).stumps.Add(new Stump { at = new V(v10[0], v10[1]), heading = v10[2], grade = v10[3], right = new V(v10[4], v10[5]), rightY = v10[6], left = new V(v10[7], v10[8]), leftY = v10[9], id = w.Length > 10 ? w[10] : "", rightLanes = w.Length > 13 && w[w.Length - 3] == "one" ? int.Parse(w[w.Length - 2]) : 0, leftLanes = w.Length > 13 && w[w.Length - 3] == "one" ? int.Parse(w[w.Length - 1]) : 0 }); break;
                     case "road": site.roadWidth = D(w[0]); goes = t => { site.road = t; if (w.Length < 3) return; t.floor = t.y.ToArray(); t.begin = D(w[1]); t.end = D(w[2]); }; break;
                     case "roadend": var v5 = w.Take(5).Select(D).ToArray(); V place = new V(v5[0], v5[1]); site.roadEnds.Add(new Stump { at = place, right = place, left = place, heading = v5[2], grade = v5[3], rightY = v5[4], leftY = v5[4], id = w.Length > 5 ? w[5] : "" }); break;
+                    case "goal": site.goals.Add(new Goal { at = new V(D(w[0]), D(w[1])), was = D(w[2]) }); break;
                     case "spoke": var leg = new Spoke { half = int.Parse(w[0]) }; site.spokes.Add(leg); if (w[1] == "road") { leg.roadWidth = D(w[2]); goes = t => leg.road = t; } else { leg.highway = new Highway { lanes = int.Parse(w[2]), gap = D(w[3]), stays = w[4] == "1" }; goes = t => leg.highway.middle = t; } break;
                     case "through": goes = t => site.through.Add(t); break;
                     case "track": goes(Get(w, r.ReadLine(), r.ReadLine(), r.ReadLine())); break;
@@ -84,14 +86,14 @@ namespace RampSolver
         // A track is four lines: what it is, its places, its headings, and its heights or a dash.
         private static void Put(Track t, Action<string> line)
         {
-            line($"track {t.kind} {N(t.width)} {t.lanes} {(t.twoWay ? 1 : 0)} {N(t.first)} {N(t.step)} {N(t.radius)} {(t.name ?? "").Replace(' ', '_')}");
+            line($"track {t.kind} {N(t.width)} {t.lanes} {(t.twoWay ? 1 : 0)} {N(t.first)} {N(t.step)} {N(t.radius)} {(t.name ?? "").Replace(' ', '_')}{(t.keeps ? " keeps" : "")}");
             line(string.Join(" ", t.p.Select(v => N(v.x) + " " + N(v.z)))); line(string.Join(" ", t.heading.Select(N))); line(t.y == null ? "-" : string.Join(" ", t.y.Select(N)));
         }
 
         private static Track Get(string[] w, string places, string headings, string heights)
         {
             var p = places.Split(' ').Select(D).ToArray();
-            return new Track { kind = (Kind)Enum.Parse(typeof(Kind), w[0]), width = D(w[1]), lanes = int.Parse(w[2]), twoWay = w[3] == "1", first = D(w[4]), step = D(w[5]), radius = D(w[6]), name = w[7].Replace('_', ' '),
+            return new Track { kind = (Kind)Enum.Parse(typeof(Kind), w[0]), width = D(w[1]), lanes = int.Parse(w[2]), twoWay = w[3] == "1", first = D(w[4]), step = D(w[5]), radius = D(w[6]), name = w[7].Replace('_', ' '), keeps = w.Length > 8,
                 p = Enumerable.Range(0, p.Length / 2).Select(i => new V(p[2 * i], p[2 * i + 1])).ToArray(), heading = headings.Split(' ').Select(D).ToArray(), y = heights == "-" ? null : heights.Split(' ').Select(D).ToArray() };
         }
 

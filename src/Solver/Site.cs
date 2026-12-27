@@ -13,6 +13,8 @@ namespace RampSolver
         public double gap = 24;
         /// <summary>The same where its legs end, the one it runs to and the one it comes from, or 0 for no change: what should join there may lie wider or closer.</summary>
         public double ahead, behind;
+        /// <summary>So far from the crossing its legs stay straight, if there is any way, when they run into a highway that is there. 0: as it suits the bend. See Stumps.Join.</summary>
+        public double keepAhead, keepBehind;
         /// <summary>For a new highway whose two directions close into one two-way road at both ends: the lanes that each direction has there, and how far from
         /// its middle those lie. 0: they end as two one-way roads.</summary>
         public int one; public double oneAt;
@@ -103,8 +105,12 @@ namespace RampSolver
         public Func<V, double> land;
         /// <summary>The land as roads would like it, or null for as it is. See Grade.</summary>
         public Func<V, double> graded;
+        /// <summary>Where single legs end that were bent by themselves. The middle lines lead there already.</summary>
+        public readonly List<Goal> goals = new List<Goal>();
         /// <summary>It is enough to know that nothing fits, without the whole reason: a try that can't fit ends as soon as that is seen. The answers are the same.</summary>
         public bool hurry;
+        /// <summary>Where sizes stay near a value, first each alone goes further and further from it, and the first shape that fits is enough. Nothing else is tried.</summary>
+        public bool firstFit;
         /// <summary>By its name the shape of each right turn of the interchange that is shown, as Plan.turns has them: they stay so and move nothing else (see RightTurns). moving: that one is being changed right now.</summary>
         public Dictionary<string, double[]> turns;
         /// <summary>The same for those that once had to go elsewhere: the shapes that they had before. They go back there once there is room again, or an interchange that grows and shrinks would keep its long ways around.</summary>
@@ -229,7 +235,7 @@ namespace RampSolver
             r.swapped = swapped; r.flipped = flipped;
             foreach (var g in given) r.given[g.Key] = g.Value;
             foreach (var s in spokes) r.spokes.Add(s.Mirrored());
-            foreach (var s in roadEnds) r.roadEnds.Add(s.Mirrored());
+            foreach (var s in roadEnds) r.roadEnds.Add(s.Mirrored()); r.goals.AddRange(goals.Select(x => x.Mirrored()));
             r.inside = inside?.Select(v => new V(-v.x, v.z)).ToArray();
             return r;
         }
@@ -251,7 +257,7 @@ namespace RampSolver
 
         public Plan Begin(string type)
         {
-            var p = new Plan(limits) { type = type, moving = moving, land = land, graded = graded, turned = turned, tightest = tighter ? limits : Tighter()?.limits };
+            var p = new Plan(limits) { type = type, moving = moving, land = land, graded = graded, turned = turned, tightest = tighter ? limits : Tighter()?.limits }; p.goals.AddRange(goals);
             foreach (var t in through) { var c = t.Part(t.first, t.Last); c.kind = Kind.Fixed; p.tracks.Add(c); }
             foreach (var g in given) if (g.Key.StartsWith(Settings.kStub + "@", StringComparison.Ordinal)) p.stubs[g.Key.Substring(Settings.kStub.Length + 1)] = g.Value[0];
             foreach (var g in given) if (g.Key.StartsWith(Stack.kLevel + "@", StringComparison.Ordinal)) p.stack[g.Key.Substring(Stack.kLevel.Length + 1)] = (int)g.Value[0];

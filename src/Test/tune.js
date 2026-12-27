@@ -31,7 +31,7 @@
 
     // ---- how the pull goes ----
     var live = add(box, "display:flex;flex-direction:row;height:36rem;margin-bottom:6rem;border-bottom:1rem solid " + FAINT + ";"), facts = {};
-    [["answer", "Last answer"], ["behind", "Behind the mouse"], ["jump", "Largest jump"]].forEach(function (f) { var c = add(live, "flex:1;display:flex;flex-direction:column;white-space:nowrap;"); add(c, "font-size:11rem;color:" + DIM + ";", f[1]); facts[f[0]] = add(c, "", ""); });
+    [["answer", "Last answer"], ["behind", "Behind mouse"], ["jump", "Largest jump"], ["after", "After letting go"]].forEach(function (f) { var c = add(live, "flex:1;display:flex;flex-direction:column;white-space:nowrap;"); add(c, "font-size:11rem;color:" + DIM + ";", f[1]); facts[f[0]] = add(c, "", ""); });
 
     var rows = {}, body = add(box, "display:flex;flex-direction:column;"), ticks = add(box, "display:flex;flex-direction:column;margin-top:6rem;padding-top:6rem;border-top:1rem solid " + FAINT + ";");
     var about = add(box, "height:62rem;margin-top:6rem;font-size:12rem;color:" + DIM + ";overflow:hidden;", HINT);
