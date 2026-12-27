@@ -184,11 +184,12 @@ function Tick({ on, name, about, onSet }) {
 function Squares({ s, texts, rows }) {
     const all = s.presets, across = Math.ceil(all.length / rows), square = (x, i) => h(Tooltip, { key: s.type + i, tooltip: x.off ? `${texts.preset(x.name)}: ${texts.t("NEARLY_SQUARE")}` : texts.preset(x.name) }, h("div", { className: "instachange-square" },
         h(Button, { variant: "flat", className: "instachange-square-button" + (x.on ? " instachange-on" : "") + (x.off ? " instachange-off" : ""), onSelect: () => click("preset", i) }, h("img", { src: icon(x.icon), className: s.mirror ? "instachange-mirror-" + s.mirror : "" }))));
-    return h("div", { className: "instachange-squares" + (across > 6 ? " instachange-squares-many" : "") }, Array.from({ length: rows }, (_, r) => h("div", { key: r, className: "instachange-squares-row" }, all.map(square).slice(r * across, (r + 1) * across))));
+    return h("div", { className: "instachange-squares" + (across > 6 ? " instachange-squares-many" : "") }, h(Title, null, texts.t("presets")), Array.from({ length: rows }, (_, r) => h("div", { key: r, className: "instachange-squares-row" }, all.map(square).slice(r * across, (r + 1) * across))));
 }
 
 /** Its title stands in the line above it (owner, 27 December 2026). */
-function Group({ title, children }) { return h("div", { className: "instachange-part" }, h("div", { className: "instachange-title" }, h("div", { className: "instachange-rule instachange-short" }), title, h("div", { className: "instachange-rule" })), children); }
+function Title({ children }) { return h("div", { className: "instachange-title" }, h("div", { className: "instachange-rule instachange-short" }), children, h("div", { className: "instachange-rule" })); }
+function Group({ title, children }) { return h("div", { className: "instachange-part" }, h(Title, null, title), children); }
 
 function Status({ s, texts }) {
     const { t } = texts, p = s.plan, word = x => isNaN(x) ? texts.setting(x) : x; // a number, or a setting's name
@@ -283,8 +284,8 @@ function Panel({ s }) {
             shown,
             extra),
         s.advanced && h(Scrollable, { key: tab, className: "instachange-more" + (squares ? " instachange-above-" + squares : ""), vertical: true, trackVisibility: "reserve" },
-            left.length + part("shape").length > 0 && h("div", { className: "instachange-part" }, left, part("shape").map(sized)), // they go on from the rows above, so they need no title
-            (highways ? [["legs"], ["slopes", "limits"]] : [["joints"], ["limits", "slopes"]]).map(k => { const these = k.flatMap(part); return these.length > 0 && h(Group, { key: k[0], title: t(k[0]) }, these.map(sized)); }),
+            left.length + [...part("shape"), ...part("legs")].length > 0 && h("div", { className: "instachange-part" }, left, [...part("shape"), ...part("legs")].map(sized)), // they go on from the rows above, so they need no title
+            (highways ? [["slopes", "limits"]] : [["joints"], ["limits", "slopes"]]).map(k => { const these = k.flatMap(part); return these.length > 0 && h(Group, { key: k[0], title: t(k[0]) }, these.map(sized)); }),
             highways && h("div", { className: "instachange-part instachange-ticks" }, ["tidy", "realistic"].map(n => h(Tick, { key: n, on: s[n], name: t(n.toUpperCase()), about: t(n.toUpperCase() + "_HINT"), onSet: v => click(n, v) })))),
         squares > 0 && h(Squares, { key: "squares", s, texts, rows: squares }),
         h("div", { className: "instachange-foot" },

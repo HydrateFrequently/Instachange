@@ -150,7 +150,7 @@ namespace Instachange
             "LANES", "Lanes", "LANES_HINT", "In each direction", "HIGHWAY_LANES", "Highway lanes", "ROAD_LANES", "Road lanes", "ROAD_LANES_HINT", "In each direction", "SPOKES", "Number of roads", "SPOKES_HINT", "How many roads meet", "ANGLE", "Crossing angle", "ANGLE_HINT", "Between the two roads", "GAP", "Middle gap", "GAP_HINT", "Between the highway's directions",
             "BEND_FIRST", "Highway 1 curve", "BEND_SECOND", "Highway 2 curve", "BEND_THROUGH", "Main highway curve", "BEND_ENDING", "Ending highway curve", "BEND_HIGHWAY", "Highway curve", "BEND_ROAD", "Road curve",
             "BEND_HINT", "Middle: straight. Left or right: curved.", "STRAIGHT", "Straight",
-            "shape", "Shape", "joints", "Ramp ends", "legs", "Road ends", "slopes", "Grades and heights", "limits", "Limits",
+            "shape", "Shape", "joints", "Ramp ends", "legs", "Road ends", "slopes", "Grades and heights", "limits", "Limits", "presets", "Presets",
             "NEARLY_SQUARE", "Needs 2 or 3 lanes and a crossing near 90°.",
             "FIXED", "Locked. Click to unlock.", "FREE", "Automatic. Click to lock.", "HELD", "Click to lock for the next interchange too.",
             "SIMPLE", "Simple", "SIMPLE_HINT", "Main settings", "ADVANCED", "Advanced", "ADVANCED_HINT", "All settings",

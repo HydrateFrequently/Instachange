@@ -87,13 +87,14 @@
 .instachange-half { flex: 1 1 0; display: flex; flex-direction: row; align-items: center; }
 .instachange-half .instachange-box { width: 17rem; height: 17rem; box-sizing: border-box; padding: 1rem; }
 .instachange-half-name { margin-left: 5.1rem; font-size: var(--fontSizeXS); color: var(--textColor); white-space: nowrap; }
-/* The variations fill the lower left of Advanced; the settings above them give up that much, so the panel keeps its size. One row where a road crosses, else two with larger squares. */
-.instachange-more.instachange-above-1 { height: 408rem; }
-.instachange-more.instachange-above-2 { height: 336rem; }
-.instachange-squares { flex: 0 0 auto; height: 48rem; box-sizing: border-box; padding: 2rem 12rem; }
-.instachange-above-2 + .instachange-squares { height: 120rem; padding: 4rem 12rem; }
+/* The variations fill the lower left of Advanced; the settings above them give up that much, so the panel keeps its size. With a title, because the owner did not see them without one (27 December 2026). One row where a road crosses, else two with larger squares. */
+.instachange-more.instachange-above-1 { height: 384rem; }
+.instachange-more.instachange-above-2 { height: 312rem; }
+.instachange-squares { flex: 0 0 auto; height: 72rem; box-sizing: border-box; padding: 0 12rem 2rem; }
+.instachange-above-2 + .instachange-squares { height: 144rem; padding: 0 12rem 4rem; }
+.instachange-squares .instachange-title { margin-right: -12rem; }
 .instachange-squares-row { display: flex; flex-direction: row; }
-.instachange-squares-row:first-child:not(:last-child) { margin-bottom: 4rem; }
+.instachange-squares-row:not(:last-child) { margin-bottom: 4rem; }
 .instachange-square { width: 44rem; height: 44rem; margin-right: 3rem; }
 .instachange-above-2 + .instachange-squares .instachange-square { width: 54rem; height: 54rem; margin-right: 4rem; }
 /* The seven of a double roundabout have just room in one row. */
