@@ -143,7 +143,7 @@ namespace Instachange
             "ROTATION", "Rotation", "ROTATION_HINT", "Right click: 45°. Hold and move: turn freely.", "FLIP", "Flip", "FLIP_HINT", "Mirror image: loops, ramps and levels change sides", "SIDE", "Side", "SIDE_HINT", "Switch to the other side of the highway",
             "ELEVATION", "Elevation", "RAISE", "Raise the whole interchange", "LOWER", "Lower the whole interchange", "ELEVATION_HINT", "How far the whole interchange is raised or lowered", "STEP", "Elevation step",
             "PREFER", "Prefer", "compact", "Little land", "flow", "Gentle curves", "low", "Low bridges",
-            "SNAP", "Snapping", "SNAP_ROADS", "Snap to highways", "SNAP_ENDS", "Snap to road ends",
+            "SNAP", "Snapping", "SNAP_ROADS", "Snap to highways", "SNAP_ENDS", "Connect to close road ends when placed",
             "TRAFFIC", "Traffic rules", "TIDY", "Only intended turns", "TIDY_HINT", "No U-turns or wrong turns at the ramps.",
             "REALISTIC", "Right of way", "REALISTIC_HINT", "Ramps give way, roundabouts go first. Full effect with the Traffic mod.",
             "THROUGH", "Through road", "THROUGH_HIGHWAY", "Highway", "THROUGH_SINGLE", "Two-way highway", "THROUGH_AVENUE", "Avenue", "AVENUE_LANES", "Avenue lanes",

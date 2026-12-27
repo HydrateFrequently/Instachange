@@ -14,6 +14,7 @@
       "options / Cloverleaf, lowered", "options / Diamond, raised inside a Pinavia", "options / Diamond, one lane through two of them",
       "flip / Trumpet", "flip / Narrow Y",
       "saved / save and load"
-    ] }
+    ] },
+    { "what": "road ends join by themselves only close by and only with the option on", "cases": [ "joined ends / Cloverleaf, close ends join when it is placed" ] }
   ]
 }
