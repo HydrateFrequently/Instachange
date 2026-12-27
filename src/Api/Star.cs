@@ -240,7 +240,7 @@ namespace Instachange
         /// <summary>Two parts of a highway that runs through the middle as one, the second one behind the first, with nothing between them. both: with both directions on one road, whose first part runs the other way.</summary>
         public static Old Whole(Old x, Old y, bool both)
         {
-            var r = new Old { ahead = y.ahead, back = y.back, aheadAt = y.aheadAt, backAt = y.backAt, looseFirst = both ? x.looseLast : x.looseFirst, looseLast = y.looseLast }; Func<Track, IEnumerable<P>> points = t => t.p.Select((v, i) => new P(v, t.y[i]));
+            var r = new Old { folded = x.folded || y.folded, ahead = y.ahead, back = y.back, aheadAt = y.aheadAt, backAt = y.backAt, looseFirst = both ? x.looseLast : x.looseFirst, looseLast = y.looseLast }; Func<Track, IEnumerable<P>> points = t => t.p.Select((v, i) => new P(v, t.y[i]));
             r.nodes.AddRange(both ? Enumerable.Reverse(x.nodes) : x.nodes); r.ways.AddRange(both ? Enumerable.Reverse(x.ways).Select(v => v * -1) : x.ways); r.edges.AddRange(both ? Enumerable.Reverse(x.edges) : x.edges); r.middle = r.nodes.Count;
             r.edges.Add(default); r.nodes.AddRange(y.nodes); r.ways.AddRange(y.ways); r.edges.AddRange(y.edges);
             var p = (both ? points(x.line).Reverse() : points(x.line)).Concat(points(y.line)).ToList(); r.line = Track.Through("", Kind.Main, p.Select(v => v.Flat).ToList(), 5, p.Select(v => v.y).ToList()); return r;

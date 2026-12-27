@@ -11,6 +11,8 @@ namespace Instachange
         public readonly List<Id> edges = new List<Id>();
         public readonly List<KeyValuePair<Id, P>> nodes = new List<KeyValuePair<Id, P>>();
         public Track line;
+        /// <summary>One of its roads runs back over the one before it. The line leaves that out, and the nodes there lie in another order along it than along the road.</summary>
+        public bool folded;
         /// <summary>Both directions on one road: the lanes along the line and against it, and how far to its right in the city the middle of each group lies. Otherwise 0.</summary>
         public int ahead, back;
         public double aheadAt, backAt;
@@ -168,6 +170,27 @@ namespace Instachange
         /// <summary>The middle line between the two carriageways, from the lines of Ways. It is worked out from the last one.</summary>
         public Track Middle(List<Old> ways, bool left) { var l = ways[ways.Count - 1].line; return Both ? l : l.Beside("", (left ? 1 : -1) * Gap / 2, false); }
 
+        /// <summary>
+        /// Takes out where a road turns on the spot, runs back over itself for a few metres and goes on again, which cities have. A plan that followed that got a small loop there, which crossed
+        /// the other carriageway, so that the highway had to climb over itself (owner, 27 December 2026). Gives whether there was such a place. One that is longer than kFold stays.
+        /// </summary>
+        private static bool Unfold(List<P> pts)
+        {
+            bool any = false;
+            for (int i = 1; i + 1 < pts.Count; i++)
+            {
+                V u = pts[i].Flat - pts[i - 1].Flat; if (u.Length < 0.01 || (pts[i + 1].Flat - pts[i].Flat).Dot(u) >= 0) continue; double run = 0;
+                for (int k = i + 1; k < pts.Count && run < kFold; k++)
+                {
+                    run += (pts[k].Flat - pts[k - 1].Flat).Length; var v = pts[k].Flat - pts[i].Flat; if (v.Length < 1 || v.Dot(u) < 0.9 * v.Length * u.Length) continue;
+                    pts.RemoveRange(i + 1, k - i - 1); any = true; break;
+                }
+            }
+            return any;
+        }
+        /// <summary>There and back again.</summary>
+        private const double kFold = 120;
+
         /// <summary>Roads that follow each other as one line, each with whether it runs along it.</summary>
         public static Old Joined(ICity city, IEnumerable<KeyValuePair<Segment, bool>> roads)
         {
@@ -178,7 +201,7 @@ namespace Instachange
                 if (old.nodes.Count == 0) { old.nodes.Add(Place(with ? e.start : e.end)); old.ways.Add(way(0)); } old.nodes.Add(Place(with ? e.end : e.start)); old.ways.Add(way(1)); old.edges.Add(e.id);
                 for (int i = pts.Count == 0 ? 0 : 1; i <= 12; i++) pts.Add(e.curve.At(with ? i / 12.0 : 1 - i / 12.0));
             }
-            old.line = Track.Through("", Kind.Main, pts.Select(p => p.Flat).ToList(), 5, pts.Select(p => p.y).ToList());
+            old.folded = Unfold(pts); old.line = Track.Through("", Kind.Main, pts.Select(p => p.Flat).ToList(), 5, pts.Select(p => p.y).ToList());
             return old;
         }
     }

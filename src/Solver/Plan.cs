@@ -212,6 +212,25 @@ namespace RampSolver
         public void Join(V at, double reach, params string[] names) => joints.Add(new Joint { at = at, reach = reach, names = names });
 
         public double Slope(Track t) => t.level ? 0 : t.kind == Kind.Main ? limits.highwaySlope : t.kind == Kind.Ramp ? limits.rampSlope : limits.roadSlope;
+        /// <summary>The most that a road may climb or drop from the place before to this one.</summary>
+        internal double Rise(Track t, int i) { var own = Own(t); return own == null ? Slope(t) * t.step : own[i]; }
+        /// <summary>The same for each place of a highway that is there and is steeper somewhere than the limit: around there it may stay as steep as it is, or it would run on high above land that falls faster (owner, 27 December 2026).
+        /// Null for every other road.</summary>
+        internal double[] Own(Track t)
+        {
+            if (t.kind != Kind.Main || t.floor == null || t.level) return null; double usual = limits.highwaySlope * t.step; if (m_Own.TryGetValue(t, out var was) && was.floor == t.floor && was.usual == usual) return was.rise;
+            // Between two places heights can jump a little, so a slope is one over kOwnOver metres.
+            var y = t.floor; int n = y.Length, over = Math.Min(n - 1, Math.Max(1, (int)Math.Round(kOwnOver / t.step))), near = (int)Math.Ceiling(kOwnNear / t.step); double[] r = null;
+            for (int k = over; k < n; k++)
+            {
+                double g = Math.Abs(y[k] - y[k - over]) / over; if (g <= usual) continue; if (r == null) r = Enumerable.Repeat(usual, n).ToArray();
+                for (int i = Math.Max(0, k - over - near), e = Math.Min(n - 1, k + near); i <= e; i++) if (g > r[i]) r[i] = g;
+            }
+            m_Own[t] = new Steep { floor = y, usual = usual, rise = r }; return r;
+        }
+        private sealed class Steep { public double[] floor, rise; public double usual; }
+        private readonly Dictionary<Track, Steep> m_Own = new Dictionary<Track, Steep>();
+        private const double kOwnOver = 40, kOwnNear = 60;
         private double[] Land(Track t) { if (!m_Land.TryGetValue(t, out var y) || y.Length != t.Count) m_Land[t] = y = t.p.Select(q => land == null ? 0 : land(q)).ToArray(); return y; }
         private readonly Dictionary<Track, double[]> m_Land = new Dictionary<Track, double[]>(), m_Real = new Dictionary<Track, double[]>();
         /// <summary>Whether the land around the middle is anything but level.</summary>
@@ -537,7 +556,7 @@ namespace RampSolver
         internal double Short(Track t)
         {
             if (t.kind != Kind.Main || t.floor == null || Loose(t) || !Needs(t, false, out double lo, out double hi)) return 0;
-            Func<int, bool, double> off = (i, on) => on && Math.Abs(t.y[i] - t.floor[i]) > 0.5 ? Math.Abs(t.y[i] - t.floor[i]) / limits.highwaySlope : 0; return Math.Max(off(0, lo > t.first + 20), off(t.Count - 1, hi < t.Last - 20));
+            Func<int, bool, double> off = (i, on) => on && Math.Abs(t.y[i] - t.floor[i]) > 0.5 ? Math.Abs(t.y[i] - t.floor[i]) / (Rise(t, i) / t.step) : 0; return Math.Max(off(0, lo > t.first + 20), off(t.Count - 1, hi < t.Last - 20));
         }
 
         /// <summary>By how many metres a normal road that is there is too short, or 0: it has to be back on its own height before it ends.</summary>

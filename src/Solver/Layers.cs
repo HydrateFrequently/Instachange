@@ -191,7 +191,7 @@ namespace RampSolver
                 foreach (var t in deep.Keys)
                 {
                     var y = deep[t]; if (t.level) { double least = y.Min(); for (int i = 0; i < y.Length; i++) moved = Math.Max(moved, Down(y, i, least)); continue; }
-                    double g = p.Slope(t) * t.step; for (int i = 1; i < y.Length; i++) moved = Math.Max(moved, Down(y, i, y[i - 1] + g)); for (int i = y.Length - 2; i >= 0; i--) moved = Math.Max(moved, Down(y, i, y[i + 1] + g));
+                    for (int i = 1; i < y.Length; i++) moved = Math.Max(moved, Down(y, i, y[i - 1] + p.Rise(t, i))); for (int i = y.Length - 2; i >= 0; i--) moved = Math.Max(moved, Down(y, i, y[i + 1] + p.Rise(t, i + 1)));
                 }
                 foreach (var x in sides) { double[] a = deep[x.Item1], b = deep[x.Item2]; var k = beside[x]; for (int i = 0; i < a.Length; i++) if (k[i] >= 0) { moved = Math.Max(moved, Down(b, k[i], a[i])); } }
                 foreach (var m in p.meetings)
@@ -244,8 +244,8 @@ namespace RampSolver
             {
                 // Both directions of a highway side by side.
                 var t = x.Key; int a = t.Index(x.Value[0]), b = t.Index(x.Value[1]); foreach (var o in span) if (Plan.Opposite(t, o.Key)) foreach (double s in o.Value) { var at = o.Key.At(s, out _); double k = t.Nearest(at); if ((t.At(k, out _) - at).Length > 120) continue; a = Math.Min(a, t.Index(k)); b = Math.Max(b, t.Index(k)); }
-                var y = t.floor.ToArray(); double g = p.Slope(t) * t.step; for (int i = a; i <= b; i++) y[i] += by;
-                for (int i = b + 1; i < y.Length; i++) y[i] = by > 0 ? Math.Max(y[i], y[i - 1] - g) : Math.Min(y[i], y[i - 1] + g); for (int i = a - 1; i >= 0; i--) y[i] = by > 0 ? Math.Max(y[i], y[i + 1] - g) : Math.Min(y[i], y[i + 1] + g);
+                var y = t.floor.ToArray(); for (int i = a; i <= b; i++) y[i] += by;
+                for (int i = b + 1; i < y.Length; i++) y[i] = by > 0 ? Math.Max(y[i], y[i - 1] - p.Rise(t, i)) : Math.Min(y[i], y[i - 1] + p.Rise(t, i)); for (int i = a - 1; i >= 0; i--) y[i] = by > 0 ? Math.Max(y[i], y[i + 1] - p.Rise(t, i + 1)) : Math.Min(y[i], y[i + 1] + p.Rise(t, i + 1));
                 p.lifted[t] = y;
             }
         }
@@ -260,7 +260,7 @@ namespace RampSolver
                 {
                     var l = m.a == t ? m.ia : m.ib; for (int i = Math.Max(0, l.Min() - more), e = Math.Min(t.Count - 1, l.Max() + more); i <= e; i++) if (t.floor[i] - p.Ground(t, i) > 1) { Down(y, i, p.Ground(t, i)); high = true; }
                 }
-                if (!high) continue; double g = p.Slope(t) * t.step; for (int i = 1; i < y.Length; i++) Down(y, i, y[i - 1] + g); for (int i = y.Length - 2; i >= 0; i--) Down(y, i, y[i + 1] + g);
+                if (!high) continue; for (int i = 1; i < y.Length; i++) Down(y, i, y[i - 1] + p.Rise(t, i)); for (int i = y.Length - 2; i >= 0; i--) Down(y, i, y[i + 1] + p.Rise(t, i + 1));
                 p.sunk[t] = Enumerable.Range(0, t.Count).Select(i => Math.Min(t.floor[i], Math.Max(y[i], p.Ground(t, i)))).ToArray();
             }
         }
