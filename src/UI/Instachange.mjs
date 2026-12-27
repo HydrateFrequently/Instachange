@@ -255,8 +255,8 @@ function Panel({ s }) {
     // Simple also keeps what the player has set and what the advice speaks of, so nothing works out of sight. At the end it moves nothing.
     const extra = s.advanced ? [] : [...left.filter(x => x.key === "bend" && s.hasBend && (s.bend || s.bendSplit) || x.key === "secondBend" && s.hasSecondBend && (s.secondBend || s.secondBendSplit)), ...rest.filter(r => r.fixed || r.advised).map(sized)];
     const part = section => rest.filter(r => r.section === section); // one title for a few settings of the highways, so that all of them have room
-    // Below them, on the tab of the highways, the squares. A road that crosses and a highway that ends have more settings of their own, so there they stand in one row.
-    const squares = s.advanced && highways && s.presets ? (road || s.joins === "end" ? 1 : 2) : 0;
+    // Below them the squares, on both tabs, so they are always in sight (owner, 27 December 2026: "they can disappear"). A road that crosses, a highway that ends and the ramps have more settings of their own, so there they stand in one row.
+    const squares = s.advanced && s.presets ? (highways && s.meets === "cross" ? 2 : 1) : 0;
     const wanted = name => name !== tab && rows.some(r => HIGHWAYS.has(r.name) === (name === "HIGHWAYS") && (r.advised || r.name === s.over));
     return h("div", { className: "instachange-panel" + (s.advanced ? " instachange-tall" : ""), ref: edge },
         h("div", { className: "instachange-top" },

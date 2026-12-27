@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using RampSolver;
@@ -29,19 +30,34 @@ namespace Instachange
         public bool Busy { get { lock (m_Lock) return m_Now != null && !m_Done; } }
 
         /// <summary>calm: a shape is on the map already and would jump with every better one on the way, so only the last answer counts, and with shown, that shape, also those near enough to it: see Calm.s_Tries.</summary>
-        public void Start(JObject question, Aim aim, double rotation, bool calm = false, Drawn shown = null)
+        /// like: the question for the shape that it has to stay near to, see Choice.Like, or null. It is solved once, and only as many of its sizes change as the land asks for.
+        public void Start(JObject question, Aim aim, double rotation, bool calm = false, Drawn shown = null, JObject like = null)
         {
             Asking?.Invoke(question); var s = new Search { aim = aim, rotation = rotation, shown = calm && Calm.s_Like == Calm.Like.Now ? shown : null, near = Calm.s_Tries.value >= Calm.s_Tries.most ? double.MaxValue : Calm.s_Tries.value };
             lock (m_Lock) { m_Marking?.Cancel(); m_Marking = null; m_Now?.stop.Cancel(); m_Now = s; m_New = null; m_Near = null; m_Done = false; m_Reason = null; }
-            Run(s, question.ToString(Formatting.None), calm && (shown == null || s.near <= 0));
+            Task<JObject> shape = null; string text = like?.ToString(Formatting.None); if (text != m_Like) { m_Liking?.Cancel(); m_Liking = null; m_Like = text; m_Shape = null; }
+            if (text != null) { if (m_Shape == null || m_Shape.IsFaulted) m_Shape = Solving.Open(text, (m_Liking = new CancellationTokenSource()).Token); shape = m_Shape; }
+            Run(s, question, shape, text != null || calm && (shown == null || s.near <= 0));
         }
+
+        /// <summary>The last shape to stay near to. It is looked for on while the pointer moves, because each place needs the same one.</summary>
+        private string m_Like;
+        private Task<JObject> m_Shape;
+        private CancellationTokenSource m_Liking;
 
         public void Stop() { lock (m_Lock) { m_Marking?.Cancel(); m_Marking = null; m_Now?.stop.Cancel(); m_Now = null; m_New = null; m_Near = null; m_Done = false; m_Reason = null; } }
 
-        private async void Run(Search s, string question, bool calm)
+        private async void Run(Search s, JObject asked, Task<JObject> shape, bool calm)
         {
-            string text; var time = System.Diagnostics.Stopwatch.StartNew(); calm &= Calm.s_Like == Calm.Like.Now; var solve = Calm.s_Solver ?? Api.Solve;
-            try { text = await solve(question, calm ? (Action<string>)null : better => Take(s, better, false), s.stop.Token).ConfigureAwait(false); if (calm || Calm.s_Like != Calm.Like.Now) Calm.Live.answer = time.Elapsed.TotalSeconds; Take(s, text, true); }
+            string text, question = asked.ToString(Formatting.None); var time = System.Diagnostics.Stopwatch.StartNew(); calm &= Calm.s_Like == Calm.Like.Now; var solve = Calm.s_Solver ?? Api.Solve;
+            try
+            {
+                if (shape != null) { var like = await shape.ConfigureAwait(false); if (s.stop.IsCancellationRequested) return; if (like != null) question = Solving.Near(asked, like, true).ToString(Formatting.None); }
+                text = await solve(question, calm ? (Action<string>)null : better => Take(s, better, false), s.stop.Token).ConfigureAwait(false);
+                // Mostly one size alone makes the room that the land lacks, which is quick and keeps the shape best. Only where that fails all may change.
+                if (shape?.Result != null && !((JArray)JObject.Parse(text)["plans"]).HasValues && !s.stop.IsCancellationRequested) text = await solve(Solving.Near(asked, shape.Result, false).ToString(Formatting.None), null, s.stop.Token).ConfigureAwait(false);
+                if (calm || Calm.s_Like != Calm.Like.Now) Calm.Live.answer = time.Elapsed.TotalSeconds; Take(s, text, true);
+            }
             catch (Exception e) { Solving.warn("tool: " + e); lock (m_Lock) if (m_Now == s) { m_Reason = Reason.Of("fault", null, 0); m_Done = true; } }
         }
 

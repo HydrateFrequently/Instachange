@@ -1551,6 +1551,30 @@ internal static class ToolTest
             }
         });
 
+        // Owner, 27 December 2026: "The auto solver is fighting the presets." What the icon shows stays while the interchange follows the pointer over hills, and the shape before the click has no say in it.
+        foreach (int part in Enumerable.Range(0, 4)) Test("tool: a square keeps its shape, " + (part + 1), () =>
+        {
+            var hills = new FakeCity { ground = v => 500 + 12 * Math.Sin(v.x / 300 + 1) + 9 * Math.Sin(v.z / 210 + v.x / 700) + 3 * Math.Sin(v.x / 60 - v.z / 50) }; var flat = new FakeCity(); var pl = new Planner();
+            Func<FakeCity, Choice, Aim, Drawn, Drawn> ask = (city, c, a, shown) =>
+            {
+                Solving.game = city; pl.Start(c.AskOn(a, shown, false, 8), a, c.rotation, shown != null, shown, c.Like(a)); Drawn d = null; bool done = false; while (!done) { System.Threading.Thread.Sleep(2); var l = pl.News(out done); if (l != null && l.Count > 0) d = l[0]; } return d;
+            };
+            Func<Drawn, List<V>> run = d => d.roads.Where(r => !r.track.StartsWith("A") && !r.track.StartsWith("B") && !r.track.StartsWith("road")).SelectMany(r => { var k = new Curved(r.curve[0], r.curve[1], r.curve[2], r.curve[3]); int n = 1 + (int)((r.curve[3].Flat - r.curve[0].Flat).Length / 15); return Enumerable.Range(0, n + 1).Select(i => k.At(i / (double)n).Flat - d.aim.at); }).ToList();
+            Func<Drawn, Drawn, double> off = (x, y) => { var a = run(x); var b = run(y); return Math.Max(a.Average(p => b.Min(q => (p - q).Length)), b.Average(p => a.Min(q => (p - q).Length))); };
+            foreach (var type in Catalog.Tiles.Where(t => t.type != null && Preset.Of(t.type)[0].type == t.type).Select(t => t.type).Where((x, i) => i % 4 == part))
+            {
+                Drawn before = null; var all = Preset.Of(type); foreach (var p in all.Concat(all.Take(1)))
+                {
+                    string what = $"{type}, {p.name}"; var c = Pick(p.type); c.Take(p); var at = Aim.At(flat, new V(), c); Check(c.Like(at) != null, what + ": no shape to keep to"); Solving.game = flat; var r = Ask(flat, c.Ask(at, 8).ToString()); if (!(bool)r["ok"]) { Check(false, what + ": no icon"); continue; } var icon = Drawn.Of(r["plans"][0], at, c.rotation);
+                    foreach (bool auto in new[] { false, true }) if (before != null) { c.auto = auto; var d = ask(flat, c, at, before); Check(d != null && off(d, icon) < 1.5, $"{what}, after another square{(auto ? ", all may change" : "")}: {(d == null ? "none" : $"{off(d, icon):0} m off")}"); } c.auto = false;
+                    foreach (var place in new[] { new V(700, 300), new V(-900, 500) }) { var a = Aim.At(hills, place, c); var d = ask(hills, c, a, null); Check(d != null && off(d, icon) < 20, $"{what} on hills: {(d == null ? "none" : $"{off(d, icon):0} m off")}"); }
+                    before = icon;
+                }
+            }
+            // Once the player shapes it otherwise, or another type is picked, the square has no say any more. A size beside it belongs to the shape.
+            var e = Pick("Turbine"); var o = Aim.At(flat, new V(), e); Check(e.Like(o) == null, "without a click"); var square = Preset.Of("Turbine").First(p => p.name == "Round"); e.Take(square); e.Fix("flyover_lead", 60); Check(e.Like(o) != null, "a size beside it"); var back = e.Keep(); e.Fix("sweep_roundness", 40); Check(e.Like(o) == null, "the size of the square is another"); back(); Check(e.Like(o) != null, "taken back"); e.Across = 1200; Check(e.Like(o) == null, "another size"); back(); e.FreeAll(); Check(e.Like(o) == null, "reset"); back(); e.Pick(e.type); Check(e.Like(o) == null, "picked again");
+        });
+
         Test("tool: the Stack through the middle, opposite flyovers side by side", () =>
         {
             var square = Preset.Of("Stack").First(p => p.name == "Through the middle"); Action<Drawn, string> beside = (d, what) =>
