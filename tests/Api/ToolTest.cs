@@ -572,6 +572,17 @@ internal static class ToolTest
                 }
             }
             if (type == "Turbine") Check(made > 0, "no other ramp makes room: a flyover pulled with Shift stops at once");
+            // In the tuning window others can be told to stay, as in 505979c3, or to go only a part of the way. Then no size goes further than that part.
+            if (type == "Turbine") try
+            {
+                var city = new FakeCity(); var c = Pick(type); var a = Aim.At(city, new V(), c); var p = Plan(city, c, a, type, true); c.Hold(p, true, true); var h = p.Handles().First(x => x.knob == "sweep_size"); Func<double, int> asks = room =>
+                {
+                    var back = c.Keep(); Calm.s_Room.value = room; c.By("drag"); c.Drag(p, h, true, h.value + 40 * h.perMetre); c.AskOn(a, p, true, 8); int n = 0; double most = 0; while (n < 40 && c.Again(null, null)) { n++; foreach (var x in ((JObject)c.AskOn(a, p, true, 8)["settings"]).Properties()) if (x.Value is JArray l && l.Count == 3) { var k = Solver.Find(type).knobs.First(z => z.name == x.Name); double by = Math.Max(Math.Abs((double)l[1]), (k.to - k.from) / 4); most = Math.Max(most, Math.Max((double)l[2] - (double)l[1], (double)l[1] - (double)l[0]) / by); } }
+                    Check(room >= 100 || most <= room / 100 + 1e-6, $"{room} %: a size goes {most:0.00} of the way"); Check(room <= 0 == (most == 0), $"{room} %: {most:0.00}"); back(); return n;
+                };
+                Check(asks(0) <= 1 && asks(40) > 1 && asks(100) > 1, "others make room, or don't");
+            }
+            finally { Calm.Reset(); }
             Console.WriteLine($"       {type}: {fit} pulls fit alone, {made} because others make room, {stopped} stop");
         });
 
