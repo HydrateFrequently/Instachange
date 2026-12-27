@@ -69,10 +69,21 @@ namespace Instachange
 
         public V Local(V p) => p - origin;
 
-        /// <summary>Reads the city. Null when something is wrong; then q.problems says all of it.</summary>
-        public static Place Read(Question q, ICity city)
+        /// <summary>
+        /// Where the legs of an interchange at this place lie, before there is a plan: what the player sees at the pointer. Read as for solving, from the same question, but without the land and what is in
+        /// the way, so it is quick. Null when something is wrong.
+        /// </summary>
+        public static List<Leg> Legs(Question q, ICity city)
         {
-            var p = new Place { joins = q.joins, type = q.type, left = city.Left, city = city.Number, turns = city.Turns }; if (q.joins == "star") return q.problems.Count > 0 ? null : q.Try(() => p.Star(q, city));
+            if (q.problems.Count > 0) return null; Place p; try { p = Read(q, city, true); } catch (Refusal) { return null; } if (p == null) return null;
+            var site = p.site; site.flipped = q.flip; if (site.road == null && p.street != null) site.road = p.street.Line; if (p.left) site = site.Mirrored();
+            var r = Leg.Of(site, p.type == null ? null : Solver.Types(p.joins, p.type).FirstOrDefault()); if (p.left) foreach (var l in r) l.way = new V(-l.way.x, l.way.z); return r;
+        }
+
+        /// <summary>Reads the city. Null when something is wrong; then q.problems says all of it. lines: only as far as the lines of the roads, see Legs.</summary>
+        public static Place Read(Question q, ICity city, bool lines = false)
+        {
+            var p = new Place { joins = q.joins, type = q.type, left = city.Left, city = city.Number, turns = city.Turns }; if (q.joins == "star") return q.problems.Count > 0 ? null : q.Try(() => p.Star(q, city, lines));
             // First what stands on its own, so that everything that is wrong with it comes in one answer.
             Mainline one = q.highway == null ? null : q.Try(() => new Mainline(city, q.highway.Value, q.t, "highway", q.joins == "road"));
             Mainline two = q.second == null ? null : q.Try(() => new Mainline(city, q.second.Value, 0.5, "second_highway"));
@@ -138,7 +149,7 @@ namespace Instachange
             p.Ways(city); p.Widths(city); p.Limits();
             p.Lines(q, city, one, two, first, next, ends);
             foreach (var s in q.settings) { string wrong = Settings.Set(p.site, s.Key, s.Value); if (wrong != null) q.problems.Add(new Refusal("question", $"settings: {wrong}.")); }
-            if (q.problems.Count > 0) return null; p.Led(q);
+            if (q.problems.Count > 0) return null; p.Led(q); if (lines) return p;
             foreach (var h in new[] { p.site.a, p.site.b }) if (h != null && !h.stays && (h.whole != null || h.one > 0)) p.site.limits.legToGround = 1; // side by side, so at one height
             p.Land(city); var lim = p.site.limits;
             foreach (var x in p.m_Loose) x.Key.middle = Mainline.Longer(x.Key.middle, x.Value[0], x.Value[1], p.site.land, Math.Min(0.035, lim.highwaySlope), lim.dig);
@@ -164,7 +175,7 @@ namespace Instachange
         /// <summary>What passes through, the outline, and the mirror.</summary>
         private void Rest(Question q, ICity city)
         {
-            Through(q, city); site.swapped = q.swapped; site.flipped = q.flip; rests = q.rests; moving = q.moving; site.hurry = q.hurry; site.firstFit = q.firstFit; site.turns = q.turns; site.homes = q.homes; site.aside = q.aside; site.moving = q.moving;
+            Through(q, city); site.swapped = q.swapped; site.flipped = q.flip; rests = q.rests; moving = q.moving; site.hurry = q.hurry; site.firstFit = q.firstFit; site.asFound = q.asFound; site.turns = q.turns; site.homes = q.homes; site.aside = q.aside; site.moving = q.moving;
             if (q.inside != null) { site.inside = q.inside.Select(Local).ToArray(); site.mustStayInside = true; }
             // So far as in the world; the solver knows only traffic on the right.
             if (!left) return;
@@ -173,7 +184,7 @@ namespace Instachange
         }
 
         /// <summary>A place where three roads or more meet: drawn there, or given by directions, also around a highway that is there.</summary>
-        private Place Star(Question q, ICity city)
+        private Place Star(Question q, ICity city, bool lines)
         {
             Mainline one = q.highway == null ? null : new Mainline(city, q.highway.Value, q.t, "highway"); if (one != null && one.Both) throw new Refusal("place", $"highway: {q.highway} has both directions on one road. Spokes can only be added to a highway with a road for each direction.");
             var given = q.prefab == null ? null : OneWay(city.Need(q.prefab, "prefab"), "prefab"); highway = one?.mine.edge.type ?? given ?? city.Need("Highway Oneway - 3 lanes", "prefab");
@@ -202,7 +213,7 @@ namespace Instachange
             if (q.ringRoad != null) { ring = city.Need(q.ringRoad, "ring_road"); if (!ring.oneway) throw new Refusal("question", $"ring_road: \"{ring.name}\" is a two-way road, and a roundabout needs a one-way one."); }
             else ring = (star.legs.Any(l => l.road) ? null : city.Wider(ramp, 2)) ?? city.One("Medium Road Oneway", k => k.oneway && !k.highway && k.lanes == 2);
             Ways(city); Widths(city); Limits();
-            foreach (var s in q.settings) { string wrong = Settings.Set(site, s.Key, s.Value); if (wrong != null) q.problems.Add(new Refusal("question", $"settings: {wrong}.")); } if (q.problems.Count > 0) return null;
+            foreach (var s in q.settings) { string wrong = Settings.Set(site, s.Key, s.Value); if (wrong != null) q.problems.Add(new Refusal("question", $"settings: {wrong}.")); } if (q.problems.Count > 0) return null; if (lines) return this;
             Land(city); foreach (var x in m_Loose) x.Key.middle = Longer(x.Key.middle, x.Value[0], x.Value[1]); star.Longer(site, Longer); Rest(q, city); return this;
         }
 

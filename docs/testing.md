@@ -5,7 +5,7 @@ Four steps, decided by the owner on 26 December 2026:
 1. **Outside the game.** Every change is tested with `tests/` before it goes into a build.
 2. **The owner plays.** No test starts by itself then.
 3. **Release candidate test**, in the game: only what is new or changed since the build that was installed before.
-4. **Before publishing test**, in the game: everything, and the main parts again with Traffic and Traffic Manager switched off. Before every upload.
+4. **Before publishing test**, in the game, before every upload: what came since the version that players have, and one of each kind of the rest (owner, 27 December 2026: "Focusing on additions and not basic solving"). The list is `s_Publish` in `src/Test/Order.cs`, with words that choose cases of a group, and changes with each version. The main parts run again with Traffic and Traffic Manager switched off.
 
 The rest of this page is about steps 3 and 4.
 
@@ -98,7 +98,7 @@ The End key stops a test. What was found up to then is kept. The button "Next te
 | `other kinds` | Ctrl and a click on the points of ramps |
 | `ramps` | pulls ramps and moves them as a whole, on some types, builds and compares; brought back, a ramp is as it was |
 | `joined ends` | pulls the end of a new road to the open end of another one: a road, a highway, one with other lanes and a two-way one. It has to join, stay through a small pull, come loose with a firm one and join again, and then it is built |
-| `undo` | takes back five changes to one that is placed, then builds nine on empty land, on roads that are there, also on two-way ones that stay one road, and in a ditch, takes each back, and compares roads, bridges, trees, land and money with before |
+| `undo` | takes back seven changes to one that is placed, two of them squares of the panel, then builds nine on empty land, on roads that are there, also on two-way ones that stay one road, and in a ditch, takes each back, and compares roads, bridges, trees, land and money with before |
 | `tight` | with "Allow tight bends" on, every type as small as its slider goes: the game takes it, builds it, compare |
 | `ditches` | clicks the arrows until a road lies in a ditch, then on raised land, builds, and measures the land. The land stays as it is then, so this group has to be the last |
 | `does not fit` | sizes that can't fit: the nearest plan is shown, the game marks it, and a click builds nothing |
@@ -107,9 +107,20 @@ The End key stops a test. What was found up to then is kept. The button "Next te
 | `clean-up` | builds a diamond without rules, cleans up, and compares with the rules of a new one: the save before anything changes, one interchange and the whole city. The question is answered without its window, which no script could close |
 | `saved` | saves two interchanges, loads them and compares again |
 | `paint` | trials for painting roads by itself, only when it is asked for, not a part of the test before publishing: every painted line of the game with its name and width; stripes by day, at night, in rain and snow, and from far; on a bridge; one lane moved by a metre, saved without it, loaded, moved again; the game's lines hidden, ours in their place, and back; 5,000 pieces and the frames; the game's arrows hidden at a crossing of two avenues, whose zebra crossings have to stay; a word of short pieces, and what the pictures of the game's lines show. Whether cars and trailers follow a moved lane has to be looked at, the test city has no traffic. Then the paint switched off, as players get it: nothing of ours may be on a road. Last, the whole paint, with the switch turned on for the test: an interchange that is built and painted by itself in each region, saved, and given back to the game |
+| `symmetry` | for every type: a plain pull at one ramp moves all of its kind, with Shift only that one goes, and a plain pull after that moves all again |
+| `waits` | on eight types: points and road ends pulled quickly, level arrows and sliders. The time from letting go until it can be built may be one second at most, measured as in the `Wait:` lines of the log |
+| `outer ramps` | the right turns pulled in as far as they go: they don't jump back out, the interchange doesn't grow, and it is built and compared |
+| `one undo` | each kind of change once, with the shape of before after one Undo |
+| `cross` | whether the cross at the pointer has an arm for each leg, on free land and on a highway |
+| `panel` | whether window, tabs and buttons stay in place for every type in Simple and Advanced, a click on both tabs as far as a script can click, and that nothing is painted with the switch as it is at first |
+| `without the traffic mods` | Instachange is told that Traffic and Traffic Manager are not there, so it sets the game's own rules: built, compared, taken back. The two mods still run and get nothing, so a start of the game without them is still the last word |
 | `my city` | the clean-up of a whole city that the player has loaded |
 
 **Compared after building:** each node stands where it was planned, each end can be reached by lanes from each other one as in the plan, lights are where they should be, and at each junction no wanted turn is missing and no other is open.
+
+Every pull in any group also looks whether the lines at the mouse are there and lie on the road once both rest.
+
+**The build with `GameTest` and the one that players get** come from the same code. Read back from both DLLs on 27 December 2026, the classes of the solver, the shapes and the rules are the same, and the tool only has more in it: a pointer moved by a script, `Wait:` lines, recorded pulls, the tuning window and the solver switch. So what this test finds counts for both, and the package for players needs only a look by hand: it loads, one interchange is placed, built and taken back, and the page in the options has no developer tools.
 
 ## The results
 

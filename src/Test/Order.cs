@@ -29,10 +29,23 @@ namespace Instachange
         [JsonIgnore] public bool button;
 
         /// <summary>All groups for a new city, the most important first and the ditches last, because the land stays dug.</summary>
-        private static readonly string[] s_All = { "first", "types", "roads there", "spokes", "does not fit", "clean-up", "saved", "shaping", "other kinds", "options", "flip", "ramps", "lanes", "hill", "angles", "joined ends", "undo", "tight", "ditches" };
+        private static readonly string[] s_All = { "first", "types", "roads there", "spokes", "does not fit", "clean-up", "saved", "shaping", "other kinds", "options", "flip", "ramps", "lanes", "hill", "angles", "joined ends", "undo", "tight", "waits", "symmetry", "outer ramps", "one undo", "cross", "panel", "without the traffic mods", "ditches" };
+
+        /// <summary>
+        /// What the test before publishing runs: first what came since the version that players have, then one of each kind of the rest (owner, 27 December 2026: "Focusing on additions and not basic solving"). With each group words
+        /// for the names of its cases, or none for all of them. Change this when the next version has other additions.
+        /// </summary>
+        private static readonly KeyValuePair<string, string[]>[] s_Publish =
+        {
+            Part("first"), Part("symmetry"), Part("waits"), Part("outer ramps"), Part("ramps", "Cloverleaf", "Turbine"), Part("joined ends", "its road", "two-way", "Shift"), Part("one undo"), Part("undo", "avenue", "medium", "median", "while shaping"), Part("cross"), Part("panel"),
+            Part("without the traffic mods"), Part("types"), Part("roads there", "avenue", "two-way", "open ends", "Dogbone", "Diverging", "900 m, road"), Part("spokes", "5 "), Part("other kinds", "Cloverleaf"), Part("options", "roundabout", "without loop", "through two"), Part("lanes", "Y, arms", "Avenue"),
+            Part("flip", "Trumpet", "Narrow Y"), Part("does not fit"), Part("shaping", "Turbine, arrows", "Dogbone, roads", "Trumpet, built"), Part("tight", "Diamond", "Turbine"), Part("clean-up"), Part("saved"), Part("ditches")
+        };
+        private static KeyValuePair<string, string[]> Part(string group, params string[] words) => new KeyValuePair<string, string[]>(group, words);
+        [JsonIgnore] private bool parts;
 
         /// <summary>The groups that also have to work without the mods Traffic and Traffic Manager.</summary>
-        private static readonly string[] s_Main = { "first", "types", "roads there", "clean-up" };
+        private static readonly string[] s_Main = { "first", "without the traffic mods", "undo", "clean-up" };
         [JsonIgnore] public bool without;
         /// <summary>Trials of what is not in the mod yet. Only a release candidate's test runs them, and only when new.json names them. Before the ditches.</summary>
         private static readonly string[] s_Trials = { "paint" };
@@ -40,10 +53,10 @@ namespace Instachange
         /// <summary>Only what is new since the build that was installed before, and one diamond to see that building works at all. Null for all.</summary>
         public News news;
 
-        /// <summary>Before a build is published: everything while the traffic mods are there, and only the main groups when the player has switched both off.</summary>
+        /// <summary>Before a build is published: s_Publish while the traffic mods are there, and only the main groups when the player has switched both off.</summary>
         public static Order Publish(string results, bool without = false) => new Order
         {
-            name = without ? "before publishing without the traffic mods" : "before publishing", button = true, quit = false, results = results, without = without, run = (without ? s_Main : s_All).ToList()
+            name = without ? "before publishing without the traffic mods" : "before publishing", button = true, quit = false, results = results, without = without, run = without ? s_Main.ToList() : s_Publish.Select(p => p.Key).ToList(), parts = !without, only = without ? new List<string> { "first", "without the traffic mods", "undo Single point", "clean-up" } : new List<string>()
         };
 
         /// <summary>For a release candidate.</summary>
@@ -51,7 +64,7 @@ namespace Instachange
 
         public static Order Read(string json) => JsonConvert.DeserializeObject<Order>(json) ?? throw new InvalidDataException("empty");
         public bool Wants(string what) => only.Count == 0 || only.Any(w => what.IndexOf(w, StringComparison.OrdinalIgnoreCase) >= 0);
-        public bool Wants(string group, string name) => Wants(group + " " + name) && (news == null || news.Has(group, name) || group == "first" && name == kSmoke);
+        public bool Wants(string group, string name) => Wants(group + " " + name) && (!parts || s_Publish.Any(p => p.Key == group && (p.Value.Length == 0 || p.Value.Any(w => name.IndexOf(w, StringComparison.OrdinalIgnoreCase) >= 0)))) && (news == null || news.Has(group, name) || group == "first" && name == kSmoke);
         /// <summary>The case that every test begins with.</summary>
         public const string kSmoke = "place, build and look";
     }

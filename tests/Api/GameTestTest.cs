@@ -96,6 +96,23 @@ internal static class GameTestTest
             var n = News.Read(File.ReadAllText(Path.Combine(folder.FullName, "src", "Test", "new.json"))); Check(!string.IsNullOrEmpty(n.since), "it does not say since which build"); var groups = Order.Release(n, null).run; Check(groups[0] == "first" && groups.Last() == "ditches" && !Order.Publish(null).run.Contains("paint"), "trials are in the wrong test");
             foreach (var x in n.all) { foreach (string g in x.run) Check(groups.Contains(g), $"{x.what}: there is no group {g}"); foreach (string t in x.types) Check(Catalog.Tiles.Any(y => y.type == t || y.title == t), $"{x.what}: there is no type {t}"); }
         });
+        // The test in the game holds the cross at the pointer against the ends of the plan in the same way: TestSystem.Crossed.
+        Test("game test: the cross and the ends of a plan", () =>
+        {
+            foreach (var tile in Catalog.Tiles.Where(t => t.type != null)) foreach (bool there in new[] { false, true })
+            {
+                if (there && !new[] { "Diamond", "Trumpet", "Turbine", "Narrow Y", "Evenly split Y" }.Contains(tile.type)) continue; var city = new FakeCity(); if (there) city.Put(new Lay(city.ground, false).Way(Lay.kHighway, new V(0, 0), 0, -1440, 1440).roads);
+                var c = new Choice(); c.Pick(tile.Recipe); if (!there) c.rotation = 40; var aim = Aim.At(city, new V(0, 0), c, false); var a = Ask(city, c.Ask(aim, 20).ToString()); if (!(bool)a["ok"]) { Check(false, tile.title + ": no plan"); continue; } var plan = Drawn.Of(a["plans"][0], aim, c.rotation);
+                Func<double, double, double> apart = (p, q) => { double d = Choice.Turn(p - q); return Math.Min(d, 360 - d); }; var arms = new Cross().At(city, c, aim, 0).Select(l => Aim.Compass(l.way)).ToList(); var legs = plan.ends.Concat(plan.snapped).Select(e => Aim.Compass(e.at.Flat - aim.at)).ToList();
+                string told = $"{tile.title}{(there ? " on a highway" : "")}: arms {string.Join(", ", arms.Select(x => $"{x:0}"))}, legs {string.Join(", ", legs.Select(x => $"{x:0}"))}"; Check(arms.Count > 0 && legs.All(l => arms.Any(x => apart(x, l) < 12)) && (there || arms.All(x => legs.Any(l => apart(x, l) < 12))), told);
+            }
+        });
+        Test("game test: before publishing, additions first", () =>
+        {
+            var o = Order.Publish(null); foreach (var x in new[] { "waits|Turbine", "symmetry|Diamond", "one undo|Cloverleaf", "without the traffic mods|Diamond", "roads there|Diamond on a two-way highway", "shaping|Turbine, arrows", "lanes|Narrow Y, arms 40" }) Check(o.Wants(x.Split('|')[0], x.Split('|')[1]), x + " is left out");
+            foreach (var x in new[] { "lanes|Diamond, highway 2, road 1", "shaping|Cloverleaf, size and bends", "hill|Diamond", "angles|Diamond at 60 degrees", "roads there|Turbine on a highway" }) Check(!o.Wants(x.Split('|')[0], x.Split('|')[1]), x + " is basic solving"); Check(o.run.IndexOf("symmetry") < o.run.IndexOf("types"), "the additions do not come first");
+            var short_ = Order.Publish(null, true); Check(short_.Wants("without the traffic mods", "Diamond") && short_.Wants("first", Order.kSmoke) && !short_.Wants("undo", "Diamond on a highway"), "the part without the traffic mods");
+        });
         Test("game test: order and results", () =>
         {
             var o = Order.Read("{\"name\":\"a\",\"run\":[\"types\"],\"only\":[\"stack\"],\"quit\":false}"); Check(o.Wants("types Cloverstack") && !o.Wants("types Diamond") && !o.quit && !o.mine, "the order is read wrongly");

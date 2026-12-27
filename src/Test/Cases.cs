@@ -42,7 +42,7 @@ namespace Instachange
                 case "saved": return new[] { C("save and load", Saved) };
                 case "paint": return Paints();
                 case "my city": return new[] { C("whole city", MyCity) };
-                default: return null;
+                default: return Additions(name);
             }
         }
 
@@ -183,7 +183,7 @@ namespace Instachange
         /// <summary>Once placed: every handle dragged, every arrow clicked, sliders set to where their marks end, sizes and bends, and what lights up for each setting. Apart, so that none takes too long.</summary>
         private IEnumerable<KeyValuePair<string, Script_>> Shaping(string type) => new[]
         {
-            C(type + ", what lights up", () => Shape(type, v => Lights(type, v))), C(type + ", points", () => Shape(type, Handles)), C(type + ", points of one ramp", () => Shape(type, v => Alone())), C(type + ", roads swung and bent", () => Shape(type, v => Roads(v))), C(type + ", arrows", () => Shape(type, Arrows)),
+            C(type + ", what lights up", () => Shape(type, v => Lights(type, v))), C(type + ", points", () => Shape(type, Handles)), C(type + ", points of one ramp", () => Shape(type, v => Alone(2))), C(type + ", roads swung and bent", () => Shape(type, v => Roads(v))), C(type + ", arrows", () => Shape(type, Arrows)),
             C(type + ", sliders", () => Shape(type, v => Sliders(type))), C(type + ", size and bends", () => Shape(type, Bends)), C(type + ", built when shaped", () => Shape(type, v => Shaped()))
         };
 
@@ -267,20 +267,6 @@ namespace Instachange
             Answer("the game takes it", Told()); yield return Shot("bent", now, 75); yield return Build(false); yield return Empty();
         }
 
-        /// <summary>One ramp alone, with Shift.</summary>
-        private IEnumerator Alone()
-        {
-            yield return Again(); var all = m_Tool.Handles.Where(h => h.own != null && h.knob != Settings.kStub).ToList(); if (all.Count == 0) yield break; yield return Drag(all[0], 15, $"dragging {all[0].own} alone", true, 0); m_Hand.alone = false;
-            // Without Shift all of its kind go, also at the second pull, and also the one that was changed alone (owner, 27 December 2026).
-            string knob = all[0].knob; Func<Dictionary<string, double>> sizes = () => m_Tool.Handles.Where(h => h.knob == knob && h.own != null).GroupBy(h => h.own).ToDictionary(g => g.Key, g => g.First().value);
-            foreach (string which in new[] { "first", "second" })
-            {
-                var h = m_Tool.Handles.FirstOrDefault(x => x.own == all[0].own); if (h.own == null) yield break; var before = sizes(); yield return Drag(h, 10, $"{which} pull of {h.own} without Shift", false, 0); var after = sizes(); if (!after.TryGetValue(h.own, out double now)) continue;
-                double by = now - before[h.own]; var stay = before.Where(x => after.TryGetValue(x.Key, out double to) && Math.Abs(to - x.Value - by) > 1.1).Select(x => FormattableString.Invariant($"{x.Key} {after[x.Key] - x.Value:0.#} m")).ToList();
-                m_To.Add($"{which} pull of {h.own} without Shift: all of its kind go along", stay.Count == 0 ? Results.kPass : Results.kLook, stay.Count == 0 ? null : FormattableString.Invariant($"it went {by:0.#} m, but ") + string.Join(", ", stay));
-            }
-        }
-
         private IEnumerator Drag(Drawn.Handle was, double by, string what, bool alone, double view)
         {
             // After a new search the same size may stand somewhere else.
@@ -302,6 +288,8 @@ namespace Instachange
         {
             var seen = new HashSet<Drawn>(); var was = m_Tool.Plan; for (int i = 1; i <= 40; i++) { m_Hand.at = m_Hand.over = new P(h.at.Flat + by * (i / 40.0), h.at.y); yield return Wait(0.04f); if (m_Tool.Plan != null && m_Tool.Plan != was) seen.Add(m_Tool.Plan); }
             yield return Wait(0.3f); if (m_Tool.Plan != null && m_Tool.Plan != was) seen.Add(m_Tool.Plan); m_To.Add(what + ": the interchange comes along", seen.Count > 1 ? Results.kPass : Results.kLook, $"{seen.Count} plans while it was held");
+            // The lines at the mouse show what comes, so once both rest they have to lie on the road.
+            if (Outline.Has(h) && by.Length > 1 && m_Tool.Taken != null) { yield return Until(() => m_Tool.LinesOff is double d && d < Outline.kThere, 1.5f); if (!m_Tool.HasLines) m_To.Is(what + ": lines show where it goes", false); else if (m_Tool.LinesOff is double off) m_To.Add(what + ": the lines lie where the road does", off < Outline.kThere ? Results.kPass : Results.kLook, FormattableString.Invariant($"{off:0.0} m off")); }
         }
 
         /// <summary>Its end pulled to the side swings a road, and the other one stays. Then the bends.</summary>
@@ -471,7 +459,7 @@ namespace Instachange
         {
             yield return Find(false); yield return Empty(); yield return Pick("Cloverleaf"); yield return Aim(m_Field); m_Tool.Set("placed", 1); yield return Frames(3); yield return Rest(); if (m_Tool.Plan == null) { Answer("there is a plan", Told()); yield break; }
             m_To.Is("nothing to take back at first", m_Tool.Undoes != "step", m_Tool.Undoes); var was = new Stack<Drawn>(); var names = new List<string>();
-            foreach (var x in new[] { new KeyValuePair<string, double>("fix:loop_radius", 90), new KeyValuePair<string, double>("flip", 1), new KeyValuePair<string, double>("fix:max_height", 30), new KeyValuePair<string, double>("rotation", 30), new KeyValuePair<string, double>("placed", 0) }) { was.Push(m_Tool.Plan); names.Add(x.Key); m_Tool.Set(x.Key, x.Value); yield return Frames(3); if (x.Key != "placed") yield return Rest(); }
+            foreach (var x in new[] { new KeyValuePair<string, double>("fix:loop_radius", 90), new KeyValuePair<string, double>("flip", 1), new KeyValuePair<string, double>("preset", Preset.Of("Cloverleaf").ToList().FindIndex(p => p.type == "Cloverleaf" && p.sizes.Count > 0)), new KeyValuePair<string, double>("preset", Preset.Of("Cloverleaf").ToList().FindIndex(p => p.type != "Cloverleaf")), new KeyValuePair<string, double>("fix:max_height", 30), new KeyValuePair<string, double>("rotation", 30), new KeyValuePair<string, double>("placed", 0) }) { was.Push(m_Tool.Plan); names.Add(x.Key); m_Tool.Set(x.Key, x.Value); yield return Frames(3); if (x.Key != "placed") yield return Rest(); }
             for (int i = names.Count - 1; i >= 0; i--) { var before = was.Pop(); m_Tool.Set("undo", 1); yield return Frames(3); yield return Rest(); m_To.Is("back from " + names[i], m_Tool.Placed && m_Tool.Plan != null && before != null && m_Tool.Plan.key == before.key, m_Tool.Plan == null ? "there is no plan" : null); }
             m_To.Is("nothing left to take back", m_Tool.Undoes != "step", m_Tool.Undoes); yield return Shot("as at first", m_Tool.Plan, 75); m_Tool.Set("placed", 0); yield return Empty();
         }

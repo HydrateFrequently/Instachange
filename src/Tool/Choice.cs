@@ -108,7 +108,7 @@ namespace Instachange
         /// </summary>
         public void Drag(Drawn plan, Drawn.Handle h, bool one, double? to)
         {
-            Hold(plan, true, true); m_Rest = null; m_Single = null; if (to == null) return;
+            Hold(plan, true, true); m_Rest = null; m_Single = null; m_Swung = false; if (to == null) return;
             // The bend and the straights of a right turn that got wider by itself (see Ends.Split) belong together.
             if (one && h.own != null && m_Held != null && plan.ramps.TryGetValue(h.own.Replace("outer_radius@", "lead@"), out double straight)) m_Held[h.own.Replace("outer_radius@", "lead@")] = straight;
             if (one) { Fix(h.own, to.Value, kFine); if (h.knob == Settings.kOuter) { Lies(plan, h.own); if (to.Value < h.value) Stop(h.own, h.value, to.Value, true); } m_Single = h.own; return; }
@@ -349,6 +349,8 @@ namespace Instachange
         public void Stays() { m_Steep = true; }
         /// <summary>Whether the last question had the right turns that are shown, and whether they are laid anew because nothing fitted with them.</summary>
         private bool m_Went, m_Free;
+        /// <summary>A road's end is pulled around. A size that gives way then isn't brought back towards its value before the road lies still.</summary>
+        private bool m_Swung;
         private void Firm() { m_Free = m_First = false; m_Step = 0; m_Part = 0; m_Firm = null; m_FirmSwapped = null; m_Fits = -1; }
         /// <summary>While sizes give way, nobody needs to see what comes nearest to a try on the way.</summary>
         private bool Giving => m_Firm != null;
@@ -443,7 +445,7 @@ namespace Instachange
         /// <summary>One of the two roads swings by so many degrees, clockwise, from how it lay, as far as the type allows. The other one stays.</summary>
         public void Swing(bool second, double rotationWas, double angleWas, double by)
         {
-            angle = Math.Round(Math.Max(LeastAngle, Math.Min(MostAngle, second ? angleWas + by : angleWas - by)), 1); rotation = second ? rotationWas : Turn(rotationWas + angleWas - angle);
+            m_Swung = true; angle = Math.Round(Math.Max(LeastAngle, Math.Min(MostAngle, second ? angleWas + by : angleWas - by)), 1); rotation = second ? rotationWas : Turn(rotationWas + angleWas - angle);
         }
 
         /// <summary>The number of the spoke that lies nearest to a direction, in degrees from the first highway.</summary>
@@ -496,6 +498,21 @@ namespace Instachange
             LetGo(); ForgetOwn(); ForgetLanes(); m_Turns = null; flip = false; type = recipe; if (type != null) foreach (var k in type.knobs.Where(k => k.preset)) Free(k.name); // a tile always begins as what its picture shows
             variant = 1; angle = Math.Max(LeastAngle, Math.Min(MostAngle, angle)); foreach (bool second in new[] { false, true }) foreach (bool behind in new[] { false, true }) Bend(second, behind, BendOf(second, behind));
         }
+
+        /// <summary>
+        /// Shapes the interchange as one of the squares: all sizes of the type start anew, also those that were locked or belong to one ramp, and only what makes the square is set. Lanes, angle, curves, the general
+        /// settings, the mirror image and the road ends stay. The square can belong to the other tile of the same interchange, and then the type is that one.
+        /// </summary>
+        public void Take(Preset to)
+        {
+            var ends = m_Own.Where(x => IsEnd(x.Key)).ToList(); LetGo(); ForgetOwn(); foreach (var x in ends) m_Own[x.Key] = x.Value;
+            if (type?.name != to.type) type = Solver.Recipes.First(r => r.name == to.type);
+            m_Sizes.Remove(type.name); Across = null; variant = 1; foreach (var x in to.sizes) Fix(x.Key, x.Value); angle = Math.Max(LeastAngle, Math.Min(MostAngle, angle));
+        }
+        /// <summary>The interchange is shaped as this square and nothing of its shape is set beside that.</summary>
+        public bool Is(Preset p) => !IsMixed && type?.name == p.type && layers == 0 && Across == null && m_Own.Keys.All(IsEnd) && (m_Sizes.TryGetValue(type.name, out var l) ? l.Count == p.sizes.Count && p.sizes.All(x => l.TryGetValue(x.Key, out double v) && Math.Abs(v - x.Value) < 1e-6) : p.sizes.Count == 0);
+        /// <summary>A size of one road end, not of the interchange.</summary>
+        private static bool IsEnd(string own) { int at = own.IndexOf('@'); string name = at < 0 ? own : own.Substring(0, at); return name == Settings.kStub || s_Led.Contains(name); }
 
         private Dictionary<string, double> Of(string name)
         {
@@ -558,7 +575,7 @@ namespace Instachange
             if (shown.type == m_HeldType) { m_Seen = new Dictionary<string, double>(shown.used); foreach (var x in shown.ramps) if (Settings.Places(x.Key)) m_Seen[x.Key] = x.Value; if (shown.tighter) m_Seen[Settings.kTight] = 2; m_SeenSwapped = shown.swapped; }
             // Bridges change only where they have to, and not back again at once.
             if (moving && m_Seen != null && m_Swapped != null) m_Swapped = shown.swapped;
-            m_Moving = moving; m_Along = Calm.s_Turns && !m_Free && shown.turns != null && shown.turns.Count > 0 && shown.type == (type?.name ?? m_HeldType); var q = Ask(aim, seconds, round); if (m_Along) { q["right_turns"] = shown.turns.DeepClone(); if (!Calm.s_Aside.Usual) q["right_turns_aside"] = Calm.s_Aside.value; } m_Went = m_Along; m_Along = false; if (shown.rests != null) q["road_ends"] = shown.rests.DeepClone(); if (moving) q["moving"] = true; if (moving || Giving) q["hurry"] = true; if (m_First) q["first_fit"] = true; return q;
+            m_Moving = moving; m_Along = Calm.s_Turns && !m_Free && shown.turns != null && shown.turns.Count > 0 && shown.type == (type?.name ?? m_HeldType); var q = Ask(aim, seconds, round); if (m_Along) { q["right_turns"] = shown.turns.DeepClone(); if (!Calm.s_Aside.Usual) q["right_turns_aside"] = Calm.s_Aside.value; } m_Went = m_Along; m_Along = false; if (shown.rests != null) q["road_ends"] = shown.rests.DeepClone(); if (moving) q["moving"] = true; if (moving || Giving) q["hurry"] = true; if (m_First) q["first_fit"] = true; if (moving && m_Swung && Calm.Quick) q["as_found"] = true; return q;
         }
         /// <summary>The sizes and bridges of the plan that is shown, or null.</summary>
         private Dictionary<string, double> m_Seen;
@@ -582,6 +599,13 @@ namespace Instachange
             if (!Sheet.Tight) s.Remove(Settings.kTight); q["settings"] = s; return q;
         }
 
+        /// <summary>The question for a place that is only looked at: nothing that is kept for the next one changes with it.</summary>
+        public JObject Look(Aim aim)
+        {
+            var held = m_Held; string of = m_HeldType; var swapped = m_Swapped; var here = m_Here; bool star = m_Star; if (here != null && !here.Same(aim)) { m_Held = null; m_HeldType = null; m_Swapped = null; }
+            m_Here = null; try { return Ask(aim, 1); } finally { m_Held = held; m_HeldType = of; m_Swapped = swapped; m_Here = here; m_Star = star; }
+        }
+
         /// <summary>The same question with every size as a plan has it.</summary>
         public JObject AskAs(Aim aim, Drawn plan)
         {
@@ -592,7 +616,7 @@ namespace Instachange
 
         private static readonly System.Reflection.FieldInfo[] s_Fields = typeof(Choice).GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
         /// <summary>What is held or worked out for the plan that is shown: no change of the player's.</summary>
-        private static readonly HashSet<string> s_Own = new HashSet<string> { nameof(m_Held), nameof(m_Along), nameof(m_Went), nameof(m_Free), nameof(m_First), nameof(m_Moving), nameof(m_HeldType), nameof(m_Swapped), nameof(m_Here), nameof(m_Before), nameof(m_After), nameof(m_Next), nameof(m_Back), nameof(m_Take), nameof(m_Loose), nameof(m_Step), nameof(m_Part), nameof(m_Firm), nameof(m_Seen), nameof(m_SeenSwapped), nameof(m_By), nameof(m_Single), nameof(m_Rest), nameof(m_RestSwapped), nameof(m_FirmSwapped), nameof(m_Fits), nameof(m_Steep), nameof(m_Star), nameof(between), nameof(left) };
+        private static readonly HashSet<string> s_Own = new HashSet<string> { nameof(m_Held), nameof(m_Along), nameof(m_Went), nameof(m_Free), nameof(m_Swung), nameof(m_First), nameof(m_Moving), nameof(m_HeldType), nameof(m_Swapped), nameof(m_Here), nameof(m_Before), nameof(m_After), nameof(m_Next), nameof(m_Back), nameof(m_Take), nameof(m_Loose), nameof(m_Step), nameof(m_Part), nameof(m_Firm), nameof(m_Seen), nameof(m_SeenSwapped), nameof(m_By), nameof(m_Single), nameof(m_Rest), nameof(m_RestSwapped), nameof(m_FirmSwapped), nameof(m_Fits), nameof(m_Steep), nameof(m_Star), nameof(between), nameof(left) };
 
         internal static bool Passing(string field) => s_Own.Contains(field);
 

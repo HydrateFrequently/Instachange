@@ -18,7 +18,7 @@ namespace Instachange
 
         partial void Noted(string what)
         {
-            if (!m_WaitOn || TestSystem.Running) return;
+            if (!m_WaitOn || TestSystem.Running && !TestSystem.Clock) return;
             try
             {
                 if (what == "let go")
@@ -28,7 +28,7 @@ namespace Instachange
                 }
                  if (what == "click") { m_Waits.Forget(); m_Reel = null; return; }
                 bool pull = what == "pull"; string kind = pull ? "pull " + m_Dragged.Value.knob + (m_DragTrack != null ? " of " + m_DragTrack : "") + (m_Alone ? " with Shift" : "") : what.StartsWith("fix:", StringComparison.Ordinal) ? "slider " + what.Substring(4) : what == kSwitch ? "kind of ramp" : what == "arrow" ? "level arrow" : what;
-                m_WaitShown = m_Drawn; m_WaitSize = null; if (m_Reeled == null) Record(pull); Tell(m_Waits.Begin(Now, $"{(m_Drawn ?? Last)?.type ?? "no type yet"}, {kind}", pull, m_Drawn));
+                m_WaitShown = m_Drawn; m_WaitSize = null; if (m_Reeled == null && !TestSystem.Running) Record(pull); Tell(m_Waits.Begin(Now, $"{(m_Drawn ?? Last)?.type ?? "no type yet"}, {kind}", pull, m_Drawn));
             }
             catch (Exception e) { Off(e); }
         }
@@ -44,7 +44,7 @@ namespace Instachange
                 if (m_Aim == null && m_Dragged == null) { m_Waits.Forget(); return; }
                 if (m_Dragged != null) { double far = (m_Hand - m_Pulled).Length; m_Waits.Hand(Now, far); m_Reel?.Mouse(Now, m_Hand); }
                 var f = new Waits.Frame { now = Now, shown = m_Drawn ?? m_WaitShown, solves = m_Planner.Busy, behind = Calm.Live.behind }; if (m_Drawn != null && m_Drawn != m_WaitShown) { f.jump = Calm.Jump(m_WaitShown, m_Drawn); m_WaitShown = m_Drawn; m_Reel?.Drew(Now, m_Drawn); }
-                if (m_Dragged == null) { if (m_WaitSize != null && m_Drawn != null && m_Drawn.used.TryGetValue(m_WaitSize, out double got)) f.behind = Math.Abs(got - m_WaitFor); f.builds = m_Placed && Buildable; f.rests = Rests; } string said = m_Waits.Step(f); if (said != null) { Calm.Live.after = m_Waits.After; Tell(said); if (m_Reel != null) { m_Reeled = m_Reel; m_ReelLine = said; m_Reel = null; } }
+                if (m_Dragged == null) { if (m_WaitSize != null && m_Drawn != null && m_Drawn.used.TryGetValue(m_WaitSize, out double got)) f.behind = Math.Abs(got - m_WaitFor); f.builds = m_Placed && Buildable; f.rests = Rests; } string said = m_Waits.Step(f); if (said != null) { Calm.Live.after = m_Waits.After; Tell(said); if (TestSystem.Clock) { WaitedFor = m_Waits.After; Waited = said; } if (m_Reel != null) { m_Reeled = m_Reel; m_ReelLine = said; m_Reel = null; } }
             }
             catch (Exception e) { Off(e); }
         }

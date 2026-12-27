@@ -135,7 +135,7 @@ namespace Instachange
             m_To.name = name; Mod.log.Info($"Test: {m_To.group} / {name}"); m_CaseSince = Now; m_CaseDepth = m_Run.Count; yield return body; m_CaseDepth = -1; LetGo();
         }
 
-        private void LetGo() { Natural(); Lines(false); Tight(false); if (m_Tool.hand != null) m_Tool.hand = null; }
+        private void LetGo() { Clock = false; HideMods(false); Natural(); Lines(false); Tight(false); if (m_Tool.hand != null) m_Tool.hand = null; }
         private void Setup(string what, string value) { m_To.setup[what] = value; }
 
         private void Stop(string why)

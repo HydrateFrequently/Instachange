@@ -50,7 +50,7 @@ namespace Instachange
             words[GetOptionLabelLocaleID(nameof(TestRelease))] = "Release candidate test" + TestSystem.Beside_(TestSystem.Kind.Release);
             words[GetOptionDescLocaleID(nameof(TestRelease))] = TestSystem.Fresh == null ? "Nothing is listed as new in this build, so there is nothing to test." : $"Tests only what is new since {TestSystem.Fresh.since}: {TestSystem.Fresh.Words}. Uses a new test city and asks before it starts.";
             words[GetOptionLabelLocaleID(nameof(TestPublish))] = "Before publishing test" + TestSystem.Beside_(TestSystem.Kind.Publish);
-            words[GetOptionDescLocaleID(nameof(TestPublish))] = "Tests everything in a new test city. With Traffic and Traffic Manager switched off in your playset it runs only the short part without them. It asks before it starts.";
+            words[GetOptionDescLocaleID(nameof(TestPublish))] = "Tests what came since the last published version, and one of each kind of the rest, in a new test city. With Traffic and Traffic Manager switched off in your playset it runs only the short part without them. It asks before it starts.";
         }
     }
 
@@ -96,7 +96,7 @@ namespace Instachange
         {
             if (Running || !Ready) return; m_Beside = Beside(); bool city = GameManager.instance.gameMode == GameMode.Game;
             var order = Of(s_Kind, Folder(), !OtherMod.Traffic.There && !OtherMod.Manager.There); if (order == null) return; string takes = Takes(order);
-            string text = (city ? "The open city is first saved under a new name, then closed. Nothing else in it changes.\n\n" : "") + (order.news != null ? $"The test covers only what is new since {order.news.since}: {order.news.Words}. " : order.without ? "Traffic and Traffic Manager are off, so this is the short part without them. " : "The test covers everything. ") + $"It opens a new city and takes {takes}. Leave the game window open meanwhile. The End key stops the test, and what it has found is kept. It leaves a few saves named “Instachange test” behind.";
+            string text = (city ? "The open city is first saved under a new name, then closed. Nothing else in it changes.\n\n" : "") + (order.news != null ? $"The test covers only what is new since {order.news.since}: {order.news.Words}. " : order.without ? "Traffic and Traffic Manager are off, so this is the short part without them. " : "The test covers what came since the last published version, and one of each kind of the rest. ") + $"It opens a new city and takes {takes}. Leave the game window open meanwhile. The End key stops the test, and what it has found is kept. It leaves a few saves named “Instachange test” behind.";
             GameManager.instance.userInterface.appBindings.ShowConfirmationDialog(new ConfirmationDialog(LocalizedString.Value(kTitle), LocalizedString.Value(text), LocalizedString.Value(city ? "Save and start" : "Start"), LocalizedString.Value("Cancel")), answer =>
             {
                 if (answer != 0 || !Ready || m_Order != null || city != (GameManager.instance.gameMode == GameMode.Game)) return;
