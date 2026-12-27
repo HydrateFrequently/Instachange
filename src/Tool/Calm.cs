@@ -92,6 +92,21 @@ namespace Instachange
             public bool Over(double now) => On && now >= End;
         }
 
+        /// <summary>
+        /// The time for all searches of one change in the panel or at an arrow together. Up to seven of them follow each other while sizes give way, and each could take its eight seconds:
+        /// a Stack with pulled ramps was searched for 30 seconds when it was turned (owner's recording, 27 December 2026).
+        /// </summary>
+        public sealed class Span
+        {
+            private double m_From = -1; public static double s_Most = 4; private const double kLeast = 0.5;
+            public void Begin(double now) { m_From = Quick ? now : -1; }
+            public void Stop() { m_From = -1; }
+            /// <summary>The seconds for the next question, of so many usual ones.</summary>
+            public double Seconds(double now, double usual) => m_From < 0 ? usual : Math.Max(kLeast, Math.Min(usual, m_From + s_Most - now));
+            /// <summary>No further step is tried.</summary>
+            public bool Over(double now) => m_From >= 0 && now >= m_From + s_Most;
+        }
+
         /// <summary>How far a road moves from one shape to the other, at most, in metres. Roads that only one of them has don't count.</summary>
         public static double Jump(Drawn from, Drawn to)
         {

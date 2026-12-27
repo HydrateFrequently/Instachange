@@ -22,6 +22,12 @@ namespace Instachange
         /// <summary>One search uses half of the processors, so there is never a second one beside it.</summary>
         private static readonly SemaphoreSlim s_One = new SemaphoreSlim(1, 1);
 
+        /// <summary>What the question whose turn it is does now, and since when. An answer that takes far longer than its seconds allow is told in the log with this, because outside the game none does (owner's recording, 27 December 2026: 27 seconds instead of 8).</summary>
+        private static string s_Doing = "nothing"; private static readonly Stopwatch s_Since = Stopwatch.StartNew(); private static string s_Before = "";
+        private static void Doing(string what) { lock (s_Since) { string took = FormattableString.Invariant($"{s_Doing} {s_Since.Elapsed.TotalSeconds:0.00} s"); s_Before = s_Doing == "nothing" ? "" : s_Before + took + ", "; s_Doing = what; s_Since.Restart(); } }
+        /// <summary>The steps of the question whose turn it is, each with its seconds, the one it is at last.</summary>
+        internal static string Steps { get { lock (s_Since) return s_Before + FormattableString.Invariant($"{s_Doing} {s_Since.Elapsed.TotalSeconds:0.00} s"); } }
+
         private static volatile CancellationTokenSource s_Marking;
 
         public static async Task<string> Answer(string question, Action<string> better, CancellationToken stop)
@@ -87,10 +93,10 @@ namespace Instachange
             try { await s_One.WaitAsync(stop).ConfigureAwait(false); } catch (OperationCanceledException) { return Plans(new JObject[0], true); }
             try
             {
-                var place = await Read(city => Place.Read(q, open ? new Meadow(city) : city)).ConfigureAwait(false);
+                Doing("reads the city"); var place = await Read(city => Place.Read(q, open ? new Meadow(city) : city)).ConfigureAwait(false); Doing("searches");
                 return place == null ? Problems(q.problems) : await Solve(q, place, better, stop).ConfigureAwait(false);
             }
-            finally { s_One.Release(); }
+            finally { Doing("nothing"); s_One.Release(); }
         }
 
         private static Task<T> Read<T>(Func<ICity, T> f) => (game ?? throw new Refusal("no_city", Name.kShown + " is not loaded yet, or no city is.")).Read(f);
@@ -117,6 +123,7 @@ namespace Instachange
             var faults = new HashSet<string>(found.Where(f => f.Value.fault != null).Select(f => f.Key.name)); var refused = new Dictionary<string, JObject>();
             foreach (var f in found.Where(f => f.Value.Best == null && f.Value.Why != null)) refused[f.Key.name] = Refused(f.Key.name, f.Value.Why.StartsWith(f.Key.name + " takes angles from ", StringComparison.Ordinal) ? place.Angle(f.Key) ?? f.Value.Why : f.Value.Why);
 
+            Doing("makes roads");
             // The best of each type first, then the second choices.
             var fits = new List<KeyValuePair<string, Finished>>();
             foreach (var x in found.SelectMany(f => f.Value.plans.Select((p, i) => new { recipe = f.Key, plan = p, i })).OrderBy(x => x.i).ThenBy(x => x.plan.score).ToList())
@@ -138,7 +145,7 @@ namespace Instachange
             if (!q.nearest || fits.Count > 0 || stop.IsCancellationRequested) return answer;
 
             // Nothing fits, but the player wants to see what comes nearest, and to change it until it does.
-            newest = shown = null; watch.Restart(); double most = Math.Max(1, q.seconds / 2); Func<JObject, JObject> near = x => { var o = Plans(new JObject[0], false); o["nearest"] = x; return o; };
+            Doing("looks for the nearest"); newest = shown = null; watch.Restart(); double most = Math.Max(1, q.seconds / 2); Func<JObject, JObject> near = x => { var o = Plans(new JObject[0], false); o["nearest"] = x; return o; };
             var closest = Task.Run(() => Solver.Closest(place.site, place.joins, place.type, p => Volatile.Write(ref newest, p), () => stop.IsCancellationRequested || watch.Elapsed.TotalSeconds > most, () => stop.IsCancellationRequested)); await watching(closest, near).ConfigureAwait(false);
             foreach (var x in (await closest.ConfigureAwait(false)).SelectMany(f => f.Value.plans.Select(p => new { recipe = f.Key, plan = p })).OrderBy(x => x.plan.score).Take(3 * kPlans).ToList())
             {
@@ -162,7 +169,7 @@ namespace Instachange
                 var place = await Read(city => Place.Read(q, city)).ConfigureAwait(false); var recipe = place == null ? null : Solver.Types(place.joins, place.type).FirstOrDefault(); if (recipe == null) return;
                 bool joins = place.old.Count > 0 || place.meets.Count > 0 || place.stumps.Count > 0; // on free land every plan goes with the roads that are there
                 Func<Plan, bool> suits = p => !joins || Finished.Of(place, recipe, p, false).why == null;
-                await Task.Run(() =>
+                Doing("looks how far the settings go"); await Task.Run(() =>
                 {
                     var site = Solver.Way(place.site, recipe); if (site == null) return;
                     Parallel.ForEach(System.Collections.Concurrent.Partitioner.Create(rows, System.Collections.Concurrent.EnumerablePartitionerOptions.NoBuffering), new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) }, r =>
@@ -172,7 +179,7 @@ namespace Instachange
                     });
                 }).ConfigureAwait(false);
             }
-            finally { s_One.Release(); }
+            finally { Doing("nothing"); s_One.Release(); }
         }
 
         /// <summary>

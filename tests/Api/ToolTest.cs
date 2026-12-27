@@ -2161,6 +2161,23 @@ internal static class ToolTest
             }
             c.Settle(); Check(fits > 0, "it never fits"); Console.WriteLine($"       {type}: {fits} of {all} fit, {one:0.00} s, the whole search {search:0.00} s");
         });
+        Test("tool: the time for all searches of one change", () =>
+        {
+            var l = new Calm.Span(); Check(l.Seconds(5, 8) == 8 && !l.Over(99), "it runs before anything was changed"); l.Begin(10); Check(l.Seconds(10, 8) == Calm.Span.s_Most && l.Seconds(10, 1) == 1 && Math.Abs(l.Seconds(12, 8) - (Calm.Span.s_Most - 2)) < 1e-9, $"{l.Seconds(10, 8)} s, {l.Seconds(12, 8)} s");
+            Check(!l.Over(9.9 + Calm.Span.s_Most) && l.Over(10 + Calm.Span.s_Most) && l.Seconds(60, 8) == 0.5, "the end"); l.Stop(); Check(!l.Over(99) && l.Seconds(99, 8) == 8, "it goes on");
+        });
+        Test("tool: no answer in time", () =>
+        {
+            // Whatever holds an answer up, the player does not wait for it, and the log says where it was.
+            var warn = Solving.warn; string said = null; var city = new FakeCity(); Solving.game = city; var p = new Planner(); var c = new Choice { type = Solver.Find("Diamond") }; var a = new Aim { at = new V(0, 0) }; var never = new System.Threading.Tasks.TaskCompletionSource<string>();
+            try
+            {
+                Solving.warn = x => said = x; Calm.s_Solver = (q, better, stop) => never.Task; var question = c.Ask(a, 0.5); question["nearest"] = false; var time = System.Diagnostics.Stopwatch.StartNew(); p.Start(question, a, 0); while (p.Busy && time.Elapsed.TotalSeconds < 10) Thread.Sleep(10);
+                double took = time.Elapsed.TotalSeconds; Check(!p.Busy && took > 1.9 && took < 3.5, $"it ends after {took:0.0} s"); Check(p.Refused != null, "it gives no reason"); Check(said != null && said.Contains("no answer after"), said ?? "the log says nothing");
+                Calm.s_Solver = null; never.SetResult("{}"); p.Start(c.Ask(a, 8), a, 0); time.Restart(); while (p.Busy && time.Elapsed.TotalSeconds < 30) Thread.Sleep(10); Check(p.Refused == null && p.News(out bool done) != null && done, "the next question gets no plan");
+            }
+            finally { Solving.warn = warn; Calm.Reset(); Calm.s_Solver = null; p.Stop(); }
+        });
         Test("tool: the time after letting go", () =>
         {
             try
