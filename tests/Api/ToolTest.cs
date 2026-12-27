@@ -1913,6 +1913,15 @@ internal static class ToolTest
             }
             finally { Calm.Reset(); }
         });
+        Test("tool: a road end that swings around takes the first shape that fits", () =>
+        {
+            // Only while the road's end is pulled around, and not once it lies still, nor for a pull at a ramp.
+            var city = new FakeCity(); Solving.game = city; var c = Pick("Turbine"); c.lanes = 2; c.angle = 115; var a = Aim.At(city, new V(), c); var p = Plan(city, c, a, "Turbine", false); if (p == null) return; double was = c.angle, turned = c.rotation; Func<bool, bool> asks = moving => (bool?)c.AskOn(a, p, moving, 1)["as_found"] == true;
+            c.Drag(p, p.ends[2], false, null); c.Swing(true, turned, was, -8); Check(asks(true) && !asks(false), "while it swings around");
+            try { Calm.s_Quick = false; Check(!asks(true), "quick pulls are off"); } finally { Calm.Reset(); }
+            var q = c.AskOn(a, p, true, 5); var found = Ask(city, q.ToString()); q.Remove("as_found"); var back = Ask(city, q.ToString()); Check((bool)found["ok"] == (bool)back["ok"], "it fits in the same places");
+            var ramp = p.Handles().First(x => x.own != null && x.knob != Drawn.kBend); c.angle = was; c.Drag(p, ramp, false, ramp.value + 20); Check(!asks(true), "a ramp is pulled");
+        });
         Test("tool: tries on the way", () =>
         {
             // Without a shape, or with the slider at its end, every better one is shown; with 0 only the last; and in between those near enough to what is shown.
