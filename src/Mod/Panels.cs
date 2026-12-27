@@ -62,7 +62,7 @@ namespace Instachange
             };
             if (plan != null && t.Fresh) o["plan"] = new JObject { ["values"] = new JArray(Caution.Value.Of(plan, c.Locked).Select(v => new JObject { ["text"] = v.text, ["setting"] = v.setting, ["value"] = v.text == "GRADE" ? Math.Round(v.value, 1) : Math.Round(v.value), ["usual"] = Math.Round(v.usual, 1), ["most"] = Math.Round(v.most, 1), ["state"] = v.state, ["unit"] = v.text == "GRADE" ? "%" : "m" })), ["clear"] = Caution.Clear(plan), ["cautions"] = new JArray(Caution.Of(plan, n => c.Fixed(n, out _)).Select(x => new JObject { ["text"] = x.text, ["limit"] = x.limit })), ["price"] = t.Shown ? t.Price : 0, ["zoned"] = t.Shown ? t.Zoned : 0 };
             // The slider shows what came out, and until then what was asked for.
-            var last = t.Last; var ends = c.Ends; double across = plan != null && t.Fresh ? plan.across : c.Across ?? last?.across ?? ends[0];
+            var last = t.Last; if (plan != null && t.Fresh && (c.type == null || plan.type == c.type.name)) c.Saw(plan.across); var ends = c.Ends; double across = plan != null && t.Fresh ? plan.across : c.Across ?? last?.across ?? ends[0];
             o["size"] = new JObject { ["value"] = Math.Round(across), ["least"] = ends[0], ["most"] = ends[1], ["fixed"] = c.Across != null };
             var rows = new JArray(); var main = Sheet.Few(c.type, c.Layer, c.elevation); var advised = why?.Settings();
             Func<string, double> now = n => c.Fixed(n, out double set) || last != null && last.used.TryGetValue(n, out set) ? set : c.type?.knobs.FirstOrDefault(k => k.name == n)?.usual ?? 0;
