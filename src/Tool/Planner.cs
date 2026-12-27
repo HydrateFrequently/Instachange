@@ -49,16 +49,30 @@ namespace Instachange
 
         private async void Run(Search s, JObject asked, Task<JObject> shape, bool calm)
         {
-            string text, question = asked.ToString(Formatting.None); var time = System.Diagnostics.Stopwatch.StartNew(); calm &= Calm.s_Like == Calm.Like.Now; var solve = Calm.s_Solver ?? Api.Solve;
+            string text, question = asked.ToString(Formatting.None); var time = System.Diagnostics.Stopwatch.StartNew(); calm &= Calm.s_Like == Calm.Like.Now; var ask = Calm.s_Solver ?? Api.Solve; double seconds = (double?)asked["seconds"] ?? 40, most = seconds + ((bool?)asked["nearest"] == true ? Math.Max(1, seconds / 2) : 0) + kSpare;
+            Func<string, Action<string>, Task<string>> solve = (q, better) => InTime(ask(q, better, s.stop.Token), most - time.Elapsed.TotalSeconds);
             try
             {
-                if (shape != null) { var like = await shape.ConfigureAwait(false); if (s.stop.IsCancellationRequested) return; if (like != null) question = Solving.Near(asked, like, true).ToString(Formatting.None); }
-                text = await solve(question, calm ? (Action<string>)null : better => Take(s, better, false), s.stop.Token).ConfigureAwait(false);
+                if (shape != null) { var like = await InTime(shape, most - time.Elapsed.TotalSeconds).ConfigureAwait(false); if (s.stop.IsCancellationRequested) return; if (like != null) question = Solving.Near(asked, like, true).ToString(Formatting.None); }
+                text = await solve(question, calm ? (Action<string>)null : better => Take(s, better, false)).ConfigureAwait(false);
                 // Mostly one size alone makes the room that the land lacks, which is quick and keeps the shape best. Only where that fails all may change.
-                if (shape?.Result != null && !((JArray)JObject.Parse(text)["plans"]).HasValues && !s.stop.IsCancellationRequested) text = await solve(Solving.Near(asked, shape.Result, false).ToString(Formatting.None), null, s.stop.Token).ConfigureAwait(false);
+                if (shape?.Result != null && !((JArray)JObject.Parse(text)["plans"]).HasValues && !s.stop.IsCancellationRequested) { var all = Solving.Near(asked, shape.Result, false); all["seconds"] = Math.Max(0.5, seconds - time.Elapsed.TotalSeconds); text = await solve(all.ToString(Formatting.None), null).ConfigureAwait(false); }
                 if (calm || Calm.s_Like != Calm.Like.Now) Calm.Live.answer = time.Elapsed.TotalSeconds; Take(s, text, true);
             }
+            catch (TimeoutException)
+            {
+                if (s.stop.IsCancellationRequested) return; Solving.warn(FormattableString.Invariant($"tool: no answer after {time.Elapsed.TotalSeconds:0.0} s, though it had {seconds:0.0} s: {Solving.Steps}")); Calm.Live.answer = time.Elapsed.TotalSeconds; s.stop.Cancel();
+                lock (m_Lock) if (m_Now == s) { m_Reason = Reason.Of("no_fit", null, 0); m_Done = true; }
+            }
             catch (Exception e) { Solving.warn("tool: " + e); lock (m_Lock) if (m_Now == s) { m_Reason = Reason.Of("fault", null, 0); m_Done = true; } }
+        }
+
+        /// <summary>So many seconds more than it was given an answer may take, for reading the city and the tries that are under way. Whatever holds it up then, the player doesn't wait for it (owner, 27 December 2026: "we can't have 8 second solving pauses").</summary>
+        internal static double kSpare = 1.5;
+        private static async Task<T> InTime<T>(Task<T> work, double seconds)
+        {
+            var end = new CancellationTokenSource(); if (await Task.WhenAny(work, Task.Delay(TimeSpan.FromSeconds(Math.Max(0.1, seconds)), end.Token)).ConfigureAwait(false) == work) { end.Cancel(); return await work.ConfigureAwait(false); }
+            var ignored = work.ContinueWith(t => t.Exception, TaskContinuationOptions.OnlyOnFaulted); throw new TimeoutException();
         }
 
         private void Take(Search s, string text, bool done)
