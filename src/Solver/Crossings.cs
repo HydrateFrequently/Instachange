@@ -337,7 +337,7 @@ namespace RampSolver
                 }
             double reach = 0; // of what it has to go around, along the middle of its corner
             foreach (var t in around) { var at = t.p.Select(q => q.Dot(axis)).ToArray(); double side = t.p.Average(q => q.Dot(axis)); if (side > 0) reach = Math.Max(reach, at.Max()); }
-            Track a = fa ?? from, b = fb ?? to;
+            Track a = fa ?? from, b = fb ?? to; var room = new Room(name, plan.limits.Width(l.RampLanes), around, a, b);
             foreach (double way in how == How.Direct ? new[] { 0.0 } : new[] { 0.0, 1.0, 1.25, 1.55 })
             {
                 double sa = fa != null ? split * way : 0, sb = fb != null ? fb.Last - split * way : 0;
@@ -360,7 +360,7 @@ namespace RampSolver
                     else foreach (double aside in wanted > 0 ? s_Bends : s_Asides)
                     {
                         double line = wanted > 0 ? wanted : reach + aside, bend = radius * (wanted > 0 ? aside : 1.6);
-                        t = plan.Link(name, a, sa, b, sb, new[] { new Line(axis * line, m) }, new[] { bend, bend }, l.ramp, 0.1, out why);
+                        t = plan.Link(name, a, sa, b, sb, new[] { new Line(axis * line, m) }, new[] { bend, bend }, l.ramp, 0.1, room.On(line, axis, m), out why);
                         if (t == null) continue;
                         if (Free(t, around, a, b) && Apart(plan, t) && done(t, far, line, Corner.kAround, sa, sb, bend)) return t;
                         Drop(plan, t); t = null; why = $"{name}: no room beside the other ramps";
@@ -382,20 +382,44 @@ namespace RampSolver
         /// <summary>The sine of the least angle at which a right turn passes over or under another ramp.</summary>
         private const double kAcross = 0.5;
 
+        /// <summary>The others in the way of an ordinary right turn around its corner, as Free sees them. Many are tried along the same line, so what stands in the way of that line is only looked up once.</summary>
+        private sealed class Room : Path.IRoom
+        {
+            private readonly string m_Name; private readonly double m_Width; private readonly IList<Track> m_Around; private readonly Track m_A, m_B; private double m_At = double.NaN; private V m_Axis, m_Way; private double[] m_Inside = new double[0];
+            public Room(string name, double width, IList<Track> around, Track a, Track b) { m_Name = name; m_Width = width; m_Around = around; m_A = a; m_B = b; }
+            public string Why => $"{m_Name}: no room beside the other ramps";
+            /// <summary>For a line so far out along the middle of the corner.</summary>
+            public Room On(double at, V axis, double heading)
+            {
+                if (at == m_At) return this; m_At = at; m_Axis = axis; m_Way = V.Along(heading); var l = new List<double>();
+                foreach (var o in m_Around)
+                {
+                    if (o == m_A || o == m_B) continue; double near = (m_Width + o.width) / 2 + 3, most = Math.Sqrt(Math.Max(0, near * near - kStep * kStep)) - 0.01;
+                    for (int j = 0; j < o.Count; j += 2) if (Math.Abs(o.p[j].Dot(axis) - at) < most) l.Add(o.p[j].Dot(m_Way));
+                }
+                m_Inside = l.ToArray(); return this;
+            }
+            /// <summary>Free looks at every second place of a ramp, and they lie about 5 m apart, so along a straight one of them is always so near.</summary>
+            private const double kStep = 6;
+            public bool Blocked(int line, V from, V to) { double u = from.Dot(m_Way) + kStep, v = to.Dot(m_Way) - kStep; if (u < v) foreach (double x in m_Inside) if (x > u && x < v) return true; return false; }
+            public bool Hits(V[] places, double step) => !Free(places, null, step, m_Width, m_Around, m_A, m_B, false);
+        }
+
         internal static void Drop(Plan plan, Track t) { plan.tracks.Remove(t); plan.mouths.RemoveAll(m => m.ramp == t); plan.joints.RemoveAll(j => j.names[0] == t.name); }
 
         /// <summary>It touches none of these, except the ones it splits from or merges into, near its ends. over: it may pass over or under them, unless they run nearly side by side there.</summary>
-        internal static bool Free(Track t, IEnumerable<Track> others, Track a, Track b, bool over = false)
+        internal static bool Free(Track t, IEnumerable<Track> others, Track a, Track b, bool over = false) => Free(t.p, t.heading, t.step, t.width, others, a, b, over);
+        private static bool Free(V[] p, double[] heading, double step, double width, IEnumerable<Track> others, Track a, Track b, bool over)
         {
-            double x0 = 1e18, z0 = 1e18, x1 = -1e18, z1 = -1e18; var p = t.p; foreach (var q in p) { if (q.x < x0) x0 = q.x; if (q.x > x1) x1 = q.x; if (q.z < z0) z0 = q.z; if (q.z > z1) z1 = q.z; }
+            double x0 = 1e18, z0 = 1e18, x1 = -1e18, z1 = -1e18; foreach (var q in p) { if (q.x < x0) x0 = q.x; if (q.x > x1) x1 = q.x; if (q.z < z0) z0 = q.z; if (q.z > z1) z1 = q.z; }
             foreach (var o in others)
             {
-                double near = (t.width + o.width) / 2 + 3; int skip = o == a || o == b ? (int)(90 / t.step) : 0;
+                double near = (width + o.width) / 2 + 3; int skip = o == a || o == b ? (int)(90 / step) : 0;
                 int from = o == a ? skip : 0, to = p.Length - (o == b ? skip : 0);
                 for (int j = 0; j < o.Count; j += 2)
                 {
                     double ox = o.p[j].x, oz = o.p[j].z; if (ox < x0 - near || ox > x1 + near || oz < z0 - near || oz > z1 + near) continue;
-                    for (int i = from; i < to; i += 2) { double x = p[i].x - ox; if (x >= near || x <= -near) continue; double z = p[i].z - oz; if (z < near && z > -near && Math.Sqrt(x * x + z * z) < near && !(over && Math.Abs(Math.Sin(t.heading[i] - o.heading[j])) > kAcross)) return false; }
+                    for (int i = from; i < to; i += 2) { double x = p[i].x - ox; if (x >= near || x <= -near) continue; double z = p[i].z - oz; if (z < near && z > -near && Math.Sqrt(x * x + z * z) < near && !(over && Math.Abs(Math.Sin(heading[i] - o.heading[j])) > kAcross)) return false; }
                 }
             }
             return true;

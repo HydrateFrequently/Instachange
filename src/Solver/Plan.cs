@@ -233,6 +233,8 @@ namespace RampSolver
         internal double Base(Track t, int i) => lifted.TryGetValue(t, out var y) ? y[i] : Floors(t)[i];
         /// <summary>What the heights begin with: the floor, or lower on the way into a tunnel. See Layers.Dig.</summary>
         public double Low(Track t, int i) => Lows(t)[i];
+        /// <summary>For the lines of two highways side by side: for each place of the first the place of the second beside it, or -1. Only Layers.Dig uses it.</summary>
+        internal readonly Dictionary<Tuple<V[], V[]>, int[]> beside = new Dictionary<Tuple<V[], V[]>, int[]>();
         internal readonly Dictionary<Track, double[]> sunk = new Dictionary<Track, double[]>();
         private readonly Dictionary<Track, double[]> m_Ends = new Dictionary<Track, double[]>();
         private readonly Dictionary<Track, double[]> m_Floor = new Dictionary<Track, double[]>();
@@ -399,11 +401,15 @@ namespace RampSolver
         }
 
         /// <summary>A ramp between two given places, by way of given lines (a place and a heading each).</summary>
-        public Track Link(string name, Track a, double sa, Track b, double sb, IList<KeyValuePair<V, double>> by, IList<double> radius, double least, double rank, out string why, Side outOn = Side.Right, Side inOn = Side.Right, IList<double> turns = null)
+        public Track Link(string name, Track a, double sa, Track b, double sb, IList<KeyValuePair<V, double>> by, IList<double> radius, double least, double rank, out string why, Side outOn = Side.Right, Side inOn = Side.Right, IList<double> turns = null) => Link(name, a, sa, b, sb, by, radius, least, rank, null, out why, outOn, inOn, turns);
+
+        /// <summary>The same, or null where it runs into something in that room. One that is pulled lies elsewhere in the end, so nothing is said about it before that.</summary>
+        internal Track Link(string name, Track a, double sa, Track b, double sb, IList<KeyValuePair<V, double>> by, IList<double> radius, double least, double rank, Path.IRoom room, out string why, Side outOn = Side.Right, Side inOn = Side.Right, IList<double> turns = null)
         {
+            if (!later && (pulls.Count > 0 || moves.Count > 0)) room = null;
             int lanes = limits.RampLanes; Start(a, sa, outOn, out var p, out double h0, lanes); Stop(b, sb, inOn, out var q, out double h1, lanes);
             var l = new List<KeyValuePair<V, double>> { new KeyValuePair<V, double>(p, h0) }; if (by != null) l.AddRange(by); l.Add(new KeyValuePair<V, double>(q, h1));
-            var t = Path.Corners(name, l, radius, least, out why, turns);
+            var t = Path.Corners(name, l, radius, least, room, out why, turns, false);
             return t == null ? null : Placed(Wide(t, lanes), a, sa, b, sb, rank, outOn, inOn);
         }
 

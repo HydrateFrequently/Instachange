@@ -104,7 +104,8 @@ namespace RampSolver
         }
 
         /// <summary>A track through places that need not be evenly spread. The heading comes from the places on both sides.</summary>
-        public static Track Through(string name, Kind kind, IList<V> places, double step = 5, IList<double> heights = null)
+        public static Track Through(string name, Kind kind, IList<V> places, double step = 5, IList<double> heights = null) => Through(name, kind, places, step, heights, null);
+        internal static Track Through(string name, Kind kind, IList<V> places, double step, IList<double> heights, Path.IRoom room)
         {
             var at = new double[places.Count];
             for (int i = 1; i < at.Length; i++) at[i] = at[i - 1] + (places[i] - places[i - 1]).Length;
@@ -121,6 +122,7 @@ namespace RampSolver
                 t.p[i] = places[k] * (1 - f) + places[k + 1] * f;
                 if (heights != null) t.y[i] = heights[k] * (1 - f) + heights[k + 1] * f;
             }
+            if (room != null && room.Hits(t.p, t.step)) return null;
             t.Head();
             return t;
         }

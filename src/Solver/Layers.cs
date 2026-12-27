@@ -179,7 +179,12 @@ namespace RampSolver
             Func<Track, int, double> at = (t, i) => Math.Min(p.Base(t, i), deep[t][i]) - p.Ground(t, i);
             foreach (var m in p.meetings) if (Core(p, m)) Seed(p, deep, m, aim);
             var sides = p.tracks.Where(t => t.kind == Kind.Main).SelectMany(t => p.tracks.Where(o => o.kind == Kind.Main && o != t && o.name[0] == t.name[0]).Select(o => Tuple.Create(t, o))).ToList();
-            var beside = sides.ToDictionary(x => x, x => Enumerable.Range(0, x.Item1.Count).Select(i => { int k = x.Item2.Index(x.Item2.Nearest(x.Item1.p[i])); return (x.Item2.p[k] - x.Item1.p[i]).Length < 45 ? k : -1; }).ToArray());
+            // The trench is dug again for every order of the levels, and the highways stay where they are meanwhile.
+            var beside = sides.ToDictionary(x => x, x =>
+            {
+                var lines = Tuple.Create(x.Item1.p, x.Item2.p); if (p.beside.TryGetValue(lines, out var known)) return known;
+                return p.beside[lines] = Enumerable.Range(0, x.Item1.Count).Select(i => { int k = x.Item2.Index(x.Item2.Nearest(x.Item1.p[i])); return (x.Item2.p[k] - x.Item1.p[i]).Length < 45 ? k : -1; }).ToArray();
+            });
             for (int turn = 0; turn < 60; turn++)
             {
                 double moved = 0;

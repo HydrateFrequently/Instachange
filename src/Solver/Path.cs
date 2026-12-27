@@ -87,7 +87,10 @@ namespace RampSolver
         }
 
         /// <summary>The parts as a track.</summary>
-        public static Track Lay(string name, V from, double heading, IList<Part> parts, double turn, double step = 5)
+        public static Track Lay(string name, V from, double heading, IList<Part> parts, double turn, double step = 5) => Lay(name, from, heading, parts, turn, step, null);
+
+        /// <summary>The same, or null where it runs into something in that room.</summary>
+        internal static Track Lay(string name, V from, double heading, IList<Part> parts, double turn, double step, IRoom room)
         {
             Total(parts, turn, out double rest);
             var pts = new List<V> { from }; var at = from; double h = heading, tight = 1e9, rough = 0, turned = 0;
@@ -104,7 +107,7 @@ namespace RampSolver
                 }
                 else if (p.length > 1e-6) { at += V.Along(h) * p.length; pts.Add(at); }
             }
-            var r = Track.Through(name, Kind.Ramp, pts, step);
+            var r = Track.Through(name, Kind.Ramp, pts, step, null, room); if (r == null) return null;
             // The ends point exactly as they were asked to, and full turns count on from there.
             double full = 2 * Math.PI * Math.Round((heading - r.heading[0]) / (2 * Math.PI)); for (int i = 0; i < r.Count; i++) r.heading[i] += full;
             r.heading[0] = heading; r.heading[r.Count - 1] = heading + turn;
@@ -117,7 +120,19 @@ namespace RampSolver
         /// a reason where even least does not fit. through: a place and heading for each line; the first begins and the last ends there.
         /// plain: arcs, for turns at a junction. turns: below 0 for a bend that has to go to the right, above 0 to the left, also when that is the long way round.
         /// </summary>
-        public static Track Corners(string name, IList<KeyValuePair<V, double>> through, IList<double> radius, double least, out string why, IList<double> turns = null, bool plain = false)
+        public static Track Corners(string name, IList<KeyValuePair<V, double>> through, IList<double> radius, double least, out string why, IList<double> turns = null, bool plain = false) => Corners(name, through, radius, least, null, out why, turns, plain);
+
+        /// <summary>What a line that is being laid has to keep clear of. Most right turns that are tried run into another ramp, so that is looked at as early as possible, and never says more than Crossings.Free would.</summary>
+        internal interface IRoom
+        {
+            /// <summary>Whether the straight from there to there, on that one of its lines, runs into something for certain.</summary>
+            bool Blocked(int line, V from, V to);
+            /// <summary>Whether a line through these places, so far apart, runs into something.</summary>
+            bool Hits(V[] places, double step);
+            string Why { get; }
+        }
+
+        internal static Track Corners(string name, IList<KeyValuePair<V, double>> through, IList<double> radius, double least, IRoom room, out string why, IList<double> turns, bool plain)
         {
             why = null;
             int n = through.Count - 1;
@@ -149,7 +164,13 @@ namespace RampSolver
             for (int i = 0; i < n; i++) if (Math.Abs(turn[i]) > 0.02 && r[i] < (radius[i] >= 100 ? Math.Max(least, 50) : least)) { why = FormattableString.Invariant($"{name}: a bend of {r[i]:0} m, and {least:0} m is the least"); return null; }
             // Two ramps can lie so that the one between them would have no length.
             if (!((through[n].Key - through[0].Key).Length > 1)) { why = $"{name}: its two ends are at one place"; return null; }
-            var parts = new List<Part>(); double all = 0;
+            // All of it has to have room first: that is another reason than another ramp in the way.
+            if (room != null)
+            {
+                bool lies = true; for (int i = 0; i <= n; i++) lies &= free[i] - (i > 0 ? r[i - 1] * tan[i - 1] : 0) - (i < n ? r[i] * tan[i] : 0) >= -0.5;
+                for (int i = 1; lies && i < n; i++) { V way = V.Along(through[i].Value); if (room.Blocked(i, corner[i] + way * (r[i - 1] * tan[i - 1]), corner[i + 1] - way * (r[i] * tan[i]))) { why = room.Why; return null; } }
+            }
+            var parts = new List<Part>(2 * n + 1); double all = 0;
             for (int i = 0; i <= n; i++)
             {
                 double l = free[i] - (i > 0 ? r[i - 1] * tan[i - 1] : 0) - (i < n ? r[i] * tan[i] : 0);
@@ -157,7 +178,7 @@ namespace RampSolver
                 parts.Add(Part.Straight(Math.Max(0, l)));
                 if (i < n) { parts.Add(new Part { turn = turn[i], radius = r[i], plain = plain }); all += turn[i]; }
             }
-            return Lay(name, through[0].Key, through[0].Value, parts, all);
+            var t = Lay(name, through[0].Key, through[0].Value, parts, all, 5, room); if (t == null) why = room.Why; return t;
         }
     }
 }
