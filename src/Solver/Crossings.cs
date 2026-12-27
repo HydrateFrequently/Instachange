@@ -133,15 +133,15 @@ namespace RampSolver
             // Pulled only now that all are there, because the end of one may not come closer to the next one.
             foreach (var m in made) Pull.Apply(plan, m);
             // The left turns whose exit and whose entry a right turn can share, or null.
-            Track[] Shared(Track from, Track to)
+            Func<Track, Track, Track[]> shared = (from, to) =>
             {
                 Track fa = null, fb = null; if (!site.given.TryGetValue("shared_exits", out var g) || g[0] >= 0.5) for (int j = 0; j < 4; j++) if (lefts[j] != 'L') { if (left[j].Item1 == from) fa = made[j]; if (left[j].Item2 == to) fb = made[j]; }
                 return new[] { fa, fb };
-            }
+            };
             // An ordinary right turn, which crosses none of the others.
-            Track Plain(string n, Track from, Track to, double turn, Track fa, Track fb, double split, List<Track> others, double wanted, double run, out string first)
+            Func<Corner, IList<Track>, double, double, (Track, string)> plain = (c, others, wanted, run) =>
             {
-                Track x = null; first = null; double radius = k(Solver.One("outer_radius", n)); if (lefts.IndexOf('S') >= 0 && Math.PI - Math.Abs(turn) < kWide) x = Beside(plan, n, from, to, turn, radius, fa, fb, k("split"), others, wanted, run, lefts == "SSSS" && !others.Any(o => o.without != null), out first); if (first != null) return null;
+                string n = c.name, first = null; Track from = c.from, to = c.to, fa = c.fa, fb = c.fb, x = null; double turn = c.turn, split = c.split; double radius = k(Solver.One("outer_radius", n)); if (lefts.IndexOf('S') >= 0 && Math.PI - Math.Abs(turn) < kWide) x = Beside(plan, n, from, to, turn, radius, fa, fb, k("split"), others, wanted, run, lefts == "SSSS" && !others.Any(o => o.without != null), out first); if (first != null) return (null, first);
                 foreach (int way in new[] { 3, 2, 1, 0 })
                 {
                     if (x != null) break;
@@ -152,19 +152,19 @@ namespace RampSolver
                     if (wanted > 0) foreach (double off in s_Near) if ((x = Outer(plan, n, from, to, turn, radius, sa, sb, apart, others, wanted + off, run, out _)) != null) break;
                     if (x == null) { x = Outer(plan, n, from, to, turn, radius, sa, sb, apart, others, 0, 0, out string no); first = first ?? no; }
                 }
-                return x;
-            }
+                return (x, first);
+            };
             var inside = Insides(plan, site, right, made, k, (c, wanted) =>
             {
-                Track[] at = Shared(c.from, c.to); var others = made.Where(m => !at.Contains(m)).Concat(at.Where(m => m != null)).ToList(); double split = at[0] == null && at[1] == null ? 0 : k("split");
-                Func<double, Track> plain = where => Plain(c.name, c.from, c.to, c.turn, at[0], at[1], split, others, where, where > 0 ? c.held : 0, out _);
-                Func<double, double> place = where => { var t = plain(where); if (t == null) return 1e9; double r = plan.ramps[Solver.One(Settings.kOuter, c.name)]; Drop(plan, t); plan.turns.Remove(c.name); return r; };
-                double usual = place(0); return usual < wanted + kStays || place(wanted) < wanted + kStays;
+                Track[] at = shared(c.from, c.to); var others = made.Where(m => !at.Contains(m)).Concat(at.Where(m => m != null)).ToList();
+                var o = new Corner { plan = plan, name = c.name, from = c.from, to = c.to, turn = c.turn, radius = c.radius, fa = at[0], fb = at[1], split = at[0] == null && at[1] == null ? 0 : k("split") };
+                Func<double, double> place = where => { var x = plain(o, others, where, where > 0 ? c.held : 0).Item1; if (x == null) return 1e9; double r = plan.ramps[Solver.One(Settings.kOuter, c.name)]; Drop(plan, x); plan.turns.Remove(c.name); return r; };
+                return place(0) < wanted + kStays || place(wanted) < wanted + kStays;
             });
             for (int i = 0; i < 4; i++)
             {
                 var (from, to, turn) = right[i]; string n = "right" + (i + 1);
-                Track[] ends = Shared(from, to); Track fa = ends[0], fb = ends[1];
+                Track[] ends = shared(from, to); Track fa = ends[0], fb = ends[1];
                 var around = made.Where(m => m != fa && m != fb).ToList(); if (fa != null) around.Add(fa); if (fb != null) around.Add(fb);
                 Func<string, double> least = what => site.given.TryGetValue(Solver.One(what, n), out var own) || site.given.TryGetValue(what, out own) ? own[0] : 0;
                 // Both ends shared saves the most room. Where the shapes do not allow it, one end, or none, gets its own place on the highway.
@@ -176,12 +176,12 @@ namespace RampSolver
                         var y = c.Lay(shown, out _) ?? c.Tighter(shown); if (y != null) { plan.carried.Add(n); return y; } if (site.moving) { first = $"{n} {RightTurns.kOther}"; return null; }
                     }
                     if (inside.TryGetValue(n, out var within)) { var y = c.Lay(within, out bool lies); if (y == null || !lies) first = $"{n}: no room inside the other ramps"; return lies ? y : null; }
-                    double split = fa == null && fb == null ? 0 : k("split"); var x = Plain(n, from, to, turn, fa, fb, split, others, least(Settings.kOuter), least(Settings.kOuterRun), out string no); first = first ?? no; return x;
+                    var x = plain(c, others, least(Settings.kOuter), least(Settings.kOuterRun)); first = first ?? x.Item2; return x.Item1;
                 };
                 // One inside crosses the others anyway, so it doesn't make way for them.
                 bool over = inside.ContainsKey(n) || least(Settings.kOuter) <= 0 && site.turns != null && site.turns.TryGetValue(n, out var was) && Corner.Crosses(was);
                 Track r = (over ? null : Pull.Beside(plan, made, () => pick(around), x => Free(x, around, plan.Out(x).host, plan.In(x).host) && Apart(plan, x))) ?? pick(around); if (r == null) return first ?? $"{n}: no room beside the other ramps";
-                string lies = Solver.One(Settings.kInside, n); if (plan.corners[n].Ring() <= 0 || plan.turns[n][0] != 0) plan.ramps.Remove(lies); else plan.ramps[lies] = Corner.Crosses(plan.turns[n]) ? 1 : plan.ramps[Solver.One(Settings.kOuter, n)] < plan.corners[n].Ring() - kOver ? kBeside : 0;
+                string how = Solver.One(Settings.kInside, n); if (plan.corners[n].Ring() <= 0 || plan.turns[n][0] != 0) plan.ramps.Remove(how); else plan.ramps[how] = Corner.Crosses(plan.turns[n]) ? 1 : plan.ramps[Solver.One(Settings.kOuter, n)] < plan.corners[n].Ring() - kOver ? kBeside : 0;
                 Pull.Apply(plan, r); if (plan.carried.Contains(n) && !(Free(r, around, plan.Out(r).host, plan.In(r).host, over) && Apart(plan, r))) plan.unfit.Add(n);
             }
             foreach (var x in beside) { string no = Collector.Finish(plan, x.road, x.host, k); if (no != null) return no; }
