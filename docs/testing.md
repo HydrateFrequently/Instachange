@@ -9,6 +9,8 @@ Four steps, decided by the owner on 26 December 2026:
 
 To step 1 belongs `tests/stage.sh`: it runs the player's real tool and panel on a stand-in for the game (`tests/Stage/`), with a made-up city, mouse and keys. Without arguments it repeats the faults that were found that way. With a seed, seconds and a roughness of the land somebody clicks, pulls and undoes by chance, and after each change it checks that the interchange comes to rest, keeps what is locked, and comes back with Undo. It knows nothing of what the game itself refuses, digs or draws.
 
+Before a change of the tool or the solver is merged, `tests/replay.sh <commit before> <commit after> <pull-*.json ...>` repeats pulls that were recorded in the game (`src/Test/Reel.cs`) with both, side by side, and lists each pull that is red now and fitted before, that keeps the player waiting longer, stands still longer, jumps further or ends further from the mouse. What looks worse is repeated twice first, and the middle run counts, because one pull varies from run to run. The recordings hold the land of somebody's city, so they stay out of this repository.
+
 The rest of this page is about steps 3 and 4.
 
 ## What is new in a build

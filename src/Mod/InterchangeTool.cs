@@ -175,7 +175,7 @@ namespace Instachange
         private static float Now => UnityEngine.Time.realtimeSinceStartup;
 
         /// <summary>The plans are for something else from now on.</summary>
-        private void Forget() { m_KindSaid = null; m_Patience.Stop(); m_Drawn = null; m_Reached = null; m_Outline = null; m_Sketch.Forget(); m_SketchedAt = null; m_Wait.Stop(); m_Steady.Forget(); m_Apart.Forget(); m_ArrowsFrom = null; m_Planner.Stop(); m_Planner.ForgetMarks(); m_Marked = null; choice.LetGo(); choice.ForgetOwn(); choice.ForgetLanes(); m_Trials.Clear(); m_Steps.Clear(); m_Taking = null; Laid = null; m_Old = null; m_Asked = null; Change(); }
+        private void Forget() { m_KindSaid = null; m_Patience.Stop(); m_Drawn = null; m_Reached = m_Else = null; m_Outline = null; m_Sketch.Forget(); m_SketchedAt = null; m_Wait.Stop(); m_Steady.Forget(); m_Apart.Forget(); m_ArrowsFrom = null; m_Planner.Stop(); m_Planner.ForgetMarks(); m_Marked = null; choice.LetGo(); choice.ForgetOwn(); choice.ForgetLanes(); m_Trials.Clear(); m_Steps.Clear(); m_Taking = null; Laid = null; m_Old = null; m_Asked = null; Change(); }
         private void Change() { m_Changed = true; m_MovedAt = Now; }
 
         // ---- what the panels show and set ----
@@ -260,7 +260,7 @@ namespace Instachange
             if (m_Placed && (name == "angle" || name == "lanes" || name == "through" || name == "roadLanes" || name == "gap" || name == "elevation" || name == "bend" || name == "secondBend" || name == "rotation" || name.IndexOf(':') > 0)) Hold(); if (name != "advanced") choice.By(name.Substring(name.IndexOf(':') + 1));
             switch (name)
             {
-                case "placed": if (on == m_Placed || on && !CanPlace) return; if (on && !Fresh) { m_Aim = Look(m_Aim.at, false); m_LookedAt = Now; m_MovedAt = Now - kRest; } m_Placed = on; m_Pointed = null; m_Steady.Forget(); m_Apart.Forget(); m_ArrowsFrom = null; if (m_Dragged != null) Change(); m_Dragged = null; m_Under = null; if (!on) { m_Pointer = null; choice.LetGo(); } return;
+                case "placed": if (on == m_Placed || on && !CanPlace) return; if (on && !Fresh) { m_Aim = Look(m_Aim.at, false); m_LookedAt = Now; m_MovedAt = Now - kRest; } m_Placed = on; m_Pointed = null; m_Steady.Forget(); m_Apart.Forget(); m_ArrowsFrom = null; if (m_Dragged != null) Change(); m_Dragged = null; m_Under = null; if (!on) { m_Pointer = null; choice.LetGo(); m_Reached = m_Else = null; m_Wait.Stop(); } return;
                 case "advanced": m_Advanced = on; return;
                 case "build": m_BuildNow = true; return;
                 // The same plan is shown again, now with or without the signs for turns that nobody should make.
@@ -318,13 +318,13 @@ namespace Instachange
         /// <summary>Notes how everything is now, right before a change. plan: what is shown, if it is known already.</summary>
         private void Begin(string name, Drawn plan = null)
         {
-            m_Outline = null; m_Sketch.Forget(); m_SketchedAt = null; if (name != "drag") Noted(name); m_Follow = name != "arrow"; m_KindSaid = null; m_Reached = null; m_Wait.Stop();
+            m_Outline = null; m_Sketch.Forget(); m_SketchedAt = null; if (name != "drag") Noted(name); m_Follow = name != "arrow"; m_KindSaid = null; m_Reached = m_Else = null; m_Wait.Stop();
             var back = choice.Keep(); var aim = m_Aim; bool placed = m_Placed; string tile = m_Prefab?.tile.type; plan = plan ?? (Fresh ? m_Trials.Now : null); var plans = plan == null || plan != m_Trials.Now ? null : m_Trials.Plans.ToList();
             // The search may have found nothing that fits, and what came nearest was taken by the game all the same: then it is not among the plans, and without it nothing would come back.
             if (plans != null && !plans.Contains(plan)) plans.Insert(0, plan);
             m_Start = () =>
             {
-                back(); if (tile != null) Show(tile); m_Aim = aim; m_Placed = placed; m_Pointer = aim?.at; m_Dragged = m_Under = null; m_Reached = null; m_Wait.Stop(); m_Over = null; m_TurnFrom = null; m_Turned = m_Relax = m_Click = false; m_KindSaid = null; m_ArrowsOf = m_Marked = null;
+                back(); if (tile != null) Show(tile); m_Aim = aim; m_Placed = placed; m_Pointer = aim?.at; m_Dragged = m_Under = null; m_Reached = m_Else = null; m_Wait.Stop(); m_Over = null; m_TurnFrom = null; m_Turned = m_Relax = m_Click = false; m_KindSaid = null; m_ArrowsOf = m_Marked = null;
                 m_Planner.Stop(); m_Planner.ForgetMarks(); m_Old = plan ?? m_Old; m_Trials.Clear(); Change(); m_MovedAt -= kRest;
                 // What was shown comes back at once and is just the same. Where it was still searched for, or the city has changed, the search begins again.
                 if (plans == null || !Alive(plan)) return; m_Asked = aim; m_Changed = m_Cut = false; m_Round = 0; m_Trials.Take(plans, true); m_Trials.Step(plans.IndexOf(plan) - m_Trials.Which);
@@ -601,7 +601,7 @@ namespace Instachange
                 var grabbed = m_Dragged.Value; bool stuck = m_Reached == null && !m_DragPlan.Broken && Calm.s_Like == Calm.Like.Now && Calm.Stays(grabbed.knob), firm = Calm.Firm(grabbed.knob, Alone, OverRamp ? 0 : Dragged() - grabbed.value); int steps = m_Steps.Count;
                 End(); m_Old = m_Live; m_Trials.Clear(); m_Dragged = null; m_Bending = false; if (m_GrabKey != null) m_Apart.Drop(m_GrabKey); Change(); m_MovedAt -= kRest; m_Relax = choice.Holds; m_Home = null; m_Short = Calm.Live.behind >= kGone; m_Wait.Begin(Now);
                 // Nothing fitted on the whole way of a ramp. If nothing fits now that it is let go either, all is as before the pull. Otherwise it would stay red, with a size of its own in the way of every other change.
-                if (stuck) { m_Reached = m_DragPlan; m_Counted = m_Steps.Count > steps; if (refused && firm) GoBack(); } return false;
+                if (stuck) { m_Reached = m_DragPlan; m_Counted = m_Steps.Count > steps; if (refused && firm) GoBack(); } else if (m_Reached == null) { m_Else = m_DragPlan; m_Counted = m_Steps.Count > steps; } return false;
             }
             var plan = Shaped; if (plan != m_HandlesOf) { m_HandlesOf = plan; m_Handles = plan?.Handles() ?? new List<Drawn.Handle>(); }
             Stand(plan); Spread(plan); Pointed.Spot? on = null; bool back = pressed && Moves;
@@ -680,9 +680,12 @@ namespace Instachange
         /// <summary>Let go where nothing fits, whatever gives way, it goes back to the last shape that did, instead of on to one that looks quite different and is red.</summary>
         private void Return()
         {
+            if (m_Else != null && m_Dragged == null && !m_Relax && Fresh && !m_Planner.Busy && m_Trials.Done) { bool none = Plan == null; m_Else = null; if (none) { m_Reached = m_DragPlan; GoBack(); return; } }
             if (m_Reached == null || m_Dragged != null || m_Relax || !Fresh || m_Planner.Busy || !m_Trials.Done) return; if (m_Trials.Now != null && !m_Trials.Now.Broken) { m_Reached = null; return; }
             GoBack();
         }
+        /// <summary>What was grabbed, where a pull that fits nowhere still shows its red shape: the end of a road, and an interchange that was red before. In the short time after letting go the search may not even find a red one. Then this comes back, so that the map never stays empty.</summary>
+        private Drawn m_Else;
         private void GoBack()
         {
             if (m_Reached == m_DragPlan) { if (m_Counted) m_Steps.Drop("drag"); m_Start(); return; }

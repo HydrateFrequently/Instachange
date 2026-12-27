@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Repeats pulls that were recorded in the game (src/Test/Reel.cs) with the real tool of two builds, and says where the second one is worse than the first. Needs the .NET SDK 8 and python3, not the game.
+#   tests/replay.sh <commit before> <commit after, or . for the files as they are> <recorded pulls: pull-*.json ...>
+# The recordings hold the land of somebody's city, so they never go into the repository. A pull that looks worse is repeated before it counts. Ends with 1 when something got worse.
+set -euo pipefail
+here="$(cd "$(dirname "$0")/.." && pwd)"; before="$1"; after="$2"; shift 2; files=(); for f in "$@"; do files+=("$(realpath "$f")"); done
+work="${REPLAY_WORK:-$(mktemp -d)}"; mkdir -p "$work"
+build() { # name, commit
+  local tree="$here" sign; if [ "$2" != . ]; then tree="$work/$1-tree"; [ -d "$tree" ] || git -C "$here" worktree add -q --detach "$tree" "$2"; fi; sign="V$(git -C "$tree" rev-parse --short=8 HEAD)"; mkdir -p "$work/$1"
+  cat > "$work/$1/s.csproj" <<X
+<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><NoWarn>\$(NoWarn);CS0649;CS0169;CS0414;CS8981;CS0660;CS0661;CS0108</NoWarn><TargetFramework>net8.0</TargetFramework><OutputType>Exe</OutputType><LangVersion>latest</LangVersion><EnableDefaultCompileItems>false</EnableDefaultCompileItems><InvariantGlobalization>true</InvariantGlobalization><DefineConstants>$sign</DefineConstants></PropertyGroup><ItemGroup><Compile Include="$here/tests/Replay/Run.cs;$here/tests/Stage/Game.cs;$here/tests/Stage/Mod.cs;$here/tests/Stage/Player.cs;$here/tests/Api/FakeCity.cs;$tree/src/Tool/**/*.cs;$tree/src/Api/**/*.cs;$tree/src/Solver/**/*.cs;$tree/src/Mod/InterchangeTool.cs;$tree/src/Mod/Panels.cs;$tree/src/Mod/Hand.cs;$tree/src/Mod/Arrows3D.cs"/><PackageReference Include="Newtonsoft.Json" Version="13.0.3"/></ItemGroup></Project>
+X
+  (cd "$work/$1" && dotnet build -c Release -v quiet -nologo -o bin s.csproj 1>&2)
+}
+build before "$before"; build after "$after"
+both() { dotnet "$work/before/bin/s.dll" pulls "$@" >> "$work/before.txt" & dotnet "$work/after/bin/s.dll" pulls "$@" >> "$work/after.txt" & wait; } # side by side, so that both have the same computer
+rm -f "$work/before.txt" "$work/after.txt"; both "${files[@]}"
+for again in 1 2; do mapfile -t worse < <(python3 "$here/tests/Replay/compare.py" "$work/before.txt" "$work/after.txt" --names); [ ${#worse[@]} -gt 0 ] || break; some=(); for f in "${files[@]}"; do for w in "${worse[@]}"; do case "$f" in *"$w"*) some+=("$f");; esac; done; done; both "${some[@]}"; done
+echo "Lines of both: $work/before.txt, $work/after.txt"; python3 "$here/tests/Replay/compare.py" "$work/before.txt" "$work/after.txt"

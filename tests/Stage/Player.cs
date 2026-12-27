@@ -16,6 +16,10 @@ internal sealed class Player
     public readonly InterchangeTool tool = new InterchangeTool(); public readonly PanelSystem panel; private readonly InterchangeTooltips m_Tips; public readonly FakeCity city; private const BindingFlags kAll = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
     /// <summary>A private field of the tool.</summary>
     public T Get<T>(string name) => (T)typeof(InterchangeTool).GetField(name, kAll).GetValue(tool);
+    private bool Has(string name) { var f = typeof(InterchangeTool).GetField(name, kAll); return f != null && f.GetValue(tool) != null; }
+    private bool Settled { get { var x = typeof(InterchangeTool).GetProperty("Settled", kAll); return x == null ? !Get<bool>("m_Relax") && !Get<Planner>("m_Planner").Busy : (bool)x.GetValue(tool); } }
+    public void Put(string name, object v) => typeof(InterchangeTool).GetField(name, kAll).SetValue(tool, v);
+    public void Call(string name) => typeof(InterchangeTool).GetMethod(name, kAll, null, Type.EmptyTypes, null).Invoke(tool, null);
     public Choice Choice => tool.choice; public double away = 1100;
     /// <summary>Which plans the game takes. It says so only some frames after it was shown.</summary>
     public Func<Drawn, bool> takes = p => true;
@@ -58,15 +62,15 @@ internal sealed class Player
 
     // ---- what it waits for ----
 
-    public bool Searching => tool.Searching || !tool.Settled || Get<bool>("m_Relax") || Get<Drawn>("m_Reached") != null || Choice.Switching || tool.Plan != null && !tool.Shown;
+    public bool Searching => tool.Searching || !Settled || Get<bool>("m_Relax") || Has("m_Reached") || Choice.Switching || tool.Plan != null && !tool.Shown;
     /// <summary>Until nothing changes any more. False when that takes too long.</summary>
     public bool Rest(double most = 25)
     {
         double end = UnityEngine.Time.realtimeSinceStartup + most; int calm = 0; while (UnityEngine.Time.realtimeSinceStartup < end) { Frame(); if (Searching) calm = 0; else if (++calm > 12) return true; } return false;
     }
-    public string Wait => $"searching {tool.Searching}, settled {tool.Settled}, relax {Get<bool>("m_Relax")}, reached {Get<Drawn>("m_Reached") != null}, switching {Choice.Switching}, fresh {tool.Fresh}, shown {tool.Shown}, plan {tool.Plan?.type}, refused {tool.Refused?.said}";
+    public string Wait => $"searching {tool.Searching}, settled {Settled}, relax {Get<bool>("m_Relax")}, reached {Has("m_Reached")}, switching {Choice.Switching}, fresh {tool.Fresh}, shown {tool.Shown}, plan {tool.Plan?.type}, refused {tool.Refused?.said}";
     /// <summary>What keeps it from being built.</summary>
-    public string Why => $"[raw refused {Get<Planner>("m_Planner").Refused?.title}/{Get<Planner>("m_Planner").Refused?.said}, near {Get<Planner>("m_Planner").Near?.type}, trials now {Get<Trials>("m_Trials").Now?.type} done {Get<Trials>("m_Trials").Done} plans {Get<Trials>("m_Trials").Plans.Count} stuck {Get<Trials>("m_Trials").Stuck}, wait on {Get<Calm.Limit>("m_Wait").On}, holds {Choice.Holds}, home {Get<Drawn>("m_Home") != null}, last {tool.Last?.type}] plan {tool.Plan?.type}, broken {tool.Plan?.Broken}, joined {tool.Plan?.joined}, limit {(tool.Plan == null ? null : Caution.Limit(tool.Plan, Choice.Locked))}, {Wait}, preview {(Get<Drawn>("m_Preview") == tool.Plan)}, frames {Get<int>("m_Frames")}, ditch wet {Get<bool>("m_Wet")}, trouble {string.Join("; ", tool.Plan?.faults ?? new List<string>())}";
+    public string Why => $"[raw refused {Get<Planner>("m_Planner").Refused?.title}/{Get<Planner>("m_Planner").Refused?.said}, near {Get<Planner>("m_Planner").Near?.type}, trials now {Get<Trials>("m_Trials").Now?.type} done {Get<Trials>("m_Trials").Done} plans {Get<Trials>("m_Trials").Plans.Count} stuck {Get<Trials>("m_Trials").Stuck}, holds {Choice.Holds}, , last {tool.Last?.type}] plan {tool.Plan?.type}, broken {tool.Plan?.Broken}, joined {tool.Plan?.joined}, limit {(tool.Plan == null ? null : Caution.Limit(tool.Plan, Choice.Locked))}, {Wait}, preview {(Get<Drawn>("m_Preview") == tool.Plan)}, frames {Get<int>("m_Frames")}, ditch wet {Get<bool>("m_Wet")}, trouble {string.Join("; ", tool.Plan?.faults ?? new List<string>())}";
     public bool Good => tool.Plan != null && !tool.Plan.Broken && tool.Buildable;
 
     /// <summary>Puts it down at a place. False when it can't be.</summary>
