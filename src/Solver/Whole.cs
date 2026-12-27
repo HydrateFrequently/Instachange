@@ -118,7 +118,7 @@ namespace RampSolver
             {
                 var o = Other(plan, t); if (o == null) continue; any = true;
                 var r = t.Beside(t.name + "-", -t.beside, false); r.kind = Kind.Main; r.both = r.twoWay = true; r.lanes = t.lanes + o.lanes; r.width = t.all; r.street = t.street;
-                for (int i = 0; i < r.Count; i++) r.y[i] = (t.y[i] + o.Height(o.Nearest(r.p[i]))) / 2;
+                for (int i = 0; i < r.Count; i++) r.y[i] = (r.y[i] + o.Height(o.Nearest(r.p[i]))) / 2; // on a bend the line between the two can have one place more or less than either
                 if (t.floor != null) r.floor = r.y.ToArray();
                 foreach (var m in plan.mouths) if (m.host == t || m.host == o) { m.station = r.Nearest(m.host.At(m.station, out _)); m.against = m.host == o; m.host = r; }
                 foreach (var j in plan.joints) if (Array.IndexOf(j.names, t.name) >= 0 || Array.IndexOf(j.names, o.name) >= 0) j.names = j.names.Where(n => n != t.name && n != o.name).Concat(new[] { r.name }).ToArray();

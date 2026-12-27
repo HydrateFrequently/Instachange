@@ -26,22 +26,23 @@ internal static class Play
     private static int Main(string[] args)
     {
         if (args.Length > 0 && args[0] == "checks") { int n = Checks.Run(); Environment.Exit(n); return n; }
+        if (args.Length > 0 && args[0] == "loose") return Loose.Run(int.Parse(args[1]), double.Parse(args[2], CultureInfo.InvariantCulture), double.Parse(args[3], CultureInfo.InvariantCulture), args.Length > 4 ? args[4] : null);
         int seed = args.Length > 0 ? int.Parse(args[0]) : 1; double seconds = args.Length > 1 ? double.Parse(args[1], CultureInfo.InvariantCulture) : 60, rough = args.Length > 2 ? double.Parse(args[2], CultureInfo.InvariantCulture) : 0; string only = args.Length > 3 ? args[3] : null;
-        var random = new Random(seed); Func<double> chance = random.NextDouble; var city = Land(rough, seed); double end = UnityEngine.Time.realtimeSinceStartup + seconds; double refuse = double.TryParse(Environment.GetEnvironmentVariable("REFUSE"), NumberStyles.Float, CultureInfo.InvariantCulture, out double rf) ? rf : 0;
+        var random = new Random(seed); Func<double> chance = random.NextDouble; var city = Land(rough, seed); double end = UnityEngine.Time.realtimeSinceStartup + seconds; if (Environment.GetEnvironmentVariable("LEFT") != null) city.left = true; if (rough > 0 && chance() < 0.5) { double level = 500 - rough / 3; city.water = v => city.ground(v) < level ? level : (double?)null; } double refuse = double.TryParse(Environment.GetEnvironmentVariable("REFUSE"), NumberStyles.Float, CultureInfo.InvariantCulture, out double rf) ? rf : 0;
         var p = new Player(city); p.takes = d => refuse <= 0 || (uint)(d.key ?? "").GetHashCode() % 1000 >= refuse * 1000; var tool = p.tool; var c = p.Choice; int spot = 0;
         while (UnityEngine.Time.realtimeSinceStartup < end)
         {
             var types = Solver.Recipes.Where(r => !r.drawn && Catalog.Of(r.name) != null && (only == null || r.name.StartsWith(only, StringComparison.Ordinal))).ToList(); var type = types[random.Next(types.Count)]; V at = new V(spot % 5 * 5000, spot / 5 * 5000); spot++; s_Did.Clear();
             try
             {
-                if (chance() < 0.3) { double a = chance() * 180; V way = V.Along(a * Math.PI / 180); lock (city) city.Highway(at - way * 1500, at + way * 1500); s_Did.Add("a highway at " + N(a)); }
+                if (chance() < 0.7) { lock (city) s_Did.Add(Loose.Roads(city, at, random)); }
                 tool.Set("placed", 0); tool.Set("reset", 1); s_Did.Add("picks " + p.Pick(type.name)); if (!p.Place(at)) { Add("not placed"); var bad = p.Trouble(); foreach (var t in bad) Wrong("log", t); continue; }
                 Add("placed"); string first = Told(p); int depth = 0; var firstShape = Shape(tool.Plan); bool firstGood = p.Good;
                 for (int i = 0; i < 14 && UnityEngine.Time.realtimeSinceStartup < end; i++)
                 {
                     var before = tool.Plan; bool good = p.Good; string told = Told(p), shape = Shape(before); int steps = Steps(p); double t0 = UnityEngine.Time.realtimeSinceStartup; string did = Act(p, chance, random, out string kind, out Action undoBySetting, out bool pull); if (did == null) continue;
                     s_Did.Add(did); if (s_Say) Console.WriteLine($"  {did}"); bool rested = p.Rest(); double took = UnityEngine.Time.realtimeSinceStartup - t0; if (!s_Waits.TryGetValue(kind, out var w)) s_Waits[kind] = w = new List<double>(); w.Add(took); Add("did " + kind);
-                    foreach (var t in p.Trouble()) Wrong("log", t); if (!rested) { Wrong("no rest", did + ": " + p.Wait); break; }
+                    foreach (var t in p.Trouble()) Wrong("log", t); if (!rested) { string wait = p.Wait; bool later = p.Rest(90); Wrong("no rest", did + ": " + wait + (later ? $"; it rests after {N(UnityEngine.Time.realtimeSinceStartup - t0)} s" : "; never")); break; }
                     if (!tool.Placed) { if (kind != "key") Wrong("not placed any more", did); break; }
                     try { JObject.Parse(p.panel.GetType().GetMethod("State", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(p.panel, null).ToString()); } catch (Exception e) { Wrong("panel", e.ToString()); }
                     s_Did[s_Did.Count - 1] += p.Good ? " (ok)" : tool.Plan == null ? " (none)" : " (red)"; if (!p.Good) Add("red after " + kind); Check(p, did, kind, before, good, pull);
@@ -49,7 +50,7 @@ internal static class Play
                     if (good && !p.Good && refuse <= 0)
                     {
                         // Back by hand: the setting gets its old value again. What fitted then has to fit now.
-                        if (undoBySetting != null && chance() < 0.5) { undoBySetting(); s_Did.Add("sets it back"); p.Rest(); if (!p.Good) Wrong("stuck", $"{did}: red, and setting it back stays red: {tool.Refused?.said} {p.Why}"); else Add("came back by hand"); foreach (var t in p.Trouble()) Wrong("log", t); continue; }
+                        if (undoBySetting != null && (s_Back || chance() < 0.5)) { undoBySetting(); s_Did.Add("sets it back"); p.Rest(); if (!p.Good) Wrong("stuck", $"{did}: red, and setting it back stays red: {tool.Refused?.said}\n   was {shape}\n   now {Shape(tool.Plan)}\n   {p.Why}"); else Add("came back by hand"); foreach (var t in p.Trouble()) Wrong("log", t); continue; }
                     }
                     if ((!p.Good || chance() < 0.15) && tool.Undoes == "step" && now == steps + 1)
                     {
@@ -74,19 +75,25 @@ internal static class Play
     {
         var plan = p.tool.Plan; if (plan == null) { if (p.tool.Last == null && p.tool.Refused == null) Wrong("nothing", did + ": neither a plan nor a reason"); return; } if (pull && good && plan.Broken && Calm.Stays(s_Knob)) Wrong("pull red", $"{did}: {p.tool.Refused?.said}");
         if (plan.Broken) return; var c = p.Choice; foreach (var x in plan.used) if (x.Key != Ends.kArms && c.Locked(x.Key) is double set && Math.Abs(set - x.Value) > 0.11) Wrong("lock", $"{did}: {x.Key} is locked at {N(set)}, and the plan has {N(x.Value)}");
-        if (c.type != null && plan.type != c.type.name) Wrong("type", $"{did}: {plan.type} for {c.type.name}"); if (plan.flipped != c.flip) Wrong("flip", did);
+        if (c.type != null && !c.IsMixed && plan.type != c.type.name) Wrong("type", $"{did}: {plan.type} for {c.type.name}"); if (plan.flipped != c.flip) Wrong("flip", did);
         // Only Shift makes one ramp different.
         if (kind == "pull" && before != null && before.type == plan.type) foreach (var g in before.used.Where(x => x.Key.Contains('@')).GroupBy(x => x.Key.Split('@')[0])) { var was = g.ToList(); if (was.Count < 2 || was.Any(x => !plan.used.ContainsKey(x.Key))) continue; double a = was.Max(x => x.Value) - was.Min(x => x.Value), b = was.Max(x => plan.used[x.Key]) - was.Min(x => plan.used[x.Key]); if (Math.Abs(a - b) > 1) Wrong("uneven", $"{did}: {g.Key} spread {N(a)} to {N(b)}"); }
     }
     private static string s_Knob;
+    /// <summary>Mostly settings, and each that turns the interchange red is set back by hand.</summary>
+    private static readonly bool s_Back = Environment.GetEnvironmentVariable("BACK") != null;
 
     private static string Act(Player p, Func<double> chance, Random random, out string kind, out Action back, out bool pull)
     {
-        var tool = p.tool; var c = p.Choice; back = null; pull = false; double what = chance(); kind = "";
+        var tool = p.tool; var c = p.Choice; back = null; pull = false; double what = s_Back && chance() < 0.7 ? 0.5 + chance() * 0.5 : chance(); kind = "";
         if (what < 0.38)
         {
             p.See(tool.Target.at); p.Run(12); var all = p.Points(); if (all.Count == 0) return null; var h = all[random.Next(all.Count)]; bool shift = chance() < 0.35; double a = chance() * Math.PI * 2, far = 5 + chance() * chance() * 260; V by = V.Along(a) * far; s_Knob = h.knob; double secs = chance() < 0.3 ? 0.05 : chance() * 1.2;
             kind = shift ? "pull with Shift" : "pull"; pull = true; int undone = Steps(p); if (!p.Pull(h, by, secs, shift)) { return null; } return $"{kind} {h.own ?? h.knob} by {N(by.x)} {N(by.z)} in {N(secs)} s";
+        }
+        if (what < 0.43)
+        {
+            p.See(tool.Target.at); p.Run(12); var all = p.Points().Where(x => x.track != null && Choice.Becomes(tool.Plan ?? tool.Last, x.track) != null).ToList(); if (all.Count == 0) return null; var h = all[random.Next(all.Count)]; p.Point(p.Stands(h)); p.Run(8); p.Point(p.Stands(h)); p.Run(2); p.Keys(false, true); p.Run(1); string was = c.Told(); p.Click(); p.Keys(false, false); if (c.Told() == was) return null; kind = "switch"; return "Ctrl + click on " + (h.own ?? h.knob);
         }
         if (what < 0.5) { p.See(tool.Target.at); p.Run(12); var all = p.Arrows().Where(x => !x.off).ToList(); if (all.Count == 0) return null; var a = all[random.Next(all.Count)]; kind = "arrow"; return p.Arrow(a) ? $"arrow {a.ramp ?? (a.first ? "first" : "second")} {(a.up ? "up" : "down")}" : null; }
         if (what < 0.72)

@@ -72,6 +72,19 @@ internal sealed class FakeCity : ICity, IGame
         return r;
     }
 
+    /// <summary>Builds a plan as the game does: what it replaces goes, and it joins the nodes that are there. Gives back what takes it all away again.</summary>
+    public Action Build(Drawn plan)
+    {
+        var gone = plan.remove.Distinct().Select(id => m_Roads[id]).ToList(); foreach (var s in gone) Remove(s.id); var nodes = plan.nodes.Select(n => n.joins ?? AddNode(n.at)).ToArray(); var made = new List<Id>();
+        foreach (var x in plan.roads)
+        {
+            var s = new Segment { id = New(), start = nodes[x.from], end = nodes[x.to], type = Type(x.prefab), curve = new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]), width = Type(x.prefab).width };
+            s.Lanes(new KeyValuePair<double, bool>[0], left); Add(s); made.Add(s.id);
+        }
+        return () => { foreach (var id in made) Remove(id); foreach (var s in gone) Add(s); };
+    }
+    private void Add(Segment s) { m_Roads[s.id] = s; m_Nodes[s.start].ends.Add(s.id); m_Nodes[s.end].ends.Add(s.id); }
+
     /// <summary>Both carriageways of a straight highway from one place to another, with a node every so many metres. The first list runs that way.</summary>
     public List<Id>[] Highway(V from, V to, double gap = 24, double every = 100, string type = "Highway Oneway - 3 lanes", Func<V, double> height = null)
     {
