@@ -24,14 +24,10 @@ namespace Instachange
     {
         private EntityQuery m_Icons;
 
-        /// <summary>The search is over, nothing else will be tried, and the game has said what it thinks of what is shown.</summary>
-        internal bool Rests => m_Aim != null && Fresh && !m_Relax && !choice.Switching && !m_Planner.Busy && (m_Trials.Settled || m_Trials.Plans.Count == 0) && (Plan == null ? Refused != null : Shown && m_Frames >= 8);
         internal IReadOnlyList<Drawn.Handle> Handles => m_Handles;
         internal bool Opened => m_Placed;
         /// <summary>How many changes Undo can take back.</summary>
         internal int Backs => m_Steps.Count;
-        /// <summary>The line that the log got last about a wait, and its seconds after letting go. Only while TestSystem.Clock is on.</summary>
-        internal string Waited; internal double WaitedFor; internal int WaitedShapes;
         /// <summary>Lines at the mouse show what is pulled, and how far they lie beside the road of the shape. Null while there is nothing to compare, or when nothing can be drawn where the mouse is.</summary>
         internal bool HasLines => m_Outline != null;
         internal double? LinesOff => m_Dragged == null || m_Outline == null || m_Live == null || m_None || m_Snap != null ? (double?)null : Outline.Off(m_Outline, m_Live, Outline.Thing(m_Dragged.Value, m_Dragged.Value.track ?? m_DragTrack));
@@ -77,6 +73,14 @@ namespace Instachange
                 var all = Marked(); V at = m_Aim?.at ?? new V(); marked = "; " + (all.Count == 0 ? "no mark" : string.Join(", ", all.GroupBy(x => x.Key).Select(g => { var p = g.First().Value; return FormattableString.Invariant($"{g.Count()} {g.Key} at {p.x - at.x:0},{p.z - at.z:0}"); }))) + $", {Red()} roads red"; Keep(m_Preview, marked, all);
             }
             catch (Exception e) { marked = "; marks: " + e.Message; }
+        }
+
+        /// <summary>A shape that the game refused, for a file: see Reel.</summary>
+        private void Keep(Drawn plan, string marked, List<KeyValuePair<string, float3>> marks)
+        {
+            if (!m_WaitOn || TestSystem.Running || m_Aim == null || plan == null || m_Kept.Count(x => x.name == kRefused) >= kWait) return;
+            var wrong = new List<KeyValuePair<string, float3>>(); using (var all = GetEntityQuery(ComponentType.ReadOnly<Error>()).ToEntityArray(Allocator.Temp)) foreach (var e in all) wrong.Add(new KeyValuePair<string, float3>(What(e), Where(e)));
+            Func<KeyValuePair<string, float3>, KeyValuePair<string, P>> flat = x => new KeyValuePair<string, P>(x.Key, new P(new V(x.Value.x, x.Value.z), x.Value.y)); m_Kept.Add(new Kept { reel = new Reel(Now, m_Aim, choice, plan, m_LastAsked, marks.Select(flat), wrong.Select(flat)), line = marked, name = kRefused });
         }
 
         /// <summary>What the game marked when it last refused the way back.</summary>

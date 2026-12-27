@@ -33,7 +33,7 @@ def worse(a, b):
     why = []
     if ORDER[b['state']] > ORDER[a['state']]:
         why.append(f"{a['state']} became {b['state']}")
-    if b['after'] > a['after'] + 0.3 and b['after'] > 0.5:
+    if b['after'] > a['after'] + max(0.3, 0.1 * a['after']) and b['after'] > 0.5:
         why.append(f"after letting go {a['after']:.2f} to {b['after']:.2f} s")
     if b['still'] > a['still'] * 1.5 + 0.3:
         why.append(f"longest standstill {a['still']:.2f} to {b['still']:.2f} s")

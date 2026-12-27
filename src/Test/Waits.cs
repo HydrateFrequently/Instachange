@@ -20,10 +20,13 @@ namespace Instachange
         /// <summary>A line that tells of nothing else follows no later than this.</summary>
         public bool Runs => m_What != null;
 
+        /// <summary>This would only be the next step of the change that is waited for.</summary>
+        public bool Same(string what, bool pull) => Runs && !pull && !m_Pull && m_What == what;
+
         /// <summary>Something is taken in the hand (pull) or changed at once. The same slider moved on is still one change. Gives the line of what had not come to rest yet, or null.</summary>
         public string Begin(double now, string what, bool pull, object shown)
         {
-            if (!pull && !m_Pull && m_What == what) { m_Changes++; Shapes = 0; m_LetGo = now; m_Solver = 0; return null; }
+            if (Same(what, pull)) { m_Changes++; Shapes = 0; m_LetGo = now; m_Solver = 0; return null; }
             string cut = Runs && (m_Pull ? m_LetGo >= 0 : true) ? Line(m_Last, "not at rest before the next change") : null;
             m_What = what; m_Pull = pull; m_Changes = 1; Shapes = 0; m_Frames = 0; m_From = m_Last = m_Changed = now; m_LetGo = pull ? -1 : now; m_First = -1; m_Still = m_Solver = m_Slowest = m_Jump = m_Behind = m_Metres = m_Hand = 0; m_Shown = shown; return cut;
         }
@@ -31,6 +34,8 @@ namespace Instachange
         /// <summary>The mouse has gone so many metres from where it took hold.</summary>
         public void Hand(double now, double metres) { if (Math.Abs(metres - m_Metres) > 0.5) { m_Metres = metres; m_Hand = now; } }
         public void LetGo(double now) { if (m_Pull && Runs) m_LetGo = now; }
+        /// <summary>The change still goes on, because the mouse button is held.</summary>
+        public void Goes(double now) { if (!Runs || m_Pull) return; m_LetGo = now; m_Solver = 0; Shapes = 0; }
         /// <summary>It was only a click.</summary>
         public void Forget() { m_What = null; }
 

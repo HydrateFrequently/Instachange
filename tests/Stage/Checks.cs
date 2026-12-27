@@ -9,7 +9,7 @@ internal static class Checks
 {
     public static int Run()
     {
-        int wrong = 0; foreach (var c in new (string name, Func<string> run)[] { ("an interchange that the search only came near to comes back too", Near), ("the end of a road over a two-way highway can be pulled aside", Aside), ("a pull never leaves the map empty", Empty), ("a pull with Shift that has no room stays without trace", NoRoom), ("a square keeps its shape while the interchange follows the mouse", Follows) })
+        int wrong = 0; foreach (var c in new (string name, Func<string> run)[] { ("an interchange that the search only came near to comes back too", Near), ("the end of a road over a two-way highway can be pulled aside", Aside), ("a pull never leaves the map empty", Empty), ("a pull with Shift that has no room stays without trace", NoRoom), ("a square keeps its shape while the interchange follows the mouse", Follows), ("each kind of change is kept in a file, and can be read again", Recorded) })
         {
             string said; try { said = c.run(); } catch (Exception e) { said = e.ToString(); } Console.WriteLine((said == null ? "ok    " : "WRONG ") + c.name + (said == null ? "" : ": " + said)); if (said != null) wrong++;
         }
@@ -82,5 +82,21 @@ internal static class Checks
             }
         }
         return null;
+    }
+
+    /// <summary>A square, a slider in some steps, the turning of the whole with the mouse and a level arrow: one file each. The last step leads to how everything is set at the end.</summary>
+    private static string Recorded()
+    {
+        string folder = System.IO.Path.Combine(Colossal.PSI.Environment.EnvPath.kUserDataPath, "ModsData", "Instachange", "pulls"); Func<List<Newtonsoft.Json.Linq.JObject>> read = () => !System.IO.Directory.Exists(folder) ? new List<Newtonsoft.Json.Linq.JObject>() : System.IO.Directory.GetFiles(folder, "change-*.json").Select(f => Newtonsoft.Json.Linq.JObject.Parse(System.IO.File.ReadAllText(f))).ToList();
+        var p = new Player(Play.Land(6, 5)); p.tool.Set("reset", 1); p.Pick("Stack"); if (!p.Place(new V())) return "not placed"; p.Run(30); var had = new HashSet<string>(read().Select(o => o.ToString()));
+        Func<string, Action, int, string> one = (name, change, least) =>
+        {
+            change(); p.Rest(); string now = p.Choice.Told(); p.Run(40); System.Threading.Thread.Sleep(300); var all = read().Where(o => had.Add(o.ToString())).ToList(); if (all.Count != 1 || (string)all[0]["change"] != name) return $"{name}: {all.Count} files, {string.Join(", ", all.Select(o => o["change"]))}, {string.Join("; ", p.Trouble())}";
+            var file = all[0]; if (file["steps"].Count() < least) return $"{name}: {file["steps"].Count()} steps"; foreach (var s in file["steps"]) foreach (var x in (Newtonsoft.Json.Linq.JObject)s[1]) file["choice"][x.Key] = x.Value; return Reel.Chosen(file).Told() == now ? null : $"{name}: other settings\n{Reel.Chosen(file).Told()}\nnot\n{now}";
+        };
+        int square = Preset.Of("Stack").ToList().FindIndex(s => s.fits != null && s.Fits(p.Choice, p.tool.Target)); if (square < 0) return "no square that fits only sometimes";
+        return one("preset", () => p.tool.Set("preset", square), 1) ?? one("fix:flyover_radius", () => { foreach (double v in new[] { 210.0, 220, 230 }) { p.tool.Set("fix:flyover_radius", v); p.Run(3); } }, 3)
+            ?? one("turn", () => { p.Over(p.tool.Target.at + new V(400, 300)); p.Frame(); p.tool.secondaryApplyAction.pressed = true; p.Frame(); var m = Game.Input.InputManager.instance.mousePosition; for (int i = 1; i < 6; i++) { p.Point(new V(m.x + 15 * i, m.y)); p.Run(20); } p.tool.secondaryApplyAction.pressed = false; p.Frame(); }, 5)
+            ?? one("arrow", () => { p.See(p.tool.Target.at); p.Run(12); var a = p.Arrows().First(x => !x.off); p.Arrow(a); }, 1);
     }
 }

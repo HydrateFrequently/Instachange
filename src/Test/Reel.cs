@@ -16,7 +16,7 @@ namespace Instachange
     {
         /// <summary>The heights are taken as the solver takes them, see Place.Land.</summary>
         public const double kCell = Place.kCell, kReach = Place.kReach; public const int kRows = 2 * (int)(kReach / kCell) + 1;
-        private readonly JObject m_All; private readonly JArray m_Mouse = new JArray(), m_Asked = new JArray(), m_Drawn = new JArray(), m_Land = new JArray(); private readonly double m_From; private readonly V m_At; private double m_X = double.NaN, m_Z;
+        private readonly JObject m_All; private readonly JArray m_Mouse = new JArray(), m_Asked = new JArray(), m_Drawn = new JArray(), m_Land = new JArray(); private readonly double m_From; private readonly V m_At; private double m_X = double.NaN, m_Z; private JArray m_Steps; private JObject m_Set;
 
         public Reel(double now, Aim aim, Choice choice, Drawn plan, Drawn.Handle h, bool alone, V hand)
         {
@@ -26,6 +26,27 @@ namespace Instachange
                 ["reel"] = 1, ["type"] = plan.type, ["free"] = aim.Free, ["at"] = new JArray(aim.at.x, aim.at.z), ["shift"] = alone, ["knob"] = h.knob, ["track"] = h.track, ["point"] = new JArray(h.at.x, h.at.z), ["hand"] = new JArray(hand.x, hand.z), ["value"] = h.value,
                 ["choice"] = Set(choice), ["used"] = JObject.FromObject(plan.used), ["swapped"] = plan.swapped == null ? null : new JArray(plan.swapped), ["values"] = Calm.Copy(), ["mouse"] = m_Mouse, ["asked"] = m_Asked, ["drawn"] = m_Drawn, ["land"] = m_Land
             };
+        }
+
+        /// <summary>
+        /// Any other change: a slider, a check box, a square, the turning of the whole, a level arrow or the kind of a ramp. The waits there were the longest ones, and only pulls could be repeated.
+        /// name: as the panel calls it. choice: how everything was set right before. arrow: the one that was clicked. ramp: whose kind changes.
+        /// </summary>
+        public Reel(double now, Aim aim, Choice choice, Drawn plan, string name, Drawn.Arrow? arrow, string ramp)
+        {
+            m_From = now; m_At = aim.at; m_Set = Set(choice); m_Steps = new JArray(); m_All = new JObject
+            {
+                ["reel"] = 1, ["change"] = name, ["type"] = plan.type, ["free"] = aim.Free, ["at"] = new JArray(aim.at.x, aim.at.z), ["ramp"] = arrow?.ramp ?? ramp, ["choice"] = m_Set, ["used"] = JObject.FromObject(plan.used), ["swapped"] = plan.swapped == null ? null : new JArray(plan.swapped),
+                ["values"] = Calm.Copy(), ["steps"] = m_Steps, ["asked"] = m_Asked, ["drawn"] = m_Drawn, ["land"] = m_Land
+            };
+            if (arrow != null) { m_All["first"] = arrow.Value.first; m_All["up"] = arrow.Value.up; }
+        }
+
+        /// <summary>A slider goes through many values. Of each step only what is set otherwise than in the one before is kept. Nothing for a pull.</summary>
+        public void Step(double now, Choice choice)
+        {
+            if (m_Steps == null) return; var set = Set(choice); var other = new JObject(); foreach (var x in set) if (!JToken.DeepEquals(x.Value, m_Set[x.Key])) other[x.Key] = x.Value.DeepClone();
+            if (other.Count == 0) return; m_Set = set; m_Steps.Add(new JArray(Since(now), other));
         }
 
         /// <summary>
@@ -44,6 +65,7 @@ namespace Instachange
             if (question != null) Asked(now, question);
         }
 
+        public bool Pulls => m_All["knob"] != null;
         private double Since(double now) => Math.Round(now - m_From, 3);
         public void Mouse(double now, V hand) { double x = Math.Round(hand.x, 2), z = Math.Round(hand.z, 2); if (x == m_X && z == m_Z) return; m_X = x; m_Z = z; m_Mouse.Add(new JArray(Since(now), x, z)); }
         public void Asked(double now, JObject question) => m_Asked.Add(new JObject { ["t"] = Since(now), ["q"] = question.DeepClone() });
@@ -70,11 +92,11 @@ namespace Instachange
         }
 
         private static IEnumerable<FieldInfo> Fields => typeof(Choice).GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic).Where(f => !Choice.Passing(f.Name));
-        private static JObject Set(Choice c) { var r = new JObject(); foreach (var f in Fields) { object v = f.GetValue(c); r[f.Name] = v == null ? null : v is Recipe t ? t.name : JToken.FromObject(v); } return r; }
+        private static JObject Set(Choice c) { var r = new JObject(); foreach (var f in Fields) { object v = f.GetValue(c); r[f.Name] = v == null ? null : v is Recipe t ? t.name : v is Preset s ? new JObject { ["type"] = s.type, ["name"] = s.name } : JToken.FromObject(v); /* a square holds code */ } return r; }
         /// <summary>Everything that the player had set. A field that this version doesn't have is left out, and one that is new stays as it begins.</summary>
         public static Choice Chosen(JObject reel)
         {
-            var c = new Choice(); foreach (var f in Fields) if (reel["choice"][f.Name] is JToken v) f.SetValue(c, v.Type == JTokenType.Null ? null : f.FieldType == typeof(Recipe) ? Solver.Recipes.First(r => r.name == (string)v) : v.ToObject(f.FieldType)); return c;
+            var c = new Choice(); foreach (var f in Fields) if (reel["choice"][f.Name] is JToken v) f.SetValue(c, v.Type == JTokenType.Null ? null : f.FieldType == typeof(Recipe) ? Solver.Recipes.First(r => r.name == (string)v) : f.FieldType == typeof(Preset) ? Preset.Of((string)v["type"]).FirstOrDefault(s => s.name == (string)v["name"]) : v.ToObject(f.FieldType)); return c;
         }
     }
 }

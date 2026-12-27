@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using Instachange;
 using Newtonsoft.Json.Linq;
@@ -25,6 +26,8 @@ internal static class Play
 
     private static int Main(string[] args)
     {
+        // What the recorder has written goes again, unless KEEP says that it is wanted.
+        string kept = Colossal.PSI.Environment.EnvPath.kUserDataPath; AppDomain.CurrentDomain.ProcessExit += (s, e) => { if (!Directory.Exists(kept)) return; if (Environment.GetEnvironmentVariable("KEEP") != null) Console.WriteLine("recorded: " + kept); else Directory.Delete(kept, true); };
         if (args.Length > 0 && args[0] == "checks") { int n = Checks.Run(); Environment.Exit(n); return n; }
         if (args.Length > 0 && args[0] == "loose") return Loose.Run(int.Parse(args[1]), double.Parse(args[2], CultureInfo.InvariantCulture), double.Parse(args[3], CultureInfo.InvariantCulture), args.Length > 4 ? args[4] : null);
         if (args.Length > 0 && args[0] == "chains") { int n = Chains.Run(args); Environment.Exit(n); return n; }
@@ -38,7 +41,7 @@ internal static class Play
             {
                 if (chance() < 0.7) { lock (city) s_Did.Add(Loose.Roads(city, at, random)); }
                 tool.Set("placed", 0); tool.Set("reset", 1); s_Did.Add("picks " + p.Pick(type.name)); if (!p.Place(at)) { Add("not placed"); var bad = p.Trouble(); foreach (var t in bad) Wrong("log", t); continue; }
-                Add("placed"); string first = Told(p); int depth = 0; var firstShape = Shape(tool.Plan); bool firstGood = p.Good;
+                Add("placed"); string first = Told(p); int depth = 0, since = Steps(p); var firstShape = Shape(tool.Plan); bool firstGood = p.Good;
                 for (int i = 0; i < 14 && UnityEngine.Time.realtimeSinceStartup < end; i++)
                 {
                     var before = tool.Plan; bool good = p.Good; string told = Told(p), shape = Shape(before); int steps = Steps(p); double t0 = UnityEngine.Time.realtimeSinceStartup; string did = Act(p, chance, random, out string kind, out Action undoBySetting, out bool pull); if (did == null) continue;
@@ -58,7 +61,7 @@ internal static class Play
                         tool.Set("undo", 1); s_Did.Add("undo"); if (!p.Rest()) Wrong("no rest", "undo: " + p.Wait); if (Told(p) != told) Wrong("undo", did + ": not as before\n" + Differ(told, Told(p))); if (good && !p.Good && refuse <= 0) Wrong("undo red", $"{did}: {tool.Refused?.said} {p.Why}"); else if (good && refuse <= 0 && Shape(tool.Plan) != shape) Wrong("undo shape", $"{did}:\n   was {shape}\n   now {Shape(tool.Plan)}"); foreach (var t in p.Trouble()) Wrong("log", t); Add("undone");
                     }
                 }
-                while (tool.Placed && tool.Undoes == "step" && depth++ < 40) { tool.Set("undo", 1); p.Run(2); } if (tool.Placed && depth > 0) { p.Rest(); if (Told(p) != first) Wrong("undo all", Differ(first, Told(p))); else if (firstGood && refuse <= 0 && !p.Good) Wrong("undo all red", tool.Refused?.said + " " + p.Why); else Add("undone to the start"); }
+                while (tool.Placed && tool.Undoes == "step" && Steps(p) > since && depth++ < 40) { tool.Set("undo", 1); p.Run(2); } if (tool.Placed && depth > 0) { p.Rest(); if (Told(p) != first) Wrong("undo all", Differ(first, Told(p))); else if (firstGood && refuse <= 0 && !p.Good) Wrong("undo all red", tool.Refused?.said + " " + p.Why); else Add("undone to the start"); }
             }
             catch (Exception e) { foreach (var t in p.Trouble()) Wrong("log", t); Wrong("fault", e.ToString()); Game.Tools.ToolBaseSystem.s_Tools.activeTool = tool; p.Hold(false); p.Keys(false, false); }
         }

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Repeats pulls that were recorded in the game (src/Test/Reel.cs) with the real tool of two builds, and says where the second one is worse than the first. Needs the .NET SDK 8 and python3, not the game.
-#   tests/replay.sh <commit before> <commit after, or . for the files as they are> <recorded pulls: pull-*.json ...>
+# Repeats pulls and other changes that were recorded in the game (src/Test/Reel.cs) with the real tool of two builds, and says where the second one is worse than the first. Needs the .NET SDK 8 and python3, not the game.
+#   tests/replay.sh <commit before> <commit after, or . for the files as they are> <recorded: pull-*.json, change-*.json ...>
 # The recordings hold the land of somebody's city, so they never go into the repository. A pull that looks worse is repeated before it counts. Ends with 1 when something got worse.
 set -euo pipefail
 here="$(cd "$(dirname "$0")/.." && pwd)"; before="$1"; after="$2"; shift 2; files=(); for f in "$@"; do files+=("$(realpath "$f")"); done

@@ -27,6 +27,9 @@ namespace Instachange
     {
         public sealed class Log { public void Info(string m) { lock (Stage.log) Stage.log.Add("info " + m); } public void Warn(string m) { lock (Stage.log) Stage.log.Add("WARN " + m); } public void Error(Exception e, string m) { lock (Stage.log) Stage.log.Add("ERROR " + m + ": " + e); } } public static readonly Log log = new Log();
     }
+    /// <summary>What the recorder of a test build (src/Test/Waiting.cs) asks for.</summary>
+    internal static class TestSystem { public static bool Running, Clock; }
+    internal static class TuneSystem { public static string Values => ""; }
     internal static class OptionsPage { public static bool Lines, Listening, FreezePressed; public static bool Tight => Stage.tight; public static string FreezeKey => "H"; }
     internal static class Definitions
     {
@@ -43,4 +46,9 @@ namespace Instachange
         public List<Old> Lay(Entry e, EntityCommandBuffer cb, City c) => new List<Old>(); public Action<Entry> back = e => { }; public void Taken(Entry e, List<Old> l) { all.Remove(e); back(e); }
     }
     internal sealed class CleanTool { public bool Active => false; public bool OnPanel => false; public string State() => "{}"; public void Set(string n, double v) { } public string Says(out int n) { n = 0; return ""; } }
+}
+namespace Colossal.PSI.Environment
+{
+    /// <summary>Where the recorder writes: a folder of this run.</summary>
+    public static class EnvPath { public static readonly string kUserDataPath = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "instachange-stage-" + System.Environment.ProcessId); }
 }
