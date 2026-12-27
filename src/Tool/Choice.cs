@@ -108,10 +108,10 @@ namespace Instachange
         /// </summary>
         public void Drag(Drawn plan, Drawn.Handle h, bool one, double? to)
         {
-            Hold(plan, true, true); m_Rest = null; if (to == null) return;
+            Hold(plan, true, true); m_Rest = null; m_Single = null; if (to == null) return;
             // The bend and the straights of a right turn that got wider by itself (see Ends.Split) belong together.
             if (one && h.own != null && m_Held != null && plan.ramps.TryGetValue(h.own.Replace("outer_radius@", "lead@"), out double straight)) m_Held[h.own.Replace("outer_radius@", "lead@")] = straight;
-            if (one) { Fix(h.own, to.Value, kFine); return; }
+            if (one) { Fix(h.own, to.Value, kFine); m_Single = h.own; return; }
             // From the sizes of the plan where the drag began, not from those of the question before.
             var all = new Dictionary<string, double>(); bool alone = h.own != null && m_Own.ContainsKey(h.own); double by = to.Value - h.value;
             if (h.knob == Settings.kOuter) { foreach (var x in plan.ramps) if (x.Key.StartsWith(Settings.kOuter + "@", StringComparison.Ordinal)) all[x.Key] = x.Value; }
@@ -268,7 +268,7 @@ namespace Instachange
         public void TakeRamp(Drawn plan, string ramp, V from, V by, bool alone)
         {
             double? near; double at; bool held = plan.pulls.TryGetValue(ramp, out var p) && Math.Abs(p.came) > 0.5; if (held) { near = p.at; from = p.place; } else { plan.Through(ramp, from, left, null, out at, out _); near = at; }
-            plan.Through(ramp, from + by, left, near, out at, out double aside); if (p != null && Math.Abs(aside) < kBack) aside = 0; PullRamp(plan, ramp, at, aside); if (alone) return;
+            plan.Through(ramp, from + by, left, near, out at, out double aside); if (p != null && Math.Abs(aside) < kBack) aside = 0; PullRamp(plan, ramp, at, aside); m_Single = alone ? ramp : null; if (alone) return;
             double more = aside - (held ? p.aside : 0);
             foreach (var x in Alike.Of(plan, ramp))
             {
@@ -313,7 +313,14 @@ namespace Instachange
         /// <summary>While sizes give way, nobody needs to see what comes nearest to a try on the way.</summary>
         private bool Giving => m_Firm != null;
         /// <summary>Sizes are held that have not tried to give way yet.</summary>
-        public bool CanGive => m_Step >= 0 && (m_Held != null || m_Firm != null);
+        public bool CanGive => (!Single || m_Went && !SingleTurn) && m_Step >= 0 && (m_Held != null || m_Firm != null);
+        /// <summary>
+        /// The last change was a pull of one ramp alone, with Shift. Then no size gives way for it: where it has no room it stops, as in 0.1.0. Only the right turns beside it are laid anew, unless it is one of them.
+        /// </summary>
+        public bool Single => m_Single != null;
+        private bool SingleTurn => Single && (m_Single.StartsWith("outer_", StringComparison.Ordinal) || m_Single.StartsWith("right", StringComparison.Ordinal) || m_Single.IndexOf("@right", StringComparison.Ordinal) >= 0);
+        /// <summary>The ramp that was pulled, or its size, or null.</summary>
+        private string m_Single;
         /// <summary>The setting that was changed last, and the sizes before the others gave way for it: while the same one moves on they go back as soon as they can.</summary>
         private string m_By;
         private Dictionary<string, double> m_Rest;
@@ -323,6 +330,7 @@ namespace Instachange
         /// <summary>Before each change, with the plan held: name says what is changed.</summary>
         public void By(string name)
         {
+            m_Single = null;
             if (name == m_By && m_Rest != null && m_Held != null) { m_Held = new Dictionary<string, double>(m_Rest); m_Swapped = m_RestSwapped; } else m_Rest = null; m_By = name;
         }
 
@@ -335,7 +343,8 @@ namespace Instachange
         {
             if (m_Step < 0 || m_Held == null && m_Firm == null) return false;
             // First without the right turns that go along: then those are laid anew, before any other size gives way for them.
-            if (plan == null && m_Went) { m_Went = false; m_Free = true; return true; }
+            if (plan == null && m_Went && !SingleTurn) { m_Went = false; m_Free = true; return true; }
+            if (Single) return false;
             if (plan == null && m_Firm == null && MoveOut(said)) return true;
             if (plan != null && (!plan.steeper || m_Steep || m_Step > kLast || Caution.s_Slopes.Any(n => Fixed(n, out _)))) { if (m_Firm != null) { m_Rest = m_Firm; m_RestSwapped = m_FirmSwapped; Hold(plan, false, true); } return false; }
             if (plan != null && m_Fits < 0) m_Fits = m_Step; // steep, but better than nothing
@@ -536,7 +545,7 @@ namespace Instachange
 
         private static readonly System.Reflection.FieldInfo[] s_Fields = typeof(Choice).GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
         /// <summary>What is held or worked out for the plan that is shown: no change of the player's.</summary>
-        private static readonly HashSet<string> s_Own = new HashSet<string> { nameof(m_Held), nameof(m_Along), nameof(m_Went), nameof(m_Free), nameof(m_HeldType), nameof(m_Swapped), nameof(m_Here), nameof(m_Before), nameof(m_After), nameof(m_Next), nameof(m_Back), nameof(m_Take), nameof(m_Loose), nameof(m_Step), nameof(m_Part), nameof(m_Firm), nameof(m_Seen), nameof(m_SeenSwapped), nameof(m_By), nameof(m_Rest), nameof(m_RestSwapped), nameof(m_FirmSwapped), nameof(m_Fits), nameof(m_Steep), nameof(m_Star), nameof(between), nameof(left) };
+        private static readonly HashSet<string> s_Own = new HashSet<string> { nameof(m_Held), nameof(m_Along), nameof(m_Went), nameof(m_Free), nameof(m_HeldType), nameof(m_Swapped), nameof(m_Here), nameof(m_Before), nameof(m_After), nameof(m_Next), nameof(m_Back), nameof(m_Take), nameof(m_Loose), nameof(m_Step), nameof(m_Part), nameof(m_Firm), nameof(m_Seen), nameof(m_SeenSwapped), nameof(m_By), nameof(m_Single), nameof(m_Rest), nameof(m_RestSwapped), nameof(m_FirmSwapped), nameof(m_Fits), nameof(m_Steep), nameof(m_Star), nameof(between), nameof(left) };
 
         /// <summary>Notes everything as it is now. What it returns puts all of it back, as often as it is called. A new field needs nothing here, unless it is of a kind that Copy does not know: a test says so.</summary>
         public Action Keep()

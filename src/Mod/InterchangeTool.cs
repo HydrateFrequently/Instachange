@@ -646,7 +646,7 @@ namespace Instachange
         private void Return()
         {
             if (m_Reached == null || m_Dragged != null || m_Relax || !Fresh || m_Planner.Busy || !m_Trials.Done) return; var to = m_Reached; m_Reached = null; if (m_Trials.Now != null && !m_Trials.Now.Broken) return;
-            m_BackTo(); choice.Settle(); if (!choice.auto) choice.Hold(to, false, true); m_Old = to; m_Trials.Clear(); Change(); m_MovedAt -= kRest; m_Relax = choice.Holds;
+            m_BackTo(); choice.Settle(); if (!choice.auto || choice.Single) choice.Hold(to, false, true); m_Old = to; m_Trials.Clear(); Change(); m_MovedAt -= kRest; m_Relax = choice.Holds;
         }
 
         private void Live() { m_Asked = m_Aim; m_Round = 0; var q = choice.AskOn(m_Aim, m_Live, true, kLiveSeconds); if (choice.CanGive) q["nearest"] = false; m_Planner.Start(q, m_Aim, choice.rotation, true); }
@@ -698,6 +698,8 @@ namespace Instachange
             var kept = choice.Keep(); var aim = m_Aim; m_AskedEnd = () => { kept(); m_Aim = aim; }; m_Gives = true; Live();
         }
 
+        /// <summary>The ramp that is pulled alone has no room to go on with the mouse.</summary>
+        internal bool Stopped => m_Dragged != null && m_Snap == null && m_None && choice.Single;
         /// <summary>The text about the end that is dragged or under the pointer: what it is joined to, or why it does not join what is close to it. Null when there is nothing to say.</summary>
         internal string Joined => m_Dragged != null ? m_Snap?.Link != null ? m_None ? "SNAP_ROOM" : "SNAPPED" : m_Snap?.No : m_Under?.joins != null ? "SNAP_HOLD" : null;
         /// <summary>The end that is dragged is joined to another road now.</summary>

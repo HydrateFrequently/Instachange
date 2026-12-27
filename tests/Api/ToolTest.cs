@@ -420,6 +420,28 @@ internal static class ToolTest
             foreach (string knob in kinds) Check(fits.Contains(knob), $"{type}: no pull of {knob} fits, so nothing is known about it"); Console.WriteLine($"       {type}: {pulls} pulls, {twins} pairs, points of {(kinds.Count == 0 ? "one ramp each" : string.Join(", ", kinds))}");
         });
 
+        // The other half of that rule: with Shift no other ramp changes. One without room stops, and nothing gives way for it (the Turbine let all of its flyovers change until 27 December 2026).
+        foreach (string type in Solver.Recipes.Where(r => !r.drawn).Select(r => r.name)) Test("tool: Shift moves one ramp alone, " + type, () =>
+        {
+            int fit = 0, stopped = 0; Func<string, string> whole = ramp => ramp.Split(' ').First() + ramp.Split(' ').Last(); /* "off A+" and its branch "off right A+" are one ramp */ bool turn(string ramp) => ramp.StartsWith("right", StringComparison.Ordinal);
+            foreach (var city in new[] { new FakeCity(), new FakeCity { ground = v => 500 + 8 * Math.Sin(v.x / 170) + 6 * Math.Cos(v.z / 210) } })
+            {
+                var c = Pick(type); var a = Aim.At(city, new V(), c); var p = Plan(city, c, a, type, type != "Half diamond"); if (p == null) continue; c.Hold(p, true, true);
+                foreach (var h in p.Handles().Where(h => h.own != null && h.track != null && h.knob != Drawn.kBend && h.knob != Settings.kStub).GroupBy(h => h.knob).Select(g => g.First()).ToList()) foreach (double by in new[] { -40.0, -8, 8, 40 })
+                {
+                    var row = Sheet.Find(c.type, h.knob); double to = h.value + by * h.perMetre; if (row == null || to < row.least || to > row.most) continue; var back = c.Keep(); c.By("drag"); c.Drag(p, h, true, to);
+                    var r = Ask(city, c.AskOn(a, p, true, 8).ToString()); int tries = 0; while (!(bool)r["ok"] && c.Again(null, null)) { tries++; r = Ask(city, c.AskOn(a, p, true, 8).ToString()); } string what = $"{type}: {h.own} by {by}";
+                    Check(tries <= 1, $"{what}: {tries} tries to make room"); if (!(bool)r["ok"]) { stopped++; back(); continue; } fit++; var d = Drawn.Of(r["plans"][0], a, 0); Check(!c.Again(d, null), what + ": other sizes give way");
+                    var now = d.Handles().Where(x => x.own != null).GroupBy(x => x.own).ToDictionary(g => g.Key, g => g.First().value); bool own = turn(h.track);
+                    foreach (var x in p.Handles().Where(x => x.own != null && x.track != null && x.own != h.own && x.knob != Drawn.kBend && (own || !turn(x.track))).GroupBy(x => x.own).Select(g => g.First())) if (now.TryGetValue(x.own, out double v)) Check(Math.Abs(v - x.value) < 0.2, $"{what}: {x.own} goes from {x.value:0.0} to {v:0.0}");
+                    // The right turns beside it may have to come along, and nothing else: the ends of a flyover can slide by a little. A C-D road takes the loops on it along.
+                    if (!h.knob.StartsWith("cd_")) foreach (string ramp in p.roads.Select(x => x.track).Where(x => x != null && whole(x) != whole(h.track) && (x.StartsWith("left") || x.StartsWith("loop") || x.StartsWith("on ") || x.StartsWith("off ") || own && turn(x))).Distinct()) Check(Shifted(p, d, ramp) < 6, $"{what}: {ramp} moves by {Shifted(p, d, ramp):0.0} m");
+                    back();
+                }
+            }
+            Console.WriteLine($"       {type}: {fit} pulls fit, {stopped} stop");
+        });
+
         Test("tool: texts beside the pointer cover no point", () =>
         {
             var random = new Random(5); int free = 0, none = 0;
@@ -876,6 +898,8 @@ internal static class ToolTest
                 var main = Sheet.Few(t.Recipe); var rows = Sheet.Of(t.Recipe); Check(main.All(n => rows.Any(r => r.name == n)), t.title + ": a setting that the type does not have");
                 Check(main.Contains("max_height") && main.Count <= 4 && main.Count >= (t.Recipe == null ? 1 : 3), $"{t.title}: {main.Count} settings"); Console.WriteLine($"       {t.title}: {string.Join(", ", main)}");
             }
+            // The panel shows five settings of the ramps without Advanced (kRows in Instachange.mjs), these first and then those of the shape. The length of the ramps is one that 0.1.0 had there.
+            foreach (var t in Catalog.Tiles.Where(t => t.Recipe != null)) { var main = Sheet.Few(t.Recipe); var rows = Sheet.Of(t.Recipe).Where(r => r.name != "max_height").ToList(); if (rows.Any(r => r.name == "reach")) Check(rows.Where(r => main.Contains(r.name)).Concat(rows.Where(r => !main.Contains(r.name) && r.section == "shape")).Take(5).Any(r => r.name == "reach"), t.title + ": Simple has no ramp length"); }
             var all = Sheet.Of(null).Select(r => r.name).ToList(); foreach (string a in new[] { "DO_HIGH", "DO_BEND", "DO_PILLAR", "DO_WEAVE", "DO_too_steep", "DO_order" }) { var n = new Reason { advice = a }.Settings(); Check(n.Length > 0 && n.All(all.Contains), a + " speaks of a setting that is not there"); }
         });
 
