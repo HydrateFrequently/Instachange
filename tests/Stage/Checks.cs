@@ -9,7 +9,7 @@ internal static class Checks
 {
     public static int Run()
     {
-        int wrong = 0; foreach (var c in new (string name, Func<string> run)[] { ("nothing else changes while a point is held or the interchange is turned", OneAtATime), ("on a new Turbine a flyover that is pulled with Shift moves", Alone), ("an interchange that the search only came near to comes back too", Near), ("the end of a road over a two-way highway can be pulled aside", Aside), ("a pull never leaves the map empty", Empty), ("a placed interchange joins only close road ends, and only with the option on", Close), ("a pulled road end joins with the option off", Joins), ("a pull with Shift that has no room stays without trace", NoRoom), ("a square keeps its shape while the interchange follows the mouse", Follows), ("each kind of change is kept in a file, and can be read again", Recorded), ("all points of a ramp show before the first drag", Both) })
+        int wrong = 0; foreach (var c in new (string name, Func<string> run)[] { ("nothing else changes while a point is held or the interchange is turned", OneAtATime), ("on a new Turbine a flyover that is pulled with Shift moves", Alone), ("a right turn that has no room with Shift says so", Says), ("a slider keeps what one ramp was changed with Shift", Keeps), ("an interchange that the search only came near to comes back too", Near), ("the end of a road over a two-way highway can be pulled aside", Aside), ("a pull never leaves the map empty", Empty), ("a placed interchange joins only close road ends, and only with the option on", Close), ("a pulled road end joins with the option off", Joins), ("a pull with Shift that has no room stays without trace", NoRoom), ("a square keeps its shape while the interchange follows the mouse", Follows), ("each kind of change is kept in a file, and can be read again", Recorded), ("all points of a ramp show before the first drag", Both) })
         {
             string said; try { said = c.run(); } catch (Exception e) { said = e.ToString(); } Console.WriteLine((said == null ? "ok    " : "WRONG ") + c.name + (said == null ? "" : ": " + said)); if (said != null) wrong++;
         }
@@ -51,6 +51,32 @@ internal static class Checks
         {
             var p = new Player(Play.Land(0, 1)); p.Pick("Stack"); if (!p.Place(new V(0, 0))) return "not placed"; string was = p.Choice.Told(); double from = p.Choice.rotation; p.Over(p.tool.Target.at + new V(400, 300)); p.Frame(); right(p, true); var m = Game.Input.InputManager.instance.mousePosition; p.Point(new V(m.x + 60, m.y)); p.Run(3); o.act(p); p.Run(3); right(p, false); p.Rest();
             if (!p.tool.Placed || p.Choice.rotation == from) return o.name + " during a turn: the turn is lost"; p.tool.Set("undo", 1); p.Rest(); if (p.Choice.Told() != was) return o.name + " during a turn: Undo doesn't bring back how it was";
+        }
+        return null;
+    }
+
+    /// <summary>Outward the solver answers with the place that the ramp has already, and nothing told the player why it stood still (review of 0.2.0, finding 4).</summary>
+    private static string Says()
+    {
+        foreach (double far in new[] { 30.0, -30, 3 })
+        {
+            var p = new Player(Play.Land(0, 5)); p.Pick("Turbine"); if (!p.Place(new V(0, 0))) return "not placed"; p.See(p.tool.Target.at); p.Run(12); var h = p.Points().First(x => x.knob == RampSolver.Settings.kOuter); V away = h.pull ?? h.at.Flat * (1 / h.at.Flat.Length);
+            if (!p.Pull(h, away * far, 0.4, true, false)) return "not caught"; p.Run(1.5); bool said = p.tool.Stopped; p.Hold(false); p.Frame(); p.Keys(false, false); if (said != Math.Abs(far) > 5) return $"{far} m: {(said ? "says that there is no room" : "says nothing")}"; if (p.tool.Stopped) return "still says so after letting go";
+        }
+        return null;
+    }
+
+    /// <summary>The slider moved all others and left the ramp behind, so the difference faded or turned around (review of 0.2.0, finding 7).</summary>
+    private static string Keeps()
+    {
+        foreach (var x in new[] { ("Cloverleaf", "loop_radius", 20.0, 6.0), ("Turbine", "sweep_size", 20.0, 25.0), ("Stack", "flyover_radius", 20.0, 30.0) })
+        {
+            var p = new Player(Play.Land(0, 5)); p.Pick(x.Item1); if (!p.Place(new V(0, 0))) return "not placed"; p.See(p.tool.Target.at); p.Run(12); var h = p.Points().First(y => y.knob == x.Item2); V away = h.pull ?? h.at.Flat * (1 / h.at.Flat.Length); if (!p.Pull(h, away * x.Item3, 0.4, true)) return "not caught"; p.Rest();
+            Func<double[]> now = () => p.Choice.Fixed(h.own, out double own) && p.tool.Plan != null && p.tool.Plan.used.TryGetValue(x.Item2, out double all) ? new[] { all, own - all } : null; var was = now(); if (was == null || Math.Abs(was[1]) < 2) return x.Item1 + ": no difference with Shift";
+            foreach (double by in new[] { x.Item4, x.Item4 / 2, 0 }) { p.tool.Set("fix:" + x.Item2, was[0] + by); p.Rest(); var to = now(); if (to == null || !p.Good) return $"{x.Item1}, slider by {by}: nothing fits"; if (p.tool.Ended != null) return $"{x.Item1}, slider by {by}: says that a ramp is at its limit"; if (Math.Abs(to[0] - was[0] - by) > 1) return $"{x.Item1}: the slider stops at {to[0]:0.0}, not {was[0] + by:0.0}"; if (Math.Abs(to[1] - was[1]) > 0.6) return $"{x.Item1}, slider by {by}: the difference is {to[1]:0.0}, not {was[1]:0.0}"; }
+            p.tool.Set("fix:" + x.Item2, 1e6); var end = now(); var row = Sheet.Find(p.Choice.Shape, x.Item2); p.Choice.Fixed(x.Item2, out double set); p.Choice.Fixed(h.own, out double one); if (Math.Max(set, one) > row.most + 0.01 || Math.Abs(one - set - was[1]) > 1) return $"{x.Item1}: at the end of the slider {set:0.0} and {one:0.0}";
+            // A slider that stands still has to say why (coordinator, 27 December 2026), until the next change.
+            if (p.tool.Ended != (one > set + 1 ? "RAMP_LIMIT" : null)) return $"{x.Item1}: at the end of the slider it says {p.tool.Ended ?? "nothing"}"; if (one > set + 1) { p.Run(8); if (!((Colossal.UI.Binding.ValueBinding<string>)typeof(PanelSystem).GetField("m_State", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(p.panel)).value.Contains("\"ended\":\"RAMP_LIMIT\"")) return "the panel doesn't get it"; p.tool.Set("undo", 1); if (p.tool.Ended != null) return "still says so after Undo"; }
         }
         return null;
     }
