@@ -56,7 +56,9 @@ namespace Instachange
         private readonly string m_Assembly, m_Title;
         private readonly Dictionary<string, string[]> m_Want;
         private Dictionary<string, Type> m_Types;
-        private bool m_Looked;
+        /// <summary>The city in which it was looked for last. A mod that the player switches on while the game runs is found in the next one.</summary>
+        private int m_Looked = -1;
+        private bool m_Found;
         private OtherMod(string assembly, string title, Dictionary<string, string[]> want) { m_Assembly = assembly; m_Title = title; m_Want = want; }
 
         /// <summary>The mod runs and is as expected.</summary>
@@ -68,7 +70,7 @@ namespace Instachange
         /// <summary>Only to be asked once a city is loaded: then all mods are there.</summary>
         private void Look()
         {
-            if (m_Looked) return; m_Looked = true; var a = AppDomain.CurrentDomain.GetAssemblies().LastOrDefault(x => x.GetName().Name == m_Assembly); if (a == null) return;
+            if (m_Found || m_Looked == MainThreadSystem.Number) return; m_Looked = MainThreadSystem.Number; var a = AppDomain.CurrentDomain.GetAssemblies().LastOrDefault(x => x.GetName().Name == m_Assembly); if (a == null) return; m_Found = true;
             try { m_Types = m_Want.ToDictionary(w => w.Key, w => Checked(a, w.Value)); Mod.log.Info($"{m_Title} {a.GetName().Version} found: it is used too"); }
             catch (Exception e) { Fail(e); }
         }

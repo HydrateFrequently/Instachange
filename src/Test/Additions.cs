@@ -111,9 +111,9 @@ namespace Instachange
             if (kinds.Count == 0) { m_To.Add("ramps of one kind", Results.kPass, "it has no two of a kind with a point"); yield break; }
             foreach (var first in kinds)
             {
-                yield return Again(); foreach (var x in new[] { new { how = "a plain pull", by = 12.0, alone = false }, new { how = "with Shift", by = 15.0, alone = true }, new { how = "a plain pull after that", by = 10.0, alone = false } })
+                /* loops and outer ramps often stand as far out as they go */ int way = first.knob == Settings.kOuter || first.knob == "loop_radius" ? -1 : 1; yield return Again(); foreach (var x in new[] { new { how = "a plain pull", by = 12.0, alone = false }, new { how = "with Shift", by = 15.0, alone = true }, new { how = "a plain pull after that", by = -10.0, alone = false } })
                 {
-                    var h = m_Tool.Handles.FirstOrDefault(y => y.own == first.own && y.knob == first.knob); if (h.own == null) break; string what = $"{h.own}, {x.how}"; var before = Sizes(h.knob); yield return Drag(h, x.by, what, x.alone, 0); m_Hand.alone = false; var after = Sizes(h.knob);
+                    var h = m_Tool.Handles.FirstOrDefault(y => y.own == first.own && y.knob == first.knob); if (h.own == null) break; string what = $"{h.own}, {x.how}"; var before = Sizes(h.knob); yield return Drag(h, x.by * way, what, x.alone, 0); m_Hand.alone = false; var after = Sizes(h.knob);
                     if (!after.TryGetValue(h.own, out double now) || !before.TryGetValue(h.own, out double was) || Math.Abs(now - was) < 1) { m_To.Add(what + ": it moves", Results.kLook, "it stayed where it was"); continue; }
                     Func<string, double> went = k => after.TryGetValue(k, out double to) ? to - before[k] : 0; var others = before.Keys.Where(k => k != h.own && after.ContainsKey(k)).ToList(); double by = now - was; Func<IEnumerable<string>, string> say = l => FormattableString.Invariant($"it went {by:0.#} m, but ") + string.Join(", ", l.Select(k => FormattableString.Invariant($"{k} {went(k):0.#} m")));
                     if (x.alone) { var along = others.Where(k => Math.Abs(went(k)) > 1.1).ToList(); m_To.Is(what + ": no other goes along", along.Count == 0, along.Count == 0 ? null : say(along)); continue; }

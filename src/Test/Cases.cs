@@ -289,7 +289,7 @@ namespace Instachange
             if (Math.Abs(to - h.value) < 0.06) { m_To.Add(what + " is set", Results.kPass, FormattableString.Invariant($"it is at its end already, {to:0.#}, and stays there")); if (view > 0) yield return Shot(what + " let go", m_Tool.Plan, 75); yield break; }
             if (m_Tool.WentBack(out double good) && Math.Abs(good - to) > 1.1) { m_To.Add(what + " is set", Results.kLook, FormattableString.Invariant($"nothing can be drawn at {to:0.#}, so it went back to {good:0.#}")); to = good; }
             // The outer ramps go in or out together, each from its own distance.
-            if (h.knob == Settings.kOuter && h.own != null) Kept(what, h.own, to, before, alone ? null : Settings.kOuter); else Kept(what, name, to, before); if (view > 0) yield return Shot(what + " let go", m_Tool.Plan, 75);
+            if (h.knob == Settings.kOuter && h.own != null) Kept(what, h.own, to, before, alone ? null : Settings.kOuter); else if (!alone && h.own != null && name != h.own && m_Tool.choice.Fixed(h.own, out _)) Kept(what, h.own, to, before, name); /* one with a size of its own goes along from there */ else Kept(what, name, to, before); if (view > 0) yield return Shot(what + " let go", m_Tool.Plan, 75);
         }
 
         /// <summary>Moves the held pointer over about two seconds, and looks whether the interchange comes along meanwhile.</summary>

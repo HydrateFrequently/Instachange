@@ -214,7 +214,7 @@ namespace Instachange
                 for (int i = 0; i < m.arms.Count; i++)
                 {
                     var a = m.arms[i]; if (!a.comes) continue; Turn meant = Turn.None, not = Turn.None; Func<Arm, bool> twin = x => !beside && m.arms.Any(o => o != x && o.way.Dot(x.way) > 0.89);
-                    for (int j = 0; j < m.arms.Count; j++) if (m.arms[j].goes) { var k = i == j ? (m_Left ? Turn.Right : Turn.Left) : Kind(Angle(a, m.arms[j])); if (m.may[i, j]) meant |= twin(a) || twin(m.arms[j]) ? Turn.Left | Turn.Right | Turn.Straight : beside ? k | Aside(a, m.arms[j]) : k; else not |= k; } // where two run side by side the game may see a turn
+                    for (int j = 0; j < m.arms.Count; j++) if (m.arms[j].goes) { var k = i == j ? (m_Left ? Turn.Right : Turn.Left) : Kind(Angle(a, m.arms[j])); if (m.may[i, j]) meant |= twin(a) || twin(m.arms[j]) ? Turn.Left | Turn.Right | Turn.Straight : beside ? k | (a.Two || Aside(a, m.arms[j]) == Turn.None ? Aside(a, m.arms[j]) : Turn.Left | Turn.Right) : k; else not |= k; } // where two run side by side the game may see a turn; a ramp in the middle ends beside the road's end, and there the way on can be a turn round to either side
                     if (meant == Turn.None) continue; if (a.starts) banFrom[a.road] = not & ~meant; else banTo[a.road] = not & ~meant;
                 }
             }

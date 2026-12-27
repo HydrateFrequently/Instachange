@@ -66,7 +66,7 @@ namespace Instachange
         protected override void OnUpdate()
         {
             float dt = UnityEngine.Time.unscaledDeltaTime; m_WorstFrame = Math.Max(m_WorstFrame, dt); m_FrameSum += dt; m_FrameCount++;
-            if (m_Order == null) { if (s_Pressed) { s_Pressed = false; Ask(); } else if (!m_Looked) Look(); return; }
+            Note(); if (m_Order == null) { if (s_Pressed) { s_Pressed = false; Ask(); } else if (!m_Looked) Look(); return; }
             if (m_Run.Count == 0) return; Banner();
             try
             {

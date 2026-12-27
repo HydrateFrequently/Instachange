@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Colossal.IO.AssetDatabase;
 using Game;
 using Game.SceneFlow;
@@ -58,7 +59,7 @@ namespace Instachange
 
         private static Order Of(Kind kind, string results, bool without = false) => kind == Kind.Publish ? Order.Publish(results, without) : Fresh == null ? null : Order.Release(Fresh, results);
         /// <summary>The time it takes, for the name of its button.</summary>
-        internal static string Beside_(Kind kind) { try { var o = Of(kind, null); return o == null ? "" : $" ({s_Here.Takes(o)})"; } catch (Exception e) { Mod.log.Warn("Test, its time: " + e.Message); return ""; } }
+        internal static string Beside_(Kind kind) { try { var o = Of(kind, null); return o == null ? "" : $" ({s_Here.Takes(o)}{(kind == Kind.Publish ? ", without the traffic mods " + s_Here.Takes(Of(kind, null, true)) : "")})"; } catch (Exception e) { Mod.log.Warn("Test, its time: " + e.Message); return ""; } }
 
         internal static bool Running { get => TuneSystem.Usual; private set => TuneSystem.Usual = value; }
         internal static void Press(Kind kind) { s_Kind = kind; s_Pressed = true; }
@@ -72,12 +73,21 @@ namespace Instachange
 
         private static bool Ready => GameManager.instance is GameManager gm && !gm.isGameLoading && (gm.gameMode == GameMode.MainMenu || gm.gameMode == GameMode.Game && MainThreadSystem.InCity);
 
+        private static readonly OtherMod[] s_Traffic = { OtherMod.Traffic, OtherMod.Manager };
+        /// <summary>Which of the traffic mods were there when the game's menu first stood. One that the player switches on later runs only in part until the game starts again.</summary>
+        private static List<OtherMod> s_AtStart;
+        private static void Note() { if (s_AtStart == null && Ready) s_AtStart = s_Traffic.Where(m => m.There).ToList(); }
+
         /// <summary>Nothing happens before the answer. An open city is saved under a new name and then closed.</summary>
         private void Ask()
         {
-            if (Running || !Ready) return; m_Beside = Beside(); bool city = GameManager.instance.gameMode == GameMode.Game;
+            if (Running || !Ready) return; if (s_Traffic.Any(m => m.There && !s_AtStart.Contains(m)))
+            {
+                GameManager.instance.userInterface.appBindings.ShowMessageDialog(new MessageDialog(LocalizedString.Value(kTitle), LocalizedString.Value("Start the game again first. Traffic or Traffic Manager was switched on while the game was running, and works fully only after a restart."), LocalizedString.Value("OK")), _ => { }); return;
+            }
+            m_Beside = Beside(); bool city = GameManager.instance.gameMode == GameMode.Game;
             var order = Of(s_Kind, Folder(), !OtherMod.Traffic.There && !OtherMod.Manager.There); if (order == null) return; string takes = Takes(order);
-            string text = (city ? "The open city is first saved under a new name, then closed. Nothing else in it changes.\n\n" : "") + (order.news != null ? $"The test covers only what is new since {order.news.since}: {order.news.Words}. " : order.without ? "Traffic and Traffic Manager are off, so this is the short part without them. " : "The test covers what came since the last published version, and one of each kind of the rest. ") + $"It opens a new city and takes {takes}. Leave the game window open meanwhile. The End key stops the test, and what it has found is kept. It leaves a few saves named “Instachange test” behind.";
+            string text = (city ? "The open city is first saved under a new name, then closed. Nothing else in it changes.\n\n" : "") + (order.news != null ? $"The test covers only what is new since {order.news.since}: {order.news.Words}. " : order.without ? $"Short test, {takes}: Traffic and Traffic Manager are off. For the full test, switch both on and start the game again.\n\n" : $"Full test, {takes}. It covers what came since the last published version, and one of each kind of the rest. ") + $"It opens a new city and takes {takes}. Leave the game window open meanwhile. The End key stops the test, and what it has found is kept. It leaves a few saves named “Instachange test” behind.";
             GameManager.instance.userInterface.appBindings.ShowConfirmationDialog(new ConfirmationDialog(LocalizedString.Value(kTitle), LocalizedString.Value(text), LocalizedString.Value(city ? "Save and start" : "Start"), LocalizedString.Value("Cancel")), answer =>
             {
                 if (answer != 0 || !Ready || m_Order != null || city != (GameManager.instance.gameMode == GameMode.Game)) return;
