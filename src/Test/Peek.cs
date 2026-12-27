@@ -28,6 +28,8 @@ namespace Instachange
         internal bool Rests => m_Aim != null && Fresh && !m_Relax && !choice.Switching && !m_Planner.Busy && (m_Trials.Settled || m_Trials.Plans.Count == 0) && (Plan == null ? Refused != null : Shown && m_Frames >= 8);
         internal IReadOnlyList<Drawn.Handle> Handles => m_Handles;
         internal bool Opened => m_Placed;
+        /// <summary>How many changes Undo can take back.</summary>
+        internal int Backs => m_Steps.Count;
         /// <summary>The line that the log got last about a wait, and its seconds after letting go. Only while TestSystem.Clock is on.</summary>
         internal string Waited; internal double WaitedFor; internal int WaitedShapes;
         /// <summary>Lines at the mouse show what is pulled, and how far they lie beside the road of the shape. Null while there is nothing to compare, or when nothing can be drawn where the mouse is.</summary>
