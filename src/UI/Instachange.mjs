@@ -181,15 +181,15 @@ function Tick({ on, name, about, onSet }) {
 }
 
 /** The classic variations of this interchange: one click shapes it so. The one that it is now is lit. mirror: how the icons are turned when it is flipped or traffic drives on the left, see Preset.Mirror. */
-function Squares({ s, texts, rows }) {
-    const all = s.presets, across = Math.ceil(all.length / rows), square = (x, i) => h(Tooltip, { key: s.type + i, tooltip: x.off ? `${texts.preset(x.name)}: ${texts.t("NEARLY_SQUARE")}` : texts.preset(x.name) }, h("div", { className: "instachange-square" },
+function Squares({ s, texts }) {
+    const all = s.presets, square = (x, i) => h(Tooltip, { key: s.type + i, tooltip: x.off ? `${texts.preset(x.name)}: ${texts.t("NEARLY_SQUARE")}` : texts.preset(x.name) }, h("div", { className: "instachange-square" },
         h(Button, { variant: "flat", className: "instachange-square-button" + (x.on ? " instachange-on" : "") + (x.off ? " instachange-off" : ""), onSelect: () => click("preset", i) }, h("img", { src: icon(x.icon), className: s.mirror ? "instachange-mirror-" + s.mirror : "" }))));
-    return h("div", { className: "instachange-squares" + (across > 6 ? " instachange-squares-many" : "") }, h(Title, null, texts.t("presets")), Array.from({ length: rows }, (_, r) => h("div", { key: r, className: "instachange-squares-row" }, all.map(square).slice(r * across, (r + 1) * across))));
+    return h("div", { className: "instachange-squares" + (all.length > 6 ? " instachange-squares-many" : "") }, h(Title, null, texts.t("presets")), h("div", { className: "instachange-squares-row" }, all.map(square)));
 }
 
 /** Its title stands in the line above it (owner, 27 December 2026). */
 function Title({ children }) { return h("div", { className: "instachange-title" }, h("div", { className: "instachange-rule instachange-short" }), children, h("div", { className: "instachange-rule" })); }
-function Group({ title, children }) { return h("div", { className: "instachange-part" }, h(Title, null, title), children); }
+function Group({ title, children }) { return h("div", { className: "instachange-part" }, title && h(Title, null, title), children); }
 
 function Status({ s, texts }) {
     const { t } = texts, p = s.plan, word = x => isNaN(x) ? texts.setting(x) : x; // a number, or a setting's name
@@ -255,8 +255,10 @@ function Panel({ s }) {
     // Simple also keeps what the player has set and what the advice speaks of, so nothing works out of sight. At the end it moves nothing.
     const extra = s.advanced ? [] : [...left.filter(x => x.key === "bend" && s.hasBend && (s.bend || s.bendSplit) || x.key === "secondBend" && s.hasSecondBend && (s.secondBend || s.secondBendSplit)), ...rest.filter(r => r.fixed || r.advised).map(sized)];
     const part = section => rest.filter(r => r.section === section); // one title for a few settings of the highways, so that all of them have room
-    // Below them the squares, on both tabs, so they are always in sight (owner, 27 December 2026: "they can disappear"). A road that crosses, a highway that ends and the ramps have more settings of their own, so there they stand in one row.
-    const squares = s.advanced && s.presets ? (highways && s.meets === "cross" ? 2 : 1) : 0;
+    // Below them the squares, on both tabs and in one row, so they are always in sight and always in the same place (owner, 27 December 2026: "they can disappear").
+    const squares = s.advanced && !!s.presets;
+    // The ramps of a few types have so many settings that the titles between them would make them scroll.
+    const titles = highways || !squares || rest.length < 17;
     const wanted = name => name !== tab && rows.some(r => HIGHWAYS.has(r.name) === (name === "HIGHWAYS") && (r.advised || r.name === s.over));
     return h("div", { className: "instachange-panel" + (s.advanced ? " instachange-tall" : ""), ref: edge },
         h("div", { className: "instachange-top" },
@@ -283,11 +285,11 @@ function Panel({ s }) {
                 h(Button, { variant: "flat", className: "instachange-tab-button" + (name === tab ? " instachange-on" : ""), onSelect: () => show(name) }, t(name)), wanted(name) && h("div", { className: "instachange-dot" }))))),
             shown,
             extra),
-        s.advanced && h(Scrollable, { key: tab, className: "instachange-more" + (squares ? " instachange-above-" + squares : ""), vertical: true, trackVisibility: "reserve" },
+        s.advanced && h(Scrollable, { key: tab, className: "instachange-more" + (squares ? " instachange-above" : ""), vertical: true, trackVisibility: "reserve" },
             left.length + [...part("shape"), ...part("legs")].length > 0 && h("div", { className: "instachange-part" }, left, [...part("shape"), ...part("legs")].map(sized)), // they go on from the rows above, so they need no title
-            (highways ? [["slopes", "limits"]] : [["joints"], ["limits", "slopes"]]).map(k => { const these = k.flatMap(part); return these.length > 0 && h(Group, { key: k[0], title: t(k[0]) }, these.map(sized)); }),
+            (highways ? [["slopes", "limits"]] : [["joints"], ["limits", "slopes"]]).map(k => { const these = k.flatMap(part); return these.length > 0 && h(Group, { key: k[0], title: titles && t(k[0]) }, these.map(sized)); }),
             highways && h("div", { className: "instachange-part instachange-ticks" }, ["tidy", "realistic"].map(n => h(Tick, { key: n, on: s[n], name: t(n.toUpperCase()), about: t(n.toUpperCase() + "_HINT"), onSet: v => click(n, v) })))),
-        squares > 0 && h(Squares, { key: "squares", s, texts, rows: squares }),
+        squares && h(Squares, { key: "squares", s, texts }),
         h("div", { className: "instachange-foot" },
             !others && h("div", { className: "instachange-facts" }, p && p.values.map(v => h(Fact, { key: v.text, v, texts })), p && p.price > 0 && h("div", { className: "instachange-price" }, h("img", { src: MONEY }), number(p.price))),
             h("div", { className: "instachange-buttons" }, h(AutoNavigationScope, null,
