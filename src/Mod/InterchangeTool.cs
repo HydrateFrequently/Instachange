@@ -235,8 +235,6 @@ namespace Instachange
         internal bool OverArrow(out string text) { text = m_Over == null ? null : Reason.Arrow(m_Over.Value); return m_Over != null; }
         /// <summary>The handle under the pointer, or the one that is dragged, stands for its ramp alone.</summary>
         internal bool Alone => One(m_Dragged ?? m_Under);
-        /// <summary>The ramp or road end of the handle under the pointer has a size of its own.</summary>
-        internal bool Sized => m_Under?.own != null && choice.Fixed(m_Under.Value.own, out _);
         /// <summary>Whether this handle could stand for one ramp.</summary>
         internal bool CanAlone => (m_Dragged ?? m_Under)?.own != null;
         /// <summary>Only with Shift held. A size of its own from before doesn't count: a plain pull moves all of its kind (owner, 27 December 2026).</summary>
