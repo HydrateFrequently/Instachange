@@ -19,6 +19,8 @@ namespace Instachange
         internal static bool Clock { get; private set; }
         /// <summary>The longest that a player should wait after letting go, in seconds (owner, 27 December 2026).</summary>
         private const double kWait = 1;
+        /// <summary>A square may take longer, as long as the first shape that comes is the one that stays (owner, 27 December 2026: "4.7 seconds is fine if you get the intended shape right away").</summary>
+        private const double kSquare = 5;
 
         private static IEnumerable<KeyValuePair<string, Script_>> Each(IEnumerable<string> types, Func<string, Script_> script) => types.Where(n => Catalog.Tiles.Any(t => t.type == n)).Select(n => C(n, script(n)));
 
@@ -144,15 +146,16 @@ namespace Instachange
         /// <summary>Each square of a type: a click gives a shape that fits, that square alone is lit, and it comes within a second. After a change by hand one Undo brings that back. The last one is built.</summary>
         private IEnumerator Squares(string type)
         {
-            var all = Preset.Of(type); double slowest = 0; string which = null; var keys = new Dictionary<string, string>();
+            var all = Preset.Of(type); double slowest = 0; string which = null; var swapped = new List<string>(); var keys = new Dictionary<string, string>();
             Func<List<int>> open = () => Enumerable.Range(0, all.Count).Where(i => all[i].Fits(m_Tool.choice, m_Tool.Target)).ToList(); var fit = open(); if (fit.Count < all.Count) m_To.Add("grey squares", Results.kLook, string.Join(", ", all.Where((x, i) => !fit.Contains(i)).Select(x => x.name))); if (fit.Count == 0) { m_To.Is("a square can be clicked", false); yield break; }
             foreach (int n in fit)
             {
                 var p = all[n]; if (n == fit[0] && fit.Count > 1) { yield return SetTo("preset", fit[1]); yield return Rest(20); } m_Tool.Waited = null; Clock = true; yield return SetTo("preset", n); yield return Until(() => m_Tool.Waited != null, 12); Clock = false; yield return Rest(20); if (m_Tool.Waited == null || m_Tool.WaitedFor > slowest) { slowest = m_Tool.Waited == null ? 12 : m_Tool.WaitedFor; which = p.name; }
+                if (m_Tool.Waited != null && m_Tool.WaitedShapes > 1) swapped.Add($"{p.name}, {m_Tool.WaitedShapes} shapes");
                 var told = Told(); Answer(p.name + ": the game takes it", told); if (!m_Tool.Buildable) yield return Shot(p.name + " refused", m_Tool.Plan, 75); var lit = all.Where(x => m_Tool.choice.Is(x)).Select(x => x.name).ToList(); m_To.Is(p.name + ": only its square is lit", lit.Count == 1 && lit[0] == p.name, string.Join(", ", lit));
                 if (m_Tool.Plan == null) continue; if (keys.TryGetValue(m_Tool.Plan.key, out string twin)) m_To.Add(p.name + ": a shape of its own", Results.kLook, "the same as " + twin); keys[m_Tool.Plan.key] = p.name;
             }
-            m_To.Is("the slowest square is there within a second", slowest <= kWait, FormattableString.Invariant($"{which}, {slowest:0.00} s")); yield return Shot("the squares", m_Tool.Plan, 75);
+            m_To.Is("the first shape that comes is the one that stays", swapped.Count == 0, string.Join("; ", swapped)); m_To.Is("the slowest square is there within 5 seconds", slowest <= kSquare, FormattableString.Invariant($"{which}, {slowest:0.00} s")); yield return Shot("the squares", m_Tool.Plan, 75);
             string row = Sheet.Few(m_Tool.choice.type).FirstOrDefault(x => m_Tool.Plan != null && m_Tool.Plan.used.ContainsKey(x)); if (row != null)
             {
                 yield return SetTo("fix:" + row, m_Tool.Plan.used[row] * 1.1 + 2); yield return Rest(20); var was = m_Tool.Plan; yield return SetTo("preset", fit[0]); yield return Rest(20); m_Tool.Set("undo", 1); yield return Frames(3); yield return Rest(20); m_To.Is("one Undo brings back what was set by hand", was != null && m_Tool.Plan != null && m_Tool.Plan.key == was.key);

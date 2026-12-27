@@ -2166,7 +2166,12 @@ internal static class ToolTest
             Console.WriteLine("       " + line); Check(line == "Stack, pull x; mouse 100 m in 0.50 s, held 0.80 s; first change 0.20 s; longest standstill 0.40 s; after letting go 0.40 s (solver 0.20, game 0.20); 0 m short; largest jump 40 m; can be built; 10 frames a second, slowest 100 ms", line); Check(!w.Runs && Math.Abs(w.After - 0.4) < 1e-9, "it goes on");
             // A slider that moves on is one change, and what comes before it rests ends it.
             w.Begin(2, "Stack, slider y", false, s2); w.Step(new Waits.Frame { now = 2.1, shown = s2 }); Check(w.Begin(2.1, "Stack, slider y", false, s2) == null, "each step is a change"); w.Step(new Waits.Frame { now = 2.2, shown = s2, solves = true }); string cut = w.Begin(2.3, "Stack, level arrow", false, s2); Console.WriteLine("       " + cut); Check(cut != null && cut.Contains("2 steps") && cut.Contains("before the next change"), cut ?? "no line");
-            Check(w.Step(new Waits.Frame { now = 2.4, shown = s1, rests = true })?.Contains("can't be built") == true, "red"); w.Begin(3, "Stack, pull x", true, s1); w.Forget(); Check(!w.Runs && w.Step(new Waits.Frame { now = 4 }) == null, "a click"); 
+            Check(w.Step(new Waits.Frame { now = 2.4, shown = s1, rests = true })?.Contains("can't be built") == true, "red"); w.Begin(3, "Stack, pull x", true, s1); w.Forget(); Check(!w.Runs && w.Step(new Waits.Frame { now = 4 }) == null, "a click");
+            // One shape that comes and stays, and one that gives way to another.
+            foreach (bool swaps in new[] { false, true })
+            {
+                w.Begin(5, "Stack, preset", false, s0); w.Step(new Waits.Frame { now = 5.1, shown = s0, solves = true }); w.Step(new Waits.Frame { now = 5.2, shown = s1 }); string said = w.Step(new Waits.Frame { now = 5.3, shown = swaps ? s2 : s1, builds = true }); Check(w.Shapes == (swaps ? 2 : 1) && said.Contains("2 shapes") == swaps, said);
+            }
         });
         Test("tool: values for pulling", () =>
         {

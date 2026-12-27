@@ -1,13 +1,19 @@
 {
-  "since": "a7ee26f4",
+  "since": "ca6b09c5",
   "new": [
-    { "what": "A plain pull moves all ramps of a kind, Shift moves one alone", "run": ["shaping"], "only": ["cloverleaf", "stack"] },
-    { "what": "A ramp pulled by its road takes its kind along, and with Shift goes alone", "run": ["ramps"] },
-    { "what": "Pulling a point there and back, and past its limit", "run": ["shaping"], "only": ["cloverleaf", "turbine"] },
-    { "what": "Right turns go along with the roads that they join", "run": ["shaping"], "only": ["stack"] },
-    { "what": "Outer ramps pulled inward go inside the loops", "run": ["shaping"], "only": ["cloverleaf"] },
-    { "what": "A road end pulled with Shift bends that leg alone and joins without turning the rest", "run": ["joined ends"], "only": ["cloverleaf", "diamond"] },
-    { "what": "Squares with variations: a click shapes it, undo brings it back", "run": ["undo"], "only": ["while shaping"] },
-    { "what": "Elevation: the whole interchange raised and lowered, and one above a Pinavia", "run": ["options"], "only": ["raised", "lowered"] }
+    { "what": "what failed in the test before publishing", "cases": [
+      "symmetry / Pinavia", "symmetry / Roundabout, three levels", "symmetry / Trumpet", "symmetry / Semi-directional T", "symmetry / Evenly split Y", "symmetry / Narrow Y", "symmetry / Full Y", "symmetry / Diamond", "symmetry / Single point (SPUI)", "symmetry / Diverging diamond", "symmetry / Double roundabout", "symmetry / Dogbone", "symmetry / Roundabout, two levels", "symmetry / Partial cloverleaf A", "symmetry / Partial cloverleaf B", "symmetry / Partial cloverleaf A, two ramps a side", "symmetry / Road cloverleaf", "symmetry / Folded diamond", "symmetry / Half diamond",
+      "waits / Turbine", "waits / Cloverstack", "waits / Evenly split Y",
+      "outer ramps / Cloverleaf with C-D roads",
+      "presets / Turbine", "presets / Cloverstack", "presets / Stack", "presets / Three flyovers and a loop", "presets / Cloverleaf", "presets / Evenly split Y", "presets / Narrow Y", "presets / Full Y", "presets / Single point (SPUI)",
+      "undo / Single point on an avenue",
+      "panel / one size for all types",
+      "without the traffic mods / Single point (SPUI)", "without the traffic mods / Single point (SPUI) on a highway", "without the traffic mods / Single point (SPUI), taken back",
+      "types / Single point",
+      "roads there / Single point (SPUI) on a bend of 900 m, road with 3 lanes each way", "roads there / Single point (SPUI) on an avenue",
+      "options / Cloverleaf, lowered", "options / Diamond, raised inside a Pinavia", "options / Diamond, one lane through two of them",
+      "flip / Trumpet", "flip / Narrow Y",
+      "saved / save and load"
+    ] }
   ]
 }

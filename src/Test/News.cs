@@ -22,9 +22,13 @@ namespace Instachange
             /// <summary>Cases of these groups, all of them or those with one of the words of "only" in their names.</summary>
             public List<string> run = new List<string>(), only = new List<string>();
 
+            /// <summary>Single cases by their whole names, as the results give them: "flip / Trumpet". For what failed in an earlier test.</summary>
+            public List<string> cases = new List<string>();
+
             private static readonly string[] s_Shaped = { "points", "arrows", "built when shaped" };
             public bool Has(string group, string name)
             {
+                if (cases.Contains(group + " / " + name)) return true;
                 if (run.Contains(group) && (only.Count == 0 || only.Any(w => name.IndexOf(w, StringComparison.OrdinalIgnoreCase) >= 0))) return true;
                 // A tile's title can be shorter than the name of its type, and the cases have the one or the other.
                 foreach (string t in types.Concat(Catalog.Tiles.Where(x => types.Contains(x.type) || types.Contains(x.title)).SelectMany(x => new[] { x.type, x.title })).Where(x => x != null).Distinct())
@@ -47,7 +51,7 @@ namespace Instachange
 
         public static News Read(string json)
         {
-            var n = JsonConvert.DeserializeObject<News>(json) ?? throw new InvalidDataException("empty"); foreach (var o in n.all) if (string.IsNullOrWhiteSpace(o.what) || o.types.Count + o.run.Count == 0) throw new InvalidDataException("an entry needs \"what\", and \"types\" or \"run\""); return n;
+            var n = JsonConvert.DeserializeObject<News>(json) ?? throw new InvalidDataException("empty"); foreach (var o in n.all) if (string.IsNullOrWhiteSpace(o.what) || o.types.Count + o.run.Count + o.cases.Count == 0) throw new InvalidDataException("an entry needs \"what\", and \"types\", \"run\" or \"cases\""); return n;
         }
     }
 }
