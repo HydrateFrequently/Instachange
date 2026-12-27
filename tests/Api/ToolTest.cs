@@ -1795,7 +1795,7 @@ internal static class ToolTest
                 Check(x.Value.Length <= 90, $"{x.Key}: {x.Value.Length} letters"); Check(!Regex.IsMatch(x.Value, @"\b(solver|workshop|stubs?|although|the game takes)\b", RegexOptions.IgnoreCase), x.Key + ": " + x.Value);
                 // docs/words.md: ramps are named by their shape. Turns to the left and right swap where traffic drives on the left.
                 Check(!Regex.IsMatch(x.Value, @"\b(left|right)[ -]turns?\b|\bsweeps?\b|\bspokes?\b|\bbends?\b", RegexOptions.IgnoreCase), $"{x.Key}: not one of our words: {x.Value}");
-                Check(!x.Value.Contains("your limit"), x.Key + ": " + x.Value);
+                Check(x.Value.IndexOf("your limit", StringComparison.OrdinalIgnoreCase) < 0, x.Key + " says \"your limit\" (owner, 26 December 2026: not that)");
             }
         });
 

@@ -249,8 +249,11 @@ namespace Instachange
             if (name == "undo") { Undo(); return; }
             // Until a click has placed it nothing is being shaped, so there is nothing to take back. To let it follow the pointer again is a change like any other.
             bool step = m_Placed && name != "advanced" && name != "build" && !(name == "placed" && v > 0.5) && !name.StartsWith(kPoint, StringComparison.Ordinal);
-            if (step) Begin(name); Put(name, v); if (step) End(Steps.Slides(name));
+            if (step && Holding) return; if (step) Begin(name); Put(name, v); if (step) End(Steps.Slides(name));
         }
+
+        /// <summary>A point is held, or the right button turns the interchange. Until that is let go no other change counts: a second one would take the place of the first in what Undo knows.</summary>
+        private bool Holding => m_Dragged != null || m_TurnFrom != null;
 
         private void Put(string name, double v)
         {
@@ -414,13 +417,13 @@ namespace Instachange
             else if (news != null || done && !m_Trials.Done) m_Trials.Take(news, done);
             if (stale && m_Preview != null) { m_Preview = null; m_Changed = true; } // the city changed under it
 
-            bool pressed = over && (hand?.Press() ?? applyAction.WasPressedThisFrame()); bool key = OptionsPage.FreezePressed && m_Dragged == null && Counts("key");
+            bool pressed = over && (hand?.Press() ?? applyAction.WasPressedThisFrame()); bool key = OptionsPage.FreezePressed && !Holding && Counts("key");
             // From here on a press is one that counts. The game may keep one with Shift or Ctrl for itself: see Drag.
             m_Twice = over && hand == null && (pressed || Beside()) && !Counts("map"); if (m_Twice) pressed = false;
             // A click and the key do the same, and the key also with the pointer over a panel, and back again. Only the Build button builds.
             if ((pressed && hit || key) && !m_Placed && CanPlace) { if (hit && !Fresh) m_Aim = Look(new V(ray.m_HitPosition.x, ray.m_HitPosition.z)); Set("placed", 1); pressed = false; }
             else if (key && m_Placed) Set("placed", 0);
-            if (m_Placed) pressed = Drag(hit ? new V(ray.m_HitPosition.x, ray.m_HitPosition.z) : (V?)null, pressed); else { m_Under = null; m_Over = null; }
+            if (m_Placed) pressed = Drag(hit ? new V(ray.m_HitPosition.x, ray.m_HitPosition.z) : (V?)null, pressed && m_TurnFrom == null); else { m_Under = null; m_Over = null; }
             Turn(over); Point(hit, ray, pressed); if (m_Dragged != null && !m_Click && !m_Still && Calm.s_Like != Calm.Like.First) Follow(false); Ask();
 
             Timed(); Late(); if (choice.Switching && Fresh && !m_Planner.Busy) Switched();
@@ -565,7 +568,7 @@ namespace Instachange
         {
             if (hand != null) return;
             var mouse = InputManager.instance.mousePosition; var at = new float2(mouse.x, mouse.y);
-            if (over && !Tied && secondaryApplyAction.WasPressedThisFrame() && Counts("turn")) { m_TurnFrom = at; m_TurnedFrom = choice.rotation; m_Turned = false; if (m_Placed) { Begin("turn"); m_Relax = false; choice.Settle(); Hold(); choice.By("turn"); } return; }
+            if (over && !Tied && !Holding && secondaryApplyAction.WasPressedThisFrame() && Counts("turn")) { m_TurnFrom = at; m_TurnedFrom = choice.rotation; m_Turned = false; if (m_Placed) { Begin("turn"); m_Relax = false; choice.Settle(); Hold(); choice.By("turn"); } return; }
             if (m_TurnFrom == null) return; double by = at.x - m_TurnFrom.Value.x;
             if (Math.Abs(by) > 8) m_Turned = true; if (m_Turned) choice.rotation = Choice.Turn(m_TurnedFrom + by * 0.36);
             if (secondaryApplyAction.IsPressed()) return;
