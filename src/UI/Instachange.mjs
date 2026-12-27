@@ -167,8 +167,8 @@ function Tick({ on, name, about, onSet }) {
 
 /** The classic variations of this interchange: one click shapes it so. The one that it is now is lit. mirror: how the icons are turned when it is flipped or traffic drives on the left, see Preset.Mirror. */
 function Squares({ s, texts, rows }) {
-    const all = s.presets, across = Math.ceil(all.length / rows), square = (x, i) => h(Tooltip, { key: s.type + i, tooltip: texts.preset(x.name) }, h("div", { className: "instachange-square" },
-        h(Button, { variant: "flat", className: "instachange-square-button" + (x.on ? " instachange-on" : ""), onSelect: () => click("preset", i) }, h("img", { src: icon(x.icon), className: s.mirror ? "instachange-mirror-" + s.mirror : "" }))));
+    const all = s.presets, across = Math.ceil(all.length / rows), square = (x, i) => h(Tooltip, { key: s.type + i, tooltip: x.off ? `${texts.preset(x.name)}: ${texts.t("NEARLY_SQUARE")}` : texts.preset(x.name) }, h("div", { className: "instachange-square" },
+        h(Button, { variant: "flat", className: "instachange-square-button" + (x.on ? " instachange-on" : "") + (x.off ? " instachange-off" : ""), onSelect: () => click("preset", i) }, h("img", { src: icon(x.icon), className: s.mirror ? "instachange-mirror-" + s.mirror : "" }))));
     return h("div", { className: "instachange-squares" + (across > 6 ? " instachange-squares-many" : "") }, Array.from({ length: rows }, (_, r) => h("div", { key: r, className: "instachange-squares-row" }, all.map(square).slice(r * across, (r + 1) * across))));
 }
 

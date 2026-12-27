@@ -1470,19 +1470,28 @@ internal static class ToolTest
         {
             foreach (var p in Catalog.Tiles.SelectMany(t => Preset.Of(t.type)).Distinct().Where((x, i) => i % 6 == part)) foreach (int lanes in new[] { 2, 3, 4 })
             {
-                var land = new FakeCity(); var c = Pick(p.type); c.SetLanes(lanes, false); c.Take(p); var a = Aim.At(land, new V(), c); var d = Plan(land, c, a, $"{p.type}, {p.name}, {lanes} lanes", p.type != "Half diamond"); if (d == null) continue;
+                var land = new FakeCity(); var c = Pick(p.type); c.SetLanes(lanes, false); if (!p.Fits(c, null)) continue; c.Take(p); var a = Aim.At(land, new V(), c); var d = Plan(land, c, a, $"{p.type}, {p.name}, {lanes} lanes", p.type != "Half diamond"); if (d == null) continue;
                 foreach (var x in p.sizes) if (d.used.TryGetValue(x.Key, out double used)) Check(Math.Abs(used - x.Value) < 0.06, $"{p.type}, {p.name}: {x.Key} is {used} and not {x.Value}");
             }
         });
 
         Test("tool: the Stack through the middle, opposite flyovers side by side", () =>
         {
-            // Where highways cross squarely. On a slant, or with four lanes, there is no room for it and they cross as in the usual one.
-            foreach (int lanes in new[] { 2, 3 })
+            var square = Preset.Of("Stack").First(p => p.name == "Through the middle"); Action<Drawn, string> beside = (d, what) =>
             {
-                var land = new FakeCity(); var c = Pick("Stack"); c.SetLanes(lanes, false); c.Take(Preset.Of("Stack").First(p => p.name == "Through the middle")); var d = Plan(land, c, Aim.At(land, new V(), c), $"through the middle, {lanes} lanes"); if (d == null) continue;
                 Func<string, List<V>> along = t => d.roads.Where(r => r.track == t).SelectMany(r => Enumerable.Range(0, 21).Select(i => { double k = i / 20.0, u = 1 - k; return r.curve[0].Flat * (u * u * u) + r.curve[1].Flat * (3 * u * u * k) + r.curve[2].Flat * (3 * u * k * k) + r.curve[3].Flat * (k * k * k); })).ToList();
-                foreach (var pair in new[] { ("left1", "left3"), ("left2", "left4") }) { var a = along(pair.Item1); var b = along(pair.Item2); double near = a.Min(p => b.Min(q => (p - q).Length)); Check(a.Count > 0 && b.Count > 0 && near > 20, $"{lanes} lanes: {pair.Item1} and {pair.Item2} come within {near:0} m"); }
+                foreach (var pair in new[] { ("left1", "left3"), ("left2", "left4") }) { var a = along(pair.Item1); var b = along(pair.Item2); double near = a.Count == 0 || b.Count == 0 ? 0 : a.Min(p => b.Min(q => (p - q).Length)); Check(near > 20, $"{what}: {pair.Item1} and {pair.Item2} come within {near:0} m"); }
+            };
+            // Where the square can be clicked the icon keeps its promise, and where it would not, it is grey.
+            foreach (var x in new[] { (2, 80.0, 0.0), (2, 90, 0), (2, 100, 0), (2, 90, 0.3), (3, 85, 0), (3, 90, 0), (3, 95, 0) })
+            {
+                string what = $"{x.Item1} lanes, {x.Item2} degrees{(x.Item3 > 0 ? ", bent" : "")}"; var land = new FakeCity(); var c = Pick("Stack"); c.SetLanes(x.Item1, false); c.angle = x.Item2; if (x.Item3 > 0) c.Bend(false, x.Item3); var aim = Aim.At(land, new V(), c); Check(square.Fits(c, aim), what + ": grey"); c.Take(square); var d = Plan(land, c, aim, what); if (d != null) beside(d, what);
+            }
+            foreach (var x in new[] { (4, 90.0), (3, 80), (2, 70), (2, 115) }) { var c = Pick("Stack"); c.SetLanes(x.Item1, false); c.angle = x.Item2; Check(!square.Fits(c, null), $"{x.Item1} lanes, {x.Item2} degrees: not grey"); }
+            // Highways that are there count with their own angle, whatever the slider says.
+            foreach (double angle in new[] { 90.0, 60 })
+            {
+                var city = new FakeCity(); city.Highway(new V(0, -2000), new V(0, 2000)); double a = angle * Math.PI / 180; var way = new V(Math.Sin(a), Math.Cos(a)); city.Highway(way * -2000, way * 2000, height: v => 520); var c = Pick("Stack"); c.angle = 150 - angle; var aim = Aim.At(city, new V(), c); Check(aim.second != null, "the second highway is not seen"); Check(square.Fits(c, aim) == (angle == 90), $"highways that are there at {angle} degrees: off by {Aim.Slant(aim, c):0}");
             }
         });
 

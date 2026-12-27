@@ -5,6 +5,8 @@ import json, math, pathlib, sys
 MAIN = {'A+', 'A-', 'B+', 'B-', 'A', 'B', 'A+-', 'B+-', 'road', 'road in', 'road out', 'A+ on', 'A- on', 'B+ on', 'B- on'}
 # Colour, width and width of the dark edge: highways, roads, ramps, roundabouts and dogbones, which are thinner so that a small one keeps its hole.
 LOOK = {'h': ('#9aa3aa', 5, 7.4), 'o': ('#d9a441', 5, 7.4), 'r': ('#f4f8fa', 3.2, 5.6), 'c': ('#d9a441', 3.4, 5.4)}
+# Where ramps lie close beside each other they are drawn finer, so that one still sees two of them.
+FINE = {'stack-through-the-middle': (2.4, 4.1)}
 LIFT = {'h': 0, 'o': .3, 'c': .3, 'r': .7}  # on the same height a ramp lies on top
 LEVEL = 3.5  # metres: pieces closer in height than this don't cut each other
 PIECE = 5
@@ -21,7 +23,7 @@ def thin(line, off=0.12):
     return [line[0], line[-1]] if far[i] <= off else thin(line[:i + 1], off)[:-1] + thin(line[i:], off)
 
 
-def icon(plan):
+def icon(plan, fine=None):
     ramps = [p for t in plan['tracks'] if t['n'] not in MAIN for s in t['s'] for p in s]
     x0, x1 = min(p[0] for p in ramps), max(p[0] for p in ramps)
     y0, y1 = min(p[1] for p in ramps), max(p[1] for p in ramps)
@@ -68,10 +70,12 @@ def icon(plan):
                 lines = [p[2 if edge else 3] for p in level if p[1] == kind]
                 if lines:
                     colour, wide, dark = LOOK[kind]
+                    if fine and kind == 'r':
+                        wide, dark = fine
                     out += f'<path d="{path(lines)}" fill="none" ' + (f'stroke="#1b242c" stroke-width="{dark}" stroke-opacity=".55"/>' if edge else f'stroke="{colour}" stroke-width="{wide}" stroke-linejoin="round"/>')
     return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">{out}</svg>\n'
 
 
 if __name__ == '__main__':
     for f in sorted(pathlib.Path(sys.argv[1]).glob('*.json')):
-        (pathlib.Path(sys.argv[2]) / (f.stem + '.svg')).write_text(icon(json.loads(f.read_text())))
+        (pathlib.Path(sys.argv[2]) / (f.stem + '.svg')).write_text(icon(json.loads(f.read_text()), FINE.get(f.stem)))

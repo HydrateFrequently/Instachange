@@ -16,6 +16,9 @@ namespace Instachange
         public string name, type;
         /// <summary>The sizes that make it. Everything else is found as usual.</summary>
         public IReadOnlyDictionary<string, double> sizes;
+        /// <summary>Where the solver makes the shape of the icon: by how many degrees the crossing is off a right angle, and the lanes. Null: everywhere. Elsewhere the square is grey, so that no icon promises what doesn't come.</summary>
+        public Func<double, int, bool> fits;
+        public bool Fits(Choice c, Aim aim) => fits == null || fits(Aim.Slant(aim, c), c.LanesAt(aim));
         /// <summary>Name of its picture in src/UI/icons.</summary>
         public string Icon => Catalog.Of(type).icon + "-" + Regex.Replace(name.ToLowerInvariant(), "[^a-z0-9]+", "-").Trim('-');
 
@@ -33,7 +36,7 @@ namespace Instachange
         {
             For("Turbine", null, P("Usual", ""), P("Round", "sweep_roundness=100"), P("Long ovals", "sweep_roundness=0,sweep_size=300"), P("Wide", "sweep_size=400"), P("Separate exits", "shared_exits=0")),
             For("Cloverstack", null, P("Usual", ""), P("Loops inside", "flyover_lead=0"), P("Low ring", "loop_stretch=140"), P("Wide flyovers", "flyover_radius=320"), P("Separate exits", "shared_exits=0")),
-            For("Stack", null, P("Usual", ""), P("Wide ring", "swing=25"), P("Through the middle", "flyover_radius=300,flyover_lead=20"), P("Separate exits", "shared_exits=0"), P("Ring, separate exits", "shared_exits=0,swing=20"), P("Wide, separate exits", "shared_exits=0,flyover_radius=320")),
+            For("Stack", null, P("Usual", ""), P("Wide ring", "swing=25"), Middle(), P("Separate exits", "shared_exits=0"), P("Ring, separate exits", "shared_exits=0,swing=20"), P("Wide, separate exits", "shared_exits=0,flyover_radius=320")),
             For("Three flyovers and a loop", null, P("Usual", ""), P("Loop, corner 1", "corners=0"), P("Loop, corner 2", "corners=1"), P("Loop, corner 3", "corners=2"), P("Large loop", "loop_radius=90"), P("Wide flyovers", "flyover_radius=320"), P("Separate exits", "shared_exits=0")),
             For("Pinavia", null, P("Usual", ""), P("Round", "ring_roundness=100"), P("Small", "ring_size=200"), P("Large", "ring_size=420"), P("Large, round", "ring_size=420,ring_roundness=100")),
             For("Roundabout, three levels", null, P("Usual", ""), P("Large ring", "ring_radius=160"), P("Small, long ramps", "ring_radius=70,reach=350")),
@@ -60,6 +63,12 @@ namespace Instachange
         {
             foreach (var p in squares) p.type = p.type ?? type; return new[] { type, other }.Where(t => t != null).Select(t => new KeyValuePair<string, Preset[]>(t, squares)).ToArray();
         }
+
+        /// <summary>
+        /// The Stack as in the owner's photo: opposite flyovers side by side, all through the middle. Flyovers that don't swing out and have short straights go there, and the solver finds the bend. On a slant or with
+        /// four lanes no pillar has room under them, and at 70 or 115 degrees opposite ones cross again.
+        /// </summary>
+        private static Preset Middle() { var p = P("Through the middle", "swing=0,flyover_lead=20"); p.fits = (slant, lanes) => lanes <= 2 ? slant <= 10 : lanes == 3 && slant <= 5; return p; }
 
         private static Preset P(string name, string sizes, string type = null) => new Preset
         {
