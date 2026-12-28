@@ -1,4 +1,4 @@
-"""Compares the lines of two builds that tests/replay.sh has written. A pull that ran more than once counts with its middle run. --names: only the pulls that got worse."""
+"""Compares the lines of two builds that tests/replay.sh has written. A pull that ran more than once counts with its middle run. --names: only the pulls that got worse. Ends with 1 when something got worse, with 2 when only the replay itself failed somewhere."""
 import collections
 import statistics
 import sys
@@ -7,13 +7,16 @@ ORDER = {'ok': 0, 'RED': 1, 'NONE': 2, 'NOREST': 3}
 
 
 def read(path):
-    runs, skipped = collections.defaultdict(list), {}
+    runs, skipped, failed = collections.defaultdict(list), {}, {}
     for line in open(path):
         if not line.startswith('PULL'):
             continue
         parts = line.rstrip('\n').split('\t')
         name = parts[0][5:]
-        if 'SKIP' in line or 'FAULT' in line:
+        if parts[1].startswith(('FAULT', 'ERROR')):
+            failed[name] = parts[1][:300]
+            continue
+        if 'SKIP' in line:
             skipped[name] = ' '.join(parts[1:])[:160]
             continue
         field = {p.split(' ')[0]: p.split(' ')[1:] for p in parts}
@@ -26,7 +29,7 @@ def read(path):
         for k in ('after', 'still', 'side', 'miss'):
             one[k] = statistics.median(r[k] for r in all_)
         middle[name] = one
-    return middle, skipped
+    return middle, skipped, failed
 
 
 def worse(a, b):
@@ -46,17 +49,27 @@ def worse(a, b):
 
 
 def main():
-    (a, skip_a), (b, skip_b) = read(sys.argv[1]), read(sys.argv[2])
+    (a, skip_a, fail_a), (b, skip_b, fail_b) = read(sys.argv[1]), read(sys.argv[2])
     both = sorted(set(a) & set(b))
     bad = {n: worse(a[n], b[n]) for n in both}
     bad = {n: w for n, w in bad.items() if w}
     lost = sorted(set(a) - set(b))
+    ours = {n: w for f in (fail_a, fail_b) for n, w in f.items() if w.startswith('ERROR')}
+    faults = [(side, n, w) for side, f in (('before', fail_a), ('after', fail_b)) for n, w in sorted(f.items()) if w.startswith('FAULT')]
     if '--names' in sys.argv:
         print('\n'.join(list(bad) + lost)) if bad or lost else None
         return 0
     good = {n: worse(b[n], a[n]) for n in both}
     good = {n: w for n, w in good.items() if w}
     print(f'{len(both)} pulls in both builds, {len(set(skip_a) & set(skip_b))} could not be repeated in either')
+    if ours:
+        print(f'ERRORS OF THE REPLAY ITSELF: {len(ours)}. These say nothing about either build')
+        for n, w in sorted(ours.items()):
+            print(f'  {n} {w}')
+    if faults:
+        print(f'FAULTS OF THE MOD: {len(faults)}')
+        for side, n, w in faults:
+            print(f'  {side} {n} {w}')
     for title, runs in (('before', a), ('after', b)):
         r = [runs[n] for n in both]
         count = collections.Counter(x['state'] for x in r)
@@ -66,11 +79,11 @@ def main():
     for n, w in bad.items():
         print(f"  {n} {a[n]['what']}: {'; '.join(w)}")
     for n in lost:
-        print(f"  {n} {a[n]['what']}: only before ({skip_b.get(n, 'no line')})")
+        print(f"  {n} {a[n]['what']}: only before ({fail_b.get(n) or skip_b.get(n, 'no line')})")
     print(f'BETTER: {len(good)} (ran only once, so some of it is chance)')
     for n, w in good.items():
         print(f"  {n} {a[n]['what']}: the other way round {'; '.join(w)}")
-    return 1 if bad or lost else 0
+    return 1 if bad or lost or set(fail_b) - set(fail_a) - set(ours) else 2 if ours else 0
 
 
 sys.exit(main())

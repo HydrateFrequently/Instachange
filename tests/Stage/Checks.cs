@@ -9,7 +9,7 @@ internal static class Checks
 {
     public static int Run()
     {
-        int wrong = 0; foreach (var c in new (string name, Func<string> run)[] { ("nothing else changes while a point is held or the interchange is turned", OneAtATime), ("on a new Turbine a flyover that is pulled with Shift moves", Alone), ("a right turn that has no room with Shift says so", Says), ("a slider keeps what one ramp was changed with Shift", Keeps), ("an interchange that the search only came near to comes back too", Near), ("the end of a road over a two-way highway can be pulled aside", Aside), ("a pull never leaves the map empty", Empty), ("a placed interchange joins only close road ends, and only with the option on", Close), ("a pulled road end joins with the option off", Joins), ("no road end reaches for another by itself with the option off", Apart), ("between two highway ends each leg joins once it is pulled", Gap), ("a pull with Shift that has no room stays without trace", NoRoom), ("a square keeps its shape while the interchange follows the mouse", Follows), ("each kind of change is kept in a file, and can be read again", Recorded), ("all points of a ramp show before the first drag", Both) })
+        int wrong = 0; foreach (var c in new (string name, Func<string> run)[] { ("nothing else changes while a point is held or the interchange is turned", OneAtATime), ("on a new Turbine a flyover that is pulled with Shift moves", Alone), ("a right turn that has no room with Shift says so", Says), ("a slider keeps what one ramp was changed with Shift", Keeps), ("an interchange that the search only came near to comes back too", Near), ("the end of a road over a two-way highway can be pulled aside", Aside), ("a pull never leaves the map empty", Empty), ("a placed interchange joins only close road ends, and only with the option on", Close), ("a pulled road end joins with the option off", Joins), ("no road end reaches for another by itself with the option off", Apart), ("between two highway ends each leg joins once it is pulled", Gap), ("a pull with Shift that has no room stays without trace", NoRoom), ("a square keeps its shape while the interchange follows the mouse", Follows), ("each kind of change is kept in a file, and can be read again", Recorded), ("all points of a ramp show before the first drag", Both), ("what the game takes and the mod does not build is red", Barred) })
         {
             if (Environment.GetEnvironmentVariable("JUST") != null && !c.name.Contains(Environment.GetEnvironmentVariable("JUST"))) continue; string said; try { said = c.run(); } catch (Exception e) { said = e.ToString(); } Console.WriteLine((said == null ? "ok    " : "WRONG ") + c.name + (said == null ? "" : ": " + said)); if (said != null) wrong++;
         }
@@ -33,6 +33,18 @@ internal static class Checks
             if (after.TryGetValue(h.track, out string now) && now != before[h.track]) return $"{type}, {h.track}: {before[h.track]} before the drag, {now} after it";
         }
         if (near != "") return "too near" + near; return pulled < 8 || kind < 12 ? $"only {pulled} pulls, {kind} ramps that go along" : null;
+    }
+
+    /// <summary>In a gap between two highways that is too short nothing fits, and the game draws what came nearest like any other. On the highway itself the same type is built, and nothing is red.</summary>
+    private static string Barred()
+    {
+        int met = 0; foreach (string type in new[] { "Cloverleaf", "Stack", "Diamond" }) foreach (bool open in new[] { true, false })
+        {
+            var city = Play.Land(0, 1); city.Highway(new V(-2000, 0), new V(open ? -560 : 2000, 0), 24, 40); if (open) city.Highway(new V(560, 0), new V(2000, 0), 24, 40); var p = new Player(city); p.tool.takes = () => true; p.Pick(type); p.See(new V()); p.Over(new V(-60, 0)); p.Run(3); p.Choice.rotation = 0; p.Over(new V(0, 0)); p.Rest(); p.Run(10); if (p.tool.Plan == null) { if (open) continue; return $"{type}: nothing is shown. {p.Why}"; }
+            int before = Game.Rendering.OverlayRenderSystem.Buffer.red; p.Run(5); bool red = Game.Rendering.OverlayRenderSystem.Buffer.red > before; if (red == p.tool.Buildable) return $"{type}{(open ? " in the gap" : "")}: {(red ? "red" : "not red")}, and it can{(p.tool.Buildable ? "" : "'t")} be built. {p.Why}"; if (red) met++;
+            if (!red) continue; p.tool.takes = () => false; p.Run(5); before = Game.Rendering.OverlayRenderSystem.Buffer.red; p.Run(5); if (Game.Rendering.OverlayRenderSystem.Buffer.red > before) return $"{type}: red twice, the game marks it already";
+        }
+        return met == 0 ? "never came to it" : null;
     }
 
     /// <summary>A right click, Page Up or the freeze key while a point was held took the place of that pull in what Undo knows (review of 0.2.0, findings 5 and 6). So did the freeze key while the right button turned.</summary>
