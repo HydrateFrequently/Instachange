@@ -35,13 +35,13 @@ internal static class Checks
         if (near != "") return "too near" + near; return pulled < 8 || kind < 12 ? $"only {pulled} pulls, {kind} ramps that go along" : null;
     }
 
-    /// <summary>In a gap between two highways that is too short nothing fits, and the game draws what came nearest like any other. On the highway itself the same type is built, and nothing is red.</summary>
+    /// <summary>At the open end of a two-way highway nothing fits, and the game draws what came nearest like any other. On the highway itself the same type is built, and nothing is red.</summary>
     private static string Barred()
     {
         int met = 0; foreach (string type in new[] { "Cloverleaf", "Stack", "Diamond" }) foreach (bool open in new[] { true, false })
         {
-            var city = Play.Land(0, 1); city.Highway(new V(-2000, 0), new V(open ? -560 : 2000, 0), 24, 40); if (open) city.Highway(new V(560, 0), new V(2000, 0), 24, 40); var p = new Player(city); p.tool.takes = () => true; p.Pick(type); p.See(new V()); p.Over(new V(-60, 0)); p.Run(3); p.Choice.rotation = 0; p.Over(new V(0, 0)); p.Rest(); p.Run(10); if (p.tool.Plan == null) { if (open) continue; return $"{type}: nothing is shown. {p.Why}"; }
-            int before = Game.Rendering.OverlayRenderSystem.Buffer.red; p.Run(5); bool red = Game.Rendering.OverlayRenderSystem.Buffer.red > before; if (red == p.tool.Buildable) return $"{type}{(open ? " in the gap" : "")}: {(red ? "red" : "not red")}, and it can{(p.tool.Buildable ? "" : "'t")} be built. {p.Why}"; if (red) met++;
+            var city = Play.Land(0, 1); if (open) city.Road("Highway Twoway - 2 lanes", Enumerable.Range(0, 21).Select(i => new P(new V(i * 100 - 2000, 0), 500)).ToArray()); else city.Highway(new V(-2000, 0), new V(2000, 0), 24, 40); var p = new Player(city); p.tool.takes = () => true; p.Pick(type); p.See(new V()); p.Over(new V(-60, 0)); p.Run(3); p.Over(new V(open ? -4 : 0, 0)); p.Rest(); p.Run(10); if (p.tool.Plan == null) { if (open) continue; return $"{type}: nothing is shown. {p.Why}"; }
+            int before = Game.Rendering.OverlayRenderSystem.Buffer.red; p.Run(5); bool red = Game.Rendering.OverlayRenderSystem.Buffer.red > before; if (red == p.tool.Buildable) return $"{type}{(open ? " at the open end" : "")}: {(red ? "red" : "not red")}, and it can{(p.tool.Buildable ? "" : "'t")} be built. {p.Why}"; if (red) met++;
             if (!red) continue; p.tool.takes = () => false; p.Run(5); before = Game.Rendering.OverlayRenderSystem.Buffer.red; p.Run(5); if (Game.Rendering.OverlayRenderSystem.Buffer.red > before) return $"{type}: red twice, the game marks it already";
         }
         return met == 0 ? "never came to it" : null;
