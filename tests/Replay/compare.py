@@ -32,6 +32,15 @@ def read(path):
     return middle, skipped, failed
 
 
+def jumps(a, b):
+    return b['side'] > a['side'] + 50 and b['side'] > a['side'] * 1.5
+
+
+def freed(a, b):
+    """Began red in both, stayed red in the first and fits in the second. There the first moved nothing because it found nothing, so what the second moves is the way out and no fault by itself."""
+    return a['began'] == b['began'] == 'RED' and a['state'] != 'ok' and b['state'] == 'ok'
+
+
 def worse(a, b):
     why = []
     if ORDER[b['state']] > ORDER[a['state']]:
@@ -40,7 +49,7 @@ def worse(a, b):
         why.append(f"after letting go {a['after']:.2f} to {b['after']:.2f} s")
     if b['still'] > a['still'] * 1.5 + 0.3:
         why.append(f"longest standstill {a['still']:.2f} to {b['still']:.2f} s")
-    if b['side'] > a['side'] + 50 and b['side'] > a['side'] * 1.5:
+    if jumps(a, b) and not freed(a, b):
         why.append(f"largest jump {a['side']:.0f} to {b['side']:.0f} m")
     # Of a red one, or one that is gone, it says nothing.
     if a['state'] == b['state'] == 'ok' and a['miss'] >= 0 and b['miss'] > a['miss'] + max(20, 0.2 * a['far']):
@@ -74,12 +83,16 @@ def main():
         r = [runs[n] for n in both]
         count = collections.Counter(x['state'] for x in r)
         print(f"  {title:6} fits {count['ok']}, red {count['RED']}, nothing on the map {count['NONE']}, no rest {count['NOREST']}; wait: middle {statistics.median(x['after'] for x in r):.2f}, "
-              f"longest {max(x['after'] for x in r):.2f} s, over 1 s {sum(x['after'] > 1 for x in r)}; jumps over 50 m {sum(x['side'] > 50 for x in r)}")
+              f"longest {max(x['after'] for x in r):.2f} s, over 1 s {sum(x['after'] > 1 for x in r)}; jumps over 50 m {sum(x['side'] > 50 for x in r)}, {sum(x['side'] > 50 and x['began'] == 'RED' for x in r)} of them out of red")
     print(f'WORSE: {len(bad) + len(lost)}')
     for n, w in bad.items():
         print(f"  {n} {a[n]['what']}: {'; '.join(w)}")
     for n in lost:
         print(f"  {n} {a[n]['what']}: only before ({fail_b.get(n) or skip_b.get(n, 'no line')})")
+    out = [n for n in both if jumps(a[n], b[n]) and freed(a[n], b[n])]
+    print(f'OUT OF RED WITH A JUMP: {len(out)}. Red before and after in the first build, so nothing moved there')
+    for n in out:
+        print(f"  {n} {a[n]['what']}: largest jump {a[n]['side']:.0f} to {b[n]['side']:.0f} m")
     print(f'BETTER: {len(good)} (ran only once, so some of it is chance)')
     for n, w in good.items():
         print(f"  {n} {a[n]['what']}: the other way round {'; '.join(w)}")
