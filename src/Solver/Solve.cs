@@ -42,7 +42,7 @@ namespace RampSolver
             var held = Chosen(site, joins, word, seen, stop); if (site.turns == null) return held; var homes = new Dictionary<string, double[]>(site.turns); if (site.homes != null) foreach (var x in site.homes) homes[x.Key] = x.Value;
             bool fits = held.Any(f => f.Value.Best != null); if (site.moving || site.hurry || stop != null && stop() || fits && !Homes(held, homes).Any(f => f.Value.plans.Any(p => p.homes.Count > 0))) return Homes(held, homes);
             // Those that went elsewhere go back once there is room again.
-            var other = site.Copy(); other.turns = fits ? homes : null; var found = Chosen(other, joins, word, fits ? null : seen, stop); return Homes(found.Any(f => f.Value.Best != null) || !fits ? found : held, homes);
+            var other = site.Copy(); other.turns = fits ? homes : null; if (fits && held.Count == 1 && other.beginAt == null) other.beginAt = held[0].Value.Best.used.ToDictionary(x => x.Key, x => x.Value); var found = Chosen(other, joins, word, fits ? null : seen, stop); return Homes(found.Any(f => f.Value.Best != null) || !fits ? found : held, homes);
         }
 
         /// <summary>Notes with each plan the shapes that its right turns had before they went elsewhere.</summary>
@@ -154,8 +154,10 @@ namespace RampSolver
             var search = new Search { site = site, stop = stop, inner = inner, recipe = recipe, knobs = knobs, starts = starts, random = new Tape(site.seed), wanted = wanted, ahead = ahead, slant = slant, slanted = slanted, wishes = wishes, tries = site.tries }; var good = search.good;
             int tries = knobs.All(k => k.from >= k.to) ? 1 : site.tries; // With everything given all are the same, except that the first also looks at who passes over whom. Later ones scored better in 9 of 882 cases, by less than 1 %.
             // From a shape that is shown a shorter search will do, unless nothing fits.
-            bool brief = site.beginAt != null && wishes == null && wanted <= 0 && tries > kBrief; if (brief) { search.tries = kBrief; starts.Insert(0, knobs.Select(k => site.beginAt.TryGetValue(k.name, out double v) ? Math.Max(k.from, Math.Min(k.to, v)) : k.usual).ToArray()); }
-            int now = 0; Func<int> end = () => rungs != null ? rungs[rungs.Length - 1] : brief && r.Best != null && r.Best.onRoads == 0 ? Math.Min(tries, kBrief) : (tries > 1 && r.Best != null && r.Best.onRoads > 0 ? 2 : 1) * tries;
+            bool begins = site.beginAt != null && wishes == null && tries > kBrief, brief = begins && wanted <= 0; if (brief) { search.tries = kBrief; starts.Insert(0, knobs.Select(k => site.beginAt.TryGetValue(k.name, out double v) ? Math.Max(k.from, Math.Min(k.to, v)) : k.usual).ToArray()); }
+            // A size of the whole is looked for as always, but once it is reached that is enough. A start from the shape that is shown, or fewer tries, didn't get as small.
+            Func<bool> enough = () => begins && r.Best != null && r.Best.onRoads == 0 && (brief || Math.Abs(Math.Log(r.Best.across / wanted)) < kSized);
+            int now = 0; Func<int> end = () => rungs != null ? rungs[rungs.Length - 1] : enough() ? Math.Min(tries, kBrief) : (tries > 1 && r.Best != null && r.Best.onRoads > 0 ? 2 : 1) * tries;
             using (var tasks = tries > 1 ? new Ahead<Look>(search.Try) : null) for (int n = 0; n < end() && !(stop != null && stop()); n++)
             {
                 if (rungs != null && r.Best != null && r.Best.onRoads == 0 && Array.IndexOf(rungs, n) >= 0) break; // none that comes later is as near
@@ -220,6 +222,8 @@ namespace RampSolver
         }
         /// <summary>How many tries are enough from a shape that is shown. With 50 the interchange gets 1 % smaller, and with 120 from anywhere 2 %, but that takes twice as long and moves the roads further.</summary>
         private const int kBrief = 30;
+        /// <summary>So near the size that was asked for, as a part of it, is there.</summary>
+        private const double kSized = 0.01;
         /// <summary>How long those steps are, as parts of how far a size goes.</summary>
         private static readonly double[] s_Rungs = { 0.05, 0.1, 0.17, 0.27, 0.4, 0.6 };
 
@@ -378,6 +382,14 @@ namespace RampSolver
 
         /// <summary>The pieces of a plan. Cutting it moves some of its ends, so it is done with a copy: the mirror of its mirror, as in the mirror itself some cuts fall elsewhere.</summary>
         private static Pieces Bits(Plan plan) { var copy = plan.Flipped().Flipped(); Levels.Again(copy); return new Pieces(copy); }
+
+        /// <summary>Fills the dips of a plan that is about to be built: see Arch. builds: whether a copy of the plan as it is then can be built. When it can't, the plan stays as it was.</summary>
+        internal static void Smoother(Plan plan, Recipe recipe, Func<Plan, bool> builds)
+        {
+            // Only types with four levels: three flyovers and a loop keep their deepest dip whatever is tried, the ramps of a turbine pass over and under each other by turns, and the others have none.
+            if (recipe.name != "Stack" && recipe.name != "Cloverstack" || plan.faults != null) return; int bad = -1; var was = Arch.Over(plan, recipe, () => OnRoads(Bits(plan)) <= bad, () => bad = OnRoads(Bits(plan)));
+            if (was != null && !builds(plan.Flipped().Flipped())) foreach (var x in was) x.Key.y = x.Value;
+        }
 
         /// <summary>How many posts would stand on a road.</summary>
         private static int OnRoads(Pieces bits) { int n = 0; foreach (var p in PostList.Of(bits, 0)) if (p.room < 0) n++; return n; }

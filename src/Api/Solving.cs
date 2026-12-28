@@ -130,7 +130,7 @@ namespace Instachange
             var watch = Stopwatch.StartNew(); bool cut = false; string text = q.diagnostics ? Case.Write(place.site, q.type ?? "", Place.kCell, Place.kReach) : null;
             Func<bool> enough = () => { if (!stop.IsCancellationRequested && watch.Elapsed.TotalSeconds <= q.seconds) return false; Volatile.Write(ref cut, true); return true; }; // only asked while there is more to try
             var done = new Dictionary<Plan, Finished>(); Plan newest = null, shown = null;
-            Func<Recipe, Plan, Finished> finish = (r, p) => { if (!done.TryGetValue(p, out var f)) done[p] = f = Finished.Of(place, r, p, q.diagnostics); return f; };
+            Func<Recipe, Plan, Finished> finish = (r, p) => { if (done.TryGetValue(p, out var f)) return f; Solver.Smoother(p, r, copy => Finished.Of(place, r, copy, false).why == null); return done[p] = Finished.Of(place, r, p, q.diagnostics); };
             Func<Task<List<KeyValuePair<Recipe, Answer>>>, Func<JObject, JObject>, Task> watching = async (solving, as1) =>
             {
                 while (better != null && await Task.WhenAny(solving, Task.Delay(shown == null ? kFirst : kShow)).ConfigureAwait(false) != solving)

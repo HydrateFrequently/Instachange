@@ -40,6 +40,7 @@ namespace Instachange
 
         internal readonly Choice choice = new Choice();
         private readonly Trials m_Trials = new Trials();
+        private readonly Known m_Known = new Known();
         /// <summary>How often it has looked again since the question, because the game refused every plan.</summary>
         private int m_Round;
         private const int kRounds = 2;
@@ -290,7 +291,7 @@ namespace Instachange
                 case "elevation": double was = choice.elevation; choice.Raise(on, World.GetOrCreateSystemManaged<NetToolSystem>().elevationStep); if (choice.elevation == was) return; break;
                 case "bend": case "secondBend": choice.Bend(name == "secondBend", v); break;
                 case "compact": choice.compact = on; choice.LetGo(); break; case "flow": choice.flow = on; choice.LetGo(); break; case "low": choice.low = on; choice.LetGo(); break;
-                case "size": choice.Across = v <= 0 ? (double?)null : v; choice.LetGo(); break;
+                case "size": choice.Size(v <= 0 ? (double?)null : v); break;
                 case "auto": choice.auto = on; if (!on || !choice.Holds) return; choice.LetGo(); break;
                 case "others": if (!choice.Holds) return; choice.LetGo(); break;
                 case "snapRoads": choice.snapRoads = on; Repoint(); break; case "snapEnds": choice.snapEnds = on; m_New = on; return; // what is joined stays
@@ -478,6 +479,7 @@ namespace Instachange
         private void Judge(Drawn plan)
         {
             bool fits = GetAllowApply(); if (fits && Ditch != null) { var city = new City(MainThreadSystem.Instance); if (m_Frames >= m_WetNext || choice.Sides != m_WetSides || Ditch != m_WetOf) { m_Wet = Ditch.Wet(choice.Sides, city.Water); m_WetOf = Ditch; m_WetSides = choice.Sides; m_WetNext = m_Frames + 60; if (m_Wet) Mod.log.Info(Ditch.raised ? "The raised land of this plan would lie in water" : "The ditch of this plan would fill with water"); } if (m_Wet) fits = false; }
+            if (m_Placed && !m_Planner.Busy && !m_Changed) m_Known.Judged(choice, m_Asked, plan, fits);
             if (m_Trials.Judge(plan, fits) && !fits) { string marked = ""; Refusing(ref marked); Mod.log.Info($"The game refuses this plan{(Plan != plan ? ", so another one is shown" : "")}: {plan.type}, {string.Join(", ", plan.used.Select(u => FormattableString.Invariant($"{u.Key} {u.Value:0.#}")))}{marked}"); }
             // With all sizes held there is only one plan.
             if (!m_Trials.Stuck || m_Planner.Busy || choice.Holds || m_Round >= kRounds) return;
@@ -513,7 +515,8 @@ namespace Instachange
             if (m_Asked != null && !m_Aim.Same(m_Asked) && (m_Aim.at - m_Asked.at).Length > 2) { choice.LetGo(); m_Planner.ForgetMarks(); if (m_Aim.Joins(choice) != m_Asked.Joins(choice)) choice.ForgetOwn(); } // another place needs other sizes, and with the best type a road needs other types than a highway
             choice.between = choice.Between(m_Aim); m_Asked = m_Aim; m_Changed = m_Cut = false; m_Round = 0; m_Old = Plan ?? m_Old; m_Trials.Clear(); var shown = m_Placed && m_Old != null && m_Old.aim.Near(m_Aim) ? m_Old : null; var q = choice.AskOn(m_Aim, shown, false, m_Wait.Seconds(Now, kSeconds)); if (!m_Wait.On) q["seconds"] = m_Span.Seconds(Now, kSeconds, (bool?)q["nearest"] == true);
             if (m_Wait.On && (m_Reached != null || m_Home != null)) { q["nearest"] = false; if (m_Short) q["hurry"] = true; } // there is a shape to go back to, so one that doesn't fit is not looked for
-            m_Planner.Start(q, m_Aim, choice.rotation, shown != null, shown, choice.Like(m_Aim));
+            // A shape that was here before with the same settings comes back at once, for instance after a reset.
+            m_Planner.Start(q, m_Aim, choice.rotation, shown != null, shown, choice.Like(m_Aim), m_Placed ? m_Known.Ask(choice, m_Aim) : null);
         }
 
         /// <summary>The setting in the panel that the pointer is on or that is being changed, and the plan and the setting for which its stretches were looked up.</summary>
