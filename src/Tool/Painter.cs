@@ -374,7 +374,7 @@ namespace Instachange
 
         private static void Line(Way w, Func<double, double> aside, double from, double until, double wide, bool yellow, Rule rule, List<Stroke> to)
         {
-            if (until - from < 0.05) return; int n = Math.Max(1, (int)Math.Ceiling((until - from) / 2)); var at = new P[n + 1]; for (int i = 0; i <= n; i++) { double s = from + (until - from) * i / n; at[i] = At(w, s, aside(s)); } to.Add(new Stroke { at = at, wide = wide, yellow = yellow, rule = rule, road = w.lane.road });
+            if (until - from < 0.1) return; /* no one sees less, and pieces of a road can overlap by a few centimetres */ int n = Math.Max(1, (int)Math.Ceiling((until - from) / 2)); var at = new P[n + 1]; for (int i = 0; i <= n; i++) { double s = from + (until - from) * i / n; at[i] = At(w, s, aside(s)); } to.Add(new Stroke { at = at, wide = wide, yellow = yellow, rule = rule, road = w.lane.road });
         }
 
         /// <summary>Where the gap beside a lane begins and ends, also in the pieces before and after, in metres from the beginning of this one.</summary>
