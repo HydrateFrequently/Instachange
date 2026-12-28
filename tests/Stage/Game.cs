@@ -25,14 +25,19 @@ namespace Unity.Jobs { public struct JobHandle { public void Complete() { } } }
 namespace Unity.Collections
 {
     public enum Allocator { Temp }
-    public struct NativeArray<T> : IDisposable, IEnumerable<T> { public void Dispose() { } public IEnumerator<T> GetEnumerator() => Enumerable.Empty<T>().GetEnumerator(); System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator(); }
+    public struct NativeArray<T> : IDisposable, IEnumerable<T> { public T[] all; public int Length => all?.Length ?? 0; public void Dispose() { } public IEnumerator<T> GetEnumerator() => (all ?? new T[0]).AsEnumerable().GetEnumerator(); System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator(); }
 }
 namespace Unity.Entities
 {
-    public struct Entity { public int Index, Version; public static Entity Null => default; }
-    public struct ComponentType { public static ComponentType ReadOnly<T>() => default; public static ComponentType Exclude<T>() => default; }
-    public struct EntityQuery { public Unity.Collections.NativeArray<Entity> ToEntityArray(Unity.Collections.Allocator a) => default; }
-    public struct EntityManager { public T GetComponentData<T>(Entity e) where T : struct => default; public bool HasComponent<T>(Entity e) => false; }
+    public struct Entity { public int Index, Version; public static Entity Null => default; public static bool operator ==(Entity a, Entity b) => a.Index == b.Index && a.Version == b.Version; public static bool operator !=(Entity a, Entity b) => !(a == b); }
+    public struct ComponentType { public Type type; public static ComponentType ReadOnly<T>() => new ComponentType { type = typeof(T) }; public static ComponentType Exclude<T>() => default; }
+    public struct EntityQuery : IDisposable { public Func<Entity[]> all; public void Dispose() { } public Unity.Collections.NativeArray<Entity> ToEntityArray(Unity.Collections.Allocator a) => new Unity.Collections.NativeArray<Entity> { all = all?.Invoke() }; }
+    public struct EntityManager { public T GetComponentData<T>(Entity e) where T : struct => default; public bool HasComponent<T>(Entity e) => false;
+        /// <summary>For the road menu: every group but a menu counts as a category, whatever its type, and a group holds what names it.</summary>
+        public EntityQuery CreateEntityQuery(params ComponentType[] c) => new EntityQuery { all = () => c.Any(x => x.type == typeof(Game.Prefabs.UIAssetCategoryData)) ? Of(p => p is Game.Prefabs.UIGroupPrefab && !(p is Game.Prefabs.UIAssetMenuPrefab)) : new Entity[0] };
+        public Unity.Collections.NativeArray<T> GetBuffer<T>(Entity e, bool read) { var group = Game.Prefabs.PrefabSystem.made[e.Index - 1]; return new Unity.Collections.NativeArray<T> { all = Of(p => p is Game.Prefabs.UIAssetCategoryPrefab c && c.m_Menu == group || p.TryGet<Game.Prefabs.UIObject>(out var u) && u.m_Group == group).Select(x => (T)(object)new Game.Prefabs.UIGroupElement { m_Prefab = x }).ToArray() }; }
+        private static Entity[] Of(Func<Game.Prefabs.PrefabBase, bool> which) => Game.Prefabs.PrefabSystem.made.Select((p, i) => new { p, i }).Where(x => which(x.p)).Select(x => new Entity { Index = x.i + 1 }).ToArray();
+    }
     public struct EntityCommandBuffer { }
     public abstract class ComponentSystemBase
     {
@@ -92,10 +97,31 @@ namespace Game.Net { public enum Layer { Road = 1 } public sealed class NodeRedu
 namespace Game.Notifications { public struct Icon { } }
 namespace Game.Prefabs
 {
-    public class PrefabBase { public string name; } public struct PrefabRef { public Unity.Entities.Entity m_Prefab; } public struct SpawnableBuildingData { }
+    public class ComponentBase { } public struct PrefabRef { public Unity.Entities.Entity m_Prefab; } public struct SpawnableBuildingData { }
+    public class PrefabBase
+    {
+        public string name; private readonly List<ComponentBase> m_Parts = new List<ComponentBase>();
+        public static T Create<T>(string name) where T : PrefabBase, new() => new T { name = name }; public T AddComponent<T>() where T : ComponentBase, new() { var c = new T(); m_Parts.Add(c); return c; } public bool TryGet<T>(out T part) where T : ComponentBase => (part = m_Parts.OfType<T>().FirstOrDefault()) != null;
+    }
+    public sealed class RoadPrefab : PrefabBase { } public class UIGroupPrefab : PrefabBase { } public sealed class UIAssetMenuPrefab : UIGroupPrefab { } public sealed class UIAssetCategoryPrefab : UIGroupPrefab { public UIAssetMenuPrefab m_Menu; }
+    public sealed class UIObject : ComponentBase { public UIGroupPrefab m_Group; public int m_Priority; public string m_Icon; } public sealed class Unlockable : ComponentBase { public PrefabBase[] m_RequireAll, m_RequireAny; public bool m_IgnoreDependencies; }
+    public struct UIAssetCategoryData { } public struct UIGroupElement { public Unity.Entities.Entity m_Prefab; }
     public struct PrefabID { public string name; public PrefabID(string type, string name) { this.name = name; } }
-    public sealed class PrefabSystem { public static readonly Dictionary<string, PrefabBase> all = Catalog.Tiles.ToDictionary(t => t.Prefab, t => (PrefabBase)new InterchangePrefab { name = t.Prefab, tile = t }); public bool TryGetPrefab(PrefabID id, out PrefabBase p) => all.TryGetValue(id.name, out p); }
+    public sealed class PrefabSystem
+    {
+        public static readonly Dictionary<string, PrefabBase> all = Catalog.Tiles.ToDictionary(t => t.Prefab, t => (PrefabBase)new InterchangePrefab { name = t.Prefab, tile = t }); public bool TryGetPrefab(PrefabID id, out PrefabBase p) => all.TryGetValue(id.name, out p);
+        /// <summary>Those with an entity, in order: the first has number 1.</summary>
+        public static readonly List<PrefabBase> made = new List<PrefabBase>(); public Unity.Entities.EntityManager EntityManager => default;
+        public bool AddPrefab(PrefabBase p) { made.Add(p); all[p.name] = p; return true; } public Unity.Entities.Entity GetEntity(PrefabBase p) => new Unity.Entities.Entity { Index = made.IndexOf(p) + 1 };
+        /// <summary>To let it fail.</summary>
+        public static Action reads = () => { };
+        /// <summary>As the game does it: true also for a prefab of another type, with null.</summary>
+        public bool TryGetPrefab<T>(Unity.Entities.Entity e, out T p) where T : PrefabBase { p = null; reads(); if (e.Index < 1 || e.Index > made.Count) return false; p = made[e.Index - 1] as T; return true; }
+    }
 }
+namespace Game { public abstract class GameSystemBase : Unity.Entities.ComponentSystemBase { protected virtual void OnUpdate() { } internal void Frame() => OnUpdate(); } }
+namespace Game.SceneFlow { public sealed class GameManager { public static GameManager instance = new GameManager(); public Colossal.Localization.LocalizationManager localizationManager = new Colossal.Localization.LocalizationManager(); } }
+namespace Colossal.Localization { public sealed class MemorySource { public MemorySource(Dictionary<string, string> d) { } } public sealed class LocalizationManager { public string[] GetSupportedLocales() => new string[0]; public void AddSource(string l, MemorySource s) { } } }
 namespace Game.Rendering
 {
     public sealed class OverlayRenderSystem

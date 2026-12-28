@@ -145,6 +145,10 @@ It never loads a city of the player, except the one the player opens for `my cit
 
 **Results can hold land and city names. They never go into this repository.**
 
+## The tab beside other mods
+
+A mod in the local folder loads before those from Paradox Mods, so there the tab is added before other mods add theirs. In 0.1.0 it was missing for players with ExtraLib, and no local build showed that. With an empty file `late-tab.txt` beside the DLL, a build with GameTest adds the tab only once a category of another mod is there, or after a minute. The log then says how long it waited, how many such categories there were, and whether the tab is listed. Outside the game the stage check "the tab stands in the road menu" does the same.
+
 ## What it can't see
 
 - The real mouse: whether a point is easy to grab, Shift with the game's own keys, turning with the right button.

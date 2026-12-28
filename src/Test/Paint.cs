@@ -75,7 +75,7 @@ namespace Instachange
         private Mark Mark_(Entity prefab)
         {
             if (!EntityManager.HasComponent<NetLaneGeometryData>(prefab) || EntityManager.HasComponent<UtilityLaneData>(prefab)) return null; var size = EntityManager.GetComponentData<NetLaneGeometryData>(prefab).m_Size;
-            return new Mark { prefab = prefab, name = World.GetOrCreateSystemManaged<PrefabSystem>().GetPrefabName(prefab), width = size.x, length = size.z, tinted = World.GetOrCreateSystemManaged<PrefabSystem>().TryGetPrefab<NetLaneGeometryPrefab>(prefab, out var p) && p.m_Meshes != null && p.m_Meshes.Any(m => m.m_Mesh != null && m.m_Mesh.Has<ColorProperties>()) };
+            return new Mark { prefab = prefab, name = World.GetOrCreateSystemManaged<PrefabSystem>().GetPrefabName(prefab), width = size.x, length = size.z, tinted = World.GetOrCreateSystemManaged<PrefabSystem>().Is<NetLaneGeometryPrefab>(prefab, out var p) && p.m_Meshes != null && p.m_Meshes.Any(m => m.m_Mesh != null && m.m_Mesh.Has<ColorProperties>()) };
         }
 
         private List<Mark> Marks()

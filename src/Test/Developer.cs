@@ -65,7 +65,7 @@ namespace Instachange
         internal static void Press(Kind kind) { s_Kind = kind; s_Pressed = true; }
 
         /// <summary>The folder of the DLL, or null.</summary>
-        private static string Beside()
+        internal static string Beside()
         {
             foreach (var asset in AssetDatabase.global.GetAssets<ExecutableAsset>()) if (asset.assembly == typeof(Mod).Assembly && !string.IsNullOrEmpty(asset.path)) return Path.GetDirectoryName(asset.path);
             return null;

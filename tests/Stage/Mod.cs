@@ -15,7 +15,6 @@ namespace Instachange
         /// <summary>What the game was asked to show last, and what it built.</summary>
         public static Drawn asked;
     }
-    public sealed class InterchangePrefab : PrefabBase { internal Catalog.Tile tile; }
     internal sealed class MainThreadSystem { public static MainThreadSystem Instance = new MainThreadSystem(); public static int Number => Stage.city.number; public static bool InCity = true; }
     internal sealed class City : ICity
     {

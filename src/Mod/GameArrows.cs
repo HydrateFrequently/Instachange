@@ -125,7 +125,7 @@ namespace Instachange
         /// <summary>lane: a prefab with SecondaryLaneData.</summary>
         public static GameLine Of(PrefabSystem prefabs, Entity lane)
         {
-            if (!prefabs.TryGetPrefab<NetLanePrefab>(lane, out var p) || !p.TryGet<SecondaryLane>(out var s)) return GameLine.Other; if (p.Has<UtilityLane>()) return GameLine.Wire;
+            if (!prefabs.Is<NetLanePrefab>(lane, out var p) || !p.TryGet<SecondaryLane>(out var s)) return GameLine.Other; if (p.Has<UtilityLane>()) return GameLine.Wire;
             var across = s.m_CrossingLanes ?? new SecondaryLaneInfo2[0]; if (s.m_FitToParkingSpaces) return GameLine.Parking; if (across.Any(c => c.m_RequireStop)) return GameLine.Stop; if (across.Any(c => c.m_RequireYield)) return GameLine.Yield;
             var beside = (s.m_LeftLanes ?? new SecondaryLaneInfo[0]).Concat(s.m_RightLanes ?? new SecondaryLaneInfo[0]).Select(l => l.m_Lane).Where(l => l != null).ToList(); Func<Func<NetLanePrefab, bool>, bool> all = f => beside.Count > 0 && beside.All(f);
             if (beside.Any(l => l.Has<UtilityLane>())) return GameLine.Wire; if (all(l => l.Has<PedestrianLane>() && !l.Has<CarLane>())) return GameLine.Beside; if (beside.Any(l => l.Has<ParkingLane>())) return GameLine.Parking; if (all(l => l.Has<TrackLane>() && !l.Has<CarLane>())) return GameLine.Track;

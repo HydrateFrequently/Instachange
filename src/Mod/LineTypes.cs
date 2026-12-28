@@ -85,7 +85,7 @@ namespace Instachange
             if (m_Game != null) return m_Game; var all = new List<Line>(); var prefabs = m_World.GetOrCreateSystemManaged<PrefabSystem>(); var pictures = new Pictures();
             using (var q = Entities.CreateEntityQuery(ComponentType.ReadOnly<SecondaryLaneData>(), ComponentType.ReadOnly<NetLaneGeometryData>(), ComponentType.ReadOnly<NetLaneArchetypeData>(), ComponentType.Exclude<UtilityLaneData>(), ComponentType.Exclude<Created>(), ComponentType.Exclude<Deleted>()))
             using (var found = q.ToEntityArray(Allocator.Temp))
-                foreach (var e in found) if (prefabs.TryGetPrefab<NetLaneGeometryPrefab>(e, out var p) && !p.name.StartsWith(kName, StringComparison.Ordinal)) { var l = Read(e, p, pictures); if (l != null) all.Add(l); }
+                foreach (var e in found) if (prefabs.Is<NetLaneGeometryPrefab>(e, out var p) && !p.name.StartsWith(kName, StringComparison.Ordinal)) { var l = Read(e, p, pictures); if (l != null) all.Add(l); }
             if (all.Count == 0) return all; m_Game = all.OrderBy(l => l.name, StringComparer.Ordinal).ToList();
             var white = m_Game.Where(l => Usable(l) && !l.yellow).ToList(); var yellow = m_Game.Where(l => Usable(l) && l.yellow).ToList(); Func<List<Line>, string> tell = x => x.Count == 0 ? "none" : string.Join(", ", x.OrderBy(l => l.wide).Select(l => FormattableString.Invariant($"{l.name} {l.wide:0.00} m")));
             string text = $"Road paint: the game has {m_Game.Count} lines, {m_Game.Count(l => l.seen)} read from their pictures. White without gaps: {tell(white)}. Yellow: {tell(yellow)}."; if (white.Count > 0 && yellow.Count > 0) Mod.log.Info(text); else Mod.log.Warn(text); return m_Game;
