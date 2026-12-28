@@ -77,6 +77,15 @@ namespace RampSolver
             else for (int k = 0; k < m_Places.Length; k++) r[3 + k] = (Lies(x, s_Along[k], p, h) - m_Places[k] - to).Dot(m_Asides[k]) / 100;
             return r;
         }
+        /// <summary>The same for a line that only begins elsewhere: x with its first end slid to where y has it. It keeps its form and turns with its road, so it isn't laid again.</summary>
+        private double[] Slid(double[] y, double[] x, V to, V[] p, double[] h)
+        {
+            var was = start(x[m_Parts + 3] * 100); var now = start(y[m_Parts + 3] * 100); double turn = now.Value - was.Value, sin = Math.Sin(turn), cos = Math.Cos(turn); Func<V, V> goes = v => { V a = v - was.Key; return now.Key + new V(a.x * cos - a.z * sin, a.x * sin + a.z * cos); };
+            var e = stop(y[m_Parts + 4] * 100); var r = new double[3 + Rows]; V end = goes(p[m_Parts]); r[0] = (end.x - e.Key.x) / 100; r[1] = (end.z - e.Key.z) / 100; r[2] = h[m_Parts] + turn - e.Value - Turns;
+            if (m_Places == null) { V at = goes(Lies(x, x[m_Parts + 2], p, h)); r[3] = (at.x - to.x) / 100; r[4] = (at.z - to.z) / 100; }
+            else for (int k = 0; k < m_Places.Length; k++) r[3 + k] = (goes(Lies(x, s_Along[k], p, h)) - m_Places[k] - to).Dot(m_Asides[k]) / 100;
+            return r;
+        }
         private int Rows => m_Places?.Length ?? 2;
 
         /// <summary>When all of it moves: some places along it, where they were, and which way is aside there. How hard they are held to their distance from each other, how easily the ends slide then, and how far its middle may stay behind, to which 15 percent of the way are added.</summary>
@@ -92,6 +101,12 @@ namespace RampSolver
         private double Turns => m_Turns ?? (m_Turns = Math.Round((m_Full - (stop(0).Value - start(0).Value)) / (2 * Math.PI)) * 2 * Math.PI).Value;
         private double? m_Turns;
 
+        /// <summary>Asked now and then on the way to a place, on the thread that sets it. A ramp that can't follow takes thousands of tries, together up to two seconds, and by then the player has long moved on.</summary>
+        [ThreadStatic] internal static Func<bool> s_Stop;
+        /// <summary>There was no time left, so this says nothing about the shape.</summary>
+        internal sealed class Late : Exception { }
+        private const int kAsks = 10;
+
         /// <summary>One place to go to. stiff: how hard it is to slide the ends.</summary>
         private bool Solve(V to, double stiff)
         {
@@ -101,6 +116,7 @@ namespace RampSolver
             var x = Pack(); int soft = Math.Max(1, (int)Math.Ceiling(stub / m_Length * m_Parts)); Line(x, 1, out var p, out var h); var miss = Miss(x, to, p, h);
             for (int pass = 0; pass < 60; pass++)
             {
+                if (pass % kAsks == kAsks - 1 && s_Stop != null && s_Stop()) throw new Late();
                 // What is wanted of the added bend (main and side: a matrix with three diagonals), of the other values, and between the two.
                 var main = new double[m_Parts + 1]; var side = new double[m_Parts]; var b = new double[kOther + 1][]; foreach (int c in filled) b[c] = new double[m_Parts + 1]; var d = new double[kOther, kOther + 1];
                 // How fast the added bend changes.
@@ -127,13 +143,13 @@ namespace RampSolver
                 if (m_Places == null) { hold(3, x[m_Parts + 2], new V(1, 0)); hold(4, x[m_Parts + 2], new V(0, 1)); V along = V.Along(h[n] + (h[n + 1] - h[n]) * f) * l; set(kWhere, 3, along.x); set(kWhere, 4, along.z); }
                 else for (int k = 0; k < m_Places.Length; k++) { hold(3 + k, s_Along[k], m_Asides[k]); d[kMiss + 3 + k, kMiss + 3 + k] = -1 / kRigid; }
                 // Where its last end slides to does not change the line.
-                foreach (int s in new[] { kOut, kIn }) { var y = (double[])x.Clone(); y[m_Parts + 1 + s] += 0.01; var there = s == kOut ? Miss(y, to) : Miss(y, to, p, h); for (int i = 0; i < miss.Length; i++) set(s, i, (there[i] - miss[i]) / 0.01); }
+                foreach (int s in new[] { kOut, kIn }) { var y = (double[])x.Clone(); y[m_Parts + 1 + s] += 0.01; var there = s == kOut ? Slid(y, x, to, p, h) : Miss(y, to, p, h); for (int i = 0; i < miss.Length; i++) set(s, i, (there[i] - miss[i]) / 0.01); }
                 for (int i = 0; i < miss.Length; i++) d[kMiss + i, kOther] = -miss[i];
                 // First without the added bend, then that.
-                for (int i = 1; i <= m_Parts; i++) { double q = side[i - 1] / main[i - 1]; main[i] -= q * side[i - 1]; foreach (int c in filled) { var l1 = b[c]; l1[i] -= q * l1[i - 1]; } }
-                var inner = new double[kOther + 1][]; foreach (int c in filled) { var from = b[c]; var l1 = inner[c] = new double[m_Parts + 1]; for (int i = m_Parts; i >= 0; i--) l1[i] = (from[i] - (i < m_Parts ? side[i] * l1[i + 1] : 0)) / main[i]; }
+                for (int i = 1; i <= m_Parts; i++) { double q = side[i - 1] / main[i - 1]; main[i] -= q * side[i - 1]; foreach (int c in filled) { var l1 = b[c]; l1[i] -= q * l1[i - 1]; } } var one = new double[m_Parts + 1]; for (int i = 0; i <= m_Parts; i++) one[i] = 1 / main[i];
+                var inner = new double[kOther + 1][]; foreach (int c in filled) { var from = b[c]; var l1 = inner[c] = new double[m_Parts + 1]; for (int i = m_Parts; i >= 0; i--) l1[i] = (from[i] - (i < m_Parts ? side[i] * l1[i + 1] : 0)) * one[i]; }
                 // b went through the same steps, so that its columns times inner are what they were before them.
-                foreach (int r in filled) foreach (int c in filled) { if (r == kOther || c < r) continue; double sum = 0; var l1 = b[r]; var l2 = b[c]; for (int i = 0; i <= m_Parts; i++) sum += l1[i] * l2[i] / main[i]; d[r, c] -= sum; if (c != r && c != kOther) d[c, r] -= sum; }
+                var part = new double[m_Parts + 1]; foreach (int r in filled) { if (r == kOther) continue; var l1 = b[r]; for (int i = 0; i <= m_Parts; i++) part[i] = l1[i] * one[i]; foreach (int c in filled) { if (c < r) continue; double sum = 0; var l2 = b[c]; for (int i = 0; i <= m_Parts; i++) sum += part[i] * l2[i]; d[r, c] -= sum; if (c != r && c != kOther) d[c, r] -= sum; } }
                 var o = Gauss(d); if (o == null) return false; double step = Math.Max(Math.Abs(o[kLong]) / Math.Max(0.3, l * 0.3), Math.Abs(o[kWhere]) / 0.1); var more = new double[m_Parts + 1];
                 for (int i = 0; i <= m_Parts; i++) { more[i] = inner[kOther][i]; foreach (int c in filled) if (c != kOther) more[i] -= inner[c][i] * o[c]; step = Math.Max(step, Math.Abs(more[i]) / 1.5); }
                 double go = Math.Min(1, 1 / Math.Max(1e-9, step)); for (int i = 0; i <= m_Parts; i++) x[i] += more[i] * go; for (int i = 0; i < 4; i++) x[m_Parts + 1 + i] += o[i] * go;

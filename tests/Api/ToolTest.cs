@@ -1709,6 +1709,31 @@ internal static class ToolTest
             }
         });
 
+        // Recorded in the game, 27 December 2026: a Stack through the middle that didn't move at all when a flyover was pulled, or stayed red. The straights and the swing of the square were kept like sizes that the player had set.
+        Test("tool: the sizes of a square give way after a change", () =>
+        {
+            var city = new FakeCity(); var square = Preset.Of("Stack").First(p => p.name == "Through the middle"); int moved = 0;
+            foreach (double by in new[] { -25.0, -12, 12 }) foreach (bool own in new[] { false, true })
+            {
+                string what = $"flyovers {by} m{(own ? ", swing set by the player" : "")}"; var c = Pick("Stack"); c.SetLanes(3, false); c.Take(square); var a = Aim.At(city, new V(), c); var p = Plan(city, c, a, what); if (p == null) return;
+                if (own) { c.Fix("swing", 3); c.Fix("flyover_lead", 25); } var h = p.Handles().First(x => x.knob == "flyover_radius"); double to = h.value + by; c.By("drag"); c.Drag(p, h, false, to); int n = 0; Drawn d; bool gave = false, early = false;
+                do { var q = c.AskOn(a, p, true, 8); var set = (JObject)q["settings"]; bool open = set["swing"] is JArray || set["flyover_lead"] is JArray; gave |= open; early |= open && n < 2; var r = Ask(city, q.ToString()); d = (bool)r["ok"] ? Drawn.Of(r["plans"][0], a, c.rotation) : null; } while (c.Again(d, null) && ++n < 12);
+                Check(n < 12, what + ": it never ends"); Check(!early, what + ": they give way before others have tried"); if (own) { Check(!gave, what + ": it gives way"); continue; } if (d == null) continue; Check(Math.Abs(d.used["flyover_radius"] - to) < 0.1, $"{what}: {d.used["flyover_radius"]:0} m instead of {to:0}"); if (gave) moved++;
+                // What came of it is kept, and isn't pulled back to the square by the next change.
+                c.Hold(d); var next = (JObject)c.Ask(a, 8)["settings"]; foreach (string name in new[] { "swing", "flyover_lead" }) Check(Math.Abs((double)next[name] - d.used[name]) < 0.06, $"{what}: next time {name} is {next[name]} and not {d.used[name]:0.0}");
+            }
+            Check(moved > 0, "nothing had to give way");
+        });
+
+        // Recorded in the game, 27 December 2026: one ramp that could not follow took up to two seconds, and no limit ended it.
+        Test("tool: a search ends in the middle of a ramp that can't follow", () =>
+        {
+            var city = new FakeCity(); var s = new JObject { ["variant"] = 1, ["outer_radius"] = 185.307, ["flyover_radius"] = 275.9, ["flyover_lead"] = 20, ["swing"] = 27, ["swing_radius"] = 155.606, ["split"] = 158.904, ["shared_exits"] = 1 };
+            foreach (int i in new[] { 1, 2, 3, 4 }) { s["outer_run@right" + i] = 608.135; s["pull_at@left" + i] = 0.4841; s["pull_aside@left" + i] = -400; } Func<double, JObject> ask = seconds => new JObject { ["junction"] = "highway_crosses", ["at"] = new JArray(0, 0), ["heading_deg"] = 0, ["second_heading_deg"] = 90, ["type"] = "=Stack", ["nearest"] = false, ["seconds"] = seconds, ["settings"] = s };
+            Ask(city, ask(8).ToString()); var time = System.Diagnostics.Stopwatch.StartNew(); Ask(city, ask(8).ToString()); double all = time.Elapsed.TotalSeconds; time.Restart(); var r = Ask(city, ask(0.1).ToString()); double cut = time.Elapsed.TotalSeconds;
+            Check(cut < 0.1 + Math.Max(0.15, all / 3), $"{cut:0.00} s though it had 0.1, and {all:0.00} s with time enough"); Check(((JArray)r["faults"])?.Count is null or 0, "it counts as a fault: " + r["faults"]);
+        });
+
         Test("tool: the icons of the squares are turned as the interchange is", () =>
         {
             Func<Drawn, List<V>> places = d => d.roads.Where(r => !r.track.StartsWith("A") && !r.track.StartsWith("B") && !r.track.StartsWith("road")).SelectMany(r => new[] { r.curve[0].Flat, r.curve[3].Flat }).ToList();
