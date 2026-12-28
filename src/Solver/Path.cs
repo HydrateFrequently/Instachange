@@ -92,7 +92,8 @@ namespace RampSolver
         /// <summary>The same, or null where it runs into something in that room.</summary>
         internal static Track Lay(string name, V from, double heading, IList<Part> parts, double turn, double step, IRoom room)
         {
-            Total(parts, turn, out double rest);
+            Total(parts, turn, out double rest); double whole = 0; foreach (var p in parts) whole += p.radius > 0 ? p.radius * (Math.Abs(p.rest ? rest : p.turn) + 1) : Math.Abs(p.length);
+            if (!(whole < 2 * kLongest)) throw new ArgumentException(FormattableString.Invariant($"{name}: a line of {whole / 1000:0} km"));
             var pts = new List<V> { from }; var at = from; double h = heading, tight = 1e9, rough = 0, turned = 0;
             foreach (var p in parts)
             {
@@ -132,6 +133,8 @@ namespace RampSolver
             string Why { get; }
         }
 
+        /// <summary>No ramp is as long as this, with its corners.</summary>
+        internal const double kLongest = 20000;
         internal static Track Corners(string name, IList<KeyValuePair<V, double>> through, IList<double> radius, double least, IRoom room, out string why, IList<double> turns, bool plain)
         {
             why = null;
@@ -170,6 +173,9 @@ namespace RampSolver
                 bool lies = true; for (int i = 0; i <= n; i++) lies &= free[i] - (i > 0 ? r[i - 1] * tan[i - 1] : 0) - (i < n ? r[i] * tan[i] : 0) >= -0.5;
                 for (int i = 1; lies && i < n; i++) { V way = V.Along(through[i].Value); if (room.Blocked(i, corner[i] + way * (r[i - 1] * tan[i - 1]), corner[i + 1] - way * (r[i] * tan[i]))) { why = room.Why; return null; } }
             }
+            // Pulled far out in one flick, a ramp is asked for bends of 50 km, or its lines run nearly side by side: hundreds of such lines were laid and kept, and filled the memory.
+            double whole = 0; for (int i = 0; i <= n; i++) { whole += Math.Abs(free[i]); if (i < n) whole += r[i] * (Math.Abs(turn[i]) + Math.Abs(tan[i]) + 1); }
+            if (!(whole < kLongest)) { why = FormattableString.Invariant($"{name}: it would be more than {kLongest / 1000:0} km long"); return null; }
             var parts = new List<Part>(2 * n + 1); double all = 0;
             for (int i = 0; i <= n; i++)
             {
