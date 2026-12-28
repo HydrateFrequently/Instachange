@@ -17,7 +17,7 @@ namespace RampSolver
 
         public static IEnumerable<Recipe> All()
         {
-            var trumpet = new[] { s_Loop, s_Outer, new Knob("around", 12, 17, 45, "from the loop to the ramp around it"), new Knob("swing", 20, 60, 105, "degrees that the ramp around the loop first turns away from the highway"),
+            var trumpet = new[] { s_Loop, s_Outer, new Knob("around", 12, 17, 105, "from the loop to the ramp around it") { high = 45, loops = 1 }, new Knob("swing", 20, 60, 105, "degrees that the ramp around the loop first turns away from the highway"),
                 new Knob("swing_radius", 100, 170, 340, "bend of that first turn"), new Knob("loop_stretch", 0, 40, 110, "straight in the middle of the loop, which moves it away from the stem"), new Knob("loop_reach", 0, 10, 160, "straight across the highway before the loop") };
             yield return New("Trumpet", "a loop into the highway, and a ramp around it out of the highway", 50, 130, trumpet, (s, k) => Trumpet(s, k, false));
             yield return New("Trumpet, other way round", "a loop out of the highway, and a ramp around it into the highway", 50, 130, trumpet, (s, k) => { var b = Trumpet(Flip(s), k, true); return b.plan != null ? new Built { plan = b.plan.Flipped() } : b; });
@@ -101,12 +101,18 @@ namespace RampSolver
             if (plan.In(loop).station > -30) return "loop: no room for it beside the stem";
             double rr = r + k("around");
             // The straight part of the ramp around the loop decides how far out it passes: long enough to clear the loop.
-            double want = 0; Func<Track> lay = () =>
+            double want = 0; string swings = Solver.One(Settings.kSwings, "around"); bool stays = site.given.TryGetValue(swings, out var asked); double least = stays ? asked[0] / kWider : 0;
+            Func<double, bool, Track> with = (more, first) => plan.Fit("around", far, back, t, new[] { Part.Bend(-al, k("swing_radius")), Part.Straight(30), Part.Rest(rr + more * kWider), Part.Straight(20 + more * 14) }, -rr * 2 - (first ? 150 : 200), -40, 0.4, out why, Side.Right, Side.On);
+            Func<Track, bool> clear = x => { want = (loop.width + x.width) / 2 + 3; return Gap(x, loop) >= want; };
+            Func<Track> lay = () =>
             {
-                for (int i = -1; i < 13; i++)
+                double before = -1; for (int i = -1; i < 13; i++)
                 {
-                    int more = i < 5 ? i + 1 : 2 * i - 3; var x = plan.Fit("around", far, back, t, new[] { Part.Bend(-al, k("swing_radius")), Part.Straight(30), Part.Rest(rr + more * 9), Part.Straight(20 + more * 14) }, -rr * 2 - (i < 0 ? 150 : 200), -40, 0.4, out why, Side.Right, Side.On); if (x == null) return null;
-                    want = (loop.width + x.width) / 2 + 3; if (Gap(x, loop) >= want) return x; Crossings.Drop(plan, x);
+                    double more = least + Math.Max(0, i < 5 ? i + (stays ? 0 : 1) : 2 * i - 3); var x = with(more, i < 0); if (x == null) return null;
+                    if (!clear(x)) { Crossings.Drop(plan, x); before = more; continue; }
+                    // While a player changes the loop this ramp makes way only as much as it has to, not by the whole step.
+                    if (stays && before >= least && more > before) { Crossings.Drop(plan, x); double few = before, enough = more; while (enough - few > 0.04) { double mid = (few + enough) / 2; var y = with(mid, false); if (y != null && clear(y)) enough = mid; else few = mid; if (y != null) Crossings.Drop(plan, y); } more = enough; x = with(more, false); if (x == null) return null; clear(x); }
+                    plan.ramps[swings] = Math.Round(more * kWider + 0.0005, 3); return x;
                 }
                 why = "around: runs into the loop"; return null;
             };
@@ -115,6 +121,8 @@ namespace RampSolver
             return Rights(plan, near, way, back, loop, around, t, k);
         }
 
+        /// <summary>How many metres wider the bend of the ramp around the loop gets with each step further out.</summary>
+        private const double kWider = 9;
         private static double Gap(Track a, Track b) { double d = 1e9; for (int i = 0; i < a.Count; i += 2) for (int j = 0; j < b.Count; j += 2) d = Math.Min(d, (a.p[i] - b.p[j]).Length); return d; }
 
         private static Built Rights(Plan plan, Track near, Track way, Track back, Track into, Track outof, double t, Func<string, double> k)

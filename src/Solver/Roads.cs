@@ -17,7 +17,7 @@ namespace RampSolver
             s_Apart = new Knob("road_distance", 55, 75, 130, "from the crossing to where the ramps meet the road"),
             s_Loop = new Knob("loop_radius", 50, 60, 85, "bend of the loops"),
             s_Out = new Knob("loop_start", 34, 44, 90, "from the crossing to where the loops touch the road"),
-            s_Room = new Knob("around", 50, 72, 120, "from the loops to where the outer ramps meet the road"),
+            s_Room = new Knob("around", 50, 72, 240, "from the loops to where the outer ramps meet the road") { high = 120, loops = 2 },
             s_Rings = new Knob(kRings, 0, 0, 3, "which sides of the highway have a roundabout where the outer ramps meet the road; 0: none, 1: the first, 2: the second, 3: both") { whole = true, hard = true, preset = true },
             s_Ring = new Knob("ring_radius", 24, 30, 45, "bend of the roundabouts"),
             s_Open = new Knob(kOpen, 0, 0, 4, "0: loops in all four corners, 1 to 4: this corner has none") { whole = true, hard = true, preset = true };
