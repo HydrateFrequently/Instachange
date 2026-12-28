@@ -442,7 +442,7 @@ namespace RampSolver
             }
             Whole.Meet(p); string both = Whole.Wrong(p) ?? Whole.Near(p); if (both != null) return both; p.Mate();
             bool weaves = p.weaves ?? recipe.weaves, back = false; var turns = p.carried.Count > 0 ? new RightTurns(p, site.moving ? site.aside : site.aside * 1.2, weaves, site.loose) : null; string why = turns?.Aside(); if (why != null) return why;
-            var warp = Warp.Of(site); if (warp != null) { p.warped = true; why = warp.Bend(p); if (why != null) return why; p.Mate(); why = Stumps.Short(p); if (why != null) { p.warped = false; return why; } turns = null; } // from here on all lies where it will be
+            if (p.legsBend) Warp.Measure(p); var warp = Warp.Of(site); if (warp != null) { p.warped = true; why = warp.Bend(p); if (why != null) return why; p.Mate(); why = Stumps.Short(p); if (why != null) { p.warped = false; return why; } turns = null; } // from here on all lies where it will be
             // Whatever way they came to it: a change of a good, even shape doesn't end with an uneven one.
             Func<bool> uneven = () => site.alike && !site.loose && Crossings.Differ(recipe.name, p.turns.Values); if (uneven()) return kUneven;
             if (!weaves) { string w = Weaves(p); if (w != null) return w; }
@@ -453,6 +453,7 @@ namespace RampSolver
             if (back) { why = turns.Back(); if (why != null) return why; if (uneven()) return kUneven; p.Mate(); }
             // Rounding the heights where roads part can make a slope steeper than it was solved.
             foreach (var t in p.tracks) if (t.kind != Kind.Fixed && !t.level) for (int i = 1; i < t.Count; i++) if (Math.Abs(t.y[i] - t.y[i - 1]) > p.Rise(t, i) + 0.015 * t.step) return FormattableString.Invariant($"too steep: {t.name} climbs {Math.Abs(t.y[i] - t.y[i - 1]) / t.step * 100:0.0}% at {t.p[i]}");
+            if (p.legsBend) { why = Warp.Sharp(p, true); if (why != null) return why; }
             // Only where a road crosses: a turbine or stack can get hundreds of metres longer for it.
             if (recipe.joins == "road") p.malus += kSplit * Levels.Splits(p);
             double outside = Outside(site, p); if (site.mustStayInside && outside > 0) return FormattableString.Invariant($"{outside:0} m of ramps lie outside the given area");

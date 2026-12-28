@@ -81,6 +81,7 @@ namespace Instachange
                 for (int i = 0; i < o.nodes.Count; i++) { double x = (at(i) - s) * way; if (x >= 0 && x < best && last(t, o, at, i, way)) best = x; }
                 return s + way * (best < 1e9 ? best : 0);
             }, aside, into, place.rests, place.moving, place.endsStay);
+            if (plan.legsBend) { string sharp = Warp.Sharp(plan, false); if (sharp != null && !Apart(plan, sharp)) return sharp; }
             string near = Short(place, plan); if (near != null && !Apart(plan, near)) return near;
             var cut = new Pieces(plan, place.most); foreach (var t in plan.tracks) if (t.both && own.TryGetValue(t.name.Substring(0, 2), out var o3)) own[t.name] = o3; var posts = diagnostics ? PostList.Of(cut) : null;
             if (place.left) { cut.Mirror(); if (posts != null) foreach (var p in posts) p.at.x = -p.at.x; }

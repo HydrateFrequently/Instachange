@@ -85,6 +85,8 @@ namespace RampSolver
         internal bool warped;
         /// <summary>One of its legs is bent, so it is no longer even: its ends only go along with what needs the road, whatever is changed.</summary>
         internal bool legsBend;
+        /// <summary>The tightest bend that each highway and street had before the legs were bent.</summary>
+        internal readonly Dictionary<string, double> unbent = new Dictionary<string, double>();
         /// <summary>Which way a leg that bends takes its ramps along, see Warp.kWays.</summary>
         internal int bends;
         /// <summary>A pull is going on.</summary>
@@ -571,6 +573,8 @@ namespace RampSolver
 
         /// <summary>From where to where a road would be built with the heights that it has now, or null when nothing needs it.</summary>
         internal double[] Reach(Track t) => Built(t, out double lo, out double hi) ? new[] { lo, hi } : null;
+        /// <summary>The same with its ends: all that is built of it.</summary>
+        internal double[] Stretch(Track t) => Built(t, out double lo, out double hi) ? new[] { Ends(t, -1, lo, hi), Ends(t, 1, lo, hi) } : null;
 
         /// <summary>How far apart in height the two directions of a highway may end.</summary>
         internal const double kEven = 0.5;
