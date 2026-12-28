@@ -15,6 +15,7 @@ The solver works out an interchange for one particular place. It bends one of 25
 | `src/UI/` | the panels and icons, as the game loads them. No build step |
 | `tests/` | the solver's test, `Api/` for the interface, and `Example.cs`, the shortest way from a question to roads |
 | `reference/` | code from Subcontractor that built the solver's roads in the game, only to read |
+| [docs/user-guide.pdf](docs/user-guide.pdf) | **for players:** how to use the mod. A quick guide on pages 1 to 5, then the full guide |
 | [docs/handover.md](docs/handover.md) | **start here:** what is done, what is left, and what the player tool should be |
 | [docs/solver.md](docs/solver.md) | how to use the solver: inputs, outputs, settings, tests |
 | [docs/game.md](docs/game.md) | what the game accepts and refuses, and how to preview, build and undo |
