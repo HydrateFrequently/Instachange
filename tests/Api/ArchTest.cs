@@ -59,6 +59,8 @@ internal static class ArchTest
                     var r = Ask(city, $"{{'junction':'{x[0]}','highway':'{id}','second_heading_deg':90,'prefab':'Highway Oneway - {lanes} lanes','second_prefab':'Highway Oneway - 3 lanes','type':'={x[1]}','settings':{{'leg_to_ground':0}},'seconds':8}}".Replace(x[0] == "highway_ends" ? ",'second_prefab':'Highway Oneway - 3 lanes'" : "?", ""));
                     Check((bool)r["ok"], $"{what}, {lanes} lanes: no plan. {Said(r)}"); if (!(bool)r["ok"]) continue;
                     var y = r["plans"][0]["roads"].Where(o => ((string)o["name"]).StartsWith("A")).SelectMany(o => new[] { (double)o["curve"][0][1], (double)o["curve"][3][1] }).ToList(); if (y.Count > 0) Check(y.Max() - 500 < 12.5, $"{what}, {lanes} lanes: {y.Max() - 500:0.0} m high, one direction lies over the other");
+                    if (gap > 0) continue; var x0 = r["plans"][0]["roads"].Where(o => ((string)o["name"]).StartsWith("A") && Math.Abs((double)o["curve"][0][2]) < 250).Select(o => (double)o["curve"][0][0]).ToList(); // the game refuses roads that touch
+                    if (x0.Count > 0) Check(x0.Max() - x0.Min() > 4 * lanes + 4.1, $"{what}, {lanes} lanes: the middles lie {x0.Max() - x0.Min():0.0} m apart, the two directions touch");
                 }
             }
         });

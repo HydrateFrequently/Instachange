@@ -307,7 +307,7 @@ namespace Instachange
             if (m.Both)
             {
                 var l = old[old.Count - 1].line; var on = l.Part(l.first, l.Last); on.name = name; on.first = 0; on.first = -on.Nearest(new V());
-                return new Highway { middle = on, lanes = type.lanes, gap = Math.Max(gap, type.width), stays = true };
+                return new Highway { middle = on, lanes = type.lanes, gap = Math.Max(gap, Apart(type) /* the game refuses roads that touch */), stays = true };
             }
             var middle = old[old.Count - 2].line.Beside(name, (left ? 1 : -1) * m.Gap / 2, false); middle.first = 0; middle.first = -middle.Nearest(new V());
             // Only as far as both of them run freely: a ramp of the next interchange can end one of them earlier.
