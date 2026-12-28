@@ -538,7 +538,7 @@ namespace RampSolver
 
         /// <summary>From where to where a road is built, without what comes after: as far as something needs it, and on until it has come down, or up, to where it would lie by itself.
         /// With legToGround 0 a new highway or road may end on a bridge, but still not in a cutting or a tunnel.</summary>
-        private bool Built(Track t, out double lo, out double hi)
+        private bool Built(Track t, out double lo, out double hi, bool even = true)
         {
             if (!Needs(t, true, out lo, out hi)) return false;
             if (t.y != null)
@@ -548,8 +548,28 @@ namespace RampSolver
                 // On level land a high one goes on past kDown to where it is down; on hills the land may only fall away from it.
                 Func<int, int, int> down = (from, way) => { int far = (int)(kDown / t.step), n = from; while ((way < 0 ? n > 0 : n < t.Count - 1) && Math.Abs(n - from) < (there ? t.Count : Uneven ? far : 2 * far) && off(n)) n += way; return there || !off(n) || Math.Abs(n - from) <= far ? n : from + way * far; };
                 lo = Math.Min(lo, t.Station(down(t.Index(lo), -1))); hi = Math.Max(hi, t.Station(down(t.Index(hi), 1)));
+                if (high && even) { lo = Even(t, -1, lo); hi = Even(t, 1, hi); }
             }
             return true;
+        }
+
+        /// <summary>How far apart in height the two directions of a highway may end.</summary>
+        internal const double kEven = 0.5;
+        /// <summary>
+        /// Where both directions of a new highway can end on a bridge, they end at the same height, so that it can go on from there: R, 28 December 2026. From s on it is the first place behind which, after
+        /// a stub of the usual length, they are level, or both on the ground. It does not depend on how long the stub is, so an end that is pulled moves at once.
+        /// </summary>
+        private double Even(Track t, int end, double s)
+        {
+            if (t.kind != Kind.Main || Stumps.At(this, t, end) != null) return s; var o = tracks.FirstOrDefault(x => x.floor == null && x.y != null && Opposite(t, x) && (x.At(x.Nearest(t.At(s, out _)), out _) - t.At(s, out _)).Length < 120); if (o == null) return s;
+            if (Built(o, out double from, out double to, false)) foreach (double need in new[] { from, to }) { double on = t.Nearest(o.At(need, out _)); if ((t.At(on, out _) - o.At(need, out _)).Length < 120 && (on - s) * end > 0) s = on; }
+            int first = t.Index(s), n = first, stub = (int)(kUsual / t.step), far = 2 * (int)(kDown / t.step), k = o.Index(o.Nearest(t.p[n]));
+            for (; Math.Abs(n - first) <= far; n += end)
+            {
+                int i = n + end * stub; if (i < 0 || i >= t.Count) return s; while (true) { double now = (o.p[k] - t.p[i]).Length; if (k > 0 && (o.p[k - 1] - t.p[i]).Length < now) k--; else if (k < o.Count - 1 && (o.p[k + 1] - t.p[i]).Length < now) k++; else break; }
+                if (Math.Abs(t.y[i] - o.y[k]) <= kEven || Math.Abs(t.y[i] - Floor(t, i)) <= kRests && Math.Abs(o.y[k] - Floor(o, k)) <= kRests) return n == first ? s : t.Station(n);
+            }
+            return s;
         }
 
         /// <summary>By how many metres a highway that is there is too short, or 0: where the next interchange begins it has to be back on its own height.</summary>
@@ -584,7 +604,7 @@ namespace RampSolver
                     if (Needs(t, true, out double least, out double most))
                     {
                         // It goes along with what needs the road, in and out, so nobody is left with a long end after making a size larger and smaller again.
-                        if (shown != null && shown.TryGetValue(t.name, out var was)) { lo = Rest(t, -1, lo, least, was[0] + least - was[2], moving); hi = Rest(t, 1, hi, most, was[1] + most - was[3], moving); }
+                        if (shown != null && shown.TryGetValue(t.name, out var was)) { lo = Rest(t, -1, lo, least, was[0] + least - was[2], moving); hi = Rest(t, 1, hi, most, was[1] + most - was[3], moving); if (!moving && limits.legToGround < 0.5) { lo = Even(t, -1, lo); hi = Even(t, 1, hi); } }
                         rests[t.name] = new[] { lo, hi, least, most };
                     }
                 }
