@@ -14,6 +14,9 @@ using Path = System.IO.Path;
 /// <summary>Tests what the player's tool decides without the game (src/Tool): texts, settings, aiming, and that its questions give whole plans.</summary>
 internal static class ToolTest
 {
+    /// <summary>What the texts never say: a limit or a lock of somebody.</summary>
+    private const string kNoLimit = @"\b(over|your|the) (your |the )?limits?\b|\byour (own )?locks?\b";
+
     /// <summary>How far the roads of one plan lie from the nearest road of the other, at most.</summary>
     private static double Apart(Drawn a, Drawn b)
     {
@@ -882,6 +885,24 @@ internal static class ToolTest
                 if (Math.Abs(shown - then) > 0.02) right = false; if (r.heights[k] == was[k]) continue; changed++; for (int y = Math.Max(0, j - 1); y <= Math.Min(deep - 1, j + 1); y++) for (int x = Math.Max(0, i - 1); x <= Math.Min(wide - 1, i + 1); x++) if (seen[x + y * wide] == 0) covered = false;
             }
             Check(changed > 500 && right, $"{changed} places changed, or not as they will be"); Check(covered && seen.All(n => n <= 1), "the parts leave something out, or overlap"); Check(r.parts.Count < 400 && seen.Sum() < changed * 3, $"{r.parts.Count} parts with {seen.Sum()} places for {changed} that changed");
+        });
+
+        // Roads that lie just below the land are not covered by it, at any angle and between the places of the map, and away from them it stays as it is.
+        foreach (string type in new[] { "Diverging diamond", "Turbine" }) foreach (double turn in new[] { 0.0, 42 }) Test($"tool: roads show in the preview, {type}, {turn:0}", () =>
+        {
+            var city = new FakeCity(); var c = Pick(type); c.rotation = turn; var a = Aim.At(city, new V(), c); var d = Plan(city, c, a, type); if (d == null) return; const double step = 3.5, high = 1000, low = -100, half = 7; Func<V, double> bumps = v => city.Ground(v) + 0.8 * Math.Sin(v.x / 23) * Math.Cos(v.z / 31) + 0.4;
+            var strips = new List<Relief.Strip>(); double far = 0; foreach (var r in d.roads)
+            {
+                var curve = new Curved(r.curve[0], r.curve[1], r.curve[2], r.curve[3]); int n = Math.Max(1, (int)Math.Ceiling(curve.Length / 10));
+                for (int i = 0; i < n; i++) { P p = curve.At(i / (double)n), q = curve.At((i + 1) / (double)n); strips.Add(new Relief.Strip { from = p.Flat, to = q.Flat, fromY = p.y, toY = q.y, fromHalf = half, toHalf = half }); far = Math.Max(far, Math.Max(Math.Max(Math.Abs(p.x), Math.Abs(p.z)), Math.Max(Math.Abs(q.x), Math.Abs(q.z)))); }
+            }
+            int at = (int)((7000 - far - 60) / step), wide = (int)((2 * far + 120) / step) + 1; var first = new V(-7000, -7000); var was = new ushort[wide * wide]; for (int j = 0; j < wide; j++) for (int i = 0; i < wide; i++) was[i + j * wide] = (ushort)Math.Round((bumps(new V(first.x + (at + i) * step, first.z + (at + j) * step)) - low) / (high - low) * 65535);
+            Relief relief = null; double took = 1e9; for (int i = 0; i < 9; i++) { var now = (ushort[])was.Clone(); var watch = System.Diagnostics.Stopwatch.StartNew(); relief = new Relief(null, 25, at, at, wide, wide, now, first, new V(step, step), high, low, strips); took = Math.Min(took, watch.Elapsed.TotalMilliseconds); }
+            Func<ushort[], V, double> land = (h, v) => { double x = (v.x - first.x) / step - at, z = (v.z - first.z) / step - at; int i = (int)x, j = (int)z; x -= i; z -= j; Func<int, int, double> of = (p, q) => h[p + q * wide] * (high - low) / 65535 + low; return (of(i, j) * (1 - x) + of(i + 1, j) * x) * (1 - z) + (of(i, j + 1) * (1 - x) + of(i + 1, j + 1) * x) * z; };
+            int covered = 0, still = 0, all = 0; double worst = 1e9; foreach (var s in strips) { V way = (s.to - s.from) * (1 / (s.to - s.from).Length), side = new V(way.z, -way.x); for (double t = 0; t <= 1; t += 0.25) for (double o = -half; o <= half; o += 1) { V v = s.from + (s.to - s.from) * t + side * o; double y = s.fromY + (s.toY - s.fromY) * t; all++; if (land(was, v) > y) covered++; double room = y - land(relief.heights, v); worst = Math.Min(worst, room); if (room < 0.05) still++; } }
+            int changed = 0, away = 0; for (int j = 0; j < wide; j++) for (int i = 0; i < wide; i++) { int k = i + j * wide; if (relief.heights[k] == was[k]) continue; changed++; var v = new V(first.x + (at + i) * step, first.z + (at + j) * step); double near = strips.Min(s => { V w = s.to - s.from; double t = Math.Max(0, Math.Min(1, ((v.x - s.from.x) * w.x + (v.z - s.from.z) * w.z) / (w.Length * w.Length))); return (v - (s.from + w * t)).Length - half - 4.5 - Math.Max(0, bumps(v) - s.fromY - (s.toY - s.fromY) * t + 0.4) / 1.4; }); if (near > 0.5) away++; if (relief.heights[k] > was[k]) away++; }
+            Console.WriteLine($"  {type}: {strips.Count} strips, {covered} of {all} places were covered, now {still}, least room {worst:0.00} m, {changed} of {wide * wide} heights in {relief.parts.Count} parts, {took:0.0} ms");
+            Check(covered > 100, "the land covers nothing, so this tests nothing"); Check(still == 0, $"{still} places are still covered"); Check(away == 0, $"{away} heights changed away from the roads"); Check(relief.parts.Count < 800, $"{relief.parts.Count} parts");
         });
 
         // With slopes that the player has set, or where nothing helps, it ends as it began.
@@ -1854,8 +1875,13 @@ internal static class ToolTest
                 Check(x.Value.Length <= 90, $"{x.Key}: {x.Value.Length} letters"); Check(!Regex.IsMatch(x.Value, @"\b(solver|workshop|stubs?|although|the game takes)\b", RegexOptions.IgnoreCase), x.Key + ": " + x.Value);
                 // docs/words.md: ramps are named by their shape. Turns to the left and right swap where traffic drives on the left.
                 Check(!Regex.IsMatch(x.Value, @"\b(left|right)[ -]turns?\b|\bsweeps?\b|\bspokes?\b|\bbends?\b", RegexOptions.IgnoreCase), $"{x.Key}: not one of our words: {x.Value}");
-                Check(x.Value.IndexOf("your limit", StringComparison.OrdinalIgnoreCase) < 0, x.Key + " says \"your limit\" (owner, 26 December 2026: not that)");
+                Check(!Regex.IsMatch(x.Value, kNoLimit, RegexOptions.IgnoreCase), x.Key + ": says what is wrong, not whose limit it is (owner, 26 and 28 December 2026): " + x.Value);
             }
+            // Players also read what the panel and the options page say by themselves, and the mod's page.
+            foreach (string f in Directory.GetFiles(Path.Combine(Source(), "UI"), "*.*js").Concat(Directory.GetFiles(Path.Combine(Source(), "Mod"), "*.cs")).Concat(new[] { Path.Combine(Source(), "Tool/Catalog.cs"), Path.Combine(Source(), "../Properties/PublishConfiguration.xml") }))
+                foreach (string line in File.ReadAllLines(f)) if (!Regex.IsMatch(line, @"^\s*(//|\*|/\*)")) Check(!Regex.IsMatch(line, "[\"'`>][^\"'`]*(" + kNoLimit + ")", RegexOptions.IgnoreCase), Path.GetFileName(f) + ": " + line.Trim());
+            // Each lock that a plan can break says in a few words what is wrong.
+            foreach (string n in Caution.Locks) { Check(Catalog.HasText("OVER_" + n), "no text for " + n); Check(Sheet.General(n) != null, "no row " + n); }
         });
 
         // The same rule where a ramp is taken itself, away from its point.
@@ -1916,7 +1942,7 @@ internal static class ToolTest
                 new[] { "left1 is 44 m above the ground at (1, 2), and 40 m is the most", "HIGH max_height" }, new[] { "loop1 has no place for a pillar over 90 m at (1, 2)", "SPAN longest_span,pillar_gap" }, new[] { "loop1: a bend of 40 m, and 60 m is the least", "TIGHT least_loop_radius" },
                 new[] { "loop_radius 60 is less than least_loop_radius 70: raise the first or lower the second", "TIGHT least_loop_radius" }, new[] { "A+ is 80 m too short for right1", "SHORT " }, new[] { "left1 runs into A+ at (1, 2): there is no room to climb over", "NARROW " }
             }) Check(of(x[0]) == x[1], $"{x[0]}: {of(x[0])}");
-            var steep = new Drawn { steeper = true }; Check(Caution.Of(steep, n => false).Count == 0 && Caution.Clear(steep), "steeper than usual needs no words"); var own = Caution.Of(steep, n => n == "ramp_slope").Single(); Check(own.text == "OVER" && own.limit == "ramp_slope", "steeper than the player allows"); Func<string, Func<string, double?>> lone = k => n => n == k ? 5 : (double?)null; Check(Caution.Limit(steep, lone("ramp_slope")) == "ramp_slope" && Caution.Limit(steep, lone("max_height")) == null && Caution.Limit(new Drawn(), n => 5) == null, "which locked limit a plan breaks");
+            var steep = new Drawn { steeper = true }; Check(Caution.Of(steep, n => false).Count == 0 && Caution.Clear(steep), "steeper than usual needs no words"); var own = Caution.Of(steep, n => n == "ramp_slope").Single(); Check(own.text == "OVER_ramp_slope" && own.limit == "ramp_slope", "steeper than the player allows"); Func<string, Func<string, double?>> lone = k => n => n == k ? 5 : (double?)null; Check(Caution.Limit(steep, lone("ramp_slope")) == "ramp_slope" && Caution.Limit(steep, lone("max_height")) == null && Caution.Limit(new Drawn(), n => 5) == null, "which locked limit a plan breaks");
             // The numbers that always stand there: white, yellow and red, and the worst road counts.
             Func<double, double, Caution.Value> grade = (ramp, road) => { var d = new Drawn(); d.extremes["ramp_slope"] = ramp; d.extremes["highway_slope"] = road; return Caution.Value.Of(d, n => null).Single(); };
             Check(grade(6, 4).state == 0 && grade(6, 4).value == 6, "white"); Check(grade(8, 4).state == 1 && grade(8, 4).value == 8, "yellow"); Check(grade(6, 5.5).state == 1 && grade(6, 5.5).setting == "highway_slope", "the highway is worse"); Check(grade(14, 4).state == 2, "red");
