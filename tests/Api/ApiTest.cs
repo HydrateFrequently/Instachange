@@ -196,7 +196,7 @@ internal static class ApiTest
             {
                 var city = new FakeCity(); var r = Ask(city, $"{{'junction':'{x.Item2}','at':[1000,-500],'heading_deg':0,'second_heading_deg':{x.Item4},'type':'{x.Item3}'}}"); Whole(city, r, x.Item3); if (!(bool)r["ok"]) continue;
                 double north = Math.PI / 2, east = north - x.Item4 * Math.PI / 180; var site = new Site { tries = 120, a = Highway.Bent("A", new V(), north), land = v => 500 }; site.limits.clear = Math.Ceiling(5 + 1 + 1.5);
-                site.limits.clear = Math.Max(11, site.limits.clear); site.limits.ringWidth = x.Item1 == "road" ? 16 : 12; if (x.Item1 == "road") { var b = Highway.Bent("B", new V(), east).middle; b.name = "road"; b.kind = Kind.Road; site.road = b; site.roadWidth = 24; } else { site.b = Highway.Bent("B", new V(), east + (x.Item1 == "end" ? Math.PI : 0)); site.ends = x.Item1 == "end"; }
+                site.limits.clear = Math.Max(11, site.limits.clear); site.limits.legToGround = 1; site.limits.ringWidth = x.Item1 == "road" ? 16 : 12; if (x.Item1 == "road") { var b = Highway.Bent("B", new V(), east).middle; b.name = "road"; b.kind = Kind.Road; site.road = b; site.roadWidth = 24; } else { site.b = Highway.Bent("B", new V(), east + (x.Item1 == "end" ? Math.PI : 0)); site.ends = x.Item1 == "end"; }
                 var best = Solver.Choose(site, x.Item1, x.Item3)[0].Value.Best; best.Trim(); var cut = new Pieces(best, 5); var plan = r["plans"][0]; Check(((JArray)plan["roads"]).Count == cut.bits.Count, x.Item3 + ": number of roads");
                 Check(cut.bits.Zip(plan["roads"], (b, y) => (new V((float)(b.a.x + 1000), (float)(b.a.z - 500)) - Flat(y["curve"][0])).Length < 0.01 && Math.Abs((float)b.a.y - (float)y["curve"][0][1]) < 0.01).All(ok => ok), x.Item3 + ": places");
             }
@@ -322,6 +322,22 @@ internal static class ApiTest
                     }
                 }
             });
+
+            Test("legs for other mods" + side, () =>
+        {
+            // Other mods build on from the open ends. A question that says nothing about them gets them on the ground, as in 0.1.0, and an end that is not on the ground only when it asks for that.
+            Check((double)JObject.Parse(Api.Describe(null))["settings"].First(g => (string)g["name"] == "leg_to_ground")["usual"] == 1, "what other mods are told");
+            foreach (var x in new[] { ("road_crosses", "Diamond"), ("road_crosses", "Dogbone"), ("road_crosses", "Single point (SPUI)"), ("highway_crosses", "Stack"), ("highway_ends", "Semi-directional T") })
+            {
+                var city = new FakeCity { left = left }; Func<string, double> above = settings =>
+                {
+                    var r = Ask(city, $"{{'junction':'{x.Item1}','at':[0,0],'heading_deg':90,'second_heading_deg':0,'type':'={x.Item2}'{settings}}}"); Whole(city, r, x.Item2 + settings); if (!(bool)r["ok"]) { Check(false, x.Item2 + settings + ": " + Said(r)); return 0; }
+                    var ends = r["plans"][0]["ends"]; Check(ends.Any(), x.Item2 + settings + ": no open ends"); return ends.Max(e => Math.Abs((double)e["at"][1] - 500));
+                };
+                double none = above(""), empty = above(",'settings':{'leg_length':30}"), high = above(",'settings':{'leg_to_ground':0}");
+                Check(none < 0.5 && empty < 0.5, $"{x.Item2}, left {left}: an end lies {Math.Max(none, empty):0.0} m above the ground"); if (x.Item1 == "road_crosses") Check(high > 3, $"{x.Item2}, left {left}: asked for, an end on the bridge lies only {high:0.0} m up");
+            }
+        });
 
             Test("short legs" + side, () =>
         {
