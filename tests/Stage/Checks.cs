@@ -147,7 +147,10 @@ internal static class Checks
         {
             var p = new Player(Play.Land(0, 5)); p.Pick("Cloverleaf"); if (!p.Place(new V(0, 0))) return "not placed"; Func<string, List<Drawn.Handle>> all = knob => { p.See(p.tool.Target.at); p.Run(12); return p.Points().Where(h => h.knob == knob).OrderBy(h => h.own, StringComparer.Ordinal).ToList(); };
             Func<Drawn.Handle, double, bool, bool> pull = (h, by, one) => { bool caught = p.Pull(h, (h.pull ?? h.at.Flat * (1 / h.at.Flat.Length)) * by, 0.5, one); p.Rest(); return caught; }; Func<double> apart = () => { var o = all(RampSolver.Settings.kOuter); return o[0].value - o[1].value; };
-            if (!pull(all(RampSolver.Settings.kOuter)[0], first, true)) return "not caught"; double was = apart(); if (was * first <= 0 || Math.Abs(was) < 3) return $"{first}: no difference with Shift"; string so = $"Shift by {first}: apart {was:0.0}";
+            var ramp = all(RampSolver.Settings.kOuter)[0]; double end = UnityEngine.Time.realtimeSinceStartup + 20; Func<double> gone = () => p.Points().Where(h => h.own == ramp.own && h.knob == ramp.knob).Select(h => Math.Abs(h.value - ramp.value)).FirstOrDefault();
+            // The mouse holds still until the ramp has followed: let go before that, a pull may move nothing, and then there is no difference to keep.
+            if (!p.Pull(ramp, (ramp.pull ?? ramp.at.Flat * (1 / ramp.at.Flat.Length)) * first, 0.5, true, false)) return "not caught"; while (gone() < 8 && UnityEngine.Time.realtimeSinceStartup < end) p.Frame(); p.Hold(false); p.Frame(); p.Keys(false, false); p.Rest();
+            double was = apart(); if (was * first <= 0 || Math.Abs(was) < 3) return $"{first}: no difference with Shift"; string so = $"Shift by {first}: apart {was:0.0}";
             foreach (var (knob, which, by) in new[] { (RampSolver.Settings.kOuter, 1, 20.0), ("loop_radius", 0, 25), ("loop_radius", 0, -20) })
             {
                 if (!pull(all(knob)[which], by, false)) return $"{knob}: not caught"; if (!p.Good) return $"{so}, {knob}: red"; double now = apart(); so += $", {knob} by {by} {now:0.0}"; var o = all(RampSolver.Settings.kOuter); if (Math.Abs(o[1].value - o[2].value) > 1 || Math.Abs(o[1].value - o[3].value) > 1) return so + ": the others are no longer alike";
