@@ -155,3 +155,7 @@ A mod in the local folder loads before those from Paradox Mods, so there the tab
 - The tab and the panel in the road menu, clicked by hand.
 - Whether shapes look right, and whether it feels smooth.
 - Whether cars and lights do well over time. The test stands still.
+
+## Beside other mods' tool options
+
+Switch on Extra Detailing Tools without ExtraLib, which it needs. Its rows in the game's tool options then fail. With our tool and with a normal road the interface has to stay: only the game's tool options go, our panel stands alone (`Guard` in `src/UI/Instachange.mjs`), and UI.log names the error.
