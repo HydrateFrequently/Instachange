@@ -636,7 +636,7 @@ namespace Instachange
             var keys = Keyboard.current; var button = Mouse.current?.leftButton; if (hand != null) { keys = null; button = null; } if (m_Dragged == null) { m_Alone = hand?.alone ?? keys != null && keys.shiftKey.isPressed; m_Slow = hand?.other ?? keys != null && keys.ctrlKey.isPressed; }
             if (m_Dragged != null && m_Still && InputManager.instance.mousePosition is var pixel && math.distance(new float2(pixel.x, pixel.y), m_ClickAt) > kClick * Screen.height / 1080f) { m_Click = m_Still = false; m_Lag = m_HandAt - m_Pulled; } // it is a drag after all
             if (m_Still) m_GrabAt = Now; // a point that stands aside goes back to its road only when it is pulled
-            if (p != null && m_Dragged != null) { m_Pointer = p; if (!m_Still) { V step = p.Value - m_HandAt; if (keys != null && keys.ctrlKey.isPressed) step *= kSlow; else if (m_Lag.Length > 0) { V more = m_Lag * Math.Min(1, kCatch * step.Length / m_Lag.Length); m_Lag -= more; step += more; } m_Hand += step; } m_HandAt = p.Value; }
+            if (p != null && m_Dragged != null) { m_Pointer = p; if ((p.Value - m_HandAt).Length > 0.01) m_HandMoved = Now; if (!m_Still) { V step = p.Value - m_HandAt; if (keys != null && keys.ctrlKey.isPressed) step *= kSlow; else if (m_Lag.Length > 0) { V more = m_Lag * Math.Min(1, kCatch * step.Length / m_Lag.Length); m_Lag -= more; step += more; } m_Hand += step; } m_HandAt = p.Value; }
             if (m_Dragged != null)
             {
                 if (m_Live != null && m_Live != m_HandlesOf) { m_HandlesOf = m_Live; m_Handles = Points(m_Live); }
@@ -858,11 +858,13 @@ namespace Instachange
         {
             get
             {
-                if (m_Dragged == null || m_Snap == null || Held || m_LiveFor == null || m_Planner.Busy || m_Live == null) return null; var h = m_Dragged.Value; V at = m_DragPlan.aim.at, to = h.at.Flat + (m_Hand - m_Pulled); if (Legs == Legs.Straight && !m_Snap.alone) { V way = Straightened(h).way; to = at + way * (to - at).Dot(way); }
+                if (m_Dragged == null || m_Snap == null || Held || m_LiveFor == null || m_Live == null || Now - m_HandMoved < kCalm) return null; var h = m_Dragged.Value; V at = m_DragPlan.aim.at, to = h.at.Flat + (m_Hand - m_Pulled); if (Legs == Legs.Straight && !m_Snap.alone) { V way = Straightened(h).way; to = at + way * (to - at).Dot(way); }
                 foreach (var e in m_Live.ends.Where(x => x.own == h.own)) { V tip = e.at.Flat; double more = (to - at).Length - (tip - at).Length, off = (to - tip).Length; if (off > kShort) return Math.Abs(more) < 0.7 * off ? "BEND_ROOM" : more > 0 ? "LONGEST" : "SHORTEST"; } return null;
             }
         }
-        private const double kShort = 40;
+        /// <summary>So many metres, and it is not said before the pointer has held still for so many seconds: until then the shape only comes after it.</summary>
+        private const double kShort = 40, kCalm = 0.4;
+        private float m_HandMoved;
         /// <summary>The leg that is dragged was bent before, alone or with everything beside it.</summary>
         private bool m_WasLed;
         /// <summary>The end of a leg that was bent and turns straight again, as if its road had been straight: else the turn would count from where the bend had led it.</summary>
