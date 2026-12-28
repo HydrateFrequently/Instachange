@@ -150,7 +150,7 @@ namespace RampSolver
             foreach (var t in plan.tracks) if (Watched(t))
             {
                 int from = 0, to = t.Count - 1; if (built) { var part = plan.Stretch(t); if (part == null) continue; from = t.Index(part[0]); to = t.Index(part[1]); }
-                double least = t.kind == Kind.Main ? kSharp : kSharpRoad; if (plan.unbent.TryGetValue(t.name, out double had)) least = 1 / (1 / least + 1 / had);
+                double least = t.kind == Kind.Main ? kSharp : kSharpRoad; if (t.name != "road" && plan.unbent.TryGetValue(t.name, out double had)) least = 1 / (1 / least + 1 / had);
                 double is1 = Tightest(t, from, to); if (is1 < least) return FormattableString.Invariant($"{t.name} {kSaid} {is1:0} m where the road bends");
             }
             return null;
