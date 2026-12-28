@@ -91,7 +91,7 @@ namespace Instachange
             GameManager.instance.userInterface.appBindings.ShowConfirmationDialog(new ConfirmationDialog(LocalizedString.Value(kTitle), LocalizedString.Value(text), LocalizedString.Value(city ? "Save and start" : "Start"), LocalizedString.Value("Cancel")), answer =>
             {
                 if (answer != 0 || !Ready || m_Order != null || city != (GameManager.instance.gameMode == GameMode.Game)) return;
-                Running = true; m_Order = order; m_To = null; m_City = -1; m_CaseDepth = -1; m_Loading = m_HasField = m_HasHill = false; m_Shots = 0; m_Run.Clear(); m_Run.Push(FromHere(city)); Mod.log.Info("Test: started with the button");
+                Running = true; m_Order = order; m_To = null; m_City = -1; m_CaseDepth = -1; m_Loading = m_HasField = m_HasHill = false; m_FieldLand = m_HillLand = null; m_Backs = 0; m_Shots = 0; m_Run.Clear(); m_Run.Push(FromHere(city)); Mod.log.Info("Test: started with the button");
             });
         }
 

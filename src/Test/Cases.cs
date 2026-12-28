@@ -185,12 +185,17 @@ namespace Instachange
             foreach (string t in new[] { "Diamond", "Cloverstack" }) { add(t, "lane ends at exit", "lane_drop", 1, null); add(t, "lane ends at exit for good", "lane_drop", 1, () => m_Tool.Set("fix:lane_back", 0)); }
             foreach (string t in new[] { "Diamond", "Cloverleaf" }) add(t, "a longer entry lane", "entry_lane", 310, null);
             // From there the key goes on to the next multiple of the game's own step.
-            foreach (string t in new[] { "Diamond", "Cloverleaf", "Turbine" }) foreach (bool up in new[] { true, false }) if (Catalog.Tiles.Any(x => x.type == t)) r.Add(C($"{t}, {(up ? "raised" : "lowered")}", () => Dug(With(t, () => { m_Tool.choice.elevation = up ? 9 : -4; m_Tool.Set("elevation", up ? 1 : 0); }))));
-            r.Add(C("Diamond, raised inside a Pinavia", Inside)); r.Add(C("Diamond, one lane through two of them", Near)); return r;
+            foreach (string t in new[] { "Diamond", "Cloverleaf", "Turbine" }) foreach (bool up in new[] { true, false }) if (Catalog.Tiles.Any(x => x.type == t)) r.Add(C($"{t}, {(up ? "raised" : "lowered")}", () => With(t, () => { m_Tool.choice.elevation = up ? 9 : -4; m_Tool.Set("elevation", up ? 1 : 0); })));
+            r.Add(C("Cloverleaf, on land that another one left", Used)); r.Add(C("Diamond, raised inside a Pinavia", Inside)); r.Add(C("Diamond, one lane through two of them", Near)); return r;
         }
 
-        /// <summary>One that digs. The land stays dug when its roads go, so the next case has a field made flat again.</summary>
-        private IEnumerator Dug(IEnumerator body) { yield return body; yield return Empty(); m_HasField = false; }
+        /// <summary>The only one on used land, as a player has it who takes an interchange away: the cuttings of a lowered one stay. The game may refuse it for the land's sake, so that is only to look at.</summary>
+        private IEnumerator Used()
+        {
+            yield return Find(false); yield return Empty(); yield return Pick("Diamond"); m_Tool.choice.elevation = -4; m_Tool.Set("elevation", 0); yield return Aim(m_Field); Answer("the game takes the lowered one", Told()); yield return Build(true, false); yield return Empty(false); yield return Frames(30);
+            double deep = Range(Here, m_Field, m_Half); m_To.Add("its land stays", deep > 1 ? Results.kPass : Results.kLook, FormattableString.Invariant($"{deep:0.0} m up and down")); yield return Pick("Cloverleaf"); yield return Aim(m_Field); var told = Told(); bool good = m_Tool.Buildable && m_Tool.Plan?.Broken == false;
+            m_To.Add("the game takes the next one", good ? Results.kPass : Results.kLook, good ? null : Why(told), told); yield return Shot("preview", m_Tool.Plan); yield return Build(true); yield return Empty();
+        }
 
         /// <summary>One interchange above another one that is built (owner, 27 December 2026).</summary>
         private IEnumerator Inside()
@@ -559,7 +564,7 @@ namespace Instachange
         }
 
         /// <summary>
-        /// Clicks the arrows until one road lies in a ditch or on raised land, builds, and measures the land. The land stays as it was shaped, so this comes last, and each one has a place of its own.
+        /// Clicks the arrows until one road lies in a ditch or on raised land, builds, and measures the land. Empty puts the land back afterwards.
         /// </summary>
         private IEnumerator InDitch(string type, int layers, int place)
         {
