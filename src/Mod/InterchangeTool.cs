@@ -266,7 +266,7 @@ namespace Instachange
         private void Put(string name, double v)
         {
             bool on = v > 0.5; if (name.StartsWith(kPoint, StringComparison.Ordinal)) { string row = name.Substring(kPoint.Length); if (on) m_Pointed = row; else if (m_Pointed == row) m_Pointed = null; return; }
-            if (name != "advanced") { m_Ended = null; m_Relax = false; choice.Settle(); }
+            if (name != "advanced") { m_Ended = null; m_Relax = false; choice.Settle(); var began = Shaped; if (began != null) choice.Starts(began); }
             // One setting changes and the others stay. While it still follows the pointer every place needs other sizes, so there they are free.
             if (m_Placed && (name == "angle" || name == "lanes" || name == "through" || name == "roadLanes" || name == "gap" || name == "elevation" || name == "bend" || name == "secondBend" || name == "rotation" || name.IndexOf(':') > 0)) Hold(); if (name != "advanced") choice.By(name.Substring(name.IndexOf(':') + 1));
             switch (name)
