@@ -859,7 +859,7 @@ namespace Instachange
             get
             {
                 if (m_Dragged == null || m_Snap == null || Held || m_LiveFor == null || m_Live == null || Now - m_HandMoved < kCalm) return null; var h = m_Dragged.Value; V at = m_DragPlan.aim.at, to = h.at.Flat + (m_Hand - m_Pulled); if (Legs == Legs.Straight && !m_Snap.alone) { V way = Straightened(h).way; to = at + way * (to - at).Dot(way); }
-                foreach (var e in m_Live.ends.Where(x => x.own == h.own)) { V tip = e.at.Flat; double more = (to - at).Length - (tip - at).Length, off = (to - tip).Length; if (off > kShort) return Math.Abs(more) < 0.7 * off ? "BEND_ROOM" : more > 0 ? "LONGEST" : "SHORTEST"; } return null;
+                foreach (var e in m_Live.ends.Where(x => x.own == h.own)) { V tip = e.at.Flat; double more = (to - tip).Dot((tip - at) * (1 / Math.Max(1, (tip - at).Length))), off = (to - tip).Length; if (off > kShort) return Math.Abs(more) < 0.7 * off ? "BEND_ROOM" : more > 0 ? "LONGEST" : "SHORTEST"; } return null;
             }
         }
         /// <summary>So many metres, and it is not said before the pointer has held still for so many seconds: until then the shape only comes after it.</summary>
