@@ -69,12 +69,12 @@ namespace Instachange
             foreach (var r in Sheet.Of(c.Shape))
             {
                 if (!Sheet.Counts(r.name, aim, c.type, now)) continue;
-                bool held = c.Fixed(r.name, out double v); if (!held && !c.Held(r.name, out v)) v = last != null && last.used.TryGetValue(r.name, out double used) ? used : r.usual; if (dragging && knob == r.name && !t.Alone) v = value;
+                bool held = c.Fixed(r.name, out double v); if (!held && !c.Held(r.name, out v)) v = last != null && last.used.TryGetValue(r.name, out double used) ? used : c.Unset(r); if (dragging && knob == r.name && !t.Alone) v = value;
                 var row = new JObject { ["name"] = r.name, ["section"] = r.section, ["unit"] = r.unit, ["least"] = r.least, ["most"] = r.most, ["step"] = r.step, ["toggle"] = r.toggle, ["value"] = Math.Round(v, 1), ["fixed"] = held || c.Owned(r.name).Count > 0, ["main"] = main.Contains(r.name), ["advised"] = advised?.Contains(r.name) == true, ["idle"] = r.name.StartsWith("lane_", StringComparison.Ordinal) && aim?.second == null && c.LanesAt(aim) < 3 };
                 var reach = t.Marks(r.name, out bool fresh); if (reach != null && !r.toggle) { row["from"] = Math.Round(reach[0], 1); row["to"] = Math.Round(reach[1], 1); row["fresh"] = fresh; }
                 rows.Add(row);
             }
-            var squares = Preset.Of(c.IsMixed ? t.TileType : c.type?.name); if (squares.Count > 0) o["presets"] = new JArray(squares.Select(x => new JObject { ["name"] = x.name, ["icon"] = x.Icon, ["on"] = c.Is(x) && x.Fits(c, aim), ["off"] = !x.Fits(c, aim) }));
+            var squares = Preset.Of(c.IsMixed ? t.TileType : c.type?.name); if (squares.Count > 0) o["presets"] = new JArray(squares.Select(x => new JObject { ["name"] = x.name, ["icon"] = x.Icon, ["on"] = c.Is(x) && t.Suits(x), ["off"] = !t.Suits(x), ["square"] = !x.Fits(c, aim) }));
             o["mirror"] = Preset.Mirror(c.Joins, c.left, c.flip); o["rows"] = rows; return o.ToString(Formatting.None);
         }
     }

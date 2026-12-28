@@ -296,7 +296,7 @@ namespace Instachange
                 case "snapRoads": choice.snapRoads = on; Repoint(); break; case "snapEnds": choice.snapEnds = on; m_New = on; return; // what is joined stays
                 case "reset": choice.FreeAll(m_Aim); break;
                 case "preset":
-                    var squares = Preset.Of(choice.IsMixed ? m_Prefab?.tile.type : choice.type?.name); if (v < 0 || v >= squares.Count || !squares[(int)v].Fits(choice, m_Aim)) return;
+                    var squares = Preset.Of(choice.IsMixed ? m_Prefab?.tile.type : choice.type?.name); if (v < 0 || v >= squares.Count || !Suits(squares[(int)v])) return;
                     choice.Take(squares[(int)v]); Show(choice.type.name); m_Planner.ForgetMarks(); break;
                 // Only the land beside the ditch changes, so the plan stays.
                 case "fix:" + Ditch.kSides: choice.Fix(Ditch.kSides, v); return; case "free:" + Ditch.kSides: choice.Free(Ditch.kSides); return;
@@ -436,7 +436,7 @@ namespace Instachange
             Timed(); Late(); if (choice.Switching && Fresh && !m_Planner.Busy) Switched();
             else if (m_Relax && Fresh && !m_Planner.Busy) { m_Relax = choice.Again(m_Planner.Refused == null ? m_Trials.Now ?? m_Planner.Near : null, m_Planner.Refused?.said, !m_Wait.On && m_Span.Over(Now)); if (m_Relax) { Change(); m_MovedAt -= kRest; } }
             Connect(); Return(); var why = Refused; if (why != null && why.said != m_Told) { m_Told = why.said; Mod.log.Info($"Nothing fits: {why.said ?? why.title}{(choice.Holds ? " (with the other sizes held)" : "")}"); }
-            var plan = Fresh && !m_Turned ? Plan : null; Mark(plan); Touch(plan); Paint(plan);
+            var plan = Fresh && !m_Turned ? Plan : null; Suit(); Mark(plan); Touch(plan); Paint(plan);
             bool build = m_BuildNow && Shown && plan == m_Preview; m_BuildNow = false;
             if (build && Buildable)
             {
@@ -534,6 +534,24 @@ namespace Instachange
 
         private Drawn m_Marked;
         private string m_Told;
+
+        // ---- which squares fit ----
+
+        private readonly Dictionary<Preset, bool> m_Suits = new Dictionary<Preset, bool>();
+        private List<KeyValuePair<Preset, Preset.Shape>> m_Suiting; private string m_SuitsFor; private Aim m_SuitsAt; private float m_SuitsNext;
+        /// <summary>Whether the square gives the shape on its icon with these lanes, this angle and all else that is set. Otherwise it is grey and can't be clicked (owner, 28 December 2026). Until that is known the last answer counts.</summary>
+        internal bool Suits(Preset square) => square.Fits(choice, m_Aim) && !(m_Suits.TryGetValue(square, out bool fits) && !fits);
+
+        /// <summary>While nothing else is looked for, looks which squares of the panel fit. The shape of one that is clicked later is known then.</summary>
+        private void Suit()
+        {
+            if (!m_Advanced || m_Aim == null || m_Dragged != null || m_TurnFrom != null || m_Relax || m_Planner.Busy || Now < m_SuitsNext) return; m_SuitsNext = Now + 0.25f;
+            string told = choice.Told(); if (told != m_SuitsFor || m_SuitsAt != m_Aim)
+            {
+                m_SuitsFor = told; m_SuitsAt = m_Aim; m_Suiting = Preset.Of(choice.IsMixed ? m_Prefab?.tile.type : choice.type?.name).Where(x => x.Fits(choice, m_Aim)).Select(x => new KeyValuePair<Preset, Preset.Shape>(x, choice.Like(x, m_Aim))).Where(x => x.Value != null).ToList();
+            }
+            bool open = false; foreach (var x in m_Suiting) { bool? fits = m_Planner.Suits(x.Value); if (fits != null) m_Suits[x.Key] = fits.Value; else open = true; } if (open) m_Planner.Suit(m_Suiting.Select(x => x.Value).ToList());
+        }
 
         /// <summary>Once a plan stands, looks how far each setting can go from there.</summary>
         private void Mark(Drawn plan)

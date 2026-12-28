@@ -40,24 +40,46 @@ namespace Instachange
             }
         }
 
-        /// <summary>For the player's own panel: the best plan for a question in the open, on level land with nothing in the way, or null when nothing fits even there.</summary>
-        internal static async Task<JObject> Open(string question, CancellationToken stop)
+        /// <summary>
+        /// For the player's own panel: the shape of a square for these lanes, this angle and these settings, in the open on level land with nothing in the way, or null when it doesn't fit even there. icon: the shape on its
+        /// icon (see Preset.shape). The search begins there, because from the few sizes that make a square it can end at quite another shape. later: marks of the settings go on beside it.
+        /// </summary>
+        internal static async Task<JObject> Open(string question, JObject icon, CancellationToken stop, bool later = false)
         {
-            try { return (JObject)(await Ask(question, null, stop, true).ConfigureAwait(false))["plans"]?.FirstOrDefault(); }
-            catch (Refusal) { return null; } // the question for the place itself says why
+            var q = JObject.Parse(question); q["nearest"] = false; if (icon == null) return await Best(q, stop, later).ConfigureAwait(false);
+            var bare = (JObject)icon.DeepClone(); bare.Remove("right_turns"); var loose = (JObject)bare.DeepClone(); loose.Remove("swapped");
+            // The right turns often keep the shape best, but not at every angle. Then all sizes may change, and more at last, because small ones like a swing need it where the crossing is slanted.
+            foreach (var next in new[] { Near(q, icon, true), Near(q, bare, true), Near(q, icon, false), Near(q, loose, false, kFar) }) { next["nearest"] = false; next["seconds"] = 2; var r = await Best(next, stop, later).ConfigureAwait(false); if (r != null) return r; }
+            q["seconds"] = 3; var last = await Best(q, stop, later).ConfigureAwait(false); return last != null && Alike(q, icon, last) ? last : null;
         }
+
+        private static async Task<JObject> Best(JObject question, CancellationToken stop, bool later)
+        {
+            JObject r = null; try { r = (JObject)(await Ask(Text(question), null, stop, true, later).ConfigureAwait(false))["plans"]?.FirstOrDefault(); }
+            catch (Refusal) { } // the question for the place itself says why
+            stop.ThrowIfCancellationRequested(); return r;
+        }
+
+        /// <summary>Whether a plan has no size that lies far from that of the icon, except those that the question gives.</summary>
+        private static bool Alike(JObject question, JObject icon, JObject plan)
+        {
+            var knobs = Solver.Find((string)plan["type"]).knobs; var used = (JObject)plan["settings_used"]; var given = (JObject)question["settings"];
+            return ((JObject)icon["settings_used"]).Properties().All(x => { var k = given[x.Name] != null || used[x.Name] == null ? null : knobs.FirstOrDefault(y => y.name == x.Name); return k == null || Math.Abs((double)used[x.Name] - (double)x.Value) <= (k.whole || k.preset ? 0.001 : Give(k, (double)x.Value, kFar) + 0.1); });
+        }
+
+        private static double Give(Knob k, double value, double part) => part * Math.Max(Math.Abs(value), (k.to - k.from) / 4);
 
         /// <summary>
         /// A question that keeps to the shape of a plan: each size that the question leaves open stays as near to that of the plan as it can and never goes far from it, numbers without steps between stay as they are, and
         /// bridges and right turns begin as they are there. one: only one of the sizes changes, or none.
         /// </summary>
-        internal static JObject Near(JObject question, JObject plan, bool one)
+        internal static JObject Near(JObject question, JObject plan, bool one, double give = kGive)
         {
             var q = (JObject)question.DeepClone(); var s = (JObject)q["settings"]; var recipe = Solver.Find((string)plan["type"]); if (recipe == null || s == null) return q;
             foreach (var x in ((JObject)plan["settings_used"]).Properties())
             {
                 var k = s[x.Name] != null ? null : recipe.knobs.FirstOrDefault(y => y.name == x.Name); if (k == null) continue; double v = (double)x.Value;
-                double by = kGive * Math.Max(Math.Abs(v), (k.to - k.from) / 4); s[x.Name] = k.whole || k.preset ? (JToken)v : new JArray(Math.Max(Math.Min(v, k.least), v - by), v, Math.Min(Math.Max(v, k.to), v + by));
+                double by = Give(k, v, give); s[x.Name] = k.whole || k.preset ? (JToken)v : new JArray(Math.Max(Math.Min(v, k.least), v - by), v, Math.Min(Math.Max(v, k.to), v + by));
             }
             foreach (string part in new[] { "swapped", "right_turns" }) if (q[part] == null && plan[part] != null && plan[part].HasValues) q[part] = plan[part].DeepClone();
             q["hurry"] = true; if (one) { q["first_fit"] = true; q["nearest"] = false; } return q;
@@ -65,6 +87,8 @@ namespace Instachange
 
         /// <summary>By which part of its value a size may change. With more a Turbine or flyovers find room on steep land too, but as quite another shape, and there nothing fits instead (owner, 27 December 2026).</summary>
         private const double kGive = 0.5;
+        /// <summary>The same for the shape of a square at another angle, with other lanes or settings than on its icon.</summary>
+        private const double kFar = 1;
 
         /// <summary>The city as if nothing stood there and all land were level.</summary>
         private sealed class Meadow : ICity
@@ -78,7 +102,7 @@ namespace Instachange
         private static string Text(JObject o) => o.ToString(Formatting.None);
         private static void Warn(string m) { try { warn(m); } catch (Exception) { } }
 
-        private static async Task<JObject> Ask(string question, Action<string> better, CancellationToken stop, bool open = false)
+        private static async Task<JObject> Ask(string question, Action<string> better, CancellationToken stop, bool open = false, bool later = false)
         {
             var q = Question.Read(question);
             if (q.problems.Count > 0)
@@ -89,7 +113,7 @@ namespace Instachange
                 catch (Exception e) { Warn("solver, a question with mistakes: " + e); } // those that are known already are the answer
                 return Problems(q.problems);
             }
-            s_Marking?.Cancel(); // the marks of the player's panel make way for a question
+            if (!later) s_Marking?.Cancel(); // the marks of the player's panel make way for a question
             try { await s_One.WaitAsync(stop).ConfigureAwait(false); } catch (OperationCanceledException) { return Plans(new JObject[0], true); }
             try
             {

@@ -76,6 +76,15 @@ def icon(plan, fine=None):
     return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">{out}</svg>\n'
 
 
+def shapes(files):
+    """src/Tool/PresetShapes.cs: with which sizes the solver made each icon."""
+    lines = [f'            {{ "{f.stem}", "{json.dumps(json.loads(f.read_text())["shape"], separators=(",", ":")).replace(chr(34), chr(39))}" }},\n' for f in files]
+    return ('using System.Collections.Generic;\n\nnamespace Instachange\n{\n    /// <summary>The shapes on the icons of the squares, by the names of the icons: see Preset.shape. Written by tests/presets/run.sh, not by hand.</summary>\n'
+            '    internal static class PresetShapes\n    {\n        internal static readonly Dictionary<string, string> all = new Dictionary<string, string>\n        {\n' + ''.join(lines) + '        };\n    }\n}\n')
+
+
 if __name__ == '__main__':
-    for f in sorted(pathlib.Path(sys.argv[1]).glob('*.json')):
+    files = sorted(pathlib.Path(sys.argv[1]).glob('*.json'))
+    for f in files:
         (pathlib.Path(sys.argv[2]) / (f.stem + '.svg')).write_text(icon(json.loads(f.read_text()), FINE.get(f.stem)))
+    pathlib.Path(sys.argv[3]).write_text(shapes(files))
