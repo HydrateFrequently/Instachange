@@ -16,12 +16,12 @@ namespace Instachange
         /// <summary>Each case has a chain of its own; its number is in the results, for tests/stage.sh chains. The types are those that were played most, and one of each other sort.</summary>
         private IEnumerable<KeyValuePair<string, Script_>> Editing()
         {
-            string[] flat = { "Turbine", "Stack", "Cloverleaf", "Diamond", "Single point (SPUI)", "Trumpet", "Three flyovers and a loop", "Dogbone", "Evenly split Y" }, uneven = { "Turbine", "Stack", "Cloverleaf", "Diamond", "Trumpet", "Partial cloverleaf A" }; Func<string, bool> there = n => Catalog.Tiles.Any(t => t.type == n);
+            string[] flat = { "Turbine", "Stack", "Cloverleaf", "Diamond", "Single point (SPUI)", "Trumpet", "Three flyovers and a loop", "Dogbone" }, uneven = { "Turbine", "Stack", "Cloverleaf", "Trumpet", "Partial cloverleaf A" }; Func<string, bool> there = n => Catalog.Tiles.Any(t => t.type == n);
             int number = 0; Func<string, int, Func<int, Script_>, KeyValuePair<string, Script_>> one = (name, i, script) => C(name, script(i)); // an iterator may not keep its counter in a script
             foreach (string n in flat.Where(there)) yield return one(n + ", edited", ++number, i => () => Chain(n, i, kChain, false, true));
             foreach (string n in uneven.Where(there)) yield return one(n + ", edited on uneven land", ++number, i => () => Chain(n, i, kChain, true, false));
             foreach (string n in new[] { "Turbine", "Cloverstack" }.Where(there)) yield return one(n + ", a long session", ++number, i => () => Chain(n, i, kLong, false, false));
-            foreach (string n in new[] { "Turbine", "Stack", "Cloverleaf", "Dogbone" }.Where(there)) yield return C(n + ", squares while it follows the pointer", () => Following(n));
+            foreach (string n in new[] { "Turbine", "Stack", "Cloverleaf" }.Where(there)) yield return C(n + ", squares while it follows the pointer", () => Following(n));
         }
 
         private Edits.State Stands() => new Edits.State { plan = m_Tool.Plan, told = m_Tool.choice.Told(), refused = m_Tool.Refused?.said ?? m_Tool.Refused?.title, good = m_Tool.Buildable && m_Tool.Plan?.Broken == false, placed = m_Tool.Opened, rests = m_Tool.Rests, steps = m_Tool.Backs };

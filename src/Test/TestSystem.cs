@@ -73,6 +73,7 @@ namespace Instachange
                 if (UnityEngine.InputSystem.Keyboard.current?.endKey.isPressed == true) { Stop("Stopped with the End key"); return; }
                 if (m_City >= 0 && !m_Loading && (m_City != MainThreadSystem.Number || !MainThreadSystem.InCity)) { Stop("The city was closed"); return; }
                 if (m_Skip && m_CaseDepth >= 0 && !m_Loading) { m_To.Add("runs to its end", Results.kLook, $"left out with the button after {Now - m_CaseSince:0} s"); m_Skipped = true; Leave(); }
+                if (Weigh() is string full) { Stop(full); return; }
                 if (m_CaseDepth >= 0 && Now - m_CaseSince > kMostCase) throw new TimeoutException($"it took longer than {kMostCase} seconds");
                 // Scripts run until one waits for the next frame. The last one ends the test itself, and then none is left.
                 while (m_Run.Count > 0) { var top = m_Run.Peek(); bool more = top.MoveNext(); if (m_Run.Count == 0) return; if (!more) { m_Run.Pop(); continue; } if (top.Current is IEnumerator inner) { m_Run.Push(inner); continue; } return; }
@@ -121,9 +122,10 @@ namespace Instachange
             foreach (var part in groups)
             {
                 string group = part.name; var g = part.cases; m_To.group = group; m_To.name = ""; if (g == null) { m_To.Add("is known", Results.kFail, "there is no such group"); continue; }
-                foreach (var c in g) { m_Progress.Begin(c.Key); float from = Now; yield return Case(c.Key, c.Value()); if (m_Skipped) m_Progress.Skip(); else m_Progress.End(Now - from); m_Skip = m_Skipped = false; m_To.Write("It is still running."); }
+                foreach (var c in g) { m_Progress.Begin(c.Key); float from = Now; yield return Case(c.Key, c.Value()); EndWeighing(); if (m_Skipped) m_Progress.Skip(); else m_Progress.End(Now - from); m_Skip = m_Skipped = false; m_To.Write("It is still running."); }
+                yield return Left(false);
             }
-            Stop("It ran to its end");
+            yield return Left(true); Stop("It ran to its end");
         }
 
         /// <summary>The cases of a group that this order wants, or null when there is no such group.</summary>
@@ -132,7 +134,7 @@ namespace Instachange
 
         private IEnumerator Case(string name, IEnumerator body)
         {
-            m_To.name = name; Mod.log.Info($"Test: {m_To.group} / {name}"); m_CaseSince = Now; m_CaseDepth = m_Run.Count; yield return body; m_CaseDepth = -1; LetGo();
+            m_To.name = name; Mod.log.Info($"Test: {m_To.group} / {name}"); m_CaseSince = Now; m_CaseDepth = m_Run.Count; BeginWeighing(); yield return body; m_CaseDepth = -1; LetGo();
         }
 
         private void LetGo() { Clock = false; HideMods(false); Natural(); Lines(false); Tight(false); if (m_Tool.hand != null) m_Tool.hand = null; }

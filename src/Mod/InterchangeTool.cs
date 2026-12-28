@@ -611,12 +611,11 @@ namespace Instachange
 
         private void Turn(bool over)
         {
-            if (hand != null) return;
-            var mouse = InputManager.instance.mousePosition; var at = new float2(mouse.x, mouse.y);
-            if (over && !Tied && !Holding && secondaryApplyAction.WasPressedThisFrame() && Counts("turn")) { m_TurnFrom = at; m_TurnedFrom = choice.rotation; m_Turned = false; if (m_Placed) { Begin("turn"); m_Relax = false; choice.Settle(); Hold(); choice.By("turn"); } return; }
+            var mouse = InputManager.instance.mousePosition; var at = hand != null ? new float2((float)hand.turned, 0) : new float2(mouse.x, mouse.y);
+            if (over && !Tied && !Holding && (hand != null ? hand.Turns() : secondaryApplyAction.WasPressedThisFrame() && Counts("turn"))) { m_TurnFrom = at; m_TurnedFrom = choice.rotation; m_Turned = false; if (m_Placed) { Begin("turn"); m_Relax = false; choice.Settle(); Hold(); choice.By("turn"); } return; }
             if (m_TurnFrom == null) return; double by = at.x - m_TurnFrom.Value.x;
             if (Math.Abs(by) > 8) m_Turned = true; if (m_Turned) choice.rotation = Choice.Turn(m_TurnedFrom + by * 0.36);
-            if (secondaryApplyAction.IsPressed()) return;
+            if (hand?.turning ?? secondaryApplyAction.IsPressed()) return;
             if (!m_Turned) choice.rotation = Choice.Turn(m_TurnedFrom + (m_Aim == null || m_Aim.Free ? 45 : 180)); // beside a highway there are only two sides
             m_TurnFrom = null; m_Turned = false; if (m_Placed) { End(); m_Relax = choice.Holds; } Change();
         }

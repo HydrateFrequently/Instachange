@@ -97,7 +97,7 @@ namespace Instachange
         }
 
         /// <summary>A plain pull moves all of a kind: how far they differ stays as it was.</summary>
-        private static string Uneven(Drawn before, Drawn after)
+        internal static string Uneven(Drawn before, Drawn after)
         {
             if (before == null || before.type != after.type) return null;
             foreach (var g in before.used.Where(x => x.Key.IndexOf('@') > 0).GroupBy(x => x.Key.Split('@')[0])) { var all = g.ToList(); if (all.Count < 2 || all.Any(x => !after.used.ContainsKey(x.Key))) continue; double a = all.Max(x => x.Value) - all.Min(x => x.Value), b = all.Max(x => after.used[x.Key]) - all.Min(x => after.used[x.Key]); if (b - a > kUneven) return $"a plain pull made {g.Key} differ by {N(b)} m, before {N(a)} m"; }

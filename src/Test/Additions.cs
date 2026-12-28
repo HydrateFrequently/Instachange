@@ -28,6 +28,7 @@ namespace Instachange
         {
             switch (name)
             {
+                case "road ends": return Bowed();
                 case "editing": return Editing();
                 case "waits": return Each(new[] { "Turbine", "Stack", "Cloverstack", "Cloverleaf", "Pinavia", "Evenly split Y", "Narrow Y", "Diamond" }, t => () => Shape(t, v => Waits_())).Concat(new[] { C("Cloverleaf, red", () => Red("Cloverleaf", new[] { "max_height", "loop_radius" }, new[] { 6.0, 200 })), C("Turbine, red", () => Red("Turbine", new[] { "sweep_size" }, new[] { 0.0 })) });
                 case "symmetry": return Each(Catalog.Tiles.Select(t => t.type).Where(t => t != null), t => () => Shape(t, v => Alone(1)));
