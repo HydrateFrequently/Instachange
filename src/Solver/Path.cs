@@ -37,8 +37,10 @@ namespace RampSolver
                 double v = sign * Head((i - 0.5) * h, a, e, all), w = sign * Head(i * h, a, e, all), c1 = Math.Cos(w), s1 = Math.Sin(w);
                 x += (c0 + Math.Cos(v) * 4 + c1) * part; z += (s0 + Math.Sin(v) * 4 + s1) * part; r[i] = new V(x, z); c0 = c1; s0 = s1;
             }
-            known[slot] = new Bend { turn = turn, plain = plain, places = r }; return r;
+            if (n <= kKept) known[slot] = new Bend { turn = turn, plain = plain, places = r }; return r;
         }
+        /// <summary>Longer ones are not kept: each thread has 64 of them.</summary>
+        private const int kKept = 2000;
         private sealed class Bend { public double turn; public bool plain; public V[] places; }
         [ThreadStatic] private static Bend[] s_Units;
 
