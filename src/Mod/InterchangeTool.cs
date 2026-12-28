@@ -807,8 +807,8 @@ namespace Instachange
         private void FollowEnd(bool last)
         {
             if (!last && (m_LiveFor != null && m_Planner.Busy || Now - m_LiveAt < Calm.s_Ask.value)) return; var h = m_Dragged.Value; V to = h.at.Flat + (m_Hand - m_Pulled); m_Snap.To(new City(MainThreadSystem.Instance), to);
-            double v = Dragged(); bool one = Alone || m_Snap.Loosened, longer = m_Snap.Loosened || Math.Abs(v - h.value) >= Choice.kFine / 2 || m_Bending && !m_Longer && !m_Snap.alone && Astray(h, to) || m_Snap.alone && (to - h.at.Flat).Length >= 1, joined = m_Snap.Link != null; if (m_LiveFor == null && (joined ? !m_Snap.Changed : !longer && !m_Bending)) return;
-            string now = joined ? "at " + m_Snap.Link.id : FormattableString.Invariant($"{one} {longer || m_Longer} {v:0.0} {m_BendNow:0.00}{(m_Snap.Loosened || m_Snap.alone ? $" {to.x:0} {to.z:0}" : "")}"); if (now == m_LiveFor && !last) return;
+            double v = Dragged(); bool one = Alone || m_Snap.Loosened, longer = m_Snap.Loosened || Math.Abs(v - h.value) >= Choice.kFine / 2 || m_Snap.alone && (to - h.at.Flat).Length >= 1, joined = m_Snap.Link != null; if (m_LiveFor == null && (joined ? !m_Snap.Changed : !longer && !m_Bending)) return;
+            string now = joined ? "at " + m_Snap.Link.id : FormattableString.Invariant($"{one} {v:0.0} {m_BendNow:0.00}{(m_Snap.Loosened || m_Snap.alone ? $" {to.x:0} {to.z:0}" : "")}"); if (now == m_LiveFor && !last) return;
             // Let go where nothing can even be drawn, it goes back to where something could. Joined or come loose it stays so, and the sizes that were held make way.
             if (last && m_None && now == m_LiveFor && !m_Snap.Changed) { m_GoodEnd(); return; }
             m_LiveFor = now; m_LiveAt = Now; m_AskedSize = v; m_AskedBend = m_BendNow; m_Aim = m_Snap.Put();
@@ -970,7 +970,7 @@ namespace Instachange
             if (h.knob == Settings.kStub)
             {
                 // The end goes where the pointer is: sideways the road swings, and in or out it gets another length, both at once.
-                V to = h.at.Flat + (m_Hand - m_Pulled); if (m_Snap?.alone != true && (h.turns || h.Swings)) { by = m_DragPlan.Swing(h, to, out double turn); m_Bending |= turn != 0; m_BendNow = Math.Round(turn, 1); if (m_Bending && !m_Longer && Math.Abs(by) < kSteady && !Astray(h, to)) return h.value; }
+                V to = h.at.Flat + (m_Hand - m_Pulled); if (m_Snap?.alone != true && (h.turns || h.Swings)) { by = m_DragPlan.Swing(h, to, out double turn); m_Bending |= turn != 0; m_BendNow = Math.Round(turn, 1); if (m_Bending && !m_Longer && Math.Abs(by) < kSteady) return h.value; }
                 return Within(row, m_DragPlan.Reach(h, to, m_Live, m_GoodSize));
             }
             else if (h.pull is V side) by = (m_Hand - m_Pulled).Dot(side);
@@ -980,9 +980,6 @@ namespace Instachange
         private static double Within(Row row, double v) => Math.Round(row == null ? v : Math.Max(row.least, Math.Min(row.most, v)), 1);
         /// <summary>A road that is only swung keeps its length until the pointer is this many metres further in or out.</summary>
         private const double kSteady = 3;
-        /// <summary>But not when its end came out this many metres from the pointer, because the swing made the road longer or shorter. Then it gets the length that it is pulled to, also when that is the usual one.</summary>
-        private const double kOff = 20;
-        private bool Astray(Drawn.Handle h, V to) => m_Live != null && Math.Abs(m_DragPlan.Reach(h, to, m_Live, m_GoodSize) - m_GoodSize) >= kOff;
         /// <summary>The end of a road that is held can't get shorter, or longer.</summary>
         internal string AtLimit { get { var row = m_Dragged?.knob == Settings.kStub ? Sheet.Find(choice.Shape, Settings.kStub) : null; if (row == null || Held || m_Led) return null; double v = Dragged(); return v <= row.least ? "SHORTEST" : v >= row.most ? "LONGEST" : null; } }
 
