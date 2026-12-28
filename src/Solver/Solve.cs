@@ -36,6 +36,24 @@ namespace RampSolver
         /// </summary>
         public static List<KeyValuePair<Recipe, Answer>> Choose(Site site, string joins, string word, Action<Plan> seen = null, Func<bool> stop = null)
         {
+            Func<bool> over = () => stop != null && stop(); Func<List<KeyValuePair<Recipe, Answer>>, bool> fits = l => l.Any(f => f.Value.Best != null); var loose = site.Copy(); loose.loose = true;
+            if (!site.anyTurns)
+            {
+                // Turns that differ are better than nothing. But where a shape is shown that fits, a pull that stops, or other sizes that give way, are better than those.
+                var alike = Even(site, joins, word, seen, stop); if (!site.anew || alike.Count == 0 || fits(alike) || over()) return alike;
+                var other = Even(loose, joins, word, seen, stop); return fits(other) ? other : alike;
+            }
+            // Out of a shape that doesn't fit itself every way counts, and whether there is one is known far sooner without asking for turns that are alike. Those are taken where they fit too.
+            var took = System.Diagnostics.Stopwatch.StartNew(); var any = Even(loose, joins, word, null, stop); double most = took.Elapsed.TotalSeconds * 2 + kEven;
+            if (over() || !any.Any(f => f.Value.Best != null && Crossings.Differ(f.Key.name, f.Value.Best.turns.Values))) return any;
+            var strict = site; if (site.turns != null && Crossings.Differ(any[0].Key.name, site.turns.Values)) { strict = site.Copy(); strict.turns = null; strict.homes = null; }
+            var even = Even(strict, joins, word, seen, () => over() || took.Elapsed.TotalSeconds > most); return fits(even) ? even : any;
+        }
+
+        /// <summary>So many seconds more than for a shape with turns that differ, one with turns that are alike is looked for.</summary>
+        private const double kEven = 0.3;
+        private static List<KeyValuePair<Recipe, Answer>> Even(Site site, string joins, string word, Action<Plan> seen, Func<bool> stop)
+        {
             // The right turns reach out furthest. Those of a wide shape would keep it wide, whatever size is asked for: 540 m made 2,803 m of 1,100 (owner, 28 December 2026).
             if (site.Wanted > 0 && site.turns != null && !site.moving && !site.hurry) { site = site.Copy(); site.turns = null; site.homes = null; }
             // Once the change is over, right turns that can't stay where they are shown are laid like new ones, and the others make room.
@@ -110,7 +128,8 @@ namespace RampSolver
         /// <summary>What breaks the rules least, for a place where Choose found nothing, in the same form. Now and then this finds a plan without faults.</summary>
         public static List<KeyValuePair<Recipe, Answer>> Closest(Site site, string joins, string word, Action<Plan> seen = null, Func<bool> stop = null, Func<bool> dropped = null)
         {
-            site = site.Tighter() ?? site; var whole = Once(Nearest.Of(site, dropped), joins, word, seen, stop); var parted = whole.Any(f => f.Value.Best != null) ? null : site.Parted(); return parted == null ? whole : Once(Nearest.Of(parted, dropped), joins, word, seen, stop);
+            // It breaks some rule anyway, and with turns that differ it often breaks fewer.
+            site = (site.Tighter() ?? site).Copy(); site.loose = true; var whole = Once(Nearest.Of(site, dropped), joins, word, seen, stop); var parted = whole.Any(f => f.Value.Best != null) ? null : site.Parted(); return parted == null ? whole : Once(Nearest.Of(parted, dropped), joins, word, seen, stop);
         }
 
         private static List<KeyValuePair<Recipe, Answer>> Once(Site site, string joins, string word, Action<Plan> seen, Func<bool> stop)
@@ -412,7 +431,7 @@ namespace RampSolver
                 return to == null ? $"{m.ramp.name} would need {m.host.name} to be longer" : FormattableString.Invariant($"{m.host.name} is {Math.Max(m.host.first - m.station, m.station - m.host.Last):0} m too short for {m.ramp.name}: the interchange needs more room before the highway {to.stump.id}");
             }
             Whole.Meet(p); string both = Whole.Wrong(p) ?? Whole.Near(p); if (both != null) return both; p.Mate();
-            bool weaves = p.weaves ?? recipe.weaves, back = false; var turns = p.carried.Count > 0 ? new RightTurns(p, site.moving ? site.aside : site.aside * 1.2, weaves) : null; string why = turns?.Aside(); if (why != null) return why;
+            bool weaves = p.weaves ?? recipe.weaves, back = false; var turns = p.carried.Count > 0 ? new RightTurns(p, site.moving ? site.aside : site.aside * 1.2, weaves, site.loose) : null; string why = turns?.Aside(); if (why != null) return why;
             if (!weaves) { string w = Weaves(p); if (w != null) return w; }
             Func<string> climb = () => Levels.Solve(p, flips) ?? Stumps.Reached(p) ?? Spans(p); var order = p.order; why = climb();
             // What stops it can be a right turn. Then the others go without them, and those find their own way between.
