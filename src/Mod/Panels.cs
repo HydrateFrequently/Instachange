@@ -64,6 +64,8 @@ namespace Instachange
             // The slider shows what came out, and until then what was asked for.
             var last = t.Last; if (plan != null && t.Fresh && (c.type == null || plan.type == c.type.name)) c.Saw(plan.across); var ends = c.Ends; double across = plan != null && t.Fresh ? plan.across : c.Across ?? last?.across ?? ends[0];
             o["size"] = new JObject { ["value"] = Math.Round(across), ["least"] = ends[0], ["most"] = ends[1], ["fixed"] = c.Across != null };
+            // Where that size has no room, the slider goes to what came out, and the panel says why.
+            if (plan != null && t.Fresh && t.Placed && !t.Searching && c.Across is double asked && Math.Abs(plan.across - asked) > Math.Max(20, asked * 0.03)) o["size"]["missed"] = asked;
             var rows = new JArray(); var main = Sheet.Few(c.type, c.Layer, c.elevation); var advised = why?.Settings();
             Func<string, double> now = n => c.Fixed(n, out double set) || last != null && last.used.TryGetValue(n, out set) ? set : c.type?.knobs.FirstOrDefault(k => k.name == n)?.usual ?? 0;
             foreach (var r in Sheet.Of(c.Shape))
