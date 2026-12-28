@@ -576,10 +576,12 @@ namespace Instachange
         /// The question for the shape on the icon of the square that was clicked: the same interchange alone on open, level land. The plan for this place stays as near to it as the land lets it, see Planner.Start.
         /// Null when no square was clicked, and at a junction of many roads, which has no such shape.
         /// </summary>
-        public JObject Like(Aim aim)
+        public Preset.Shape Like(Aim aim)
         {
-            if (!Shapes || aim == null || aim.star != null || Many(aim)) return null; var q = aim.Open(Ask(aim, 8), this); var s = (JObject)q["settings"]; s["variant"] = variant; foreach (string own in m_Own.Keys) s.Remove(own); return q;
+            if (!Shapes || aim == null || aim.star != null || Many(aim)) return null; var q = aim.Open(Ask(aim, 8), this); var s = (JObject)q["settings"]; s["variant"] = variant; foreach (string own in m_Own.Keys) s.Remove(own); return new Preset.Shape { question = q.ToString(Newtonsoft.Json.Formatting.None), icon = m_Square.shape };
         }
+        /// <summary>The same as if that square were clicked now. Nothing changes.</summary>
+        public Preset.Shape Like(Preset square, Aim aim) { var back = Note(); try { Take(square); return Like(aim); } finally { back(); } }
         /// <summary>The interchange is shaped as this square and nothing of its shape is set beside that.</summary>
         public bool Is(Preset p) => !IsMixed && type?.name == p.type && layers == 0 && Across == null && m_Own.Keys.All(IsEnd) && (m_Sizes.TryGetValue(type.name, out var l) ? l.Count == p.sizes.Count && p.sizes.All(x => l.TryGetValue(x.Key, out double v) && Math.Abs(v - x.Value) < 1e-6) : p.sizes.Count == 0);
         /// <summary>A size of one road end, not of the interchange.</summary>

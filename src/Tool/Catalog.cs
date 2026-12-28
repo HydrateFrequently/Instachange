@@ -151,7 +151,7 @@ namespace Instachange
             "BEND_FIRST", "Highway 1 curve", "BEND_SECOND", "Highway 2 curve", "BEND_THROUGH", "Main highway curve", "BEND_ENDING", "Ending highway curve", "BEND_HIGHWAY", "Highway curve", "BEND_ROAD", "Road curve",
             "BEND_HINT", "Middle: straight. Left or right: curved.", "STRAIGHT", "Straight",
             "shape", "Shape", "joints", "Ramp ends", "legs", "Road ends", "slopes", "Grades and heights", "limits", "Limits", "presets", "Presets",
-            "NEARLY_SQUARE", "Needs 2 or 3 lanes and a crossing near 90°.",
+            "NEARLY_SQUARE", "Needs 2 or 3 lanes and a crossing near 90°.", "PRESET_OFF", "Has no room. Try another middle gap, crossing angle or fewer lanes.",
             "FIXED", "Locked. Click to unlock.", "FREE", "Automatic. Click to lock.", "HELD", "Click to lock for the next interchange too.",
             "SIMPLE", "Simple", "SIMPLE_HINT", "Main settings", "ADVANCED", "Advanced", "ADVANCED_HINT", "All settings",
             "AUTO", "Auto change all", "AUTO_HINT", "Other sizes follow each change",

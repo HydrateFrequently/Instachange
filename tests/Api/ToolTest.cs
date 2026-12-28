@@ -1655,6 +1655,40 @@ internal static class ToolTest
             var e = Pick("Turbine"); var o = Aim.At(flat, new V(), e); Check(e.Like(o) == null, "without a click"); var square = Preset.Of("Turbine").First(p => p.name == "Round"); e.Take(square); e.Fix("flyover_lead", 60); Check(e.Like(o) != null, "a size beside it"); var back = e.Keep(); e.Fix("sweep_roundness", 40); Check(e.Like(o) == null, "the size of the square is another"); back(); Check(e.Like(o) != null, "taken back"); e.Across = 1200; Check(e.Like(o) == null, "another size"); back(); e.FreeAll(); Check(e.Like(o) == null, "reset"); back(); e.Pick(e.type); Check(e.Like(o) == null, "picked again");
         });
 
+        // Owner, 28 December 2026: "I pressed low ring preset and got this result.", two long loops and no ring, at 84 degrees. A square gives the shape on its icon at other angles too, or none.
+        foreach (int part in Enumerable.Range(0, 4)) Test("tool: a square is what its icon shows, " + (part + 1), () =>
+        {
+            var land = new FakeCity(); Solving.game = land;
+            Func<Drawn, double, List<V>> run = (d, angle) =>
+            {
+                // As if the highways crossed at a right angle, and all equally large.
+                double a = angle * Math.PI / 180, k = 600 / d.across; return d.roads.Where(r => !r.track.StartsWith("A") && !r.track.StartsWith("B") && !r.track.StartsWith("road")).SelectMany(r => { var c = new Curved(r.curve[0], r.curve[1], r.curve[2], r.curve[3]); int n = 1 + (int)((r.curve[3].Flat - r.curve[0].Flat).Length / 15); return Enumerable.Range(0, n + 1).Select(i => { var p = c.At(i / (double)n).Flat - d.aim.at; double v = p.x / Math.Sin(a); return new V(p.z - v * Math.Cos(a), v) * k; }); }).ToList();
+            };
+            Func<List<V>, List<V>, double> off = (a, b) => Math.Max(a.Average(p => b.Min(q => (p - q).Length)), b.Average(p => a.Min(q => (p - q).Length)));
+            Func<Preset, double, int, bool, double?, KeyValuePair<Drawn, double>> of = (p, angle, lanes, steep, gap) =>
+            {
+                var c = Pick(p.type); if (lanes > 0) c.SetLanes(lanes, false); c.angle = angle; c.gap = gap; if (steep) c.Fix("highway_slope", 5); var aim = Aim.At(land, new V(), c); string was = c.Told(); var q = c.Like(p, aim); Check(c.Told() == was, "asking changes something"); var r = Solving.Open(q.question, q.icon, default).Result; return new KeyValuePair<Drawn, double>(r == null ? null : Drawn.Of(r, aim, 0), c.angle);
+            };
+            int none = 0, all = 0; foreach (var p in Catalog.Tiles.SelectMany(t => Preset.Of(t.type)).Distinct().Where((x, i) => i % 4 == part))
+            {
+                string what = $"{p.type}, {p.name}"; Check(p.shape != null, what + ": no shape, run tests/presets/run.sh"); if (p.shape == null) continue; var icon = of(p, 90, 0, false, null); if (icon.Key == null) { Check(false, what + ": not even as on its icon"); continue; }
+                foreach (var x in icon.Key.used) Check(p.shape["settings_used"][x.Key] == null || Math.Abs((double)p.shape["settings_used"][x.Key] - x.Value) < 0.01, $"{what}: {x.Key} is {x.Value:0.#} and not {p.shape["settings_used"][x.Key]} as on its icon, run tests/presets/run.sh");
+                var shown = run(icon.Key, icon.Value); foreach (var x in new[] { (84.0, 3, true), (97.0, 2, false) }) { var d = of(p, x.Item1, x.Item2, x.Item3, null); if (Math.Abs(d.Value - x.Item1) > 0.1) continue; all++; if (d.Key == null) { none++; continue; } double by = off(run(d.Key, d.Value), shown); Check(by < 26, $"{what} at {x.Item1} degrees: {by:0} off"); }
+            }
+            Check(none * 20 <= all, $"{none} of {all} don't fit");
+            var ring = Preset.Of("Cloverstack").First(p => p.name == "Low ring"); var low = of(ring, 83.5, 3, true, null); Check(low.Key != null && off(run(low.Key, 83.5), run(of(ring, 90, 0, false, null).Key, 90)) < 8, "the low ring at 83.5 degrees is none");
+            // With a middle gap of 80 m the flyovers through the middle get too high, and the square is grey.
+            var middle = Preset.Of("Stack").First(p => p.name == "Through the middle"); Check(of(middle, 90, 3, false, 80).Key == null, "through the middle fits with a gap of 80 m"); Check(of(middle, 90, 3, false, 40).Key != null, "through the middle doesn't fit with a gap of 40 m");
+        });
+
+        Test("tool: whether a square fits is known before the click", () =>
+        {
+            var land = new FakeCity(); Solving.game = land; var c = Pick("Stack"); c.gap = 80; var aim = Aim.At(land, new V(), c); var pl = new Planner(); var all = Preset.Of("Stack").Select(p => c.Like(p, aim)).ToList(); int middle = Preset.Of("Stack").ToList().FindIndex(p => p.name == "Through the middle"); Check(pl.Suits(all[middle]) == null, "known at once"); pl.Suit(all);
+            for (var w = System.Diagnostics.Stopwatch.StartNew(); w.Elapsed.TotalSeconds < 30 && all.Any(x => pl.Suits(x) == null); System.Threading.Thread.Sleep(5)) { } Check(pl.Suits(all[middle]) == false && pl.Suits(all[0]) == true, "wrong or not known");
+            // A question of the player's comes first, and what was cut off is not taken for a no.
+            c.gap = 30; all = Preset.Of("Stack").Select(p => c.Like(p, aim)).ToList(); pl.Suit(all); System.Threading.Thread.Sleep(30); pl.Start(c.Ask(aim, 5), aim, c.rotation); for (bool done = false; !done; System.Threading.Thread.Sleep(2)) pl.News(out done); Check(all.Where((x, i) => i != middle).All(x => pl.Suits(x) != false), "cut off, and said not to fit");
+        });
+
         Test("tool: the Stack through the middle, opposite flyovers side by side", () =>
         {
             var square = Preset.Of("Stack").First(p => p.name == "Through the middle"); Action<Drawn, string> beside = (d, what) =>

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text.RegularExpressions;
+using Newtonsoft.Json.Linq;
 using RampSolver;
 
 namespace Instachange
@@ -19,6 +20,13 @@ namespace Instachange
         /// <summary>Where the solver makes the shape of the icon: by how many degrees the crossing is off a right angle, and the lanes. Null: everywhere. Elsewhere the square is grey, so that no icon promises what doesn't come.</summary>
         public Func<double, int, bool> fits;
         public bool Fits(Choice c, Aim aim) => fits == null || fits(Aim.Slant(aim, c), c.LanesAt(aim));
+        /// <summary>
+        /// The plan on its icon as far as it counts for another place: all sizes, which ramp passes over which, and the right turns. tests/presets writes it together with the icon. Null in that tool before it is there.
+        /// </summary>
+        public JObject shape => m_Shape ?? (PresetShapes.all.TryGetValue(Icon, out string s) ? m_Shape = JObject.Parse(s) : null);
+        private JObject m_Shape;
+        /// <summary>What to look for: the question for the square in the open (see Choice.Like), and the shape on its icon.</summary>
+        internal sealed class Shape { public string question; public JObject icon; }
         /// <summary>Name of its picture in src/UI/icons.</summary>
         public string Icon => Catalog.Of(type).icon + "-" + Regex.Replace(name.ToLowerInvariant(), "[^a-z0-9]+", "-").Trim('-');
 
