@@ -21,6 +21,8 @@ namespace Instachange
 
         public bool Any => m_All.Count > 0;
         public int Count => m_All.Count;
+        /// <summary>The change that began last has changed no setting so far.</summary>
+        public bool Same(string now) => m_Open != null && m_Open.before == now;
 
         /// <summary>Right before a change, or when a point is taken. Without an End it counts for nothing.</summary>
         public void Begin(string name, string before, Action back) { m_Open = new Step { name = name, before = before, back = back }; }
