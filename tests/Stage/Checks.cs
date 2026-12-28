@@ -9,7 +9,7 @@ internal static class Checks
 {
     public static int Run()
     {
-        int wrong = 0; foreach (var c in new (string name, Func<string> run)[] { ("Size makes a wide Turbine small again", Shrinks), ("a shape that \"Best fit\" found is pulled as well as one that was picked", Best), ("right turns stay alike after plain changes", RightsAlike), ("a right turn beside a flyover that is pulled inward stops where its room ends, and says so", Inward), ("a square gives the shape on its icon, or is grey", Squares), ("nothing else changes while a point is held or the interchange is turned", OneAtATime), ("on a new Turbine a flyover that is pulled with Shift moves", Alone), ("a right turn that has no room with Shift says so", Says), ("a slider keeps what one ramp was changed with Shift", Keeps), ("an interchange that the search only came near to comes back too", Near), ("the end of a road over a two-way highway can be pulled aside", Aside), ("a pull never leaves the map empty", Empty), ("a placed interchange joins only close road ends, and only with the option on", Close), ("a pulled road end joins with the option off", Joins), ("no road end reaches for another by itself with the option off", Apart), ("between two highway ends each leg joins once it is pulled", Gap), ("a pull with Shift that has no room stays without trace", NoRoom), ("a square keeps its shape while the interchange follows the mouse", Follows), ("each kind of change is kept in a file, and can be read again", Recorded), ("all points of a ramp show before the first drag", Both), ("what the game takes and the mod does not build is red", Barred) })
+        int wrong = 0; foreach (var c in new (string name, Func<string> run)[] { ("no other ramp goes further than the one that is pulled with Shift", StandsOut), ("a pull of another size keeps what one ramp was changed with Shift", Along), ("Size makes a wide Turbine small again", Shrinks), ("a shape that \"Best fit\" found is pulled as well as one that was picked", Best), ("right turns stay alike after plain changes", RightsAlike), ("a right turn beside a flyover that is pulled inward stops where its room ends, and says so", Inward), ("a square gives the shape on its icon, or is grey", Squares), ("nothing else changes while a point is held or the interchange is turned", OneAtATime), ("on a new Turbine a flyover that is pulled with Shift moves", Alone), ("a right turn that has no room with Shift says so", Says), ("a slider keeps what one ramp was changed with Shift", Keeps), ("an interchange that the search only came near to comes back too", Near), ("the end of a road over a two-way highway can be pulled aside", Aside), ("a pull never leaves the map empty", Empty), ("a placed interchange joins only close road ends, and only with the option on", Close), ("a pulled road end joins with the option off", Joins), ("no road end reaches for another by itself with the option off", Apart), ("between two highway ends each leg joins once it is pulled", Gap), ("a pull with Shift that has no room stays without trace", NoRoom), ("a square keeps its shape while the interchange follows the mouse", Follows), ("each kind of change is kept in a file, and can be read again", Recorded), ("all points of a ramp show before the first drag", Both), ("what the game takes and the mod does not build is red", Barred) })
         {
             string only = Environment.GetEnvironmentVariable("ONLY") ?? Environment.GetEnvironmentVariable("JUST"); if (only != null && !c.name.Contains(only)) continue;
             string said; try { said = c.run(); } catch (Exception e) { said = e.ToString(); } Console.WriteLine((said == null ? "ok    " : "WRONG ") + c.name + (said == null ? "" : ": " + said)); if (said != null) wrong++;
@@ -91,10 +91,40 @@ internal static class Checks
         return null;
     }
 
+    /// <summary>A Turbine's right turn that was pulled out by 60 m went 79 to 94 m, and the three that nobody touched went 104 to 112 m (second review of 0.2.0).</summary>
+    private static string StandsOut()
+    {
+        foreach (var x in new[] { ("Turbine", RampSolver.Settings.kOuter, 60.0), ("Turbine", RampSolver.Settings.kOuter, 100), ("Turbine", "sweep_size", 60), ("Turbine", "sweep_size", -60), ("Stack", RampSolver.Settings.kOuter, 60) }) foreach (int which in new[] { 0, 1 })
+        {
+            var p = new Player(Play.Land(0, 5)); p.Pick(x.Item1); if (!p.Place(new V(0, 0))) return "not placed"; Func<List<Drawn.Handle>> all = () => { p.See(p.tool.Target.at); p.Run(12); return p.Points().Where(h => h.knob == x.Item2).OrderBy(h => h.own, StringComparer.Ordinal).ToList(); };
+            var was = all(); var one = was[which]; V away = one.pull ?? one.at.Flat * (1 / one.at.Flat.Length); if (!p.Pull(one, away * x.Item3, 0.5, true)) return "not caught"; p.Rest(); if (!p.Good) return $"{x.Item1}, {one.own} by {x.Item3}: red"; var now = all().ToDictionary(h => h.own, h => h.value); double way = Math.Sign(x.Item3), own = way * (now[one.own] - one.value);
+            foreach (var h in was) if (h.own != one.own && way * (now[h.own] - h.value) > Math.Max(1, own)) return $"{x.Item1}, {one.own} by {x.Item3} m: it goes {own:0.0} and {h.own} {way * (now[h.own] - h.value):0.0}"; if (own < -1 || x.Item2 != RampSolver.Settings.kOuter && own < 8) return $"{x.Item1}, {one.own} by {x.Item3} m: it goes {own:0.0}";
+        }
+        return null;
+    }
+
+    /// <summary>Larger loops push the outer ramps out, and the one with a size of its own stayed behind (second review of 0.2.0). Also when "Auto change all" is on, and with the slider of the loops. The slider of the pushed size begins at where they lie.</summary>
+    private static string Along()
+    {
+        foreach (int how in new[] { 0, 1, 2 })
+        {
+            var p = new Player(Play.Land(0, 5)); p.Pick("Cloverleaf"); if (!p.Place(new V(0, 0))) return "not placed"; Func<string, List<Drawn.Handle>> all = knob => { p.See(p.tool.Target.at); p.Run(12); return p.Points().Where(h => h.knob == knob).OrderBy(h => h.own, StringComparer.Ordinal).ToList(); };
+            Func<Drawn.Handle, V> away = h => h.pull ?? h.at.Flat * (1 / h.at.Flat.Length); var outer = all(RampSolver.Settings.kOuter); if (!p.Pull(outer[1], away(outer[1]) * 30, 0.4, true)) return "not caught"; p.Rest(); outer = all(RampSolver.Settings.kOuter); double apart = outer[1].value - outer[0].value, before = outer[0].value; if (apart < 10) return "no difference with Shift";
+            if (how == 1) { p.tool.Set("auto", 1); p.Rest(); outer = all(RampSolver.Settings.kOuter); apart = outer[1].value - outer[0].value; } /* that alone lays everything anew */ string what = how == 0 ? "a pull" : how == 1 ? "a pull with Auto change all" : "a slider"; if (how == 2) { p.tool.Set("fix:loop_radius", 90); p.Rest(); } else { var loop = all("loop_radius")[0]; if (!p.Pull(loop, away(loop) * 40, 0.5)) return "loop not caught"; p.Rest(); }
+            outer = all(RampSolver.Settings.kOuter); if (!p.Good) return what + ": red"; if (how != 1 && outer[0].value - before < 5) return what + ": the loops don't push the outer ramps"; if (Math.Abs(outer[1].value - outer[0].value - apart) > 2) return $"{what}: the difference goes from {apart:0.0} to {outer[1].value - outer[0].value:0.0}"; p.tool.Set("undo", 1); p.Rest(); outer = all(RampSolver.Settings.kOuter); if (Math.Abs(outer[1].value - outer[0].value - apart) > 2) return $"{what}, taken back: the difference is {outer[1].value - outer[0].value:0.0}, not {apart:0.0}";
+        }
+        {
+            var p = new Player(Play.Land(0, 5)); p.Pick("Partial cloverleaf A"); if (!p.Place(new V(0, 0))) return "not placed"; Func<string, List<Drawn.Handle>> all = knob => { p.See(p.tool.Target.at); p.Run(12); return p.Points().Where(h => h.knob == knob).OrderBy(h => h.own, StringComparer.Ordinal).ToList(); };
+            Func<Drawn.Handle, V> away = h => h.pull ?? h.at.Flat * (1 / h.at.Flat.Length); var reach = all("reach"); if (!p.Pull(reach[1], away(reach[1]) * 25, 0.4, true)) return "not caught"; p.Rest(); var loop = all("loop_radius")[0]; if (!p.Pull(loop, away(loop) * 20, 0.5)) return "loop not caught"; p.Rest();
+            reach = all("reach"); double apart = reach[1].value - reach[0].value; if (Math.Abs(apart) < 5) return "no difference with Shift"; p.tool.Set("fix:reach", Math.Round(reach[0].value / 10) * 10 + 30); p.Rest(); reach = all("reach"); if (Math.Abs(reach[1].value - reach[0].value - apart) > 2) return $"the slider after a push: the difference goes from {apart:0.0} to {reach[1].value - reach[0].value:0.0}";
+        }
+        return null;
+    }
+
     /// <summary>The slider moved all others and left the ramp behind, so the difference faded or turned around (review of 0.2.0, finding 7).</summary>
     private static string Keeps()
     {
-        foreach (var x in new[] { ("Cloverleaf", "loop_radius", 20.0, 6.0), ("Turbine", "sweep_size", 20.0, 25.0), ("Stack", "flyover_radius", 20.0, 30.0) })
+        foreach (var x in new[] { ("Cloverleaf", "loop_radius", 20.0, 6.0), ("Turbine", "sweep_size", -30.0, 25.0), ("Stack", "flyover_radius", 20.0, 30.0) })
         {
             var p = new Player(Play.Land(0, 5)); p.Pick(x.Item1); if (!p.Place(new V(0, 0))) return "not placed"; p.See(p.tool.Target.at); p.Run(12); var h = p.Points().First(y => y.knob == x.Item2); V away = h.pull ?? h.at.Flat * (1 / h.at.Flat.Length); if (!p.Pull(h, away * x.Item3, 0.4, true)) return "not caught"; p.Rest();
             Func<double[]> now = () => p.Choice.Fixed(h.own, out double own) && p.tool.Plan != null && p.tool.Plan.used.TryGetValue(x.Item2, out double all) ? new[] { all, own - all } : null; var was = now(); if (was == null || Math.Abs(was[1]) < 2) return x.Item1 + ": no difference with Shift";

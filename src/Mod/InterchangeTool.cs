@@ -334,7 +334,7 @@ namespace Instachange
             if (plans != null && !plans.Contains(plan)) plans.Insert(0, plan);
             m_Start = () =>
             {
-                back(); if (tile != null) Show(tile); m_Aim = aim; m_Placed = placed; m_Pointer = aim?.at; m_Dragged = m_Under = null; m_Reached = m_Else = null; m_Wait.Stop(); m_Over = null; m_TurnFrom = null; m_Turned = m_Relax = m_Click = false; m_KindSaid = null; m_ArrowsOf = m_Marked = null;
+                back(); choice.NoKin(); if (tile != null) Show(tile); m_Aim = aim; m_Placed = placed; m_Pointer = aim?.at; m_Dragged = m_Under = null; m_Reached = m_Else = null; m_Wait.Stop(); m_Over = null; m_TurnFrom = null; m_Turned = m_Relax = m_Click = false; m_KindSaid = null; m_ArrowsOf = m_Marked = null;
                 m_Planner.Stop(); m_Planner.ForgetMarks(); m_Old = plan ?? m_Old; m_Trials.Clear(); Change(); m_MovedAt -= kRest;
                 // What was shown comes back at once and is just the same. Where it was still searched for, or the city has changed, the search begins again.
                 if (plans == null || !Alive(plan)) return; m_Asked = aim; m_Changed = m_Cut = false; m_Round = 0; m_Trials.Take(plans, true); m_Trials.Step(plans.IndexOf(plan) - m_Trials.Which);
@@ -422,7 +422,7 @@ namespace Instachange
             bool hit = GetRaycastResult(out Entity _, out RaycastHit ray, out bool stale) && over; if (hand != null && (hit = hand.at != null)) ray.m_HitPosition = Definitions.To(hand.at.Value); var news = m_Planner.News(out bool done);
             // What is drawn already stays the same object, so that it is not drawn again.
             if (news != null && m_Preview != null) { int i = news.FindIndex(p => p.key == m_Preview.key); if (i >= 0) news[i] = m_Preview; }
-            if (m_Dragged != null && m_LiveFor != null) { var got = news?[0] ?? m_Planner.Near; bool worse = Calm.s_Like == Calm.Like.Now && got != null && got.Broken && m_Live != null && !m_Live.Broken; if (worse) Refuse(); else if (got != null) { m_Live = got; Reached(); m_GoodSize = m_AskedSize; m_GoodBend = m_AskedBend; m_GoodBy = m_AskedBy; m_GoodEnd = m_AskedEnd; m_None = false; if (m_Halves) m_Stuck = done; } else if (done && m_Planner.Refused != null && !Gives()) Refuse(); }
+            if (m_Dragged != null && m_LiveFor != null) { var got = news?[0] ?? m_Planner.Near; bool worse = Calm.s_Like == Calm.Like.Now && got != null && got.Broken && m_Live != null && !m_Live.Broken; if (got != null && choice.Outdone(got)) { got = null; m_Outdone = true; worse = false; } if (worse) Refuse(); else if (got != null) { m_Live = got; Reached(); m_GoodSize = m_AskedSize; m_GoodBend = m_AskedBend; m_GoodBy = m_AskedBy; m_GoodEnd = m_AskedEnd; m_None = false; if (m_Halves) m_Stuck = done; if (done && choice.Learn(got)) Live(); } else if (done && (m_Planner.Refused != null || m_Outdone)) { if (choice.Unlearn()) Live(); else if (!Gives()) Refuse(); } }
             else if (news != null || done && !m_Trials.Done) m_Trials.Take(news, done);
             if (stale && m_Preview != null) { m_Preview = null; m_Changed = true; } // the city changed under it
 
@@ -437,6 +437,8 @@ namespace Instachange
 
             Timed(); Late(); if (choice.Switching && Fresh && !m_Planner.Busy) Switched();
             else if (m_Relax && Fresh && !m_Planner.Busy) { m_Relax = choice.Again(m_Planner.Refused == null ? m_Trials.Now ?? m_Planner.Near : null, m_Planner.Refused?.said, !m_Wait.On && m_Span.Over(Now)); if (m_Relax) { Change(); m_MovedAt -= kRest; } }
+            // With "Auto change all" nothing is held, so Again has no say, and a ramp with a size of its own goes along here.
+            else if (!m_Relax && !choice.Holds && m_Placed && m_Dragged == null && Fresh && !m_Planner.Busy && m_Trials.Done && (m_Trials.Now == null || m_Trials.Now != m_Learned)) { m_Learned = m_Trials.Now; if (m_Learned != null ? choice.Learn(m_Learned) : m_Planner.Refused != null && choice.Unlearn()) { Change(); m_MovedAt -= kRest; } }
             Connect(); Return(); var why = Refused; if (why != null && why.said != m_Told) { m_Told = why.said; Mod.log.Info($"Nothing fits: {why.said ?? why.title}{(choice.Holds ? " (with the other sizes held)" : "")}"); }
             var plan = Fresh && !m_Turned ? Plan : null; Suit(); Mark(plan); Touch(plan); Paint(plan);
             bool build = m_BuildNow && Shown && plan == m_Preview; m_BuildNow = false;
@@ -745,8 +747,12 @@ namespace Instachange
             if (!m_Wait.Over(Now)) return; m_Relax = false; if (m_Home == null || !Fresh) return; m_Planner.Stop(); choice.Settle(); m_Trials.Take(new List<Drawn> { m_Home }, true); m_Wait.Stop();
         }
 
+        private Drawn m_Learned;
+        /// <summary>The last answer of a drag had others of its kind go further than the ramp that is pulled: see Choice.Outdone.</summary>
+        private bool m_Outdone;
+
         /// <summary>A shape that is red already goes along as it is. Waiting for one that fits, the interchange would stand still for the whole pull.</summary>
-        private void Live() { m_Asked = m_Aim; m_Round = 0; var q = choice.AskOn(m_Aim, m_Live, true, kLiveSeconds); if (choice.CanGive && !(Calm.Quick && m_Live != null && m_Live.Broken)) q["nearest"] = false; m_Planner.Start(q, m_Aim, choice.rotation, true, m_Live); }
+        private void Live() { m_Outdone = false; m_Asked = m_Aim; m_Round = 0; var q = choice.AskOn(m_Aim, m_Live, true, kLiveSeconds); if (choice.CanGive && !(Calm.Quick && m_Live != null && m_Live.Broken)) q["nearest"] = false; m_Planner.Start(q, m_Aim, choice.rotation, true, m_Live); }
 
         /// <summary>After a question of a drag that nothing fits. False when there is nothing to draw either.</summary>
         private bool Gives()
@@ -754,7 +760,7 @@ namespace Instachange
             if (!m_Gives) return false; if (Now - m_LiveAt > (m_Halves ? kNearerFor : Calm.s_Give.value)) { if (m_Halves) return false; m_None = false; m_Stuck = true; m_High = m_AskedSize; return true; }
             // The mouse has gone on: what counts is where it is now, and that often fits at once. Where the size stays the same, as at its limit, the others give way in the next frame.
             if (Calm.Quick && m_Tried++ > 0 && (m_Hand - m_AskedAt).Length >= kGone) { m_AskedAt = m_Hand; m_None = false; return true; }
-            m_Gives = choice.Again(null, m_Planner.Refused.said); if (m_Gives) Live(); return m_Gives;
+            m_Gives = choice.Again(null, m_Planner.Refused?.said); if (m_Gives) Live(); return m_Gives;
         }
 
         /// <summary>While a point is dragged, asks for the plan with the size that it has now, one question after the other. All else stays as it was when the drag began. last: only sets it.</summary>
