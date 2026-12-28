@@ -300,7 +300,7 @@ namespace RampSolver
                     }
                     else
                     {
-                        Track up = m.Over, low = m.Under; double[] yu = up.y, yl = low.y;
+                        Track up = m.Over, low = m.Under; double[] yu = up.y, yl = low.y; if (Stood(plan, m)) continue;
                         double[] eu = m.aOver ? m.alongIa : m.alongIb, el = m.aOver ? m.alongIb : m.alongIa;
                         int wide = (int)Math.Ceiling(kSmooth / low.step); double from = el[0] - wider / low.step, to = el[1] + wider / low.step, top = Math.Max(At(yl, from), At(yl, to));
                         for (int i = Math.Max(0, (int)Math.Ceiling(from)), e = Math.Min(low.Count - 1, (int)to); i <= e; i++) if (yl[i] > top) top = yl[i];
@@ -449,6 +449,16 @@ namespace RampSolver
             }
             return new[] { Math.Max(0, a), Math.Min(t.Count - 1, b) };
         }
+
+        /// <summary>A bridge of the city between two roads that are there, where the interchange does not change the height of its own: it stands already, so nothing asks for more room.</summary>
+        private static bool Stood(Plan plan, Meeting m)
+        {
+            if (m.a.kind == Kind.Fixed == (m.b.kind == Kind.Fixed) || plan.real != null) return false; bool a = m.a.kind != Kind.Fixed; Track t = a ? m.a : m.b, o = a ? m.b : m.a; if (t.floor == null) return false;
+            int[] on = a ? m.ia : m.ib, by = a ? m.ib : m.ia; bool over = m.Over == t;
+            for (int n = 0; n < on.Length; n++) { int i = on[n]; if ((over ? t.floor[i] - o.y[by[n]] : o.y[by[n]] - t.floor[i]) < kStood || !over && t.y[i] > t.floor[i] + 0.05) return false; }
+            return true;
+        }
+        private const double kStood = 4;
 
         private static double Lift(Track t, int i, double h)
         {

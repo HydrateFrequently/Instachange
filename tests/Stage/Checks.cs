@@ -9,7 +9,7 @@ internal static class Checks
 {
     public static int Run()
     {
-        int wrong = 0; foreach (var c in new (string name, Func<string> run)[] { ("an interchange that the search only came near to comes back too", Near), ("the end of a road over a two-way highway can be pulled aside", Aside), ("a pull never leaves the map empty", Empty), ("a pull with Shift that has no room stays without trace", NoRoom), ("a square keeps its shape while the interchange follows the mouse", Follows), ("each kind of change is kept in a file, and can be read again", Recorded), ("all points of a ramp show before the first drag", Both), ("what the game takes and the mod does not build is red", Barred) })
+        int wrong = 0; foreach (var c in new (string name, Func<string> run)[] { ("nothing else changes while a point is held or the interchange is turned", OneAtATime), ("on a new Turbine a flyover that is pulled with Shift moves", Alone), ("a right turn that has no room with Shift says so", Says), ("a slider keeps what one ramp was changed with Shift", Keeps), ("an interchange that the search only came near to comes back too", Near), ("the end of a road over a two-way highway can be pulled aside", Aside), ("a pull never leaves the map empty", Empty), ("a placed interchange joins only close road ends, and only with the option on", Close), ("a pulled road end joins with the option off", Joins), ("a pull with Shift that has no room stays without trace", NoRoom), ("a square keeps its shape while the interchange follows the mouse", Follows), ("each kind of change is kept in a file, and can be read again", Recorded), ("all points of a ramp show before the first drag", Both), ("what the game takes and the mod does not build is red", Barred) })
         {
             string said; try { said = c.run(); } catch (Exception e) { said = e.ToString(); } Console.WriteLine((said == null ? "ok    " : "WRONG ") + c.name + (said == null ? "" : ": " + said)); if (said != null) wrong++;
         }
@@ -47,6 +47,63 @@ internal static class Checks
         return met == 0 ? "never came to it" : null;
     }
 
+    /// <summary>A right click, Page Up or the freeze key while a point was held took the place of that pull in what Undo knows (review of 0.2.0, findings 5 and 6). So did the freeze key while the right button turned.</summary>
+    private static string OneAtATime()
+    {
+        Action<Player, bool> right = (p, down) => { p.tool.secondaryApplyAction.pressed = down; p.Frame(); };
+        Action<Player> freeze = p => { OptionsPage.FreezePressed = true; p.Frame(); };
+        var others = new (string name, Action<Player> act)[] { ("a right click", p => { right(p, true); right(p, false); }), ("a turn", p => { right(p, true); var m = Game.Input.InputManager.instance.mousePosition; p.Point(new V(m.x + 60, m.y)); p.Run(3); right(p, false); }), ("Page Up", p => p.tool.Set("elevation", 1)), ("the freeze key", freeze), ("a slider", p => p.tool.Set("fix:entry_lane", 170)) };
+        foreach (bool shift in new[] { false, true }) foreach (var o in others)
+        {
+            var p = new Player(Play.Land(0, 1)); p.Pick("Cloverleaf"); if (!p.Place(new V(0, 0))) return "not placed"; string was = p.Choice.Told(); int steps = p.Get<Steps>("m_Steps").Count; p.See(p.tool.Target.at); p.Run(12); var h = p.Points().First(x => x.knob == "loop_radius"); V away = h.at.Flat * (1 / h.at.Flat.Length);
+            if (!p.Pull(h, away * 12, 0.4, shift, false)) return "not caught"; o.act(p); p.Run(3); p.Hold(false); p.Frame(); p.Keys(false, false); p.Rest(); string what = o.name + (shift ? " during a pull with Shift" : " during a pull");
+            if (p.Get<Steps>("m_Steps").Count != steps + 1 || !p.tool.Placed) return $"{what}: {p.Get<Steps>("m_Steps").Count - steps} steps"; if (p.Choice.Told() == was) return what + ": the pull is lost"; p.tool.Set("undo", 1); p.Rest(); if (p.Choice.Told() != was) return what + ": Undo doesn't bring back how it was"; if (!p.Good) return what + ": red after Undo";
+        }
+        foreach (var o in others.Skip(2))
+        {
+            var p = new Player(Play.Land(0, 1)); p.Pick("Stack"); if (!p.Place(new V(0, 0))) return "not placed"; string was = p.Choice.Told(); double from = p.Choice.rotation; p.Over(p.tool.Target.at + new V(400, 300)); p.Frame(); right(p, true); var m = Game.Input.InputManager.instance.mousePosition; p.Point(new V(m.x + 60, m.y)); p.Run(3); o.act(p); p.Run(3); right(p, false); p.Rest();
+            if (!p.tool.Placed || p.Choice.rotation == from) return o.name + " during a turn: the turn is lost"; p.tool.Set("undo", 1); p.Rest(); if (p.Choice.Told() != was) return o.name + " during a turn: Undo doesn't bring back how it was";
+        }
+        return null;
+    }
+
+    /// <summary>Outward the solver answers with the place that the ramp has already, and nothing told the player why it stood still (review of 0.2.0, finding 4).</summary>
+    private static string Says()
+    {
+        foreach (double far in new[] { 30.0, -30, 3 })
+        {
+            var p = new Player(Play.Land(0, 5)); p.Pick("Turbine"); if (!p.Place(new V(0, 0))) return "not placed"; p.See(p.tool.Target.at); p.Run(12); var h = p.Points().First(x => x.knob == RampSolver.Settings.kOuter); V away = h.pull ?? h.at.Flat * (1 / h.at.Flat.Length);
+            if (!p.Pull(h, away * far, 0.4, true, false)) return "not caught"; p.Run(1.5); bool said = p.tool.Stopped; p.Hold(false); p.Frame(); p.Keys(false, false); if (said != Math.Abs(far) > 5) return $"{far} m: {(said ? "says that there is no room" : "says nothing")}"; if (p.tool.Stopped) return "still says so after letting go";
+        }
+        return null;
+    }
+
+    /// <summary>The slider moved all others and left the ramp behind, so the difference faded or turned around (review of 0.2.0, finding 7).</summary>
+    private static string Keeps()
+    {
+        foreach (var x in new[] { ("Cloverleaf", "loop_radius", 20.0, 6.0), ("Turbine", "sweep_size", 20.0, 25.0), ("Stack", "flyover_radius", 20.0, 30.0) })
+        {
+            var p = new Player(Play.Land(0, 5)); p.Pick(x.Item1); if (!p.Place(new V(0, 0))) return "not placed"; p.See(p.tool.Target.at); p.Run(12); var h = p.Points().First(y => y.knob == x.Item2); V away = h.pull ?? h.at.Flat * (1 / h.at.Flat.Length); if (!p.Pull(h, away * x.Item3, 0.4, true)) return "not caught"; p.Rest();
+            Func<double[]> now = () => p.Choice.Fixed(h.own, out double own) && p.tool.Plan != null && p.tool.Plan.used.TryGetValue(x.Item2, out double all) ? new[] { all, own - all } : null; var was = now(); if (was == null || Math.Abs(was[1]) < 2) return x.Item1 + ": no difference with Shift";
+            foreach (double by in new[] { x.Item4, x.Item4 / 2, 0 }) { p.tool.Set("fix:" + x.Item2, was[0] + by); p.Rest(); var to = now(); if (to == null || !p.Good) return $"{x.Item1}, slider by {by}: nothing fits"; if (p.tool.Ended != null) return $"{x.Item1}, slider by {by}: says that a ramp is at its limit"; if (Math.Abs(to[0] - was[0] - by) > 1) return $"{x.Item1}: the slider stops at {to[0]:0.0}, not {was[0] + by:0.0}"; if (Math.Abs(to[1] - was[1]) > 0.6) return $"{x.Item1}, slider by {by}: the difference is {to[1]:0.0}, not {was[1]:0.0}"; }
+            p.tool.Set("fix:" + x.Item2, 1e6); var end = now(); var row = Sheet.Find(p.Choice.Shape, x.Item2); p.Choice.Fixed(x.Item2, out double set); p.Choice.Fixed(h.own, out double one); if (Math.Max(set, one) > row.most + 0.01 || Math.Abs(one - set - was[1]) > 1) return $"{x.Item1}: at the end of the slider {set:0.0} and {one:0.0}";
+            // A slider that stands still has to say why (coordinator, 27 December 2026), until the next change.
+            if (p.tool.Ended != (one > set + 1 ? "RAMP_LIMIT" : null)) return $"{x.Item1}: at the end of the slider it says {p.tool.Ended ?? "nothing"}"; if (one > set + 1) { p.Run(8); if (!((Colossal.UI.Binding.ValueBinding<string>)typeof(PanelSystem).GetField("m_State", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(p.panel)).value.Contains("\"ended\":\"RAMP_LIMIT\"")) return "the panel doesn't get it"; p.tool.Set("undo", 1); if (p.tool.Ended != null) return "still says so after Undo"; }
+        }
+        return null;
+    }
+
+    /// <summary>With the real tool a Turbine's flyover did not move with Shift at all, in any of these pulls (review of 0.2.0, finding 4), while the test that asks only the solver passed.</summary>
+    private static string Alone()
+    {
+        int moved = 0; string said = ""; foreach (double far in new[] { 30.0, -30, 60, -60 })
+        {
+            var p = new Player(Play.Land(0, 5)); p.Pick("Turbine"); if (!p.Place(new V(0, 0))) return "not placed"; p.See(p.tool.Target.at); p.Run(12); var h = p.Points().First(x => x.knob == "sweep_size"); V away = h.pull ?? h.at.Flat * (1 / h.at.Flat.Length); if (!p.Pull(h, away * far, 0.5, true)) return "not caught"; p.Rest();
+            p.See(p.tool.Target.at); p.Run(12); double by = p.Points().First(x => x.own == h.own).value - h.value; said += $" {far} m: {by:0.0}"; if (p.Good && by * far > 0 && Math.Abs(by) > 8) moved++;
+        }
+        return moved >= 3 ? null : $"{moved} of 4 move:{said}";
+    }
+
     /// <summary>On uneven land the search may find nothing that fits, and the game takes what came nearest. After another change Undo has to bring that back, and the map may not stay empty.</summary>
     private static string Near()
     {
@@ -68,6 +125,48 @@ internal static class Checks
             p.See(p.tool.Target.at); p.Run(12); var h = p.Points().FirstOrDefault(x => x.own == "leg_length@" + end); if (h.own == null || !p.Pull(h, by, 0.2, true)) continue; pulled++; p.Rest(); var said = p.Trouble(); if (said.Count > 0) return $"{end} by {by.x} {by.z}: {said[0]}";
         }
         return pulled < 3 ? $"only {pulled} pulls" : null;
+    }
+
+    /// <summary>The owner saw legs reach for highways hundreds of metres away (27 December 2026). Off from the start; switched on, ends within 40 m join, the shape stays and does not turn, and Undo loosens them.</summary>
+    private static string Close()
+    {
+        foreach (string type in new[] { "Cloverleaf", "Trumpet", "Diamond" })
+        {
+            var p = new Player(new FakeCity()); p.Pick(type); if (!p.Place(new V(0, 0))) return type + " can't be placed"; var plan = p.tool.Plan; double turned = p.Choice.rotation; Func<double, bool, Player> placed = (ahead, on) => { var q = new Player(Around(plan, ahead)); q.Pick(type); q.tool.Set("snapEnds", on ? 1 : 0); q.Place(new V(0, 0)); return q; };
+            int near = type == "Trumpet" ? 2 : plan.ends.Count; // with roads around it the Trumpet stops its longest leg earlier, out of reach
+            foreach (var (ahead, on, joined) in new[] { (20.0, false, 0), (70.0, false, 0), (-60.0, true, near), (20.0, true, near), (70.0, true, 0), (300.0, true, 0) })
+            {
+                if (ahead < 0 && type != "Cloverleaf") continue; // the others have no room for a shorter leg
+                var q = placed(ahead, on); if (ahead == 20 && !on && type == "Diamond") continue; string what = $"{type}, {ahead:0} m further on, option {(on ? "on" : "off")}"; int n = q.tool.Plan?.snapped.Count ?? -1; if (!q.Good) return $"{what}: {q.Why}"; if (n != joined) return $"{what}: {n} joined, not {joined}"; if (q.Choice.rotation != turned) return what + ": it turned";
+                if (joined == 0) continue; q.tool.Set("undo", 1); q.Rest(); if (q.tool.Plan == null || q.tool.Plan.snapped.Count != 0) return what + ": Undo leaves them joined"; q.Run(1.0); q.Rest(); if (q.tool.Plan.snapped.Count != 0) return what + ": they join again";
+            }
+            // Switched on later, it looks once more. Switched off again, what is joined stays.
+            var w = placed(20, false); w.tool.Set("snapEnds", 1); w.Rest(); if (!w.Good || w.tool.Plan.snapped.Count != near) return $"{type}: switched on later {w.tool.Plan?.snapped.Count} join, not {near}: {w.Why}"; w.tool.Set("snapEnds", 0); w.Rest(); if (w.tool.Plan.snapped.Count != near) return type + ": switched off they come loose";
+            // The game does not take it joined: then it stands as before.
+            var r = new Player(Around(plan, 20)); r.takes = x => x.snapped.Count == 0; r.Pick(type); r.tool.Set("snapEnds", 1); r.Place(new V(0, 0)); r.Rest(); if (r.tool.Plan == null || r.tool.Plan.snapped.Count != 0) return type + ", joined it is refused: " + r.Why;
+        }
+        return null;
+    }
+
+    private static FakeCity Around(Drawn plan, double ahead)
+    {
+        var city = new FakeCity(); bool road = Solver.Find(plan.type).joins == "road"; foreach (var h in plan.ends) { V u = h.at.Flat * (1 / h.at.Flat.Length), at = h.at.Flat + u * ahead, to = at + u * 600; if (road && !h.First) city.Road("Medium Road", new P(at, 500), new P(to, 500)); else city.Highway(at, to); } return city;
+    }
+
+    /// <summary>A pull says what the player wants, so it needs no option.</summary>
+    private static string Joins()
+    {
+        foreach (bool shift in new[] { false, true })
+        {
+            var p = new Player(new FakeCity()); p.Pick("Cloverleaf"); if (!p.Place(new V(0, 0))) return "it can't be placed"; var q = new Player(Around(p.tool.Plan, 150)); q.Pick("Cloverleaf"); if (q.Choice.snapEnds) return "the option is on"; if (!q.Place(new V(0, 0))) return "it can't be placed beside them"; q.See(new V(0, 0)); q.Run(12);
+            var h = q.Points().First(x => x.knob == Settings.kStub); if (!q.Pull(h, h.at.Flat * (150 / h.at.Flat.Length), 0.5, shift)) return "the end can't be taken"; q.Rest(); if (q.tool.Plan == null || q.tool.Plan.snapped.Count != 1) return $"{(shift ? "with Shift, " : "")}{q.tool.Plan?.snapped.Count} joined: {q.Why}";
+        }
+        // A leg that lies on another road is red. Pulled back to the open end it joins that.
+        {
+            var p = new Player(new FakeCity()); p.Pick("Cloverleaf"); if (!p.Place(new V(0, 0))) return "a Cloverleaf can't be placed"; var e = p.tool.Plan.ends.First(x => x.First); V u = e.at.Flat * (1 / e.at.Flat.Length), at = e.at.Flat - u * 60; var city = new FakeCity(); city.Highway(at, at + u * 700); var q = new Player(city); q.Pick("Cloverleaf"); if (!q.Place(new V(0, 0))) return "it can't be placed on the end of another road"; q.See(new V(0, 0)); q.Run(12); bool red = q.tool.Plan == null || q.tool.Plan.Broken;
+            var h = q.Points().FirstOrDefault(x => x.own == e.own); if (h.own == null) return "the red leg has no point"; if (!q.Pull(h, at - h.at.Flat, 0.5)) return "the red end can't be taken"; q.Rest(); if (!q.Good || q.tool.Plan.snapped.Count != 1) return $"{(red ? "red" : "blue")}, pulled back: {q.tool.Plan?.snapped.Count} joined: {q.Why}";
+        }
+        return null;
     }
 
     /// <summary>With little time after letting go the search may not even find a red shape. Then what was grabbed comes back, also for the end of a road and for an interchange that was red already.</summary>

@@ -64,8 +64,8 @@ namespace Instachange
         public bool compact = true, flow = true, low = true;
         /// <summary>What an interchange gets when it is built (see Rules): only the ways that are meant at its junctions, and who gives way, lights and speeds.</summary>
         public bool tidy = true, realistic = true;
-        /// <summary>Whether to use highways under the pointer, and to run into open ends nearby.</summary>
-        public bool snapRoads = true, snapEnds = true;
+        /// <summary>Whether to use highways under the pointer, and whether the ends of an interchange that was just placed join open ends close by without being pulled. The owner wants that off from the start (27 December 2026).</summary>
+        public bool snapRoads = true, snapEnds;
         /// <summary>Another number gives other solutions.</summary>
         public int variant = 1;
 
@@ -87,7 +87,14 @@ namespace Instachange
         }
 
         /// <summary>The least and the most of the slider for that. Other numbers of legs than four take less or more room.</summary>
-        public double[] Ends => type != null && type.spokes > 0 && (m_Star || spokes != kUsualSpokes) && s_Many.TryGetValue(type.name, out var r) ? new[] { Sheet.Tight ? Math.Round(r[0] * 0.067) * 10 : r[0], r[1] } : Sheet.Across(type);
+        public double[] Ends { get { var r = Usual; string of = type?.name ?? ""; return new[] { m_Least.TryGetValue(of, out double least) ? Math.Min(r[0], least) : r[0], m_Most.TryGetValue(of, out double most) ? Math.Max(r[1], most) : r[1] }; } }
+        /// <summary>A plan that is smaller or larger than the slider goes makes it longer, so that its knob never stands beside the true size. It stays so until everything is reset, because a slider that gets shorter under the hand would jump.</summary>
+        public void Saw(double across)
+        {
+            if (!(across > 0)) return; var r = Ends; double least = Math.Floor(across / 10) * 10, most = Math.Ceiling(across / 10) * 10; if (least < r[0]) m_Least[type?.name ?? ""] = least; if (most > r[1]) m_Most[type?.name ?? ""] = most;
+        }
+        private readonly Dictionary<string, double> m_Least = new Dictionary<string, double>(), m_Most = new Dictionary<string, double>();
+        private double[] Usual => type != null && type.spokes > 0 && (m_Star || spokes != kUsualSpokes) && s_Many.TryGetValue(type.name, out var r) ? new[] { Sheet.Tight ? Math.Round(r[0] * 0.067) * 10 : r[0], r[1] } : Sheet.Across(type);
         private static readonly Dictionary<string, double[]> s_Many = new Dictionary<string, double[]> { { "Pinavia", new double[] { 850, 1700 } }, { "Roundabout, three levels", new double[] { 480, 840 } }, { "Roundabout, two levels", new double[] { 480, 780 } } };
         /// <summary>Whether the last question was about a junction of many roads that is there.</summary>
         private bool m_Star;
@@ -599,6 +606,20 @@ namespace Instachange
             if (name == kOver) Order(0, null); Of(name)[name] = value; if (name == RampSolver.Ends.kArms) angle = Math.Max(LeastAngle, Math.Min(MostAngle, angle)); return true;
         }
         /// <summary>
+        /// A setting that is changed in the panel. Where some have a size of their own these go by as much as all others, as when all are pulled on the map (see Drag): what was changed alone stays different by as much
+        /// (owner, 27 December 2026). A road end that is joined to another road stays there. shown: the plan the change begins from, or null. ended: it stops before the value, because one of those can go no further.
+        /// </summary>
+        public bool Slide(string name, double value, Drawn shown, out bool ended)
+        {
+            ended = false; var row = Sheet.Find(Shape, name); if (row == null || row.toggle || name.IndexOf('@') >= 0 || double.IsNaN(value)) return Fix(name, value);
+            var own = m_Own.Where(x => x.Key.StartsWith(name + "@", StringComparison.Ordinal) && !m_Own.ContainsKey(x.Key.Replace(name + "@", Settings.kLedFrom + "@")) && !(shown != null && shown.snapped.Any(e => e.own == x.Key))).ToList();
+            double was = 0; if (own.Count == 0 || !Fixed(name, out was) && !Held(name, out was) && !(shown != null && shown.used.TryGetValue(name, out was))) return Fix(name, value);
+            // Where the first of them reaches the end of its slider all stop, or the difference would be lost.
+            double by = value - was; foreach (double x in own.Select(x => x.Value).Concat(new[] { was })) if (x >= row.least && x <= row.most) by = Math.Max(row.least - x, Math.Min(row.most - x, by));
+            if (!Fix(name, was + by)) return false; Fixed(name, out double now); foreach (var x in own) Fix(x.Key, x.Value + now - was, kFine); ended = Math.Abs(now - Math.Max(row.least, Math.Min(row.most, value))) > row.step * 0.51; return true;
+        }
+
+        /// <summary>
         /// A dogbone needs its ends further apart than two roundabouts, the more the gentler it bends. Where a held distance is refused for that, it becomes the least
         /// one that the refusal names, and nothing else moves. False when the refusal is about something else, or the player has set the distance.
         /// </summary>
@@ -614,7 +635,7 @@ namespace Instachange
             if (name == Settings.kStub) foreach (string own in s_Led.SelectMany(Owned).ToList()) m_Own.Remove(own);
         }
         /// <summary>Lets go of everything that is fixed for this type.</summary>
-        public void FreeAll() { LetGo(); ForgetOwn(); ForgetLanes(); flip = false; m_Square = null; m_General.Clear(); if (type != null) m_Sizes.Remove(type.name); gap = null; m_Turns = null; Array.Clear(m_Bends, 0, 4); Across = null; elevation = 0; }
+        public void FreeAll() { LetGo(); ForgetOwn(); ForgetLanes(); flip = false; m_Square = null; m_General.Clear(); if (type != null) m_Sizes.Remove(type.name); gap = null; m_Turns = null; Array.Clear(m_Bends, 0, 4); Across = null; m_Least.Clear(); m_Most.Clear(); elevation = 0; }
         /// <summary>After tight bends were switched off: every size that lies below the realistic ones goes up to the least of those.</summary>
         public void Raise()
         {
@@ -623,6 +644,7 @@ namespace Instachange
                 foreach (string name in l.Keys.ToList()) { int one = name.IndexOf('@'); var row = Sheet.Find(of, one < 0 ? name : name.Substring(0, one)); if (row != null && l[name] < row.least) l[name] = row.least; }
             };
             raise(m_Own, Shape); foreach (var x in m_Sizes) raise(x.Value, x.Key == type?.name ? Shape : Solver.Find(x.Key));
+            m_Least.Clear(); m_Most.Clear();
             foreach (string name in m_Across.Keys.ToList()) m_Across[name] = Math.Max(m_Across[name], name == (type?.name ?? "") ? Ends[0] : Sheet.Across(name == "" ? null : Solver.Find(name))[0]);
         }
         public bool AnyFixed => IsMixed || flip || m_General.Count > 0 || m_Own.Count > 0 || layers != 0 || elevation != 0 || m_Turns != null || gap != null || m_Bends.Any(b => b != 0) || Across != null || type != null && m_Sizes.TryGetValue(type.name, out var l) && l.Count > 0;
@@ -685,7 +707,7 @@ namespace Instachange
 
         private static readonly System.Reflection.FieldInfo[] s_Fields = typeof(Choice).GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
         /// <summary>What is held or worked out for the plan that is shown: no change of the player's.</summary>
-        private static readonly HashSet<string> s_Own = new HashSet<string> { nameof(m_Held), nameof(m_Along), nameof(m_Grows), nameof(m_Lefts), nameof(m_Pulled), nameof(m_Went), nameof(m_Free), nameof(m_Swung), nameof(m_First), nameof(m_Moving), nameof(m_HeldType), nameof(m_Swapped), nameof(m_Here), nameof(m_Before), nameof(m_After), nameof(m_Next), nameof(m_Back), nameof(m_Take), nameof(m_Loose), nameof(m_Step), nameof(m_Part), nameof(m_Firm), nameof(m_Seen), nameof(m_SeenSwapped), nameof(m_By), nameof(m_Single), nameof(m_Rest), nameof(m_RestSwapped), nameof(m_FirmSwapped), nameof(m_Fits), nameof(m_Steep), nameof(m_Star), nameof(between), nameof(left) };
+        private static readonly HashSet<string> s_Own = new HashSet<string> { nameof(m_Held), nameof(m_Along), nameof(m_Grows), nameof(m_Lefts), nameof(m_Pulled), nameof(m_Went), nameof(m_Free), nameof(m_Swung), nameof(m_First), nameof(m_Moving), nameof(m_HeldType), nameof(m_Swapped), nameof(m_Here), nameof(m_Before), nameof(m_After), nameof(m_Next), nameof(m_Back), nameof(m_Take), nameof(m_Loose), nameof(m_Step), nameof(m_Part), nameof(m_Firm), nameof(m_Seen), nameof(m_SeenSwapped), nameof(m_Least), nameof(m_Most), nameof(m_By), nameof(m_Single), nameof(m_Rest), nameof(m_RestSwapped), nameof(m_FirmSwapped), nameof(m_Fits), nameof(m_Steep), nameof(m_Star), nameof(between), nameof(left) };
 
         internal static bool Passing(string field) => s_Own.Contains(field);
 

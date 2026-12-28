@@ -10,7 +10,7 @@ using Path = System.IO.Path;
 /// <summary>Tests the parts of the test in the game (src/Test) that need no game: that the roads it lays are what the tool finds, its order and its results.</summary>
 internal static class GameTestTest
 {
-    private static Aim Found(FakeCity city, params Lay[] lays) { foreach (var l in lays) city.Put(l.roads); return Aim.At(city, new V(0, 0), Best(), false); }
+    private static Aim Found(FakeCity city, params Lay[] lays) { foreach (var l in lays) city.Put(l.roads); return Aim.At(city, new V(0, 0), Best()); }
     private static Choice Best() { var c = new Choice(); c.Pick(null); return c; }
 
     public static void Run()
@@ -36,7 +36,7 @@ internal static class GameTestTest
         Test("game test: open ends", () =>
         {
             var city = new FakeCity(); var lay = new Lay(city.ground, false); foreach (double c in new[] { 0.0, 90, 180, 270 }) lay.Way(Lay.kHighway, new V(0, 0), c, 640, 1400); var aim = Found(city, lay);
-            Check(aim.legs.Count == 4, $"{aim.legs.Count} open ends"); Check(!aim.Free, "it counts as empty land");
+            Check(aim.Free, "open ends far away count");
         });
         Test("game test: a two-way highway and an avenue", () =>
         {
@@ -44,16 +44,16 @@ internal static class GameTestTest
             {
                 // A road that goes on as an old one: the game folds a last piece as short as 24 m.
                 var city = new FakeCity(); city.Put(new Lay(city.ground, false).Way(Lay.kHighway, new V(0, 0), 0, -1440, 1440).roads); city.Put(new Lay(city.ground, false).Way(road, new V(0, 0), 90, -1440, 1440, 0).roads);
-                var c = new Choice(); c.Pick(Solver.Recipes.First(x => x.name == type)); var aim = Aim.At(city, new V(0, 0), c, false); var a = Ask(city, c.Ask(aim, 20).ToString()); Check((bool)a["ok"], $"{type} where a {road} crosses: no plan"); if (!(bool)a["ok"]) continue;
+                var c = new Choice(); c.Pick(Solver.Recipes.First(x => x.name == type)); var aim = Aim.At(city, new V(0, 0), c); var a = Ask(city, c.Ask(aim, 20).ToString()); Check((bool)a["ok"], $"{type} where a {road} crosses: no plan"); if (!(bool)a["ok"]) continue;
                 var d = Drawn.Of(a["plans"][0], aim, c.rotation); var ends = d.roads.Where(r => r.prefab == road && (d.nodes[r.from].joins != null || d.nodes[r.to].joins != null)).ToList(); Check(ends.Count > 0, $"{type}: the {road} does not go on");
                 foreach (var r in ends) Check((r.curve[0].Flat - r.curve[3].Flat).Length >= 55, $"{type}: the {road} ends with a piece of {(r.curve[0].Flat - r.curve[3].Flat).Length:0} m");
             }
-            foreach (string road in new[] { Lay.kTwoway, "Large Road" }) { var city = new FakeCity(); city.Put(new Lay(city.ground, false).Way(road, new V(0, 0), 0, -1400, 1400, 0).roads); var c = new Choice(); c.Pick(Solver.Recipes.First(x => x.name == "Single point (SPUI)")); var aim = Aim.At(city, new V(0, 0), c, false); Check(!aim.Free, road + " is not seen"); }
+            foreach (string road in new[] { Lay.kTwoway, "Large Road" }) { var city = new FakeCity(); city.Put(new Lay(city.ground, false).Way(road, new V(0, 0), 0, -1400, 1400, 0).roads); var c = new Choice(); c.Pick(Solver.Recipes.First(x => x.name == "Single point (SPUI)")); var aim = Aim.At(city, new V(0, 0), c); Check(!aim.Free, road + " is not seen"); }
         });
         // The test in the game looks for the same after each drag.
         foreach (string type in new[] { "Single point (SPUI)", "Turbine", "Dogbone", "Trumpet", "Cloverleaf", "Cloverleaf with C-D roads" }) Test("game test: a dragged point leaves the rest alone, " + type, () =>
         {
-            var city = new FakeCity(); var c = new Choice(); c.Pick(Solver.Recipes.First(r => r.name == type)); var aim = Aim.At(city, new V(0, 0), c, false); Func<Drawn> ask = () => { var a = Ask(city, c.Ask(aim, 20).ToString()); return (bool)a["ok"] ? Drawn.Of(a["plans"][0], aim, c.rotation) : null; };
+            var city = new FakeCity(); var c = new Choice(); c.Pick(Solver.Recipes.First(r => r.name == type)); var aim = Aim.At(city, new V(0, 0), c); Func<Drawn> ask = () => { var a = Ask(city, c.Ask(aim, 20).ToString()); return (bool)a["ok"] ? Drawn.Of(a["plans"][0], aim, c.rotation) : null; };
             var plan = ask(); if (plan == null) { Check(false, "no plan"); return; } int fits = 0;
             foreach (var h in plan.Handles().Where(h => h.knob != Settings.kStub && h.knob != Drawn.kBend).GroupBy(h => h.knob).Select(g => g.First()))
             {
@@ -103,7 +103,7 @@ internal static class GameTestTest
             foreach (var tile in Catalog.Tiles.Where(t => t.type != null)) foreach (bool there in new[] { false, true })
             {
                 if (there && !new[] { "Diamond", "Trumpet", "Turbine", "Narrow Y", "Evenly split Y" }.Contains(tile.type)) continue; var city = new FakeCity(); if (there) city.Put(new Lay(city.ground, false).Way(Lay.kHighway, new V(0, 0), 0, -1440, 1440).roads);
-                var c = new Choice(); c.Pick(tile.Recipe); if (!there) c.rotation = 40; var aim = Aim.At(city, new V(0, 0), c, false); var a = Ask(city, c.Ask(aim, 20).ToString()); if (!(bool)a["ok"]) { Check(false, tile.title + ": no plan"); continue; } var plan = Drawn.Of(a["plans"][0], aim, c.rotation);
+                var c = new Choice(); c.Pick(tile.Recipe); if (!there) c.rotation = 40; var aim = Aim.At(city, new V(0, 0), c); var a = Ask(city, c.Ask(aim, 20).ToString()); if (!(bool)a["ok"]) { Check(false, tile.title + ": no plan"); continue; } var plan = Drawn.Of(a["plans"][0], aim, c.rotation);
                 Func<double, double, double> apart = (p, q) => { double d = Choice.Turn(p - q); return Math.Min(d, 360 - d); }; var arms = new Cross().At(city, c, aim, 0).Select(l => Aim.Compass(l.way)).ToList(); var legs = plan.ends.Concat(plan.snapped).Select(e => Aim.Compass(e.at.Flat - aim.at)).ToList();
                 string told = $"{tile.title}{(there ? " on a highway" : "")}: arms {string.Join(", ", arms.Select(x => $"{x:0}"))}, legs {string.Join(", ", legs.Select(x => $"{x:0}"))}"; Check(arms.Count > 0 && legs.All(l => arms.Any(x => apart(x, l) < 12)) && (there || arms.All(x => legs.Any(l => apart(x, l) < 12))), told);
             }
@@ -113,7 +113,7 @@ internal static class GameTestTest
         {
             foreach (double step in new[] { 10, 5, 2.5 }) foreach (bool up in new[] { true, false })
             {
-                var city = new FakeCity(); var c = new Choice(); c.Pick(Solver.Recipes.First(r => r.name == type)); var aim = Aim.At(city, new V(0, 0), c, false); Func<Drawn> ask = () => { var a = Ask(city, c.Ask(aim, 20).ToString()); return (bool)a["ok"] ? Drawn.Of(a["plans"][0], aim, c.rotation) : null; };
+                var city = new FakeCity(); var c = new Choice(); c.Pick(Solver.Recipes.First(r => r.name == type)); var aim = Aim.At(city, new V(0, 0), c); Func<Drawn> ask = () => { var a = Ask(city, c.Ask(aim, 20).ToString()); return (bool)a["ok"] ? Drawn.Of(a["plans"][0], aim, c.rotation) : null; };
                 var was = ask(); if (was == null) { Check(false, "no plan"); return; } c.Hold(was); c.Raise(up, step); var now = ask(); string what = $"{(up ? "raised" : "lowered")} by {step}"; if (now == null) { Check(false, what + ": no plan"); continue; } double by = c.elevation; Check(now.elevation == by && Math.Abs(by) == step, $"{what}: {now.elevation} and {by}");
                 Func<Drawn, Dictionary<string, P>> starts = d => d.roads.GroupBy(r => r.track).ToDictionary(g => g.Key, g => g.First().curve[0]); var from = starts(was); var to = starts(now); var both = from.Keys.Where(to.ContainsKey).ToList(); double high = both.Max(k => Math.Abs(to[k].y - from[k].y - by)), aside = both.Where(k => !Pointed.Highway(k) && k != "road").Max(k => (to[k].Flat - from[k].Flat).Length); Check(both.Count == from.Count && high < 5.5 && aside < 3, $"{what}: {both.Count} of {from.Count} roads, {high:0.0} m too high or low, {aside:0.0} m aside");
                 var points = now.Handles().ToList(); double off = was.Handles().Where(h => h.track != null).Max(p => points.Where(h => h.knob == p.knob && h.own == p.own && h.track == p.track).Select(h => Math.Abs(h.at.y - p.at.y - by)).DefaultIfEmpty(1e6).Min()); Check(off < 5.5, $"{what}: a point is {off:0.0} m off");
@@ -122,7 +122,7 @@ internal static class GameTestTest
         // The right turns pulled inward as in TestSystem.Inward, without what a hand adds to it.
         foreach (string type in new[] { "Cloverleaf", "Cloverleaf with C-D roads", "Turbine", "Stack" }) Test("game test: right turns pulled in, " + type, () =>
         {
-            var city = new FakeCity(); var c = new Choice(); c.Pick(Solver.Recipes.First(r => r.name == type)); var aim = Aim.At(city, new V(0, 0), c, false); Func<Drawn, Drawn> ask = d => { var a = Ask(city, (d == null ? c.Ask(aim, 20) : c.AskOn(aim, d, false, 1)).ToString()); return (bool)a["ok"] ? Drawn.Of(a["plans"][0], aim, c.rotation) : null; };
+            var city = new FakeCity(); var c = new Choice(); c.Pick(Solver.Recipes.First(r => r.name == type)); var aim = Aim.At(city, new V(0, 0), c); Func<Drawn, Drawn> ask = d => { var a = Ask(city, (d == null ? c.Ask(aim, 20) : c.AskOn(aim, d, false, 1)).ToString()); return (bool)a["ok"] ? Drawn.Of(a["plans"][0], aim, c.rotation) : null; };
             var plan = ask(null); if (plan == null) { Check(false, "no plan"); return; } double across = plan.across; string own = plan.Handles().First(h => h.knob == Settings.kOuter).own, went = ""; double last = 1e9;
             for (int i = 0; i < 3; i++) { var h = plan.Handles().First(x => x.own == own && x.knob == Settings.kOuter); if (i == 0) last = h.value; c.Drag(plan, h, false, h.value - 60); var now = ask(plan); if (now == null) { went += ", no plan"; continue; } plan = now; double v = plan.Handles().First(x => x.own == own && x.knob == Settings.kOuter).value; Check(v <= last + 3, $"it jumps from {last:0} to {v:0} m"); last = v; went += $", {v:0} m"; }
             Check(plan.across <= across * 1.05, $"it grows from {across:0} to {plan.across:0} m"); Console.WriteLine($"  {type}: {across:0} to {plan.across:0} m across{went}");
@@ -135,7 +135,7 @@ internal static class GameTestTest
         });
         Test("game test: a chain of changes is the same each time", () =>
         {
-            var city = new FakeCity(); var c = new Choice(); c.Pick(Solver.Recipes.First(r => r.name == "Turbine")); var aim = Aim.At(city, new V(0, 0), c, false); var a = Ask(city, c.Ask(aim, 20).ToString()); var plan = Drawn.Of(a["plans"][0], aim, c.rotation); var now = new Edits.State { plan = plan, told = c.Told(), good = true, placed = true, rests = true, steps = 1 };
+            var city = new FakeCity(); var c = new Choice(); c.Pick(Solver.Recipes.First(r => r.name == "Turbine")); var aim = Aim.At(city, new V(0, 0), c); var a = Ask(city, c.Ask(aim, 20).ToString()); var plan = Drawn.Of(a["plans"][0], aim, c.rotation); var now = new Edits.State { plan = plan, told = c.Told(), good = true, placed = true, rests = true, steps = 1 };
             Func<int, List<string>> chain = seed => { var e = new Edits(seed); return Enumerable.Range(0, 40).Select(i => e.Next(now, plan.Handles(), new List<Drawn.Arrow>(), c, aim)?.text ?? "none").ToList(); }; var one = chain(1); Check(one.SequenceEqual(chain(1)) && !one.SequenceEqual(chain(2)), "it is not the same"); foreach (string kind in new[] { "pull ", "Shift + pull", "square ", "Undo" }) Check(one.Concat(chain(2)).Any(x => x.StartsWith(kind)), kind + " never comes");
             // What has to hold after a change.
             var pull = Enumerable.Range(1, 50).Select(i => new Edits(i).Next(now, plan.Handles().Where(h => h.knob == Settings.kOuter).ToList(), new List<Drawn.Arrow>(), c, aim)).First(e => e != null && e.kind == "pull"); Func<bool, string, int, bool, Edits.State> state = (good, told, steps, rests) => new Edits.State { plan = plan, told = told, good = good, placed = true, rests = rests, steps = steps };
