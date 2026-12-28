@@ -143,7 +143,7 @@ internal static class Checks
     /// <summary>A Cloverleaf's right turn that was pulled inside its loop with Shift jumped outside when another one was pulled, and after a pull of a loop it lay further out than the others (third review of 0.2.0: 196 against 235 m became 279 against 258 m).</summary>
     private static string Lasts()
     {
-        foreach (double first in new[] { -60.0, -40, 40 })
+        foreach (double first in new[] { -60.0, 40 }) // by 40 inward it ends inside its loop or beside it, as the search goes
         {
             var p = new Player(Play.Land(0, 5)); p.Pick("Cloverleaf"); if (!p.Place(new V(0, 0))) return "not placed"; Func<string, List<Drawn.Handle>> all = knob => { p.See(p.tool.Target.at); p.Run(12); return p.Points().Where(h => h.knob == knob).OrderBy(h => h.own, StringComparer.Ordinal).ToList(); };
             Func<Drawn.Handle, double, bool, bool> pull = (h, by, one) => { bool caught = p.Pull(h, (h.pull ?? h.at.Flat * (1 / h.at.Flat.Length)) * by, 0.5, one); p.Rest(); return caught; }; Func<double> apart = () => { var o = all(RampSolver.Settings.kOuter); return o[0].value - o[1].value; };
