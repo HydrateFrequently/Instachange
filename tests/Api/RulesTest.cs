@@ -114,6 +114,27 @@ internal static class RulesTest
             Check(Enumerable.Range(0, n).All(i => Enumerable.Range(0, comes[i]).All(k => tidy.Any(l => l.from == i && l.lane == k))), "a lane that leads nowhere"); Check(tidy.Count(l => m.arms[l.from].Two) == 2, "onto the ring");
         } });
 
+        Test("rules: crosswalks of a diverging diamond", () =>
+        {
+            foreach (var t in Solver.Recipes.Where(r => !r.drawn)) foreach (bool left in new[] { false, true })
+            {
+                bool swaps = t.name == "Diverging diamond"; if (left && !swaps) continue;
+                foreach (double angle in swaps ? new[] { 90.0, 60, 115 } : new[] { 90.0 }) foreach (int lanes in swaps ? new[] { 1, 2, 3 } : new[] { 2 })
+                {
+                    string what = $"{t.name}{(left ? ", on the left" : "")}, {angle} degrees, {lanes} lanes"; var city = new FakeCity { left = left }; var d = Plan(city, t, angle, c => { if (swaps) c.roadLanes = lanes; }); if (d == null) continue;
+                    var bare = Crosswalks.Without(d, city.Type); Check(bare != null == swaps, what + ": crosswalks go"); if (bare == null) continue; int crossed = 0, parted = 0, off = 0, on = 0;
+                    var r = Rules.Of(d, city.Type, left);
+                    foreach (var m in r.meetings)
+                    {
+                        Func<Rules.Arm, bool> gone = a => (bare[a.road] & (a.starts ? Crosswalks.Ends.Start : Crosswalks.Ends.End)) != 0; var arms = m.arms.Where(a => a.road >= 0).ToList(); if (arms.Count < 3) { Check(!arms.Any(gone), $"{what}, node {m.node}: nothing to take away"); continue; }
+                        if (!arms.Any(a => a.Street)) { Check(!arms.Any(gone), $"{what}, node {m.node}: a highway"); continue; } Check(arms.Where(a => !a.Ramp).All(gone), $"{what}, node {m.node}: one across the road stays");
+                        var ramp = arms.FirstOrDefault(a => a.Ramp); if (m.Crosses) crossed++; else if (ramp == null) parted++; else if (ramp.comes) { off++; Check(!gone(ramp), $"{what}, node {m.node}: the one over the ramp goes"); } else { on++; Check(gone(ramp), $"{what}, node {m.node}: one alone brings traffic lights"); }
+                    }
+                    Check(crossed == 2 && parted == 2 && off == 4 && on == 4, $"{what}: {crossed} crossings, {parted} where it parts, {off} ramps that come and {on} that leave");
+                }
+            }
+        });
+
         Test("rules: bends", () => { Check(Rules.Fast(60) == 40 && Rules.Fast(130) == 60 && Rules.Fast(10) == 30, "speeds"); Check(Rules.Slower(60, 80) && !Rules.Slower(80, 80) && !Rules.Slower(0, 80), "signs"); });
     }
 }

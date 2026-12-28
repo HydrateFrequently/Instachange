@@ -198,6 +198,17 @@ Read from the files and the code of version 1.7 on 25 December 2026, **not seen 
 - A crosswalk across the avenue's end is likely, because three roads meet and the avenue has sidewalks. `Side.RemoveCrosswalk` on that piece should take it away; the mod doesn't do it yet.
 - `City` counts a bus lane, or a lane shared with trams, as a car lane.
 
+### Crosswalks
+
+Read from the code of version 1.7 on 28 December 2026. The owner saw crosswalks all over a diverging diamond that day; the build without them has **not been seen in the game**.
+
+- Wherever three or more roads meet, each road with sidewalks on both sides gets a crosswalk, with or without traffic lights (`CompositionSelectSystem.GetNodeFlags`). A ramp gets sidewalks at the node from its neighbours, and with them a crosswalk.
+- Each crosswalk can be taken away on its own: `Side.RemoveCrosswalk` in the `Upgraded` of the road, on the right for its end and on the left for its start, as with forbidden turns. The game's own road tool does the same.
+- Without the crosswalk people can still cross there. The lane for them stays, marked `Unsafe`: nothing is painted, there is no signal, they run, and finding a way avoids it (`LaneSystem.CreateNodePedestrianLane`, `PathUtils`). So no sidewalk is cut off. Traffic (its public source of that day) makes these lanes the same way, and Traffic Manager gives them no phase.
+- **A trap:** where one road comes in and two lead away, a crosswalk is the only reason for traffic lights, and it counts for each road alone. If one road there has none, the game drops `RemoveTrafficLights` from the node, and the next change nearby lights it for the crosswalk that is left. So there all go or none.
+- `src/Tool/Crosswalks.cs` chooses them, for the diverging diamond only. The four over the ramps that come from the highway stay. At the four ramps that lead away all go, because of the trap.
+- A path that ends in a node of a road makes a crosswalk there too, and counts as a reason for lights.
+
 ### Traffic lights and turn bans
 
 New since the SPUI, and **not seen in the game yet**.

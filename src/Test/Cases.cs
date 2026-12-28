@@ -56,14 +56,18 @@ namespace Instachange
             var plan = m_Tool.Plan; var rules = m_Tool.Ruled; if (plan == null || !m_Tool.Buildable || plan.Broken) yield break; // a plan that does not fit is shown, and not built
             if (click) { m_Hand.Click(); yield return Frames(10); m_To.Is("a click places it and builds nothing", m_Tool.Placed && !m_Tool.JustBuilt); yield return Rest(); if (!m_Tool.Buildable) { m_To.Is("it can be built once it is placed", false, Why(Told())); yield break; } plan = m_Tool.Plan; rules = m_Tool.Ruled; }
             m_Tool.Set("build", 1); yield return Until(() => m_Tool.JustBuilt, 5); if (!m_To.Is("is built", m_Tool.JustBuilt)) yield break;
-            m_Hand.at = null; yield return Frames(10); yield return Until(() => !m_Rules.Busy, 25); yield return Frames(20); Compare(plan, rules, ""); if (picture) yield return Shot("built", plan); m_Built = plan; m_BuiltRules = rules;
+            m_Hand.at = null; yield return Frames(10); yield return Until(() => !m_Rules.Busy, 25); yield return Frames(20); Compare(plan, rules, "");
+            // The game drops a setting against lights that it finds needless, and puts the lights there the next time. So twice.
+            if (rules != null && plan.type == "Diverging diamond") { World.GetOrCreateSystemManaged<TouchSystem>().Enabled = true; for (int i = 0; i < 2; i++) yield return Renew(m_Rules.AtRamps(plan)); Compare(plan, rules, ", after a road beside it changed"); }
+            if (picture) yield return Shot("built", plan); m_Built = plan; m_BuiltRules = rules;
         }
         private Drawn m_Built; private Rules m_BuiltRules;
 
         private void Compare(Drawn plan, Rules rules, string when)
         {
             var s = m_Rules.Look(plan, rules); m_To.Is("every node stands where it was planned" + when, s.found == s.nodes, $"{s.found} of {s.nodes}{(s.joined > 0 ? $", {s.joined} of them inside a road that goes on" : "")}{(s.gone.Count > 0 ? ": " + string.Join("; ", s.gone.Take(6)) : "")}"); m_To.Is("every way through can be driven" + when, s.ways > 0 && s.driven == s.ways, $"{s.driven} of {s.ways}{(s.cut.Count > 0 ? ", not " + string.Join("; ", s.cut.Take(6)) : "")}", s.stops.Count == 0 ? null : new JObject { ["not everywhere"] = new JArray(s.stops) });
-            if (s.lights + s.dark > 0) m_To.Is("traffic lights are where they should be" + when, s.lit == s.lights && s.darkLit == 0, $"{s.lit} of {s.lights}, and {s.darkLit} too many"); if (rules == null) return;
+            if (s.lights + s.dark > 0) m_To.Is("traffic lights are where they should be" + when, s.lit == s.lights && s.darkLit == 0, $"{s.lit} of {s.lights}, and {s.darkLit} too many"); if (s.bare > 0) m_To.Is("no crosswalk lies across the road" + when, s.painted == 0, $"{s.painted} of {s.bare} are still there"); if (s.sides > 0) m_To.Is("people get along the road on both sides" + when, s.walked == s.sides, $"{s.walked} of {s.sides}");
+            if (s.onto > 0 && rules != null) m_To.Is("no traffic lights on the ramps onto the highway" + when, s.onto == 4 && s.ontoLit == 0, $"{s.ontoLit} of {s.onto}"); if (rules == null) return;
             m_To.Is("every junction has the planned roads" + when, s.unmatched.Count == 0, s.unmatched.Count == 0 ? $"{s.matched}" : string.Join("; ", s.unmatched.Take(6))); m_To.Is("no wanted turn is missing" + when, s.missing.Count == 0, s.missing.Count == 0 ? null : string.Join("; ", s.missing.Take(8)), s.lanes.Count == 0 ? null : new JObject { ["lanes"] = new JArray(s.lanes) }); if (s.rare.Count > 0) m_To.Add("a wanted turn is only there as one the game calls unsafe" + when, Results.kLook, $"{s.rare.Count}: " + string.Join("; ", s.rare.Take(8)));
             m_To.Add("no other turn is open" + when, s.extra.Count == 0 ? Results.kPass : Results.kLook, s.extra.Count == 0 ? null : $"{s.extra.Count}: " + string.Join("; ", s.extra.Take(8)));
             if (OtherMod.Traffic.On || OtherMod.Manager.On) m_To.Add("the traffic mods got their rules" + when, Results.kPass, $"lanes at {s.connected} junctions, right of way at {s.priorities}, phases at {s.groups}");

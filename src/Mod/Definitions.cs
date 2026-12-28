@@ -25,6 +25,7 @@ namespace Instachange
             foreach (var id in plan.remove) Remove(em, cb, To(id));
             var random = new Unity.Mathematics.Random(seed | 1u); var types = new Dictionary<string, Entity>();
             var turns = city.Turns; Func<Rules.Turn, RoadType, uint> ban = (t, k) => (((t & Rules.Turn.Left) != 0 ? turns.left : 0) | ((t & Rules.Turn.Right) != 0 ? turns.right : 0) | ((t & Rules.Turn.Straight) != 0 ? turns.straight : 0)) & k.sides;
+            var bare = Crosswalks.Without(plan, name => city.Named(name, out _));
             for (int i = 0; i < plan.roads.Count; i++)
             {
                 var r = plan.roads[i]; uint left = r.left, right = r.right;
@@ -45,6 +46,7 @@ namespace Instachange
                 });
                 // For its end the game keeps them on the right side of a road, for its start on the left, and the other way round where traffic keeps left.
                 if (rules != null && (rules.banTo[i] | rules.banFrom[i]) != 0) { var kind = city.Named(r.prefab, out _); uint end = ban(rules.banTo[i], kind), start = ban(rules.banFrom[i], kind); left |= city.Left ? end : start; right |= city.Left ? start : end; }
+                if (bare != null && bare[i] != Crosswalks.Ends.None) { uint none = (uint)CompositionFlags.Side.RemoveCrosswalk & city.Named(r.prefab, out _).sides, end = (bare[i] & Crosswalks.Ends.End) != 0 ? none : 0, start = (bare[i] & Crosswalks.Ends.Start) != 0 ? none : 0; left |= city.Left ? end : start; right |= city.Left ? start : end; }
                 if ((r.general | left | right) != 0) cb.AddComponent(d, new Upgraded { m_Flags = new CompositionFlags { m_General = (CompositionFlags.General)r.general, m_Left = (CompositionFlags.Side)left, m_Right = (CompositionFlags.Side)right } });
             }
         }
