@@ -9,7 +9,7 @@ internal static class Checks
 {
     public static int Run()
     {
-        int wrong = 0; foreach (var c in new (string name, Func<string> run)[] { ("a shape that \"Best fit\" found is pulled as well as one that was picked", Best), ("right turns stay alike after plain changes", RightsAlike), ("a right turn beside a flyover that is pulled inward stops where its room ends, and says so", Inward), ("a square gives the shape on its icon, or is grey", Squares), ("nothing else changes while a point is held or the interchange is turned", OneAtATime), ("on a new Turbine a flyover that is pulled with Shift moves", Alone), ("a right turn that has no room with Shift says so", Says), ("a slider keeps what one ramp was changed with Shift", Keeps), ("an interchange that the search only came near to comes back too", Near), ("the end of a road over a two-way highway can be pulled aside", Aside), ("a pull never leaves the map empty", Empty), ("a placed interchange joins only close road ends, and only with the option on", Close), ("a pulled road end joins with the option off", Joins), ("no road end reaches for another by itself with the option off", Apart), ("between two highway ends each leg joins once it is pulled", Gap), ("a pull with Shift that has no room stays without trace", NoRoom), ("a square keeps its shape while the interchange follows the mouse", Follows), ("each kind of change is kept in a file, and can be read again", Recorded), ("all points of a ramp show before the first drag", Both), ("what the game takes and the mod does not build is red", Barred) })
+        int wrong = 0; foreach (var c in new (string name, Func<string> run)[] { ("Size makes a wide Turbine small again", Shrinks), ("a shape that \"Best fit\" found is pulled as well as one that was picked", Best), ("right turns stay alike after plain changes", RightsAlike), ("a right turn beside a flyover that is pulled inward stops where its room ends, and says so", Inward), ("a square gives the shape on its icon, or is grey", Squares), ("nothing else changes while a point is held or the interchange is turned", OneAtATime), ("on a new Turbine a flyover that is pulled with Shift moves", Alone), ("a right turn that has no room with Shift says so", Says), ("a slider keeps what one ramp was changed with Shift", Keeps), ("an interchange that the search only came near to comes back too", Near), ("the end of a road over a two-way highway can be pulled aside", Aside), ("a pull never leaves the map empty", Empty), ("a placed interchange joins only close road ends, and only with the option on", Close), ("a pulled road end joins with the option off", Joins), ("no road end reaches for another by itself with the option off", Apart), ("between two highway ends each leg joins once it is pulled", Gap), ("a pull with Shift that has no room stays without trace", NoRoom), ("a square keeps its shape while the interchange follows the mouse", Follows), ("each kind of change is kept in a file, and can be read again", Recorded), ("all points of a ramp show before the first drag", Both), ("what the game takes and the mod does not build is red", Barred) })
         {
             string only = Environment.GetEnvironmentVariable("ONLY") ?? Environment.GetEnvironmentVariable("JUST"); if (only != null && !c.name.Contains(only)) continue;
             string said; try { said = c.run(); } catch (Exception e) { said = e.ToString(); } Console.WriteLine((said == null ? "ok    " : "WRONG ") + c.name + (said == null ? "" : ": " + said)); if (said != null) wrong++;
@@ -150,6 +150,18 @@ internal static class Checks
             }
         }
         return all < 5 ? $"only {all} pulls" : null;
+    }
+
+    /// <summary>After wide pulls the right turns keep their ends far out on the highways. They did so too when Size was set to its least, and the Turbine got larger instead of smaller (owner, 28 December 2026: 540 m asked, 2,803 m came).</summary>
+    private static string Shrinks()
+    {
+        int all = 0; foreach (int seed in new[] { 4, 6 })
+        {
+            var p = new Player(Play.Land(0, seed)); p.Pick("Turbine"); p.tool.Set("lanes", 3); p.tool.Set("rotation", 40 + seed); p.tool.Set("angle", 83.5); if (!p.Place(new V(0, 0))) continue; p.See(new V()); p.Run(12); double first = p.tool.Plan.across;
+            var h = p.Points().Where(x => x.knob == "sweep_size").OrderBy(x => x.track, StringComparer.Ordinal).First(); if (!p.Pull(h, h.at.Flat * (220 / h.at.Flat.Length), 0.7)) continue; p.Rest(); double wide = p.tool.Plan.across; p.tool.Set("free:sweep_size", 1); p.Rest(); p.tool.Set("size", 540); p.Rest(); all++;
+            double now = p.tool.Plan?.across ?? 1e9; if (Environment.GetEnvironmentVariable("SAY") != null) Console.WriteLine($"  land {seed}: {first:0} m, pulled to {wide:0} m, with Size 540 m {now:0} m"); if (now > first * 1.25) return $"land {seed}: {first:0} m, pulled to {wide:0} m, with Size 540 m {now:0} m";
+        }
+        return all < 2 ? $"only {all} pulls" : null;
     }
 
     /// <summary>A right turn of a Cloverstack lies beside a flyover. Pulled far inward it has no room any more, and then it folded in on another way, 140 m further out than the mouse and further out than it began (owner, 28 December 2026).</summary>
