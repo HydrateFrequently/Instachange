@@ -2246,6 +2246,18 @@ internal static class ToolTest
             }
             Check(new Glide().Now(p, p, 0) == p && new Glide().Now(p, null, 0) == p, "nothing to glide, and it does");
         });
+        Test("tool: roads may end on a bridge for a player", () =>
+        {
+            // R's choice. Other mods get them on the ground (see "legs for other mods"), so each question of the tool has to say it.
+            foreach (string name in new[] { "Diamond", "Dogbone", "Stack" })
+            {
+                var city = new FakeCity(); var c = Pick(name); var a = Aim.At(city, new V(), c); var p = Plan(city, c, a, name, true); if (p == null) continue; c.Hold(p, true, true);
+                foreach (var q in new[] { c.Ask(a, 3), c.AskOn(a, p, true, 3), c.Look(a), c.AskAs(a, p) }) Check((double?)q["settings"]["leg_to_ground"] == 0, name + ": a question leaves it out: " + q["settings"]);
+                if (c.Like(a) is Preset.Shape like) Check((double?)JObject.Parse(like.question)["settings"]["leg_to_ground"] == 0, name + ": the question for the icon leaves it out");
+                double road = Math.Min(p.nodes.Max(n => Math.Abs(n.at.x)), p.nodes.Max(n => Math.Abs(n.at.z))); if (name != "Stack") Check(road < 225, $"{name}: the road goes on for {road:0} m, so down to the ground");
+                c.Fix("leg_to_ground", 1); Check((double?)c.Ask(a, 3)["settings"]["leg_to_ground"] == 1, name + ": what the player chose doesn't count");
+            }
+        });
         Test("tool: what was pulled stays when it is let go", () =>
         {
             var city = new FakeCity(); var c = Pick("Cloverstack"); var a = Aim.At(city, new V(), c); var p = Plan(city, c, a, "Cloverstack", true); if (p == null) return; int steep = 0;

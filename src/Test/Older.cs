@@ -85,7 +85,7 @@ namespace Instachange
                     var r = RampSolver.First.Solver.Recipes.Where(t => type == null || t.name == type).ToList(); known = RampSolver.First.Settings.Generals().Any(g => g.name == x.Name) || r.Any(t => RampSolver.First.Settings.Has(t, x.Name));
                 }
                 else known = recipes == null || RampSolver.Evening.Settings.Generals().Any(g => g.name == x.Name) || x.Name.StartsWith(RampSolver.Evening.Settings.kStub + "@", StringComparison.Ordinal) || recipes.Any(t => RampSolver.Evening.Settings.Has(t, x.Name));
-                if (!known) { x.Remove(); if (name != RampSolver.Settings.kInside && name != RampSolver.Settings.kOuterMost && name != RampSolver.Settings.kSwings) missing.Add(name); } // there right turns stay outside, and that needs no word
+                if (!known) { x.Remove(); if (name != RampSolver.Settings.kToGround && name != RampSolver.Settings.kInside && name != RampSolver.Settings.kOuterMost && name != RampSolver.Settings.kSwings) missing.Add(name); } // there right turns stay outside and roads end on the ground, and that needs no word
             }
             s_Missing = missing.Distinct().ToArray(); return q.ToString(Formatting.None);
         }

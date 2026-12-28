@@ -885,7 +885,7 @@ namespace Instachange
             if (m_Here != null && !m_Here.Same(aim)) LetGo();
             var q = new JObject { ["junction"] = Question.Word(aim.Joins(this)), ["seconds"] = seconds, ["nearest"] = round == 0 && !Giving }; string name = type?.name ?? m_HeldType ?? m_OrderType; if (name != null) q["type"] = "=" + name;
             m_Star = aim.star != null; aim.Tell(q, this); if (flip) q["flip"] = true; if (m_Swapped != null) q["swapped"] = new JArray(m_Swapped);
-            var s = new JObject { ["compact"] = Weight(compact), ["flow"] = Weight(flow), ["low"] = Weight(low), ["variant"] = variant + 1000 * round };
+            var s = new JObject { ["compact"] = Weight(compact), ["flow"] = Weight(flow), ["low"] = Weight(low), ["variant"] = variant + 1000 * round, [Settings.kToGround] = 0 }; // for a player roads may end on a bridge; left out it would be 1, for other mods
             if (Across != null) s[Settings.kSize] = Across.Value; if (Sheet.Tight) s[Settings.kTight] = 1; if (elevation != 0) s["elevation"] = elevation;
             if (Rules != null) foreach (var x in Rules) s[x.Key] = x.Value;
             foreach (var x in m_General) if (x.Key != Ditch.kSides) s[x.Key] = x.Value;

@@ -45,6 +45,8 @@ namespace RampSolver
 
         /// <summary>How far the ends of the roads stand out. With "@" and a name of Plan.Stub it is for that end alone.</summary>
         public const string kStub = "leg_length";
+        /// <summary>Whether new roads go on until they are down on the ground.</summary>
+        public const string kToGround = "leg_to_ground";
         /// <summary>The least that can be asked for it. No end goes on for so long only to be level, so this is as short as it can be.</summary>
         public const double kShortest = -1000;
 

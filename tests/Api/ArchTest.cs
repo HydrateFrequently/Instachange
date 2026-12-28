@@ -28,7 +28,8 @@ internal static class ArchTest
             foreach (var x in new[] { new { type = "Stack", gap = 24 }, new { type = "Stack", gap = 35 }, new { type = "Cloverstack", gap = 80 } })
             {
                 string what = $"{x.type}, gap {x.gap} m"; var city = new FakeCity { left = left };
-                var r = Ask(city, $"{{'junction':'highway_crosses','at':[0,0],'heading_deg':0,'second_heading_deg':90,'prefab':'Highway Oneway - 3 lanes','second_prefab':'Highway Oneway - 3 lanes','type':'={x.type}','carriageway_gap':{x.gap},'seconds':8}}");
+                // As the tool asks. Where ends have to come down to the ground, a highway may not stay up longer for it, and larger dips are left.
+                var r = Ask(city, $"{{'junction':'highway_crosses','at':[0,0],'heading_deg':0,'second_heading_deg':90,'prefab':'Highway Oneway - 3 lanes','second_prefab':'Highway Oneway - 3 lanes','type':'={x.type}','carriageway_gap':{x.gap},'settings':{{'leg_to_ground':0}},'seconds':8}}");
                 Check((bool)r["ok"], $"{what}: no plan. {Said(r)}"); if (!(bool)r["ok"]) continue; var plan = r["plans"][0]; double high = (double)plan["highest_road_m"]; Check(high <= 40.5, $"{what}: {high:0} m high");
                 foreach (var d in Dips(plan)) Check(d.Value < 1.5, $"{what}: {d.Key} goes down by {d.Value:0.0} m and up again");
             }
@@ -40,7 +41,7 @@ internal static class ArchTest
             foreach (var x in new[] { new[] { "highway_ends", "Trumpet" }, new[] { "highway_crosses", "Cloverleaf" }, new[] { "highway_crosses", "Pinavia" }, new[] { "highway_crosses", "Stack" } }) foreach (string gap in new[] { "", ",'carriageway_gap':20" })
             {
                 string what = $"{x[1]}{gap}"; var city = new FakeCity { left = left };
-                var r = Ask(city, $"{{'junction':'{x[0]}','at':[0,0],'heading_deg':0,'second_heading_deg':110,'prefab':'Highway Oneway - 5 lanes','second_prefab':'Highway Oneway - 5 lanes','type':'={x[1]}'{gap},'seconds':8}}".Replace(x[0] == "highway_ends" ? ",'second_prefab':'Highway Oneway - 5 lanes'" : "?", ""));
+                var r = Ask(city, $"{{'junction':'{x[0]}','at':[0,0],'heading_deg':0,'second_heading_deg':110,'prefab':'Highway Oneway - 5 lanes','second_prefab':'Highway Oneway - 5 lanes','type':'={x[1]}'{gap},'settings':{{'leg_to_ground':0}},'seconds':8}}".Replace(x[0] == "highway_ends" ? ",'second_prefab':'Highway Oneway - 5 lanes'" : "?", ""));
                 Check((bool)r["ok"], $"{what}: no plan. {Said(r)}"); if (!(bool)r["ok"]) continue;
                 foreach (string s in r["plans"][0]["swapped"].Select(o => (string)o)) { var two = s.Split(' ')[0].Split('/'); Check(two.Any(n => n.Length != 2 || n[1] != '+' && n[1] != '-') || two[0][0] != two[1][0] && x[0] != "highway_ends", $"{what}: {s}, one direction lies over the other"); }
             }
