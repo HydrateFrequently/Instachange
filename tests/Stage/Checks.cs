@@ -9,11 +9,23 @@ internal static class Checks
 {
     public static int Run()
     {
-        int wrong = 0; foreach (var c in new (string name, Func<string> run)[] { ("nothing else changes while a point is held or the interchange is turned", OneAtATime), ("on a new Turbine a flyover that is pulled with Shift moves", Alone), ("a right turn that has no room with Shift says so", Says), ("a slider keeps what one ramp was changed with Shift", Keeps), ("an interchange that the search only came near to comes back too", Near), ("the end of a road over a two-way highway can be pulled aside", Aside), ("a pull never leaves the map empty", Empty), ("a placed interchange joins only close road ends, and only with the option on", Close), ("a pulled road end joins with the option off", Joins), ("a pull with Shift that has no room stays without trace", NoRoom), ("a square keeps its shape while the interchange follows the mouse", Follows), ("each kind of change is kept in a file, and can be read again", Recorded), ("all points of a ramp show before the first drag", Both), ("what the game takes and the mod does not build is red", Barred) })
+        int wrong = 0; foreach (var c in new (string name, Func<string> run)[] { ("a square gives the shape on its icon, or is grey", Squares), ("nothing else changes while a point is held or the interchange is turned", OneAtATime), ("on a new Turbine a flyover that is pulled with Shift moves", Alone), ("a right turn that has no room with Shift says so", Says), ("a slider keeps what one ramp was changed with Shift", Keeps), ("an interchange that the search only came near to comes back too", Near), ("the end of a road over a two-way highway can be pulled aside", Aside), ("a pull never leaves the map empty", Empty), ("a placed interchange joins only close road ends, and only with the option on", Close), ("a pulled road end joins with the option off", Joins), ("a pull with Shift that has no room stays without trace", NoRoom), ("a square keeps its shape while the interchange follows the mouse", Follows), ("each kind of change is kept in a file, and can be read again", Recorded), ("all points of a ramp show before the first drag", Both), ("what the game takes and the mod does not build is red", Barred) })
         {
             string said; try { said = c.run(); } catch (Exception e) { said = e.ToString(); } Console.WriteLine((said == null ? "ok    " : "WRONG ") + c.name + (said == null ? "" : ": " + said)); if (said != null) wrong++;
         }
         return wrong;
+    }
+
+    /// <summary>Owner, 28 December 2026: "This was frozen. I pressed low ring preset and got this result.", at 84 degrees with a slope that is set, two long loops and no ring. And "Through the middle" with a middle gap of 80 m was red.</summary>
+    private static string Squares()
+    {
+        Func<string, string, int> at = (type, name) => Preset.Of(type).ToList().FindIndex(x => x.name == name); Func<Player, string, bool> on = (q, name) => q.tool.Suits(Preset.Of(q.Choice.type.name).First(x => x.name == name));
+        Action<Player> wait = q => { for (int i = 0; i < 40; i++) { q.Run(10); System.Threading.Thread.Sleep(50); } }; // they are asked in the background, on the real clock
+        var p = new Player(Play.Land(6, 21)); p.tool.Set("advanced", 1); p.Pick("Cloverstack"); p.tool.Set("lanes", 3); p.tool.Set("angle", 83.5); p.tool.Set("highway_slope", 5); if (!p.Place(new V())) return "not placed"; p.Rest(); p.tool.Set("preset", at("Cloverstack", "Low ring")); p.Rest();
+        var used = p.tool.Plan.used; if (!p.Good || used["corners"] != 0 || used["flyover_radius"] < 200) return "no ring: " + string.Join(", ", used.Select(x => $"{x.Key} {x.Value:0.#}")); if (!Preset.Of("Cloverstack")[at("Cloverstack", "Low ring")].Fits(p.Choice, p.tool.Target) || !on(p, "Low ring")) return "the ring is grey";
+        p = new Player(Play.Land(0, 1)); p.tool.Set("advanced", 1); p.Pick("Stack"); p.tool.Set("lanes", 3); if (!p.Place(new V())) return "not placed"; p.tool.Set("gap", 80); p.Rest(); wait(p); if (on(p, "Through the middle")) return "not grey with a gap of 80 m"; if (!on(p, "Usual") || !on(p, "Wide ring")) return "others are grey as well";
+        string was = p.tool.Plan.key; p.tool.Set("preset", at("Stack", "Through the middle")); p.Rest(); if (p.tool.Plan.key != was) return "a click at a grey one does something";
+        p.tool.Set("gap", 40); p.Rest(); wait(p); if (!on(p, "Through the middle")) return "grey with a gap of 40 m"; p.tool.Set("preset", at("Stack", "Through the middle")); p.Rest(); return p.Good && p.tool.Plan.used["swing"] == 0 ? null : "not through the middle";
     }
 
     /// <summary>The second point of a loop or flyover came only with the first drag (owner, 27 December 2026). What a ramp shows before it and after it is the same, on every ramp that can be pulled.</summary>
