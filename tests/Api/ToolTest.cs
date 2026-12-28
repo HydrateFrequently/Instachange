@@ -1675,6 +1675,15 @@ internal static class ToolTest
             }
         });
 
+        // Recorded in the game, 27 December 2026: one ramp that could not follow took up to two seconds, and no limit ended it.
+        Test("tool: a search ends in the middle of a ramp that can't follow", () =>
+        {
+            var city = new FakeCity(); var s = new JObject { ["variant"] = 1, ["outer_radius"] = 185.307, ["flyover_radius"] = 275.9, ["flyover_lead"] = 20, ["swing"] = 27, ["swing_radius"] = 155.606, ["split"] = 158.904, ["shared_exits"] = 1 };
+            foreach (int i in new[] { 1, 2, 3, 4 }) { s["outer_run@right" + i] = 608.135; s["pull_at@left" + i] = 0.4841; s["pull_aside@left" + i] = -400; } Func<double, JObject> ask = seconds => new JObject { ["junction"] = "highway_crosses", ["at"] = new JArray(0, 0), ["heading_deg"] = 0, ["second_heading_deg"] = 90, ["type"] = "=Stack", ["nearest"] = false, ["seconds"] = seconds, ["settings"] = s };
+            Ask(city, ask(8).ToString()); var time = System.Diagnostics.Stopwatch.StartNew(); Ask(city, ask(8).ToString()); double all = time.Elapsed.TotalSeconds; time.Restart(); var r = Ask(city, ask(0.1).ToString()); double cut = time.Elapsed.TotalSeconds;
+            Check(cut < 0.1 + Math.Max(0.15, all / 3), $"{cut:0.00} s though it had 0.1, and {all:0.00} s with time enough"); Check(((JArray)r["faults"])?.Count is null or 0, "it counts as a fault: " + r["faults"]);
+        });
+
         Test("tool: the icons of the squares are turned as the interchange is", () =>
         {
             Func<Drawn, List<V>> places = d => d.roads.Where(r => !r.track.StartsWith("A") && !r.track.StartsWith("B") && !r.track.StartsWith("road")).SelectMany(r => new[] { r.curve[0].Flat, r.curve[3].Flat }).ToList();
