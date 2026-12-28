@@ -15,19 +15,19 @@ namespace RampSolver
         internal const string kNoRoom = "has no room to go along", kOther = "would have to get another shape";
         private const double kBeside = 15, kLoose = 0.3; private const int kHalvings = 5, kCrossings = 6;
 
-        private readonly Plan m_Plan; private readonly bool m_Weaves; private readonly double m_Most;
+        private readonly Plan m_Plan; private readonly bool m_Weaves; private readonly double m_Most; private readonly bool m_Loose;
         private readonly List<Track> m_Turns; private readonly List<Mouth> m_Mouths = new List<Mouth>(); private readonly List<Joint> m_Joints = new List<Joint>();
 
         public static bool Is(Track t) => t.kind == Kind.Ramp && t.name.StartsWith("right", StringComparison.Ordinal);
 
-        /// <summary>weaves: whether its highways may weave. most: how far one may go to where it has room.</summary>
-        public RightTurns(Plan plan, double most, bool weaves) { m_Plan = plan; m_Weaves = weaves; m_Most = most; m_Turns = plan.tracks.Where(t => plan.carried.Contains(t.name)).ToList(); foreach (var t in m_Turns) if (plan.turns.TryGetValue(t.name, out var s)) m_Began[t.name] = Corner.Way(s); }
+        /// <summary>weaves: whether its highways may weave. most: how far one may go to where it has room. loose: see Site.loose.</summary>
+        public RightTurns(Plan plan, double most, bool weaves, bool loose) { m_Loose = loose; m_Plan = plan; m_Weaves = weaves; m_Most = most; m_Turns = plan.tracks.Where(t => plan.carried.Contains(t.name)).ToList(); foreach (var t in m_Turns) if (plan.turns.TryGetValue(t.name, out var s)) m_Began[t.name] = Corner.Way(s); }
 
         /// <summary>Those that lie in the way of something go to the nearest place where they don't. What is wrong, or null.</summary>
         public string Aside()
         {
             for (int i = 0; i < m_Turns.Count; i++) if (m_Plan.unfit.Contains(m_Turns[i].name)) { m_Turns[i] = Moved(m_Turns[i], t => Beside(t)); if (m_Turns[i] == null) return m_Why; }
-            return Alike(t => Beside(t));
+            return m_Loose ? null : Alike(t => Beside(t));
         }
 
         /// <summary>Takes them out of the plan, so that the others get their heights without them.</summary>
@@ -42,7 +42,7 @@ namespace RampSolver
         {
             var p = m_Plan; p.mouths.AddRange(m_Mouths); p.joints.AddRange(m_Joints);
             for (int i = 0; i < m_Turns.Count; i++) { var t = m_Turns[i]; p.tracks.Add(t); if (Climbs(t)) continue; var u = Moved(t, Climbs); if (u == null) return m_Why; if (!Climbs(u)) return Why(u); m_Turns[i] = u; }
-            return Alike(Climbs, t => Climbs(t));
+            return m_Loose ? null : Alike(Climbs, t => Climbs(t));
         }
 
         /// <summary>In what kind of shape each one ran before it had to go elsewhere, see Corner.Way.</summary>

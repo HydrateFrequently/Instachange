@@ -2273,6 +2273,31 @@ internal static class ToolTest
             }
             Check(fits > 0, $"{type}: nothing fits with any other {h.knob}");
         });
+        Test("tool: right turns that differ are taken only where nothing alike fits", () =>
+        {
+            var city = new FakeCity(); Func<int, bool, JObject> asks = (bend, hurry) => new JObject { ["type"] = "=Turbine", ["junction"] = "highway_crosses", ["at"] = new JArray(0, 0), ["heading_deg"] = 0, ["second_heading_deg"] = 89, ["second_bend_radius"] = bend, ["second_bend_behind_radius"] = 0, ["hurry"] = hurry, ["seconds"] = 5,
+                ["settings"] = new JObject { ["compact"] = 2, ["outer_radius"] = 119, ["swing"] = 11, ["split"] = 119, ["shared_exits"] = 1, ["sweep_size"] = 262, ["sweep_roundness"] = 12 } };
+            Func<JObject, int> ways = r => ((JObject)r["plans"][0]["right_turns"]).Properties().Select(x => Corner.Way(x.Value.ToObject<double[]>())).Distinct().Count();
+            // While something is changed whose shape fits, that is no way out. Out of a shape that doesn't, and for a new one, it is.
+            var q = asks(995, true); Check(!(bool)Ask(city, q.ToString())["ok"], "on a curve it fits with turns that are alike, so this shows nothing"); q["any_turns"] = true; var any = Ask(city, q.ToString()); Check((bool)any["ok"] && ways(any) > 1, "any_turns finds nothing"); if (!(bool)any["ok"]) return;
+            var fresh = Ask(city, asks(995, false).ToString()); Check((bool)fresh["ok"], "a new one finds nothing");
+            // What is shown decides: by itself the tool asks for it once the turns that are shown differ, or something else is wrong.
+            var c = Pick("Turbine"); var a = Aim.At(city, new V(), c); var p = Plan(city, c, a, "Turbine", true); if (p == null) return; c.Hold(p, true, true); Check(c.AskOn(a, p, true, 5)["any_turns"] == null, "asked for beside a good shape");
+            q = c.AskOn(a, p, true, 5); q["any_turns"] = true; var even = Ask(city, q.ToString()); Check((bool)even["ok"] && ways(even) == 1, "on straight highways they differ");
+            // Pulled far past the middle none of them ends at 0 m, which stands for "anywhere": then only the others were held.
+            c.Drag(p, p.Handles().First(x => x.knob == Settings.kOuter), false, -400); var held = ((JObject)c.AskOn(a, p, true, 5)["settings"]).Properties().Where(x => x.Name.StartsWith(Settings.kOuter + "@", StringComparison.Ordinal)).ToList(); Check(held.Count == 4 && held.All(x => (double)x.Value >= 1), "some are held and others not: " + string.Join(", ", held.Select(x => x.Value)));
+            p.turns = (JObject)any["plans"][0]["right_turns"]; c.Hold(p, true, true); Check((bool?)c.AskOn(a, p, true, 5)["any_turns"] == true, "not asked for where they differ already");
+        });
+        Test("tool: out of a red shape a right turn beside a flyover may fold in further out", () =>
+        {
+            var city = new FakeCity(); var c = Pick("Cloverstack"); var a = Aim.At(city, new V(), c); var p = Plan(city, c, a, "Cloverstack", true); if (p == null) return; int stops = 0, folds = 0;
+            foreach (double by in new[] { -60.0, -110 })
+            {
+                var h = p.Handles().First(x => x.knob == Settings.kOuter && p.ramps.TryGetValue(x.own.Replace(Settings.kOuter, Settings.kInside), out double lies) && lies == 2); c.Drag(p, h, false, h.value + by * h.perMetre); var q = c.AskOn(a, p, true, 5); q["nearest"] = false; if ((bool)Ask(city, q.ToString())["ok"]) continue; stops++;
+                q["any_turns"] = true; var r = Ask(city, q.ToString()); if ((bool)r["ok"]) folds++;
+            }
+            Check(stops > 0 && folds > 0, $"{stops} pulls stop, and {folds} of them have a way out");
+        });
         Test("tool: right turns go along only while that piece is on", () =>
         {
             var city = new FakeCity(); var c = Pick("Stack"); var a = Aim.At(city, new V(), c); var p = Plan(city, c, a, "Stack", true); if (p == null) return; c.Hold(p, true, true); Check(Calm.s_Turns && Calm.s_Stays && Calm.s_Glide, "a piece is off from the start");

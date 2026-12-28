@@ -125,6 +125,12 @@ namespace RampSolver
         public bool hurry;
         /// <summary>Where sizes stay near a value, first each alone goes further and further from it, and the first shape that fits is enough. Nothing else is tried.</summary>
         public bool firstFit;
+        /// <summary>The shape that is shown doesn't fit itself, or its right turns differ already because nothing else had room. Then each may take its own kind of shape where nothing alike fits, see loose.</summary>
+        public bool anyTurns;
+        /// <summary>No shape is shown that this one follows on.</summary>
+        public bool anew;
+        /// <summary>Nothing fits with right turns that are alike: now each may take its own kind of shape, and one beside a sweep may fold in wherever that has room.</summary>
+        internal bool loose;
         /// <summary>A size that gave way stays where it fitted, and no time goes into bringing it nearer to its value.</summary>
         public bool asFound;
         /// <summary>The sizes of the shape that is shown, where all may change and only the best counts. The search begins there, so fewer tries are enough once one fits.</summary>
@@ -248,7 +254,7 @@ namespace RampSolver
         public Site Mirrored()
         {
             var r = new Site { a = Mirrored(a), b = Mirrored(b), road = road?.Mirrored(), roadWidth = roadWidth, limits = limits, mustStayInside = mustStayInside, ends = ends, tries = tries, seed = seed, flow = flow, size = size, height = height, slopesGiven = slopesGiven, tight = tight, atOnce = atOnce, tighter = tighter, set = set,
-                hurry = hurry, firstFit = firstFit, asFound = asFound, beginAt = beginAt, turns = turns, homes = homes, moving = moving, aside = aside };
+                hurry = hurry, firstFit = firstFit, anyTurns = anyTurns, anew = anew, loose = loose, asFound = asFound, beginAt = beginAt, turns = turns, homes = homes, moving = moving, aside = aside };
             if (land != null) { var l = land; r.land = v => l(new V(-v.x, v.z)); } if (real != null) { var l = real; r.real = v => l(new V(-v.x, v.z)); }
             foreach (var t in through) r.through.Add(t.Mirrored());
             r.swapped = swapped; r.flipped = flipped;

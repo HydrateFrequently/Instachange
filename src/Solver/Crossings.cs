@@ -74,6 +74,9 @@ namespace RampSolver
         /// <summary>The kinds of the left turns of each type, for each of its values of "corners".</summary>
         internal static readonly Dictionary<string, string[]> Lefts = new Dictionary<string, string[]>();
 
+        /// <summary>Whether right turns run in different kinds of shapes in a type whose corners are all alike.</summary>
+        internal static bool Differ(string type, IEnumerable<double[]> turns) => type != null && Lefts.TryGetValue(type, out var lefts) && lefts.All(l => l.Distinct().Count() == 1) && turns.Select(Corner.Way).Distinct().Count() > 1;
+
         /// <summary>lefts: for each left turn a Loop, a Flyover or a Sweep. Where there are several, they put the loops in different corners, and the search picks.</summary>
         private static Recipe New(string name, string about, string[] lefts, params Knob[] knobs)
         {
@@ -162,7 +165,7 @@ namespace RampSolver
                 return place(0) < wanted + kStays || place(wanted) < wanted + kStays;
             });
             // Where one can't keep its shape, all are laid anew: else it alone would get another one.
-            bool even = lefts.Distinct().Count() == 1; var same = even ? Same(plan, site, right, inside, k, (c, wanted, run) =>
+            bool even = !site.loose && lefts.Distinct().Count() == 1; var same = even ? Same(plan, site, right, inside, k, (c, wanted, run) =>
             {
                 Track[] at = shared(c.from, c.to); c.fa = at[0]; c.fb = at[1]; c.split = at[0] == null && at[1] == null ? 0 : k("split"); c.around = made.Where(m => !at.Contains(m)).Concat(at.Where(m => m != null)).ToList(); plan.corners[c.name] = c;
                 var x = plain(c, c.around, wanted, run).Item1; int way = x != null && plan.turns.TryGetValue(c.name, out var s) ? Corner.Way(s) : -1; if (x != null) Drop(plan, x); plan.turns.Remove(c.name); plan.corners.Remove(c.name); return way;
@@ -188,7 +191,7 @@ namespace RampSolver
                 // One inside crosses the others anyway, so it doesn't make way for them.
                 bool over = inside.ContainsKey(n) || least(Settings.kOuter) <= 0 && site.turns != null && site.turns.TryGetValue(n, out var was) && Corner.Crosses(was);
                 Track r = (over ? null : Pull.Beside(plan, made, () => pick(around), x => Free(x, around, plan.Out(x).host, plan.In(x).host) && Apart(plan, x))) ?? pick(around); if (r == null) return first ?? $"{n}: no room beside the other ramps";
-                double most = least(Settings.kOuterMost); if (most > 0 && (!Corner.Crosses(plan.turns[n]) || least(Settings.kInside) == kBeside) && plan.ramps[Solver.One(Settings.kOuter, n)] > most) return $"{n}: no room further in";
+                double most = least(Settings.kOuterMost); if (most > 0 && (!Corner.Crosses(plan.turns[n]) || !site.loose && least(Settings.kInside) == kBeside) && plan.ramps[Solver.One(Settings.kOuter, n)] > most) return $"{n}: no room further in";
                 string how = Solver.One(Settings.kInside, n); if (plan.corners[n].Ring() <= 0 || plan.turns[n][0] != 0) plan.ramps.Remove(how); else plan.ramps[how] = Corner.Crosses(plan.turns[n]) ? 1 : plan.ramps[Solver.One(Settings.kOuter, n)] < plan.corners[n].Ring() - kOver ? kBeside : 0;
                 Pull.Apply(plan, r); if (plan.carried.Contains(n) && !(Free(r, around, plan.Out(r).host, plan.In(r).host, over) && Apart(plan, r))) plan.unfit.Add(n);
             }
@@ -354,7 +357,10 @@ namespace RampSolver
         /// </summary>
         internal static Track Outer(Plan plan, string name, Track from, Track to, double turn, double radius, Track fa, Track fb, double split, IList<Track> around, double wanted, double run, out string why, How how = How.Any)
         {
-            why = null; var l = plan.limits;
+            why = null; var l = plan.limits; int only = plan.corners.TryGetValue(name, out var asks) ? asks.only : -1;
+            // Asked for in one kind of shape, the others need no try.
+            if (only >= 0 && only / 10 != (fa != null ? 2 : 0) + (fb != null ? 1 : 0)) { why = $"{name}: no room beside the other ramps"; return null; }
+            Func<int, bool> skips = kind => only >= 0 && only % 10 != kind;
             from.At(0, out double h0); double m = h0 + turn / 2; V axis = V.Right(m);
             // How far out it crosses the middle of its corner.
             Func<Track, double> Out = t => { V along = V.Along(m), mid = t.p[0]; foreach (var q in t.without?.p ?? t.p) if (Math.Abs(q.Dot(along)) < Math.Abs(mid.Dot(along))) mid = q; return mid.Dot(axis); };
@@ -364,7 +370,7 @@ namespace RampSolver
                 double line = at; if (at == 0) at = Out(t); if (Math.Abs(at - wanted) > 1 && wanted > 0) return false; if (plan.corners.TryGetValue(name, out var c)) { var s = c.Tell(fa != null, fb != null, kind, begins, ends, line, bend); if (c.only >= 0 && Corner.Way(s) != c.only) return false; plan.turns[name] = s; }
                 plan.ramps[Solver.One(Settings.kOuter, name)] = at; plan.ramps[Solver.One(Settings.kOuterRun, name)] = Math.Max(0, Math.Min(Settings.kFarthest, far)); return true; // held for the next question, so it has to be one that can be given
             };
-            if (fa == null && fb == null && how != How.Around)
+            if (fa == null && fb == null && how != How.Around && !skips(Corner.kBend))
                 foreach (double r in new[] { radius, radius * 1.4, radius * 0.7, l.ramp })
                 {
                     var t = plan.Fit(name, from, to, turn, new[] { Part.Rest(Math.Max(l.ramp, r)) }, -r, r, 0.1, out why);
@@ -377,6 +383,7 @@ namespace RampSolver
             Track a = fa ?? from, b = fb ?? to; var room = new Room(name, plan.limits.Width(l.RampLanes), around, a, b);
             foreach (double way in how == How.Direct ? new[] { 0.0 } : new[] { 0.0, 1.0, 1.25, 1.55 })
             {
+                if (skips(way == 0 ? Corner.kStraight : Corner.kAround)) continue;
                 double sa = fa != null ? split * way : 0, sb = fb != null ? fb.Last - split * way : 0;
                 if (way == 0) { sa = fa != null ? split : 0; sb = fb != null ? fb.Last - split : 0; }
                 foreach (double more in new[] { 0.0, 60, 140, 240, 380 })
