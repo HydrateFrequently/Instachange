@@ -178,7 +178,8 @@ namespace RampSolver
             // turns out to reach them.
             plan.Keep(false); string why = Settle(plan, flips);
             for (int turn = 0; turn < 4 && why == null && plan.Keep(true); turn++) why = Settle(plan, flips);
-            return why;
+            // It still grows, so nobody has looked at what it reaches now.
+            return why ?? (plan.Tails && plan.Keep(true) ? "a road that bends gets longer and longer" : null);
         }
 
         private static string Settle(Plan plan, int flips)
