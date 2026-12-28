@@ -85,6 +85,8 @@ namespace RampSolver
         internal bool warped;
         /// <summary>One of its legs is bent, so it is no longer even: its ends only go along with what needs the road, whatever is changed.</summary>
         internal bool legsBend;
+        /// <summary>The same, or a leg was led to a place by itself: then two new roads can cross far out as well, where neither is built.</summary>
+        private bool Astray => legsBend || goals.Count > 0;
         /// <summary>The tightest bend that each highway and street had before the legs were bent.</summary>
         internal readonly Dictionary<string, double> unbent = new Dictionary<string, double>();
         /// <summary>Which way a leg that bends takes its ramps along, see Warp.kWays.</summary>
@@ -139,8 +141,14 @@ namespace RampSolver
             return need + end * stands;
         }
         /// <summary>Whether this end of a road was led to a place by itself.</summary>
-        private static bool Leads(Goal g, Track t, int end, double lo, double hi) { double s = t.Nearest(g.at); return (s - (lo + hi) / 2) * end > 0 && (t.At(s, out _) - g.at).Length <= kBeside; }
-        private const double kBeside = 60, kLeast = 30;
+        private bool Leads(Goal g, Track t, int end, double lo, double hi) { if (!Whose(g, t)) return false; double s = t.Nearest(g.at); return (s - (lo + hi) / 2) * end > 0 && (t.At(s, out _) - g.at).Length <= kBeside; }
+        /// <summary>Whether that place is the end of this road, and not of another one that comes close to it, such as the other arm of a Y. Both directions of its own road lie about as far from it.</summary>
+        private bool Whose(Goal g, Track t)
+        {
+            if (!g.Of(t)) return false; Func<Track, double> far = o => (o.At(o.Nearest(g.at), out _) - g.at).Length; double off = far(t);
+            return off > kBeside || tracks.All(o => o == t || o.kind != t.kind || !g.Of(o) || far(o) > off - kOwn);
+        }
+        private const double kBeside = 60, kLeast = 30, kOwn = 15;
 
         /// <summary>What is wrong with a plan that is shown although it does not fit, or null for a plan that has to fit. See Nearest.</summary>
         public List<Fault> faults;
@@ -294,7 +302,7 @@ namespace RampSolver
                 double legs = kLegs + (this.legs.Any(h => h.one > 0) || !Uneven ? 300 : 0); // on level land a high one may take as long as it needs to come down. A leg that joins goes to its end anyway, and the others are no longer for that
                 Func<int, double> more = end => Math.Max(0, Stands(t, end) - kUsual) * (Uneven ? 1.4 : 1); /* on hills there is no more room than that for its two directions to come to one height */ // a longer stub is not cut short by that
                 Meet from = Stumps.At(this, t, -1), to = Stumps.At(this, t, 1);
-                if (at.Count > 0) { int a = from != null ? 0 : t.Index(Math.Min(0, at.Min()) - legs - more(-1)), b = to != null ? t.Count - 1 : t.Index(Math.Max(0, at.Max()) + legs + more(1)); foreach (var goal in goals) { double s = t.Nearest(goal.at); if ((t.At(s, out _) - goal.at).Length > kBeside) continue; double on = Math.Max(0, Stands(t, Math.Sign(s)) - goal.was) + kLeast; if (s < 0) a = Math.Min(a, t.Index(s - on)); else b = Math.Max(b, t.Index(s + on)); } m_Ends[t] = new[] { t.Station(a), t.Station(b) }; for (int i = 0; i < a; i++) y[i] = y[a]; for (int i = b + 1; i < y.Length; i++) y[i] = y[b]; }
+                if (at.Count > 0) { int a = from != null ? 0 : t.Index(Math.Min(0, at.Min()) - legs - more(-1)), b = to != null ? t.Count - 1 : t.Index(Math.Max(0, at.Max()) + legs + more(1)); foreach (var goal in goals) { if (!Whose(goal, t)) continue; double s = t.Nearest(goal.at); if ((t.At(s, out _) - goal.at).Length > kBeside) continue; double on = Math.Max(0, Stands(t, Math.Sign(s)) - goal.was) + kLeast; if (s < 0) a = Math.Min(a, t.Index(s - on)); else b = Math.Max(b, t.Index(s + on)); } m_Ends[t] = new[] { t.Station(a), t.Station(b) }; for (int i = 0; i < a; i++) y[i] = y[a]; for (int i = b + 1; i < y.Length; i++) y[i] = y[b]; }
                 foreach (var m in new[] { from, to }) if (m != null) for (int i = 0; i < y.Length; i++) y[i] = m.Floor(t.Station(i), y[i], g[i] - limits.dig, Slope(t));
             }
             return m_Floor[t] = y;
@@ -521,20 +529,31 @@ namespace RampSolver
         /// <summary>Whether a road that passes through is met only where a new highway is cut away. Bent legs can also cross each other a second time out there: a Diamond's street got 710 m longer to be there for the highway, which ended before.</summary>
         internal bool Cut(Meeting m)
         {
-            if (m.a.kind == Kind.Fixed == (m.b.kind == Kind.Fixed)) { if (!legsBend || !Tail(m.a, m.ia) && !Tail(m.b, m.ib)) return false; Tails = true; return true; } bool a = m.a.kind != Kind.Fixed; var t = a ? m.a : m.b;
+            if (m.a.kind == Kind.Fixed == (m.b.kind == Kind.Fixed)) { if (!Astray) return false; bool one = Tail(m.a, m.ia), two = Tail(m.b, m.ib); if (!one && !two) return false; Tails = true; m_Far.Add(new Far { a = m.a.name, b = m.b.name, onA = Along(m.a, m.ia), onB = Along(m.b, m.ib), cutA = one, cutB = two }); return true; } bool a = m.a.kind != Kind.Fixed; var t = a ? m.a : m.b;
             if (!m_Kept.TryGetValue(t.name, out var k)) return false; var l = a ? m.ia : m.ib; return t.Station(l.Max()) < k[0] || t.Station(l.Min()) > k[1];
         }
 
         /// <summary>Whether all these places lie on the end of a new road that is cut away, well away from the middle.</summary>
         private bool Tail(Track t, int[] at) => (t.kind == Kind.Main || t.kind == Kind.Road) && m_Kept.TryGetValue(t.name, out var k) && (t.Station(at.Max()) < Math.Min(k[0], -kTail) || t.Station(at.Min()) > Math.Max(k[1], kTail));
         private const double kTail = 250;
+        private static double[] Along(Track t, int[] at) => new[] { t.Station(at.Min()), t.Station(at.Max()) };
+        /// <summary>Where two new roads cross and one is not built that far, or both: from where to where on each.</summary>
+        private sealed class Far { public string a, b; public double[] onA, onB; public bool cutA, cutB; }
+        private readonly List<Far> m_Far = new List<Far>();
+        /// <summary>An end that stays longer than its road has to be, because it was shown so, stops before such a crossing: nobody has looked at the heights there.</summary>
+        private void Before(Dictionary<Track, double[]> span)
+        {
+            Func<string, double[]> of = name => span.FirstOrDefault(x => x.Key.name == name).Value; Func<double[], double[], bool> there = (s, at) => s != null && at[1] > s[0] - kSpare && at[0] < s[1] + kSpare;
+            Action<string, double[], double[]> stop = (name, s, at) => { if (!m_Kept.TryGetValue(name, out var k)) return; if (at[0] > k[1]) s[1] = Math.Min(s[1], k[1]); else if (at[1] < k[0]) s[0] = Math.Max(s[0], k[0]); };
+            foreach (var x in m_Far) { double[] a = of(x.a), b = of(x.b); if (!there(a, x.onA) || !there(b, x.onB)) continue; if (x.cutA) stop(x.a, a, x.onA); if (x.cutB) stop(x.b, b, x.onB); }
+        }
         /// <summary>Some of them were left out, so it matters when a part grows.</summary>
         internal bool Tails { get; private set; }
 
         /// <summary>Works out which part of new highways is built: from the ramps alone, or with the heights as they are now. True when a part grew.</summary>
         internal bool Keep(bool heights)
         {
-            var now = new Dictionary<string, double[]>(); if (!heights) { m_Kept.Clear(); Tails = false; } bool passes = tracks.Any(t => t.kind == Kind.Fixed); if (!passes && (!legsBend || heights && !Tails)) return false;
+            var now = new Dictionary<string, double[]>(); if (!heights) { m_Kept.Clear(); m_Far.Clear(); Tails = false; } bool passes = tracks.Any(t => t.kind == Kind.Fixed); if (!passes && (!Astray || heights && !Tails)) return false;
             foreach (var t in tracks)
             {
                 if (t.kind != Kind.Main && t.kind != Kind.Road || t.level || t.kind == Kind.Main && t.floor != null && !Loose(t) || !(heights ? Built(t, out double lo, out double hi) : Needs(t, false, out lo, out hi))) continue;
@@ -554,7 +573,7 @@ namespace RampSolver
                 if (m_Kept.TryGetValue(t.name, out var was)) { if (lo >= was[0] - 1 && hi <= was[1] + 1) continue; lo = Math.Min(lo, was[0]); hi = Math.Max(hi, was[1]); }
                 m_Kept[t.name] = new[] { lo, hi }; grew = true;
             }
-            return grew;
+            if (grew) m_Far.Clear(); return grew;
         }
 
         /// <summary>The metres in which a carriageway goes over to another gap.</summary>
@@ -658,6 +677,7 @@ namespace RampSolver
                 double a = lo, b = hi; if (t.kind == Kind.Main && t.floor == null && Built(t, out double near, out double far, false)) { a = Math.Max(lo, near); b = Math.Min(hi, far); }
                 full[t] = new[] { lo, hi }; shortest[t] = new[] { a, b }; if (goals.Any(g => Leads(g, t, -1, a, b))) lo = a; if (goals.Any(g => Leads(g, t, 1, a, b))) hi = b; lo = Math.Min(a, lo + Gives(t, -1)); hi = Math.Max(b, hi - Gives(t, 1)); span[t] = new[] { Ends(t, -1, lo, hi), Ends(t, 1, lo, hi) };
             }
+            Before(span);
             foreach (var t in span.Keys) foreach (int end in new[] { -1, 1 })
             {
                 double less = Math.Abs(Beside(full, t)[end < 0 ? 0 : 1] - Beside(shortest, t)[end < 0 ? 0 : 1]); string key = Stub(t, end); m_Level[key] = Math.Max(less, Level(key));
@@ -803,6 +823,7 @@ namespace RampSolver
             // Who may not turn left where the exit ends may not where the entry begins: in the mirror the one is the other.
             foreach (var x in bans) r.bans.Add(new Ban { track = x.track.StartsWith("off ", StringComparison.Ordinal) ? "on " + x.track.Substring(4) : x.track.StartsWith("on ", StringComparison.Ordinal) ? "off " + x.track.Substring(3) : x.track, at = new V(-x.at.x, x.at.z), turns = x.turns, heading = Math.PI - x.heading });
             foreach (var x in m_Kept) r.m_Kept[Other(x.Key)] = new[] { -x.Value[1], -x.Value[0] };
+            foreach (var x in m_Far) r.m_Far.Add(new Far { a = Other(x.a), b = Other(x.b), onA = new[] { -x.onA[1], -x.onA[0] }, onB = new[] { -x.onB[1], -x.onB[0] }, cutA = x.cutA, cutB = x.cutB });
             foreach (string w in ways) { int i = w.IndexOf(" to ", StringComparison.Ordinal); r.ways.Add(Other(w.Substring(i + 4)) + " to " + Other(w.Substring(0, i))); }
             return r;
         }

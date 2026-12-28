@@ -128,15 +128,26 @@ namespace RampSolver
         /// <summary>Bends a plan that is laid, before it has heights. Null, or which ramp gets too tight for traffic.</summary>
         internal string Bend(Plan plan)
         {
-            m_Soft = s_Soft[Math.Min(plan.bends, s_Soft.Length - 1)]; var to = new Dictionary<Track, Func<double, double>>(); var least = new Dictionary<Track, double>(); foreach (var t in plan.tracks) if (t.kind != Kind.Fixed)
+            m_Soft = s_Soft[Math.Min(plan.bends, s_Soft.Length - 1)]; var to = new Dictionary<Track, Func<double, double>>(); var least = new Dictionary<Track, double>(); var were = new Dictionary<Track, V[]>(); foreach (var t in plan.tracks) if (t.kind != Kind.Fixed)
             {
-                if (t.kind == Kind.Ramp) least[t] = Math.Min(Measured(t), Math.Abs(t.heading[t.Count - 1] - t.heading[0]) > kLoop ? plan.limits.loop : plan.limits.ramp) * kTight; to[t] = Bend(t);
+                if (t.kind == Kind.Ramp) were[t] = t.p; if (t.kind == Kind.Ramp) least[t] = Math.Min(Measured(t), Math.Abs(t.heading[t.Count - 1] - t.heading[0]) > kLoop ? plan.limits.loop : plan.limits.ramp) * kTight; to[t] = Bend(t);
             }
             foreach (var m in plan.mouths) if (to.TryGetValue(m.host, out var at)) m.station = at(m.station); foreach (var j in plan.joints) j.at = To(j.at);
             for (int i = 0; i < plan.legs.Count; i++) { var h = plan.legs[i]; var t = h.middle.Part(h.middle.first, h.middle.Last); Bend(t); plan.legs[i] = Like(h, t); }
             for (int i = 0; i < plan.lights.Count; i++) plan.lights[i] = To(plan.lights[i]); foreach (var b in plan.bans) { if (b.heading != null) b.heading = Head(b.at, b.heading.Value); b.at = To(b.at); }
             foreach (var d in plan.pulled.Values) { double h = Math.Atan2(d.ahead.z, d.ahead.x); d.ahead = V.Along(Head(d.place, h)); d.place = To(d.place); d.before = d.before.Select(To).ToArray(); }
-            foreach (var x in least) if (x.Key.radius < x.Value && !Longer(plan, x.Key, x.Value)) return FormattableString.Invariant($"{x.Key.name} {kSaid} {x.Key.radius:0} m where the road bends"); return null;
+            foreach (var x in least) if (x.Key.radius < x.Value && !Longer(plan, x.Key, x.Value)) return FormattableString.Invariant($"{x.Key.name} {kSaid} {x.Key.radius:0} m where the road bends");
+            foreach (var x in were) if (Crosses(x.Key.p, x.Key.step) && !Crosses(x.Value, x.Key.step)) return $"{x.Key.name} crosses itself where the road bends"; return null;
+        }
+        /// <summary>Whether a ramp crosses itself. One arm of a Y that was pulled over the other made a loop of the ramp between them, at one level or nearly.</summary>
+        private static bool Crosses(V[] p, double step)
+        {
+            int by = Math.Max(1, (int)(10 / step)); var q = Enumerable.Range(0, (p.Length - 1) / by + 1).Select(i => p[i * by]).ToArray();
+            for (int i = 0; i + 1 < q.Length; i++) for (int j = i + 2; j + 1 < q.Length; j++)
+            {
+                V a = q[i + 1] - q[i], b = q[j + 1] - q[j], c = q[j] - q[i]; double turn = a.Cross(b); if (Math.Abs(turn) < 1e-9) continue; double u = c.Cross(b) / turn, v = c.Cross(a) / turn; if (u >= 0 && u <= 1 && v >= 0 && v <= 1) return true;
+            }
+            return false;
         }
         /// <summary>The tightest bend over 20 m that a highway or street may have on its finished line where legs were bent. For a highway it is the least that bend_radius takes; a street may bend to 80 m, and a direction of its own lies 15 m further inside.</summary>
         private const double kSharp = 150, kSharpRoad = 65;
@@ -150,7 +161,7 @@ namespace RampSolver
             foreach (var t in plan.tracks) if (Watched(t))
             {
                 int from = 0, to = t.Count - 1; if (built) { var part = plan.Stretch(t); if (part == null) continue; from = t.Index(part[0]); to = t.Index(part[1]); }
-                double least = t.kind == Kind.Main ? kSharp : kSharpRoad; if (plan.unbent.TryGetValue(t.name, out double had)) least = 1 / (1 / least + 1 / had);
+                double least = t.kind == Kind.Main ? kSharp : kSharpRoad; if (t.name != "road" && plan.unbent.TryGetValue(t.name, out double had)) least = 1 / (1 / least + 1 / had);
                 double is1 = Tightest(t, from, to); if (is1 < least) return FormattableString.Invariant($"{t.name} {kSaid} {is1:0} m where the road bends");
             }
             return null;

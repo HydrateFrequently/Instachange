@@ -652,7 +652,7 @@ namespace Instachange
                 if (m_Still) { Noted("click"); m_Dragged = null; return false; }
                 bool refused = m_None || m_Halves; Follow(true); if (m_LiveFor == null) { bool open = m_Away && m_Unanswered; m_Dragged = null; Noted("click"); if (open) { Change(); m_MovedAt -= kRest; m_Relax = choice.Holds; } return false; } if (Calm.s_Stays && Calm.s_Like == Calm.Like.Now) choice.Stays(); Noted("let go");
                 // The last question of the drag goes on as one like any other. Until it has its answer the newest plan stays. What the held sizes do not allow makes them give way, as with a slider.
-                var grabbed = m_Dragged.Value; bool stuck = m_Reached == null && !m_DragPlan.Broken && Calm.s_Like == Calm.Like.Now && (Calm.Stays(grabbed.knob) || Bows && m_Snap.Link == null), firm = Calm.Firm(grabbed.knob, Alone, OverRamp ? 0 : Dragged() - grabbed.value); int steps = m_Steps.Count; bool bows = Bows && m_Snap.Link == null; m_Bow = !bows || !m_Bowed ? (Bow?)null : new Bow { end = grabbed, from = m_GoodTo, to = m_AskedTo, back = m_GoodEnd, tries = kTries };
+                var grabbed = m_Dragged.Value; bool stuck = m_Reached == null && !m_DragPlan.Broken && Calm.s_Like == Calm.Like.Now && (Calm.Stays(grabbed.knob) || grabbed.knob == Drawn.kBend || Bows && m_Snap.Link == null), firm = Calm.Firm(grabbed.knob, Alone, OverRamp ? 0 : Dragged() - grabbed.value); int steps = m_Steps.Count; bool bows = Bows && m_Snap.Link == null; m_Bow = !bows || !m_Bowed ? (Bow?)null : new Bow { end = grabbed, from = m_GoodTo, to = m_AskedTo, back = m_GoodEnd, tries = kTries };
                 // Where all is set as before the pull, all looks as before it too: there is no step that Undo could take back.
                 bool same = !m_DragPlan.Broken && m_Steps.Same(Told()); End(); if (same) { m_Bending = false; if (m_GrabKey != null) m_Apart.Drop(m_GrabKey); m_Start(); return false; }
                 m_Old = m_Live; m_Trials.Clear(); m_Dragged = null; m_Bending = false; if (m_GrabKey != null) m_Apart.Drop(m_GrabKey); Change(); m_MovedAt -= kRest; m_Relax = choice.Holds; m_Home = null; m_Short = Calm.Live.behind >= kGone && (!bows || refused); m_Wait.Begin(Now);
@@ -866,7 +866,7 @@ namespace Instachange
             m_AskedTo = to; var kept = choice.Keep(); var aim = m_Aim; m_AskedEnd = () => { kept(); m_Aim = aim; }; AskFor();
         }
         /// <summary>The text that says why a leg does not bend any further, or null: a ramp there would be tighter than allowed, or something else has no room.</summary>
-        internal string Unbent => !Bows || !m_Bowed || Held || !(m_None || m_Halves || m_Stuck || choice.Aside) ? Short : m_WhyNot?.said != null && m_WhyNot.said.Contains(Warp.kSaid) ? "BEND_TIGHT" : "BEND_ROOM";
+        internal string Unbent => !(Bows && m_Bowed) && m_Dragged?.knob != Drawn.kBend || Held || !(m_None || m_Halves || m_Stuck || choice.Aside) ? Short : m_WhyNot?.said != null && m_WhyNot.said.Contains(Warp.kSaid) ? "BEND_TIGHT" : "BEND_ROOM";
         /// <summary>The same for an end that comes to rest far from the pointer for another reason: whether it lacks length, or can't get further to the side.</summary>
         private string Short
         {

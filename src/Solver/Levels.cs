@@ -52,7 +52,8 @@ namespace RampSolver
             for (int i = 0; i < all.Count; i++)
                 for (int j = 0; j < i; j++)
                 {
-                    Track a = all[i], b = all[j]; double near = (a.width + b.width) / 2 + 1.5;
+                    // The two directions of one highway may lie right beside each other: they count as crossing only where they really overlap.
+                    Track a = all[i], b = all[j]; double near = (a.width + b.width) / 2 + (Plan.Opposite(a, b) ? -0.5 : 1.5);
                     if (box[i][0] > box[j][2] + near || box[j][0] > box[i][2] + near || box[i][1] > box[j][3] + near || box[j][1] > box[i][3] + near) continue;
                     if (a.kind == Kind.Fixed && b.kind == Kind.Fixed) continue;
                     Pair(plan, a, b, near, r);

@@ -84,7 +84,9 @@ namespace RampSolver
     }
 
     /// <summary>Where a leg ends that the player bent by itself, on the middle line of its road. was: how far the roads went on after what needs them when it was put there. Legs that get longer from then on take it along.</summary>
-    public struct Goal { public V at; public double was; internal string leg; public Goal Mirrored() => new Goal { at = new V(-at.x, at.z), was = was }; }
+    public struct Goal { public V at; public double was; internal string leg, road; public Goal Mirrored() => new Goal { at = new V(-at.x, at.z), was = was, road = road };
+        /// <summary>Whether a road can be the one whose end it is. Another one that comes close to it ended there as well: a Dogbone's street got 260 m longer.</summary>
+        internal bool Of(Track t) => road == null || (t.kind == Kind.Road ? road == "road" : road != "road" && (t.name[0] != 'A' && t.name[0] != 'B' || t.name[0] == road[0])); }
 
     /// <summary>Legs that run into highways that are there.</summary>
     public static class Stumps
