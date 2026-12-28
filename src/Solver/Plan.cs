@@ -686,8 +686,8 @@ namespace RampSolver
         private double Rest(Track t, int end, double usual, double need, double was, bool moving)
         {
             if (t.y == null || Stumps.At(this, t, end) != null) return usual; double want = end < 0 ? Math.Min(was, need) : Math.Max(was, need); if (want < t.first || want > t.Last) return usual;
-            // On level land it ends by itself where both directions are level, and would only stay longer than that after a size was larger for a while.
-            if (!moving && !Uneven && limits.legToGround < 0.5) return usual;
+            // On level land it ends by itself where both directions are level, and would only stay longer than that after a size was larger for a while. Also while it is moving, or the ends would go there with a jump after letting go.
+            if (!Uneven && limits.legToGround < 0.5) return usual;
             Func<int, double> off = n => t.y[n] - Floor(t, n); int from = t.Index(want); double r = usual;
             if (Math.Abs(off(from)) <= kRests) r = want;
             else if (moving) { int n = from; while (n > 0 && n < t.Count - 1 && off(n) < -kRests) n += end; r = n == from ? want : t.Station(n); }
