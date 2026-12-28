@@ -204,7 +204,7 @@ namespace Instachange
             m_Own[Settings.kLedWas + end] = Fixed(Settings.kStub, out double usual) || Held(Settings.kStub, out usual) || plan.used.TryGetValue(Settings.kStub, out usual) ? usual : Sheet.Find(Shape, Settings.kStub)?.usual ?? 30; return true;
         }
         /// <summary>The same for a plan, with its bridges as well. one: for a change of one ramp alone.</summary>
-        public void Hold(Drawn plan, bool one = false, bool always = false) { foreach (string x in m_Own.Keys.Where(x => x.StartsWith(Settings.kOuter + "@", StringComparison.Ordinal) && plan.ramps.ContainsKey(x)).ToList()) Lies(plan, x); Hold(plan.type, plan.used, one ? plan.ramps : null, always); m_Steep = plan.steeper; if (m_Held == null) return; m_Swapped = plan.swapped; if (plan.tighter) m_Held[Settings.kTight] = 2; }
+        public void Hold(Drawn plan, bool one = false, bool always = false) { Return(plan); foreach (string x in m_Own.Keys.Where(x => x.StartsWith(Settings.kOuter + "@", StringComparison.Ordinal) && plan.ramps.ContainsKey(x)).ToList()) Lies(plan, x); Hold(plan.type, plan.used, one ? plan.ramps : null, always); m_Steep = plan.steeper; if (m_Held == null) return; m_Swapped = plan.swapped; if (plan.tighter) m_Held[Settings.kTight] = 2; }
         private string[] m_Swapped;
         /// <summary>Sizes of one ramp alone, by names of Solver.One. They belong to the interchange that is being shaped, so the next one begins without them.</summary>
         private readonly Dictionary<string, double> m_Own = new Dictionary<string, double>();
@@ -570,6 +570,17 @@ namespace Instachange
         }
         /// <summary>The square that was clicked last, or null. Its shape stays while the interchange follows the pointer over other land (owner, 27 December 2026), until the player shapes it otherwise.</summary>
         private Preset m_Square;
+        /// <summary>
+        /// A size that is still as the clicked square brought it. The player chose a look, not this number, so when nothing fits after a change it gives way as others do. Otherwise a flyover of the Stack through the
+        /// middle could not be pulled at all, because its straights and its swing are both at their end there.
+        /// </summary>
+        private bool Lent(string name, double value) => m_Square != null && !IsMixed && type?.name == m_Square.type && m_Square.sizes.TryGetValue(name, out double v) && Math.Abs(v - value) < 1e-6;
+        /// <summary>Such a size that has given way in this plan is no longer what is asked for.</summary>
+        private void Return(Drawn plan)
+        {
+            if (m_Square == null || type?.name != plan.type || !m_Sizes.TryGetValue(type.name, out var l)) return;
+            foreach (var x in m_Square.sizes) if (l.TryGetValue(x.Key, out double set) && Lent(x.Key, set) && plan.used.TryGetValue(x.Key, out double now) && Math.Abs(now - set) > 0.05) l.Remove(x.Key);
+        }
         /// <summary>The sizes come from a square: none are held from a plan, and what makes the square is still set. Others may be set beside it.</summary>
         private bool Shapes => m_Square != null && m_Held == null && m_Firm == null && !IsMixed && type?.name == m_Square.type && Across == null && m_Own.Keys.All(IsEnd) && (m_Square.sizes.Count == 0 || m_Sizes.TryGetValue(type.name, out var l) && m_Square.sizes.All(x => l.TryGetValue(x.Key, out double v) && Math.Abs(v - x.Value) < 1e-6));
         /// <summary>
@@ -682,7 +693,7 @@ namespace Instachange
             if (Across != null) s[Settings.kSize] = Across.Value; if (Sheet.Tight) s[Settings.kTight] = 1; if (elevation != 0) s["elevation"] = elevation;
             foreach (var x in m_General) if (x.Key != Ditch.kSides) s[x.Key] = x.Value;
             if (m_Held != null) foreach (var x in m_Held) if (m_Part <= 0 && !m_Along && !(m_Free && Calm.Quick) || !x.Key.StartsWith(Settings.kOuter, StringComparison.Ordinal)) s[x.Key] = Give(x.Key, x.Value);
-            if (type != null && m_Sizes.TryGetValue(type.name, out var sizes)) foreach (var x in sizes) s[x.Key] = x.Value;
+            if (type != null && m_Sizes.TryGetValue(type.name, out var sizes)) foreach (var x in sizes) s[x.Key] = m_Firm != null && m_Step >= kAlone && Lent(x.Key, x.Value) ? Give(x.Key, x.Value) : x.Value;
             foreach (var x in m_Own) s[x.Key] = x.Value;
             if (!Calm.s_Inside) foreach (string own in m_Own.Keys.Where(x => x.StartsWith(Settings.kInside + "@", StringComparison.Ordinal))) s.Remove(own);
             // The setting of one type is an order too, and as one it keeps the lower road on the ground.
