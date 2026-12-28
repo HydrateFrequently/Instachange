@@ -865,7 +865,7 @@ namespace Instachange
         /// <summary>Sets the choice for an end that is pulled to a place, after m_Snap.Put has given m_Aim. v: how long it gets.</summary>
         private void SetEnd(Drawn.Handle h, V to, double v, bool one, bool joined)
         {
-            if (joined) { choice.Drag(m_DragPlan, h, false, null); if (m_Snap.Whole && !m_DragPlan.Broken) choice.EndsStay(); return; } if (m_Snap.alone) { m_Led = choice.Lead(m_DragPlan, h, m_Aim.at, to, v); return; } // only this leg goes along
+            if (joined) { choice.Drag(m_DragPlan, h, false, null); if (m_Snap.Whole && !m_DragPlan.Broken) choice.EndsStay(m_DragPlan); return; } if (m_Snap.alone) { m_Led = choice.Lead(m_DragPlan, h, m_Aim.at, to, v); return; } // only this leg goes along
             m_Bowed = false; if (m_Snap.Bows) { m_Bowed = choice.Arch(m_DragPlan, h, m_Aim.at, to, v, one && !m_Snap.Loosened); return; }
             choice.Drag(m_DragPlan, h, one, m_Longer ? v : (double?)null); if (m_WasLed) { choice.Unlead(h); choice.Unbow(h); }
             if (Legs == Legs.Straight && h.Curves) choice.Bend(h.Second, h.Behind, 0);
@@ -1024,7 +1024,10 @@ namespace Instachange
                     by = m_DragPlan.Swing(Straightened(h), to, out double turn); m_Bending |= turn != 0; m_BendNow = Math.Round(turn, 1);
                     if (m_Bending && !m_Longer && Math.Abs(by) < kSteady && !Astray(h, to)) return h.value;
                 }
-                return Within(row, m_DragPlan.Reach(h, to, m_Live, m_GoodSize));
+                // How long a bent leg was asked to be says nothing about a straight one, so back in its line it counts from where the drag began.
+                if (m_Snap?.Bows == true && !m_WasLed && (to - h.at.Flat).Length < 2) return h.value; // back where it was
+                var live = m_Live; if (m_Snap?.Bows == true && !m_WasLed && live != null && live.ends.Any(e => e.own == h.own && Math.Abs((e.at.Flat - m_DragPlan.aim.at).Dot(new V(h.way.z, -h.way.x))) > 1)) live = null;
+                return Within(row, m_DragPlan.Reach(h, to, live, live == null ? h.value : m_GoodSize));
             }
             else if (h.pull is V side) by = (m_Hand - m_Pulled).Dot(side);
             else by = (m_Hand - m_DragPlan.aim.at).Length - m_DragFrom;

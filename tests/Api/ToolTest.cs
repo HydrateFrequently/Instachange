@@ -390,7 +390,7 @@ internal static class ToolTest
                     if (arm) { Check(s.Link == null, what + ": the arm of a Y joins"); continue; } Check(s.Link != null && s.Changed && s.No == null && (s.Link.at - at).Length < 1, $"{what}: does not join, {s.No}"); if (s.Link == null) continue;
                     // It stays for a while, and is loose when it was pulled far enough.
                     foreach (double off in new[] { Snap.kLoose - 10, 10 - Snap.kLoose }) { s.To(city, at + u * off); Check(s.Link != null, what + ": comes loose at once"); } s.To(city, at + u.Turn(Math.PI / 2) * (Snap.kLoose + 5)); Check(s.Link == null && !s.Changed && s.Put() == a, what + ": still joined"); s.To(city, at);
-                    var b = s.Put(); c.Drag(plan, h, false, null); if (s.Whole) c.EndsStay(); Check(!b.Free && !b.Same(a) && b.Near(a) && b.links.Count == 1, what + ": the place"); all++; var q = Ask(city, c.Ask(b, 8).ToString()); if ((bool)q["ok"]) held++; else { c.LetGo(); q = Ask(city, c.Ask(b, 8).ToString()); }
+                    var b = s.Put(); c.Drag(plan, h, false, null); if (s.Whole) c.EndsStay(plan); Check(!b.Free && !b.Same(a) && b.Near(a) && b.links.Count == 1, what + ": the place"); all++; var q = Ask(city, c.Ask(b, 8).ToString()); if ((bool)q["ok"]) held++; else { c.LetGo(); q = Ask(city, c.Ask(b, 8).ToString()); }
                     Whole(city, q, what, type != "Half diamond"); if (!(bool)q["ok"]) continue; var d = Drawn.Of(q["plans"][0], b, c.rotation); var j = d.snapped.FirstOrDefault(x => x.End == h.End); Check(d.snapped.Count == 1 && j.own != null && (j.at.Flat - at).Length < 1 && d.nodes.Count(n => n.joins != null) == (road ? 1 : 2), $"{what}: joined {string.Join(", ", d.snapped.Select(x => x.End))}"); if (j.own == null) continue;
                     // The other road does not move, and the end across from it can't turn it.
                     foreach (var o in d.ends) { var was = plan.ends.First(x => x.own == o.own); if (o.End[0] == h.End[0]) Check(!o.Swings, what + ": turns by its other end"); else Check(Math.Abs(o.at.Flat.x * was.at.Flat.z - o.at.Flat.z * was.at.Flat.x) / was.at.Flat.Length < 6, $"{what}: {o.End} moved aside"); }
@@ -2245,6 +2245,28 @@ internal static class ToolTest
                 Check(shown == to && !g.On, "it does not arrive"); Check(n >= 4, $"only {n} pictures"); Check(t < 1.2, $"it takes {t:0.0} s"); if (longer) Console.WriteLine($"       {name}: {most - near:0} m in all, {n} pictures, {t:0.00} s");
             }
             Check(new Glide().Now(p, p, 0) == p && new Glide().Now(p, null, 0) == p, "nothing to glide, and it does");
+        });
+        Test("tool: a leg that is bent far to the side stays clear of the other road", () =>
+        {
+            // The line of a bent leg goes on straight behind its end. Where that ran over the other highway, far outside, it counted as a crossing: nothing fitted, or the other highway got 330 m longer.
+            foreach (var by in new[] { new V(393, 467), new V(367, 490), new V(337, 518) })
+            {
+                var city = new FakeCity(); Func<string, JObject> ask = more => Ask(city, $"{{'junction':'highway_crosses','at':[0,0],'heading_deg':0,'second_heading_deg':90,'type':'=Turbine','settings':{{'leg_to_ground':0,'sweep_size':190.8,'sweep_roundness':100,'outer_radius':185.4,'swing':18.299,'swing_radius':359.648,'split':162.66,'shared_exits':1{more}}}}}");
+                Func<JObject, double> first = r => r["plans"][0]["ends"].Where(e => ((string)e["setting"]).Contains("@A_")).Max(e => new V((double)e["at"][0], (double)e["at"][2]).Length); var plain = ask("");
+                foreach (int side in new[] { 1, -1 })
+                {
+                    var bent = ask(FormattableString.Invariant($",'leg_bent_ahead@B_ahead':{by.x},'leg_bent_aside@B_ahead':{side * by.z},'leg_bent_was@B_ahead':30")); if (!(bool)plain["ok"] || !(bool)bent["ok"]) { Check(false, $"{by}, side {side}: {Said(plain)} {Said(bent)}"); continue; }
+                    Check(first(bent) < first(plain) + 60, $"{by}, side {side}: the other highway reaches {first(bent):0} m instead of {first(plain):0} m");
+                }
+            }
+        });
+        Test("tool: a flick far out does not fill the memory", () =>
+        {
+            // A ramp flicked far out was asked for bends of 50 km (28 December 2026): each 2.5 m of hundreds of such lines were kept, up to 28 GB.
+            Func<double, double, Track> lay = (far, slant) => RampSolver.Path.Corners("ramp", new[] { new KeyValuePair<V, double>(new V(), 0), new KeyValuePair<V, double>(new V(0, far), slant), new KeyValuePair<V, double>(new V(500, 0), -1.5) }, new[] { 300.0, 300 }, 40, out _);
+            long before = GC.GetAllocatedBytesForCurrentThread(); foreach (double far in new[] { 3e3, 1e5, 1e7, 1e9 }) foreach (double slant in new[] { 0.0101, 0.02, 0.5, 1.6, 3.1 }) foreach (int side in new[] { 1, -1 }) { var t = lay(far * side, slant * side); Check(t == null || t.Length < 60000, $"{far:0}, {slant}: {t?.Length:0} m"); }
+            foreach (double size in new[] { 1e6, 1e9, double.PositiveInfinity, double.NaN }) { bool said = false; try { RampSolver.Path.Lay("ramp", new V(), 0, new[] { Part.Bend(3, size) }, 3); } catch (ArgumentException) { said = true; } Check(said, $"a bend of {size} m is laid"); }
+            double mb = (GC.GetAllocatedBytesForCurrentThread() - before) / 1e6; Check(mb < 40, $"{mb:0} MB");
         });
         Test("tool: roads may end on a bridge for a player", () =>
         {
