@@ -14,6 +14,9 @@ using Path = System.IO.Path;
 /// <summary>Tests what the player's tool decides without the game (src/Tool): texts, settings, aiming, and that its questions give whole plans.</summary>
 internal static class ToolTest
 {
+    /// <summary>What the texts never say: a limit or a lock of somebody.</summary>
+    private const string kNoLimit = @"\b(over|your|the) (your |the )?limits?\b|\byour (own )?locks?\b";
+
     /// <summary>How far the roads of one plan lie from the nearest road of the other, at most.</summary>
     private static double Apart(Drawn a, Drawn b)
     {
@@ -1813,8 +1816,13 @@ internal static class ToolTest
                 Check(x.Value.Length <= 90, $"{x.Key}: {x.Value.Length} letters"); Check(!Regex.IsMatch(x.Value, @"\b(solver|workshop|stubs?|although|the game takes)\b", RegexOptions.IgnoreCase), x.Key + ": " + x.Value);
                 // docs/words.md: ramps are named by their shape. Turns to the left and right swap where traffic drives on the left.
                 Check(!Regex.IsMatch(x.Value, @"\b(left|right)[ -]turns?\b|\bsweeps?\b|\bspokes?\b|\bbends?\b", RegexOptions.IgnoreCase), $"{x.Key}: not one of our words: {x.Value}");
-                Check(x.Value.IndexOf("your limit", StringComparison.OrdinalIgnoreCase) < 0, x.Key + " says \"your limit\" (owner, 26 December 2026: not that)");
+                Check(!Regex.IsMatch(x.Value, kNoLimit, RegexOptions.IgnoreCase), x.Key + ": says what is wrong, not whose limit it is (owner, 26 and 28 December 2026): " + x.Value);
             }
+            // Players also read what the panel and the options page say by themselves, and the mod's page.
+            foreach (string f in Directory.GetFiles(Path.Combine(Source(), "UI"), "*.*js").Concat(Directory.GetFiles(Path.Combine(Source(), "Mod"), "*.cs")).Concat(new[] { Path.Combine(Source(), "Tool/Catalog.cs"), Path.Combine(Source(), "../Properties/PublishConfiguration.xml") }))
+                foreach (string line in File.ReadAllLines(f)) if (!Regex.IsMatch(line, @"^\s*(//|\*|/\*)")) Check(!Regex.IsMatch(line, "[\"'`>][^\"'`]*(" + kNoLimit + ")", RegexOptions.IgnoreCase), Path.GetFileName(f) + ": " + line.Trim());
+            // Each lock that a plan can break says in a few words what is wrong.
+            foreach (string n in Caution.Locks) { Check(Catalog.HasText("OVER_" + n), "no text for " + n); Check(Sheet.General(n) != null, "no row " + n); }
         });
 
         // The same rule where a ramp is taken itself, away from its point.
@@ -1875,7 +1883,7 @@ internal static class ToolTest
                 new[] { "left1 is 44 m above the ground at (1, 2), and 40 m is the most", "HIGH max_height" }, new[] { "loop1 has no place for a pillar over 90 m at (1, 2)", "SPAN longest_span,pillar_gap" }, new[] { "loop1: a bend of 40 m, and 60 m is the least", "TIGHT least_loop_radius" },
                 new[] { "loop_radius 60 is less than least_loop_radius 70: raise the first or lower the second", "TIGHT least_loop_radius" }, new[] { "A+ is 80 m too short for right1", "SHORT " }, new[] { "left1 runs into A+ at (1, 2): there is no room to climb over", "NARROW " }
             }) Check(of(x[0]) == x[1], $"{x[0]}: {of(x[0])}");
-            var steep = new Drawn { steeper = true }; Check(Caution.Of(steep, n => false).Count == 0 && Caution.Clear(steep), "steeper than usual needs no words"); var own = Caution.Of(steep, n => n == "ramp_slope").Single(); Check(own.text == "OVER" && own.limit == "ramp_slope", "steeper than the player allows"); Func<string, Func<string, double?>> lone = k => n => n == k ? 5 : (double?)null; Check(Caution.Limit(steep, lone("ramp_slope")) == "ramp_slope" && Caution.Limit(steep, lone("max_height")) == null && Caution.Limit(new Drawn(), n => 5) == null, "which locked limit a plan breaks");
+            var steep = new Drawn { steeper = true }; Check(Caution.Of(steep, n => false).Count == 0 && Caution.Clear(steep), "steeper than usual needs no words"); var own = Caution.Of(steep, n => n == "ramp_slope").Single(); Check(own.text == "OVER_ramp_slope" && own.limit == "ramp_slope", "steeper than the player allows"); Func<string, Func<string, double?>> lone = k => n => n == k ? 5 : (double?)null; Check(Caution.Limit(steep, lone("ramp_slope")) == "ramp_slope" && Caution.Limit(steep, lone("max_height")) == null && Caution.Limit(new Drawn(), n => 5) == null, "which locked limit a plan breaks");
             // The numbers that always stand there: white, yellow and red, and the worst road counts.
             Func<double, double, Caution.Value> grade = (ramp, road) => { var d = new Drawn(); d.extremes["ramp_slope"] = ramp; d.extremes["highway_slope"] = road; return Caution.Value.Of(d, n => null).Single(); };
             Check(grade(6, 4).state == 0 && grade(6, 4).value == 6, "white"); Check(grade(8, 4).state == 1 && grade(8, 4).value == 8, "yellow"); Check(grade(6, 5.5).state == 1 && grade(6, 5.5).setting == "highway_slope", "the highway is worse"); Check(grade(14, 4).state == 2, "red");
