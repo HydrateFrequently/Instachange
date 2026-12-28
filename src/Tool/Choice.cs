@@ -122,7 +122,7 @@ namespace Instachange
         /// </summary>
         public void Drag(Drawn plan, Drawn.Handle h, bool one, double? to)
         {
-            Hold(plan, true, true); m_Rest = null; m_Single = null; m_Swung = false; if (to == null) return;
+            Hold(plan, true, true); m_Rest = null; m_Single = null; m_Swung = false; if (to == null) return; Chooses(plan, h.knob);
             // It stops at the tightest bend that the player allows, as it does at the end of its slider: below that nothing fits.
             if (h.knob.EndsWith("_radius", StringComparison.Ordinal) && h.knob != "ring_radius" && m_General.TryGetValue(h.knob == "loop_radius" ? "least_loop_radius" : "least_ramp_radius", out double tight)) to = Math.Max(to.Value, tight);
             // The bend and the straights of a right turn that got wider by itself (see Ends.Split) belong together.
@@ -144,6 +144,12 @@ namespace Instachange
             foreach (var x in all) if (x.Key.StartsWith(kSweep, StringComparison.Ordinal)) Pulled(x.Key, x.Value + by); else Fix(x.Key, x.Value + by, kFine);
             if (h.knob == Settings.kOuter && h.value > 1) Grow(plan, h.own, (h.value + by) / h.value);
             if (h.knob == Settings.kOuter) foreach (var x in all) { Lies(plan, x.Key); if (by < 0) Stop(x.Key, x.Value, x.Value + by, x.Key == h.own); }
+        }
+        /// <summary>"Best fit" has no sizes of its own. As soon as one of the shape that it found is pulled, the player has chosen that type, and the size counts for it. Sizes that were set for the type earlier are not in the shape that is shown, so they go.</summary>
+        private void Chooses(Drawn plan, string knob)
+        {
+            if (type != null || Sheet.IsGeneral(knob) || knob == Drawn.kBend) return; var found = Solver.Find(plan.type); if (found == null || found.drawn) return;
+            m_Sizes.Remove(found.name); m_Across.Remove(found.name); if (Across is double size) m_Across[found.name] = size; type = found;
         }
         /// <summary>How many times as far out the right turns are pulled, all alike, until the left turns went along with them. 1 at other times.</summary>
         private double m_Grows = 1;

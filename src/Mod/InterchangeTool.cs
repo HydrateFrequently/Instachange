@@ -314,7 +314,7 @@ namespace Instachange
         /// <summary>Lights the tile of a type in the road menu, without starting anew as a click on it does. For two tiles that are one interchange.</summary>
         private void Show(string type)
         {
-            if (m_Prefab == null || m_Prefab.tile.type == type || !World.GetOrCreateSystemManaged<PrefabSystem>().TryGetPrefab(new PrefabID(nameof(InterchangePrefab), Catalog.Of(type).Prefab), out var p) || !(p is InterchangePrefab tile)) return;
+            var to = type == null ? Catalog.Tiles.First(t => t.type == null) : Catalog.Of(type); if (m_Prefab == null || to == null || m_Prefab.tile == to || !World.GetOrCreateSystemManaged<PrefabSystem>().TryGetPrefab(new PrefabID(nameof(InterchangePrefab), to.Prefab), out var p) || !(p is InterchangePrefab tile)) return;
             m_Prefab = tile; m_ToolSystem.EventPrefabChanged?.Invoke(tile);
         }
 
@@ -409,6 +409,8 @@ namespace Instachange
         private JobHandle Step(JobHandle deps)
         {
             if (m_Joiner.Enabled) m_Joiner.Enabled = false; if (m_Taking != null) return TakeBack(deps);
+            // A pull on what "Best fit" found chose its type (see Choice.Drag), and taking that back gives it up again: the menu goes along once the mouse is free.
+            if (m_Dragged == null && m_Prefab.tile.type == null != (choice.type == null)) Show(choice.type?.name);
             if (Sheet.Tight != OptionsPage.Tight)
             {
                 Sheet.Tight = OptionsPage.Tight; m_Planner.ForgetMarks(); m_Marked = null; if (!Sheet.Tight) { choice.Raise(); Change(); } // what is shown stays when more is allowed
@@ -814,8 +816,8 @@ namespace Instachange
             else if (h.turns && m_Bending) { choice.TurnSpoke(m_Spoke, m_SpokeFrom + m_BendNow); choice.between = choice.Between(m_Aim); }
         }
 
-        /// <summary>The ramp that is pulled alone has no room to go on with the mouse, also not when other sizes give way.</summary>
-        internal bool Stopped => m_Dragged != null && m_Snap == null && choice.Single && (m_None || Behind);
+        /// <summary>The ramp that is pulled has no room to go on with the mouse, also not when other sizes give way.</summary>
+        internal bool Stopped => m_Dragged != null && m_Snap == null && m_DragTrack != null && (m_None || Behind);
         /// <summary>An outer ramp that has no room further out is laid as far out as it can be, and that counts as an answer.</summary>
         private bool Behind => m_Dragged.Value.knob == Settings.kOuter && m_LiveFor != null && m_Live != null && m_Live.ramps.TryGetValue(m_Dragged.Value.own, out double at) && Math.Abs(m_GoodSize - m_Dragged.Value.value) > kBehind && Math.Abs(at - m_GoodSize) > kBehind;
         private const double kBehind = 5;
