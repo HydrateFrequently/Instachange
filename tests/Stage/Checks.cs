@@ -132,7 +132,11 @@ internal static class Checks
         {
             var p = new Player(Play.Land(0, 5)); p.Pick("Cloverleaf"); if (!p.Place(new V(0, 0))) return "not placed"; Func<string, List<Drawn.Handle>> all = knob => { p.See(p.tool.Target.at); p.Run(12); return p.Points().Where(h => h.knob == knob).OrderBy(h => h.own, StringComparer.Ordinal).ToList(); };
             Func<Drawn.Handle, V> away = h => h.pull ?? h.at.Flat * (1 / h.at.Flat.Length); var outer = all(RampSolver.Settings.kOuter); if (!p.Pull(outer[1], away(outer[1]) * 30, 0.4, true)) return "not caught"; p.Rest(); outer = all(RampSolver.Settings.kOuter); double apart = outer[1].value - outer[0].value, before = outer[0].value; if (apart < 10) return "no difference with Shift";
-            if (how == 1) { p.tool.Set("auto", 1); p.Rest(); outer = all(RampSolver.Settings.kOuter); apart = outer[1].value - outer[0].value; } /* that alone lays everything anew */ string what = how == 0 ? "a pull" : how == 1 ? "a pull with Auto change all" : "a slider"; if (how == 2) { p.tool.Set("fix:loop_radius", 90); p.Rest(); } else { var loop = all("loop_radius")[0]; if (!p.Pull(loop, away(loop) * 40, 0.5)) return "loop not caught"; p.Rest(); }
+            if (how == 1) { p.tool.Set("auto", 1); p.Rest(); outer = all(RampSolver.Settings.kOuter); apart = outer[1].value - outer[0].value; } /* that alone lays everything anew */ string what = how == 0 ? "a pull" : how == 1 ? "a pull with Auto change all" : "a slider"; if (how == 2) { p.tool.Set("fix:loop_radius", 90); p.Rest(); } else { var loop = all("loop_radius")[0]; 
+                // Held still until the loop has followed: on a busy computer it stops short otherwise, and then it pushes nothing.
+                double end = UnityEngine.Time.realtimeSinceStartup + 20; Func<double> gone = () => p.Points().Where(h => h.own == loop.own && h.knob == loop.knob).Select(h => h.value - loop.value).FirstOrDefault();
+                if (!p.Pull(loop, away(loop) * 40, 0.5, false, false)) return "loop not caught"; while (gone() < 15 && UnityEngine.Time.realtimeSinceStartup < end) p.Frame(); p.Hold(false); p.Frame(); p.Keys(false, false); p.Rest();
+            }
             outer = all(RampSolver.Settings.kOuter); if (!p.Good) return what + ": red"; if (how != 1 && outer[0].value - before < 5) return what + ": the loops don't push the outer ramps"; if (Math.Abs(outer[1].value - outer[0].value - apart) > 2) return $"{what}: the difference goes from {apart:0.0} to {outer[1].value - outer[0].value:0.0}"; p.tool.Set("undo", 1); p.Rest(); outer = all(RampSolver.Settings.kOuter); if (Math.Abs(outer[1].value - outer[0].value - apart) > 2) return $"{what}, taken back: the difference is {outer[1].value - outer[0].value:0.0}, not {apart:0.0}";
         }
         {
@@ -154,7 +158,7 @@ internal static class Checks
             // The mouse holds still until the ramp has followed: let go before that, a pull may move nothing, and then there is no difference to keep.
             if (!p.Pull(ramp, (ramp.pull ?? ramp.at.Flat * (1 / ramp.at.Flat.Length)) * first, 0.5, true, false)) return "not caught"; while (gone() < 8 && UnityEngine.Time.realtimeSinceStartup < end) p.Frame(); p.Hold(false); p.Frame(); p.Keys(false, false); p.Rest();
             double was = apart(); if (was * first <= 0 || Math.Abs(was) < 3) return $"{first}: no difference with Shift"; string so = $"Shift by {first}: apart {was:0.0}";
-            foreach (var (knob, which, by) in new[] { (RampSolver.Settings.kOuter, 1, 20.0), ("loop_radius", 0, 25), ("loop_radius", 0, -20) })
+            foreach (var (knob, which, by) in new[] { (RampSolver.Settings.kOuter, 1, 20.0), ("loop_radius", 0, 25), ("loop_radius", 0, -20), ("loop_radius", 0, 15) })
             {
                 if (!pull(all(knob)[which], by, false)) return $"{knob}: not caught"; if (!p.Good) return $"{so}, {knob}: red"; double now = apart(); so += $", {knob} by {by} {now:0.0}"; var o = all(RampSolver.Settings.kOuter); if (Math.Abs(o[1].value - o[2].value) > 1 || Math.Abs(o[1].value - o[3].value) > 1) return so + ": the others are no longer alike";
                 // One that runs inside its loop may stay behind where it has no room further out. It never comes closer to the others.
