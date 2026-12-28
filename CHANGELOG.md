@@ -56,7 +56,7 @@ There are 25 types now. The mirrored trumpet and the mirrored folded diamond are
 
 ## Search
 - Finds a solution faster.
-- A shape that does not fit stays on the map in red, with a short reason, so you can fix it.
+- If no solution is found, the interchange turns red but stays on the map, so you can keep shaping it.
 
 ## Options
 - **Allow tight curves:** shrink interchanges below realistic sizes.

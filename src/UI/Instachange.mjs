@@ -195,7 +195,7 @@ function Group({ title, children }) { return h("div", { className: "instachange-
 function Status({ s, texts }) {
     const { t } = texts, p = s.plan, word = x => isNaN(x) ? texts.setting(x) : x; // a number, or a setting's name
     const [kind, text] = s.over ? ["bad", t(`OVER_${s.over}`)] : s.near && s.ready ? ["good", t(p && !p.clear ? "POSSIBLE" : "NEAR_READY")] : s.refused && s.holds ? ["bad", t("HOLDS")] : s.refused ? ["bad", s.missing > 0 ? t("MISSING", { N: s.missing }) : t(s.refused)] : s.place === "built" ? [s.done === "UNDO_NOT" ? "bad" : "good", t(s.done || "BUILT")] : s.place === "none" ? ["", t("POINT")] : s.searching ? ["", t(p ? "BETTER" : "SEARCHING")] : s.ready && s.size?.missed ? ["", t("NO_SIZE", { A: number(s.size.missed) })] : s.ready ? ["good", t(s.placed ? "READY" : "PIN")] : ["", ""];
-    const advised = s.advice && !s.ready; // it says what to do, so what the red parts and lines are can wait: there is room for four short lines
+    const advised = s.advice && !s.ready; // it says what to do, so the general line and what the red lines are can wait: there is room for four short lines
     const what = [s.found, s.mixed && t("MIXED")].filter(Boolean).join(", ");
     return h(Scrollable, { className: "instachange-status", vertical: true, trackVisibility: "scrollable" }, h("div", { className: "instachange-says-all" },
         h("div", { className: "instachange-first" }, what && h("div", { className: "instachange-found" }, what), h("div", { className: "instachange-says " + kind }, text)),

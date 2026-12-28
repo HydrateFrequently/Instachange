@@ -181,7 +181,7 @@ namespace Instachange
             "CLEAN_DONE", "{N} junctions cleaned up", "CLEAN_KEPT", "{N} kept your own rules", "CLEAN_MISSED", "{N} skipped, not readable",
             "CLEAN_RIGHT", "Nothing to clean up", "CLEAN_NONE", "No interchange found", "CLEAN_CANCELLED", "Cancelled", "CLEAN_UNSAVED", "Save failed. Nothing changed.", "CLEAN_OFF", "Turn on a traffic rule first",
             "PAST", "Red lines show the last shape.",
-            "NEAR", "Red parts don't fit. Drag the points.", "NEAR_READY", "Clearance OK",
+            "NEAR", "Drag the points until it fits.", "NEAR_READY", "Clearance OK",
             "DO_HIGH", "Needs {A} m. Raise “Height limit”.",
             "DO_TIGHT", "Raise “{A}” or lower “{B}”.",
             "DO_BEND", "Lower “Tightest ramp” or “Tightest loop”.",
