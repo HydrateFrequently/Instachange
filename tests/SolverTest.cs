@@ -629,7 +629,7 @@ internal static class SolverTest
             var r = Solver.Recipes.First(x => x.name == name); work.Add(() =>
             {
                 var s = Place(r, 90, 0, 40); var rail = Track.Through("railway", Kind.Fixed, new[] { new V(-140, -1500), new V(-140, 1500) }, 5, new[] { 0.0, 0 }); rail.width = 10; s.through.Add(rail);
-                var q = Solver.Run(s, r); Check(q.Best != null, $"{name} with a railway: {q.Why}"); if (q.Best != null) { Sound(name + " with a railway", q.Best); Check(q.Best.Top >= 9.5, name + " goes over the railway"); }
+                var q = Solver.Run(s, r); Check(q.Best != null, $"{name} with a railway: {q.Why}"); if (q.Best != null) { q.Best.Trim(); Sound(name + " with a railway", q.Best); Check(q.Best.Top >= 9.5, name + " goes over the railway"); }
             });
         }
         // A case written down and read again gives the same answer, also with land and an outline.

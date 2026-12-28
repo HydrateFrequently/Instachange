@@ -465,11 +465,11 @@ namespace RampSolver
         public Mouth Out(Track ramp) => mouths.FirstOrDefault(m => m.ramp == ramp && m.leaves);
         public Mouth In(Track ramp) => mouths.FirstOrDefault(m => m.ramp == ramp && !m.leaves);
 
-        /// <summary>From where to where a highway or road is needed: by ramps, extra lanes, and with meetings by roads above and below it. False when nothing needs it.</summary>
+        /// <summary>From where to where a highway or road is needed: by ramps, extra lanes, and with meetings by roads above and below it. False when nothing needs it. Of a ramp of two lanes whose first one runs on, the other still has to end.</summary>
         public bool Needs(Track t, bool above, out double from, out double to)
         {
             double lo = 1e9, hi = -1e9; Action<double> need = s => { if (s < lo) lo = s; if (s > hi) hi = s; };
-            foreach (var m in mouths) if (m.host == t) { need(m.station); if (m.side != Side.On && !m.runs && !t.both) need(m.station + (m.leaves ? -1 : 1) * Lane(m.leaves)); }
+            foreach (var m in mouths) if (m.host == t) { need(m.station); if (m.side != Side.On && (!m.runs || Lanes(m.ramp, m.leaves ? m.ramp.first + 1 : m.ramp.Last - 1, out _, 5) > 1) && !t.both) need(m.station + (m.leaves ? -1 : 1) * Lane(m.leaves)); }
             foreach (var j in joints) if (Array.IndexOf(j.names, t.name) >= 0) for (int i = 0; i < t.Count; i++) if ((t.p[i] - j.at).Length < Math.Min(20, j.reach)) need(t.Station(i));
             if (above) foreach (var m in meetings) if (m.a == t || m.b == t) { var l = m.a == t ? m.ia : m.ib; need(t.Station(l.Min())); need(t.Station(l.Max())); }
             if (bent.TryGetValue(t.name, out double far)) { need(-far); need(far); }
