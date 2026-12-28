@@ -2307,6 +2307,16 @@ internal static class ToolTest
             }
             Check(fits > 0, $"{type}: nothing fits with any other {h.knob}");
         });
+        // With Size set each later change laid them anew, at rest, so letting another size go moved them by 155 m (replay of the owner's evening, 28 December 2026). Size itself lays them anew: see the stage check about a wide Turbine.
+        foreach (var (type, by) in new[] { ("Turbine", 250.0), ("Stack", 80) }) Test($"tool: while Size is set another change leaves the right turns where they were pulled to, {type}", () =>
+        {
+            var city = new FakeCity(); var c = Pick(type); var a = Aim.At(city, new V(), c); var p = Plan(city, c, a, type, true); if (p == null) return; var h = p.Handles().First(x => x.knob == Settings.kOuter); c.Drag(p, h, false, h.value + by);
+            var r = Ask(city, c.AskOn(a, p, false, 5).ToString()); Check((bool)r["ok"], $"{by} m further out it doesn't fit"); if (!(bool)r["ok"]) return; var wide = Drawn.Of(r["plans"][0], a, 0);
+            // The other six numbers are where one lay before it had to make way: there it may go back.
+            foreach (var x in wide.turns.Properties()) x.Value = new JArray(x.Value.Take(Corner.kNumbers)); c.FreeAll(a); c.Size(p.across); Check(c.AskOn(a, wide, false, 5)["right_turns"] == null, "Size keeps them");
+            c.Fix("outer_radius", wide.used["outer_radius"]); c.Hold(wide); c.Free("outer_radius"); r = Ask(city, c.AskOn(a, wide, false, 5).ToString()); Check((bool)r["ok"], "with the radius let go it doesn't fit"); if (!(bool)r["ok"]) return; var d = Drawn.Of(r["plans"][0], a, 0);
+            foreach (string ramp in Turns(wide)) Check(Shifted(wide, d, ramp) < 5, $"{ramp} moves by {Shifted(wide, d, ramp):0} m");
+        });
         Test("tool: right turns that differ are taken only where nothing alike fits", () =>
         {
             var city = new FakeCity(); Func<int, bool, JObject> asks = (bend, hurry) => new JObject { ["type"] = "=Turbine", ["junction"] = "highway_crosses", ["at"] = new JArray(0, 0), ["heading_deg"] = 0, ["second_heading_deg"] = 89, ["second_bend_radius"] = bend, ["second_bend_behind_radius"] = 0, ["hurry"] = hurry, ["seconds"] = 5,
