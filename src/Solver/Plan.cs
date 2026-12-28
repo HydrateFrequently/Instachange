@@ -81,6 +81,8 @@ namespace RampSolver
         /// <summary>Settings that are not as they were asked for, because the roads that are there lie otherwise.</summary>
         public readonly Dictionary<string, double> lies = new Dictionary<string, double>();
 
+        /// <summary>Which way a leg that bends takes its ramps along, see Warp.kWays.</summary>
+        internal int bends;
         /// <summary>A pull is going on.</summary>
         internal bool moving;
         /// <summary>The levels of single ramps that were asked for, and how high those then lie at least. See Stack.</summary>
@@ -614,9 +616,9 @@ namespace RampSolver
         /// Ends the highways and roads a little after the last thing that needs them: a ramp, an extra lane, or a bridge that has to come down.
         /// After that a carriageway eases over to where its leg wants it. node: where such a road may end, for one that is there already: gets the road, a
         /// distance and a direction, and gives the next such distance. aside: how far to its right the old road lies there. into: the lanes that the old road has in
-        /// this direction when it is one road for both, otherwise 0. shown: Plan.rests of the plan that is shown now, so that new roads end where they do there (see Rest). moving: that one is being changed.
+        /// this direction when it is one road for both, otherwise 0. shown: Plan.rests of the plan that is shown now, so that new roads end where they do there (see Rest). moving: that one is being changed. stay: only one leg bends, so the others end no nearer than there.
         /// </summary>
-        public void Trim(Func<Track, double, int, double> node = null, Func<Track, double, double> aside = null, Func<Track, int> into = null, IReadOnlyDictionary<string, double[]> shown = null, bool moving = false)
+        public void Trim(Func<Track, double, int, double> node = null, Func<Track, double, double> aside = null, Func<Track, int> into = null, IReadOnlyDictionary<string, double[]> shown = null, bool moving = false, bool stay = false)
         {
             if (m_Trimmed) return; m_Trimmed = true;
             var span = new Dictionary<Track, double[]>(); var full = new Dictionary<Track, double[]>(); var shortest = new Dictionary<Track, double[]>(); // without a stub: with ends that are level, and as far as something needs it
@@ -632,14 +634,15 @@ namespace RampSolver
                         if (shown != null && shown.TryGetValue(t.name, out var was)) 
                         {
                             // An end that was pulled counts from there also when it is let go, or it would jump then.
-                            Func<int, bool> own = end => moving || Math.Abs(Asked(Stub(t, end)) - kLeast) > 0.05; bool on = own(-1), off = own(1); lo = Rest(t, -1, lo, least, was[0] + least - was[2], on); hi = Rest(t, 1, hi, most, was[1] + most - was[3], off);
+                            Func<int, bool> own = end => moving || stay || Math.Abs(Asked(Stub(t, end)) - kLeast) > 0.05; bool on = own(-1), off = own(1); lo = Rest(t, -1, lo, least, was[0] + least - was[2], on, stay); hi = Rest(t, 1, hi, most, was[1] + most - was[3], off, stay);
                             if (limits.legToGround < 0.5) { if (!on) lo = Even(t, -1, lo); if (!off) hi = Even(t, 1, hi); }
+                            if (stay) { lo = Math.Min(lo, was[0]); hi = Math.Max(hi, was[1]); }
                         }
                         rests[t.name] = new[] { lo, hi, least, most };
                     }
                 }
                 double a = lo, b = hi; if (t.kind == Kind.Main && t.floor == null && Built(t, out double near, out double far, false)) { a = Math.Max(lo, near); b = Math.Min(hi, far); }
-                full[t] = new[] { lo, hi }; shortest[t] = new[] { a, b }; if (goals.Any(g => Leads(g, t, -1, lo, hi))) lo = a; if (goals.Any(g => Leads(g, t, 1, lo, hi))) hi = b; lo = Math.Min(a, lo + Gives(t, -1)); hi = Math.Max(b, hi - Gives(t, 1)); span[t] = new[] { Ends(t, -1, lo, hi), Ends(t, 1, lo, hi) };
+                full[t] = new[] { lo, hi }; shortest[t] = new[] { a, b }; if (goals.Any(g => Leads(g, t, -1, a, b))) lo = a; if (goals.Any(g => Leads(g, t, 1, a, b))) hi = b; lo = Math.Min(a, lo + Gives(t, -1)); hi = Math.Max(b, hi - Gives(t, 1)); span[t] = new[] { Ends(t, -1, lo, hi), Ends(t, 1, lo, hi) };
             }
             foreach (var t in span.Keys) foreach (int end in new[] { -1, 1 })
             {
@@ -712,13 +715,13 @@ namespace RampSolver
         /// <summary>
         /// Where a new road ends when it is shown with an end already. On hills it meets the ground at several places, and the first of them comes and goes with every small change, by hundreds of metres.
         /// So the end stays as far from what needs the road as it is while the road lies on the ground there, or else goes to the nearest place where it does. moving: until the change is over it stays also where the road is a bridge.
-        /// usual: where it would end by itself. need: as far as something needs the road. was: where it is shown, moved along with the need.
+        /// stay: also on level land, where a leg beside it bends. usual: where it would end by itself. need: as far as something needs the road. was: where it is shown, moved along with the need.
         /// </summary>
-        private double Rest(Track t, int end, double usual, double need, double was, bool moving)
+        private double Rest(Track t, int end, double usual, double need, double was, bool moving, bool stay)
         {
             if (t.y == null || Stumps.At(this, t, end) != null) return usual; double want = end < 0 ? Math.Min(was, need) : Math.Max(was, need); if (want < t.first || want > t.Last) return usual;
             // On level land it ends by itself where both directions are level, and would only stay longer than that after a size was larger for a while. Also while it is moving, or the ends would go there with a jump after letting go.
-            if (!Uneven && limits.legToGround < 0.5) return usual;
+            if (!Uneven && limits.legToGround < 0.5 && !stay) return usual;
             Func<int, double> off = n => t.y[n] - Floor(t, n); int from = t.Index(want); double r = usual;
             if (Math.Abs(off(from)) <= kRests) r = want;
             else if (moving) { int n = from; while (n > 0 && n < t.Count - 1 && off(n) < -kRests) n += end; r = n == from ? want : t.Station(n); }

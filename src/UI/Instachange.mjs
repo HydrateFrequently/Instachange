@@ -272,6 +272,8 @@ function Panel({ s }) {
             h(Tooltip, { tooltip: t(other + "_HINT") }, h("div", null, h(Button, { variant: "flat", className: "instachange-button", onSelect: () => click("advanced", s.advanced ? 0 : 1) }, t(other))))),
         h("div", { className: "instachange-lines", onMouseDown: () => { mouse.current = true; } },
             h(Line, { title: t("SNAP") }, toggle(texts, s, "snapRoads", "Media/Tools/Snap Options/ExistingGeometry.svg", "SNAP_ROADS"), toggle(texts, s, "snapEnds", icon("ends"), "SNAP_ENDS")),
+            h(Line, { title: t("LEGS") }, [["Straight", "LEGS_STRAIGHT"], ["SimpleCurve", "LEGS_CURVE"]].map(([file, tip], i) =>
+                h(ToolButton, { key: tip, src: `Media/Tools/Net Tool/${file}.svg`, selected: s.legs === i, tooltip: t(tip), onSelect: () => click("legs", i) }))),
             road && h(Line, { title: t("THROUGH") }, [[icon("through-highway"), t("THROUGH_HIGHWAY")], [icon("through-single"), t("THROUGH_SINGLE")], [icon("through-avenue"), t("THROUGH_AVENUE")]].map(([src, tooltip], i) =>
                 h(ToolButton, { key: i, src, selected: s.through === i, disabled: s.place === "highway" || crossing, tooltip, onSelect: () => click("through", i) }))),
             h(Line, { title: t("PREFER") }, toggle(texts, s, "compact", icon("compact")), toggle(texts, s, "flow", icon("flow")), toggle(texts, s, "low", icon("low"))),

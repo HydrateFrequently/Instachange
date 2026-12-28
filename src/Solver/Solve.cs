@@ -24,7 +24,8 @@ namespace RampSolver
         private static List<Recipe> s_All;
         /// <summary>Told of the first fault of each answer: the tests fail on it.</summary>
         public static Action<string, Exception> broke;
-        public static IReadOnlyList<Recipe> Recipes => s_All ?? (s_All = Crossings.All().Concat(Ends.All()).Concat(Roads.All()).Concat(Rings.All()).ToList());
+        public static IReadOnlyList<Recipe> Recipes => s_All ?? (s_All = Crossings.All().Concat(Ends.All()).Concat(Roads.All()).Concat(Rings.All()).Select(r => { r.squarely = r.joins == "road" && s_Squarely.Any(x => r.name.StartsWith(x, StringComparison.Ordinal)); return r; }).ToList());
+        private static readonly string[] s_Squarely = { "Diamond", "Half diamond", "Double roundabout", "Single point", "Diverging diamond", "Roundabout" };
 
         private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Recipe> s_Mixed = new System.Collections.Concurrent.ConcurrentDictionary<string, Recipe>();
         /// <summary>A type by its whole name, also one of those that a player mixes (see Mixed), or null. Those are not in Recipes, because nobody picks them from a list.</summary>
@@ -197,12 +198,12 @@ namespace RampSolver
         /// </summary>
         public static Dictionary<string, V[]> Sketch(Site site, Recipe recipe)
         {
-            if (site.tight && site.Tighter() is Site tighter) site = tighter; if (site.Star) recipe = recipe.At(site.Between(out _).Min() * 180 / Math.PI); var knobs = Knobs(site, recipe, out _); if (knobs == null) return null;
+            if (site.tight && site.Tighter() is Site tighter) site = tighter; if (recipe.squarely) site = Warp.Laid(site); if (site.Star) recipe = recipe.At(site.Between(out _).Min() * 180 / Math.PI); var knobs = Knobs(site, recipe, out _); if (knobs == null) return null;
             Func<string, double> get = name => { int one = name.IndexOf('@'); if (one >= 0 && site.given.TryGetValue(name, out var own)) return own[own.Length == 3 ? 1 : 0]; string all = one < 0 ? name : name.Substring(0, one); return knobs.First(k => k.name == all).usual; };
             var inner = site.flipped ? site.Turned() : site; var plan = recipe.build(inner, get).plan; if (plan == null) { inner = Nearest.Tight(inner); inner.turns = null; inner.moving = false; plan = recipe.build(inner, get).plan; }
-            if (plan != null) { if (site.flipped) plan = plan.Flipped(); return plan.tracks.Where(t => t.kind != Kind.Fixed).ToDictionary(t => t.name, t => t.p.Where((_, i) => i % 2 == 0 || i == t.Count - 1).ToArray()); }
+            if (plan != null) { if (site.flipped) plan = plan.Flipped(); Warp.Of(site)?.Bend(plan); return plan.tracks.Where(t => t.kind != Kind.Fixed).ToDictionary(t => t.name, t => t.p.Where((_, i) => i % 2 == 0 || i == t.Count - 1).ToArray()); }
             // The roads go on from there whatever the ramps do.
-            var r = new Dictionary<string, V[]>(); foreach (var h in new[] { site.a, site.b }) if (h != null) foreach (int side in new[] { 1, -1 }) r[h.middle.name + (side > 0 ? "+" : "-")] = h.middle.Beside("", side * h.gap / 2, false).p; if (site.road != null) r["road"] = site.road.p; return r;
+            var r = new Dictionary<string, V[]>(); site = Warp.Laid(site, true); foreach (var h in new[] { site.a, site.b }) if (h != null) foreach (int side in new[] { 1, -1 }) r[h.middle.name + (side > 0 ? "+" : "-")] = h.middle.Beside("", side * h.gap / 2, false).p; if (site.road != null) r["road"] = site.road.p; return r;
         }
 
         /// <summary>Takes in a try that fits. True when it is the best so far.</summary>
@@ -316,6 +317,7 @@ namespace RampSolver
             /// <summary>One try. It runs on several threads at once, so it only reads what is outside of it.</summary>
             public Look Try(double[] at, int flips)
             {
+                var site = this.site; var inner = this.inner; bool street = site.bends.Any(b => b.road == "road");
                 Func<string, double> Get = name =>
                 {
                     int one = name.IndexOf('@'); if (one < 0) return at[Array.FindIndex(knobs, k => k.name == name)];
@@ -324,15 +326,22 @@ namespace RampSolver
                 var l = new Look(); Pull.s_Stop = site.lenient ? null : stop; // the nearest one is all that can be drawn, so that is always finished
                 try
                 {
-                    var b = recipe.build(inner, Get); string tight = b.why; if (site.lenient && b.plan == null) b = recipe.build(Nearest.Tight(inner), Get); if (site.flipped && b.plan != null) { b.plan = b.plan.Flipped(); b.plan.mirror = true; }
-                    if (b.plan != null) { b.plan.type = recipe.name; b.plan.hurry = site.hurry; b.plan.tighter = site.tighter; b.plan.order = site.swapped; if (!site.Star) foreach (var h in new[] { site.a, site.b }) if (h != null && !b.plan.legs.Any(x => x.middle.name == h.middle.name)) b.plan.legs.Add(h); if (b.plan.roadEnds.Count == 0) b.plan.roadEnds.AddRange(site.roadEnds); }
-                    if (site.lenient && b.plan != null)
+                    // Where the land bends with a leg, a post may just miss its place: then what that adds to the ramps is spread otherwise.
+                    string first = null; for (int way = 0; way == 0 || way < Warp.kWays && l.why != null && site.bends.Count > 0; way++)
                     {
-                        if (b.plan.faults == null) b.plan.faults = new List<Fault>(); b.plan.Note(tight, 4); b.plan.Note(slanted, 1 + slant / 5);
-                        l.why = Nearest.Judge(site, recipe, b.plan, flips);
+                        // One way more for a street: it is bent first, and the interchange laid beside it. For some types that is the first one.
+                        if (way == Warp.kWays - 1 && !street) break; bool laid = street && way == (recipe.squarely ? 0 : Warp.kWays - 1); site = laid ? Warp.Laid(this.site) : this.site; inner = !laid ? this.inner : site.flipped ? site.Turned() : site;
+                        var b = recipe.build(inner, Get); string tight = b.why; if (site.lenient && b.plan == null) b = recipe.build(Nearest.Tight(inner), Get); if (site.flipped && b.plan != null) { b.plan = b.plan.Flipped(); b.plan.mirror = true; }
+                        if (b.plan != null) { b.plan.type = recipe.name; b.plan.bends = street && recipe.squarely ? Math.Max(0, way - 1) : way; b.plan.hurry = site.hurry; b.plan.tighter = site.tighter; b.plan.order = site.swapped; if (!site.Star) foreach (var h in new[] { site.a, site.b }) if (h != null && !b.plan.legs.Any(x => x.middle.name == h.middle.name)) b.plan.legs.Add(h); if (b.plan.roadEnds.Count == 0) b.plan.roadEnds.AddRange(site.roadEnds); }
+                        if (site.lenient && b.plan != null)
+                        {
+                            if (b.plan.faults == null) b.plan.faults = new List<Fault>(); b.plan.Note(tight, 4); b.plan.Note(slanted, 1 + slant / 5);
+                            l.why = Nearest.Judge(site, recipe, b.plan, flips);
+                        }
+                        else l.why = b.why ?? Judge(site, recipe, b.plan, flips);
+                        if (way == 0) first = l.why; if (way == 0 || l.why == null) l.plan = b.plan;
                     }
-                    else l.why = b.why ?? Judge(site, recipe, b.plan, flips);
-                    l.plan = b.plan;
+                    l.why = l.why == null ? null : first;
                 }
                 catch (Pull.Late) { l.late = true; l.why = "no time left"; }
                 catch (Exception e) { l.fault = e; l.why = recipe.name + ": a fault of the mod on this place"; } // One type with a fault must not take the others down with it.
@@ -433,6 +442,7 @@ namespace RampSolver
             }
             Whole.Meet(p); string both = Whole.Wrong(p) ?? Whole.Near(p); if (both != null) return both; p.Mate();
             bool weaves = p.weaves ?? recipe.weaves, back = false; var turns = p.carried.Count > 0 ? new RightTurns(p, site.moving ? site.aside : site.aside * 1.2, weaves, site.loose) : null; string why = turns?.Aside(); if (why != null) return why;
+            var warp = Warp.Of(site); if (warp != null) { why = warp.Bend(p); if (why != null) return why; p.Mate(); turns = null; } // from here on all lies where it will be
             // Whatever way they came to it: a change of a good, even shape doesn't end with an uneven one.
             Func<bool> uneven = () => site.alike && !site.loose && Crossings.Differ(recipe.name, p.turns.Values); if (uneven()) return kUneven;
             if (!weaves) { string w = Weaves(p); if (w != null) return w; }

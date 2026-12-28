@@ -23,12 +23,16 @@ namespace Instachange
             public string track;
             /// <summary>For the end of a road: the entry of the question that bends this side of it, and the direction in which the road leaves the crossing. Null where it can't bend.</summary>
             public string bend; public V way;
+            /// <summary>The same entry for every end, also where a road has no point to bend it.</summary>
+            public string side;
             /// <summary>Which leg it ends, by the direction of its road: see Settings.kLedFrom.</summary>
             public string leg;
             /// <summary>For the end of a leg of a place where many meet: pulled to the side, it turns the leg. Never for a leg that lies on a road that is there: that road says where it goes.</summary>
             public bool turns;
-            /// <summary>The end of a road that turns as a whole when it is pulled to the side. Its bend has a point of its own.</summary>
-            public bool Swings => bend != null && knob == Settings.kStub && !still;
+            /// <summary>The end of a road that can turn as a whole when it is pulled to the side.</summary>
+            public bool Swings => Curves && !still && joins == null;
+            /// <summary>The end of a road whose side can bend when it is pulled to the side, all the way from the crossing. What it does is for the player to choose: see Legs.</summary>
+            public bool Curves => bend != null && knob == Settings.kStub;
             /// <summary>The other end of its road is joined to one that is there, so this one can't turn it.</summary>
             public bool still;
             /// <summary>So many metres it goes on only for its two directions to end at one height. A pull inwards takes them away.</summary>
@@ -40,8 +44,8 @@ namespace Instachange
             /// <summary>Which end of a road it is, as "A_ahead", and whether that is the first road.</summary>
             public string End => own.Substring(own.IndexOf('@') + 1);
             public bool First => End[0] == 'A';
-            public bool Second => bend.StartsWith("second", StringComparison.Ordinal);
-            public bool Behind => bend.IndexOf("behind", StringComparison.Ordinal) > 0;
+            public bool Second => (bend ?? side).StartsWith("second", StringComparison.Ordinal);
+            public bool Behind => (bend ?? side).IndexOf("behind", StringComparison.Ordinal) > 0;
         }
 
         /// <summary>An arrow on the map that takes one of the two roads up or down. to: the order of the roads after that (see Layers).
@@ -137,9 +141,9 @@ namespace Instachange
             foreach (var e in p["ends"] ?? new JArray()) d.ends.Add(new Handle
             {
                 knob = Settings.kStub, own = (string)e["setting"], value = (double)e["length_m"], level = (double?)e["level_m"] ?? 0, perMetre = 1, at = Place(e["at"]),
-                bend = (Place(e["at"]).Flat - (aim?.at ?? new V())).Length < kNear ? null : Bends(aim, (string)e["bend"]), leg = (string)e["leg"], turns = e["bend"] == null && aim?.star == null && (aim?.highway == null || !((string)e["setting"]).Contains("@A_")), way = V.Along((90 - (double)e["heading_deg"]) * Math.PI / 180)
+                bend = (Place(e["at"]).Flat - (aim?.at ?? new V())).Length < kNear ? null : Bends(aim, (string)e["bend"]), side = (string)e["bend"], leg = (string)e["leg"], turns = e["bend"] == null && aim?.star == null && (aim?.highway == null || !((string)e["setting"]).Contains("@A_")), way = V.Along((90 - (double)e["heading_deg"]) * Math.PI / 180)
             });
-            foreach (var e in p["joined_ends"] ?? new JArray()) if (Id.Read((string)e["joins"], out var to)) d.snapped.Add(new Handle { knob = Settings.kStub, own = (string)e["setting"], value = (double)e["length_m"], perMetre = 1, at = Place(e["at"]), leg = (string)e["leg"], joins = to, twoWay = (string)e["two_way"], way = V.Along((90 - (double)e["heading_deg"]) * Math.PI / 180) });
+            foreach (var e in p["joined_ends"] ?? new JArray()) if (Id.Read((string)e["joins"], out var to)) d.snapped.Add(new Handle { knob = Settings.kStub, own = (string)e["setting"], value = (double)e["length_m"], perMetre = 1, at = Place(e["at"]), bend = (Place(e["at"]).Flat - (aim?.at ?? new V())).Length < kNear ? null : Bends(aim, (string)e["bend"]), side = (string)e["bend"], leg = (string)e["leg"], joins = to, twoWay = (string)e["two_way"], way = V.Along((90 - (double)e["heading_deg"]) * Math.PI / 180) });
             for (int i = 0; i < d.ends.Count; i++) { var h = d.ends[i]; h.still = d.snapped.Any(s => s.End[0] == h.End[0]); d.ends[i] = h; }
             foreach (var l in p["lanes"] ?? new JArray()) { P at = Place(l["at"]); V away = Place(l["away"]).Flat - at.Flat; d.lanes.Add(new Handle { knob = (bool)l["entry"] ? kEntry : kLane, track = (string)l["ramp"], value = (double)l["length_m"], perMetre = 1, at = at, pull = away * (1 / Math.Max(1e-6, away.Length)) }); }
             foreach (var r in p["remove"]) if (Id.Read((string)r, out var id)) d.remove.Add(id);
@@ -186,10 +190,15 @@ namespace Instachange
         /// </summary>
         public double Pull(Handle h, V to, ref double bend, ref bool bends)
         {
-            Func<V, double[]> arc = p => { var v = p - aim.at; double d = Math.Max(1, v.Length), a = Math.Max(-1.4, Math.Min(1.4, Math.Atan2(v.Dot(new V(h.way.z, -h.way.x)), v.Dot(h.way)))); return new[] { 2 * Math.Sin(a) / d, Math.Abs(a) < 1e-6 ? d : d * a / Math.Sin(a), d }; };
+            Func<V, double[]> arc = p => { var v = p - aim.at; double d = Math.Max(1, v.Length), a = Math.Max(-kMostTurn, Math.Min(kMostTurn, Math.Atan2(v.Dot(new V(h.way.z, -h.way.x)), v.Dot(h.way)))); return new[] { 2 * Math.Sin(a) / d, Math.Abs(a) < 1e-6 ? d : d * a / Math.Sin(a), d }; };
             var was = arc(h.at.Flat); var now = arc(to); double longer = now[1] - was[1], turn = now[0] - was[0], side = Math.Abs(turn) * now[2] * now[2] / 2; if (h.bend == null) return (to - aim.at).Length - (h.at.Flat - aim.at).Length;
             if (side < Math.Min(kSide, now[2] / 30) && !bends) return longer; bends = true; bend += (h.Behind ? -1000 : 1000) * turn; return Math.Abs(longer) < side / 2 ? 0 : longer;
         }
+
+        /// <summary>How much the side of a road that leaves the crossing at this end bends, as in Choice, when it goes in one curve from the crossing to a place.</summary>
+        public double Arc(Handle h, V to) { V v = to - aim.at; double d = Math.Max(1, v.Length), a = Math.Max(-kMostTurn, Math.Min(kMostTurn, Math.Atan2(v.Dot(new V(h.way.z, -h.way.x)), v.Dot(h.way)))); return (h.Behind ? -1000 : 1000) * 2 * Math.Sin(a) / d; }
+        /// <summary>No end is pulled further round than this, in radians from the direction in which its road leaves the crossing.</summary>
+        private const double kMostTurn = 1.4;
 
         // ---- pulling a ramp ----
 
@@ -323,7 +332,7 @@ namespace Instachange
             }
         }
 
-        /// <summary>Halfway out on each side of a road that can bend. Its end swings the road, this one bends that side.</summary>
+        /// <summary>Halfway out on each side of a road that can bend. It always bends that side, whatever its end does (see Legs).</summary>
         /// <param name="by">So many metres further out than halfway.</param>
         private IEnumerable<Handle> Bends(double by)
         {

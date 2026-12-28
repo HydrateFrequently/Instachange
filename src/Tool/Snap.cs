@@ -14,7 +14,7 @@ namespace Instachange
         /// <summary>So near the end has to come to another one, and so far it has to be pulled to come loose, in metres.</summary>
         public const double kSnap = 40, kLoose = 80;
         /// <summary>Further out no leg reaches: see Place.kMeet. And the most that the two roads may lie at an angle, as its cosine.</summary>
-        private const double kFar = 1290, kAngle = 0.76, kAngleAlone = 0.5;
+        private const double kFar = 1290, kAngle = 0.76, kAngleAlone = 0.5, kInLine = 0.998;
         /// <summary>A leg that bends alone finds its road only when it does not end further to the side than this, as the cosine: see Site.Leg.</summary>
         private const double kSideways = 0.72;
         /// <summary>The two directions of a highway end so far beside each other at most, and one so much further on.</summary>
@@ -36,16 +36,18 @@ namespace Instachange
         public string No { get; private set; }
         /// <summary>This leg bends alone (Shift): the interchange does not turn for it.</summary>
         public readonly bool alone;
+        /// <summary>What its road does to reach another one.</summary>
+        private readonly Legs m_Legs;
         /// <summary>It was joined when it was taken, and has come loose.</summary>
         public bool Loosened { get; private set; }
         /// <summary>It is joined to something else than when it was taken.</summary>
         public bool Changed => Loosened || Link != null && m_Handle.joins == null;
 
         /// <summary>plan: what is shown, and aim: the place, both when the end was taken.</summary>
-        public Snap(Choice choice, Drawn plan, Drawn.Handle handle, Aim aim, bool alone = false)
+        public Snap(Choice choice, Drawn plan, Drawn.Handle handle, Aim aim, bool alone = false, Legs legs = Legs.Curve)
         {
             // Where nothing fitted with an end joined, the plan before that is shown, and there it is free.
-            this.alone = alone && choice.Leads(plan, aim, handle); m_Choice = choice; m_Plan = plan; m_Handle = handle; m_First = handle.joins == null && aim.links.Any(l => l.end == handle.End) ? aim.Without(handle.End) : aim; m_Back = choice.Keep(); aim.Own(plan, choice); m_Rotation = choice.rotation; m_Angle = choice.angle; m_Back();
+            m_Legs = legs; this.alone = alone && choice.Leads(plan, aim, handle); m_Choice = choice; m_Plan = plan; m_Handle = handle; m_First = handle.joins == null && aim.links.Any(l => l.end == handle.End) ? aim.Without(handle.End) : aim; m_Back = choice.Keep(); aim.Own(plan, choice); m_Rotation = choice.rotation; m_Angle = choice.angle; m_Back();
             if (handle.joins != null) Link = aim.links.FirstOrDefault(l => l.end == handle.End) ?? new Aim.Link { id = handle.joins.Value, end = handle.End, at = handle.at.Flat };
         }
 
@@ -58,7 +60,11 @@ namespace Instachange
             No = null; if (Link != null && (to - Link.at).Length < kLoose) return;
             if (Link != null && m_Handle.joins != null) Loosened = true; Link = null; if (!Takes || (to - m_First.at).Length > kFar) return;
             var best = Nearest(city, to, out string no); No = no; if (best == null) return;
-            Put(best); double way = Way(); V off = best.at - m_First.at; No = Math.Cos(way - best.on) < (alone ? kAngleAlone : kAngle) || alone && off.Dot(V.Along(way)) < kSideways * off.Length || !Stumps.Bends(m_First.at, way, best.at, best.on, best.road) ? "SNAP_SHARP" : null; if (No == null) Link = best;
+            Put(best); double way = Way(), curve = Whole ? Curve : 0; V off = best.at - m_First.at;
+            if (Whole) { No = Warp.Joins(m_First.at, way, curve, best.at, best.on, best.road) ? null : "SNAP_SHARP"; if (No == null) Link = best; return; }
+            // A road that stays straight only joins one that lies in the same line.
+            if (m_Legs == Legs.Straight && (Math.Cos(way - best.on) < kInLine || off.Dot(V.Along(way)) < kInLine * off.Length)) { No = "SNAP_LINE"; return; }
+            way -= curve * Around(off.Length, curve); No = Math.Cos(way - best.on) < (alone ? kAngleAlone : kAngle) || alone && off.Dot(V.Along(way)) < kSideways * off.Length || !Stumps.Bends(m_First.at, Way(), best.at, best.on, best.road, curve) ? "SNAP_SHARP" : null; if (No == null) Link = best;
         }
 
         /// <summary>Sets the choice to how it was when the end was taken, except for what is joined now, and gives the place for the question. How long the end is and how far it swings while it is free is not set here.</summary>
@@ -67,7 +73,8 @@ namespace Instachange
         private Aim Put(Aim.Link link)
         {
             m_Back(); if (link == null && !Loosened || link != null && m_Handle.joins != null && !Loosened) return m_First;
-            var a = m_First.Own(m_Plan, m_Choice).Without(m_Handle.End); if (!alone) m_Choice.Unlead(m_Handle); if (link == null) return a; if (alone) m_Choice.Straight(m_Plan, m_Handle, m_First.at); else Swing(link.at); return a.With(link);
+            var a = m_First.Own(m_Plan, m_Choice).Without(m_Handle.End); if (!alone) m_Choice.Unlead(m_Handle); if (link == null) return a;
+            if (Whole) m_Choice.ArchInto(m_Plan, m_Handle, m_First.at, link.at); else { if (m_Legs == Legs.Straight) { m_Choice.Unbow(m_Handle); if (m_Handle.Curves) m_Choice.Bend(m_Handle.Second, m_Handle.Behind, 0); } if (alone || !s_Swings) m_Choice.Straight(m_Plan, m_Handle, m_First.at); else Swing(link.at); } return a.With(link);
         }
 
         /// <summary>
@@ -85,8 +92,18 @@ namespace Instachange
             return aim;
         }
 
+        /// <summary>The leg bends with everything beside it: see Choice.Arch.</summary>
+        public bool Bows => m_Legs == Legs.Curve && !alone && m_Choice.Bends(m_First, m_Handle);
+        /// <summary>It joins another road that way too. One that was bent so stays bent when it is pulled alone.</summary>
+        private bool Whole => Bows || alone && m_Choice.Bowed(m_Handle);
+        /// <summary>Until 28 December 2026 a road turned as a whole when its end was pulled to the side. R wanted it to bend instead, and the slider turns it. Kept until that was played.</summary>
+        internal static readonly bool s_Swings = false;
+        /// <summary>By how many radians its side turns to the right with each metre, and how long it is then up to a place so far away.</summary>
+        private double Curve => (m_Handle.Behind ? -1 : 1) * m_Choice.BendOf(m_Handle.Second, m_Handle.Behind) / 1000;
+        private static double Around(double far, double curve) => Math.Abs(curve) < 1e-9 ? far : 2 * Math.Asin(Math.Min(1, far * Math.Abs(curve) / 2)) / Math.Abs(curve);
+
         /// <summary>The road swings so that its end points at a place, as far as its type allows. Not when its other end is joined.</summary>
-        public void Swing(V to)
+        private void Swing(V to)
         {
             if (Still) return; V now = to - m_First.at; double turn = Math.Atan2(now.x * m_Handle.way.z - now.z * m_Handle.way.x, now.Dot(m_Handle.way)) * 180 / Math.PI;
             // A road that bends does not leave the crossing in the direction of its end, so there it counts from that.

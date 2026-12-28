@@ -53,9 +53,14 @@ namespace RampSolver
         /// so far to its right. The last one is the leg_length that all legs had then: when that changes, this leg gets longer or shorter with them. All four belong together. The first one alone keeps a leg straight that runs into a road that is there.
         /// </summary>
         public const string kLedFrom = "leg_from", kLedAhead = "leg_ahead", kLedAside = "leg_aside", kLedWas = "leg_was";
+        /// <summary>
+        /// Bend one leg all along, and the interchange beside it with it, with "@" and the name of its end: the place where it ends, as above, and the leg_length that all legs had then. All three belong together.
+        /// For a leg that runs into a road that is there the place does not count: it bends all along to get there. See Warp.
+        /// </summary>
+        public const string kBentAhead = "leg_bent_ahead", kBentAside = "leg_bent_aside", kBentWas = "leg_bent_was";
         /// <summary>How far such a place can lie from the crossing.</summary>
         public const double kLedFar = 1290;
-        private static bool Leads(string name) => name == kLedFrom || name == kLedAhead || name == kLedAside || name == kLedWas;
+        private static bool Leads(string name) => name == kLedFrom || name == kLedAhead || name == kLedAside || name == kLedWas || name == kBentAhead || name == kBentAside || name == kBentWas;
 
         /// <summary>Sets one thing. Null when done, otherwise what is wrong with it.</summary>
         public static string Set(Site site, string name, double[] v)
@@ -70,7 +75,7 @@ namespace RampSolver
             }
             if (Leads(name))
             {
-                double from = name == kLedFrom || name == kLedWas ? 0 : -kLedFar; if (!(whole.EndsWith("_ahead", StringComparison.Ordinal) || whole.EndsWith("_behind", StringComparison.Ordinal)) || at < 0 || v.Length != 1 || v[0] < from || v[0] > kLedFar) return FormattableString.Invariant($"{name}@ and the name of a road's end, such as A_ahead: one number, {from:0} to {kLedFar:0}"); site.given[whole] = v; return null;
+                double from = name == kLedFrom || name == kLedWas || name == kBentWas ? 0 : -kLedFar; if (!(whole.EndsWith("_ahead", StringComparison.Ordinal) || whole.EndsWith("_behind", StringComparison.Ordinal)) || at < 0 || v.Length != 1 || v[0] < from || v[0] > kLedFar) return FormattableString.Invariant($"{name}@ and the name of a road's end, such as A_ahead: one number, {from:0} to {kLedFar:0}"); site.given[whole] = v; return null;
             }
             if (Pulls(name))
             {

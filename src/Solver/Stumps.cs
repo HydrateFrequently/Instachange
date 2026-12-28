@@ -84,7 +84,7 @@ namespace RampSolver
     }
 
     /// <summary>Where a leg ends that the player bent by itself, on the middle line of its road. was: how far the roads went on after what needs them when it was put there. Legs that get longer from then on take it along.</summary>
-    public struct Goal { public V at; public double was; public Goal Mirrored() => new Goal { at = new V(-at.x, at.z), was = was }; }
+    public struct Goal { public V at; public double was; internal string leg; public Goal Mirrored() => new Goal { at = new V(-at.x, at.z), was = was }; }
 
     /// <summary>Legs that run into highways that are there.</summary>
     public static class Stumps
@@ -96,10 +96,14 @@ namespace RampSolver
         private static readonly double[] s_Wide = { 1000, 700, 500, 350, 250 }, s_Road = { 1000, 500, 250, 150, 80 };
 
         /// <summary>Whether a straight leg from the crossing can bend into an open end: heading is the direction of the leg there, and to.heading the way on.</summary>
-        public static bool Bends(V from, double heading, V to, double on, bool road)
+        /// <param name="curve">By how many radians the leg turns to the right with each metre: 0 for a straight one.</param>
+        public static bool Bends(V from, double heading, V to, double on, bool road, double curve = 0)
         {
-            double far = (to - from).Length, least = (road ? s_Road : s_Wide).Last(); for (double s = far - 20; s >= 0; s -= 20) if (Bend(from + V.Along(heading) * s, heading, to, on, least) != null) return true; return false;
+            double far = (to - from).Length, least = (road ? s_Road : s_Wide).Last(); for (double s = far - 20; s >= 0; s -= 20) if (Bend(Along(from, heading, curve, s), heading - curve * s, to, on, least) != null) return true; return false;
         }
+
+        /// <summary>A place on a leg that leaves a place in a direction and turns to the right by so many radians with each metre.</summary>
+        private static V Along(V from, double heading, double curve, double s) { double half = curve * s / 2; return from + V.Along(heading - half) * (Math.Abs(half) < 1e-9 ? s : s * Math.Sin(half) / half); }
 
         /// <summary>The same as below for a normal road. Its new middle line is in road.</summary>
         public static string Join(ref Track road, IList<Stump> stumps, double keepAhead = 0, double keepBehind = 0)

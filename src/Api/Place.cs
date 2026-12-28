@@ -24,7 +24,7 @@ namespace Instachange
         public Site site = new Site { tries = 120 };
         public string joins, type;
         /// <summary>See Question.rests.</summary>
-        public Dictionary<string, double[]> rests; public bool moving;
+        public Dictionary<string, double[]> rests; public bool moving, endsStay;
         public V origin;
         public bool left;
         public int city;
@@ -175,7 +175,7 @@ namespace Instachange
         /// <summary>What passes through, the outline, and the mirror.</summary>
         private void Rest(Question q, ICity city)
         {
-            Through(q, city); site.swapped = q.swapped; site.flipped = q.flip; rests = q.rests; moving = q.moving; site.hurry = q.hurry; site.firstFit = q.firstFit; site.anyTurns = q.anyTurns; site.alike = q.alike; site.anew = !q.alike && q.rests == null && q.turns == null && !q.moving && !q.hurry && !q.firstFit; site.asFound = q.asFound; site.beginAt = q.beginAt; site.turns = q.turns; site.homes = q.homes; site.aside = q.aside; site.moving = q.moving;
+            Through(q, city); site.swapped = q.swapped; site.flipped = q.flip; rests = q.rests; moving = q.moving; endsStay = q.endsStay; site.hurry = q.hurry; site.firstFit = q.firstFit; site.anyTurns = q.anyTurns; site.alike = q.alike; site.anew = !q.alike && q.rests == null && q.turns == null && !q.moving && !q.hurry && !q.firstFit; site.asFound = q.asFound; site.beginAt = q.beginAt; site.turns = q.turns; site.homes = q.homes; site.aside = q.aside; site.moving = q.moving;
             if (q.inside != null) { site.inside = q.inside.Select(Local).ToArray(); site.mustStayInside = true; }
             // So far as in the world; the solver knows only traffic on the right.
             if (!left) return;
@@ -387,16 +387,49 @@ namespace Instachange
         /// <summary>Bends the legs that the player led away from their road alone. Not one that runs into a road that is there, nor one that is there itself.</summary>
         private void Led(Question q)
         {
+            site.arms = Arms(q);
             foreach (string name in new[] { "A", "B", "road" })
             {
                 var h = name == "A" ? site.a : site.b; if (name == "road" ? site.road == null || street != null : h == null || h.stays) continue;
                 foreach (int way in new[] { 1, -1 })
                 {
-                    double? ahead = Led(q, Settings.kLedAhead, name, way > 0), aside = Led(q, Settings.kLedAside, name, way > 0), from = Led(q, Settings.kLedFrom, name, way > 0), was = Led(q, Settings.kLedWas, name, way > 0); if (ahead == null || aside == null || from == null || was == null) continue;
-                    var middle = name == "road" ? site.road : h.middle; V at = middle.At(0, out _), to = middle.At(way * 400, out _) - at; if ((name == "road" ? site.roadEnds : h.stumps).Any(s => (s.at - at).Dot(to) > 0) || name == "B" && way > 0 && site.ends) continue;
-                    V end = Stumps.Lead(ref middle, way, from.Value, ahead.Value, aside.Value, name == "road"); if (name == "road") site.road = middle; else h.middle = middle; site.goals.Add(new Goal { at = end, was = was.Value });
+                    Bent(q, name, way); double? ahead = Led(q, Settings.kLedAhead, name, way > 0), aside = Led(q, Settings.kLedAside, name, way > 0), from = Led(q, Settings.kLedFrom, name, way > 0), was = Led(q, Settings.kLedWas, name, way > 0); if (ahead == null || aside == null || from == null || was == null) continue;
+                    var bent = site.bends.FirstOrDefault(b => b.road == name && b.way == way); var middle = bent?.line ?? (name == "road" ? site.road : h.middle); V at = middle.At(0, out _), to = middle.At(way * 400, out _) - at; if ((name == "road" ? site.roadEnds : h.stumps).Any(s => (s.at - at).Dot(to) > 0) || name == "B" && way > 0 && site.ends) continue;
+                    V end = Stumps.Lead(ref middle, way, from.Value, ahead.Value, aside.Value, name == "road"); if (bent != null) { bent.line = middle; site.goals.RemoveAll(g => g.leg == name + way); } else if (name == "road") site.road = middle; else h.middle = middle; site.goals.Add(new Goal { at = end, was = was.Value });
                 }
             }
+        }
+
+        /// <summary>How many degrees lie between the arms of a Y, or 180 for all else.</summary>
+        private double Arms(Question q)
+        {
+            if (joins != "end" || site.a == null || site.a.stays || site.a.stumps.Count > 0) return 180; foreach (var s in q.settings) if (s.Key == Ends.kArms && s.Value.Length == 1) return Math.Min(180, s.Value[0]);
+            return Math.Min(180, Solver.Find((q.type ?? "").TrimStart('='))?.knobs.FirstOrDefault(k => k.name == Ends.kArms)?.usual ?? 180);
+        }
+
+        /// <summary>Bends a leg that the player bent with everything beside it, unless it runs into a road that is there: see Runs.</summary>
+        private void Bent(Question q, string road, int way)
+        {
+            double? ahead = Led(q, Settings.kBentAhead, road, way > 0), aside = Led(q, Settings.kBentAside, road, way > 0), was = Led(q, Settings.kBentWas, road, way > 0); if (ahead == null || aside == null || was == null || Joined(road, way) || road == "B" && way > 0 && site.ends) return;
+            V? end = Warp.Pull(site, road, way, ahead.Value, aside.Value); if (end != null) site.goals.Add(new Goal { at = end.Value, was = was.Value, leg = road + way });
+        }
+        /// <summary>Whether this leg runs into a road that is there.</summary>
+        private bool Joined(string road, int way)
+        {
+            var h = road == "A" ? site.a : site.b; var middle = road == "road" ? site.road : h.middle; V at = middle.At(0, out _), to = middle.At(way * 400, out _) - at; return (road == "road" ? site.roadEnds : h.stumps).Any(s => (s.at - at).Dot(to) > 0);
+        }
+
+        /// <summary>The legs of a road run into others that are there: those that the player bent with everything beside them, all along, and the rest only behind the interchange. Null, or why they can't.</summary>
+        private string Runs(Question q, string road, List<Stump> into)
+        {
+            double keepAhead = Led(q, Settings.kLedFrom, road, true) ?? 0, keepBehind = Led(q, Settings.kLedFrom, road, false) ?? 0; var h = road == "A" ? site.a : site.b; var middle = road == "road" ? site.road : h.middle; V at = middle.At(0, out _);
+            Func<Stump, int> way = s => (s.at - at).Dot(middle.At(400, out _) - at) > 0 ? 1 : -1; Func<List<Stump>, string> join = l =>
+            {
+                if (l.Count == 0) return null; if (road == "road") return Stumps.Join(ref site.road, l, keepAhead, keepBehind); h.keepAhead = keepAhead; h.keepBehind = keepBehind; return Stumps.Join(h, l);
+            };
+            var all = into.Where(s => Led(q, Settings.kBentAhead, road, way(s) > 0) != null).ToList(); if (all.GroupBy(way).Any(g => g.Count() > 1 || into.Count(s => way(s) == g.Key) > 1)) all.Clear();
+            string no = join(into.Except(all).ToList()); if (no != null) return no;
+            foreach (var s in all) { int on = way(s); if (!Warp.Join(site, road, on, s)) { no = join(new List<Stump> { s }); if (no != null) return no; } else if (road != "road") h.stumps.Add(s); } return null;
         }
 
         /// <summary>Where each leg ends: at the highway that it runs into, or with the gap that was given.</summary>
@@ -404,7 +437,7 @@ namespace Instachange
         {
             var wide = new Dictionary<Highway, List<double>>(); var into = new Dictionary<Highway, List<Stump>>(); double least = Math.Max(highway.width, second.width);
             foreach (var leg in q.legs.Where(l => l.road != null)) q.Try<object>(() => { RoadEnd(city, leg.road.Value); return null; });
-            if (site.roadEnds.Count > 0) { string no = Stumps.Join(ref site.road, site.roadEnds, Led(q, Settings.kLedFrom, "road", true) ?? 0, Led(q, Settings.kLedFrom, "road", false) ?? 0); if (no != null) q.problems.Add(new Refusal("place", $"legs: {no}.")); }
+            if (site.roadEnds.Count > 0) { string no = Runs(q, "road", site.roadEnds.ToList()); if (no != null) q.problems.Add(new Refusal("place", $"legs: {no}.")); }
             foreach (var leg in q.legs.Where(l => l.road == null))
                 q.Try<object>(() =>
                 {
@@ -434,7 +467,7 @@ namespace Instachange
                 });
             // In the middle something between them, when nobody said what.
             if (q.gap == null) foreach (var w in wide) w.Key.gap = Clamp(w.Value.Average(), Math.Max(Apart(highway), Apart(second)), Math.Max(least, 40));
-            foreach (var h in into) { string road = h.Key == site.a ? "A" : "B"; h.Key.keepAhead = Led(q, Settings.kLedFrom, road, true) ?? 0; h.Key.keepBehind = Led(q, Settings.kLedFrom, road, false) ?? 0; string no = Stumps.Join(h.Key, h.Value); if (no != null) q.problems.Add(new Refusal("place", $"legs: {no}.")); }
+            foreach (var h in into) { string no = Runs(q, h.Key == site.a ? "A" : "B", h.Value); if (no != null) q.problems.Add(new Refusal("place", $"legs: {no}.")); }
         }
 
         /// <summary>The open end of a normal road that the crossing road runs into: of the segment that was given, the one that is nearest to the crossing.</summary>

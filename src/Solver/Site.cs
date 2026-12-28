@@ -121,6 +121,10 @@ namespace RampSolver
         public Func<V, double> graded;
         /// <summary>Where single legs end that were bent by themselves. The middle lines lead there already.</summary>
         public readonly List<Goal> goals = new List<Goal>();
+        /// <summary>The legs that are bent with everything beside them. The recipes don't see that: see Warp.</summary>
+        public List<Bent> bends = new List<Bent>();
+        /// <summary>For the bent arms of a Y: how many degrees lie between the two. 180 where the first highway runs through.</summary>
+        public double arms = 180;
         /// <summary>It is enough to know that nothing fits, without the whole reason: a try that can't fit ends as soon as that is seen. The answers are the same.</summary>
         public bool hurry;
         /// <summary>Where sizes stay near a value, first each alone goes further and further from it, and the first shape that fits is enough. Nothing else is tried.</summary>
@@ -262,7 +266,7 @@ namespace RampSolver
             r.swapped = swapped; r.flipped = flipped;
             foreach (var g in given) r.given[g.Key] = g.Value;
             foreach (var s in spokes) r.spokes.Add(s.Mirrored());
-            foreach (var s in roadEnds) r.roadEnds.Add(s.Mirrored()); r.goals.AddRange(goals.Select(x => x.Mirrored()));
+            foreach (var s in roadEnds) r.roadEnds.Add(s.Mirrored()); r.goals.AddRange(goals.Select(x => x.Mirrored())); r.bends.AddRange(bends.Select(x => x.Mirrored())); r.arms = arms;
             r.inside = inside?.Select(v => new V(-v.x, v.z)).ToArray();
             return r;
         }
@@ -322,6 +326,8 @@ namespace RampSolver
         /// <summary>Directions it leaves out on purpose.</summary>
         public int missing;
         public bool weaves;
+        /// <summary>Its ramps end in junctions or rings that lie squarely on the street. So a street that is bent (see Warp) is so before the interchange is laid beside it: bent afterwards, they would get out of shape.</summary>
+        public bool squarely;
         /// <summary>Whether a size is about roads that this type does not have now. now: the value of another setting.</summary>
         public bool Idle(string knob, Func<string, double> now)
         {

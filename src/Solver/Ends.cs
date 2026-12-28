@@ -185,6 +185,14 @@ namespace RampSolver
             var m = t > Math.PI ? Turned(h.middle) : h.middle; halves = new[] { Arm(m, false, -bow / 2), Arm(m, true, bow / 2) }; return null;
         }
 
+        /// <summary>The line of one side of the first highway of a Y, before (-1) or behind (1) the crossing, and in which direction it goes out there along that line. See Laid.</summary>
+        internal static Track OneSide(Site site, int way, out int on)
+        {
+            var through = Laid(site, site.arms, out var halves); on = way; if (through != null) return through.middle; bool turned = 2 * Math.PI - site.Angle > Math.PI; on = turned ? -way : way; return halves[on < 0 ? 0 : 1];
+        }
+        /// <summary>By how much each of the two turns away from the highway that ends, as half of Plan.bow.</summary>
+        internal static double Half(Site site) => (Math.PI - Rad(site.arms)) / 2 * (2 * Math.PI - site.Angle > Math.PI ? -1 : 1);
+
         /// <summary>What is there, or runs into what is there, lies as it lies.</summary>
         private static bool Lies(Highway h) => h.stays || h.stumps.Count > 0;
 

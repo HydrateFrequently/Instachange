@@ -236,7 +236,7 @@ namespace RampSolver
         /// <summary>The same for a ramp that moves as a whole, before it is pulled: how many metres to the right, and how many ahead, both seen from its middle.</summary>
         public const string kMoveAside = "move_aside", kMoveAhead = "move_ahead";
         /// <summary>The value of a setting when the traffic of the ramp runs the other way in a mirror. To the right stays to the right.</summary>
-        public static double Turned(string name, double v) => name.StartsWith(kAt + "@", StringComparison.Ordinal) ? 1 - v : name.StartsWith(kMoveAhead + "@", StringComparison.Ordinal) || name.StartsWith(Settings.kLedAside + "@", StringComparison.Ordinal) ? 0 - v : v;
+        public static double Turned(string name, double v) => name.StartsWith(kAt + "@", StringComparison.Ordinal) ? 1 - v : name.StartsWith(kMoveAhead + "@", StringComparison.Ordinal) || name.StartsWith(Settings.kLedAside + "@", StringComparison.Ordinal) || name.StartsWith(Settings.kBentAside + "@", StringComparison.Ordinal) ? 0 - v : v;
         internal const double kFirst = 0.05, kLast = 0.95, kMost = 1500;
         /// <summary>No bend gets tighter than this by a pull, unless the ramp had tighter ones: a loop, and any other ramp. Then so much tighter than it was. And the bend of an S that a pull may make.</summary>
         private const double kLoop = 50, kRamp = 170, kTighter = 0.77, kBack = 1000;
