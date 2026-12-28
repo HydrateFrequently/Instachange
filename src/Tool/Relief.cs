@@ -53,30 +53,36 @@ namespace Instachange
                     then -= kUnder; if (ditch.raised && then <= was) continue; set(i, j, then);
                 }
             });
-            if (roads != null) foreach (var r in roads)
-            {
-                RampSolver.V way = r.to - r.from; double length = way.Length; if (length < 1e-3) continue; way = way * (1 / length); double rise = r.walls ? kWall : kRise, bottom = Math.Min(r.fromY, r.toY) - kUnder, half = Math.Max(r.fromHalf, r.toHalf), top = 0;
-                // Only as far as the land stands above it. That is looked up first near the road, then as far as its sides go.
-                double far = half + kBeside + step.x;
-                for (int pass = 0; pass < 2; pass++)
-                {
-                    int i0 = Math.Max(0, (int)Math.Ceiling((Math.Min(r.from.x, r.to.x) - far - first.x) / step.x) - x), i1 = Math.Min(wide - 1, (int)Math.Floor((Math.Max(r.from.x, r.to.x) + far - first.x) / step.x) - x);
-                    int j0 = Math.Max(0, (int)Math.Ceiling((Math.Min(r.from.z, r.to.z) - far - first.z) / step.z) - z), j1 = Math.Min(deep - 1, (int)Math.Floor((Math.Max(r.from.z, r.to.z) + far - first.z) / step.z) - z);
-                    for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++)
-                    {
-                        double land = heights[i + j * wide] * per + low; if (pass == 0) { top = Math.Max(top, land - bottom); continue; } if (land <= bottom) continue;
-                        double dx = first.x + (x + i) * step.x - r.from.x, dz = first.z + (z + j) * step.z - r.from.z, along = dx * way.x + dz * way.z, t = Math.Max(0, Math.Min(1, along / length)), beyond = Math.Max(0, Math.Max(-along, along - length) - kBeside), aside = Math.Max(0, Math.Abs(dx * way.z - dz * way.x) - r.fromHalf - (r.toHalf - r.fromHalf) * t - kBeside);
-                        double then = r.fromY + (r.toY - r.fromY) * t - kUnder + rise * (beyond + aside); if (then < land - per) set(i, j, then);
-                    }
-                    if (top <= 0) break; far = half + kBeside + top / rise + step.x;
-                }
-            }
+            if (roads != null) foreach (var r in roads) Under(r, on, across, first, step, per, low);
             // Few large parts instead of many small ones.
             for (int q = 0; q < down; q++) for (int p = 0; p < across; p++)
             {
                 if (!on[p + q * across]) continue; int e = p; while (e < across && on[e + q * across]) e++; int f = q + 1; while (f < down && All(on, across, p, e, f)) f++;
                 for (int b = q; b < f; b++) for (int a = p; a < e; a++) on[a + b * across] = false;
                 parts.Add(new[] { p * kPart, q * kPart, Math.Min(wide, e * kPart) - p * kPart, Math.Min(deep, f * kPart) - q * kPart });
+            }
+        }
+
+        /// <summary>Puts the land under one piece of a road. This runs thousands of times in one frame of the game, so it counts in the numbers of the map and makes nothing new.</summary>
+        private void Under(Strip r, bool[] on, int across, RampSolver.V first, RampSolver.V step, double per, double low)
+        {
+            double wx = r.to.x - r.from.x, wz = r.to.z - r.from.z, length = Math.Sqrt(wx * wx + wz * wz); if (length < 1e-3) return; wx /= length; wz /= length; double rise = (r.walls ? kWall : kRise) / per, y = (r.fromY - kUnder - low) / per, climb = (r.toY - r.fromY) / per, wider = r.toHalf - r.fromHalf, beside = Math.Max(r.fromHalf, r.toHalf) + kBeside;
+            double sx = step.x, sz = step.z, ox = first.x + x * sx - r.from.x, oz = first.z + z * sz - r.from.z, bottom = Math.Max(0, y + Math.Min(0, climb)), near = beside + Math.Max(sx, sz), far = near;
+            // First close to it. Only where the land there stands so high above it that its sides reach farther, all of them.
+            for (int pass = 0; pass < 2; pass++)
+            {
+                int i0 = Math.Max(0, (int)Math.Ceiling((Math.Min(0, wx * length) - far - ox) / sx)), i1 = Math.Min(wide - 1, (int)Math.Floor((Math.Max(0, wx * length) + far - ox) / sx)), j0 = Math.Max(0, (int)Math.Ceiling((Math.Min(0, wz * length) - far - oz) / sz)), j1 = Math.Min(deep - 1, (int)Math.Floor((Math.Max(0, wz * length) + far - oz) / sz)), least = (int)bottom, top = 0;
+                for (int j = j0; j <= j1; j++)
+                {
+                    double dz = oz + j * sz; for (int i = i0, k = i0 + j * wide; i <= i1; i++, k++)
+                    {
+                        int land = heights[k]; if (land <= least) continue; if (land > top) top = land; double dx = ox + i * sx, along = dx * wx + dz * wz, aside = dx * wz - dz * wx, t = along / length, away = 0; if (aside < 0) aside = -aside;
+                        if (t < 0) { t = 0; if (-along > kBeside) away = -along - kBeside; } else if (t > 1) { t = 1; if (along - length > kBeside) away = along - length - kBeside; }
+                        aside -= r.fromHalf + wider * t + kBeside; if (aside > 0) away += aside; double then = y + climb * t + rise * away; if (then >= land - 1) continue; heights[k] = then <= 0 ? (ushort)0 : (ushort)(then + 0.5);
+                        int q0 = (j > 0 ? j - 1 : 0) / kPart, q1 = (j + 1 < deep ? j + 1 : j) / kPart, p0 = (i > 0 ? i - 1 : 0) / kPart, p1 = (i + 1 < wide ? i + 1 : i) / kPart; on[p0 + q0 * across] = true; if (p1 != p0) on[p1 + q0 * across] = true; if (q1 != q0) { on[p0 + q1 * across] = true; on[p1 + q1 * across] = true; }
+                    }
+                }
+                far = beside + (top - bottom) / rise + Math.Max(sx, sz); if (top == 0 || far <= near + Math.Max(sx, sz)) break;
             }
         }
 

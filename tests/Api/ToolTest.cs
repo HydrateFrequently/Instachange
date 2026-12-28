@@ -890,7 +890,7 @@ internal static class ToolTest
             var city = new FakeCity(); var c = Pick(type); c.rotation = turn; var a = Aim.At(city, new V(), c); var d = Plan(city, c, a, type); if (d == null) return; const double step = 3.5, high = 1000, low = -100, half = 7; Func<V, double> bumps = v => city.Ground(v) + 0.8 * Math.Sin(v.x / 23) * Math.Cos(v.z / 31) + 0.4;
             var strips = new List<Relief.Strip>(); double far = 0; foreach (var r in d.roads)
             {
-                var curve = new Curved(r.curve[0], r.curve[1], r.curve[2], r.curve[3]); int n = Math.Max(1, (int)Math.Ceiling(curve.Length / 5));
+                var curve = new Curved(r.curve[0], r.curve[1], r.curve[2], r.curve[3]); int n = Math.Max(1, (int)Math.Ceiling(curve.Length / 10));
                 for (int i = 0; i < n; i++) { P p = curve.At(i / (double)n), q = curve.At((i + 1) / (double)n); strips.Add(new Relief.Strip { from = p.Flat, to = q.Flat, fromY = p.y, toY = q.y, fromHalf = half, toHalf = half }); far = Math.Max(far, Math.Max(Math.Max(Math.Abs(p.x), Math.Abs(p.z)), Math.Max(Math.Abs(q.x), Math.Abs(q.z)))); }
             }
             int at = (int)((7000 - far - 60) / step), wide = (int)((2 * far + 120) / step) + 1; var first = new V(-7000, -7000); var was = new ushort[wide * wide]; for (int j = 0; j < wide; j++) for (int i = 0; i < wide; i++) was[i + j * wide] = (ushort)Math.Round((bumps(new V(first.x + (at + i) * step, first.z + (at + j) * step)) - low) / (high - low) * 65535);

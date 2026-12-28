@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Threading.Tasks;
 using Colossal.Mathematics;
 using Game;
@@ -69,18 +70,29 @@ namespace Instachange
             {
                 var ditch = m_Tool.Ditch; int roads = Number(); if (ditch == null && roads == 0) { Off(); return; }
                 if (m_Next != null && m_Next.IsCompleted) { var done = m_Next; m_Next = null; Take(done.Result); }
-                if (m_Next == null && (m_NextDitch != ditch || m_NextSides != m_Tool.choice.Sides || m_NextRoads != roads)) Start(ditch, m_Tool.choice.Sides, roads);
+                if (m_Next == null && (m_NextDitch != ditch || m_NextSides != m_Tool.choice.Sides || m_NextRoads != roads)) { var watch = Stopwatch.StartNew(); Start(ditch, m_Tool.choice.Sides, roads); if (ditch == null && m_Tool.Dragging(out _, out _)) m_Took.Add(watch.Elapsed.TotalMilliseconds); }
+                if (m_Took.Count > 0 && !m_Tool.Dragging(out _, out _)) Told();
                 if (m_Relief != null) Draw();
             }
             catch (Exception e) { m_Broken = true; Off(); Release(); Mod.log.Warn("The preview can't show the land, so only its edges are painted: " + e); }
         }
 
-        /// <summary>0 when the preview has no roads. The game often makes them anew, so this looks at where they are.</summary>
+        /// <summary>How long each new shape of the land has held up the game during this drag, in milliseconds.</summary>
+        private readonly List<double> m_Took = new List<double>();
+
+        /// <summary>After a drag: one line in the log when it was slow.</summary>
+        private void Told()
+        {
+            m_Took.Sort(); double longest = m_Took[m_Took.Count - 1], middle = m_Took[m_Took.Count / 2]; int n = m_Took.Count; m_Took.Clear();
+            if (longest > kLong) Mod.log.Info(FormattableString.Invariant($"Land: {n} new shapes while dragging, longest {longest:0.0} ms, middle {middle:0.0} ms"));
+        }
+
+        /// <summary>0 when the preview has no roads. While something is dragged the game makes them anew all the time, in any order, so only their shape and kind count, and not which entities they are.</summary>
         private int Number()
         {
             if (m_Roads.IsEmptyIgnoreFilter) return 0; uint r = 1;
-            using (var all = m_Roads.ToEntityArray(Allocator.Temp)) using (var shapes = m_Roads.ToComponentDataArray<EdgeGeometry>(Allocator.Temp))
-                for (int i = 0; i < all.Length; i++) { var g = shapes[i]; r = r * 31 + math.hash(new uint4((uint)all[i].Index, (uint)all[i].Version, math.hash(new float3x4(g.m_Bounds.min, g.m_Bounds.max, g.m_Start.m_Left.a, g.m_End.m_Right.d)), math.hash(new float3x2(g.m_Start.m_Right.a, g.m_End.m_Left.d)))); }
+            using (var temps = m_Roads.ToComponentDataArray<Temp>(Allocator.Temp)) using (var kinds = m_Roads.ToComponentDataArray<Composition>(Allocator.Temp)) using (var shapes = m_Roads.ToComponentDataArray<EdgeGeometry>(Allocator.Temp))
+                for (int i = 0; i < shapes.Length; i++) { var g = shapes[i]; var k = kinds[i]; r += math.hash(new uint4((uint)temps[i].m_Flags, math.hash(new int3(k.m_Edge.Index, k.m_StartNode.Index, k.m_EndNode.Index)), math.hash(new float3x4(g.m_Bounds.min, g.m_Bounds.max, g.m_Start.m_Left.a, g.m_End.m_Right.d)), math.hash(new float3x2(g.m_Start.m_Right.a, g.m_End.m_Left.d)))); }
             return r == 0 ? 1 : (int)r;
         }
 
@@ -114,7 +126,7 @@ namespace Instachange
         /// <summary>left, right: the borders.</summary>
         private static void Add(List<Relief.Strip> to, Bezier4x3 left, Bezier4x3 right, float up, bool walls)
         {
-            int n = (int)math.clamp(math.ceil(math.max(math.distance(left.a.xz, left.d.xz), math.distance(right.a.xz, right.d.xz)) / 5f), 1f, 100f); float3 a = left.a, b = right.a;
+            int n = (int)math.clamp(math.ceil(math.max(math.distance(left.a.xz, left.d.xz), math.distance(right.a.xz, right.d.xz)) / 10f), 2f, 100f); float3 a = left.a, b = right.a;
             for (int i = 1; i <= n; i++)
             {
                 float3 c = MathUtils.Position(left, i / (float)n), d = MathUtils.Position(right, i / (float)n), from = (a + b) / 2, end = (c + d) / 2;
@@ -122,7 +134,7 @@ namespace Instachange
             }
         }
 
-        /// <summary>Works out the shape from the heights that the game counts with. A ditch takes a while, so that happens on other threads. For roads alone it is quick, and the land has to go along with them.</summary>
+        /// <summary>Works out the shape from the heights that the game counts with. A ditch takes a while, so that happens on other threads. For roads alone it is quick, and the land has to go along with them. Only when the last one took too long, with very many roads on the ground, the next is made there too and comes a frame later.</summary>
         private void Start(Ditch ditch, double sides, int number)
         {
             m_NextDitch = ditch; m_NextSides = sides; m_NextRoads = number; var data = m_Terrain.GetHeightData(); int2 size = data.resolution.xz; if (!data.isCreated || data.heights.Length != size.x * size.y) return; var roads = Strips();
@@ -131,10 +143,16 @@ namespace Instachange
             // In steps of 64 places, so that the picture for it seldom changes its size.
             float2 low = math.clamp((new float2((float)from.x, (float)from.z) - off) * per, -1f, size + 1), high = math.clamp((new float2((float)to.x, (float)to.z) - off) * per, -1f, size + 1);
             int2 a = math.max(0, (int2)math.floor(low / 64f) * 64), n = math.min(size, (int2)math.ceil(high / 64f) * 64) - a; if (math.any(n < 2)) { Nothing(); return; } // outside of the map, or no roads
-            var now = new ushort[n.x * n.y]; for (int z = 0; z < n.y; z++) NativeArray<ushort>.Copy(data.heights, a.x + (a.y + z) * size.x, now, z * n.x, n.x);
-            var first = new V(off.x + 0.5 / per.x, off.y + 0.5 / per.y); var step = new V(1 / per.x, 1 / per.y); m_NextDug = ditch != null; Func<Relief> work = () => new Relief(ditch, sides, a.x, a.y, n.x, n.y, now, first, step, range.x + range.y, range.y, roads);
-            if (ditch != null) m_Next = Task.Run(work); else Take(work());
+            // Without a ditch the heights are done with once Take has them, so the same room serves again.
+            var now = ditch == null && m_Room?.Length == n.x * n.y ? m_Room : new ushort[n.x * n.y]; if (ditch == null) m_Room = now; for (int z = 0; z < n.y; z++) NativeArray<ushort>.Copy(data.heights, a.x + (a.y + z) * size.x, now, z * n.x, n.x);
+            var first = new V(off.x + 0.5 / per.x, off.y + 0.5 / per.y); var step = new V(1 / per.x, 1 / per.y); m_NextDug = ditch != null; Func<Relief> work = () => { var watch = Stopwatch.StartNew(); var relief = new Relief(ditch, sides, a.x, a.y, n.x, n.y, now, first, step, range.x + range.y, range.y, roads); m_Slow = watch.Elapsed.TotalMilliseconds > kLong; return relief; };
+            if (ditch != null || m_Slow) m_Next = Task.Run(work); else Take(work());
         }
+
+        private ushort[] m_Room;
+        private volatile bool m_Slow;
+        /// <summary>Longer than this, in milliseconds, would be felt while dragging.</summary>
+        private const double kLong = 4;
 
         /// <summary>So far beside a road its sides can reach, in metres.</summary>
         private const double kAround = 25;
@@ -193,6 +211,7 @@ namespace Instachange
 
         private void Off()
         {
+            if (m_Next != null) m_Room = null; // it may still be writing there
             m_Relief = null; m_NextDitch = null; m_NextRoads = 0; m_Next = null; Back();
         }
 
@@ -204,7 +223,7 @@ namespace Instachange
         /// <summary>The copy is large, so it is only there while the tool is.</summary>
         private void Release(bool land = true)
         {
-            if (m_Copy != null) { m_Copy.Release(); UnityEngine.Object.Destroy(m_Copy); m_Copy = null; } if (land && m_Land != null) { UnityEngine.Object.Destroy(m_Land); m_Land = null; }
+            if (m_Copy != null) { m_Copy.Release(); UnityEngine.Object.Destroy(m_Copy); m_Copy = null; } if (land) m_Room = null; if (land && m_Land != null) { UnityEngine.Object.Destroy(m_Land); m_Land = null; }
         }
     }
 }
