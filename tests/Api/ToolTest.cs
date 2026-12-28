@@ -2307,6 +2307,34 @@ internal static class ToolTest
             }
             Check(fits > 0, $"{type}: nothing fits with any other {h.knob}");
         });
+        // Which road is on top changed on the way of a pull, and changed back when it was let go: a highway came up by 20 m, and its end went 505 m further out to where both directions are level (replay of the owner's Turbine, 28 December 2026).
+        foreach (var (type, bridge) in new[] { ("Cloverstack", "left1/left3"), ("Stack", "left2/left4") }) Test($"tool: the road that is on top stays there when a pull is let go, {type}", () =>
+        {
+            var city = new FakeCity(); var c = Pick(type); var a = Aim.At(city, new V(), c); var p = Plan(city, c, a, type, true); if (p == null) return; Func<Drawn, bool> other = d => d.swapped.Contains(bridge); Func<Drawn, string[]> turned = d => other(d) ? d.swapped.Where(x => x != bridge).ToArray() : d.swapped.Append(bridge).ToArray();
+            // On the way: the same shape with that bridge the other way round.
+            c.Hold(p, true, true); var q = c.AskOn(a, p, true, 3); q["swapped"] = new JArray(turned(p)); var r = Ask(city, q.ToString()); Check((bool)r["ok"], "the other way round it doesn't fit"); if (!(bool)r["ok"]) return; var way = Drawn.Of(r["plans"][0], a, 0); Check(other(way) != other(p) && Apart(p, way) > 100, "the other way round is the same, so this shows nothing");
+            r = Ask(city, c.AskOn(a, way, false, 3).ToString()); Check((bool)r["ok"], "let go it doesn't fit"); if (!(bool)r["ok"]) return; var d = Drawn.Of(r["plans"][0], a, 0); Check(other(d) == other(way), $"{bridge} changes back"); Check(Apart(way, d) < 1, $"a road moves by {Apart(way, d):0} m when it is let go");
+        });
+        Test("tool: the other road goes on top when a pull is let go where it doesn't fit as it is shown", () =>
+        {
+            int changed = 0; foreach (string type in new[] { "Turbine", "Stack" })
+            {
+                var city = new FakeCity(); var c = Pick(type); var a = Aim.At(city, new V(), c); var p = Plan(city, c, a, type, true); if (p == null) return; var names = p.roads.Select(x => x.track).Where(x => x != null && !x.StartsWith("right", StringComparison.Ordinal)).Distinct().ToList();
+                foreach (string x in names.Where(n => n.StartsWith("left", StringComparison.Ordinal))) foreach (string y in names.Where(n => string.CompareOrdinal(n, x) < 0))
+                {
+                    // The names of both ways: only the one that isn't usual counts, and a pair that doesn't cross counts for nothing.
+                    string[] two = { x + "/" + y, y + "/" + x }; bool was = p.swapped.Any(two.Contains); c.Hold(p, true, true); var shown = Plan(city, c, a, type, true); shown.swapped = was ? p.swapped.Except(two).ToArray() : p.swapped.Concat(two).ToArray();
+                    var r = Ask(city, c.AskOn(a, shown, false, 3).ToString()); Check((bool)r["ok"], $"{type}, {two[0]}: red. {Said(r)}"); if (!(bool)r["ok"]) continue; var d = Drawn.Of(r["plans"][0], a, 0); Check(!d.steeper, $"{type}, {two[0]}: steeper than usual"); Check(d.top < 40.5, $"{type}, {two[0]}: {d.top:0} m high"); if (d.swapped.Any(two.Contains) == was) changed++;
+                }
+            }
+            Check(changed > 0, "every bridge fits both ways, so this shows nothing");
+            // Shown it is as high as the limit allows, and the land under the middle is lower by a few metres: then it fits only with another bridge the other way round.
+            var land = new FakeCity(); var k = Pick("Stack"); var at = Aim.At(land, new V(), k); var s = Plan(land, k, at, "Stack", true); if (s == null) return; k.Hold(s, true, true); var one = k.AskOn(at, s, true, 3); one["swapped"] = new JArray(s.swapped.Except(new[] { "left2/left4" })); var high = Drawn.Of(Ask(land, one.ToString())["plans"][0], at, 0); Check(high.top > 39 && s.top < 38, $"{s.top:0.0} and {high.top:0.0} m high, so this shows nothing");
+            Func<Drawn, IEnumerable<string>> bridges = d => d.swapped.Where(x => !x.EndsWith(" up", StringComparison.Ordinal)).OrderBy(x => x, StringComparer.Ordinal);
+            foreach (double dip in new[] { 0.0, 2, 4 }) { land = new FakeCity { ground = v => 500 - dip * Math.Exp(-v.Length * v.Length / 90000) }; at = Aim.At(land, new V(), k); k.Hold(high, true, true); var r = Ask(land, k.AskOn(at, high, false, 5).ToString()); Check((bool)r["ok"], $"a dip of {dip} m it is red. {Said(r)}"); if (!(bool)r["ok"]) continue; var d = Drawn.Of(r["plans"][0], at, 0); Check(d.top < 40.5 && !d.steeper, $"a dip of {dip} m: {d.top:0.0} m high, steeper {d.steeper}"); Check(bridges(d).SequenceEqual(bridges(high)) == (dip == 0), $"a dip of {dip} m: {string.Join(" ", bridges(d))}"); }
+            // Out of a shape that is red or too steep nothing holds the bridges that it has.
+            at = Aim.At(new FakeCity(), new V(), k); foreach (string wrong in new[] { "", "red", "steeper" }) { k.Hold(s, true, true); high.steeper = wrong == "steeper"; if (wrong == "red") high.breaks.Add(null); var kept = k.AskOn(at, high, false, 1)["swapped"].Select(x => (string)x); Check(kept.SequenceEqual(wrong == "" ? high.swapped : s.swapped), $"{wrong}: the wrong bridges are asked for"); if (wrong == "red") high.breaks.Clear(); }
+        });
         // With Size set each later change laid them anew, at rest, so letting another size go moved them by 155 m (replay of the owner's evening, 28 December 2026). Size itself lays them anew: see the stage check about a wide Turbine.
         foreach (var (type, by) in new[] { ("Turbine", 250.0), ("Stack", 80) }) Test($"tool: while Size is set another change leaves the right turns where they were pulled to, {type}", () =>
         {
