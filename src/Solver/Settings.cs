@@ -62,6 +62,13 @@ namespace RampSolver
         public const string kBentAhead = "leg_bent_ahead", kBentAside = "leg_bent_aside", kBentWas = "leg_bent_was";
         /// <summary>How far such a place can lie from the crossing.</summary>
         public const double kLedFar = 1290;
+        /// <summary>What a question of the tool may say for one road end: a pull and a bend together can lead further than that. The same for a ramp that is pulled.</summary>
+        internal static double Within(string own, double v)
+        {
+            int at = own.IndexOf('@'); string name = at < 0 ? own : own.Substring(0, at); if (at >= 0 && name == kStub) { var r = s_Rules.First(x => x.name == name); return Math.Max(r.least, Math.Min(r.most, v)); }
+            if (at >= 0 && Pulls(name)) return name == Pull.kAt ? Math.Max(Pull.kFirst, Math.Min(Pull.kLast, v)) : Math.Max(-Pull.kMost, Math.Min(Pull.kMost, v));
+            return !Leads(name) ? v : double.IsNaN(v) ? 0 : Math.Max(name == kLedFrom || name == kLedWas || name == kBentWas ? 0 : -kLedFar, Math.Min(kLedFar, v));
+        }
         private static bool Leads(string name) => name == kLedFrom || name == kLedAhead || name == kLedAside || name == kLedWas || name == kBentAhead || name == kBentAside || name == kBentWas;
 
         /// <summary>Sets one thing. Null when done, otherwise what is wrong with it.</summary>

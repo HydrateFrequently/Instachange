@@ -407,7 +407,7 @@ namespace Instachange
                     var bent = site.bends.FirstOrDefault(b => b.road == name && b.way == way); var middle = bent?.line ?? (name == "road" ? site.road : h.middle); V at = middle.At(0, out _), to = middle.At(way * 400, out _) - at; if ((name == "road" ? site.roadEnds : h.stumps).Any(s => (s.at - at).Dot(to) > 0) || name == "B" && way > 0 && site.ends) continue;
                     V end = Stumps.Lead(ref middle, way, from.Value, ahead.Value, aside.Value, name == "road"); if (bent != null) { bent.line = middle; site.goals.RemoveAll(g => g.leg == name + way); } else if (name == "road") site.road = middle; else h.middle = middle; site.goals.Add(new Goal { at = end, was = was.Value });
                 }
-                if ((name == "A" ? q.bend : q.secondBend) != 0 || (name == "A" ? q.bendBehind : q.secondBendBehind) is double behind && behind != 0) Warp.Whole(site, name);
+                if (q.rampsFollow && ((name == "A" ? q.bend : q.secondBend) != 0 || (name == "A" ? q.bendBehind : q.secondBendBehind) is double behind && behind != 0)) Warp.Whole(site, name);
             }
         }
 

@@ -348,6 +348,13 @@ namespace Instachange
             };
             m_Steps.Begin(name, Told(), m_Start);
         }
+        /// <summary>A question that this tool has asked wrongly must not empty the map: then the last change is taken back, once, and the shape from before stays.</summary>
+        private void Mend()
+        {
+            var no = m_Dragged != null || !m_Placed || !Fresh || m_Planner.Busy ? null : m_Planner.Refused; if (no?.said == null || !no.said.StartsWith("settings: ", StringComparison.Ordinal) || m_Start == null || m_Start == m_Mended) return;
+            Mod.log.Warn("tool, a wrong question: " + no.said); m_Mended = m_Start; m_Start();
+        }
+        private Action m_Mended;
         /// <summary>Puts everything back to how it was right before the last change began.</summary>
         private Action m_Start;
         private void End(bool slides = false) => m_Steps.End(Told(), Now, slides);
@@ -442,7 +449,7 @@ namespace Instachange
             if (m_Placed) pressed = Drag(hit ? new V(ray.m_HitPosition.x, ray.m_HitPosition.z) : (V?)null, pressed && m_TurnFrom == null); else { m_Under = null; m_Over = null; }
             Turn(over); Point(hit, ray, pressed); if (m_Dragged != null && !m_Click && !m_Still && Calm.s_Like != Calm.Like.First) Follow(false); Ask();
 
-            Timed(); Late(); if (choice.Switching && Fresh && !m_Planner.Busy) Switched();
+            Mend(); Timed(); Late(); if (choice.Switching && Fresh && !m_Planner.Busy) Switched();
             else if (m_Relax && Fresh && !m_Planner.Busy) { m_Relax = choice.Again(m_Planner.Refused == null ? m_Trials.Now ?? m_Planner.Near : null, m_Planner.Refused?.said, !m_Wait.On && m_Span.Over(Now)); if (m_Relax) { Change(); m_MovedAt -= kRest; } }
             // With "Auto change all" nothing is held, so Again has no say, and a ramp with a size of its own goes along here.
             else if (!m_Relax && !choice.Holds && m_Placed && m_Dragged == null && Fresh && !m_Planner.Busy && m_Trials.Done && (m_Trials.Now == null || m_Trials.Now != m_Learned)) { m_Learned = m_Trials.Now; if (m_Learned != null ? choice.Learn(m_Learned) : m_Planner.Refused != null && choice.Unlearn(m_Planner.Refused.said)) { Change(); m_MovedAt -= kRest; } }

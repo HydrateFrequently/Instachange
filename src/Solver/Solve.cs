@@ -317,7 +317,7 @@ namespace RampSolver
             private const double kUneven = 50;
             public Look Try(double[] at, int flips)
             {
-                var site = this.site; var inner = this.inner; bool curved = site.bends.Any(b => b.whole), street = site.bends.Any(b => b.road == "road");
+                var site = this.site; var inner = this.inner; bool curved = recipe.joins == "road" && site.bends.Any(b => b.whole), street = site.bends.Any(b => b.road == "road");
                 Func<string, double> Get = name =>
                 {
                     int one = name.IndexOf('@'); if (one < 0) return at[Array.FindIndex(knobs, k => k.name == name)];
@@ -329,7 +329,7 @@ namespace RampSolver
                     // Where the land bends with a leg, a post may just miss its place: then what that adds to the ramps is spread otherwise.
                     string first = null; for (int way = 0; way == 0 || way < Warp.kWays && l.why != null && site.bends.Count > 0; way++)
                     {
-                        // One way more for a street, and for a road that bends as a whole: it is bent first, and the interchange laid beside it. For some types with a street that is the first one.
+                        // One way more for a street, and for a highway over a street that bends as a whole: it is bent first, and the interchange laid beside it. For some types with a street that is the first one.
                         if (way == Warp.kWays - 1 && !street && !curved) break; bool all = curved && way == Warp.kWays - 1, laid = all || street && way == (recipe.squarely ? 0 : Warp.kWays - 1); site = laid ? Warp.Laid(this.site, all) : this.site; inner = !laid ? this.inner : site.flipped ? site.Turned() : site;
                         var b = recipe.build(inner, Get); string tight = b.why; if (site.lenient && b.plan == null) b = recipe.build(Nearest.Tight(inner), Get); if (site.flipped && b.plan != null) { b.plan = b.plan.Flipped(); b.plan.mirror = true; }
                         if (b.plan != null) { b.plan.type = recipe.name; b.plan.bends = street && recipe.squarely ? Math.Max(0, way - 1) : way; b.plan.legsBend = this.site.bends.Count > 0; if (all) b.plan.malus += kUneven; b.plan.hurry = site.hurry; b.plan.tighter = site.tighter; b.plan.order = site.swapped; if (!site.Star) foreach (var h in new[] { site.a, site.b }) if (h != null && !b.plan.legs.Any(x => x.middle.name == h.middle.name)) b.plan.legs.Add(h); if (b.plan.roadEnds.Count == 0) b.plan.roadEnds.AddRange(site.roadEnds); }
