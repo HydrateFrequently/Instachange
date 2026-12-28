@@ -131,6 +131,12 @@ namespace Instachange
             foreach (string t in cross) add(t, " where two highways cross on one level", () => new[] { New().Way(h, m_Field, 0, -Out, Out), New().Way(h, m_Field, 90, -Out, Out) }, null);
             foreach (string road in new[] { "Medium Road", "Large Road" }) foreach (string t in new[] { null, "Diamond", spui }) add(t, $" where a {road.ToLowerInvariant()} crosses", () => new[] { New().Way(h, m_Field, 0, -Out, Out), New().Way(road, m_Field, 90, -Out, Out, 0) }, null);
             foreach (string t in new[] { "Diamond", "Trumpet", "Double roundabout" }) add(t, " on a two-way highway", () => new[] { New().Way(Lay.kTwoway, m_Field, 0, -Out, Out, 0) }, null);
+            // Both directions right beside each other, as many cities have them, and a two-way highway that gets five lanes: one of them was lifted over the other. Only the game says whether it takes roads so close.
+            foreach (string t in new[] { "Trumpet", "Cloverleaf" })
+            {
+                foreach (double radius in new[] { 0.0, 1500 }) foreach (int n in new[] { 0, 5 }) r.Add(C($"{t}, both directions side by side{(radius > 0 ? $" on a bend of {radius} m" : "")}{(n > 0 ? $", now {n} lanes" : "")}", () => Beside(t, () => New().Way(h, m_Field, 0, -Out, Out, Here.Named(h, out _).width + 0.1, radius), n)));
+                r.Add(C(t + " on a two-way highway with four lanes, now 5 lanes each way", () => Beside(t, () => New().Way("Highway Twoway - 4 lanes", m_Field, 0, -Out, Out, 0), 5)));
+            }
             // A single point on a bent highway on a slope, and with a road of six lanes at all angles: the cause for the game's no there is likely, not proven.
             foreach (double radius in new[] { 1500.0, 900 }) foreach (int n in new[] { 2, 3 }) r.Add(C($"{spui} on a bend of {radius} m on a slope, road with {n} lanes each way", () => On(spui, () => new[] { New().Way(h, m_Hill, 0, -640, 640, 24, radius) }, () => m_Tool.Set("roadLanes", n), true)));
             foreach (int a in kSix) add(spui, $" on a highway, six-lane road at {a} degrees", () => new[] { New().Way(h, m_Field, 0, -Out, Out) }, () => { m_Tool.Set("roadLanes", 3); m_Tool.Set("angle", a); });
@@ -147,6 +153,24 @@ namespace Instachange
             yield return Pick(type); set?.Invoke(); yield return Aim(at); var told = Told(); var aim = m_Tool.Target;
             m_To.Is("the tool sees the roads that are there", aim != null && (!aim.Free || aim.star != null), aim == null ? "it points at nothing" : $"highway {(aim.highway != null ? "yes" : "no")}, second {(aim.second != null ? "yes" : "no")}");
             yield return Shot("preview", m_Tool.Plan); Answer("the game takes it", told); yield return Build(true); yield return Empty();
+        }
+
+        /// <summary>Both directions of the highway lie close beside each other and stay on one level. lanes: 0 leaves them as they are.</summary>
+        private IEnumerator Beside(string type, Func<Lay> road, int lanes)
+        {
+            yield return Find(false); yield return Empty(); yield return Put(road().roads); if (!m_Layer.Built) { m_To.Add("the test's own roads stand", Results.kLook, "the game refused them, so this case says nothing about the mod"); yield return Empty(); yield break; }
+            yield return Pick(type); yield return Aim(m_Field); if (lanes > 0) { m_Tool.Set("lanes", lanes); yield return Rest(); yield return Aim(m_Field); } var told = Told(); var plan = m_Tool.Plan;
+            if (plan != null) { double apart = Uneven(plan, out int looked); m_To.Add("both directions lie on one level", looked == 0 ? Results.kLook : apart < 0.5 ? Results.kPass : Results.kFail, looked == 0 ? "the plan has no two directions beside each other" : FormattableString.Invariant($"{apart:0.0} m at most, at {looked} places")); }
+            yield return Shot("preview", plan); Answer("the game takes it", told); yield return Build(true); yield return Empty();
+        }
+
+        /// <summary>How much higher one direction of the first highway lies than the other at most, where they run beside each other.</summary>
+        private static double Uneven(Drawn plan, out int looked)
+        {
+            Func<char, List<P>> on = way => plan.roads.Where(x => x.track != null && x.track.Length > 1 && x.track[0] == 'A' && x.track[1] == way).SelectMany(x => { var c = new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]); return Enumerable.Range(0, 11).Select(i => c.At(i / 10.0)); }).ToList();
+            var other = on('-'); double most = 0; looked = 0; if (other.Count == 0) return 0;
+            foreach (var p in on('+')) { var q = other.OrderBy(x => (x.Flat - p.Flat).Length).First(); if ((q.Flat - p.Flat).Length > 40) continue; looked++; most = Math.Max(most, Math.Abs(q.y - p.y)); }
+            return most;
         }
 
         // ---- options ----

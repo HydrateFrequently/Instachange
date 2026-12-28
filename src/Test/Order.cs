@@ -39,7 +39,7 @@ namespace Instachange
         private static readonly KeyValuePair<string, string[]>[] s_Publish =
         {
             Part("first"), Part("road ends"), Part("editing"), Part("waits", "Turbine", "Cloverleaf", "Stack", "Narrow Y"), Part("symmetry", "Turbine", "Cloverleaf", "Pinavia", "Trumpet", "Narrow Y"), Part("outer ramps"), Part("presets", "Turbine", "Stack", "Dogbone", "Diverging", "Narrow Y"), Part("elevation"), Part("ramps", "Turbine"), Part("joined ends", "its road", "two-way", "Shift", "close ends"), Part("one undo", "Cloverleaf", "Turbine"), Part("undo", "medium", "median", "while shaping"), Part("cross"), Part("panel"),
-            Part("without the traffic mods"), Part("types", "Turbine", "Trumpet", "Single point", "Half diamond"), Part("roads there", "avenue", "two-way", "Dogbone", "Diverging", "900 m, road"), Part("spokes", "5 "), Part("other kinds", "Cloverleaf"), Part("options", "lowered", "raised inside", "roundabout", "without loop", "through two"), Part("lanes", "Avenue"),
+            Part("without the traffic mods"), Part("types", "Turbine", "Trumpet", "Single point", "Half diamond"), Part("roads there", "avenue", "two-way", "side by side", "Dogbone", "Diverging", "900 m, road"), Part("spokes", "5 "), Part("other kinds", "Cloverleaf"), Part("options", "lowered", "raised inside", "roundabout", "without loop", "through two"), Part("lanes", "Avenue"),
             Part("flip", "Trumpet", "Narrow Y"), Part("does not fit", "Cloverleaf"), Part("tight", "Turbine"), Part("clean-up"), Part("saved"), Part("ditches")
         };
         private static KeyValuePair<string, string[]> Part(string group, params string[] words) => new KeyValuePair<string, string[]>(group, words);

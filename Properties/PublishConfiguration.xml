@@ -20,7 +20,7 @@ Parametric Interchanges, formerly Instachange, builds highway interchanges made 
 
 ## Shape it
 - Pull a road end sideways to curve the highway, and the ramps follow. Pull it along the road to change its length. **Straight** and **Curve** in the panel choose what a pull does.
-- Pull a road end onto another open road end to join them.
+- Pull a road end onto another open road end to join them. Go from one interchange to the next and build highway networks fast.
 - To turn the interchange, use **Rotation** or hold the right mouse button and move.
 - Drag the points on ramps and loops to pull them aside or change their size. Hold Shift to change only one ramp.
 - Ctrl + click on a ramp's point gives that ramp another type.
