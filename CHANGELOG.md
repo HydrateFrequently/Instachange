@@ -1,12 +1,8 @@
-# Changes
-
-What is new in each version of Parametric Interchanges, for players.
-
-## 0.2.0
+# What is new in 0.2.0
 
 Instachange is now called **Parametric Interchanges**. It is the same mod: your subscription stays.
 
-### New types
+## New types
 - Diverging diamond
 - Dogbone
 - Cloverleaf with C-D roads
@@ -15,7 +11,7 @@ Instachange is now called **Parametric Interchanges**. It is the same mod: your 
 
 There are 25 types now. The mirrored trumpet and the mirrored folded diamond are no longer separate types: use **Flip**.
 
-### Shape it on the map
+## Shape it on the map
 - Pull a road end sideways to curve the highway, and the ramps follow.
 - With **Straight**, a pull changes only the length of the road ends.
 - Pull a road end onto another open road end to join them.
@@ -25,7 +21,7 @@ There are 25 types now. The mirrored trumpet and the mirrored folded diamond are
 - The interchange follows the mouse while you pull.
 - When something has no room, other sizes give way. Sizes you locked stay as they are.
 
-### Panel
+## Panel
 - One panel for everything. **Advanced** opens all settings.
 - A click places the interchange. Then you shape it, and **Build** builds it.
 - **Undo** takes back your last change. It also takes back interchanges you have built.
@@ -36,12 +32,12 @@ There are 25 types now. The mirrored trumpet and the mirrored folded diamond are
 - Buttons beside each slider for small steps.
 - Shorter, simpler texts.
 
-### Levels
+## Levels
 - Two new levels: raised land and ditch.
 - Every ramp has its own arrows, not only the highways.
 - **Elevation** raises or lowers the whole interchange.
 
-### Lanes and roads
+## Lanes and roads
 - **Ramp lanes** sets one or two lanes for ramps.
 - The right lane of a highway can end as an exit.
 - Choose the lanes of the road that crosses the highway.
@@ -52,30 +48,21 @@ There are 25 types now. The mirrored trumpet and the mirrored folded diamond are
 - Shorter road ends, so there is room for several interchanges on one highway.
 - Road ends join other roads only when you pull them there. The option **Connect to close road ends when placed** brings the old way back.
 
-### Traffic
+## Traffic
 - Sets right of way, turns and traffic lights when it builds.
 - Does the same in **Traffic** and **Traffic Manager** when they are installed.
 - **Clean up traffic rules** does this for interchanges you already have. It saves the city first.
 - Keeps the medians of **Median Controller**. This has been tried little.
 
-### Search
+## Search
 - Finds a solution faster.
 - A shape that does not fit stays on the map in red, with a short reason, so you can fix it.
 
-### Options
+## Options
 - **Allow tight curves:** shrink interchanges below realistic sizes.
 - **Performance rendering:** thick lines instead of the full preview while you drag.
 - **Developer tools:** change how pulling feels.
 - **Road paint (experimental):** lane lines and arrows like on real motorways. Off by default and not finished.
 
-### Fixed
+## Fixed
 - Very big, fast pulls no longer fill the computer's memory.
-
-## 0.1.1
-
-- The tab shows up again when ExtraLib is on.
-- An error in another mod's tool options no longer hides the whole interface.
-
-## 0.1.0
-
-First version, with 21 types and a tab in the road menu.
