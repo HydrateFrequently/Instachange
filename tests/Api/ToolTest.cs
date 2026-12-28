@@ -2229,8 +2229,10 @@ internal static class ToolTest
         foreach (bool left in new[] { false, true }) foreach (string name in new[] { "Stack", "Cloverleaf", "Turbine", "Trumpet" }) Test($"tool: road ends glide, {name}{(left ? ", on the left" : "")}", () =>
         {
             var city = new FakeCity { left = left }; var c = Pick(name); var a = Aim.At(city, new V(), c); var p = Plan(city, c, a, name, true); if (p == null) return; c.Hold(p, true, true);
-            var far = Drawn.Of(Ask(city, c.Ask(a, 3).ToString())["plans"][0], a, 0); foreach (var e in ((JObject)far.rests).Properties()) { e.Value[0] = (double)e.Value[0] - 230; e.Value[1] = (double)e.Value[1] + 140; }
-            var r = Ask(city, c.AskOn(a, far, true, 3).ToString()); Check((bool)r["ok"], "no longer shape: " + r["refused"]); if (!(bool)r["ok"]) return; far = Drawn.Of(r["plans"][0], a, 0);
+            // Ends on the ground stay where they are shown, those on a bridge don't.
+            Func<JObject, string> down = ask => { ((JObject)ask["settings"])["leg_to_ground"] = 1; return ask.ToString(); };
+            var far = Drawn.Of(Ask(city, down(c.Ask(a, 3)))["plans"][0], a, 0); foreach (var e in ((JObject)far.rests).Properties()) { e.Value[0] = (double)e.Value[0] - 230; e.Value[1] = (double)e.Value[1] + 140; }
+            var r = Ask(city, down(c.AskOn(a, far, true, 3))); Check((bool)r["ok"], "no longer shape: " + r["refused"]); if (!(bool)r["ok"]) return; far = Drawn.Of(r["plans"][0], a, 0);
             Func<Drawn, double> length = d => d.roads.Sum(x => new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]).Length); double near = length(p), most = length(far), apart = Math.Max(p.roads.Max(x => FromNode(p, x)), far.roads.Max(x => FromNode(far, x))); Check(most > near + 300, $"only {most - near:0} m longer");
             foreach (bool longer in new[] { true, false })
             {
