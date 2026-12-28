@@ -140,7 +140,7 @@ namespace Instachange
             foreach (var s in strands.Where(s => !s.roads[0].Key.type.oneway))
             {
                 var e = s.roads[0].Key; var l = s.old.line; bool road = !e.type.highway; var leg = new Leg { road = road, off = s.old, stays = true, loose = s.loose, type = road ? e.type : city.Pair(Math.Max(e.ahead, e.back)) ?? throw new Refusal("locked", "This city has no one-way highway unlocked yet."), line = l.p.Select((v, i) => new P(v, l.y[i])).ToList(), heading = s.heading };
-                leg.lanes = leg.type.lanes; leg.gap = Math.Max(24, leg.type.width); legs.Add(leg); if (road) continue; s.old.looseLast = leg.loose = false; if (!s.loose || l.Length > kShort) continue;
+                leg.lanes = leg.type.lanes; leg.gap = Math.Max(24, Place.Apart(leg.type)); legs.Add(leg); if (road) continue; s.old.looseLast = leg.loose = false; if (!s.loose || l.Length > kShort) continue;
                 leg.loose = true; leg.stays = false; leg.off = null; gone.AddRange(s.old.edges); // built anew
             }
         }
@@ -154,7 +154,7 @@ namespace Instachange
             foreach (var s in spokes)
             {
                 double h = Math.PI / 2 - s.Key * Math.PI / 180; var type = s.Value ? road : highway;
-                r.legs.Add(new Leg { road = s.Value, type = type, lanes = type.lanes, gap = Math.Max(gap, type.width), heading = h, line = Enumerable.Range(0, 31).Select(i => new P(at + V.Along(h) * (50 * i), 0)).ToList() });
+                r.legs.Add(new Leg { road = s.Value, type = type, lanes = type.lanes, gap = Math.Max(gap, Place.Apart(type)), heading = h, line = Enumerable.Range(0, 31).Select(i => new P(at + V.Along(h) * (50 * i), 0)).ToList() });
             }
             return r;
         }

@@ -377,6 +377,14 @@ namespace RampSolver
         /// <summary>The pieces of a plan. Cutting it moves some of its ends, so it is done with a copy: the mirror of its mirror, as in the mirror itself some cuts fall elsewhere.</summary>
         private static Pieces Bits(Plan plan) { var copy = plan.Flipped().Flipped(); Levels.Again(copy); return new Pieces(copy); }
 
+        /// <summary>Fills the dips of a plan that is about to be built: see Arch. builds: whether a copy of the plan as it is then can be built. When it can't, the plan stays as it was.</summary>
+        internal static void Smoother(Plan plan, Recipe recipe, Func<Plan, bool> builds)
+        {
+            // Only types with four levels: three flyovers and a loop keep their deepest dip whatever is tried, the ramps of a turbine pass over and under each other by turns, and the others have none.
+            if (recipe.name != "Stack" && recipe.name != "Cloverstack" || plan.faults != null) return; int bad = -1; var was = Arch.Over(plan, recipe, () => OnRoads(Bits(plan)) <= bad, () => bad = OnRoads(Bits(plan)));
+            if (was != null && !builds(plan.Flipped().Flipped())) foreach (var x in was) x.Key.y = x.Value;
+        }
+
         /// <summary>How many posts would stand on a road.</summary>
         private static int OnRoads(Pieces bits) { int n = 0; foreach (var p in PostList.Of(bits, 0)) if (p.room < 0) n++; return n; }
 
