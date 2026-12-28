@@ -177,7 +177,7 @@ namespace RampSolver
                 // Both ends shared saves the most room. Where the shapes do not allow it, one end, or none, gets its own place on the highway.
                 string first = null; Func<List<Track>, Track> pick = others =>
                 {
-                    var c = plan.corners[n] = new Corner { plan = plan, name = n, from = from, to = to, turn = turn, radius = k(Solver.One("outer_radius", n)), fa = fa, fb = fb, split = fa == null && fb == null ? 0 : k("split"), around = others, held = least(Settings.kOuterRun), only = same.TryGetValue(n, out int one) ? one : -1 }; plan.carried.Remove(n);
+                    var c = plan.corners[n] = new Corner { plan = plan, name = n, from = from, to = to, turn = turn, radius = k(Solver.One("outer_radius", n)), fa = fa, fb = fb, split = fa == null && fb == null ? 0 : k("split"), around = others, held = least(Settings.kOuterRun), only = same.TryGetValue(n, out int alike) ? alike : -1 }; plan.carried.Remove(n);
                     if (site.turns != null && least(Settings.kOuter) <= 0 && site.turns.TryGetValue(n, out var shown))
                     {
                         var y = c.Lay(shown, out _) ?? c.Tighter(shown); if (y != null) { plan.carried.Add(n); return y; } if (site.moving || even) { first = $"{n} {RightTurns.kOther}"; return null; }
@@ -237,7 +237,7 @@ namespace RampSolver
             while (all.Count > 0)
             {
                 var alike = all.Where(a => Math.Abs(a.turn - all[0].turn) < kSlant && Math.Abs(a.off - all[0].off) < kAlike).ToList(); all = all.Except(alike).ToList(); var ways = alike.Select(a => a.way).Distinct().OrderByDescending(w => alike.Count(a => a.way == w)).ToList(); if (ways.Contains(-1)) continue;
-                int one = ways.Where(w => alike.All(a => a.way == w || a.lay(w) == w)).DefaultIfEmpty(-1).First(); if (one >= 0) foreach (var a in alike) r[a.name] = one;
+                int one = ways.Where(w => alike.All(a => a.way == w || a.lay.Invoke(w) == w)).DefaultIfEmpty(-1).First(); if (one >= 0) foreach (var a in alike) r[a.name] = one;
                 // Another size has room for all of them, or a pull stops there.
                 else return null;
             }

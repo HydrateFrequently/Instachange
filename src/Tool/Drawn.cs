@@ -285,8 +285,8 @@ namespace Instachange
                 other[r.Count] = by => Along(t.Value, way + by); r.Add(new Handle { knob = RampSolver.Pull.kAside, own = Solver.One(RampSolver.Pull.kAside, t.Key), track = t.Key, perMetre = 1, at = at });
             }
             r.AddRange(Junctions(tracks)); r.AddRange(lanes); foreach (var b in Bends(0)) { string bend = b.bend, track = b.track; other[r.Count] = by => Bends(by).Where(x => x.bend == bend && x.track == track).Select(x => (P?)x.at).FirstOrDefault(); r.Add(b); } r.AddRange(ends); r.AddRange(snapped);
-            // No point lies on another one: then the one that can stand elsewhere goes along its road.
-            foreach (var x in other)
+            // No point lies on another one: then the one that can stand elsewhere goes along its road. First those that bend a road: it is long and straight, and ramps have little room.
+            foreach (var x in other.OrderBy(x => r[x.Key].knob == kBend ? 0 : 1).ThenBy(x => x.Key).ToList())
             {
                 Func<P, double> free = at => r.Where((_, i) => i != x.Key).Select(o => (o.at.Flat - at.Flat).Length).DefaultIfEmpty(1e9).Min(); double now = free(r[x.Key].at); if (now >= kClear) continue;
                 foreach (double by in s_Aside) if (x.Value(by) is P at && free(at) is double room && room > now + 1) { now = room; var h = r[x.Key]; h.at = at; r[x.Key] = h; if (room >= kClear) break; }
@@ -296,7 +296,7 @@ namespace Instachange
 
         /// <summary>So many metres are between two points, which are 14 m wide. A point that is nearer to another one tries so many metres along its road.</summary>
         private const double kClear = 24;
-        private static readonly double[] s_Aside = { 12, -12, 18, -18, 24, -24, 32, -32, 40, -40 };
+        private static readonly double[] s_Aside = { 4, -4, 8, -8, 12, -12, 18, -18, 24, -24, 32, -32, 40, -40 };
 
         /// <summary>Where a ramp that was never pulled is held: so much of its way from the end that is farther out, so that an exit and an entry look like mirror images. A shorter ramp has no such point.</summary>
         private const double kHold = 0.27, kHoldFrom = 120;
@@ -327,7 +327,7 @@ namespace Instachange
             foreach (var e in ends.Where(e => e.bend != null))
             {
                 double half = (e.at.Flat - aim.at).Length / 2; bool second = e.Second; P best = default(P); double near = 1e9;
-                foreach (var x in roads.Where(x => Pointed.Thing(x.track) is string t && (second ? t == "B" || t == "road" : t == "A"))) for (int i = 0, n = by == 0 ? 4 : Math.Max(4, (int)(Long(x) / 4)); i <= n; i++) { P p = new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]).At(i / (double)n); V v = p.Flat - aim.at; double off = (v - (e.at.Flat - aim.at) * (0.5 + by / 2 / Math.Max(1, half))).Length; if (off < near) { near = off; best = p; } }
+                foreach (var x in roads.Where(x => Pointed.Thing(x.track) is string t && (second ? t == "B" || t == "road" : t == "A"))) for (int i = 0, n = by == 0 ? 4 : Math.Max(4, (int)Long(x)); i <= n; i++) { P p = new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]).At(i / (double)n); V v = p.Flat - aim.at; double off = (v - (e.at.Flat - aim.at) * (0.5 + by / 2 / Math.Max(1, half))).Length; if (off < near) { near = off; best = p; } }
                 if (near < Math.Max(40, half * 0.5)) yield return new Handle { knob = kBend, track = second ? roads.Any(r => r.track.StartsWith("road", StringComparison.Ordinal)) ? "road" : line("B") : line("A"), bend = e.bend, way = e.way, at = best, perMetre = 1 };
             }
         }
@@ -339,7 +339,7 @@ namespace Instachange
             foreach (bool first in new[] { true, false })
             {
                 int up = Layers.Step(now, first, true, can), down = Layers.Step(now, first, false, can); if (up == 0 && down == 0) continue;
-                var line = roads.Where(x => first ? x.track[0] == 'A' && Pointed.Highway(x.track) : x.track[0] == 'B' && Pointed.Highway(x.track) || x.track.StartsWith("road", StringComparison.Ordinal)).SelectMany(x => { var c = new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]); int n = 1 + (int)(Long(x) / 5); return Enumerable.Range(0, n + 1).Select(i => new { x.track, at = c.At(i / (double)n) }); }).ToList();
+                var line = roads.Where(x => first ? x.track[0] == 'A' && Pointed.Highway(x.track) : x.track[0] == 'B' && Pointed.Highway(x.track) || x.track.StartsWith("road", StringComparison.Ordinal)).SelectMany(x => { var c = new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]); int n = 1 + (int)(Long(x) / 2); return Enumerable.Range(0, n + 1).Select(i => new { x.track, at = c.At(i / (double)n) }); }).ToList();
                 double best = -1e9; P spot = default(P);
                 // Where a highway ends further out, beside that end.
                 foreach (double most in new[] { 180.0, 500 }) if (best < -1e8) foreach (var a in line)
@@ -347,7 +347,7 @@ namespace Instachange
                     double far = (a.at.Flat - aim.at).Length; if (far < 60 || far > most) continue;
                     // In the middle between the two directions.
                     var p = a.at; var other = line.Where(o => o.track != a.track && (o.at.Flat - a.at.Flat).Length < 60).OrderBy(o => (o.at.Flat - a.at.Flat).Length).FirstOrDefault(); if (other != null && !a.track.StartsWith("road", StringComparison.Ordinal)) p = new P((p.Flat + other.at.Flat) * 0.5, Math.Max(p.y, other.at.y));
-                    double room = Math.Min(60, taken.Select(t => (t - p.Flat).Length).DefaultIfEmpty(60).Min()) - 0.2 * far; if (room > best) { best = room; spot = p; }
+                    double next = taken.Select(t => (t - p.Flat).Length).DefaultIfEmpty(60).Min(), room = Math.Min(60, next) - 5 * Math.Max(0, kLeast - next) - 0.2 * far; if (room > best) { best = room; spot = p; }
                 }
                 if (best < -1e8) continue; taken.Add(spot.Flat);
                 if (up > 0) r.Add(new Arrow { first = first, up = true, to = up, at = spot }); if (down > 0) r.Add(new Arrow { first = first, to = down, at = spot });

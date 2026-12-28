@@ -103,10 +103,10 @@ internal static class StarTest
                 int legs = recipe.name == "Roundabout, two levels" && place == 2 ? n - 2 : n; var ends = d.ends.Where(h => h.turns).ToList(); Check(ends.Count == legs && ends.Select(h => h.own).Distinct().Count() == legs, $"{what}: {string.Join(" ", ends.Select(h => h.own))}");
                 foreach (var u in d.used) { var row = Sheet.Find(c.Shape, u.Key); if (row != null) Check(u.Value >= row.least - 0.1 && u.Value <= row.most + 0.1, $"{what}: {u.Key} {u.Value} is off its slider from {row.least} to {row.most}"); }
                 Check(d.Handles().Any(h => h.knob == "ring_radius" || h.knob == "ring_roundness"), what + ": no point at the ring");
-                // The end of a road that ends at the ring goes 60 m to the side, and its leg goes along.
+                // The end of a road that ends at the ring swings around the middle, by up to 60 m and 11 degrees, and its leg goes along.
                 foreach (var h in ends.Where(h => recipe.name == "Pinavia" || h.own.Contains("road")).Take(2))
                 {
-                    var v = h.at.Flat - a.at; double heading = Aim.Compass(h.way); int number = c.SpokeAt(heading - a.First(c)); double was = c.Spokes()[number].Key; double longer = d.Swing(h, a.at + v + new V(v.z, -v.x) * (60 / v.Length), out double turn); Check(turn > 2 && Math.Abs(longer) < 8, $"{what}: pulled by {turn:0.0} degrees, {longer:0.0} m longer");
+                    var v = h.at.Flat - a.at; double by = Math.Min(60 / v.Length, 0.2), heading = Aim.Compass(h.way); int number = c.SpokeAt(heading - a.First(c)); double was = c.Spokes()[number].Key; double longer = d.Swing(h, a.at + v * Math.Cos(by) + new V(v.z, -v.x) * Math.Sin(by), out double turn); Check(turn > 2 && Math.Abs(longer) < 1, $"{what}: pulled by {turn:0.0} degrees, {longer:0.0} m longer");
                     c.TurnSpoke(number, turn); Check(Math.Abs(c.Spokes()[number].Key - was - turn) < 0.2 || n == 6, $"{what}: turned from {was} to {c.Spokes()[number].Key}"); c.between = c.Between(a); var again = Ask(city, c.Ask(a, 12).ToString()); Whole(city, again, what + ", turned"); if (!(bool)again["ok"]) continue;
                     var e = Drawn.Of(again["plans"][0], a, c.rotation).ends.FirstOrDefault(x => x.own == h.own); Check(e.own != null && Math.Abs(Choice.Turn(Aim.Compass(e.way) - Choice.Turn(a.First(c) + c.Spokes()[number].Key) + 180) - 180) < 1.5, $"{what}: {h.own} now lies at {Aim.Compass(e.way):0.0}"); c.TurnSpoke(number, 0);
                 }
