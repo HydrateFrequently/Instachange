@@ -20,10 +20,10 @@ namespace Instachange
         public Recipe type;
         /// <summary>Compass direction of a new first highway, and the angle to the second one. For what is there only the angle counts, and Flipped the side.</summary>
         public double rotation, angle = 90;
-        public int lanes = 3;
+        public int lanes = kUsualLanes;
         /// <summary>The kind of the road that runs through, where a normal road crosses it, and the lanes in each direction of an avenue.</summary>
         public Through through;
-        public int avenueLanes = 2;
+        public int avenueLanes = kUsualRoad;
         /// <summary>Whether the lanes are those of a new avenue at this place.</summary>
         public bool OnAvenue(Aim aim) => Joins == "road" && through == Through.Avenue && aim?.highway == null;
         public void SetLanes(int to, bool avenue) { if (avenue) avenueLanes = Math.Max(kLeastLanes, Math.Min(kRoads.Length, to)); else lanes = Math.Max(kLeastLanes, Math.Min(kMostLanes, to)); }
@@ -43,7 +43,7 @@ namespace Instachange
             to = Math.Max(LeastLanesAt(aim), Math.Min(MostLanesAt(aim), to)); if (aim?.there == null) SetLanes(to, OnAvenue(aim)); else { m_Was = to == aim.thereLanes ? null : aim.there; m_Moved = to == aim.thereLanes ? 0 : to; } // back at what is there: nothing is set
         }
         /// <summary>Lanes in each direction of a normal road that crosses a highway.</summary>
-        public int roadLanes = 2;
+        public int roadLanes = kUsualRoad;
         /// <summary>Between the two directions of new highways, or null for the usual.</summary>
         public double? gap;
         /// <summary>So much higher, or lower, the whole interchange lies, in metres.</summary>
@@ -634,8 +634,21 @@ namespace Instachange
             foreach (string own in Owned(name)) { m_Own.Remove(own); m_Held?.Remove(own); }
             if (name == Settings.kStub) foreach (string own in s_Led.SelectMany(Owned).ToList()) m_Own.Remove(own);
         }
-        /// <summary>Lets go of everything that is fixed for this type.</summary>
-        public void FreeAll() { LetGo(); ForgetOwn(); ForgetLanes(); flip = false; m_Square = null; m_General.Clear(); if (type != null) m_Sizes.Remove(type.name); gap = null; m_Turns = null; Array.Clear(m_Bends, 0, 4); Across = null; m_Least.Clear(); m_Most.Clear(); elevation = 0; }
+        /// <summary>
+        /// "Reset all": lets go of everything that is fixed for this type, and every row that shapes it goes back to where it began, those without a lock too (owner, 28 December 2026: "reset all never resets
+        /// crossing angle"). Roads that are there keep what they have, and so does a road that was joined to one: aim. Where it stands and which way it is turned are not its shape, and Prefer, Snapping and the traffic rules are habits, so they stay.
+        /// </summary>
+        public void FreeAll(Aim aim = null)
+        {
+            LetGo(); ForgetOwn(); ForgetLanes(); flip = false; m_Square = null; m_General.Clear(); if (type != null) m_Sizes.Remove(type.name); gap = null; m_Turns = null; Array.Clear(m_Bends, 0, 4); Across = null; m_Least.Clear(); m_Most.Clear(); elevation = 0;
+            lanes = kUsualLanes; avenueLanes = roadLanes = kUsualRoad; if (aim == null || aim.links.Count == 0) through = Through.Highway; if (Tied(aim)) return; m_Spokes = kUsualSpokes; angle = Start;
+        }
+        private static bool Tied(Aim aim) => aim != null && aim.links.Count > 0 && !aim.TakesAngle;
+        /// <summary>The crossing angle that a new interchange has: square, or as near to it as the type goes.</summary>
+        private double Start => Math.Max(LeastAngle, Math.Min(MostAngle, 90));
+        private const int kUsualLanes = 3, kUsualRoad = 2;
+        /// <summary>Whether "Reset all" would change something.</summary>
+        public bool Changed(Aim aim) => AnyFixed || m_Was != null || lanes != kUsualLanes || avenueLanes != kUsualRoad || roadLanes != kUsualRoad || through != Through.Highway && (aim == null || aim.links.Count == 0) || !Tied(aim) && (m_Spokes != kUsualSpokes || Math.Abs(angle - Start) > 0.01);
         /// <summary>After tight bends were switched off: every size that lies below the realistic ones goes up to the least of those.</summary>
         public void Raise()
         {

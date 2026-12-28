@@ -294,7 +294,7 @@ namespace Instachange
                 case "auto": choice.auto = on; if (!on || !choice.Holds) return; choice.LetGo(); break;
                 case "others": if (!choice.Holds) return; choice.LetGo(); break;
                 case "snapRoads": choice.snapRoads = on; Repoint(); break; case "snapEnds": choice.snapEnds = on; m_New = on; return; // what is joined stays
-                case "reset": choice.FreeAll(); break;
+                case "reset": choice.FreeAll(m_Aim); break;
                 case "preset":
                     var squares = Preset.Of(choice.IsMixed ? m_Prefab?.tile.type : choice.type?.name); if (v < 0 || v >= squares.Count || !squares[(int)v].Fits(choice, m_Aim)) return;
                     choice.Take(squares[(int)v]); Show(choice.type.name); m_Planner.ForgetMarks(); break;

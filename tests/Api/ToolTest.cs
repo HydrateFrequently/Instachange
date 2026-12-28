@@ -1147,6 +1147,23 @@ internal static class ToolTest
             c.FreeAll(); Check(c.Across == null && !c.AnyFixed, "still fixed after a reset");
         });
 
+        Test("tool: reset all", () =>
+        {
+            // Every type: what was changed by hand is as at the start again, and only then the button rests.
+            foreach (var recipe in Solver.Recipes) foreach (bool left in new[] { false, true })
+            {
+                var c = Pick(recipe.name); if (c.type == null) continue; c.left = left; c.FreeAll(); c.rotation = 40; string fresh = c.Told(); double square = c.angle; string what = recipe.name + (left ? ", traffic on the left" : ""); Check(!c.Changed(null), what + ": a new one is changed");
+                Check(square == Math.Max(c.LeastAngle, Math.Min(c.MostAngle, 90)), $"{what}: begins at {square}");
+                var rows = new Dictionary<string, Action> { ["angle"] = () => c.angle = square > c.LeastAngle ? c.LeastAngle : c.MostAngle, ["lanes"] = () => c.lanes = 5, ["road lanes"] = () => c.roadLanes = 1, ["avenue lanes"] = () => c.avenueLanes = 1, ["gap"] = () => c.gap = 40, ["first curve"] = () => c.Bend(false, 0.3), ["second curve"] = () => c.Bend(true, -0.3), ["road through"] = () => c.through = Through.Avenue,
+                    ["elevation"] = () => c.elevation = 10, ["size"] = () => c.Across = 900, ["grade"] = () => c.Fix("ramp_slope", 5) }; if (recipe.spokes > 0) rows["roads"] = () => c.spokes = 5;
+                foreach (var row in rows) { row.Value(); string now = c.Told(); if (now == fresh) { Check(row.Key == "angle" && c.LeastAngle == c.MostAngle, $"{what}: {row.Key} is not told"); continue; } Check(c.Changed(null), $"{what}: the button rests after {row.Key}"); c.FreeAll(); Check(c.Told() == fresh && !c.Changed(null), $"{what}: {row.Key} stays"); }
+                foreach (var row in rows.Values) row(); c.FreeAll(); Check(c.Told() == fresh && c.rotation == 40, what + ": all of them");
+            }
+            // Roads that are there keep what they have, and habits stay.
+            var x = Pick("Turbine"); var city = new FakeCity(); city.Highway(new V(-3000, 0), new V(3000, 0)); { var way = new V(0.42, 0.9075) * 3000; city.Highway(way * -1, way); } var a = Aim.At(city, new V(), x); Check(!a.TakesAngle && a.second != null, "no crossing"); string there = x.Ask(a, 1).ToString();
+            x.compact = false; x.snapEnds = !x.snapEnds; bool ends = x.snapEnds; x.angle = 70; x.SetLanes(4, a); x.FreeAll(a); Check(x.LanesAt(a) == a.thereLanes && !x.compact && x.snapEnds == ends, "lanes or habits"); x.compact = true; Check(x.Ask(a, 1).ToString() == there, "another question on roads that are there");
+        });
+
         Test("tool: the others stay", () =>
         {
             foreach (string t in new[] { "Diamond", "Trumpet", "Folded diamond" }) foreach (bool there in new[] { false, true })
