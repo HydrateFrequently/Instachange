@@ -309,7 +309,7 @@ namespace Instachange
             // Where the change does not fit with the others as they are, those that the player has not set give way, only as much as needed: see Choice.Again.
             m_Relax = choice.Holds; Change(); m_SetAt = Now; m_Span.Begin(Now);
             if (name != "variant") m_MovedAt -= name == "rotation" ? 0 : kRest; // a click has rested already
-            if (name == "lanes" || name == "through" || name == "roadLanes" || name == "compact") Repoint();
+            if (name == "lanes" || name == "through" || name == "roadLanes" || name == "compact" || name == "reset") Repoint();
         }
 
         /// <summary>Lights the tile of a type in the road menu, without starting anew as a click on it does. For two tiles that are one interchange.</summary>
