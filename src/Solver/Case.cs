@@ -32,7 +32,7 @@ namespace RampSolver
             foreach (var h in new[] { site.a, site.b }) if (h != null) { Line($"highway {h.lanes} {N(h.gap)} {(h.loose ? 2 : h.stays ? 1 : 0)} {N(h.ahead)} {N(h.behind)}{(h.one > 0 ? $" {h.one} {N(h.oneAt)}" : "")}"); Put(h.middle, Line); if (h.whole != null) { var w = h.whole; Line($"whole {N(w.width)} {w.ahead} {w.back} {N(w.aheadAt)} {N(w.backAt)} {N(w.lane)} {(w.street ? 1 : 0)} {w.lanes} {N(w.gap)}"); } foreach (var s in h.stumps) Line("stump " + string.Join(" ", new[] { s.at.x, s.at.z, s.heading, s.grade, s.right.x, s.right.z, s.rightY, s.left.x, s.left.z, s.leftY }.Select(N)) + " " + s.id + (s.One ? $" one {s.rightLanes} {s.leftLanes}" : "")); }
             if (site.road != null) { Line("road " + N(site.roadWidth) + (site.road.floor != null ? $" {N(site.road.begin)} {N(site.road.end)}" : "")); Put(site.road, Line); }
             foreach (var s in site.roadEnds) Line("roadend " + string.Join(" ", new[] { s.at.x, s.at.z, s.heading, s.grade, s.rightY }.Select(N)) + " " + s.id);
-            foreach (var g in site.goals) Line($"goal {N(g.at.x)} {N(g.at.z)} {N(g.was)}");
+            foreach (var g in site.goals) Line($"goal {N(g.at.x)} {N(g.at.z)} {N(g.was)} {g.road}".TrimEnd());
             if (site.arms < 180) Line(FormattableString.Invariant($"arms {site.arms}")); foreach (var x in site.bends) { Line($"bent {x.road} {x.way}"); Put(x.line, Line); }
             foreach (var s in site.spokes) { var h = s.highway; Line(h == null ? $"spoke {s.half} road {N(s.roadWidth)}" : $"spoke {s.half} highway {h.lanes} {N(h.gap)} {(h.stays ? 1 : 0)}"); Put(h?.middle ?? s.road, Line); }
             foreach (var t in site.through) { Line("through"); Put(t, Line); }
@@ -67,7 +67,7 @@ namespace RampSolver
                     case "stump": var v10 = w.Take(10).Select(D).ToArray(); (site.b ?? site.a).stumps.Add(new Stump { at = new V(v10[0], v10[1]), heading = v10[2], grade = v10[3], right = new V(v10[4], v10[5]), rightY = v10[6], left = new V(v10[7], v10[8]), leftY = v10[9], id = w.Length > 10 ? w[10] : "", rightLanes = w.Length > 13 && w[w.Length - 3] == "one" ? int.Parse(w[w.Length - 2]) : 0, leftLanes = w.Length > 13 && w[w.Length - 3] == "one" ? int.Parse(w[w.Length - 1]) : 0 }); break;
                     case "road": site.roadWidth = D(w[0]); goes = t => { site.road = t; if (w.Length < 3) return; t.floor = t.y.ToArray(); t.begin = D(w[1]); t.end = D(w[2]); }; break;
                     case "roadend": var v5 = w.Take(5).Select(D).ToArray(); V place = new V(v5[0], v5[1]); site.roadEnds.Add(new Stump { at = place, right = place, left = place, heading = v5[2], grade = v5[3], rightY = v5[4], leftY = v5[4], id = w.Length > 5 ? w[5] : "" }); break;
-                    case "goal": site.goals.Add(new Goal { at = new V(D(w[0]), D(w[1])), was = D(w[2]) }); break;
+                    case "goal": site.goals.Add(new Goal { at = new V(D(w[0]), D(w[1])), was = D(w[2]), road = w.Length > 3 ? w[3] : null }); break;
                     case "arms": site.arms = D(w[0]); break;
                     case "bent": var side = new Bent { road = w[0], way = int.Parse(w[1]) }; site.bends.Add(side); goes = t => side.line = t; break;
                     case "spoke": var leg = new Spoke { half = int.Parse(w[0]) }; site.spokes.Add(leg); if (w[1] == "road") { leg.roadWidth = D(w[2]); goes = t => leg.road = t; } else { leg.highway = new Highway { lanes = int.Parse(w[2]), gap = D(w[3]), stays = w[4] == "1" }; goes = t => leg.highway.middle = t; } break;

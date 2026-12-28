@@ -405,7 +405,7 @@ namespace Instachange
                 {
                     Bent(q, name, way); double? ahead = Led(q, Settings.kLedAhead, name, way > 0), aside = Led(q, Settings.kLedAside, name, way > 0), from = Led(q, Settings.kLedFrom, name, way > 0), was = Led(q, Settings.kLedWas, name, way > 0); if (ahead == null || aside == null || from == null || was == null) continue;
                     var bent = site.bends.FirstOrDefault(b => b.road == name && b.way == way); var middle = bent?.line ?? (name == "road" ? site.road : h.middle); V at = middle.At(0, out _), to = middle.At(way * 400, out _) - at; if ((name == "road" ? site.roadEnds : h.stumps).Any(s => (s.at - at).Dot(to) > 0) || name == "B" && way > 0 && site.ends) continue;
-                    V end = Stumps.Lead(ref middle, way, from.Value, ahead.Value, aside.Value, name == "road"); if (bent != null) { bent.line = middle; site.goals.RemoveAll(g => g.leg == name + way); } else if (name == "road") site.road = middle; else h.middle = middle; site.goals.Add(new Goal { at = end, was = was.Value });
+                    V end = Stumps.Lead(ref middle, way, from.Value, ahead.Value, aside.Value, name == "road"); if (bent != null) { bent.line = middle; site.goals.RemoveAll(g => g.leg == name + way); } else if (name == "road") site.road = middle; else h.middle = middle; site.goals.Add(new Goal { at = end, was = was.Value, road = name });
                 }
                 if (q.rampsFollow && ((name == "A" ? q.bend : q.secondBend) != 0 || (name == "A" ? q.bendBehind : q.secondBendBehind) is double behind && behind != 0)) Warp.Whole(site, name);
             }
@@ -422,7 +422,7 @@ namespace Instachange
         private void Bent(Question q, string road, int way)
         {
             double? ahead = Led(q, Settings.kBentAhead, road, way > 0), aside = Led(q, Settings.kBentAside, road, way > 0), was = Led(q, Settings.kBentWas, road, way > 0); if (ahead == null || aside == null || was == null || Joined(road, way) || road == "B" && way > 0 && site.ends) return;
-            V? end = Warp.Pull(site, road, way, ahead.Value, aside.Value); if (end != null) site.goals.Add(new Goal { at = end.Value, was = was.Value, leg = road + way });
+            V? end = Warp.Pull(site, road, way, ahead.Value, aside.Value); if (end != null) site.goals.Add(new Goal { at = end.Value, was = was.Value, leg = road + way, road = road });
         }
         /// <summary>Whether this leg runs into a road that is there.</summary>
         private bool Joined(string road, int way)
