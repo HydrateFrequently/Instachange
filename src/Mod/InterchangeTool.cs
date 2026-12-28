@@ -40,6 +40,7 @@ namespace Instachange
 
         internal readonly Choice choice = new Choice();
         private readonly Trials m_Trials = new Trials();
+        private readonly Known m_Known = new Known();
         /// <summary>How often it has looked again since the question, because the game refused every plan.</summary>
         private int m_Round;
         private const int kRounds = 2;
@@ -290,13 +291,13 @@ namespace Instachange
                 case "elevation": double was = choice.elevation; choice.Raise(on, World.GetOrCreateSystemManaged<NetToolSystem>().elevationStep); if (choice.elevation == was) return; break;
                 case "bend": case "secondBend": choice.Bend(name == "secondBend", v); break;
                 case "compact": choice.compact = on; choice.LetGo(); break; case "flow": choice.flow = on; choice.LetGo(); break; case "low": choice.low = on; choice.LetGo(); break;
-                case "size": choice.Across = v <= 0 ? (double?)null : v; choice.LetGo(); break;
+                case "size": choice.Size(v <= 0 ? (double?)null : v); break;
                 case "auto": choice.auto = on; if (!on || !choice.Holds) return; choice.LetGo(); break;
                 case "others": if (!choice.Holds) return; choice.LetGo(); break;
                 case "snapRoads": choice.snapRoads = on; Repoint(); break; case "snapEnds": choice.snapEnds = on; m_New = on; return; // what is joined stays
                 case "reset": choice.FreeAll(m_Aim); break;
                 case "preset":
-                    var squares = Preset.Of(choice.IsMixed ? m_Prefab?.tile.type : choice.type?.name); if (v < 0 || v >= squares.Count || !squares[(int)v].Fits(choice, m_Aim)) return;
+                    var squares = Preset.Of(choice.IsMixed ? m_Prefab?.tile.type : choice.type?.name); if (v < 0 || v >= squares.Count || !Suits(squares[(int)v])) return;
                     choice.Take(squares[(int)v]); Show(choice.type.name); m_Planner.ForgetMarks(); break;
                 // Only the land beside the ditch changes, so the plan stays.
                 case "fix:" + Ditch.kSides: choice.Fix(Ditch.kSides, v); return; case "free:" + Ditch.kSides: choice.Free(Ditch.kSides); return;
@@ -314,7 +315,7 @@ namespace Instachange
         /// <summary>Lights the tile of a type in the road menu, without starting anew as a click on it does. For two tiles that are one interchange.</summary>
         private void Show(string type)
         {
-            if (m_Prefab == null || m_Prefab.tile.type == type || !World.GetOrCreateSystemManaged<PrefabSystem>().TryGetPrefab(new PrefabID(nameof(InterchangePrefab), Catalog.Of(type).Prefab), out var p) || !(p is InterchangePrefab tile)) return;
+            var to = type == null ? Catalog.Tiles.First(t => t.type == null) : Catalog.Of(type); if (m_Prefab == null || to == null || m_Prefab.tile == to || !World.GetOrCreateSystemManaged<PrefabSystem>().TryGetPrefab(new PrefabID(nameof(InterchangePrefab), to.Prefab), out var p) || !(p is InterchangePrefab tile)) return;
             m_Prefab = tile; m_ToolSystem.EventPrefabChanged?.Invoke(tile);
         }
 
@@ -409,6 +410,8 @@ namespace Instachange
         private JobHandle Step(JobHandle deps)
         {
             if (m_Joiner.Enabled) m_Joiner.Enabled = false; if (m_Taking != null) return TakeBack(deps);
+            // A pull on what "Best fit" found chose its type (see Choice.Drag), and taking that back gives it up again: the menu goes along once the mouse is free.
+            if (m_Dragged == null && m_Prefab.tile.type == null != (choice.type == null)) Show(choice.type?.name);
             if (Sheet.Tight != OptionsPage.Tight)
             {
                 Sheet.Tight = OptionsPage.Tight; m_Planner.ForgetMarks(); m_Marked = null; if (!Sheet.Tight) { choice.Raise(); Change(); } // what is shown stays when more is allowed
@@ -438,7 +441,7 @@ namespace Instachange
             // With "Auto change all" nothing is held, so Again has no say, and a ramp with a size of its own goes along here.
             else if (!m_Relax && !choice.Holds && m_Placed && m_Dragged == null && Fresh && !m_Planner.Busy && m_Trials.Done && (m_Trials.Now == null || m_Trials.Now != m_Learned)) { m_Learned = m_Trials.Now; if (m_Learned != null ? choice.Learn(m_Learned) : m_Planner.Refused != null && choice.Unlearn()) { Change(); m_MovedAt -= kRest; } }
             Connect(); Return(); var why = Refused; if (why != null && why.said != m_Told) { m_Told = why.said; Mod.log.Info($"Nothing fits: {why.said ?? why.title}{(choice.Holds ? " (with the other sizes held)" : "")}"); }
-            var plan = Fresh && !m_Turned ? Plan : null; Mark(plan); Touch(plan); Paint(plan);
+            var plan = Fresh && !m_Turned ? Plan : null; Suit(); Mark(plan); Touch(plan); Paint(plan);
             bool build = m_BuildNow && Shown && plan == m_Preview; m_BuildNow = false;
             if (build && Buildable)
             {
@@ -476,6 +479,7 @@ namespace Instachange
         private void Judge(Drawn plan)
         {
             bool fits = GetAllowApply(); if (fits && Ditch != null) { var city = new City(MainThreadSystem.Instance); if (m_Frames >= m_WetNext || choice.Sides != m_WetSides || Ditch != m_WetOf) { m_Wet = Ditch.Wet(choice.Sides, city.Water); m_WetOf = Ditch; m_WetSides = choice.Sides; m_WetNext = m_Frames + 60; if (m_Wet) Mod.log.Info(Ditch.raised ? "The raised land of this plan would lie in water" : "The ditch of this plan would fill with water"); } if (m_Wet) fits = false; }
+            if (m_Placed && !m_Planner.Busy && !m_Changed) m_Known.Judged(choice, m_Asked, plan, fits);
             if (m_Trials.Judge(plan, fits) && !fits) { string marked = ""; Refusing(ref marked); Mod.log.Info($"The game refuses this plan{(Plan != plan ? ", so another one is shown" : "")}: {plan.type}, {string.Join(", ", plan.used.Select(u => FormattableString.Invariant($"{u.Key} {u.Value:0.#}")))}{marked}"); }
             // With all sizes held there is only one plan.
             if (!m_Trials.Stuck || m_Planner.Busy || choice.Holds || m_Round >= kRounds) return;
@@ -511,7 +515,8 @@ namespace Instachange
             if (m_Asked != null && !m_Aim.Same(m_Asked) && (m_Aim.at - m_Asked.at).Length > 2) { choice.LetGo(); m_Planner.ForgetMarks(); if (m_Aim.Joins(choice) != m_Asked.Joins(choice)) choice.ForgetOwn(); } // another place needs other sizes, and with the best type a road needs other types than a highway
             choice.between = choice.Between(m_Aim); m_Asked = m_Aim; m_Changed = m_Cut = false; m_Round = 0; m_Old = Plan ?? m_Old; m_Trials.Clear(); var shown = m_Placed && m_Old != null && m_Old.aim.Near(m_Aim) ? m_Old : null; var q = choice.AskOn(m_Aim, shown, false, m_Wait.Seconds(Now, kSeconds)); if (!m_Wait.On) q["seconds"] = m_Span.Seconds(Now, kSeconds, (bool?)q["nearest"] == true);
             if (m_Wait.On && (m_Reached != null || m_Home != null)) { q["nearest"] = false; if (m_Short) q["hurry"] = true; } // there is a shape to go back to, so one that doesn't fit is not looked for
-            m_Planner.Start(q, m_Aim, choice.rotation, shown != null, shown, choice.Like(m_Aim));
+            // A shape that was here before with the same settings comes back at once, for instance after a reset.
+            m_Planner.Start(q, m_Aim, choice.rotation, shown != null, shown, choice.Like(m_Aim), m_Placed ? m_Known.Ask(choice, m_Aim) : null);
         }
 
         /// <summary>The setting in the panel that the pointer is on or that is being changed, and the plan and the setting for which its stretches were looked up.</summary>
@@ -536,6 +541,24 @@ namespace Instachange
 
         private Drawn m_Marked;
         private string m_Told;
+
+        // ---- which squares fit ----
+
+        private readonly Dictionary<Preset, bool> m_Suits = new Dictionary<Preset, bool>();
+        private List<KeyValuePair<Preset, Preset.Shape>> m_Suiting; private string m_SuitsFor; private Aim m_SuitsAt; private float m_SuitsNext;
+        /// <summary>Whether the square gives the shape on its icon with these lanes, this angle and all else that is set. Otherwise it is grey and can't be clicked (owner, 28 December 2026). Until that is known the last answer counts.</summary>
+        internal bool Suits(Preset square) => square.Fits(choice, m_Aim) && !(m_Suits.TryGetValue(square, out bool fits) && !fits);
+
+        /// <summary>While nothing else is looked for, looks which squares of the panel fit. The shape of one that is clicked later is known then.</summary>
+        private void Suit()
+        {
+            if (!m_Advanced || m_Aim == null || m_Dragged != null || m_TurnFrom != null || m_Relax || m_Planner.Busy || Now < m_SuitsNext) return; m_SuitsNext = Now + 0.25f;
+            string told = choice.Told(); if (told != m_SuitsFor || m_SuitsAt != m_Aim)
+            {
+                m_SuitsFor = told; m_SuitsAt = m_Aim; m_Suiting = Preset.Of(choice.IsMixed ? m_Prefab?.tile.type : choice.type?.name).Where(x => x.Fits(choice, m_Aim)).Select(x => new KeyValuePair<Preset, Preset.Shape>(x, choice.Like(x, m_Aim))).Where(x => x.Value != null).ToList();
+            }
+            bool open = false; foreach (var x in m_Suiting) { bool? fits = m_Planner.Suits(x.Value); if (fits != null) m_Suits[x.Key] = fits.Value; else open = true; } if (open) m_Planner.Suit(m_Suiting.Select(x => x.Value).ToList());
+        }
 
         /// <summary>Once a plan stands, looks how far each setting can go from there.</summary>
         private void Mark(Drawn plan)
@@ -802,8 +825,8 @@ namespace Instachange
             else if (h.turns && m_Bending) { choice.TurnSpoke(m_Spoke, m_SpokeFrom + m_BendNow); choice.between = choice.Between(m_Aim); }
         }
 
-        /// <summary>The ramp that is pulled alone has no room to go on with the mouse, also not when other sizes give way.</summary>
-        internal bool Stopped => m_Dragged != null && m_Snap == null && choice.Single && (m_None || Behind);
+        /// <summary>The ramp that is pulled has no room to go on with the mouse, also not when other sizes give way.</summary>
+        internal bool Stopped => m_Dragged != null && m_Snap == null && m_DragTrack != null && (m_None || Behind);
         /// <summary>An outer ramp that has no room further out is laid as far out as it can be, and that counts as an answer.</summary>
         private bool Behind => m_Dragged.Value.knob == Settings.kOuter && m_LiveFor != null && m_Live != null && m_Live.ramps.TryGetValue(m_Dragged.Value.own, out double at) && Math.Abs(m_GoodSize - m_Dragged.Value.value) > kBehind && Math.Abs(at - m_GoodSize) > kBehind;
         private const double kBehind = 5;

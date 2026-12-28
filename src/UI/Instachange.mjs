@@ -182,7 +182,7 @@ function Tick({ on, name, about, onSet }) {
 
 /** The classic variations of this interchange: one click shapes it so. The one that it is now is lit. mirror: how the icons are turned when it is flipped or traffic drives on the left, see Preset.Mirror. */
 function Squares({ s, texts }) {
-    const all = s.presets, square = (x, i) => h(Tooltip, { key: s.type + i, tooltip: x.off ? `${texts.preset(x.name)}: ${texts.t("NEARLY_SQUARE")}` : texts.preset(x.name) }, h("div", { className: "instachange-square" },
+    const all = s.presets, square = (x, i) => h(Tooltip, { key: s.type + i, tooltip: x.off ? `${texts.preset(x.name)}: ${texts.t(x.square ? "NEARLY_SQUARE" : "PRESET_OFF")}` : texts.preset(x.name) }, h("div", { className: "instachange-square" },
         h(Button, { variant: "flat", className: "instachange-square-button" + (x.on ? " instachange-on" : "") + (x.off ? " instachange-off" : ""), onSelect: () => click("preset", i) }, h("img", { src: icon(x.icon), className: s.mirror ? "instachange-mirror-" + s.mirror : "" }))));
     return h("div", { className: "instachange-squares" + (all.length > 6 ? " instachange-squares-many" : "") }, h(Title, null, texts.t("presets")), h("div", { className: "instachange-squares-row" }, all.map(square)));
 }
@@ -193,7 +193,7 @@ function Group({ title, children }) { return h("div", { className: "instachange-
 
 function Status({ s, texts }) {
     const { t } = texts, p = s.plan, word = x => isNaN(x) ? texts.setting(x) : x; // a number, or a setting's name
-    const [kind, text] = s.over ? ["bad", t(`OVER_${s.over}`)] : s.near && s.ready ? ["good", t(p && !p.clear ? "POSSIBLE" : "NEAR_READY")] : s.refused && s.holds ? ["bad", t("HOLDS")] : s.refused ? ["bad", s.missing > 0 ? t("MISSING", { N: s.missing }) : t(s.refused)] : s.place === "built" ? [s.done === "UNDO_NOT" ? "bad" : "good", t(s.done || "BUILT")] : s.place === "none" ? ["", t("POINT")] : s.searching ? ["", t(p ? "BETTER" : "SEARCHING")] : s.ready ? ["good", t(s.placed ? "READY" : "PIN")] : ["", ""];
+    const [kind, text] = s.over ? ["bad", t(`OVER_${s.over}`)] : s.near && s.ready ? ["good", t(p && !p.clear ? "POSSIBLE" : "NEAR_READY")] : s.refused && s.holds ? ["bad", t("HOLDS")] : s.refused ? ["bad", s.missing > 0 ? t("MISSING", { N: s.missing }) : t(s.refused)] : s.place === "built" ? [s.done === "UNDO_NOT" ? "bad" : "good", t(s.done || "BUILT")] : s.place === "none" ? ["", t("POINT")] : s.searching ? ["", t(p ? "BETTER" : "SEARCHING")] : s.ready && s.size?.missed ? ["", t("NO_SIZE", { A: number(s.size.missed) })] : s.ready ? ["good", t(s.placed ? "READY" : "PIN")] : ["", ""];
     const advised = s.advice && !s.ready; // it says what to do, so what the red parts and lines are can wait: there is room for four short lines
     const what = [s.found, s.mixed && t("MIXED")].filter(Boolean).join(", ");
     return h(Scrollable, { className: "instachange-status", vertical: true, trackVisibility: "scrollable" }, h("div", { className: "instachange-says-all" },
@@ -250,7 +250,7 @@ function Panel({ s }) {
     const place = [s.hasSpokes && line(own("spokes", s.leastSpokes, s.mostSpokes, 1, "", s.spokes), t("SPOKES"), t("SPOKES_HINT")),
         line(own("lanes", s.leastLanes, s.mostLanes, 1, "", s.lanes), road ? t(s.onAvenue ? "AVENUE_LANES" : "HIGHWAY_LANES") : t("LANES"), t("LANES_HINT"), !s.hasLanes),
         road && line(own("roadLanes", 1, Math.max(2, s.roadMost), 1, "", s.roadMost > 1 ? Math.min(s.roadLanes, s.roadMost) : s.roadLanes), t("ROAD_LANES"), t("ROAD_LANES_HINT"), s.roadMost <= 1),
-        !many && line(own("angle", s.leastAngle, s.mostAngle, 1, "°", s.angle), t("ANGLE"), t("ANGLE_HINT"), !s.hasAngle), ...bends, line(own("gap", 20, 80, 1, "m", s.gap || 24), t("GAP"), t("GAP_HINT"), !s.hasGap)].filter(Boolean);
+        !many && line(own("angle", s.leastAngle, s.mostAngle, 1, "°", s.angle), t("ANGLE"), t("ANGLE_HINT"), !s.hasAngle), ...bends, line(own("gap", s.leastGap, 80, 1, "m", s.gap), t("GAP"), t("GAP_HINT"), !s.hasGap)].filter(Boolean);
     const rows = s.rows.filter(r => r !== height), here = rows.filter(r => HIGHWAYS.has(r.name) === highways), most = [...here.filter(r => r.main), ...here.filter(r => !r.main && r.section === "shape")], ordered = [...most, ...here.filter(r => !most.includes(r))];
     // What stands below the tabs, and what is left of the place and of the solver's settings.
     const room = kRows - 10 - (road && !s.type ? 1 : 0), all = [...(highways ? place : []), ...ordered.map(sized)], shown = all.slice(0, room), left = highways ? place.slice(room) : [], rest = ordered.slice(Math.max(0, room - (all.length - ordered.length)));

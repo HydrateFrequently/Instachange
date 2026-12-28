@@ -9,11 +9,24 @@ internal static class Checks
 {
     public static int Run()
     {
-        int wrong = 0; foreach (var c in new (string name, Func<string> run)[] { ("nothing else changes while a point is held or the interchange is turned", OneAtATime), ("on a new Turbine a flyover that is pulled with Shift moves", Alone), ("a right turn that has no room with Shift says so", Says), ("a slider keeps what one ramp was changed with Shift", Keeps), ("no other ramp goes further than the one that is pulled with Shift", StandsOut), ("a pull of another size keeps what one ramp was changed with Shift", Along), ("a ramp beside a loop stays where it is while there is room", Room), ("an interchange that the search only came near to comes back too", Near), ("the end of a road over a two-way highway can be pulled aside", Aside), ("a pull never leaves the map empty", Empty), ("a placed interchange joins only close road ends, and only with the option on", Close), ("a pulled road end joins with the option off", Joins), ("no road end reaches for another by itself with the option off", Apart), ("between two highway ends each leg joins once it is pulled", Gap), ("a pull with Shift that has no room stays without trace", NoRoom), ("a square keeps its shape while the interchange follows the mouse", Follows), ("each kind of change is kept in a file, and can be read again", Recorded), ("all points of a ramp show before the first drag", Both), ("what the game takes and the mod does not build is red", Barred) })
+        int wrong = 0; foreach (var c in new (string name, Func<string> run)[] { ("no other ramp goes further than the one that is pulled with Shift", StandsOut), ("a pull of another size keeps what one ramp was changed with Shift", Along), ("a ramp beside a loop stays where it is while there is room", Room), ("Size makes a wide Turbine small again", Shrinks), ("a shape that \"Best fit\" found is pulled as well as one that was picked", Best), ("right turns stay alike after plain changes", RightsAlike), ("a right turn beside a flyover that is pulled inward stops where its room ends, and says so", Inward), ("a square gives the shape on its icon, or is grey", Squares), ("nothing else changes while a point is held or the interchange is turned", OneAtATime), ("on a new Turbine a flyover that is pulled with Shift moves", Alone), ("a right turn that has no room with Shift says so", Says), ("a slider keeps what one ramp was changed with Shift", Keeps), ("an interchange that the search only came near to comes back too", Near), ("the end of a road over a two-way highway can be pulled aside", Aside), ("a pull never leaves the map empty", Empty), ("a placed interchange joins only close road ends, and only with the option on", Close), ("a pulled road end joins with the option off", Joins), ("no road end reaches for another by itself with the option off", Apart), ("between two highway ends each leg joins once it is pulled", Gap), ("a pull with Shift that has no room stays without trace", NoRoom), ("a square keeps its shape while the interchange follows the mouse", Follows), ("each kind of change is kept in a file, and can be read again", Recorded), ("all points of a ramp show before the first drag", Both), ("what the game takes and the mod does not build is red", Barred) })
         {
-            if (Environment.GetEnvironmentVariable("JUST") != null && !c.name.Contains(Environment.GetEnvironmentVariable("JUST"))) continue; string said; try { said = c.run(); } catch (Exception e) { said = e.ToString(); } Console.WriteLine((said == null ? "ok    " : "WRONG ") + c.name + (said == null ? "" : ": " + said)); if (said != null) wrong++;
+            string only = Environment.GetEnvironmentVariable("ONLY") ?? Environment.GetEnvironmentVariable("JUST"); if (only != null && !c.name.Contains(only)) continue;
+            string said; try { said = c.run(); } catch (Exception e) { said = e.ToString(); } Console.WriteLine((said == null ? "ok    " : "WRONG ") + c.name + (said == null ? "" : ": " + said)); if (said != null) wrong++;
         }
         return wrong;
+    }
+
+    /// <summary>Owner, 28 December 2026: "This was frozen. I pressed low ring preset and got this result.", at 84 degrees with a slope that is set, two long loops and no ring. And "Through the middle" with a middle gap of 80 m was red. Now it fits there, and is grey where no pillar has room.</summary>
+    private static string Squares()
+    {
+        Func<string, string, int> at = (type, name) => Preset.Of(type).ToList().FindIndex(x => x.name == name); Func<Player, string, bool> on = (q, name) => q.tool.Suits(Preset.Of(q.Choice.type.name).First(x => x.name == name));
+        Action<Player, bool> wait = (q, fits) => { for (int i = 0; i < 400 && on(q, "Through the middle") != fits; i++) { q.Run(10); System.Threading.Thread.Sleep(50); } }; // they are asked in the background, on the real clock
+        var p = new Player(Play.Land(6, 21)); p.tool.Set("advanced", 1); p.Pick("Cloverstack"); p.tool.Set("lanes", 3); p.tool.Set("angle", 83.5); p.tool.Set("highway_slope", 5); if (!p.Place(new V())) return "not placed"; p.Rest(); p.tool.Set("preset", at("Cloverstack", "Low ring")); p.Rest();
+        var used = p.tool.Plan.used; if (!p.Good || used["corners"] != 0 || used["flyover_radius"] < 200) return "no ring: " + string.Join(", ", used.Select(x => $"{x.Key} {x.Value:0.#}")); if (!Preset.Of("Cloverstack")[at("Cloverstack", "Low ring")].Fits(p.Choice, p.tool.Target) || !on(p, "Low ring")) return "the ring is grey";
+        p = new Player(Play.Land(0, 1)); p.tool.Set("advanced", 1); p.Pick("Stack"); p.tool.Set("lanes", 3); if (!p.Place(new V())) return "not placed"; p.tool.Set("gap", 80); p.Rest(); p.tool.Set("preset", at("Stack", "Through the middle")); p.Rest(); if (!p.Good || p.tool.Plan.used["swing"] != 0) return "red with a gap of 80 m"; p.tool.Set("preset", 0); p.Rest(); p.tool.Set("gap", 30); p.Rest(); wait(p, false); if (on(p, "Through the middle")) return "not grey with a gap of 30 m"; if (!on(p, "Usual") || !on(p, "Wide ring")) return "others are grey as well";
+        string was = p.tool.Plan.key; p.tool.Set("preset", at("Stack", "Through the middle")); p.Rest(); if (p.tool.Plan.key != was) return "a click at a grey one does something";
+        p.tool.Set("gap", 40); p.Rest(); wait(p, true); if (!on(p, "Through the middle")) return "grey with a gap of 40 m"; p.tool.Set("preset", at("Stack", "Through the middle")); p.Rest(); return p.Good && p.tool.Plan.used["swing"] == 0 ? null : "not through the middle";
     }
 
     /// <summary>The second point of a loop or flyover came only with the first drag (owner, 27 December 2026). What a ramp shows before it and after it is the same, on every ramp that can be pulled.</summary>
@@ -147,6 +160,69 @@ internal static class Checks
             p.See(p.tool.Target.at); p.Run(12); double by = p.Points().First(x => x.own == h.own).value - h.value; said += $" {far} m: {by:0.0}"; if (p.Good && by * far > 0 && Math.Abs(by) > 8) moved++;
         }
         return moved >= 3 ? null : $"{moved} of 4 move:{said}";
+    }
+
+    /// <summary>"Best fit" has no type of its own, and the sizes that were pulled there were thrown away: six pulls of a Cloverstack in a row did nothing (owner, 28 December 2026).</summary>
+    private static string Best()
+    {
+        string bad = ""; int all = 0; foreach (bool road in new[] { false, true })
+        {
+            Func<string, Player> make = type => { var city = Play.Land(4, 5); if (road) foreach (var (kind, way) in new[] { ("Highway Twoway - 4 lanes", new V(1, 0)), ("Medium Road", new V(0, 1)) }) city.Road(kind, Enumerable.Range(0, 25).Select(k => { V v = way * (-1250 + 100 * k); return new P(v, city.Ground(v) + (way.x > 0 ? 0 : 0.01)); }).ToArray()); var p = new Player(city); if (type != null) p.Pick(type); return p.Place(new V(0, 0)) ? p : null; }; // it begins with "Best fit"
+            var first = make(null); if (first?.tool.Plan == null) return "it can't be placed"; string found = first.tool.Plan.type;
+            foreach (string knob in first.Points().Where(h => h.track != null && h.knob != Pull.kAside).Select(h => h.knob).Distinct().ToList()) foreach (int way in new[] { 1, -1 })
+            {
+                var moved = new double[2]; string after = null; for (int i = 0; i < 2; i++)
+                {
+                    var p = make(i == 0 ? null : found); if (p?.tool.Plan == null) { moved[i] = -1; continue; } p.See(new V()); p.Run(12); var h = p.Points().Where(x => x.knob == knob).OrderBy(x => x.track, StringComparer.Ordinal).FirstOrDefault(); if (h.knob == null || !p.Pull(h, h.at.Flat * (30 * way / Math.Max(1, h.at.Flat.Length)), 0.5)) { moved[i] = -1; continue; }
+                    p.Rest(); if (p.tool.Plan == null) { moved[i] = -1; continue; } var now = p.Points().Where(x => x.knob == knob && x.track == h.track).ToList(); moved[i] = now.Count == 0 ? -1 : Math.Abs(now[0].value - h.value); if (i == 0) { after = p.tool.Plan.type; if (after != found) return $"{found} became {after}"; }
+                }
+                if (Environment.GetEnvironmentVariable("SAY") != null) Console.WriteLine($"  {found}, {knob} {way}: best fit {moved[0]:0.0}, picked {moved[1]:0.0}"); if (moved[1] < 5) continue; all++; if (moved[0] < moved[1] / 2) bad += $"; {found}, {knob} by {30 * way} m: {moved[0]:0} m, picked {moved[1]:0} m";
+            }
+        }
+        return bad != "" ? bad.Substring(2) : all < 4 ? $"only {all} pulls" : null;
+    }
+
+    /// <summary>Highways that cross at 83.5 degrees. After wide pulls of its left turns two right turns of a Turbine ran straight between the highways and the other two in a bend around the corner (owner, 28 December 2026).</summary>
+    private static string RightsAlike()
+    {
+        int all = 0; foreach (var (type, seed, pulls) in new[] { ("Turbine", 6, new[] { 220.0, 157 }), ("Turbine", 4, new[] { 70.0, 209 }), ("Turbine", 12, new[] { 69.0, 199 }) })
+        {
+            var p = new Player(Play.Land(0, seed)); p.Pick(type); p.tool.Set("lanes", 3); p.tool.Set("rotation", 40 + seed); p.tool.Set("angle", 83.5); if (!p.Place(new V(0, 0))) continue; p.See(new V()); p.Run(12);
+            foreach (double by in pulls)
+            {
+                var h = p.Points().Where(x => x.knob == "sweep_size").OrderBy(x => x.track, StringComparer.Ordinal).FirstOrDefault(); if (h.knob == null || !p.Pull(h, h.at.Flat * (by / h.at.Flat.Length), 0.7)) break; p.Rest(); all++;
+                if (Environment.GetEnvironmentVariable("SAY") != null) Console.WriteLine($"  {type} {seed}, {by:0} m: {Even.Say(p.tool.Plan)}"); if (!Even.Is(p.tool.Plan)) return $"{type} {seed}, left turns pulled {by:0} m: {Even.Say(p.tool.Plan)}"; p.Run(12);
+            }
+        }
+        return all < 5 ? $"only {all} pulls" : null;
+    }
+
+    /// <summary>After wide pulls the right turns keep their ends far out on the highways. They did so too when Size was set to its least, and the Turbine got larger instead of smaller (owner, 28 December 2026: 540 m asked, 2,803 m came).</summary>
+    private static string Shrinks()
+    {
+        int all = 0; foreach (int seed in new[] { 4, 6 })
+        {
+            var p = new Player(Play.Land(0, seed)); p.Pick("Turbine"); p.tool.Set("lanes", 3); p.tool.Set("rotation", 40 + seed); p.tool.Set("angle", 83.5); if (!p.Place(new V(0, 0))) continue; p.See(new V()); p.Run(12); double first = p.tool.Plan.across;
+            var h = p.Points().Where(x => x.knob == "sweep_size").OrderBy(x => x.track, StringComparer.Ordinal).First(); if (!p.Pull(h, h.at.Flat * (220 / h.at.Flat.Length), 0.7)) continue; p.Rest(); double wide = p.tool.Plan.across; p.tool.Set("free:sweep_size", 1); p.Rest(); p.tool.Set("size", 540); p.Rest(); all++;
+            double now = p.tool.Plan?.across ?? 1e9; if (Environment.GetEnvironmentVariable("SAY") != null) Console.WriteLine($"  land {seed}: {first:0} m, pulled to {wide:0} m, with Size 540 m {now:0} m"); if (now > first * 1.25) return $"land {seed}: {first:0} m, pulled to {wide:0} m, with Size 540 m {now:0} m";
+        }
+        return all < 2 ? $"only {all} pulls" : null;
+    }
+
+    /// <summary>A right turn of a Cloverstack lies beside a flyover. Pulled far inward it has no room any more, and then it folded in on another way, 140 m further out than the mouse and further out than it began (owner, 28 December 2026).</summary>
+    private static string Inward()
+    {
+        int all = 0, said = 0; foreach (int seed in new[] { 1, 2 }) foreach (double turned in new[] { 0.0, 36 })
+        {
+            var p = new Player(Play.Land(seed == 1 ? 0 : 4, seed)); p.Pick("Cloverstack"); p.tool.Set("rotation", turned); if (!p.Place(new V(0, 0))) continue; p.See(new V()); p.Run(12);
+            foreach (var to in new[] { 60.0, 110 })
+            {
+                var at = p.tool.Plan.ramps.Where(x => x.Key.StartsWith(Settings.kInside, StringComparison.Ordinal) && x.Value == 2).Select(x => x.Key.Substring(x.Key.IndexOf('@') + 1)).ToList(); var h = p.Points().Where(x => x.knob == Settings.kOuter && at.Contains(x.track)).OrderBy(x => x.track, StringComparer.Ordinal).FirstOrDefault(); if (h.knob == null) break;
+                double was = h.value; if (!p.Pull(h, h.at.Flat * (-to / h.at.Flat.Length), 1.5, false, false)) continue; all++; bool stops = false; for (int i = 0; i < 200; i++) { p.Frame(); stops |= p.tool.Stopped; } if (stops) said++; p.Hold(false); p.Frame(); p.Rest();
+                double now = p.tool.Plan == null ? 1e9 : p.tool.Plan.ramps[h.own]; if (Environment.GetEnvironmentVariable("SAY") != null) Console.WriteLine($"  land {seed}, {turned}: {h.track} {was:0} m, pulled {to:0} m inward, now {now:0} m, says {stops}"); if (now > was + 5) return $"{h.track} lay {was:0} m out, was pulled {to:0} m inward and lies {now:0} m out"; p.tool.Set("undo", 1); p.Rest(); p.Run(12);
+            }
+        }
+        return all < 4 ? $"only {all} pulls" : said == 0 ? "it never says that there is no more room" : null;
     }
 
     /// <summary>On uneven land the search may find nothing that fits, and the game takes what came nearest. After another change Undo has to bring that back, and the map may not stay empty.</summary>
@@ -302,7 +378,7 @@ internal static class Checks
         var p = new Player(Play.Land(6, 5)); p.tool.Set("reset", 1); p.Pick("Stack"); if (!p.Place(new V())) return "not placed"; p.Run(30); var had = new HashSet<string>(read().Select(o => o.ToString()));
         Func<string, Action, int, string> one = (name, change, least) =>
         {
-            change(); p.Rest(); string now = p.Choice.Told(); p.Run(40); System.Threading.Thread.Sleep(300); var all = read().Where(o => had.Add(o.ToString())).ToList(); if (all.Count != 1 || (string)all[0]["change"] != name) return $"{name}: {all.Count} files, {string.Join(", ", all.Select(o => o["change"]))}, {string.Join("; ", p.Trouble())}";
+            change(); string now = p.Choice.Told(); p.Rest(); /* sizes of a square may give way in the search after it: the file has what the player set */ p.Run(40); System.Threading.Thread.Sleep(300); var all = read().Where(o => had.Add(o.ToString())).ToList(); if (all.Count != 1 || (string)all[0]["change"] != name) return $"{name}: {all.Count} files, {string.Join(", ", all.Select(o => o["change"]))}, {string.Join("; ", p.Trouble())}";
             var file = all[0]; if (file["steps"].Count() < least) return $"{name}: {file["steps"].Count()} steps"; foreach (var s in file["steps"]) foreach (var x in (Newtonsoft.Json.Linq.JObject)s[1]) file["choice"][x.Key] = x.Value; return Reel.Chosen(file).Told() == now ? null : $"{name}: other settings\n{Reel.Chosen(file).Told()}\nnot\n{now}";
         };
         int square = Preset.Of("Stack").ToList().FindIndex(s => s.fits != null && s.Fits(p.Choice, p.tool.Target)); if (square < 0) return "no square that fits only sometimes";

@@ -189,7 +189,7 @@ namespace Instachange
             Mainline one = q.highway == null ? null : new Mainline(city, q.highway.Value, q.t, "highway"); if (one != null && one.Both) throw new Refusal("place", $"highway: {q.highway} has both directions on one road. Spokes can only be added to a highway with a road for each direction.");
             var given = q.prefab == null ? null : OneWay(city.Need(q.prefab, "prefab"), "prefab"); highway = one?.mine.edge.type ?? given ?? city.Need("Highway Oneway - 3 lanes", "prefab");
             road = q.crossingRoad == null ? city.One("Medium Road", k => !k.highway && !k.oneway && k.lanes >= 2 && k.lanes <= 4) : city.Need(q.crossingRoad, "crossing_road"); if (road == null || road.oneway || road.highway) throw new Refusal("question", "crossing_road: a normal two-way road is needed.");
-            double wide = Math.Max(q.gap ?? 24, highway.width); var star = q.star != null ? Instachange.Star.Read(city, q.star.Value, kReach) : Instachange.Star.New(one?.centre ?? q.at.Value, q.spokes.Select(s => new KeyValuePair<double, bool>(s.heading, s.road)), given ?? highway, road, wide);
+            double wide = Math.Max(q.gap ?? 24, Apart(highway)); var star = q.star != null ? Instachange.Star.Read(city, q.star.Value, kReach) : Instachange.Star.New(one?.centre ?? q.at.Value, q.spokes.Select(s => new KeyValuePair<double, bool>(s.heading, s.road)), given ?? highway, road, wide);
             if (one == null) star.Into(site); origin = star.at;
             if (one != null)
             {
@@ -245,6 +245,10 @@ namespace Instachange
             l.clear = Clamp(Math.Ceiling(new[] { highway, second, single, secondSingle }.Max(t => t?.above ?? 0) - ramp.below + 1.5 - 1e-4), 11, 14); // the game's numbers are not quite round
         }
 
+        /// <summary>How far apart the middles of the two directions of a new highway lie at least. Nearer than 1.5 m beside each other they count as roads that cross (Levels.Meetings), and then one was lifted
+        /// over the other: with five lanes, 24 m wide, at the usual gap of 24 m (owner, 28 December 2026).</summary>
+        internal static double Apart(RoadType type) => type.width + 2;
+
         private static double Clamp(double v, double least, double most) => Math.Max(least, Math.Min(most, v));
 
         /// <summary>Roads that belong to the interchange, and do not pass through.</summary>
@@ -254,12 +258,12 @@ namespace Instachange
         private void Lines(Question q, ICity city, Mainline one, Mainline two, double? first, double? next, List<End> ends)
         {
             double gap = q.gap ?? (one != null && !one.Both ? Clamp(one.Gap, 8, 80) : 24);
-            site.a = One(one != null ? Existing(city, one, "A", highway, gap) : RampSolver.Highway.Bent("A", new V(), first.Value, q.bend, 1500, highway.lanes, Math.Max(gap, highway.width), q.bendBehind), single, one, m_Whole);
+            site.a = One(one != null ? Existing(city, one, "A", highway, gap) : RampSolver.Highway.Bent("A", new V(), first.Value, q.bend, 1500, highway.lanes, Math.Max(gap, Apart(highway)), q.bendBehind), single, one, m_Whole);
             if (two != null) site.b = One(Existing(city, two, "B", second, gap), secondSingle, two, m_SecondWhole);
             else
             {
                 bool towards = joins == "end"; double h = next.Value + (towards ? Math.PI : 0);
-                var b = RampSolver.Highway.Bent("B", new V(), h, towards ? -q.secondBend : q.secondBend, 1500, second.lanes, Math.Max(gap, second.width), towards ? (double?)null : q.secondBendBehind); // of one that ends there is only one side
+                var b = RampSolver.Highway.Bent("B", new V(), h, towards ? -q.secondBend : q.secondBend, 1500, second.lanes, Math.Max(gap, Apart(second)), towards ? (double?)null : q.secondBendBehind); // of one that ends there is only one side
                 if (street != null) Taken(city, street.old); // its line follows once the land is known
                 else if (joins == "road") { b.middle.name = "road"; b.middle.kind = Kind.Road; site.road = b.middle; } else site.b = One(b, secondSingle, null, m_SecondWhole);
             }
@@ -429,7 +433,7 @@ namespace Instachange
                     meets.Add(new Meet { node = end.right, at = end.rightAt, end = end.rightEnd, leaves = !left, highway = end.id, both = end.both }); meets.Add(new Meet { node = end.left, at = end.leftAt, end = end.leftEnd, leaves = left, highway = end.id, both = end.both }); return null;
                 });
             // In the middle something between them, when nobody said what.
-            if (q.gap == null) foreach (var w in wide) w.Key.gap = Clamp(w.Value.Average(), least, Math.Max(least, 40));
+            if (q.gap == null) foreach (var w in wide) w.Key.gap = Clamp(w.Value.Average(), Math.Max(Apart(highway), Apart(second)), Math.Max(least, 40));
             foreach (var h in into) { string road = h.Key == site.a ? "A" : "B"; h.Key.keepAhead = Led(q, Settings.kLedFrom, road, true) ?? 0; h.Key.keepBehind = Led(q, Settings.kLedFrom, road, false) ?? 0; string no = Stumps.Join(h.Key, h.Value); if (no != null) q.problems.Add(new Refusal("place", $"legs: {no}.")); }
         }
 

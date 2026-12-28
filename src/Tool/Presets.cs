@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text.RegularExpressions;
+using Newtonsoft.Json.Linq;
 using RampSolver;
 
 namespace Instachange
@@ -16,9 +17,18 @@ namespace Instachange
         public string name, type;
         /// <summary>The sizes that make it. Everything else is found as usual.</summary>
         public IReadOnlyDictionary<string, double> sizes;
+        /// <summary>General settings that belong to its look. They count while it is the square that was clicked last, and only as long as the player hasn't set them, so another square or a tile gives them back.</summary>
+        public IReadOnlyDictionary<string, double> rules = new Dictionary<string, double>();
         /// <summary>Where the solver makes the shape of the icon: by how many degrees the crossing is off a right angle, and the lanes. Null: everywhere. Elsewhere the square is grey, so that no icon promises what doesn't come.</summary>
         public Func<double, int, bool> fits;
         public bool Fits(Choice c, Aim aim) => fits == null || fits(Aim.Slant(aim, c), c.LanesAt(aim));
+        /// <summary>
+        /// The plan on its icon as far as it counts for another place: all sizes, which ramp passes over which, and the right turns. tests/presets writes it together with the icon. Null in that tool before it is there.
+        /// </summary>
+        public JObject shape => m_Shape ?? (PresetShapes.all.TryGetValue(Icon, out string s) ? m_Shape = JObject.Parse(s) : null);
+        private JObject m_Shape;
+        /// <summary>What to look for: the question for the square in the open (see Choice.Like), and the shape on its icon.</summary>
+        internal sealed class Shape { public string question; public JObject icon; }
         /// <summary>Name of its picture in src/UI/icons.</summary>
         public string Icon => Catalog.Of(type).icon + "-" + Regex.Replace(name.ToLowerInvariant(), "[^a-z0-9]+", "-").Trim('-');
 
@@ -68,7 +78,7 @@ namespace Instachange
         /// The Stack as in the owner's photo: opposite flyovers side by side, all through the middle. Flyovers that don't swing out and have short straights go there, and the solver finds the bend. On a slant or with
         /// four lanes no pillar has room under them, and at 70 or 115 degrees opposite ones cross again.
         /// </summary>
-        private static Preset Middle() { var p = P("Through the middle", "swing=0,flyover_lead=20"); p.fits = (slant, lanes) => lanes <= 2 ? slant <= 10 : lanes == 3 && slant <= 5; return p; }
+        private static Preset Middle() { var p = P("Through the middle", "swing=0,flyover_lead=30"); p.rules = new Dictionary<string, double> { ["joint_angle"] = 12 }; p.fits = (slant, lanes) => lanes <= 2 ? slant <= 10 : lanes == 3 && slant <= 5; return p; }
 
         private static Preset P(string name, string sizes, string type = null) => new Preset
         {

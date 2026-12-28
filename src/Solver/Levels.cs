@@ -237,6 +237,9 @@ namespace RampSolver
             string low = Layers.Reached(plan); if (plan.faults == null) return low; plan.Note(low, 3); return null;
         }
 
+        /// <summary>The heights once more, with every road at least as high as Plan.arches says. Who passes over whom stays.</summary>
+        internal static string Arched(Plan plan) { plan.rough = null; string why = Heights(plan); if (why != null) return why; Smooth(plan); return Layers.Reached(plan); }
+
         /// <summary>Whether it is settled which of the two passes over the other.</summary>
         private static bool Sure(Plan plan, Meeting m) => m.same || plan.locked.Contains(m.a.name + "/" + m.b.name) || plan.locked.Contains(m.b.name + "/" + m.a.name) || Layers.Keeps(plan, m);
 
