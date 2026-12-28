@@ -3,14 +3,14 @@
  *
  * Id: Instachange
  * Author: HydrateFrequently
- * Version: 0.1.0
+ * Version: 0.1.1
  * Dependencies:
  */
 
 // The quick settings beside the asset menu and the workshop panel. Everything shown comes as one text from PanelSystem (src/Mod/Panels.cs), everything
 // set goes back through one trigger. It uses the game's own parts, so it looks and scales as the rest of the game. No build step: the game loads this file.
 
-const { createElement: h, Fragment, useState, useEffect, useMemo, useRef } = window.React;
+const { createElement: h, Component, Fragment, forwardRef, useState, useEffect, useMemo, useRef } = window.React;
 const { bindValue, trigger, useValue } = window["cs2/api"];
 const { useLocalization } = window["cs2/l10n"];
 const { Panel, Tooltip, Button } = window["cs2/ui"];
@@ -22,6 +22,7 @@ const { ToolButton } = parts(OPTIONS + "tool-button/tool-button.tsx", "ToolButto
 const { Slider } = parts("game-ui/common/input/slider/slider.tsx", "Slider");
 const { Checkbox } = parts("game-ui/common/input/toggle/checkbox/checkbox.tsx", "Checkbox");
 const { AutoNavigationScope } = parts("game-ui/common/focus/auto-navigation-scope.tsx", "AutoNavigationScope");
+const { activeTool$ } = window["cs2/bindings"].tool, options = getModule(OPTIONS + "tool-options-panel.module.scss", "classes");
 const field = getModule(OPTIONS + "mouse-tool-options/mouse-tool-options.module.scss", "classes");
 
 const UP = "Media/Glyphs/ThickStrokeArrowUp.svg", DOWN = "Media/Glyphs/ThickStrokeArrowDown.svg", LEFT = "Media/Glyphs/ThickStrokeArrowLeft.svg", RIGHT = "Media/Glyphs/ThickStrokeArrowRight.svg";
@@ -203,9 +204,21 @@ function Workshop() {
 
 // ---- into the game ----
 
+/** Many mods add rows to the game's tool options. An error in one of them would take the whole interface away, so then only these options go, and ours stand alone. */
+class Guard extends Component {
+    state = { broken: false };
+    static getDerivedStateFromError() { return { broken: true }; }
+    componentDidCatch(e) { console.error("Instachange: the tool options failed, perhaps through another mod: " + (e && e.message || e)); }
+    componentDidUpdate(before) { if (this.state.broken && before.tool !== this.props.tool) this.setState({ broken: false }); } // another tool, another try
+    render() { return this.state.broken ? h(Alone) : this.props.children; }
+}
+
+function Alone() { const mine = useTool(); return mine ? h("div", { className: options.toolOptionsPanel }, h(Quick)) : null; }
+
 export const hasCSS = true;
 
 export default registry => {
+    registry.extend(OPTIONS + "tool-options-panel.tsx", "ToolOptionsPanel", Original => forwardRef((props, ref) => { const tool = useValue(activeTool$); return h(Guard, { tool: tool && tool.id }, h(Original, { ...props, ref })); }));
     registry.extend(OPTIONS + "tool-options-panel.tsx", "useToolOptionsVisible", original => () => { const others = original(), mine = useTool(), clean = useClean(); return others || mine !== null || clean !== null; });
     registry.extend(OPTIONS + "mouse-tool-options/mouse-tool-options.tsx", "MouseToolOptions", Original => props => h(Fragment, null, h(Original, props), h(Quick), h(Clean)));
     registry.append("Game", Workshop);
