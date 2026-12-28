@@ -147,7 +147,9 @@ namespace Instachange
 
         internal sealed class Seen
         {
-            public int nodes, found, junctions, matched, lights, lit, dark, darkLit, connected, priorities, groups, bare, painted;
+            public int nodes, found, junctions, matched, lights, lit, dark, darkLit, connected, priorities, groups, bare, painted, onto, ontoLit;
+            /// <summary>The sidewalks along the road of a diverging diamond, and those on which one gets from one end to the other.</summary>
+            public int sides, walked;
             /// <summary>Ways that should be there and are not, and the other way round, as "node: arm > arm".</summary>
             public readonly List<string> missing = new List<string>(), extra = new List<string>(), unmatched = new List<string>();
             /// <summary>From how many ends of the interchange to how many others one gets, by the plan's rules and by the lanes in the city.</summary>
@@ -175,10 +177,12 @@ namespace Instachange
             var without = Crosswalks.Without(plan, n => city.Named(n, out _)); if (without != null) for (int i = 0; i < plan.nodes.Count; i++)
             {
                 var ends = Enumerable.Range(0, plan.roads.Count).Where(k => plan.roads[k].from == i && (without[k] & Crosswalks.Ends.Start) != 0 || plan.roads[k].to == i && (without[k] & Crosswalks.Ends.End) != 0).ToList(); var e = ends.Count == 0 ? Entity.Null : at(i); if (e == Entity.Null) continue; r.bare += ends.Count;
+                if (Onto(city, plan, without, i)) { r.onto++; if (lit(i)) r.ontoLit++; }
                 bool ramp = plan.roads.Where((x, k) => (x.from == i || x.to == i) && !ends.Contains(k)).Any(); int seen = 0;
                 foreach (var c in EntityManager.GetBuffer<ConnectedEdge>(e, true)) { var on = EntityManager.GetComponentData<Game.Net.Edge>(c.m_Edge); if (on.m_Start != e && on.m_End != e) continue; var made = EntityManager.GetComponentData<Composition>(c.m_Edge); if ((EntityManager.GetComponentData<NetCompositionData>(on.m_Start == e ? made.m_StartNode : made.m_EndNode).m_Flags.m_General & CompositionFlags.General.Crosswalk) != 0) seen++; }
                 r.painted += Math.Max(0, seen - (ramp ? 1 : 0));
             }
+            if (without != null) Walk(city, plan, r);
             if (rules == null) return r;
             foreach (var m in rules.meetings.Where(m => m.arms.Count > 1))
             {
@@ -196,6 +200,63 @@ namespace Instachange
                 if (r.missing.Count + r.extra.Count + r.rare.Count > wrong && r.lanes.Count < 4) r.lanes.Add(name + ": " + Lanes(e, there, m));
             }
             Drive(city, plan, rules, r); return r;
+        }
+
+        /// <summary>Whether a ramp leads from the road of a diverging diamond onto the highway at this node: the only one with a ramp where every crosswalk goes.</summary>
+        private static bool Onto(City city, Drawn plan, Crosswalks.Ends[] without, int node)
+        {
+            var at = Enumerable.Range(0, plan.roads.Count).Where(k => plan.roads[k].from == node || plan.roads[k].to == node).ToList();
+            return at.Any(k => city.Named(plan.roads[k].prefab, out _)?.highway == true) && at.All(k => (without[k] & (plan.roads[k].from == node ? Crosswalks.Ends.Start : Crosswalks.Ends.End)) != 0);
+        }
+
+        /// <summary>The roads at the ramps onto the highway.</summary>
+        internal List<Entity> AtRamps(Drawn plan)
+        {
+            var r = new List<Entity>();
+            var city = new City(MainThreadSystem.Instance); var without = Crosswalks.Without(plan, n => city.Named(n, out _)); if (without == null) return r;
+            for (int i = 0; i < plan.nodes.Count; i++) { var node = Onto(city, plan, without, i) ? Find(city, plan.nodes[i].at) : null; if (node != null) r.AddRange(node.ends.Select(Definitions.To)); }
+            return r;
+        }
+
+        /// <summary>
+        /// Follows the sidewalk on each side of the road from one end of a diverging diamond to the other. Crossing a ramp is allowed there, with or without paint, but not crossing the road:
+        /// then both sides would be one, and a gap would not show.
+        /// </summary>
+        private void Walk(City city, Drawn plan, Seen r)
+        {
+            var ends = Enumerable.Range(0, plan.nodes.Count).Select(i => new { i, roads = plan.roads.Where(x => x.from == i || x.to == i).ToList() }).Where(x => x.roads.Count == 1 && city.Named(x.roads[0].prefab, out _)?.highway == false).ToList(); r.sides = 2; if (ends.Count != 2) return;
+            V from = new V(1e9, 1e9), to = new V(-1e9, -1e9); foreach (var n in plan.nodes) { from = new V(Math.Min(from.x, n.at.x), Math.Min(from.z, n.at.z)); to = new V(Math.Max(to.x, n.at.x), Math.Max(to.z, n.at.z)); }
+            var roads = city.Near(from, to).Where(s => s.type.road && !s.type.highway).ToList(); var next = new Dictionary<PathNode, List<PathNode>>();
+            Action<PathNode, PathNode> join = (a, b) => { a = a.StripCurvePos(); b = b.StripCurvePos(); if (!next.TryGetValue(a, out var x)) next[a] = x = new List<PathNode>(); x.Add(b); if (!next.TryGetValue(b, out var y)) next[b] = y = new List<PathNode>(); y.Add(a); };
+            Action<Entity, Func<Entity, bool>> read = (owner, skip) =>
+            {
+                if (!EntityManager.HasBuffer<SubLane>(owner)) return;
+                foreach (var s in EntityManager.GetBuffer<SubLane>(owner, true)) { var e = s.m_SubLane; if (!EntityManager.HasComponent<Game.Net.PedestrianLane>(e) || !EntityManager.HasComponent<Lane>(e) || skip(e)) continue; var l = EntityManager.GetComponentData<Lane>(e); join(l.m_StartNode, l.m_MiddleNode); join(l.m_MiddleNode, l.m_EndNode); }
+            };
+            Func<Entity, P> middle = e => { var p = MathUtils.Position(EntityManager.GetComponentData<Curve>(e).m_Bezier, 0.5f); return new P(new V(p.x, p.z), p.y); };
+            foreach (var s in roads) read(Definitions.To(s.id), e => false);
+            foreach (var id in roads.SelectMany(s => new[] { s.start, s.end }).Distinct().Where(city.Alive))
+            {
+                var at = city.Node(id).ends.Select(city.Segment).Where(s => s != null && s.type.road).ToList();
+                read(Definitions.To(id), e => (EntityManager.GetComponentData<Game.Net.PedestrianLane>(e).m_Flags & PedestrianLaneFlags.Crosswalk) != 0 && !at.OrderBy(s => s.curve.Distance(middle(e).Flat, out _)).First().type.highway);
+            }
+            // At each end the sidewalks of its road, on the left and on the right of whoever looks along the plan's road.
+            Func<int, bool, List<PathNode>> sidewalk = (i, left) =>
+            {
+                var node = Find(city, plan.nodes[i].at); var road = plan.roads.First(x => x.from == i || x.to == i); var s = node == null ? OnRoad(city, plan, i) : node.ends.Select(city.Segment).FirstOrDefault(x => x != null && x.type.name == road.prefab); var found = new List<PathNode>(); if (s == null || !EntityManager.HasBuffer<SubLane>(Definitions.To(s.id))) return found;
+                foreach (var l in EntityManager.GetBuffer<SubLane>(Definitions.To(s.id), true))
+                {
+                    var e = l.m_SubLane; if (!EntityManager.HasComponent<Game.Net.PedestrianLane>(e) || !EntityManager.HasComponent<Lane>(e) || !EntityManager.HasComponent<EdgeLane>(e)) continue; var p = middle(e).Flat; s.curve.Distance(p, out double t); var way = s.curve.Along(t);
+                    if (way.Cross(p - s.curve.At(t).Flat) > 0 == left) found.Add(EntityManager.GetComponentData<Lane>(e).m_MiddleNode.StripCurvePos());
+                }
+                return found;
+            };
+            var goal = new HashSet<PathNode>(sidewalk(ends[1].i, true).Concat(sidewalk(ends[1].i, false)));
+            foreach (bool left in new[] { true, false })
+            {
+                var had = new HashSet<PathNode>(sidewalk(ends[0].i, left)); var open = new Queue<PathNode>(had); while (open.Count > 0) if (next.TryGetValue(open.Dequeue(), out var on)) foreach (var o in on) if (had.Add(o)) open.Enqueue(o);
+                if (goal.Overlaps(had)) r.walked++;
+            }
         }
 
         /// <summary>The road on which this node of the plan lies when the game made one of the two that met there. Null when there is none, or it does not go the plan's way.</summary>
