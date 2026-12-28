@@ -347,7 +347,7 @@ namespace Instachange
                     double far = (a.at.Flat - aim.at).Length; if (far < 60 || far > most) continue;
                     // In the middle between the two directions.
                     var p = a.at; var other = line.Where(o => o.track != a.track && (o.at.Flat - a.at.Flat).Length < 60).OrderBy(o => (o.at.Flat - a.at.Flat).Length).FirstOrDefault(); if (other != null && !a.track.StartsWith("road", StringComparison.Ordinal)) p = new P((p.Flat + other.at.Flat) * 0.5, Math.Max(p.y, other.at.y));
-                    double room = Math.Min(60, taken.Select(t => (t - p.Flat).Length).DefaultIfEmpty(60).Min()) - 0.2 * far; if (room > best) { best = room; spot = p; }
+                    double next = taken.Select(t => (t - p.Flat).Length).DefaultIfEmpty(60).Min(), room = Math.Min(60, next) - 5 * Math.Max(0, kLeast - next) - 0.2 * far; if (room > best) { best = room; spot = p; }
                 }
                 if (best < -1e8) continue; taken.Add(spot.Flat);
                 if (up > 0) r.Add(new Arrow { first = first, up = true, to = up, at = spot }); if (down > 0) r.Add(new Arrow { first = first, to = down, at = spot });
