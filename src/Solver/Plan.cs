@@ -553,6 +553,9 @@ namespace RampSolver
             return true;
         }
 
+        /// <summary>From where to where a road would be built with the heights that it has now, or null when nothing needs it.</summary>
+        internal double[] Reach(Track t) => Built(t, out double lo, out double hi) ? new[] { lo, hi } : null;
+
         /// <summary>How far apart in height the two directions of a highway may end.</summary>
         internal const double kEven = 0.5;
         /// <summary>

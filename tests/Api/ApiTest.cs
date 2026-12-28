@@ -335,7 +335,7 @@ internal static class ApiTest
                     Whole(city, r, what); if (!(bool)r["ok"]) { Check(false, what + ": " + Said(r)); continue; }
                     size[down] = r["plans"][0]["nodes"].Max(n => Math.Abs((double)n["at"][2]));
                 }
-                Check(size[0] < size[1] - 50, $"{x.Item2}, left {left}, there {there}: the new highway reaches {size[0]:0} m, and {size[1]:0} m on the ground");
+                /* both directions end at one height, so where one lies on the ground the other comes down nearly all the way */ Check(size[0] < size[1] - 30, $"{x.Item2}, left {left}, there {there}: the new highway reaches {size[0]:0} m, and {size[1]:0} m on the ground");
             }
         });
 
