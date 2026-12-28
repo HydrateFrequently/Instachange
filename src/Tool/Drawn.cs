@@ -296,7 +296,7 @@ namespace Instachange
 
         /// <summary>So many metres are between two points, which are 14 m wide. A point that is nearer to another one tries so many metres along its road.</summary>
         private const double kClear = 24;
-        private static readonly double[] s_Aside = { 12, -12, 18, -18, 24, -24, 32, -32, 40, -40 };
+        private static readonly double[] s_Aside = { 4, -4, 8, -8, 12, -12, 18, -18, 24, -24, 32, -32, 40, -40 };
 
         /// <summary>Where a ramp that was never pulled is held: so much of its way from the end that is farther out, so that an exit and an entry look like mirror images. A shorter ramp has no such point.</summary>
         private const double kHold = 0.27, kHoldFrom = 120;
@@ -339,7 +339,7 @@ namespace Instachange
             foreach (bool first in new[] { true, false })
             {
                 int up = Layers.Step(now, first, true, can), down = Layers.Step(now, first, false, can); if (up == 0 && down == 0) continue;
-                var line = roads.Where(x => first ? x.track[0] == 'A' && Pointed.Highway(x.track) : x.track[0] == 'B' && Pointed.Highway(x.track) || x.track.StartsWith("road", StringComparison.Ordinal)).SelectMany(x => { var c = new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]); int n = 1 + (int)(Long(x) / 5); return Enumerable.Range(0, n + 1).Select(i => new { x.track, at = c.At(i / (double)n) }); }).ToList();
+                var line = roads.Where(x => first ? x.track[0] == 'A' && Pointed.Highway(x.track) : x.track[0] == 'B' && Pointed.Highway(x.track) || x.track.StartsWith("road", StringComparison.Ordinal)).SelectMany(x => { var c = new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]); int n = 1 + (int)(Long(x) / 2); return Enumerable.Range(0, n + 1).Select(i => new { x.track, at = c.At(i / (double)n) }); }).ToList();
                 double best = -1e9; P spot = default(P);
                 // Where a highway ends further out, beside that end.
                 foreach (double most in new[] { 180.0, 500 }) if (best < -1e8) foreach (var a in line)
