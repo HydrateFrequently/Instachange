@@ -163,12 +163,12 @@ namespace Instachange
                 if (place.joins == "star")
                 {
                     // Each leg can lie in another direction, so its end turns it.
-                    var end = new V(at.Average(p => p.x), at.Average(p => p.z)); return new JObject { ["setting"] = Settings.kStub + "@" + g.Key, ["heading_deg"] = Math.Round(((90 - Math.Atan2(end.z, end.x) * 180 / Math.PI) % 360 + 360) % 360, 2), ["at"] = At(world(new P(end, at.Average(p => p.y)))), ["length_m"] = Math.Round(plan.Length(g.Key), 1) };
+                    var end = new V(at.Average(p => p.x), at.Average(p => p.z)); return new JObject { ["setting"] = Settings.kStub + "@" + g.Key, ["heading_deg"] = Math.Round(((90 - Math.Atan2(end.z, end.x) * 180 / Math.PI) % 360 + 360) % 360, 2), ["at"] = At(world(new P(end, at.Average(p => p.y)))), ["length_m"] = Math.Round(plan.Length(g.Key), 1), ["level_m"] = Math.Round(plan.Level(g.Key), 1) };
                 }
                 // Which way the road leaves the crossing towards this end, and the entry of the question that bends that side.
                 bool second = g.Key[0] != 'A'; var line = second ? place.site.road ?? place.site.b?.middle : place.site.a.middle; var middle = line.At(0, out double way); double arm = second ? 0 : plan.bow / 2; var there = new V(at.Average(p => p.x), at.Average(p => p.z)); if (place.left) { way = Math.PI - way; arm = -arm; middle = new V(-middle.x, middle.z); }
                 bool behind = (there - middle).Dot(V.Along(way)) < 0; string leg = (!second ? "A" : place.site.road != null ? "road" : "B") + (behind ? "_behind" : "_ahead"); way += behind ? Math.PI - arm : arm;
-                return new JObject { ["setting"] = Settings.kStub + "@" + g.Key, ["leg"] = leg, ["bend"] = (second ? "second_" : "") + (behind && !place.site.ends || behind && !second ? "bend_behind_radius" : "bend_radius"), ["heading_deg"] = Math.Round(((90 - way * 180 / Math.PI) % 360 + 360) % 360, 2), ["at"] = At(world(new P(new V(at.Average(p => p.x), at.Average(p => p.z)), at.Average(p => p.y)))), ["length_m"] = Math.Round(plan.Length(g.Key), 1) };
+                return new JObject { ["setting"] = Settings.kStub + "@" + g.Key, ["leg"] = leg, ["bend"] = (second ? "second_" : "") + (behind && !place.site.ends || behind && !second ? "bend_behind_radius" : "bend_radius"), ["heading_deg"] = Math.Round(((90 - way * 180 / Math.PI) % 360 + 360) % 360, 2), ["at"] = At(world(new P(new V(at.Average(p => p.x), at.Average(p => p.z)), at.Average(p => p.y)))), ["length_m"] = Math.Round(plan.Length(g.Key), 1), ["level_m"] = Math.Round(plan.Level(g.Key), 1) };
             };
             var ends = new JArray(plan.tips.GroupBy(e => e.Item1).Select(endOf));
             // The same for those that run into a road which is there: where they meet it, and which one that is.

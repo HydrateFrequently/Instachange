@@ -335,22 +335,24 @@ internal static class Checks
     }
 
     /// <summary>
-    /// The end of an evenly split Y that was swung lay 109 m from the mouse: where one direction is on a bridge, both came to one height only far out (last review of 0.2.0, 28 December 2026). Pulled straight
-    /// out, the end of every type comes to lie as far out as the mouse, and that of this Y also when it is swung. Other types get larger when a highway is swung, so their ends lie further out than the mouse, and so does the
-    /// second highway of this Y with Shift: that was so before road ends were level. ALL=1 prints the numbers for all, also those, TYPE is one type. In four parts, which can run side by side.
+    /// The end of an evenly split Y that was swung lay 109 m from the mouse, and that of a semi-directional T 167 m: both directions came to one height only far out, and the end could not get shorter than that (replay of 28 December 2026).
+    /// Pulled straight out, also by 550 m, the end of every type comes to lie as far out as the mouse. Where highways end, also when it is swung by 25 and by 50 degrees; further out than the mouse only where it can't be any shorter
+    /// ("shortest"), because the ramps need more room then. With Shift the second highway of the T and the full Y as well; other legs bend no tighter than a highway can, and lie further out for that. Types where two highways cross
+    /// get another shape when one is swung. ALL=1 prints the numbers for all, also those, TYPE is one type. In four parts, which can run side by side.
     /// </summary>
     private static string EndsFollow(int part)
     {
         var wrong = new List<string>(); bool all = Environment.GetEnvironmentVariable("ALL") != null; string one = Environment.GetEnvironmentVariable("TYPE");
         foreach (string type in Catalog.Tiles.Where(t => t.type != null).Select(t => t.type).Where((t, i) => one == null ? i % 4 == part : t == one && part == 0)) foreach (bool shift in new[] { false, true }) foreach (int rough in type == "Evenly split Y" ? new[] { 0, 12 } : new[] { 0 }) for (int again = 0; again < 3; again++) // a busy computer finds the large ones too late now and then, so three times in a row counts
         {
-            var far = new List<string>(); bool bad = false; Player p = null;
-            foreach (int side in new[] { 0, 1, -1, 2, -2, 3 }) foreach (bool second in new[] { false, true })
+            var far = new List<string>(); bool bad = false, ends = Solver.Find(type)?.joins == "end"; Player p = null;
+            foreach (int side in all || ends ? new[] { 0, 1, -1, 2, -2, 3 } : new[] { 0, 3 }) foreach (bool second in new[] { false, true })
             {
                 if (p == null || side != 0) { p = new Player(Play.Land(rough, 5)); p.Pick(type); if (!p.Place(new V())) { far.Add("not placed"); bad = true; break; } } p.See(new V()); p.Run(12); var h = (p.Points() ?? new List<Drawn.Handle>()).FirstOrDefault(x => x.knob == Settings.kStub && (x.bend != null && x.Second) == second); if (h.own == null) continue;
                 V at = p.tool.Target.at, out_ = h.at.Flat - at; double by = (side == 3 ? 0 : side * 25) * Math.PI / 180, longer = (side == 0 ? 150 : side == 3 ? 550 : 90) / out_.Length; /* 2: far to the side, 3: far out */ V to = (out_ * Math.Cos(by) + new V(out_.z, -out_.x) * Math.Sin(by)) * (1 + longer);
                 if (!p.Pull(h, to - out_, 1.5, shift)) { far.Add($"{(second ? 2 : 1)} {side}: not caught"); bad = true; continue; } p.Rest(); var e = p.tool.Plan?.ends.FirstOrDefault(x => x.own == h.own) ?? default(Drawn.Handle); if (e.own == null) { far.Add($"{(second ? 2 : 1)} {side}: gone"); bad |= side == 0; continue; }
-                double miss = (e.at.Flat - at).Length - to.Length; far.Add($"{(second ? 2 : 1)} {side}: {miss:0}"); if (Math.Abs(miss) > 15 && (side == 0 || type == "Evenly split Y" && !(second && shift))) bad = true;
+                double miss = (e.at.Flat - at).Length - to.Length; far.Add($"{(second ? 2 : 1)} {side}: {miss:0}"); double asked = p.Choice.Fixed(h.own, out double mine) || p.Choice.Fixed(Settings.kStub, out mine) ? mine : e.value; bool shortest = miss > 0 && asked < e.value - 1; far[far.Count - 1] += shortest ? " shortest" : "";
+                if (Math.Abs(miss) > (side == 0 || side == 3 ? 15 : 45) && !shortest && (side == 0 || side == 3 || ends && (!shift || second && Math.Abs(side) == 1 && (type == "Semi-directional T" || type == "Full Y")))) bad = true;
             }
             if (all) Console.WriteLine($"  {type}{(shift ? ", Shift" : "")}{(rough > 0 ? ", hills" : "")}: {string.Join("; ", far)}"); if (!bad) break; if (again == 2) wrong.Add($"{type}{(shift ? " with Shift" : "")}{(rough > 0 ? " on hills" : "")} ({string.Join("; ", far)})");
         }

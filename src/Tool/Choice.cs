@@ -326,7 +326,7 @@ namespace Instachange
         /// <summary>One leg alone stays straight as far as the interchange needs it, also when it runs into another road. See Settings.kLedFrom.</summary>
         public void Straight(Drawn plan, Drawn.Handle h, V at) { bool led = Led(h) || h.joins != null; m_Own.TryGetValue(Settings.kLedFrom + "@" + h.leg, out double kept); Unlead(h); m_Own.Remove(h.own); m_Own[Settings.kLedFrom + "@" + h.leg] = Needs(plan, h, at, led, kept); }
         /// <summary>How far from the crossing the interchange needs a leg: a straight one is that long without its stub. For one that is bent or joined the plan says it, and it was so far at least when it was bent.</summary>
-        private static double Needs(Drawn plan, Drawn.Handle h, V at, bool led, double kept) => Math.Round(Math.Max(30, Math.Min(Settings.kLedFar, led ? Math.Max(kept, plan.Needs(h.End)) : (h.at.Flat - at).Length - h.value)), 1);
+        private static double Needs(Drawn plan, Drawn.Handle h, V at, bool led, double kept) => Math.Round(Math.Max(30, Math.Min(Settings.kLedFar, led ? Math.Max(kept, plan.Needs(h.End) - h.level) : (h.at.Flat - at).Length - h.value - h.level)), 1);
 
         /// <summary>One leg alone follows the pointer while everything else stays (Shift): close to its road it only gets longer or shorter, and else it bends from where the interchange no longer needs it.
         /// at: the crossing, to: where its end is pulled to, length: how long it has to be when it is straight. True when it bends.</summary>
