@@ -41,9 +41,9 @@
 .instachange-mark { position: absolute; top: -7.7rem; width: 2.6rem; height: 15.4rem; margin-left: -1.5rem; border-radius: 1.5rem; background-color: var(--highlightYellow); }
 .legacy-interface .instachange-mark { background-color: var(--warningColor); }
 .instachange-back { display: flex; flex-direction: row; align-items: center; }
-/* One size each, whatever is in it: 14 rows, their two lines and the numbers with the buttons, and 20 rows more in Advanced. The screen is 925.7rem high; the game's buttons above and its toolbar below leave 780rem. */
-.instachange-panel { display: flex; flex-direction: column; height: 387rem; padding-top: 5.1rem; box-sizing: border-box; }
-.instachange-panel.instachange-tall { height: 867rem; }
+/* One size each, whatever is in it: 15 rows, their two lines and the numbers with the buttons, and 20 rows more in Advanced. The screen is 1080rem high; the game's buttons above and its toolbar below leave 910rem. */
+.instachange-panel { display: flex; flex-direction: column; height: 411rem; padding-top: 5.1rem; box-sizing: border-box; }
+.instachange-panel.instachange-tall { height: 891rem; }
 .instachange-more { height: 480rem; }
 .instachange-top, .instachange-lines, .instachange-foot, .instachange-more { flex: 0 0 auto; }
 .instachange-sizes { flex: 1 1 0; min-height: 0; }
