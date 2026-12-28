@@ -26,7 +26,9 @@ namespace RampSolver
             var first = recipe?.arms != null ? recipe.arms(s1, size) : new[] { Way(s1.a.middle, true), Way(s1.a.middle, false) }; if (site.flipped) first = first.Select(v => new V(-v.x, v.z)).ToArray();
             var r = first.Select(v => new Leg { way = v }).ToList(); var other = site.road ?? site.b?.middle; if (other == null) return r;
             // The line of a highway that ends runs towards the crossing.
-            foreach (bool ahead in site.ends ? new[] { false } : new[] { true, false }) r.Add(new Leg { way = Way(other, ahead), road = site.road != null }); return r;
+            foreach (bool ahead in site.ends ? new[] { false } : new[] { true, false }) r.Add(new Leg { way = Way(other, ahead), road = site.road != null });
+            // Where a leg bends with everything beside it, it is laid straight first.
+            var warp = Warp.Of(site); if (warp != null) foreach (var l in r) l.way = warp.Way(l.way); return r;
         }
     }
 }

@@ -1532,11 +1532,21 @@ internal static class ToolTest
                         var end = p.ends.FirstOrDefault(); if (end.own != null) change(end.own, () => c.Fix(end.own, 90));
                         var up = p.levels.FirstOrDefault(x => x.Value[2] > x.Value[0]); if (up.Key != null) change(up.Key, () => c.Lift(up.Key, up.Value[0] + 1, p.type));
                     }
+                    // The lanes that end and begin at a highway that ends are not alike in the mirror, and with some sizes a ramp runs on beside it a good way further for that, in 6b64080e too. So a road that bends may add nothing to what the same sizes give beside straight roads.
+                    double? plain = null; Func<double> straight = () =>
+                    {
+                        if (plain != null) return plain.Value; var asked = c.Ask(a, 8); var was = new List<Drawn>(); foreach (bool turned in new[] { false, true })
+                        {
+                            var q = (JObject)asked.DeepClone(); foreach (var x in q.Properties().Where(x => x.Name.Contains("bend") || x.Name == "ramps_follow").ToList()) x.Remove(); if (turned) { double h = (double)q["heading_deg"], b = (double)q["second_heading_deg"]; q["second_heading_deg"] = ((2 * h + 180 - b) % 360 + 360) % 360; if ((bool?)q["flip"] == true) q.Remove("flip"); else q["flip"] = true; }
+                            var r = Ask(city, q.ToString()); if ((bool)r["ok"]) was.Add(Drawn.Of(r["plans"][0], a, c.rotation));
+                        }
+                        plain = was.Count == 2 ? Image(was[0], was[1], out _) : 0; Console.WriteLine($"       {what}{done}: {plain:0.0} m beside straight roads"); return plain.Value;
+                    };
                     Drawn first = p, once = null; bool exact = true;
                     for (int i = 1; i <= 3; i++)
                     {
                         c.TurnOver(a, p, true); var r = Ask(city, c.Ask(a, 8).ToString()); if (!(bool)r["ok"] && (kind == 2 || ends)) { exact = false; c.LetGo(); r = Ask(city, c.Ask(a, 8).ToString()); } Check((bool)r["ok"], $"{what}{done}: does not fit when flipped {i} times: {r["refused"]}"); if (!(bool)r["ok"]) break;
-                        Whole(city, r, $"{what}{done}, flipped {i}", every); var d = Drawn.Of(r["plans"][0], a, c.rotation); Check(d.flipped == (i % 2 == 1), what + ": not said to be flipped"); double off = 0; string where = null; if (kind < 2 && exact) { off = Image(p, d, out where); Check(off < Math.Max(near, kind == 1 ? 5.1 : 0), $"{what}{done}: {off:0.0} m from the mirror image at {where}"); }
+                        Whole(city, r, $"{what}{done}, flipped {i}", every); var d = Drawn.Of(r["plans"][0], a, c.rotation); Check(d.flipped == (i % 2 == 1), what + ": not said to be flipped"); double off = 0; string where = null; if (kind < 2 && exact) { off = Image(p, d, out where); double may = Math.Max(near, kind == 1 ? 5.1 : 0); if (off >= may && kind == 1 && ends) may = Math.Max(may, straight() + 5); Check(off < may, $"{what}{done}: {off:0.0} m from the mirror image at {where}, and {may:0.0} at most"); }
                         // Every point to drag is on its ramp, and the reach where the ramp meets the highway.
                         foreach (var x in d.Handles().Where(x => x.knob == "reach" && x.track != null)) Check(d.roads.Where(z => z.track[0] == 'A' || z.track[0] == 'B').Any(z => new[] { z.curve[0], z.curve[3] }.Any(q => (q.Flat - x.at.Flat).Length < 12)), $"{what}: the point of {x.track} is not at the highway");
                         if (i == 1) Console.WriteLine($"       {what}{done}: {(!exact ? "other sizes" : kind < 2 ? off.ToString("0.00") + " m off" : "all sizes stay")}"); if (i == 1) once = d; else { double same = Apart(i == 2 ? first : once, d); Check(same < (kind == 1 ? 5.1 : 1.5), $"{what}{done}: flipped {i} times it is {same:0.0} m from where it was"); } p = d;
@@ -2139,8 +2149,10 @@ internal static class ToolTest
             {
                 var land = new FakeCity { left = left }; var c = Pick(type.name); c.left = left; c.rotation = 30;  c.Bend(second, part * c.MostBend); double want = second ? c.secondBend : c.bend; string what = $"{type.name}, {(second ? "second" : "first")} road, bend {want}{(left ? ", on the left" : "")}";
                 var a = Aim.At(land, new V(), c); var p = Plan(land, c, a, what, type.name != "Half diamond"); if (p == null) continue;
-                Func<bool, double> bent = b => { char n = b ? 'B' : 'A'; var on = p.roads.Where(r => r.track[0] == n && r.track.Length == 2 || b && r.track.StartsWith("road", StringComparison.Ordinal)).GroupBy(r => r.track).First().ToList(); double turn = 0; foreach (var r in on) for (int i = 0; i < 8; i++) { V u = Way(r, i / 8.0), v = Way(r, (i + 1) / 8.0); turn += Math.Atan2(u.z * v.x - u.x * v.z, u.Dot(v)); } double length = on.Sum(r => new Curved(r.curve[0], r.curve[1], r.curve[2], r.curve[3]).Length); return turn / length * 1000; };
-                double got = bent(second), other = bent(!second); Check(Math.Abs(Math.Abs(got) - Math.Abs(want)) < 0.15 * Math.Abs(want) + 0.05, $"{what}: came out as {got:0.00}"); Check(Math.Abs(other) < 0.1, $"{what}: the other road bends by {other:0.00}");
+                Func<bool, double> bent = b => { char n = b ? 'B' : 'A'; var on = p.roads.Where(r => r.track[0] == n && r.track.Length == 2 || b && r.track.StartsWith("road", StringComparison.Ordinal)).GroupBy(r => r.track).First().ToList(); var only = p.ends.Where(e => e.leg != null && e.leg[0] != 'A').ToList(); bool ends = b && only.Count == 1; V leg = ends ? only[0].at.Flat - a.at : new V(); double turn = 0, length = 0;
+                    // A road that ends at the crossing goes on past it for a bit, as a ramp of the other one. There it has no side that could bend, so only its side counts.
+                    foreach (var r in on) { var c1 = new Curved(r.curve[0], r.curve[1], r.curve[2], r.curve[3]); for (int i = 0; i < 8; i++) { if (ends && (c1.At((i + 0.5) / 8).Flat - a.at).Dot(leg) <= 0) continue; V u = Way(r, i / 8.0), v = Way(r, (i + 1) / 8.0); turn += Math.Atan2(u.z * v.x - u.x * v.z, u.Dot(v)); length += (c1.At((i + 1) / 8.0).Flat - c1.At(i / 8.0).Flat).Length; } } return turn / length * 1000; };
+                double got = bent(second), other = bent(!second); Check(Math.Abs(Math.Abs(got) - Math.Abs(want)) < 0.1 * Math.Abs(want) + 0.05, $"{what}: came out as {got:0.00}"); Check(Math.Abs(other) < 0.1, $"{what}: the other road bends by {other:0.00}");
                 // Seen from the crossing along its direction on the compass, the road leaves a straight line to the right, or to the left, and so does its other half.
                 double way = (90 - (second ? c.rotation + c.angle : c.rotation)) * Math.PI / 180; V ahead = V.Along(way); var road = p.roads.Where(r => second ? r.track[0] == 'B' || r.track.StartsWith("road", StringComparison.Ordinal) : r.track[0] == 'A').SelectMany(r => new[] { r.curve[0].Flat, r.curve[3].Flat }).Where(v => Math.Abs(v.Dot(ahead)) > 100).ToList();
                 double aside = type.named && !second ? p.ends.Where(e => e.own.IndexOf("@A", StringComparison.Ordinal) > 0).Average(e => (e.at.Flat - a.at).Dot(V.Right(Math.Atan2(e.way.z, e.way.x))) * (e.Behind ? -1 : 1)) : road.Average(v => v.Dot(V.Right(way)));
@@ -2427,8 +2439,9 @@ internal static class ToolTest
             // A left turn that was pulled before goes along. A size from the panel stays.
             start(); var first = pull(p, sweep, false, 20); if (first != null) { c.Settle(); var n = pull(first, Settings.kOuter, false, 40); Check(n != null && n.used[sweep] > first.used[sweep] + 20 && Math.Abs(n.ramps[right] - first.ramps[right] - 40) < 4, "after a pull at a left turn"); } else Check(false, "no room for the left turns");
             start(); c.Hold(p); Check(c.Fix(sweep, Math.Round(was)), "sweep_size"); var set = pull(p, Settings.kOuter, false, 40); Check(set == null || Math.Abs(set.used[sweep] - Math.Round(was)) < 0.6, "a size that was set in the panel moves"); c.Fixed(sweep, out double still); Check(Math.Abs(Math.Round(was) - still) < 0.01, "the size in the panel moves");
-            // On a curved highway right turns lie around the outside and have room of their own.
-            start(); c.Bend(false, 1); var bent = Plan(city, c, a, "Turbine, curved", true); if (bent == null) return; var far = pull(bent, Settings.kOuter, false, 30); Check(far != null && Math.Abs(far.used[sweep] - bent.used[sweep]) < 0.1, "on a curved highway the left turns move too");
+            // On a curved highway it is the same: the whole Turbine bends with it.
+            start(); c.Bend(false, 1); var bent = Plan(city, c, a, "Turbine, curved", true); if (bent == null) return; double round = bent.used[sweep], out1 = bent.ramps[right]; var far = pull(bent, Settings.kOuter, false, 30); Check(far != null, "on a curved highway: no room for 30 m"); if (far == null) return;
+            Check(Math.Abs(far.ramps[right] - out1 - 30) < 4, $"on a curved highway: right turn at {far.ramps[right]:0} from {out1:0}, pulled by 30 m"); Check(Math.Abs(far.used[sweep] / round - (out1 + 30) / out1) < 0.03, $"on a curved highway: left turns {round:0} to {far.used[sweep]:0} for 30 m");
         });
         Test("tool: no lane begins right behind another exit", () =>
         {
