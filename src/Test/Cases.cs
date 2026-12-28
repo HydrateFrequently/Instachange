@@ -32,7 +32,7 @@ namespace Instachange
                 case "options": return Options();
                 case "flip": return new[] { "Trumpet", "Narrow Y", "Folded diamond", "Partial cloverleaf A", "Single point (SPUI)", "Cloverstack", "Three flyovers and a loop", "Pinavia" }.Where(n => Catalog.Tiles.Any(t => t.type == n)).Select(n => C(n, () => Flipped(n)));
                 case "tight": return Catalog.Tiles.Where(t => t.type != null).Select(t => C(t.title, () => Tightest(t.type)));
-                case "ditches": return new[] { C("Diamond, highway in a ditch", () => InDitch("Diamond", 5, -1)), C("Diamond, road in a ditch", () => InDitch("Diamond", 6, 1)), C("Diamond, road on raised land", () => InDitch("Diamond", 8, 0)) };
+                case "ditches": return new[] { C("Diamond, roads show in the preview", () => Showing("Diamond")), C("Diamond, highway in a ditch", () => InDitch("Diamond", 5, -1)), C("Diamond, road in a ditch", () => InDitch("Diamond", 6, 1)), C("Diamond, road on raised land", () => InDitch("Diamond", 8, 0)) };
                 case "joined ends": return new[] { C("Diamond, its road", () => Joining("Diamond", true, "Medium Road", 0)), C("Diamond, its highway", () => Joining("Diamond", false, Lay.kHighway, 24)), C("Trumpet, a highway with two lanes", () => Joining("Trumpet", false, "Highway Oneway - 2 lanes", 24)), C("Cloverleaf, a two-way highway", () => Joining("Cloverleaf", false, Lay.kTwoway, 0)), C("Cloverleaf, one end alone with Shift", () => Bending("Cloverleaf")), C("Cloverleaf, close ends join when it is placed", () => Closing("Cloverleaf")) };
                 case "undo": return Undos();
                 case "lanes": return Lanes();
@@ -522,6 +522,13 @@ namespace Instachange
         }
 
         // ---- ditches ----
+
+        /// <summary>The land makes way for the roads of a preview without a ditch, and the heights that the game counts with stay. Whether it looks right is for the pictures.</summary>
+        private IEnumerator Showing(string type)
+        {
+            yield return Find(false); yield return Empty(); var view = Unity.Entities.World.DefaultGameObjectInjectionWorld.GetOrCreateSystemManaged<LandViewSystem>(); double lies = Here.Ground(m_Field); yield return Pick(type); yield return Aim(m_Field); if (m_Tool.Plan == null) { Answer("there is a plan", Told()); yield break; }
+            yield return Wait(1); m_To.Is("the land makes way for the roads", view.Changes && !view.Shows); m_To.Is("the heights themselves stay", Math.Abs(Here.Ground(m_Field) - lies) < 0.05); yield return Shot("preview", m_Tool.Plan, 35); yield return Shot("preview, near", m_Field, 160, 20); yield return Empty();
+        }
 
         /// <summary>
         /// Clicks the arrows until one road lies in a ditch or on raised land, builds, and measures the land. The land stays as it was shaped, so this comes last, and each one has a place of its own.
