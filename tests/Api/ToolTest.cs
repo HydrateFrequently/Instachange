@@ -1148,6 +1148,17 @@ internal static class ToolTest
             c.FreeAll(); Check(c.Across == null && !c.AnyFixed, "still fixed after a reset");
         });
 
+        Test("tool: a lane that ends at an exit", () =>
+        {
+            // Which highway, where there are two, and yes or no where only one runs through.
+            foreach (var recipe in Solver.Recipes)
+            {
+                var row = Sheet.Find(recipe, "lane_drop"); Check(row != null && row.least == 0 && (recipe.joins == "cross" ? !row.toggle && row.most == 3 : row.toggle && row.most == 1), $"{recipe.name}: {row?.most}, {row?.toggle}");
+                for (int i = 0; i <= row.most; i++) Check(Catalog.HasText("DROP_" + i), "no text for " + i);
+            }
+            var c = Pick("Trumpet"); Check(c.Fix("lane_drop", 1), "not taken"); var city = new FakeCity(); var p = Plan(city, c, Aim.At(city, new V(), c), "Trumpet, a lane ends at the exit"); Check(p != null && p.roads.Where(r => r.track == "A+" || r.track == "A-").Select(r => r.prefab).Distinct().Count() > 1, "the highway is as wide everywhere");
+        });
+
         Test("tool: reset all", () =>
         {
             // Every type: what was changed by hand is as at the start again, and only then the button rests.

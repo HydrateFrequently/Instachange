@@ -236,7 +236,8 @@ function Panel({ s }) {
     const texts = useTexts(), edge = useEdge(), { t } = texts, p = s.plan, sides = s.place === "highway" || s.place === "ends", crossing = s.place === "crossing", fixed = crossing || s.place === "joined", turns = v => () => click("rotation", s.rotation + v);
     const own = (name, least, most, step, unit, value) => ({ name, least, most, step, unit, value, fixed: true });
     const line = (row, name, about, off) => h(SizeRow, { key: row.name, row, texts, name, about, off, onSet: (v, by = set) => by(row.name, v) });
-    const sized = row => h(SizeRow, { key: s.type + row.name, row, texts, auto: s.auto });
+    // It says which highway, and a number would look like how many lanes (owner, 28 December 2026).
+    const sized = row => h(SizeRow, { key: s.type + row.name, row: row.name === "lane_drop" ? { ...row, text: v => t(`DROP_${Math.round(v)}`) } : row, texts, auto: s.auto, off: row.idle });
     const many = s.many; // legs instead of two roads, with angles of their own
     // Bends come as 1 / km and are shown as a radius.
     const radius = v => Math.abs(v) < 0.1 ? t("STRAIGHT") : `${number(Math.round(100 / Math.abs(v)) * 10)} m`;

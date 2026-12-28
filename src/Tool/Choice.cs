@@ -787,7 +787,7 @@ namespace Instachange
     {
         public string name, section, unit; public double least, most, usual, step = 1; public bool toggle;
         /// <summary>The same with another usual value. The rows of the general settings are there only once, so they must not be changed.</summary>
-        public Row Upto(double value) { var r = (Row)MemberwiseClone(); r.most = value; return r; }
+        public Row Tick() { var r = (Row)MemberwiseClone(); r.most = 1; r.toggle = true; return r; }
         public Row From(double value) { var r = (Row)MemberwiseClone(); r.usual = value; return r; }
     }
 
@@ -875,7 +875,7 @@ namespace Instachange
             var r = new List<Row>();
             if (type != null) foreach (var k in type.knobs)
                 r.Add(new Row { name = k.name, section = "shape", unit = k.whole ? "" : k.about.StartsWith("degrees", StringComparison.Ordinal) ? "°" : k.about.StartsWith("percent", StringComparison.Ordinal) ? "%" : "m", least = Tight ? k.Tightest : k.least, most = k.to, usual = k.usual, toggle = k.whole && k.least == 0 && k.to == 1 });
-            r.AddRange(s_General.Values.Where(x => (x.name != "road_slope" || type?.joins == "road") && (x.name != "ramp_lanes" || type?.name != "Pinavia")).Select(x => x.name == "lane_drop" && type != null && type.joins != "cross" ? x.Upto(1) : x)); return r; // the ring of a Pinavia needs its own lanes
+            r.AddRange(s_General.Values.Where(x => (x.name != "road_slope" || type?.joins == "road") && (x.name != "ramp_lanes" || type?.name != "Pinavia")).Select(x => x.name == "lane_drop" && type != null && type.joins != "cross" ? x.Tick() : x)); return r; // the ring of a Pinavia needs its own lanes. Only one highway runs through a T or past a road, so there a lane ends or it does not: as a slider from 0 to 1 it looked like a number of lanes (owner, 28 December 2026)
         }
 
         /// <summary>Where the outer ramps run is only set on the map, so it has no line in the panels.</summary>
