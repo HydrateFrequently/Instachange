@@ -186,16 +186,18 @@ namespace RampSolver
         {
             // Where other ramps leave or join it, it stays up to there.
             int head = 0, tail = 0; foreach (var m in plan.mouths) if (m.host == t) { int i = t.Index(m.station), more = (int)Math.Ceiling(kJoint / t.step); if (i < t.Count / 2) head = Math.Max(head, i + more); else tail = Math.Max(tail, t.Count - 1 - i + more); }
-            Mouth a = plan.Out(t), b = plan.In(t); if (Wider(t, least, null, false, 0, head, tail) is Track now) { Take(plan, t, now); return true; }
+            Mouth a = plan.Out(t), b = plan.In(t); if (Safe(Wider(t, least, null, false, 0, head, tail), least) is Track now) { Take(plan, t, now); return true; }
             foreach (var m in new[] { a, b }.Where(m => m != null && (m == a ? head : tail) == 0 && m.host.kind == Kind.Main && m.side != Side.On && m.mate == null).OrderByDescending(m => m_Legs.Any(l => l.to != null && l.from.name == m.host.name.Substring(0, 1)) ? 1 : 0).ThenByDescending(m => Math.Abs(m.station)))
             {
                 int way = Math.Sign(m.station), end = m == a ? 0 : t.Count - 1; V p = t.p[end]; double h = t.heading[end]; V on = m.host.At(m.station, out double g); double along = (p - on).Dot(V.Along(g)), side = (p - on).Dot(V.Right(g));
-                Func<double, Track> at = d => { V q = m.host.At(m.station + way * d, out double k); return Wider(t, least, new KeyValuePair<V, double>(q + V.Along(k) * along + V.Right(k) * side, h + Track.Wrap(k - g)), m == a, d, head, tail); };
+                Func<double, Track> at = d => { V q = m.host.At(m.station + way * d, out double k); return Safe(Wider(t, least, new KeyValuePair<V, double>(q + V.Along(k) * along + V.Right(k) * side, h + Track.Wrap(k - g)), m == a, d, head, tail), least); };
                 double lo = 0, hi = 15; Track good = null; for (; hi <= kOut && good == null; hi *= 2) { good = at(hi); if (good != null) break; lo = hi; } if (good == null) continue;
                 for (int i = 0; i < 7; i++) { double d = (lo + hi) / 2; var x = at(d); if (x == null) lo = d; else { hi = d; good = x; } } m.station += way * hi; Take(plan, t, good); return true;
             }
             return false;
         }
+        /// <summary>The first and last metres of a ramp keep the bend that its joint gives them, so a corner can be left there: 17 m where a bent Dogbone's ramp left the neck. It was shown as fitting, and couldn't be built.</summary>
+        private static Track Safe(Track now, double least) => now == null || Measured(now) < Math.Min(least, Limits.kTightest) ? null : now;
         private static void Take(Plan plan, Track t, Track now) { t.p = now.p; t.heading = now.heading; t.step = now.step; t.first = now.first; t.radius = Measured(now); plan.Join(t); }
 
         /// <summary>The same ramp with no bend tighter than allowed, or null when it would have to leave its line for that. end: where one of its ends goes, the first one or the last.</summary>
