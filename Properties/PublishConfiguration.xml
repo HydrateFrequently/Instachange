@@ -48,10 +48,10 @@ Instachange is a fan project. It is not made or endorsed by Colossal Order or Pa
   <Screenshot Value="Properties/Screenshots/cloverleaf.png" />
   <Tag Value="Code Mod" />
   <ForumLink Value="" />
-  <ModVersion Value="0.1.0" />
+  <ModVersion Value="0.1.1" />
   <GameVersion Value="1.7.*" />
   <!-- At most 1000 characters. -->
   <Disclosure>The mod's code and texts were written with Claude, an AI model by Anthropic, directed by the author. The mod itself uses no AI.</Disclosure>
-  <ChangeLog Value="0.1.0: First version. 21 types of interchanges with a tab in the road menu, a live preview, points to drag on the map and a panel with all settings. Other mods can ask it for interchanges." />
+  <ChangeLog Value="0.1.1: The Instachange tab shows up again when ExtraLib is on. An error in another mod's tool options no longer hides the whole interface." />
   <ExternalLink Type="github" Url="https://github.com/HydrateFrequently/Instachange" />
 </Publish>
