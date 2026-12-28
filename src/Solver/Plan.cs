@@ -518,17 +518,23 @@ namespace RampSolver
         /// <summary>How far off another interchange still counts.</summary>
         private const double kSpare = 15;
 
-        /// <summary>Whether a road that passes through is met only where a new highway is cut away.</summary>
+        /// <summary>Whether a road that passes through is met only where a new highway is cut away. Bent legs can also cross each other a second time out there: a Diamond's street got 710 m longer to be there for the highway, which ended before.</summary>
         internal bool Cut(Meeting m)
         {
-            if (m.a.kind == Kind.Fixed == (m.b.kind == Kind.Fixed)) return false; bool a = m.a.kind != Kind.Fixed; var t = a ? m.a : m.b;
+            if (m.a.kind == Kind.Fixed == (m.b.kind == Kind.Fixed)) { if (!legsBend || !Tail(m.a, m.ia) && !Tail(m.b, m.ib)) return false; Tails = true; return true; } bool a = m.a.kind != Kind.Fixed; var t = a ? m.a : m.b;
             if (!m_Kept.TryGetValue(t.name, out var k)) return false; var l = a ? m.ia : m.ib; return t.Station(l.Max()) < k[0] || t.Station(l.Min()) > k[1];
         }
+
+        /// <summary>Whether all these places lie on the end of a new road that is cut away, well away from the middle.</summary>
+        private bool Tail(Track t, int[] at) => (t.kind == Kind.Main || t.kind == Kind.Road) && m_Kept.TryGetValue(t.name, out var k) && (t.Station(at.Max()) < Math.Min(k[0], -kTail) || t.Station(at.Min()) > Math.Max(k[1], kTail));
+        private const double kTail = 250;
+        /// <summary>Some of them were left out, so it matters when a part grows.</summary>
+        internal bool Tails { get; private set; }
 
         /// <summary>Works out which part of new highways is built: from the ramps alone, or with the heights as they are now. True when a part grew.</summary>
         internal bool Keep(bool heights)
         {
-            var now = new Dictionary<string, double[]>(); if (!heights) m_Kept.Clear(); if (!tracks.Any(t => t.kind == Kind.Fixed)) return false;
+            var now = new Dictionary<string, double[]>(); if (!heights) { m_Kept.Clear(); Tails = false; } bool passes = tracks.Any(t => t.kind == Kind.Fixed); if (!passes && (!legsBend || heights && !Tails)) return false;
             foreach (var t in tracks)
             {
                 if (t.kind != Kind.Main && t.kind != Kind.Road || t.level || t.kind == Kind.Main && t.floor != null && !Loose(t) || !(heights ? Built(t, out double lo, out double hi) : Needs(t, false, out lo, out hi))) continue;

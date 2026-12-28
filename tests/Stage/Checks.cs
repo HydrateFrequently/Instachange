@@ -589,10 +589,12 @@ internal static class Checks
             var p = new Player(Play.Land(c.rough, c.seed)); p.Pick("Diamond"); if (!p.Place(new V())) return c.name + ": can't be placed"; p.See(p.tool.Target.at); p.Rest(); string first = p.Choice.Told(), had = kink(p.tool.Plan); if (had != null) return $"{c.name}, new: {had}";
             foreach (var x in c.pulls)
             {
-                var all = p.Points(); var mids = all.Where(h => h.knob == Drawn.kBend); bool end = x.point.StartsWith(Settings.kStub, StringComparison.Ordinal);
+                var all = p.Points(); var mids = all.Where(h => h.knob == Drawn.kBend); bool end = x.point.StartsWith(Settings.kStub, StringComparison.Ordinal); var was = p.tool.Plan;
                 var on = (end ? all.Where(h => h.own == x.point) : x.point == "road" ? mids.Where(h => h.track == "road").OrderBy(h => h.at.x) : x.point == "undone" ? mids.Where(h => h.track != "road").OrderByDescending(h => h.at.z) : mids.Where(h => h.bend == x.point)).ToList(); if (on.Count == 0) return $"{c.name}: no point {x.point}";
                 var h = on[0]; V way = end && c.name == "highway" ? h.way : h.at.Flat * (1 / h.at.Flat.Length), dir = !end && h.pull != null ? h.pull.Value : new V(way.z, -way.x); if (!p.Pull(h, dir * x.aside + way * x.along, 0.4, x.shift)) return $"{c.name}: {x.point} can't be taken"; p.Rest(); if (x.point == "undone") { p.tool.Set("undo", 1); p.Rest(); }
                 if (!p.Good) return $"{c.name}, {x.point}: red: {p.Why}"; string now = kink(p.tool.Plan); if (now != null) return $"{c.name}, {x.point}: {now}";
+                // Beyond their ends the highway and the street may cross once more. For that the street got 710 m longer, though the highway ends before.
+                if (c.name == "street" && x.point == "leg_length@A_behind") foreach (var e in was.ends.Where(e => e.leg[0] != 'A')) { double off = (p.tool.Plan.ends.First(o => o.own == e.own).at.Flat - e.at.Flat).Length; if (off > 60) return $"{c.name}, {x.point}: {e.own} moved {off:0} m"; }
             }
             if (p.Choice.Told() == first) return c.name + ": nothing was bent";
         }
