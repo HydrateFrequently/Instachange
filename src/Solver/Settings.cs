@@ -24,7 +24,7 @@ namespace RampSolver
             R("ramp_lanes", 1, 2, 1, l => l.rampLanes, (l, v) => l.rampLanes = v, "lanes of the ramps, for heavy traffic; loops keep one"),
             R("lane_drop", 0, 3, 1, l => l.laneDrop, (l, v) => l.laneDrop = v, "highways whose right lane ends as an exit, so that they are a lane narrower from there; 0: none, 1: the first, 2: the second, 3: both"),
             R("lane_back", 0, 1, 1, l => l.laneBack, (l, v) => l.laneBack = v, "1: that lane begins again at the entry, 0: the highway stays narrower, for a new one"),
-            R("leg_length", 30, 700, 1, l => l.leg, (l, v) => l.leg = v, "how far the highways and the road go on after the last lane, bridge or ramp"),
+            R("leg_length", kShortest, 700, 1, l => l.leg, (l, v) => l.leg = v, "how far the highways and the road go on after the last lane, bridge or ramp; below 30 it takes metres from what a new highway goes on for both directions to end at one height"),
             R("leg_to_ground", 0, 1, 1, l => l.legToGround, (l, v) => l.legToGround = v, "1: new highways and roads come down to the ground before they end, 0: they may end on a bridge, which makes them shorter"),
             R("leg_radius", 150, 3000, 1, l => l.legBend, (l, v) => l.legBend = v, "bend with which the two directions go over to another gap at the end of a leg"),
             R("ramp_slope", 2, 12, 0.01, l => l.rampSlope, (l, v) => l.rampSlope = v, "steepest ramp, percent"),
@@ -45,6 +45,8 @@ namespace RampSolver
 
         /// <summary>How far the ends of the roads stand out. With "@" and a name of Plan.Stub it is for that end alone.</summary>
         public const string kStub = "leg_length";
+        /// <summary>The least that can be asked for it. No end goes on for so long only to be level, so this is as short as it can be.</summary>
+        public const double kShortest = -1000;
 
         /// <summary>
         /// Bend one leg alone, with "@" and the name of its end: the road stays as it is so many metres from the crossing, and from there it goes to a place that lies so far along this leg as it leaves the crossing, and

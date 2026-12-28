@@ -31,6 +31,8 @@ namespace Instachange
             public bool Swings => bend != null && knob == Settings.kStub && !still;
             /// <summary>The other end of its road is joined to one that is there, so this one can't turn it.</summary>
             public bool still;
+            /// <summary>So many metres it goes on only for its two directions to end at one height. A pull inwards takes them away.</summary>
+            public double level;
             /// <summary>The road that this end of a road is joined to, or null while it is free.</summary>
             public Id? joins;
             /// <summary>The type of that road, where it is a two-way highway.</summary>
@@ -134,7 +136,7 @@ namespace Instachange
             if (p["breaks"] is JArray broken) { d.breaks.AddRange(broken.Select(b => (string)b["code"])); d.faults.AddRange(broken.Select(b => (string)b["text"])); d.joined = (bool)p["joined"]; d.worst = broken.FirstOrDefault(); }
             foreach (var e in p["ends"] ?? new JArray()) d.ends.Add(new Handle
             {
-                knob = Settings.kStub, own = (string)e["setting"], value = (double)e["length_m"], perMetre = 1, at = Place(e["at"]),
+                knob = Settings.kStub, own = (string)e["setting"], value = (double)e["length_m"], level = (double?)e["level_m"] ?? 0, perMetre = 1, at = Place(e["at"]),
                 bend = (Place(e["at"]).Flat - (aim?.at ?? new V())).Length < kNear ? null : Bends(aim, (string)e["bend"]), leg = (string)e["leg"], turns = e["bend"] == null && aim?.star == null && (aim?.highway == null || !((string)e["setting"]).Contains("@A_")), way = V.Along((90 - (double)e["heading_deg"]) * Math.PI / 180)
             });
             foreach (var e in p["joined_ends"] ?? new JArray()) if (Id.Read((string)e["joins"], out var to)) d.snapped.Add(new Handle { knob = Settings.kStub, own = (string)e["setting"], value = (double)e["length_m"], perMetre = 1, at = Place(e["at"]), leg = (string)e["leg"], joins = to, twoWay = (string)e["two_way"], way = V.Along((90 - (double)e["heading_deg"]) * Math.PI / 180) });
@@ -172,6 +174,8 @@ namespace Instachange
         public double Reach(Handle h, V to, Drawn live, double length)
         {
             var now = (live ?? this).ends.Where(e => e.own == h.own).Select(e => (V?)e.at.Flat).FirstOrDefault(); if (now == null) { now = h.at.Flat; length = h.value; }
+            // Asked to be shorter than it can be, it counts from the shortest, or it would stay there for a while when the mouse goes out again.
+            else length = Math.Max(length, (live ?? this).ends.First(e => e.own == h.own).value);
             double off = (to - aim.at).Length - (now.Value - aim.at).Length; return Math.Abs(off) < kReached ? length : length + off;
         }
         private const double kReached = 0.5;

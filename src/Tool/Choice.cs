@@ -148,7 +148,7 @@ namespace Instachange
             }
             // Where the first of them reaches the end of its slider all stop, or the difference would be lost.
             // For an outer ramp 0 m means that it may run anywhere: with one of them there, only the others would be held, and folded in alone.
-            var row = Sheet.Find(Shape, h.knob); double least = row == null ? 0 : h.knob == Settings.kOuter ? Math.Max(1, row.least) : row.least; if (row != null) foreach (double was in all.Values) if (was >= least && was <= row.most) by = Math.Max(least - was, Math.Min(row.most - was, by));
+            var row = Sheet.Find(Shape, h.knob); double least = row == null ? 0 : h.knob == Settings.kOuter ? Math.Max(1, row.least) : row.Pulled; if (row != null) foreach (double was in all.Values) if (was >= least && was <= row.most) by = Math.Max(least - was, Math.Min(row.most - was, by));
             foreach (var x in all) if (x.Key.StartsWith(kSweep, StringComparison.Ordinal)) Pulled(x.Key, x.Value + by); else Fix(x.Key, x.Value + by, kFine);
             Keeps(h.knob, h.value + by, plan.used);
             if (h.knob == Settings.kOuter && h.value > 1) Grow(plan, h.own, (h.value + by) / h.value);
@@ -326,7 +326,7 @@ namespace Instachange
         /// <summary>One leg alone stays straight as far as the interchange needs it, also when it runs into another road. See Settings.kLedFrom.</summary>
         public void Straight(Drawn plan, Drawn.Handle h, V at) { bool led = Led(h) || h.joins != null; m_Own.TryGetValue(Settings.kLedFrom + "@" + h.leg, out double kept); Unlead(h); m_Own.Remove(h.own); m_Own[Settings.kLedFrom + "@" + h.leg] = Needs(plan, h, at, led, kept); }
         /// <summary>How far from the crossing the interchange needs a leg: a straight one is that long without its stub. For one that is bent or joined the plan says it, and it was so far at least when it was bent.</summary>
-        private static double Needs(Drawn plan, Drawn.Handle h, V at, bool led, double kept) => Math.Round(Math.Max(30, Math.Min(Settings.kLedFar, led ? Math.Max(kept, plan.Needs(h.End)) : (h.at.Flat - at).Length - h.value)), 1);
+        private static double Needs(Drawn plan, Drawn.Handle h, V at, bool led, double kept) => Math.Round(Math.Max(30, Math.Min(Settings.kLedFar, led ? Math.Max(kept, plan.Needs(h.End) - h.level) : (h.at.Flat - at).Length - h.value - h.level)), 1);
 
         /// <summary>One leg alone follows the pointer while everything else stays (Shift): close to its road it only gets longer or shorter, and else it bends from where the interchange no longer needs it.
         /// at: the crossing, to: where its end is pulled to, length: how long it has to be when it is straight. True when it bends.</summary>
@@ -336,7 +336,7 @@ namespace Instachange
             if (Math.Abs(v.Dot(new V(line.z, -line.x))) < kStraight) { Fix(h.own, length, kFine); return false; }
             m_Own.Remove(h.own); string end = "@" + h.leg; double from = Needs(plan, h, at, led, kept);
             m_Own[Settings.kLedFrom + end] = from; m_Own[Settings.kLedAhead + end] = Math.Round(v.Dot(h.way), 1); m_Own[Settings.kLedAside + end] = Math.Round(v.Dot(new V(h.way.z, -h.way.x)), 1);
-            m_Own[Settings.kLedWas + end] = Fixed(Settings.kStub, out double usual) || Held(Settings.kStub, out usual) || plan.used.TryGetValue(Settings.kStub, out usual) ? usual : Sheet.Find(Shape, Settings.kStub)?.usual ?? 30; return true;
+            m_Own[Settings.kLedWas + end] = Fixed(Settings.kStub, out double usual) || Held(Settings.kStub, out usual) || plan.used.TryGetValue(Settings.kStub, out usual) ? Math.Max(30, usual) : Sheet.Find(Shape, Settings.kStub)?.usual ?? 30; return true;
         }
         /// <summary>The same for a plan, with its bridges as well. one: for a change of one ramp alone.</summary>
         public void Hold(Drawn plan, bool one = false, bool always = false) { Return(plan); Starts(plan); foreach (string x in m_Own.Keys.Where(x => x.StartsWith(Settings.kOuter + "@", StringComparison.Ordinal) && plan.ramps.ContainsKey(x)).ToList()) Lies(plan, x); Hold(plan.type, plan.used, one ? plan.ramps : null, always); m_Steep = plan.steeper; if (m_Held == null) return; foreach (var x in plan.ramps) if (x.Key.StartsWith(Settings.kSwings + "@", StringComparison.Ordinal)) m_Held[x.Key] = x.Value; m_Swapped = plan.swapped; if (plan.tighter) m_Held[Settings.kTight] = 2; }
@@ -772,7 +772,7 @@ namespace Instachange
         public bool Fix(string name, double value, double step = 0)
         {
             int one = name.IndexOf('@'); var row = Sheet.Find(Shape, one < 0 ? name : name.Substring(0, one)); if (row == null || double.IsNaN(value) || double.IsInfinity(value)) return false;
-            m_Pulled.Remove(name); if (step <= 0) step = row.step; value = Math.Round(Math.Round(Math.Max(row.least, Math.Min(row.most, value)) / step) * step, 3); if (one >= 0 || name == Settings.kOuter) { m_Own[name] = value; return true; }
+            m_Pulled.Remove(name); if (step <= 0) step = row.step; value = Math.Round(Math.Round(Math.Max(row.Pulled, Math.Min(row.most, value)) / step) * step, 3); if (one >= 0 || name == Settings.kOuter) { m_Own[name] = value; return true; }
             if (name == kOver) Order(0, null); Of(name)[name] = value; if (name == RampSolver.Ends.kArms) angle = Math.Max(LeastAngle, Math.Min(MostAngle, angle)); return true;
         }
         /// <summary>
@@ -837,7 +837,7 @@ namespace Instachange
         {
             LetGo(); Action<Dictionary<string, double>, Recipe> raise = (l, of) =>
             {
-                foreach (string name in l.Keys.ToList()) { int one = name.IndexOf('@'); var row = Sheet.Find(of, one < 0 ? name : name.Substring(0, one)); if (row != null && l[name] < row.least) l[name] = row.least; }
+                foreach (string name in l.Keys.ToList()) { int one = name.IndexOf('@'); var row = Sheet.Find(of, one < 0 ? name : name.Substring(0, one)); if (row != null && l[name] < row.Pulled) l[name] = row.least; }
             };
             raise(m_Own, Shape); foreach (var x in m_Sizes) raise(x.Value, x.Key == type?.name ? Shape : Solver.Find(x.Key));
             m_Least.Clear(); m_Most.Clear();
@@ -972,6 +972,8 @@ namespace Instachange
     internal sealed class Row
     {
         public string name, section, unit; public double least, most, usual, step = 1; public bool toggle;
+        /// <summary>The least that a pull on the map can ask for. Only the end of a road can be pulled further in than its slider goes: then its two directions may end at different heights.</summary>
+        public double Pulled => name == Settings.kStub ? Settings.kShortest : least;
         /// <summary>The same with another usual value. The rows of the general settings are there only once, so they must not be changed.</summary>
         public Row Tick() { var r = (Row)MemberwiseClone(); r.most = 1; r.toggle = true; return r; }
         public Row From(double value) { var r = (Row)MemberwiseClone(); r.usual = value; return r; }
@@ -1050,7 +1052,7 @@ namespace Instachange
                     // The solver knows nothing of this one: it only shapes the land beside the roads.
                     if (n == Ditch.kSides) { r[n] = new Row { name = n, section = part.Item1, unit = "°", least = Ditch.kLeast, most = Ditch.kMost, usual = Ditch.kUsual }; continue; }
                     var g = all[n]; bool toggle = g.least == 0 && g.most == 1; string unit = toggle || n == "ramp_lanes" || n == "lane_drop" ? "" : n == "joint_angle" ? "°" : n.EndsWith("_slope", StringComparison.Ordinal) ? "%" : "m";
-                    r[n] = new Row { name = n, section = part.Item1, unit = unit, least = g.least, most = g.most, usual = g.usual, step = unit == "%" || n == "pillar_gap" ? 0.5 : g.most > 500 ? 10 : 1, toggle = toggle };
+                    r[n] = new Row { name = n, section = part.Item1, unit = unit, least = n == Settings.kStub ? g.usual : g.least, most = g.most, usual = g.usual, step = unit == "%" || n == "pillar_gap" ? 0.5 : g.most > 500 ? 10 : 1, toggle = toggle };
                 }
             return r;
         }

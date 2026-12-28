@@ -72,7 +72,7 @@ namespace Instachange
             {
                 if (!Sheet.Counts(r.name, aim, c.type, now)) continue;
                 bool held = c.Fixed(r.name, out double v); if (!held && !c.Held(r.name, out v)) v = last != null && last.used.TryGetValue(r.name, out double used) ? used : c.Unset(r); if (dragging && knob == r.name && !t.Alone) v = value;
-                var row = new JObject { ["name"] = r.name, ["section"] = r.section, ["unit"] = r.unit, ["least"] = r.least, ["most"] = r.most, ["step"] = r.step, ["toggle"] = r.toggle, ["value"] = Math.Round(v, 1), ["fixed"] = held || c.Owned(r.name).Count > 0, ["main"] = main.Contains(r.name), ["advised"] = advised?.Contains(r.name) == true, ["idle"] = r.name.StartsWith("lane_", StringComparison.Ordinal) && aim?.second == null && c.LanesAt(aim) < 3 };
+                var row = new JObject { ["name"] = r.name, ["section"] = r.section, ["unit"] = r.unit, ["least"] = r.least, ["most"] = r.most, ["step"] = r.step, ["toggle"] = r.toggle, ["value"] = Math.Round(r.name == Settings.kStub ? Math.Max(r.least, v) : v, 1), ["fixed"] = held || c.Owned(r.name).Count > 0, ["main"] = main.Contains(r.name), ["advised"] = advised?.Contains(r.name) == true, ["idle"] = r.name.StartsWith("lane_", StringComparison.Ordinal) && aim?.second == null && c.LanesAt(aim) < 3 };
                 var reach = t.Marks(r.name, out bool fresh); if (reach != null && !r.toggle) { row["from"] = Math.Round(reach[0], 1); row["to"] = Math.Round(reach[1], 1); row["fresh"] = fresh; }
                 rows.Add(row);
             }
