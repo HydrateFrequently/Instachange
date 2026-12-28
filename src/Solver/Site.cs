@@ -127,6 +127,8 @@ namespace RampSolver
         public bool firstFit;
         /// <summary>The shape that is shown doesn't fit itself, or its right turns differ already because nothing else had room. Then each may take its own kind of shape where nothing alike fits, see loose.</summary>
         public bool anyTurns;
+        /// <summary>The change begins at a shape that fits and whose right turns are all of one kind. Then all of them stay of one kind, also where earlier pulls left them at different distances.</summary>
+        public bool alike;
         /// <summary>No shape is shown that this one follows on.</summary>
         public bool anew;
         /// <summary>Nothing fits with right turns that are alike: now each may take its own kind of shape, and one beside a sweep may fold in wherever that has room.</summary>
@@ -254,7 +256,7 @@ namespace RampSolver
         public Site Mirrored()
         {
             var r = new Site { a = Mirrored(a), b = Mirrored(b), road = road?.Mirrored(), roadWidth = roadWidth, limits = limits, mustStayInside = mustStayInside, ends = ends, tries = tries, seed = seed, flow = flow, size = size, height = height, slopesGiven = slopesGiven, tight = tight, atOnce = atOnce, tighter = tighter, set = set,
-                hurry = hurry, firstFit = firstFit, anyTurns = anyTurns, anew = anew, loose = loose, asFound = asFound, beginAt = beginAt, turns = turns, homes = homes, moving = moving, aside = aside };
+                hurry = hurry, firstFit = firstFit, anyTurns = anyTurns, alike = alike, anew = anew, loose = loose, asFound = asFound, beginAt = beginAt, turns = turns, homes = homes, moving = moving, aside = aside };
             if (land != null) { var l = land; r.land = v => l(new V(-v.x, v.z)); } if (real != null) { var l = real; r.real = v => l(new V(-v.x, v.z)); }
             foreach (var t in through) r.through.Add(t.Mirrored());
             r.swapped = swapped; r.flipped = flipped;

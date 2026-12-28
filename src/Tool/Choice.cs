@@ -339,10 +339,14 @@ namespace Instachange
             m_Own[Settings.kLedWas + end] = Fixed(Settings.kStub, out double usual) || Held(Settings.kStub, out usual) || plan.used.TryGetValue(Settings.kStub, out usual) ? Math.Max(30, usual) : Sheet.Find(Shape, Settings.kStub)?.usual ?? 30; return true;
         }
         /// <summary>The same for a plan, with its bridges as well. one: for a change of one ramp alone.</summary>
-        public void Hold(Drawn plan, bool one = false, bool always = false) { Return(plan); m_Any = plan.Broken || plan.turns != null && Crossings.Differ(plan.type, plan.turns.Properties().Select(x => x.Value.ToObject<double[]>())); foreach (string x in m_Own.Keys.Where(x => x.StartsWith(Settings.kOuter + "@", StringComparison.Ordinal) && plan.ramps.ContainsKey(x)).ToList()) Lies(plan, x); Hold(plan.type, plan.used, one ? plan.ramps : null, always); m_Steep = plan.steeper; if (m_Held == null) return; foreach (var x in plan.ramps) if (x.Key.StartsWith(Settings.kSwings + "@", StringComparison.Ordinal)) m_Held[x.Key] = x.Value; m_Swapped = plan.swapped; if (plan.tighter) m_Held[Settings.kTight] = 2; }
+        public void Hold(Drawn plan, bool one = false, bool always = false) { Return(plan); Starts(plan); foreach (string x in m_Own.Keys.Where(x => x.StartsWith(Settings.kOuter + "@", StringComparison.Ordinal) && plan.ramps.ContainsKey(x)).ToList()) Lies(plan, x); Hold(plan.type, plan.used, one ? plan.ramps : null, always); m_Steep = plan.steeper; if (m_Held == null) return; foreach (var x in plan.ramps) if (x.Key.StartsWith(Settings.kSwings + "@", StringComparison.Ordinal)) m_Held[x.Key] = x.Value; m_Swapped = plan.swapped; if (plan.tighter) m_Held[Settings.kTight] = 2; }
         private string[] m_Swapped;
         /// <summary>The change begins at a shape that doesn't fit, or whose right turns differ already. Then they may differ after it too, where nothing else has room. One that is red only on the way doesn't count.</summary>
         private bool m_Any;
+        /// <summary>A change begins at this shape.</summary>
+        public void Starts(Drawn plan) { m_Any = plan.Broken || plan.turns != null && Crossings.Differ(plan.type, plan.turns.Properties().Select(x => x.Value.ToObject<double[]>())); }
+        /// <summary>After a reset nothing of the shape before counts.</summary>
+        private bool m_Fresh;
         /// <summary>Sizes of one ramp alone, by names of Solver.One. They belong to the interchange that is being shaped, so the next one begins without them.</summary>
         private readonly Dictionary<string, double> m_Own = new Dictionary<string, double>();
         public void ForgetOwn() { m_Own.Clear(); Order(0, null); if (IsMixed) type = m_Tile; IsMixed = false; Settle(); }
@@ -540,7 +544,7 @@ namespace Instachange
         /// large again as it was before, and the search took twice as long.
         /// </summary>
         private bool m_Anew;
-        private void Firm() { m_Free = m_First = m_Anew = m_Freed = false; m_Step = 0; m_Part = 0; m_Firm = null; m_FirmSwapped = null; m_Fits = -1; }
+        private void Firm() { m_Free = m_First = m_Anew = m_Fresh = m_Freed = false; m_Step = 0; m_Part = 0; m_Firm = null; m_FirmSwapped = null; m_Fits = -1; }
         /// <summary>While sizes give way, nobody needs to see what comes nearest to a try on the way.</summary>
         private bool Giving => m_Firm != null;
         /// <summary>Sizes are held that have not tried to give way yet.</summary>
@@ -819,7 +823,7 @@ namespace Instachange
         /// </summary>
         public void FreeAll(Aim aim = null)
         {
-            LetGo(); NoKin(); ForgetOwn(); ForgetLanes(); flip = false; m_Square = null; m_General.Clear(); if (type != null) m_Sizes.Remove(type.name); gap = null; m_Turns = null; Array.Clear(m_Bends, 0, 4); Across = null; m_Least.Clear(); m_Most.Clear(); elevation = 0; m_Anew = true;
+            LetGo(); NoKin(); ForgetOwn(); ForgetLanes(); flip = false; m_Square = null; m_General.Clear(); if (type != null) m_Sizes.Remove(type.name); gap = null; m_Turns = null; Array.Clear(m_Bends, 0, 4); Across = null; m_Least.Clear(); m_Most.Clear(); elevation = 0; m_Anew = m_Fresh = true;
             lanes = kUsualLanes; avenueLanes = roadLanes = kUsualRoad; if (aim == null || aim.links.Count == 0) through = Through.Highway; if (Tied(aim)) return; m_Spokes = kUsualSpokes; angle = Start;
         }
         private static bool Tied(Aim aim) => aim != null && aim.links.Count > 0 && !aim.TakesAngle;
@@ -846,6 +850,12 @@ namespace Instachange
         /// moving: the change is not over yet.
         /// </summary>
         public JObject AskOn(Aim aim, Drawn shown, bool moving, double seconds, int round = 0)
+        {
+            var q = Follow(aim, shown, moving, seconds, round);
+            // From a good shape with right turns of one kind no plain change leads to one where they differ. A reset, a square, another type and another place begin a new one, and with Shift one ramp may differ.
+            if (Calm.s_Like == Calm.Like.Now && shown != null && !m_Any && !m_Fresh && !Single && !(Shapes && !moving) && shown.aim.Near(aim) && shown.type == (type?.name ?? m_HeldType ?? shown.type)) q["any_turns"] = false; return q;
+        }
+        private JObject Follow(Aim aim, Drawn shown, bool moving, double seconds, int round)
         {
             // An outer ramp that was put on a level inside the loops, and was pulled out again, crosses nothing any more: with the end of the pull its level is gone.
             if (!moving && shown != null) foreach (string own in Owned(Stack.kLevel).Where(x => x.StartsWith(Stack.kLevel + "@right", StringComparison.Ordinal) && !shown.levels.ContainsKey(x)).ToList()) m_Own.Remove(own);
@@ -907,7 +917,7 @@ namespace Instachange
 
         private static readonly System.Reflection.FieldInfo[] s_Fields = typeof(Choice).GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
         /// <summary>What is held or worked out for the plan that is shown: no change of the player's.</summary>
-        private static readonly HashSet<string> s_Own = new HashSet<string> { nameof(m_Held), nameof(m_Any), nameof(m_Along), nameof(m_Grows), nameof(m_Lefts), nameof(m_Pulled), nameof(m_Went), nameof(m_Free), nameof(m_Anew), nameof(m_Freed), nameof(m_Swung), nameof(m_First), nameof(m_Moving), nameof(m_HeldType), nameof(m_Swapped), nameof(m_Here), nameof(m_Before), nameof(m_After), nameof(m_Next), nameof(m_Back), nameof(m_Take), nameof(m_Loose), nameof(m_Step), nameof(m_Part), nameof(m_Firm), nameof(m_Seen), nameof(m_SeenSwapped), nameof(m_Least), nameof(m_Most), nameof(m_By), nameof(m_Single), nameof(m_Kin), nameof(m_Pull), nameof(m_KinFor), nameof(m_KinWas), nameof(m_OwnWas), nameof(m_UsedWas), nameof(m_InWas), nameof(m_Other), nameof(m_StaysIn), nameof(m_InAt), nameof(m_StaysAt), nameof(m_Deeper), nameof(m_Spaced), nameof(m_WentAlong), nameof(m_Stay), nameof(m_Tried), nameof(m_StayMoving), nameof(m_Times), nameof(m_SetFrom), nameof(m_SetOwn), nameof(m_Rest), nameof(m_RestSwapped), nameof(m_FirmSwapped), nameof(m_Fits), nameof(m_Steep), nameof(m_Star), nameof(between), nameof(left) };
+        private static readonly HashSet<string> s_Own = new HashSet<string> { nameof(m_Held), nameof(m_Any), nameof(m_Fresh), nameof(m_Along), nameof(m_Grows), nameof(m_Lefts), nameof(m_Pulled), nameof(m_Went), nameof(m_Free), nameof(m_Anew), nameof(m_Freed), nameof(m_Swung), nameof(m_First), nameof(m_Moving), nameof(m_HeldType), nameof(m_Swapped), nameof(m_Here), nameof(m_Before), nameof(m_After), nameof(m_Next), nameof(m_Back), nameof(m_Take), nameof(m_Loose), nameof(m_Step), nameof(m_Part), nameof(m_Firm), nameof(m_Seen), nameof(m_SeenSwapped), nameof(m_Least), nameof(m_Most), nameof(m_By), nameof(m_Single), nameof(m_Kin), nameof(m_Pull), nameof(m_KinFor), nameof(m_KinWas), nameof(m_OwnWas), nameof(m_UsedWas), nameof(m_InWas), nameof(m_Other), nameof(m_StaysIn), nameof(m_InAt), nameof(m_StaysAt), nameof(m_Deeper), nameof(m_Spaced), nameof(m_WentAlong), nameof(m_Stay), nameof(m_Tried), nameof(m_StayMoving), nameof(m_Times), nameof(m_SetFrom), nameof(m_SetOwn), nameof(m_Rest), nameof(m_RestSwapped), nameof(m_FirmSwapped), nameof(m_Fits), nameof(m_Steep), nameof(m_Star), nameof(between), nameof(left) };
 
         internal static bool Passing(string field) => s_Own.Contains(field);
 

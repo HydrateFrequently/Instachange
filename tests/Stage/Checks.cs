@@ -244,6 +244,13 @@ internal static class Checks
                 if (Environment.GetEnvironmentVariable("SAY") != null) Console.WriteLine($"  {type} {seed}, {by:0} m: {Even.Say(p.tool.Plan)}"); if (!Even.Is(p.tool.Plan)) return $"{type} {seed}, left turns pulled {by:0} m: {Even.Say(p.tool.Plan)}"; p.Run(12);
             }
         }
+        // Beside a highway of the city two of a Stack's four got another kind after sliders and after the Elevation row (review, 28 December 2026).
+        var city = Play.Land(0, 2); city.Highway(new V(300, -900), new V(450, 900)); var k = new Player(city); k.Pick("Stack"); if (!k.Place(new V(0, 0))) return "the Stack finds no place"; k.See(new V()); k.Run(12); int beside = 0;
+        foreach (var (name, to) in new[] { ("fix:outer_radius", 229.4), ("lanes", 3), ("fix:split", 156.4), ("elevation", 1), ("fix:outer_radius", 110), ("elevation", 1), ("lanes", 2) })
+        {
+            bool good = k.Good && Even.Is(k.tool.Plan); k.tool.Set(name, to); k.Rest(); k.Run(12); if (!good || !k.Good) continue; beside++; if (!Even.Is(k.tool.Plan)) return $"Stack beside a highway, {name} {to}: {Even.Say(k.tool.Plan)}";
+        }
+        if (beside < 4) return $"only {beside} changes beside a highway";
         return all < 5 ? $"only {all} pulls" : null;
     }
 
