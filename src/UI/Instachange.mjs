@@ -182,7 +182,7 @@ function Tick({ on, name, about, onSet }) {
 
 /** The classic variations of this interchange: one click shapes it so. The one that it is now is lit. mirror: how the icons are turned when it is flipped or traffic drives on the left, see Preset.Mirror. */
 function Squares({ s, texts }) {
-    const all = s.presets, square = (x, i) => h(Tooltip, { key: s.type + i, tooltip: x.off ? `${texts.preset(x.name)}: ${texts.t("NEARLY_SQUARE")}` : texts.preset(x.name) }, h("div", { className: "instachange-square" },
+    const all = s.presets, square = (x, i) => h(Tooltip, { key: s.type + i, tooltip: x.off ? `${texts.preset(x.name)}: ${texts.t(x.square ? "NEARLY_SQUARE" : "PRESET_OFF")}` : texts.preset(x.name) }, h("div", { className: "instachange-square" },
         h(Button, { variant: "flat", className: "instachange-square-button" + (x.on ? " instachange-on" : "") + (x.off ? " instachange-off" : ""), onSelect: () => click("preset", i) }, h("img", { src: icon(x.icon), className: s.mirror ? "instachange-mirror-" + s.mirror : "" }))));
     return h("div", { className: "instachange-squares" + (all.length > 6 ? " instachange-squares-many" : "") }, h(Title, null, texts.t("presets")), h("div", { className: "instachange-squares-row" }, all.map(square)));
 }
@@ -193,7 +193,7 @@ function Group({ title, children }) { return h("div", { className: "instachange-
 
 function Status({ s, texts }) {
     const { t } = texts, p = s.plan, word = x => isNaN(x) ? texts.setting(x) : x; // a number, or a setting's name
-    const [kind, text] = s.over ? ["bad", t(`OVER_${s.over}`)] : s.near && s.ready ? ["good", t(p && !p.clear ? "POSSIBLE" : "NEAR_READY")] : s.refused && s.holds ? ["bad", t("HOLDS")] : s.refused ? ["bad", s.missing > 0 ? t("MISSING", { N: s.missing }) : t(s.refused)] : s.place === "built" ? [s.done === "UNDO_NOT" ? "bad" : "good", t(s.done || "BUILT")] : s.place === "none" ? ["", t("POINT")] : s.searching ? ["", t(p ? "BETTER" : "SEARCHING")] : s.ready ? ["good", t(s.placed ? "READY" : "PIN")] : ["", ""];
+    const [kind, text] = s.over ? ["bad", t(`OVER_${s.over}`)] : s.near && s.ready ? ["good", t(p && !p.clear ? "POSSIBLE" : "NEAR_READY")] : s.refused && s.holds ? ["bad", t("HOLDS")] : s.refused ? ["bad", s.missing > 0 ? t("MISSING", { N: s.missing }) : t(s.refused)] : s.place === "built" ? [s.done === "UNDO_NOT" ? "bad" : "good", t(s.done || "BUILT")] : s.place === "none" ? ["", t("POINT")] : s.searching ? ["", t(p ? "BETTER" : "SEARCHING")] : s.ready && s.size?.missed ? ["", t("NO_SIZE", { A: number(s.size.missed) })] : s.ready ? ["good", t(s.placed ? "READY" : "PIN")] : ["", ""];
     const advised = s.advice && !s.ready; // it says what to do, so what the red parts and lines are can wait: there is room for four short lines
     const what = [s.found, s.mixed && t("MIXED")].filter(Boolean).join(", ");
     return h(Scrollable, { className: "instachange-status", vertical: true, trackVisibility: "scrollable" }, h("div", { className: "instachange-says-all" },

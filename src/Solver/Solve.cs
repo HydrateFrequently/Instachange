@@ -36,6 +36,8 @@ namespace RampSolver
         /// </summary>
         public static List<KeyValuePair<Recipe, Answer>> Choose(Site site, string joins, string word, Action<Plan> seen = null, Func<bool> stop = null)
         {
+            // The right turns reach out furthest. Those of a wide shape would keep it wide, whatever size is asked for: 540 m made 2,803 m of 1,100 (owner, 28 December 2026).
+            if (site.Wanted > 0 && site.turns != null && !site.moving && !site.hurry) { site = site.Copy(); site.turns = null; site.homes = null; }
             // Once the change is over, right turns that can't stay where they are shown are laid like new ones, and the others make room.
             var held = Chosen(site, joins, word, seen, stop); if (site.turns == null) return held; var homes = new Dictionary<string, double[]>(site.turns); if (site.homes != null) foreach (var x in site.homes) homes[x.Key] = x.Value;
             bool fits = held.Any(f => f.Value.Best != null); if (site.moving || site.hurry || stop != null && stop() || fits && !Homes(held, homes).Any(f => f.Value.plans.Any(p => p.homes.Count > 0))) return Homes(held, homes);

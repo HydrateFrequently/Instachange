@@ -124,7 +124,7 @@ namespace RampSolver
         /// without crossing it. Given back with a place further in it may go inside, or outside again. Without it, it stays outside.
         /// </summary>
         public const string kInside = "outer_inside";
-        /// <summary>An ordinary right turn that is pulled inward may not lie further out than this. Without it, one that has no room there goes out again to where it has, or the whole interchange grows for it. One that folds in is not bound by it.</summary>
+        /// <summary>An ordinary right turn that is pulled inward may not lie further out than this. Without it, one that has no room there goes out again to where it has, or the whole interchange grows for it. One that folds in is not bound by it, except where it lay beside a sweep: there it may only fold in to a place that is further in.</summary>
         public const string kOuterMost = "outer_most";
         internal const double kFarthest = 3000;
         private static readonly string[] s_Places = { kOuter, kOuterRun, kInside, kOuterMost };

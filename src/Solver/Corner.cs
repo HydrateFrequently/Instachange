@@ -19,6 +19,11 @@ namespace RampSolver
         /// </summary>
         public const int kNumbers = 6;
 
+        /// <summary>With which exits of its own a right turn runs, and in what kind of shape.</summary>
+        public static int Way(double[] s) => (int)s[0] * 10 + (int)s[1];
+        /// <summary>Only in such a shape (see Way), or -1.</summary>
+        public int only = -1;
+
         public Plan plan; public string name; public Track from, to, fa, fb; public double turn, radius, split, held; public IList<Track> around;
         private double m_Reach = -1, m_Middle;
 

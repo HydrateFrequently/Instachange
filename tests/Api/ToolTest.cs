@@ -86,6 +86,9 @@ internal static class ToolTest
         return city;
     }
 
+    /// <summary>The shape that a click at the chosen square gives on level land.</summary>
+    private static Drawn Clicked(FakeCity city, Choice c, Aim aim) { Solving.game = city; var q = c.Like(aim); var r = Solving.Open(q.question, q.icon, default).Result; return r == null ? null : Drawn.Of(r, aim, c.rotation); }
+
     private static Drawn Plan(FakeCity city, Choice c, Aim aim, string what, bool every = true)
     {
         var r = Ask(city, c.Ask(aim, 20).ToString()); Whole(city, r, what, every); return (bool)r["ok"] ? Drawn.Of(r["plans"][0], aim, c.rotation) : null;
@@ -906,6 +909,22 @@ internal static class ToolTest
             Check(covered > 100, "the land covers nothing, so this tests nothing"); Check(still == 0, $"{still} places are still covered"); Check(away == 0, $"{away} heights changed away from the roads"); Check(relief.parts.Count < 800, $"{relief.parts.Count} parts");
         });
 
+        // After each arrow, on land that is not flat: every road can be seen except those that the game puts into a tunnel, also in a ditch and beside raised land.
+        foreach (string type in new[] { "Diamond", "Cloverleaf", "Stack" }) for (int o = 1; o <= 8; o++) { int order = o; Test($"tool: each level can be seen, {type}, {order}", () =>
+        {
+            var city = new FakeCity { ground = v => 500 + 0.02 * v.x + 1.5 * Math.Sin(v.x / 90) * Math.Cos(v.z / 110) }; var c = Pick(type); c.Order(order, type); var a = Aim.At(city, new V(), c); var d = Plan(city, c, a, type); if (d == null) return; const double step = 3.5, high = 1000, low = -100; double half = 8; var ditch = Ditch.Of(d, city.Ground, n => 2 * half);
+            // Which pieces are tunnels: as in the game, by how deep they lie, and none when the ditch puts them on the ground.
+            Func<P, double> up = p => p.y - city.Ground(p.Flat); var strips = new List<Relief.Strip>(); double far = 0; int tunnels = 0; foreach (var r in d.roads)
+            {
+                var curve = new Curved(r.curve[0], r.curve[1], r.curve[2], r.curve[3]); double[] deep = { up(curve.At(0)), up(curve.At(0.5)), up(curve.At(1)) }; bool tunnel = ditch == null && deep.Max() <= -8 && deep.Min() <= -12; if (tunnel) { tunnels++; continue; } int n = Math.Max(1, (int)Math.Ceiling(curve.Length / 10));
+                for (int i = 0; i < n; i++) { P p = curve.At(i / (double)n), q = curve.At((i + 1) / (double)n); strips.Add(new Relief.Strip { from = p.Flat, to = q.Flat, fromY = p.y, toY = q.y, fromHalf = half, toHalf = half, walls = ditch == null && deep.Min() < -4 }); foreach (var e in new[] { p, q }) far = Math.Max(far, Math.Max(Math.Abs(e.x), Math.Abs(e.z))); }
+            }
+            int at = (int)((7000 - far - 90) / step), wide = (int)((2 * far + 180) / step) + 1; var first = new V(-7000, -7000); var was = new ushort[wide * wide]; for (int j = 0; j < wide; j++) for (int i = 0; i < wide; i++) was[i + j * wide] = (ushort)Math.Round((city.Ground(new V(first.x + (at + i) * step, first.z + (at + j) * step)) - low) / (high - low) * 65535);
+            Func<ushort[], int> hidden = h => { int r = 0; foreach (var s in strips) { V way = (s.to - s.from) * (1 / (s.to - s.from).Length), side = new V(way.z, -way.x); for (double t = 0.1; t < 1; t += 0.4) for (double o2 = -half; o2 <= half; o2 += 2) { V v = s.from + (s.to - s.from) * t + side * o2; double x = (v.x - first.x) / step - at, z = (v.z - first.z) / step - at; int i = (int)x, j = (int)z; x -= i; z -= j; Func<int, int, double> of = (p, q) => h[p + q * wide] * (high - low) / 65535 + low; if ((of(i, j) * (1 - x) + of(i + 1, j) * x) * (1 - z) + (of(i, j + 1) * (1 - x) + of(i + 1, j + 1) * x) * z > s.fromY + (s.toY - s.fromY) * t) r++; } } return r; };
+            var before = (ushort[])was.Clone(); if (ditch != null) new Relief(ditch, 25, at, at, wide, wide, before, first, new V(step, step), high, low); var relief = new Relief(ditch, 25, at, at, wide, wide, (ushort[])was.Clone(), first, new V(step, step), high, low, strips); int old = hidden(before), now = hidden(relief.heights);
+            Console.WriteLine($"  {type}, order {order}: is {d.layers}, {tunnels} of {d.roads.Count} pieces in a tunnel, hidden places of the others {old} before, {now} now"); Check(d.layers == order, $"order {d.layers} instead of {order}"); Check(now == 0, $"{now} places are hidden"); Check(tunnels > 0 == (order == 3 || order == 4), $"{tunnels} tunnels");
+        }); }
+
         // With slopes that the player has set, or where nothing helps, it ends as it began.
         Test("tool: held sizes when nothing helps", () =>
         {
@@ -1676,7 +1695,7 @@ internal static class ToolTest
         {
             foreach (var p in Catalog.Tiles.SelectMany(t => Preset.Of(t.type)).Distinct().Where((x, i) => i % 6 == part)) foreach (int lanes in new[] { 2, 3, 4 })
             {
-                var land = new FakeCity(); var c = Pick(p.type); c.SetLanes(lanes, false); if (!p.Fits(c, null)) continue; c.Take(p); var a = Aim.At(land, new V(), c); var d = Plan(land, c, a, $"{p.type}, {p.name}, {lanes} lanes", p.type != "Half diamond"); if (d == null) continue;
+                var land = new FakeCity(); var c = Pick(p.type); c.SetLanes(lanes, false); if (!p.Fits(c, null)) continue; c.Take(p); var a = Aim.At(land, new V(), c); string what = $"{p.type}, {p.name}, {lanes} lanes"; var d = p.rules.Count > 0 ? Clicked(land, c, a) : Plan(land, c, a, what, p.type != "Half diamond"); Check(d != null, what + ": no plan"); if (d == null) continue; // one with a rule of its own is only found from its icon
                 foreach (var x in p.sizes) if (d.used.TryGetValue(x.Key, out double used)) Check(Math.Abs(used - x.Value) < 0.06, $"{p.type}, {p.name}: {x.Key} is {used} and not {x.Value}");
             }
         });
@@ -1695,7 +1714,7 @@ internal static class ToolTest
             {
                 Drawn before = null; var all = Preset.Of(type); foreach (var p in all.Concat(all.Take(1)))
                 {
-                    string what = $"{type}, {p.name}"; var c = Pick(p.type); c.Take(p); var at = Aim.At(flat, new V(), c); Check(c.Like(at) != null, what + ": no shape to keep to"); Solving.game = flat; var r = Ask(flat, c.Ask(at, 8).ToString()); if (!(bool)r["ok"]) { Check(false, what + ": no icon"); continue; } var icon = Drawn.Of(r["plans"][0], at, c.rotation);
+                    string what = $"{type}, {p.name}"; var c = Pick(p.type); c.Take(p); var at = Aim.At(flat, new V(), c); Check(c.Like(at) != null, what + ": no shape to keep to"); var icon = Clicked(flat, c, at); Check(icon != null, what + ": no icon"); if (icon == null) continue;
                     foreach (bool auto in new[] { false, true }) if (before != null) { c.auto = auto; var d = ask(flat, c, at, before); Check(d != null && off(d, icon) < 1.5, $"{what}, after another square{(auto ? ", all may change" : "")}: {(d == null ? "none" : $"{off(d, icon):0} m off")}"); } c.auto = false;
                     foreach (var place in new[] { new V(700, 300), new V(-900, 500) }) { var a = Aim.At(hills, place, c); var d = ask(hills, c, a, null); Check(d != null && off(d, icon) < 20, $"{what} on hills: {(d == null ? "none" : $"{off(d, icon):0} m off")}"); }
                     before = icon;
@@ -1703,6 +1722,49 @@ internal static class ToolTest
             }
             // Once the player shapes it otherwise, or another type is picked, the square has no say any more. A size beside it belongs to the shape.
             var e = Pick("Turbine"); var o = Aim.At(flat, new V(), e); Check(e.Like(o) == null, "without a click"); var square = Preset.Of("Turbine").First(p => p.name == "Round"); e.Take(square); e.Fix("flyover_lead", 60); Check(e.Like(o) != null, "a size beside it"); var back = e.Keep(); e.Fix("sweep_roundness", 40); Check(e.Like(o) == null, "the size of the square is another"); back(); Check(e.Like(o) != null, "taken back"); e.Across = 1200; Check(e.Like(o) == null, "another size"); back(); e.FreeAll(); Check(e.Like(o) == null, "reset"); back(); e.Pick(e.type); Check(e.Like(o) == null, "picked again");
+        });
+
+        // Owner, 28 December 2026: "I pressed low ring preset and got this result.", two long loops and no ring, at 84 degrees. A square gives the shape on its icon at other angles too, or none.
+        foreach (int part in Enumerable.Range(0, 4)) Test("tool: a square is what its icon shows, " + (part + 1), () =>
+        {
+            var land = new FakeCity(); Solving.game = land;
+            Func<Drawn, double, List<V>> run = (d, angle) =>
+            {
+                // As if the highways crossed at a right angle, and all equally large.
+                double a = angle * Math.PI / 180, k = 600 / d.across; return d.roads.Where(r => !r.track.StartsWith("A") && !r.track.StartsWith("B") && !r.track.StartsWith("road")).SelectMany(r => { var c = new Curved(r.curve[0], r.curve[1], r.curve[2], r.curve[3]); int n = 1 + (int)((r.curve[3].Flat - r.curve[0].Flat).Length / 15); return Enumerable.Range(0, n + 1).Select(i => { var p = c.At(i / (double)n).Flat - d.aim.at; double v = p.x / Math.Sin(a); return new V(p.z - v * Math.Cos(a), v) * k; }); }).ToList();
+            };
+            Func<List<V>, List<V>, double> off = (a, b) => Math.Max(a.Average(p => b.Min(q => (p - q).Length)), b.Average(p => a.Min(q => (p - q).Length)));
+            Func<Preset, double, int, bool, double?, KeyValuePair<Drawn, double>> of = (p, angle, lanes, steep, gap) =>
+            {
+                var c = Pick(p.type); if (lanes > 0) c.SetLanes(lanes, false); c.angle = angle; c.gap = gap; if (steep) c.Fix("highway_slope", 5); var aim = Aim.At(land, new V(), c); string was = c.Told(); var q = c.Like(p, aim); Check(c.Told() == was, "asking changes something"); var r = Solving.Open(q.question, q.icon, default).Result; return new KeyValuePair<Drawn, double>(r == null ? null : Drawn.Of(r, aim, 0), c.angle);
+            };
+            int none = 0, all = 0; foreach (var p in Catalog.Tiles.SelectMany(t => Preset.Of(t.type)).Distinct().Where((x, i) => i % 4 == part))
+            {
+                string what = $"{p.type}, {p.name}"; Check(p.shape != null, what + ": no shape, run tests/presets/run.sh"); if (p.shape == null) continue; var icon = of(p, 90, 0, false, null); if (icon.Key == null) { Check(false, what + ": not even as on its icon"); continue; }
+                foreach (var x in icon.Key.used) Check(p.shape["settings_used"][x.Key] == null || Math.Abs((double)p.shape["settings_used"][x.Key] - x.Value) < 0.01, $"{what}: {x.Key} is {x.Value:0.#} and not {p.shape["settings_used"][x.Key]} as on its icon, run tests/presets/run.sh");
+                var shown = run(icon.Key, icon.Value); foreach (var x in new[] { (84.0, 3, true), (97.0, 2, false) }) { var d = of(p, x.Item1, x.Item2, x.Item3, null); if (Math.Abs(d.Value - x.Item1) > 0.1) continue; all++; if (d.Key == null) { none++; continue; } double by = off(run(d.Key, d.Value), shown); Check(by < 26, $"{what} at {x.Item1} degrees: {by:0} off"); }
+            }
+            Check(none * 20 <= all, $"{none} of {all} don't fit");
+            var ring = Preset.Of("Cloverstack").First(p => p.name == "Low ring"); var low = of(ring, 83.5, 3, true, null); Check(low.Key != null && off(run(low.Key, 83.5), run(of(ring, 90, 0, false, null).Key, 90)) < 8, "the low ring at 83.5 degrees is none");
+            // With three lanes there is no place for a pillar at the middle at gaps from 25 to 32 m, and the square is grey. At 80 m it was red (owner, 28 December 2026), with calmer ramps it fits.
+            var middle = Preset.Of("Stack").First(p => p.name == "Through the middle"); Check(of(middle, 90, 3, false, 30).Key == null, "through the middle fits with a gap of 30 m"); foreach (double? gap in new double?[] { null, 24, 40, 80 }) foreach (double angle in gap == 80 ? new[] { 90.0 } : new[] { 90.0, 86 }) Check(of(middle, angle, 3, gap == 80, gap).Key != null, $"through the middle doesn't fit with a gap of {gap} m at {angle} degrees");
+        });
+
+        Test("tool: the ramp angle of a square goes with it", () =>
+        {
+            var land = new FakeCity(); Solving.game = land; var c = Pick("Stack"); var aim = Aim.At(land, new V(), c); var all = Preset.Of("Stack"); var middle = all.First(p => p.name == "Through the middle"); var row = Sheet.Find(c.type, "joint_angle"); Func<double?> asked = () => (double?)c.Ask(aim, 4)["settings"]["joint_angle"];
+            Check(asked() == null && c.Unset(row) == row.usual, "set without a square"); string was = c.Told(); var back = c.Note(); c.Take(middle); Check(asked() == 12 && c.Unset(row) == 12 && c.Is(middle) && !c.Fixed("joint_angle", out _), "not with the square"); back(); Check(asked() == null && c.Told() == was, "undo leaves it");
+            foreach (var next in new Action[] { () => c.Take(all[0]), () => c.Pick(Catalog.Of("Stack").Recipe), () => c.FreeAll(), () => c.Pick(Catalog.Of("Turbine").Recipe) }) { c.Pick(Catalog.Of("Stack").Recipe); c.Take(middle); Check(asked() == 12, "not again"); next(); Check(asked() == null && c.Unset(row) == row.usual, "it stays"); }
+            // One that the player has set counts, and then it is not that square.
+            c.Pick(Catalog.Of("Stack").Recipe); c.Fix("joint_angle", 20); c.Take(middle); Check(asked() == 20 && !c.Is(middle), "the player's own is lost"); c.Take(all[0]); Check(asked() == 20 && c.Is(all[0]), "the player's own is lost with another square"); c.Take(middle); c.Free("joint_angle"); Check(asked() == 12 && c.Is(middle), "not after it is free");
+        });
+
+        Test("tool: whether a square fits is known before the click", () =>
+        {
+            var land = new FakeCity(); Solving.game = land; var c = Pick("Stack"); c.gap = 30; var aim = Aim.At(land, new V(), c); var pl = new Planner(); var all = Preset.Of("Stack").Select(p => c.Like(p, aim)).ToList(); int middle = Preset.Of("Stack").ToList().FindIndex(p => p.name == "Through the middle"); Check(pl.Suits(all[middle]) == null, "known at once"); pl.Suit(all);
+            for (var w = System.Diagnostics.Stopwatch.StartNew(); w.Elapsed.TotalSeconds < 30 && all.Any(x => pl.Suits(x) == null); System.Threading.Thread.Sleep(5)) { } Check(pl.Suits(all[middle]) == false && pl.Suits(all[0]) == true, "wrong or not known");
+            // A question of the player's comes first, and what was cut off is not taken for a no.
+            c.gap = 28; all = Preset.Of("Stack").Select(p => c.Like(p, aim)).ToList(); pl.Suit(all); System.Threading.Thread.Sleep(30); pl.Start(c.Ask(aim, 5), aim, c.rotation); for (bool done = false; !done; System.Threading.Thread.Sleep(2)) pl.News(out done); Check(all.Where((x, i) => i != middle).All(x => pl.Suits(x) != false), "cut off, and said not to fit");
         });
 
         Test("tool: the Stack through the middle, opposite flyovers side by side", () =>
@@ -1715,7 +1777,7 @@ internal static class ToolTest
             // Where the square can be clicked the icon keeps its promise, and where it would not, it is grey.
             foreach (var x in new[] { (2, 80.0, 0.0), (2, 90, 0), (2, 100, 0), (2, 90, 0.3), (3, 85, 0), (3, 90, 0), (3, 95, 0) })
             {
-                string what = $"{x.Item1} lanes, {x.Item2} degrees{(x.Item3 > 0 ? ", bent" : "")}"; var land = new FakeCity(); var c = Pick("Stack"); c.SetLanes(x.Item1, false); c.angle = x.Item2; if (x.Item3 > 0) c.Bend(false, x.Item3); var aim = Aim.At(land, new V(), c); Check(square.Fits(c, aim), what + ": grey"); c.Take(square); var d = Plan(land, c, aim, what); if (d != null) beside(d, what);
+                string what = $"{x.Item1} lanes, {x.Item2} degrees{(x.Item3 > 0 ? ", bent" : "")}"; var land = new FakeCity(); var c = Pick("Stack"); c.SetLanes(x.Item1, false); c.angle = x.Item2; if (x.Item3 > 0) c.Bend(false, x.Item3); var aim = Aim.At(land, new V(), c); Check(square.Fits(c, aim), what + ": grey"); c.Take(square); var d = Clicked(land, c, aim); Check(d != null, what + ": no plan"); if (d != null) beside(d, what);
             }
             foreach (var x in new[] { (4, 90.0), (3, 80), (2, 70), (2, 115) }) { var c = Pick("Stack"); c.SetLanes(x.Item1, false); c.angle = x.Item2; Check(!square.Fits(c, null), $"{x.Item1} lanes, {x.Item2} degrees: not grey"); }
             // Highways that are there count with their own angle, whatever the slider says.
@@ -1731,7 +1793,7 @@ internal static class ToolTest
             var city = new FakeCity(); var square = Preset.Of("Stack").First(p => p.name == "Through the middle"); int moved = 0;
             foreach (double by in new[] { -25.0, -12, 12 }) foreach (bool own in new[] { false, true })
             {
-                string what = $"flyovers {by} m{(own ? ", swing set by the player" : "")}"; var c = Pick("Stack"); c.SetLanes(3, false); c.Take(square); var a = Aim.At(city, new V(), c); var p = Plan(city, c, a, what); if (p == null) return;
+                string what = $"flyovers {by} m{(own ? ", swing set by the player" : "")}"; var c = Pick("Stack"); c.SetLanes(3, false); c.Take(square); var a = Aim.At(city, new V(), c); var p = Clicked(city, c, a); Check(p != null, what + ": no plan"); if (p == null) return;
                 if (own) { c.Fix("swing", 3); c.Fix("flyover_lead", 25); } var h = p.Handles().First(x => x.knob == "flyover_radius"); double to = h.value + by; c.By("drag"); c.Drag(p, h, false, to); int n = 0; Drawn d; bool gave = false, early = false;
                 do { var q = c.AskOn(a, p, true, 8); var set = (JObject)q["settings"]; bool open = set["swing"] is JArray || set["flyover_lead"] is JArray; gave |= open; early |= open && n < 2; var r = Ask(city, q.ToString()); d = (bool)r["ok"] ? Drawn.Of(r["plans"][0], a, c.rotation) : null; } while (c.Again(d, null) && ++n < 12);
                 Check(n < 12, what + ": it never ends"); Check(!early, what + ": they give way before others have tried"); if (own) { Check(!gave, what + ": it gives way"); continue; } if (d == null) continue; Check(Math.Abs(d.used["flyover_radius"] - to) < 0.1, $"{what}: {d.used["flyover_radius"]:0} m instead of {to:0}"); if (gave) moved++;
