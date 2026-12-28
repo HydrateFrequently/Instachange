@@ -151,6 +151,7 @@ namespace Instachange
             foreach (var x in all) if (x.Key.StartsWith(kSweep, StringComparison.Ordinal)) Pulled(x.Key, x.Value + by); else Fix(x.Key, x.Value + by, kFine);
             Keeps(h.knob, h.value + by, plan.used);
             if (h.knob == Settings.kOuter && h.value > 1) Grow(plan, h.own, (h.value + by) / h.value);
+            StayIn();
             if (h.knob == Settings.kOuter) foreach (var x in all) { Lies(plan, x.Key); if (by < 0) Stop(x.Key, x.Value, x.Value + by, x.Key == h.own); }
         }
         /// <summary>"Best fit" has no sizes of its own. As soon as one of the shape that it found is pulled, the player has chosen that type, and the size counts for it. Sizes that were set for the type earlier are not in the shape that is shown, so they go.</summary>
@@ -183,6 +184,8 @@ namespace Instachange
 
         /// <summary>For a change of one size of all ramps: what it is, how all lay when it began, the sizes of single ramps then, and how far those went along since.</summary>
         private string m_KinFor;
+        /// <summary>That size is not where the right turns lie.</summary>
+        private bool m_Other;
         private Dictionary<string, double> m_KinWas, m_OwnWas, m_WentAlong = new Dictionary<string, double>();
         /// <summary>With them along nothing fitted, so they stay for the rest of this change.</summary>
         private bool m_Stay;
@@ -196,10 +199,27 @@ namespace Instachange
         /// </summary>
         private void Along(string what, string knob, Drawn plan)
         {
-            if (m_KinFor != what) { m_KinFor = what; m_SetOwn = null; m_KinWas = Kin(plan); m_UsedWas = new Dictionary<string, double>(plan.used); m_OwnWas = m_Own.Where(x => m_KinWas.ContainsKey(x.Key) && !x.Key.StartsWith(knob + "@", StringComparison.Ordinal)).ToDictionary(x => x.Key, x => x.Value); m_WentAlong = new Dictionary<string, double>(); m_Stay = false; }
+            if (m_KinFor != what) { m_KinFor = what; m_Other = knob != Settings.kOuter; m_SetOwn = null; m_KinWas = Kin(plan); m_UsedWas = new Dictionary<string, double>(plan.used); m_InWas = m_KinWas.Where(x => Inside(plan, x.Key)).ToDictionary(x => x.Key, x => x.Value); m_StaysIn = new Dictionary<string, double>(); m_OwnWas = m_Own.Where(x => m_KinWas.ContainsKey(x.Key) && !x.Key.StartsWith(knob + "@", StringComparison.Ordinal)).ToDictionary(x => x.Key, x => x.Value); m_WentAlong = new Dictionary<string, double>(); m_Stay = false; }
             m_Times = 0;
         }
         private Dictionary<string, double> m_UsedWas;
+        /// <summary>The right turns that ran inside their loops when this change began, with the last place where they did. And those that stay there, because further out there is none.</summary>
+        private Dictionary<string, double> m_InWas, m_StaysIn = new Dictionary<string, double>();
+        private static bool Inside(Drawn plan, string own) => own.StartsWith(Settings.kOuter + "@", StringComparison.Ordinal) && plan.ramps.TryGetValue(own.Replace(Settings.kOuter, Settings.kInside), out double lies) && lies == 1;
+        /// <summary>
+        /// All right turns go outward, and one that was pulled inside its loop with Shift finds no place further out there. The solver then lays it around the outside, next to the others, and the difference is gone (third review of 0.2.0: 196 to 236 m).
+        /// So it stays at the last place inside. True when it has to be asked again for that.
+        /// </summary>
+        public bool Unfolds(Drawn plan)
+        {
+            if (m_KinFor == null || m_InWas == null || m_InWas.Count == 0 || plan == null || plan.Broken) return false; var now = Kin(plan); bool more = false;
+            foreach (string own in m_InWas.Keys.ToList())
+            {
+                if (!m_Own.ContainsKey(own) || !now.TryGetValue(own, out double at)) continue; if (Inside(plan, own)) { m_InWas[own] = at; continue; } if (m_StaysIn.ContainsKey(own)) continue; m_StaysIn[own] = m_InWas[own]; more = true;
+            }
+            if (more) StayIn(); return more;
+        }
+        private void StayIn() { foreach (var x in m_StaysIn) if (m_Own.TryGetValue(x.Key, out double asked) && asked > x.Value) { Fix(x.Key, x.Value, kFine); m_Own[x.Key.Replace(Settings.kOuter, Settings.kInside)] = 1; } }
         private const string kSpace = "around";
         /// <summary>The space that is held is no longer the one that is shown.</summary>
         private bool m_Spaced;
@@ -215,11 +235,14 @@ namespace Instachange
         /// <summary>Whether single ramps have to go along further, or back, for this answer. Then they are set so, and it has to be asked again.</summary>
         public bool Learn(Drawn plan)
         {
+            if (Unfolds(plan)) return true;
             if (m_KinFor == null || m_Stay || m_OwnWas.Count == 0 || plan == null || plan.Broken || m_Times >= 2) return false; var now = Kin(plan); bool more = false;
             foreach (var own in m_OwnWas)
             {
-                if (!m_Own.TryGetValue(own.Key, out double asked) || !now.TryGetValue(own.Key, out double at)) continue; string kind = own.Key.Substring(0, own.Key.IndexOf('@') + 1); var by = now.Where(x => x.Key != own.Key && x.Key.StartsWith(kind, StringComparison.Ordinal) && m_KinWas.ContainsKey(x.Key)).Select(x => x.Value - m_KinWas[x.Key]).OrderBy(x => x).ToList(); if (by.Count == 0) continue;
-                double all = by[(by.Count - 1) / 2], went = at - m_KinWas[own.Key]; bool has = m_WentAlong.ContainsKey(own.Key); if (Math.Abs(all - went) <= 1 || !has && Math.Abs(went) >= Math.Abs(all)) continue;
+                if (!m_Own.TryGetValue(own.Key, out double asked) || !now.TryGetValue(own.Key, out double at)) continue; string kind = own.Key.Substring(0, own.Key.IndexOf('@') + 1); var by = now.Where(x => x.Key != own.Key && x.Key.StartsWith(kind, StringComparison.Ordinal) && m_KinWas.ContainsKey(x.Key) && Inside(plan, x.Key) == m_InWas.ContainsKey(x.Key)).Select(x => x.Value - m_KinWas[x.Key]).OrderBy(x => x).ToList(); if (by.Count == 0 || m_StaysIn.ContainsKey(own.Key)) continue;
+                // One that lies like most of its kind has no difference to keep. It is pushed as they are, and comes back with them.
+                var lay = m_KinWas.Where(x => x.Key.StartsWith(kind, StringComparison.Ordinal)).Select(x => x.Value).OrderBy(x => x).ToList(); if (Math.Abs(lay[(lay.Count - 1) / 2] - m_KinWas[own.Key]) <= 1) continue;
+                double all = by[(by.Count - 1) / 2], went = at - m_KinWas[own.Key]; if (Math.Abs(all - went) <= 1) continue;
                 double to = m_KinWas[own.Key] + all; if (Math.Abs(to - asked) <= 0.5 || !Fix(own.Key, to, kFine)) continue; m_WentAlong[own.Key] = all; more = true;
             }
             if (more) m_Times++; return more;
@@ -832,6 +855,8 @@ namespace Instachange
             if (m_Held != null) foreach (var x in m_Held) if (m_Part <= 0 && !m_Along && !(m_Free && Calm.Quick) || !x.Key.StartsWith(Settings.kOuter, StringComparison.Ordinal)) s[x.Key] = Give(x.Key, x.Value);
             if (type != null && m_Sizes.TryGetValue(type.name, out var sizes)) foreach (var x in sizes) s[x.Key] = m_Firm != null && m_Step >= kAlone && Lent(x.Key, x.Value) ? Give(x.Key, x.Value) : x.Value;
             foreach (var x in m_Own) s[x.Key] = x.Value;
+            // A right turn that runs outside its loop stays outside while another size changes. With a word about it a larger loop folds it in, and then the others no longer lie as they did.
+            if (m_Other && m_KinFor != null && m_InWas != null) foreach (string own in m_Own.Keys.Where(x => x.StartsWith(Settings.kInside + "@", StringComparison.Ordinal) && !m_InWas.ContainsKey(x.Replace(Settings.kInside, Settings.kOuter)) && m_Own[x] < 1.5)) s.Remove(own);
             if (!Calm.s_Inside) foreach (string own in m_Own.Keys.Where(x => x.StartsWith(Settings.kInside + "@", StringComparison.Ordinal))) s.Remove(own);
             // The setting of one type is an order too, and as one it keeps the lower road on the ground.
             int order = layers != 0 ? layers : Fixed(kOver, out double over) ? over > 0 ? Layers.kSecondOver : Layers.kFirstOver : 0; if (order != 0) { s["layers"] = order; s.Remove(kOver); }
@@ -848,14 +873,14 @@ namespace Instachange
         /// <summary>The same question with every size as a plan has it.</summary>
         public JObject AskAs(Aim aim, Drawn plan)
         {
-            var q = Ask(aim, 1); q["type"] = "=" + plan.type; if (plan.tighter && Sheet.Tight) q["settings"][Settings.kTight] = 2; if (plan.swapped != null) q["swapped"] = new JArray(plan.swapped); if (plan.rests != null) q["road_ends"] = plan.rests.DeepClone(); if (plan.turns != null && plan.turns.Count > 0) q["right_turns"] = plan.turns.DeepClone(); foreach (var x in plan.used) if (q["settings"]["layers"] == null || x.Key != kOver) q["settings"][x.Key] = x.Value; return q;
+            var q = Ask(aim, 1); q["type"] = "=" + plan.type; if (plan.tighter && Sheet.Tight) q["settings"][Settings.kTight] = 2; if (plan.swapped != null) q["swapped"] = new JArray(plan.swapped); if (plan.rests != null) q["road_ends"] = plan.rests.DeepClone(); if (plan.turns != null && plan.turns.Count > 0) q["right_turns"] = plan.turns.DeepClone(); foreach (var x in plan.used) if (q["settings"]["layers"] == null || x.Key != kOver) q["settings"][x.Key] = x.Value; foreach (var x in plan.ramps) if (x.Key.StartsWith(Settings.kSwings + "@", StringComparison.Ordinal)) q["settings"][x.Key] = x.Value; return q;
         }
 
         // ---- taking back ----
 
         private static readonly System.Reflection.FieldInfo[] s_Fields = typeof(Choice).GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
         /// <summary>What is held or worked out for the plan that is shown: no change of the player's.</summary>
-        private static readonly HashSet<string> s_Own = new HashSet<string> { nameof(m_Held), nameof(m_Along), nameof(m_Grows), nameof(m_Lefts), nameof(m_Pulled), nameof(m_Went), nameof(m_Free), nameof(m_Anew), nameof(m_Freed), nameof(m_Swung), nameof(m_First), nameof(m_Moving), nameof(m_HeldType), nameof(m_Swapped), nameof(m_Here), nameof(m_Before), nameof(m_After), nameof(m_Next), nameof(m_Back), nameof(m_Take), nameof(m_Loose), nameof(m_Step), nameof(m_Part), nameof(m_Firm), nameof(m_Seen), nameof(m_SeenSwapped), nameof(m_Least), nameof(m_Most), nameof(m_By), nameof(m_Single), nameof(m_Kin), nameof(m_Pull), nameof(m_KinFor), nameof(m_KinWas), nameof(m_OwnWas), nameof(m_UsedWas), nameof(m_Spaced), nameof(m_WentAlong), nameof(m_Stay), nameof(m_Times), nameof(m_SetFrom), nameof(m_SetOwn), nameof(m_Rest), nameof(m_RestSwapped), nameof(m_FirmSwapped), nameof(m_Fits), nameof(m_Steep), nameof(m_Star), nameof(between), nameof(left) };
+        private static readonly HashSet<string> s_Own = new HashSet<string> { nameof(m_Held), nameof(m_Along), nameof(m_Grows), nameof(m_Lefts), nameof(m_Pulled), nameof(m_Went), nameof(m_Free), nameof(m_Anew), nameof(m_Freed), nameof(m_Swung), nameof(m_First), nameof(m_Moving), nameof(m_HeldType), nameof(m_Swapped), nameof(m_Here), nameof(m_Before), nameof(m_After), nameof(m_Next), nameof(m_Back), nameof(m_Take), nameof(m_Loose), nameof(m_Step), nameof(m_Part), nameof(m_Firm), nameof(m_Seen), nameof(m_SeenSwapped), nameof(m_Least), nameof(m_Most), nameof(m_By), nameof(m_Single), nameof(m_Kin), nameof(m_Pull), nameof(m_KinFor), nameof(m_KinWas), nameof(m_OwnWas), nameof(m_UsedWas), nameof(m_InWas), nameof(m_Other), nameof(m_StaysIn), nameof(m_Spaced), nameof(m_WentAlong), nameof(m_Stay), nameof(m_Times), nameof(m_SetFrom), nameof(m_SetOwn), nameof(m_Rest), nameof(m_RestSwapped), nameof(m_FirmSwapped), nameof(m_Fits), nameof(m_Steep), nameof(m_Star), nameof(between), nameof(left) };
 
         internal static bool Passing(string field) => s_Own.Contains(field);
 
