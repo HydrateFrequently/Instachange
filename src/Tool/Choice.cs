@@ -34,6 +34,11 @@ namespace Instachange
         /// <summary>The lanes in each direction as the slider shows them: those of the road that is there, or of a new one.</summary>
         public int LanesAt(Aim aim) => aim?.there != null ? Moved(aim) ?? aim.thereLanes : OnAvenue(aim) ? avenueLanes : lanes;
         /// <summary>A two-way highway can have one lane in each direction.</summary>
+        /// <summary>The narrowest middle gap that a new highway with these lanes has room for, as the slider begins, see Place.Apart: five lanes need 26 m. A gap that was set to less stays set, and counts again with fewer lanes.</summary>
+        public double LeastGap(Aim aim) => Math.Max(kLeastGap, OnAvenue(aim) ? 0 : 4 * LanesAt(aim) + 6);
+        /// <summary>The middle gap that is built.</summary>
+        public double GapAt(Aim aim) => Math.Max(gap ?? kUsualGap, LeastGap(aim));
+        private const double kLeastGap = 20, kUsualGap = 24;
         public int LeastLanesAt(Aim aim) => aim != null && aim.TwoWay ? 1 : kLeastLanes;
         public int MostLanesAt(Aim aim) => aim != null && aim.IsAvenue || OnAvenue(aim) ? kRoads.Length : kMostLanes;
         /// <summary>The next road that is there keeps its lanes again.</summary>

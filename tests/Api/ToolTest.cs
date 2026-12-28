@@ -1178,6 +1178,17 @@ internal static class ToolTest
             var c = Pick("Trumpet"); Check(c.Fix("lane_drop", 1), "not taken"); var city = new FakeCity(); var p = Plan(city, c, Aim.At(city, new V(), c), "Trumpet, a lane ends at the exit"); Check(p != null && p.roads.Where(r => r.track == "A+" || r.track == "A-").Select(r => r.prefab).Distinct().Count() > 1, "the highway is as wide everywhere");
         });
 
+        Test("tool: the middle gap has room for the lanes", () =>
+        {
+            // The row shows what is built: with five lanes the two directions need more than the usual 24 m (owner, 28 December 2026).
+            var city = new FakeCity(); var c = Pick("Stack");
+            for (c.lanes = Choice.kLeastLanes; c.lanes <= Choice.kMostLanes; c.lanes++)
+            {
+                double least = Math.Max(20, Place.Apart(city.Named($"Highway Oneway - {c.lanes} lanes", out _))); c.gap = null; Check(c.LeastGap(null) == least && c.GapAt(null) == Math.Max(24, least), $"{c.lanes} lanes: {c.LeastGap(null)} and {c.GapAt(null)}, not {least}");
+                c.gap = 20; Check(c.GapAt(null) == least, $"{c.lanes} lanes, set to 20: {c.GapAt(null)}"); c.gap = 50; Check(c.GapAt(null) == 50, $"{c.lanes} lanes, set to 50: {c.GapAt(null)}");
+            }
+        });
+
         Test("tool: reset all", () =>
         {
             // Every type: what was changed by hand is as at the start again, and only then the button rests.
