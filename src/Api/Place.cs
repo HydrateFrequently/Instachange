@@ -298,8 +298,8 @@ namespace Instachange
             var middle = old[old.Count - 2].line.Beside(name, (left ? 1 : -1) * m.Gap / 2, false); middle.first = 0; middle.first = -middle.Nearest(new V());
             // Only as far as both of them run freely: a ramp of the next interchange can end one of them earlier.
             if (!m.Crossed) { var other = old[old.Count - 1].line; double lo = middle.Nearest(other.p[other.Count - 1]), hi = middle.Nearest(other.p[0]); if (lo > middle.first + 5 || hi < middle.Last - 5) middle = middle.Part(Math.Max(lo, middle.first), Math.Min(hi, middle.Last)) ?? middle; }
-            var h = new Highway { middle = middle, lanes = type.lanes, gap = m.Gap + (type.lanes - m.mine.edge.type.lanes) * site.limits.lane, stays = true /* the inner lanes run straight on */ }; if (!m.Crossed) return h;
-            // A crossing that was drawn to show where the interchange goes can be short: where both directions end loosely, the new highway goes on.
+            var h = new Highway { middle = middle, lanes = type.lanes, gap = m.Gap + (type.lanes - m.mine.edge.type.lanes) * site.limits.lane, stays = true /* the inner lanes run straight on */ };
+            // A highway can end here, and a crossing that was drawn to show where the interchange goes can be short: where both directions end loosely, the new highway goes on. It joins nothing there.
             Old a = old[old.Count - 2], b = old[old.Count - 1]; Func<Old, bool, bool> loose = (o, first) => Mainline.Loose(city, o.nodes[first ? 0 : o.nodes.Count - 1].Key); bool begins = loose(a, true) && loose(b, false), ends = loose(a, false) && loose(b, true); // the middle line runs along the first one
             if (!begins && !ends) return h;
             foreach (var o in new[] { a, b }) { o.looseFirst = o == a ? begins : ends; o.looseLast = o == a ? ends : begins; double here = o.line.Nearest(new V()); o.middle = o.nodes.FindIndex(n => o.line.Nearest(Local(n.Value.Flat)) > here); }

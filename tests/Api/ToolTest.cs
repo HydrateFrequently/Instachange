@@ -1939,6 +1939,16 @@ internal static class ToolTest
             var open = new FakeCity(); open.Highway(new V(-1500, 0), new V(-680, 0)); open.Highway(new V(680, 0), new V(1500, 0)); { var c = Pick("Cloverleaf"); var p = Plan(open, c, Aim.At(open, new V(0, 0), c), "open ends"); Check(p == null || p.nodes.All(n => n.joins == null), "open ends: it joins by itself"); }
         });
 
+        foreach (string type in new[] { "Cloverleaf", "Diamond", "Stack", "Turbine", "Trumpet" }) foreach (bool left in new[] { false, true }) Test($"tool: on the open end of a highway the new one goes on, {type}{(left ? ", left" : "")}", () =>
+        {
+            // R put one there on 27 December 2026, and it was refused as too short. Past its end the highway goes on as new, and joins nothing, also where another one begins further on.
+            foreach (double end in new[] { 4.0, 150, 400 }) foreach (bool more in new[] { false, true })
+            {
+                var city = new FakeCity { left = left }; city.Highway(new V(-3000, 0), new V(end, 0)); if (more) city.Highway(new V(1500, 0), new V(2500, 0)); var c = Pick(type); c.left = left; var a = Aim.At(city, new V(0, 3), c); string what = $"{end:0} m from the end{(more ? ", another one further on" : "")}"; Check(a.highway != null, what + ": not on the highway"); var p = Plan(city, c, a, what); if (p == null) { Check(false, what + ": no plan"); continue; }
+                Check(p.remove.Count > 0 && p.snapped.Count == 0 && p.nodes.Where(n => n.joins != null).All(n => n.at.x < end + 1), what + ": it joins something past the end"); Check(end > 200 || p.roads.Max(r => Math.Max(r.curve[0].x, r.curve[3].x)) > end + 20, what + ": nothing goes on past the end");
+            }
+        });
+
         Test("tool: the ends of the angles", () =>
         {
             foreach (bool left in new[] { false, true }) foreach (string t in new[] { "Full Y", "Trumpet", "Pinavia", "Diamond", "Double roundabout" }) foreach (bool most in new[] { false, true })
