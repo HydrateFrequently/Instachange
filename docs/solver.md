@@ -151,6 +151,14 @@ General settings, in metres, degrees and percent:
 
 **One leg led away alone** (`leg_from@` and the like, Shift + drag at a road end): `Stumps.Lead` lays the middle line of that road anew before the recipes run, and `Site.goals` says where the leg ends, without a name, because flips and types turn the names around. `Plan.Ends` cuts the road off there. Such a line has `Track.keeps`: lines beside it keep steps of exactly 5 m from the crossing, otherwise the bend at one end would move everything else by up to 5 m. `Plan.Fit` tries other places to begin on such roads, because its search can stray onto the bend.
 
+**One leg bent with its ramps** (`leg_bent_ahead@` and the like, a plain drag at a road end; `src/Solver/Warp.cs`): the recipes lay the interchange beside the road as if that leg was not bent. Then `Solver.Judge` bends the ground under it, and every road, ramp and joint there goes along (`Site.bends`, `Warp.To`). So each ramp stays on its side and passes the same others, and hardly anything has to be searched anew. Between two legs it fades out, so the other legs stay. Heights are worked out afterwards.
+
+- **The leg** (`Warp.Pulled`): an S up to 0.28 of its length to the side, one curve from about 0.63 on, and a mix between. It takes less of the S where a highway would bend tighter than 300 m (a road: 120 m), and never goes below 250 m (80 m).
+- **The ramps** (`Warp.Fair`): what the ground adds to their bends is spread along them. How far is tried in three ways when a plan just misses a rule (`Warp.kWays`). For a road there is one way more: it is bent first and the interchange laid beside it. Diamonds, Single point and the other types in `Solver.s_Squarely` begin with that.
+- **Too tight** (`Warp.Longer`): a ramp takes the least bend where it is too tight, and the rest of it makes up for that. When that isn't enough its joint moves out along the highway, up to 240 m. Otherwise the plan is refused.
+- **The arms of a Y** lie closer together than their road, so `Site.arms` gives the angle and `Ends.OneSide` the line of each. For traffic on the left the place is mirrored and those lines go the other way round (`Warp.Same`).
+- **The other ends** stay where they are shown with `stay` in `Trim` (`ends_stay` in a question), also on level land. Otherwise a bridge that gets 1 m higher moves an end by up to 300 m.
+
 `layers` says which of the two through roads lies on top. The first is highway A.
 
 | `layers` | First road | Second road |
@@ -250,7 +258,7 @@ Of `Pieces`:
 
 `Trim` and `new Pieces` change the plan. Do each once, `Trim` first.
 
-A new road ends at the first place past all ramps where it lies on the ground. On hills there are several, and the first of them comes and goes with every small change of a size, by hundreds of metres. So `Trim` takes `shown`, which is `Plan.rests` of the plan on the map: the end stays as far from the last thing that needs the road as it is there (`Plan.Rest`), so it moves only along with that. With `moving` it stays also where the road is a bridge there, and without it goes to the nearest place on the ground.
+A new road ends at the first place past all ramps where it lies on the ground. On hills there are several, and the first of them comes and goes with every small change of a size, by hundreds of metres. So `Trim` takes `shown`, which is `Plan.rests` of the plan on the map: the end stays as far from the last thing that needs the road as it is there (`Plan.Rest`), so it moves only along with that. With `moving` it stays also where the road is a bridge there, and without it goes to the nearest place on the ground. With `stay` it never comes nearer to the crossing and stays on its bridge.
 
 New highways are drawn 1,500 m each way and cut by `Trim`. Roads that pass through are in the way only where the highway is really built (`Plan.Keep`), so several interchanges fit on one new highway when each gets the others' roads as `planned`. How close they can be depends on the types and on `highway_ends`.
 
