@@ -91,7 +91,26 @@ namespace Instachange
     {
         private InterchangeTool m_Tool;
         private CleanTool m_Clean;
-        private readonly StringTooltip m_Main = new StringTooltip { path = "instachange" }, m_Kind = new StringTooltip { path = "instachangeKind", color = TooltipColor.Info }, m_Note = new StringTooltip { path = "instachangeNote", color = TooltipColor.Warning }, m_Size = new StringTooltip { path = "instachangeSize" }, m_Bend = new StringTooltip { path = "instachangeBend" };
+        private readonly StringTooltip m_Main = new StringTooltip { path = "instachange" }, m_Kind = new StringTooltip { path = "instachangeKind", color = TooltipColor.Info }, m_Note = new StringTooltip { path = "instachangeNote", color = TooltipColor.Warning }, m_Size = new StringTooltip { path = "instachangeSize" }, m_Bend = new StringTooltip { path = "instachangeBend" }, m_Reason = new StringTooltip { path = "instachangeReason", color = TooltipColor.Info };
+        /// <summary>What the panel calls a number, as `called` in Instachange.mjs.</summary>
+        private static LocalizedString Named(string name, string joins, bool avenue)
+        {
+            bool road = joins == "road", end = joins == "end"; string id = null;
+            switch (name)
+            {
+                case "size": id = "SIZE"; break; case "gap": id = "GAP"; break; case "angle": id = "ANGLE"; break; case "spokes": id = "SPOKES"; break; case "roadLanes": id = "ROAD_LANES"; break;
+                case "lanes": id = !road ? "LANES" : avenue ? "AVENUE_LANES" : "HIGHWAY_LANES"; break;
+                case "bend": id = road ? "BEND_HIGHWAY" : end ? "BEND_THROUGH" : "BEND_FIRST"; break; case "secondBend": id = road ? "BEND_ROAD" : end ? "BEND_ENDING" : "BEND_SECOND"; break;
+            }
+            return LocalizedString.Id(id != null ? $"{Catalog.kText}[{id}]" : $"{Catalog.kSetting}[{name}]");
+        }
+        /// <summary>The setting that doesn't fit: its name in red (owner, 28 December 2026: "omit the 'doesn't fit' since red communicates bad"), and below it the reason. Without a setting only the reason.</summary>
+        private void Red(string why)
+        {
+            var t = m_Tool; m_Main.color = TooltipColor.Error; m_Main.icon = null; string name = t.Wrong?.name; if (name == null) { m_Main.value = Say(why); AddMouseTooltip(m_Main); return; }
+            m_Main.value = Named(name, t.choice.Joins, t.choice.OnAvenue(t.Target) || t.Target != null && t.Target.IsAvenue);
+            AddMouseTooltip(m_Main); m_Reason.value = Say(why); AddMouseTooltip(m_Reason);
+        }
 
         /// <summary>The lines of Hints.</summary>
         private readonly List<StringTooltip> m_Hints = new List<StringTooltip>();
@@ -126,7 +145,7 @@ namespace Instachange
             var t = m_Tool; if (!t.Active) return;
             if (t.Dragging(out string knob, out double value))
             {
-                if (!t.GameTells && t.Why is Reason red) { m_Main.color = TooltipColor.Error; m_Main.icon = null; m_Main.value = Say(red.title); AddMouseTooltip(m_Main); }
+                if (!t.GameTells && t.Why is Reason red) Red(red.title);
                 if (t.Joined is string end) { m_Kind.value = Say(end); AddMouseTooltip(m_Kind); if (t.Held) return; }
                 if (t.Stopped) { m_Kind.value = Say("NO_ROOM"); AddMouseTooltip(m_Kind); } if (t.Stops is string stops) { m_Note.value = Say(stops); AddMouseTooltip(m_Note); }
                 if (t.OverRamp) { if (value > 0) { m_Size.value = Say("PULLED", (int)value); AddMouseTooltip(m_Size); } return; }
@@ -158,7 +177,7 @@ namespace Instachange
             else if (t.Buildable) { if (t.Placed) return; m_Main.value = Say("PIN"); m_Main.icon = "Media/Mouse/LMB.svg"; }
             else if (t.Shown && !t.Searching) return; // the game says what is wrong
             else m_Main.value = Say("SEARCHING");
-            AddMouseTooltip(m_Main); if (near && !t.Placed) { m_Note.value = Say("PIN"); AddMouseTooltip(m_Note); }
+            if (t.Target != null && code != null) Red(code); else AddMouseTooltip(m_Main); if (near && !t.Placed) { m_Note.value = Say("PIN"); AddMouseTooltip(m_Note); }
             else if (code != null && missing > 0) { m_Note.value = Say("MISSING", missing); AddMouseTooltip(m_Note); }
             else if (t.Shown && t.Zoned > 0) { m_Note.value = Say("ZONED", t.Zoned); AddMouseTooltip(m_Note); }
         }

@@ -61,6 +61,7 @@
 .instachange-top { position: relative; display: flex; flex-direction: row; align-items: center; justify-content: space-between; height: 24rem; padding: 0 12rem; }
 /* Between the buttons, and between the name and the buttons of the row below: two rows, so that four short lines need none of their own. More text than that scrolls. */
 .instachange-top .instachange-status { position: absolute; left: 104rem; right: 82rem; top: 0; height: 48rem; max-height: none; font-size: var(--fontSizeXXS); line-height: 12rem; color: var(--textColor); }
+.instachange-one-line { white-space: nowrap; }
 .instachange-says-all { min-height: 24rem; display: flex; flex-direction: column; justify-content: center; }
 .instachange-status .instachange-why, .instachange-status .instachange-warn { margin-top: 0; }
 .instachange-top .instachange-button { height: 17rem; box-sizing: border-box; padding: 0 8.6rem; margin-left: 0; display: flex; align-items: center; justify-content: center; }

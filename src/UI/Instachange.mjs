@@ -215,7 +215,7 @@ function Squares({ s, texts }) {
 function Title({ children }) { return h("div", { className: "instachange-title" }, h("div", { className: "instachange-rule instachange-short" }), children, h("div", { className: "instachange-rule" })); }
 function Group({ title, children }) { return h("div", { className: "instachange-part" }, title && h(Title, null, title), children); }
 
-/** What the panel calls a number. */
+/** What the panel calls a number. `Named` in Panels.cs says the same beside the pointer. */
 function called(s, texts, name) {
     const road = s.joins === "road", end = s.joins === "end", { t } = texts;
     switch (name) {
@@ -231,9 +231,10 @@ function Status({ s, texts }) {
     const wrong = s.wrong && s.wrong.name !== undefined && s.wrong, ways = (s.ways || []).length > 0 && !s.over;
     // What is known about the number that doesn't fit: the nearest one that does, and that others are in the way.
     const help = wrong && !s.over && [wrong.busy && !ways && wrong.nearest === undefined ? t("LOOKING") : null, wrong.least !== undefined ? t("RANGE", { A: value(wrong.name, wrong.least), B: value(wrong.name, wrong.most) }) : wrong.name && wrong.nearest !== undefined && !wrong.busy && t("NEAREST", { A: value(wrong.name, wrong.nearest) }),
-        ways && ((or, one) => t((one ? "WAY" : "WAYS") + (or ? "" : "_ONLY"), { A: one && called(s, texts, s.ways[0]) }))(wrong.name && wrong.nearest !== undefined && !wrong.busy, s.ways.length === 1)].filter(Boolean).map(x => h("div", { key: x, className: "instachange-why" }, x));
-    if (wrong && wrong.name && (wrong.typed || !s.refused && !s.over)) return h(Scrollable, { className: "instachange-status", vertical: true, trackVisibility: "scrollable" }, h("div", { className: "instachange-says-all" },
-        h("div", { className: "instachange-says bad" }, t("WRONG", { A: value(wrong.name, wrong.value) })), wrong.why && h("div", { className: "instachange-why" }, wrong.missing > 0 ? t("MISSING", { N: wrong.missing }) : t(wrong.why)), help));
+        ways && ((or, one) => t((one ? "WAY" : "WAYS") + (or ? "" : "_ONLY"), { A: one && called(s, texts, s.ways[0]) }))(wrong.name && wrong.nearest !== undefined && !wrong.busy, s.ways.length === 1 && called(s, texts, s.ways[0]).length <= 16)].filter(Boolean).map(x => h("div", { key: x, className: "instachange-why" }, x));
+    const missing = wrong && (wrong.missing || !wrong.typed && s.missing), why = wrong && (wrong.why || !wrong.typed && s.refused);
+    if (wrong && wrong.name && !s.over) return h(Scrollable, { className: "instachange-status", vertical: true, trackVisibility: "scrollable" }, h("div", { className: "instachange-says-all instachange-one-line" },
+        h("div", { className: "instachange-says bad" }, called(s, texts, wrong.name)), why && h("div", { className: "instachange-why" }, missing > 0 ? t("MISSING", { N: missing }) : t(why)), help));
     const what = [s.found, s.mixed && t("MIXED")].filter(Boolean).join(", ");
     return h(Scrollable, { className: "instachange-status", vertical: true, trackVisibility: "scrollable" }, h("div", { className: "instachange-says-all" },
         h("div", { className: "instachange-first" }, what && h("div", { className: "instachange-found" }, what), h("div", { className: "instachange-says " + kind }, text)),

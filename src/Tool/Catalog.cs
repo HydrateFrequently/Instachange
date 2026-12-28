@@ -204,7 +204,7 @@ namespace Instachange
             "DO_game_steep", "Lower “Steepest ramp”, or try flatter land.", "DO_game_tight", "Make the curves larger.",
             "not_joined", "A road end doesn't connect", "DO_not_joined", "Pull that road end, or try another spot.",
             // A number that doesn't fit, see Wrong.cs.
-            "WRONG", "{A} doesn't fit", "RANGE", "Goes from {A} to {B}.", "NEAREST", "Nearest that fits: {A}.", "WAY", "Or change “{A}”.", "WAY_ONLY", "Change “{A}”.", "WAYS", "Or change what is yellow.", "WAYS_ONLY", "Change what is yellow.", "LOOKING", "Looking for what fits.", "TYPE", "Click to type a number.",
+            "RANGE", "Goes from {A} to {B}.", "NEAREST", "Nearest that fits: {A}.", "WAY", "Or change “{A}”.", "WAY_ONLY", "Change “{A}”.", "WAYS", "Or change what is yellow.", "WAYS_ONLY", "Change what is yellow.", "LOOKING", "Looking for what fits.", "TYPE", "Click to type a number.",
             "DO_question", "Reset the settings.",
             "HIGHWAYS", "Highways", "HIGHWAYS_HINT", "Lanes, crossing angle, curves and road ends", "RAMPS", "Ramps", "RAMPS_HINT", "Loops, flyovers, outer ramps and ramp ends",
         };
