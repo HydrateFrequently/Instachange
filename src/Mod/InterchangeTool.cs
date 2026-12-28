@@ -824,11 +824,12 @@ namespace Instachange
         /// <summary>Half of the way each time, as with a size: see Nearer.</summary>
         private void NearerEnd(Drawn.Handle h)
         {
-            if (!Calm.Quick || !Bows || !m_Stuck || m_Snap.Link != null || (m_HighTo - m_GoodTo).Length < kNearerTo) return; m_Halves = true; m_Stuck = false; m_LiveAt = Now; V to = (m_HighTo + m_GoodTo) * 0.5; m_Aim = m_Snap.Put(); SetEnd(h, to, m_AskedSize, false, false);
+            bool straight = Legs == Legs.Straight && !m_Snap.alone && !Turns(h); if (!Calm.Quick || !Bows && !straight || !m_Stuck || m_Snap.Link != null || (straight ? Math.Abs(m_High - m_GoodSize) : (m_HighTo - m_GoodTo).Length) < kNearerTo) return;
+            m_Halves = true; m_Stuck = false; m_LiveAt = Now; V to = (m_HighTo + m_GoodTo) * 0.5; if (straight) m_AskedSize = Math.Round((m_High + m_GoodSize) / 2, 1); m_Aim = m_Snap.Put(); SetEnd(h, to, m_AskedSize, straight && m_Snap.Loosened, false);
             m_AskedTo = to; var kept = choice.Keep(); var aim = m_Aim; m_AskedEnd = () => { kept(); m_Aim = aim; }; AskFor();
         }
         /// <summary>The text that says why a leg does not bend any further, or null: a ramp there would be tighter than allowed, or something else has no room.</summary>
-        internal string Unbent => !Bows || !m_Bowed || Held || !(m_None || m_Halves || m_Stuck) ? null : m_Why != null && m_Why.Contains(Warp.kSaid) ? "BEND_TIGHT" : "BEND_ROOM";
+        internal string Unbent => !Bows || !m_Bowed || Held || !(m_None || m_Halves || m_Stuck || choice.Aside) ? null : m_Why != null && m_Why.Contains(Warp.kSaid) ? "BEND_TIGHT" : "BEND_ROOM";
         /// <summary>The leg that is dragged was bent before, alone or with everything beside it.</summary>
         private bool m_WasLed;
         /// <summary>The end of a leg that was bent and turns straight again, as if its road had been straight: else the turn would count from where the bend had led it.</summary>
@@ -864,7 +865,7 @@ namespace Instachange
         /// <summary>Sets the choice for an end that is pulled to a place, after m_Snap.Put has given m_Aim. v: how long it gets.</summary>
         private void SetEnd(Drawn.Handle h, V to, double v, bool one, bool joined)
         {
-            if (joined) { choice.Drag(m_DragPlan, h, false, null); return; } if (m_Snap.alone) { m_Led = choice.Lead(m_DragPlan, h, m_Aim.at, to, v); return; } // only this leg goes along
+            if (joined) { choice.Drag(m_DragPlan, h, false, null); if (m_Snap.Whole && !m_DragPlan.Broken) choice.EndsStay(); return; } if (m_Snap.alone) { m_Led = choice.Lead(m_DragPlan, h, m_Aim.at, to, v); return; } // only this leg goes along
             m_Bowed = false; if (m_Snap.Bows) { m_Bowed = choice.Arch(m_DragPlan, h, m_Aim.at, to, v, one && !m_Snap.Loosened); return; }
             choice.Drag(m_DragPlan, h, one, m_Longer ? v : (double?)null); if (m_WasLed) { choice.Unlead(h); choice.Unbow(h); }
             if (Legs == Legs.Straight && h.Curves) choice.Bend(h.Second, h.Behind, 0);

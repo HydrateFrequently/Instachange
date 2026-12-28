@@ -317,15 +317,15 @@ namespace Instachange
             if (Outline.Has(h) && by.Length > 1 && m_Tool.Taken != null) { yield return Until(() => m_Tool.LinesOff is double d && d < Outline.kThere, 1.5f); if (!m_Tool.HasLines) m_To.Is(what + ": lines show where it goes", false); else if (m_Tool.LinesOff is double off) m_To.Add(what + ": the lines lie where the road does", off < Outline.kThere ? Results.kPass : Results.kLook, FormattableString.Invariant($"{off:0.0} m off")); }
         }
 
-        /// <summary>Its end pulled to the side swings a road, and the other one stays. Then the bends.</summary>
+        /// <summary>Its end pulled to the side bends that side of a road, and nothing turns: the other ends stay. Then the bends.</summary>
         private IEnumerator Roads(double view)
         {
             yield return Again(); foreach (bool second in new[] { false, true })
             {
-                yield return Again(); var h = m_Tool.Handles.FirstOrDefault(x => x.Swings && x.Second == second); if (h.knob == null) continue; string what = second ? "the second road swings" : "the first road swings"; double angle = m_Tool.choice.angle, rotation = m_Tool.choice.rotation; m_Hand.at = m_Hand.over = h.at; yield return Frames(3);
+                yield return Again(); var h = m_Tool.Handles.FirstOrDefault(x => x.Swings && x.Second == second); if (h.knob == null) continue; string what = second ? "the second road's end pulled to the side" : "the first road's end pulled to the side"; var ends = m_Tool.Plan.ends.ToList(); double angle = m_Tool.choice.angle, rotation = m_Tool.choice.rotation; m_Hand.at = m_Hand.over = h.at; yield return Frames(3);
                 if (m_Tool.Under?.Swings != true) { m_To.Add(what, Results.kLook, "the pointer does not find its end"); continue; } m_Hand.held = true; m_Hand.Click(); yield return Until(() => m_Tool.Taken != null, 2); if (!m_To.Is(what + ": it is taken", m_Tool.Taken != null)) { m_Hand.held = false; continue; }
-                V way = h.at.Flat - m_Tool.Plan.aim.at; yield return Pull(h, new V(way.z, -way.x) * 0.15, what); yield return Shot(what + " held", m_Tool.Plan, 75); m_Hand.held = false; yield return Frames(3); yield return Rest(); double turned = m_Tool.choice.angle - angle; var told = Told();
-                m_To.Is(what + ": only that road", Math.Abs(turned) > 2 && (second ? m_Tool.choice.rotation == rotation : Math.Abs(Choice.Turn(m_Tool.choice.rotation + m_Tool.choice.angle) - Choice.Turn(rotation + angle)) < 0.2), FormattableString.Invariant($"{turned:0.0} degrees")); m_To.Add(what + ": the game takes it", m_Tool.Buildable && !m_Tool.Plan.Broken ? Results.kPass : Results.kLook, m_Tool.Buildable ? null : Why(told)); yield return Shot(what + " let go", m_Tool.Plan, 75);
+                V way = h.at.Flat - m_Tool.Plan.aim.at; yield return Pull(h, new V(way.z, -way.x) * 0.15, what); yield return Shot(what + " held", m_Tool.Plan, 75); m_Hand.held = false; yield return Frames(3); yield return Rest(); var told = Told(); double off = m_Tool.Plan == null ? 999 : ends.Where(x => x.own != h.own).Select(x => (x.at.Flat - m_Tool.Plan.ends.FirstOrDefault(y => y.own == x.own).at.Flat).Length).DefaultIfEmpty(0).Max();
+                m_To.Is(what + ": nothing turns, and the other ends stay", m_Tool.choice.rotation == rotation && m_Tool.choice.angle == angle && off < 15, FormattableString.Invariant($"{off:0} m")); m_To.Add(what + ": the game takes it", m_Tool.Buildable && !m_Tool.Plan.Broken ? Results.kPass : Results.kLook, m_Tool.Buildable ? null : Why(told)); yield return Shot(what + " let go", m_Tool.Plan, 75);
             }
             yield return Sideways(view);
         }

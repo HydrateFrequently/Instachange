@@ -81,6 +81,10 @@ namespace RampSolver
         /// <summary>Settings that are not as they were asked for, because the roads that are there lie otherwise.</summary>
         public readonly Dictionary<string, double> lies = new Dictionary<string, double>();
 
+        /// <summary>It was bent, see Warp, and another way to do that could help.</summary>
+        internal bool warped;
+        /// <summary>One of its legs is bent, so it is no longer even: its ends only go along with what needs the road, whatever is changed.</summary>
+        internal bool legsBend;
         /// <summary>Which way a leg that bends takes its ramps along, see Warp.kWays.</summary>
         internal int bends;
         /// <summary>A pull is going on.</summary>
@@ -620,7 +624,7 @@ namespace RampSolver
         /// </summary>
         public void Trim(Func<Track, double, int, double> node = null, Func<Track, double, double> aside = null, Func<Track, int> into = null, IReadOnlyDictionary<string, double[]> shown = null, bool moving = false, bool stay = false)
         {
-            if (m_Trimmed) return; m_Trimmed = true;
+            if (m_Trimmed) return; m_Trimmed = true; bool along = stay || legsBend;
             var span = new Dictionary<Track, double[]>(); var full = new Dictionary<Track, double[]>(); var shortest = new Dictionary<Track, double[]>(); // without a stub: with ends that are level, and as far as something needs it
             foreach (var t in tracks.ToList())
             {
@@ -634,7 +638,7 @@ namespace RampSolver
                         if (shown != null && shown.TryGetValue(t.name, out var was)) 
                         {
                             // An end that was pulled counts from there also when it is let go, or it would jump then.
-                            Func<int, bool> own = end => moving || stay || Math.Abs(Asked(Stub(t, end)) - kLeast) > 0.05; bool on = own(-1), off = own(1); lo = Rest(t, -1, lo, least, was[0] + least - was[2], on, stay); hi = Rest(t, 1, hi, most, was[1] + most - was[3], off, stay);
+                            Func<int, bool> own = end => moving || along || Math.Abs(Asked(Stub(t, end)) - kLeast) > 0.05; bool on = own(-1), off = own(1); lo = Rest(t, -1, lo, least, was[0] + least - was[2], on, along); hi = Rest(t, 1, hi, most, was[1] + most - was[3], off, along);
                             if (limits.legToGround < 0.5) { if (!on) lo = Even(t, -1, lo); if (!off) hi = Even(t, 1, hi); }
                             if (stay) { lo = Math.Min(lo, was[0]); hi = Math.Max(hi, was[1]); }
                         }

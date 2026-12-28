@@ -336,8 +336,17 @@ namespace Instachange
         public void Unbow(Drawn.Handle h) { foreach (string x in s_Bowed) m_Own.Remove(x + "@" + h.leg); }
         /// <summary>The last change bent a leg, so the other roads end no nearer than they did.</summary>
         private bool m_EndsStay;
+        /// <summary>The same for a leg that has joined another road.</summary>
+        internal void EndsStay() => m_EndsStay = true;
         /// <summary>From where a leg starts to bend so many metres more to the side the other ends no longer get longer with it: they go back to how they were bit by bit.</summary>
         private const double kLetsGo = 50;
+        /// <summary>No leg bends so far that its end lies at a larger angle to it, seen from the crossing: 50 degrees. A curve has turned twice as far there.</summary>
+        private const double kAside = 50 * Math.PI / 180;
+        /// <summary>A road goes on at least so many metres after the last thing that needs it.</summary>
+        private const double kLeastEnd = 30;
+
+        /// <summary>The leg that was bent last was pulled further to the side than it can go.</summary>
+        internal bool Aside { get; private set; }
 
         /// <summary>
         /// One leg follows the pointer with everything beside it: its road and the ramps there bend, the other legs stay (R, 28 December 2026). Close to its road it lies on that again and only gets longer or shorter.
@@ -345,11 +354,12 @@ namespace Instachange
         /// </summary>
         public bool Arch(Drawn plan, Drawn.Handle h, V at, V to, double length, bool one = false)
         {
-            V v = to - at; bool was = Led(h) || Bowed(h) || h.joins != null; V out1 = h.at.Flat - at; double far = v.Length, side = was || h.bend == null || BendOf(h.Second, h.Behind) != 0 ? Math.Abs(plan.Arc(h, to) - (h.bend == null ? 0 : BendOf(h.Second, h.Behind))) / 1000 * far * far / 2 : Math.Abs(v.Dot(new V(out1.z, -out1.x))) / Math.Max(1, out1.Length);
-            if (side < kStraight) { if (!was) { Drag(plan, h, one, Math.Abs(length - h.value) < kFine / 2 ? (double?)null : length); return false; } Drag(plan, h, false, null); Unlead(h); Unbow(h); Fix(h.own, length, kFine); return false; }
+            Aside = false; V v = to - at; bool was = Led(h) || Bowed(h) || h.joins != null; V out1 = h.at.Flat - at; double far = v.Length, side = was || h.bend == null || BendOf(h.Second, h.Behind) != 0 ? Math.Abs(plan.Arc(h, to) - (h.bend == null ? 0 : BendOf(h.Second, h.Behind))) / 1000 * far * far / 2 : Math.Abs(v.Dot(new V(out1.z, -out1.x))) / Math.Max(1, out1.Length);
+            if (side < kStraight) { if (!was) { Drag(plan, h, one, Math.Abs(length - h.value) < kFine / 2 ? (double?)null : length); m_EndsStay = Math.Abs(length - h.value) < 5; /* a pull to the side has just begun */ return false; } Drag(plan, h, false, null); Unlead(h); Unbow(h); Fix(h.own, length, kFine); m_EndsStay = true; return false; }
             double part = was || one ? 0 : Math.Max(0, 1 - (side - kStraight) / kLetsGo), longer = (far - (h.at.Flat - at).Length) * part * part * (3 - 2 * part); var row = Sheet.Find(Shape, Settings.kStub); double usual = row == null ? h.value + longer : Math.Max(row.Pulled, Math.Min(row.most, h.value + longer));
-            Drag(plan, h, false, Math.Abs(longer) < 1 ? (double?)null : usual); double least = Needs(plan, h, at, was, 0) + (row?.Pulled ?? 30), most = Settings.kLedFar; if (far < least) v = far < 1 ? h.way * least : v * (least / far); else if (far > most) v = v * (most / far);
-            Unlead(h); m_Own.Remove(h.own); Bow(plan, h, v); return true;
+            Drag(plan, h, false, Math.Abs(longer) < 1 ? (double?)null : usual); double least = Needs(plan, h, at, was, 0) + kLeastEnd, most = Settings.kLedFar; double turned = Math.Atan2(v.Dot(new V(h.way.z, -h.way.x)), v.Dot(h.way)), off = Math.Max(-kAside, Math.Min(kAside, turned)) * Math.Min(1, far / least); // pulled into the middle it lies straight again
+            if (off != turned || far < least || far > most) v = (h.way * Math.Cos(off) + new V(h.way.z, -h.way.x) * Math.Sin(off)) * Math.Max(least, Math.Min(most, far));
+            Aside = Math.Abs(turned) > kAside + 0.02 && far >= least; Unlead(h); m_Own.Remove(h.own); Bow(plan, h, v); return true;
         }
         private void Bow(Drawn plan, Drawn.Handle h, V v)
         {

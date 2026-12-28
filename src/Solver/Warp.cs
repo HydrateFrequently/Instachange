@@ -241,11 +241,16 @@ namespace RampSolver
             double a = clean, b = 1; for (int i = 0; i < 8; i++) { double m = (a + b) / 2; var x = Fit(r, to, m, null); if (x != null && r.Tightest(x.Value) >= wide) { b = m; last = x; } else a = m; } return last;
         }
 
+        /// <summary>By how much a leg may point back at its end before the rest behind it turns away, and how many metres later that begins.</summary>
+        private const double kAway = 0.3, kAfter = 25;
+
         /// <summary>The road with that leg, and straight on behind it.</summary>
-        private static Track Line(Track was, int way, Shape l, double on)
+        private static Track Line(Track was, int way, Shape l, double on, bool road)
         {
             var r = new Road(was, way); double end = l.length + on, last = r.Heading(l.length) - l.c; int more = (int)Math.Floor(end / was.step + 1e-6), zero = was.Index(0); const int kFine = 5; var p = new V[more + 1]; var h = new double[more + 1]; V q = r.At(0); double d = was.step / kFine;
-            Func<double, double> turn = s => s >= l.length ? last : r.Heading(s) - l.s * S(s / l.length) - l.c * Curve(s / l.length);
+            // A leg that turned far would come back to the interchange behind its end, and cross what it has no business with. So the rest, which is hardly ever built, turns away from there.
+            V tip = r.End(l) - r.At(0); double back = Track.Wrap(last - Math.Atan2(tip.z, tip.x)), wide = road ? kLeastRoad : kLeast, away = Math.Sign(back) * Math.Max(0, Math.Abs(back) - kAway);
+            Func<double, double> turn = s => s >= l.length ? last - Math.Sign(away) * Math.Min(Math.Abs(away), Math.Max(0, s - l.length - kAfter) / wide) : r.Heading(s) - l.s * S(s / l.length) - l.c * Curve(s / l.length);
             for (int i = 0; i <= more; i++) { p[i] = q; h[i] = turn(i * was.step); for (int k = 0; k < kFine; k++) q += V.Along(turn(i * was.step + (k + 0.5) * d)) * d; }
             var t = new Track { name = was.name, kind = was.kind, step = was.step, lanes = was.lanes, width = was.width, twoWay = was.twoWay, keeps = true, radius = Math.Min(was.radius, r.Tightest(l)) };
             if (way > 0) { t.first = was.first; t.p = was.p.Take(zero).Concat(p).ToArray(); t.heading = was.heading.Take(zero).Concat(h).ToArray(); }
@@ -257,7 +262,7 @@ namespace RampSolver
         public static V? Pull(Site site, string road, int way, double ahead, double aside)
         {
             var line = Of(site, road, way, out int on); var r = new Road(line, on); double h = r.Heading(0); if (road == "A" && site.arms < 180) { site.a.middle.At(0, out h); h += way > 0 ? Ends.Half(site) : Math.PI - Ends.Half(site); } var l = Pulled(r, r.At(0) + V.Along(h) * ahead + V.Right(h) * aside, road == "road"); if (l == null) return null;
-            var bent = Line(line, on, l.Value, kOn); site.bends.Add(new Bent { road = road, way = way, line = bent }); Lay(site, road, On(Lines(site).First(x => x.Key == road).Value, way, on > 0 ? bent.Last - line.Last : line.first - bent.first)); return r.End(l.Value);
+            var bent = Line(line, on, l.Value, kOn, road == "road"); site.bends.Add(new Bent { road = road, way = way, line = bent }); Lay(site, road, On(Lines(site).First(x => x.Key == road).Value, way, on > 0 ? bent.Last - line.Last : line.first - bent.first)); return r.End(l.Value);
         }
 
         private static void Lay(Site site, string road, Track line) { if (road == "road") site.road = line; else (road == "A" ? site.a : site.b).middle = line; }
@@ -278,7 +283,7 @@ namespace RampSolver
         /// <summary>Bends a leg all along so that it runs into an open end that is there. False when that would be too tight.</summary>
         internal static bool Join(Site site, string road, int way, Stump to)
         {
-            var line = Lines(site).First(x => x.Key == road).Value; var r = new Road(line, way); var l = Fit(r, to.at, 0, to.heading); if (l == null || !Good(r, l.Value, road == "road")) return false; var bent = Line(line, way, l.Value, kPast); site.bends.Add(new Bent { road = road, way = way, line = bent });
+            var line = Lines(site).First(x => x.Key == road).Value; var r = new Road(line, way); var l = Fit(r, to.at, 0, to.heading); if (l == null || !Good(r, l.Value, road == "road")) return false; var bent = Line(line, way, l.Value, kPast, road == "road"); site.bends.Add(new Bent { road = road, way = way, line = bent });
             // As it is laid it has to end with it, so that both have the same ends.
             line = way > 0 ? line.Part(line.first, bent.Last) : line.Part(bent.first, line.Last); Lay(site, road, line); return true;
         }

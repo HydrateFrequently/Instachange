@@ -10,7 +10,7 @@ internal static class Checks
 {
     public static int Run()
     {
-        int wrong = 0; foreach (var c in new (string name, Func<string> run)[] { ("the tab stands in the road menu beside another mod's categories", Tab), ("a pulled road end follows the mouse, 1", () => EndsFollow(0)), ("a pulled road end follows the mouse, 2", () => EndsFollow(1)), ("a pulled road end follows the mouse, 3", () => EndsFollow(2)), ("a pulled road end follows the mouse, 4", () => EndsFollow(3)), ("a ramp beside a loop stays where it is while there is room", Room), ("one right turn that was pulled with Shift keeps its difference over more pulls", Lasts), ("Reset all gives a new interchange", Resets), ("no other ramp goes further than the one that is pulled with Shift", StandsOut), ("a pull of another size keeps what one ramp was changed with Shift", Along), ("Size makes a wide Turbine small again", Shrinks), ("a shape that \"Best fit\" found is pulled as well as one that was picked", Best), ("right turns stay alike after plain changes", RightsAlike), ("a right turn beside a flyover that is pulled inward stops where its room ends, and says so", Inward), ("a square gives the shape on its icon, or is grey", Squares), ("nothing else changes while a point is held or the interchange is turned", OneAtATime), ("on a new Turbine a flyover that is pulled with Shift moves", Alone), ("a right turn that has no room with Shift says so", Says), ("a slider keeps what one ramp was changed with Shift", Keeps), ("an interchange that the search only came near to comes back too", Near), ("the end of a road over a two-way highway can be pulled aside", Aside), ("a pull never leaves the map empty", Empty), ("a placed interchange joins only close road ends, and only with the option on", Close), ("a pulled road end joins with the option off", Joins), ("no road end reaches for another by itself with the option off", Apart), ("between two highway ends each leg joins once it is pulled", Gap), ("a pull with Shift that has no room stays without trace", NoRoom), ("a square keeps its shape while the interchange follows the mouse", Follows), ("each kind of change is kept in a file, and can be read again", Recorded), ("all points of a ramp show before the first drag", Both), ("what the game takes and the mod does not build is red", Barred) })
+        int wrong = 0; foreach (var c in new (string name, Func<string> run)[] { ("the tab stands in the road menu beside another mod's categories", Tab), ("a pulled road end follows the mouse, 1", () => EndsFollow(0)), ("a pulled road end follows the mouse, 2", () => EndsFollow(1)), ("a pulled road end follows the mouse, 3", () => EndsFollow(2)), ("a pulled road end follows the mouse, 4", () => EndsFollow(3)), ("a ramp beside a loop stays where it is while there is room", Room), ("one right turn that was pulled with Shift keeps its difference over more pulls", Lasts), ("Reset all gives a new interchange", Resets), ("no other ramp goes further than the one that is pulled with Shift", StandsOut), ("a pull of another size keeps what one ramp was changed with Shift", Along), ("Size makes a wide Turbine small again", Shrinks), ("a shape that \"Best fit\" found is pulled as well as one that was picked", Best), ("right turns stay alike after plain changes", RightsAlike), ("a right turn beside a flyover that is pulled inward stops where its room ends, and says so", Inward), ("a square gives the shape on its icon, or is grey", Squares), ("nothing else changes while a point is held or the interchange is turned", OneAtATime), ("on a new Turbine a flyover that is pulled with Shift moves", Alone), ("a right turn that has no room with Shift says so", Says), ("a slider keeps what one ramp was changed with Shift", Keeps), ("an interchange that the search only came near to comes back too", Near), ("the end of a road over a two-way highway can be pulled aside", Aside), ("a pull never leaves the map empty", Empty), ("a placed interchange joins only close road ends, and only with the option on", Close), ("a pulled road end joins with the option off", Joins), ("no road end reaches for another by itself with the option off", Apart), ("between two highway ends each leg joins once it is pulled", Gap), ("a pull with Shift that has no room stays without trace", NoRoom), ("a square keeps its shape while the interchange follows the mouse", Follows), ("each kind of change is kept in a file, and can be read again", Recorded), ("all points of a ramp show before the first drag", Both), ("what the game takes and the mod does not build is red", Barred), ("a pulled road end takes the ramps on its side along, and nothing else", BendsAlong), ("in Straight a road end only gets longer or shorter", StaysStraight), ("a bent side turns along with the slider and the right button", TurnsAlong) })
         {
             string only = Environment.GetEnvironmentVariable("ONLY") ?? Environment.GetEnvironmentVariable("JUST"); if (only != null && !c.name.Contains(only)) continue;
             string said; try { said = c.run(); } catch (Exception e) { said = e.ToString(); } Console.WriteLine((said == null ? "ok    " : "WRONG ") + c.name + (said == null ? "" : ": " + said)); if (said != null) wrong++;
@@ -421,6 +421,66 @@ internal static class Checks
                 if (!p.Pull(h, to - h.at.Flat, 0.5)) return $"{what}: {was}, the end can't be taken"; p.Rest(); was += " > " + state();
             }
             if (Environment.GetEnvironmentVariable("SAY") != null) Console.WriteLine($"{what}: {was}"); if (!p.Good || p.tool.Plan.snapped.Count != 2) return $"{what}: {was}: {p.Why}";
+        }
+        return null;
+    }
+
+    /// <summary>R, 28 December 2026: "it took the original perfect shape and bent it, enter and exit ramps followed". The end comes to the mouse, the other ends stay, and nothing gets red.</summary>
+    private static string BendsAlong()
+    {
+        foreach (string type in new[] { "Cloverleaf", "Turbine", "Stack", "Trumpet", "Diamond" }) foreach (int rough in new[] { 0, 12 })
+        {
+            var p = new Player(Play.Land(rough, 5)); p.Pick(type); if (!p.Place(new V())) return type + " can't be placed"; if (!p.Good) continue; // on this land it has no place at all
+            var was = p.tool.Plan; var h = was.ends.First(x => x.own.EndsWith("A_ahead", StringComparison.Ordinal)); V u = h.at.Flat * (1 / h.at.Flat.Length), side = new V(u.z, -u.x); string what = $"{type}{(rough > 0 ? " on hills" : "")}";
+            foreach (double by in new[] { 60.0, 200 })
+            {
+                string no = Take(p, h.own, h.at.Flat + side * by); if (no != null) return $"{what}, {by}: {no}"; var now = p.tool.Plan; if (!p.Good) return $"{what}, {by}: red: {p.Why}";
+                foreach (var e in now.ends.Where(x => x.own != h.own)) { double off = (e.at.Flat - was.ends.First(x => x.own == e.own).at.Flat).Length; if (off > 15) return $"{what}, {by}: {e.own} moved {off:0} m"; }
+                if (by < 200) continue; Func<Drawn, Dictionary<string, V>> far = d => d.roads.Where(r => r.track != "A+" && r.track != "A-" && r.track[0] != 'B' && !r.track.StartsWith("road", StringComparison.Ordinal)).GroupBy(r => r.track).ToDictionary(g => g.Key, g => g.SelectMany(r => r.curve).Select(x => x.Flat).OrderByDescending(x => x.Dot(u)).First());
+                // Where a ramp meets the bent highway it went aside with it, at each ramp that reaches there.
+                var before = far(was); double least = far(now).Where(x => before.TryGetValue(x.Key, out var b) && b.Dot(u) > 250 && x.Value.Dot(u) > 250).Select(x => (x.Value - before[x.Key]).Dot(side)).DefaultIfEmpty(999).Min(); if (Environment.GetEnvironmentVariable("SAY") != null) Console.WriteLine($"{what}: along {least:0}"); if (least < 5) return $"{what}: a ramp came along by only {least:0} m";
+            }
+        }
+        return null;
+    }
+    /// <summary>Pulls one road end to a place, as a player does, and says what went wrong.</summary>
+    private static string Take(Player p, string own, V to)
+    {
+        p.See(p.tool.Target.at); p.Run(12); var h = (p.Points() ?? new List<Drawn.Handle>()).FirstOrDefault(x => x.own == own); if (h.own == null) return "no point at " + own; if (!p.Pull(h, to - h.at.Flat, 1)) return own + " can't be taken"; p.Rest();
+        var e = p.tool.Plan?.ends.FirstOrDefault(x => x.own == own) ?? default(Drawn.Handle); if (e.own == null) return own + " is gone"; return !p.Good || p.tool.AtLimit != null || p.tool.Legs == Legs.Straight ? null : (e.at.Flat - to).Length > 25 ? $"{own} ends {(e.at.Flat - to).Length:0} m beside the mouse" : null;
+    }
+
+    /// <summary>R, 28 December 2026: "straight means straight and it means legs can't be bent."</summary>
+    private static string StaysStraight()
+    {
+        foreach (string type in new[] { "Cloverleaf", "Semi-directional T", "Diamond" })
+        {
+            var p = new Player(Play.Land(0, 5)); p.Pick(type); if (!p.Place(new V())) return type + " can't be placed"; p.tool.Set("legs", 0); p.Rest(); var was = p.tool.Plan.ends.ToDictionary(e => e.own, e => e.at.Flat); double turned = p.Choice.rotation, angle = p.Choice.angle;
+            foreach (string own in was.Keys.ToList())
+            {
+                V u = was[own] * (1 / was[own].Length), to = was[own] + u * 80 + new V(u.z, -u.x) * 200; string no = Take(p, own, to); if (no != null) return $"{type}: {no}"; if (!p.Good) return $"{type}, {own}: red: {p.Why}";
+                foreach (var e in p.tool.Plan.ends) { V v = was[e.own] * (1 / was[e.own].Length); double off = Math.Abs(e.at.Flat.Dot(new V(v.z, -v.x))); if (off > 1) return $"{type}, {own} pulled: {e.own} lies {off:0} m beside its line"; }
+                if (p.Choice.rotation != turned || p.Choice.angle != angle) return $"{type}, {own} pulled: a road turned";
+            }
+        }
+        return null;
+    }
+
+    /// <summary>R, 28 December 2026: "i can still right click+drag before placing to rotate the whole intersection before freezing right?" "after freezing i can use the rotate slider". What is bent keeps its shape.</summary>
+    private static string TurnsAlong()
+    {
+        Func<V, double, V> turn = (v, a) => new V(v.x * Math.Cos(a) + v.z * Math.Sin(a), v.z * Math.Cos(a) - v.x * Math.Sin(a));
+        foreach (string type in new[] { "Cloverleaf", "Turbine", "Semi-directional T", "Diamond" })
+        {
+            var p = new Player(Play.Land(0, 5)); p.Pick(type); p.See(new V()); p.Over(new V(60, 0)); p.Run(3); p.Over(new V()); p.Rest(); double from = p.Choice.rotation; p.tool.secondaryApplyAction.pressed = true; p.Frame(); var m = Game.Input.InputManager.instance.mousePosition; for (int i = 1; i <= 8; i++) { p.Point(new V(m.x + 20 * i, m.y)); p.Frame(); } p.tool.secondaryApplyAction.pressed = false; p.Frame(); p.Rest();
+            if (Math.Abs(p.Choice.rotation - from) < 5) return type + ": the right button does not turn it before it is placed"; p.Click(); p.Rest(); if (!p.tool.Placed) return type + " can't be placed";
+            var h = p.tool.Plan.ends.First(x => x.own.EndsWith("A_ahead", StringComparison.Ordinal)); V at = p.tool.Target.at, u = (h.at.Flat - at) * (1 / (h.at.Flat - at).Length); string no = Take(p, h.own, h.at.Flat + new V(u.z, -u.x) * 150); if (no != null || !p.Good) return $"{type}: {no ?? "red"}";
+            var was = p.tool.Plan; double r = p.Choice.rotation; foreach (double by in new[] { 40.0, 130, 0 })
+            {
+                p.tool.Set("rotation", r + by); p.Rest(); if (!p.Good) return $"{type}, turned by {by}: red: {p.Why}"; var now = p.tool.Plan; double a = by * Math.PI / 180;
+                foreach (var e in was.ends) { V want = turn(e.at.Flat - at, a), is_ = now.ends.First(x => x.own == e.own).at.Flat - at; if ((want - is_).Length > 6) return $"{type}, turned by {by}: {e.own} lies {(want - is_).Length:0} m beside where it belongs"; }
+                foreach (var road in was.roads) { var other = now.roads.Where(x => x.track == road.track).SelectMany(x => x.curve).Select(x => x.Flat).ToList(); V q = turn(road.curve[road.curve.Length / 2].Flat - at, a) + at; double off = other.Count == 0 ? 999 : other.Min(x => (x - q).Length); if (off > 15) return $"{type}, turned by {by}: {road.track} lies {off:0} m beside where it belongs"; }
+            }
         }
         return null;
     }

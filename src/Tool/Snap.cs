@@ -74,7 +74,7 @@ namespace Instachange
         {
             m_Back(); if (link == null && !Loosened || link != null && m_Handle.joins != null && !Loosened) return m_First;
             var a = m_First.Own(m_Plan, m_Choice).Without(m_Handle.End); if (!alone) m_Choice.Unlead(m_Handle); if (link == null) return a;
-            if (Whole) m_Choice.ArchInto(m_Plan, m_Handle, m_First.at, link.at); else { if (m_Legs == Legs.Straight) { m_Choice.Unbow(m_Handle); if (m_Handle.Curves) m_Choice.Bend(m_Handle.Second, m_Handle.Behind, 0); } if (alone || !s_Swings) m_Choice.Straight(m_Plan, m_Handle, m_First.at); else Swing(link.at); } return a.With(link);
+            if (Whole && !Ahead(link)) m_Choice.ArchInto(m_Plan, m_Handle, m_First.at, link.at); else { if (m_Legs == Legs.Straight || Whole) { m_Choice.Unbow(m_Handle); if (m_Handle.Curves) m_Choice.Bend(m_Handle.Second, m_Handle.Behind, 0); } if (alone || !s_Swings) m_Choice.Straight(m_Plan, m_Handle, m_First.at); else Swing(link.at); } return a.With(link);
         }
 
         /// <summary>
@@ -95,7 +95,9 @@ namespace Instachange
         /// <summary>The leg bends with everything beside it: see Choice.Arch.</summary>
         public bool Bows => m_Legs == Legs.Curve && !alone && m_Choice.Bends(m_First, m_Handle);
         /// <summary>It joins another road that way too. One that was bent so stays bent when it is pulled alone.</summary>
-        private bool Whole => Bows || alone && m_Choice.Bowed(m_Handle);
+        internal bool Whole => Bows || alone && m_Choice.Bowed(m_Handle);
+        /// <summary>The open end lies in the line of this leg, so there is nothing to bend.</summary>
+        private bool Ahead(Aim.Link to) { double way = Math.Atan2(m_Handle.way.z, m_Handle.way.x); return Math.Abs(Curve) < 1e-9 && Math.Abs((to.at - m_First.at).Dot(V.Right(way))) < 0.5 && Math.Cos(way - to.on) > 0.99999; }
         /// <summary>Until 28 December 2026 a road turned as a whole when its end was pulled to the side. R wanted it to bend instead, and the slider turns it. Kept until that was played.</summary>
         internal static readonly bool s_Swings = false;
         /// <summary>By how many radians its side turns to the right with each metre, and how long it is then up to a place so far away.</summary>

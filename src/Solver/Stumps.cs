@@ -225,6 +225,18 @@ namespace RampSolver
             return null;
         }
 
+        /// <summary>Why there is too little room between the last ramp and a stump, or null.</summary>
+        internal static string Short(Plan p)
+        {
+            foreach (var t in p.tracks) foreach (int end in new[] { -1, 1 }) { var m = At(p, t, end); string no = m == null ? null : Short(p, t, m, out _); if (no != null) return no; }
+            return null;
+        }
+        private static string Short(Plan p, Track t, Meet m, out double lacks)
+        {
+            lacks = 0; if (!p.Needs(t, false, out double lo, out double hi)) return null; double left = m.end > 0 ? m.station - hi : lo - m.station; lacks = 20 + m.Room(p, t) - left;
+            return lacks > 0 ? FormattableString.Invariant($"{t.name} is {lacks:0} m too short: the interchange needs more room before the {(t.kind == Kind.Road ? "road" : "highway")} {m.stump.id}") : null;
+        }
+
         /// <summary>Why a leg does not fit between the last ramp and its stump, or null: then the heights end exactly at the nodes.</summary>
         public static string Reached(Plan p)
         {
@@ -232,11 +244,7 @@ namespace RampSolver
                 foreach (int end in new[] { -1, 1 })
                 {
                     var m = At(p, t, end); if (m == null) continue;
-                    if (p.Needs(t, false, out double lo, out double hi))
-                    {
-                        double left = end > 0 ? m.station - hi : lo - m.station, need = 20 + m.Room(p, t);
-                        if (left < need) { string no = FormattableString.Invariant($"{t.name} is {need - left:0} m too short: the interchange needs more room before the {(t.kind == Kind.Road ? "road" : "highway")} {m.stump.id}"); if (p.faults == null) return no; p.Note(no, 1 + (need - left) / 10); }
-                    }
+                    string few = Short(p, t, m, out double lacks); if (few != null) { if (p.faults == null) return few; p.Note(few, 1 + lacks / 10); }
                     double off = m.y - t.Height(m.station); if (Math.Abs(off) > 0.6) { string no = FormattableString.Invariant($"{t.name} would reach the {(t.kind == Kind.Road ? "road" : "highway")} {m.stump.id} {Math.Abs(off):0.0} m too {(off < 0 ? "high" : "low")}"); if (p.faults == null) return no; p.Note(no, 1 + Math.Abs(off)); }
                     for (int i = 0; i < t.Count; i++) { double d = Math.Abs(t.Station(i) - m.station); if (d < 100) t.y[i] += off * (1 - d / 100); }
                 }

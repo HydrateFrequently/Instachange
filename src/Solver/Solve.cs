@@ -332,14 +332,14 @@ namespace RampSolver
                         // One way more for a street: it is bent first, and the interchange laid beside it. For some types that is the first one.
                         if (way == Warp.kWays - 1 && !street) break; bool laid = street && way == (recipe.squarely ? 0 : Warp.kWays - 1); site = laid ? Warp.Laid(this.site) : this.site; inner = !laid ? this.inner : site.flipped ? site.Turned() : site;
                         var b = recipe.build(inner, Get); string tight = b.why; if (site.lenient && b.plan == null) b = recipe.build(Nearest.Tight(inner), Get); if (site.flipped && b.plan != null) { b.plan = b.plan.Flipped(); b.plan.mirror = true; }
-                        if (b.plan != null) { b.plan.type = recipe.name; b.plan.bends = street && recipe.squarely ? Math.Max(0, way - 1) : way; b.plan.hurry = site.hurry; b.plan.tighter = site.tighter; b.plan.order = site.swapped; if (!site.Star) foreach (var h in new[] { site.a, site.b }) if (h != null && !b.plan.legs.Any(x => x.middle.name == h.middle.name)) b.plan.legs.Add(h); if (b.plan.roadEnds.Count == 0) b.plan.roadEnds.AddRange(site.roadEnds); }
+                        if (b.plan != null) { b.plan.type = recipe.name; b.plan.bends = street && recipe.squarely ? Math.Max(0, way - 1) : way; b.plan.legsBend = this.site.bends.Count > 0; b.plan.hurry = site.hurry; b.plan.tighter = site.tighter; b.plan.order = site.swapped; if (!site.Star) foreach (var h in new[] { site.a, site.b }) if (h != null && !b.plan.legs.Any(x => x.middle.name == h.middle.name)) b.plan.legs.Add(h); if (b.plan.roadEnds.Count == 0) b.plan.roadEnds.AddRange(site.roadEnds); }
                         if (site.lenient && b.plan != null)
                         {
                             if (b.plan.faults == null) b.plan.faults = new List<Fault>(); b.plan.Note(tight, 4); b.plan.Note(slanted, 1 + slant / 5);
                             l.why = Nearest.Judge(site, recipe, b.plan, flips);
                         }
                         else l.why = b.why ?? Judge(site, recipe, b.plan, flips);
-                        if (way == 0) first = l.why; if (way == 0 || l.why == null) l.plan = b.plan;
+                        if (way == 0) first = l.why; if (way == 0 || l.why == null) l.plan = b.plan; if (!street && b.plan?.warped != true) break; // it failed before anything was bent, or has too little room: it would again
                     }
                     l.why = l.why == null ? null : first;
                 }
@@ -442,7 +442,7 @@ namespace RampSolver
             }
             Whole.Meet(p); string both = Whole.Wrong(p) ?? Whole.Near(p); if (both != null) return both; p.Mate();
             bool weaves = p.weaves ?? recipe.weaves, back = false; var turns = p.carried.Count > 0 ? new RightTurns(p, site.moving ? site.aside : site.aside * 1.2, weaves, site.loose) : null; string why = turns?.Aside(); if (why != null) return why;
-            var warp = Warp.Of(site); if (warp != null) { why = warp.Bend(p); if (why != null) return why; p.Mate(); turns = null; } // from here on all lies where it will be
+            var warp = Warp.Of(site); if (warp != null) { p.warped = true; why = warp.Bend(p); if (why != null) return why; p.Mate(); why = Stumps.Short(p); if (why != null) { p.warped = false; return why; } turns = null; } // from here on all lies where it will be
             // Whatever way they came to it: a change of a good, even shape doesn't end with an uneven one.
             Func<bool> uneven = () => site.alike && !site.loose && Crossings.Differ(recipe.name, p.turns.Values); if (uneven()) return kUneven;
             if (!weaves) { string w = Weaves(p); if (w != null) return w; }
