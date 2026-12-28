@@ -556,8 +556,9 @@ namespace RampSolver
         /// <summary>From where to where a road would be built with the heights that it has now, or null when nothing needs it.</summary>
         internal double[] Reach(Track t) => Built(t, out double lo, out double hi) ? new[] { lo, hi } : null;
 
-        /// <summary>This type ends level by itself. Where one of its highways is swung far enough, one direction ends on a bridge: level again only 110 m further out, so its end did not follow the mouse.</summary>
+        /// <summary>An end of this type is level only until its length is set. Where one of its highways is swung far, the first place that is level lies 110 m further out, and an end that is pulled did not follow the mouse.</summary>
         private const string kApart = "Evenly split Y";
+        private bool MayTilt(Track t, int end) => type == kApart && (limits.legSet || stubs.ContainsKey(Stub(t, end)));
         /// <summary>How far apart in height the two directions of a highway may end.</summary>
         internal const double kEven = 0.5;
         /// <summary>
@@ -566,7 +567,7 @@ namespace RampSolver
         /// </summary>
         private double Even(Track t, int end, double s)
         {
-            if (t.kind != Kind.Main || type == kApart || Stumps.At(this, t, end) != null) return s; var o = tracks.FirstOrDefault(x => x.floor == null && x.y != null && Opposite(t, x) && (x.At(x.Nearest(t.At(s, out _)), out _) - t.At(s, out _)).Length < 120); if (o == null) return s;
+            if (t.kind != Kind.Main || Stumps.At(this, t, end) != null || MayTilt(t, end)) return s; var o = tracks.FirstOrDefault(x => x.floor == null && x.y != null && Opposite(t, x) && (x.At(x.Nearest(t.At(s, out _)), out _) - t.At(s, out _)).Length < 120); if (o == null) return s;
             if (Built(o, out double from, out double to, false)) foreach (double need in new[] { from, to }) { double on = t.Nearest(o.At(need, out _)); if ((t.At(on, out _) - o.At(need, out _)).Length < 120 && (on - s) * end > 0) s = on; }
             int first = t.Index(s), n = first, stub = (int)(kUsual / t.step), far = 2 * (int)(kDown / t.step), k = o.Index(o.Nearest(t.p[n]));
             for (; Math.Abs(n - first) <= far; n += end)
@@ -695,6 +696,7 @@ namespace RampSolver
             if (!Uneven && limits.legToGround < 0.5) return usual;
             Func<int, double> off = n => t.y[n] - Floor(t, n); int from = t.Index(want); double r = usual;
             if (Math.Abs(off(from)) <= kRests) r = want;
+            else if (moving && MayTilt(t, end) && off(from) > kRests && (want - usual) * end > 0) return usual; // it was level so far, and now it is pulled
             else if (moving) { int n = from; while (n > 0 && n < t.Count - 1 && off(n) < -kRests) n += end; r = n == from ? want : t.Station(n); }
             else for (int n = t.Index(need), far = (int)(kDown / t.step), i = 0; i <= far && n >= 0 && n < t.Count; i++, n += end) if (Math.Abs(off(n)) <= kRests && Math.Abs(t.Station(n) - was) < Math.Abs(r - was)) r = t.Station(n);
             // Further out than usual the search has not looked at what is in the way.
@@ -790,6 +792,8 @@ namespace RampSolver
         public double lane = 4, border = 4;
         /// <summary>Metres that a new highway or road goes on after the last thing that needs it, and whether they come down to the ground before they end (1) or may end on a bridge (0). R, 27 December 2026: shorter ends after the last ramp, so 0.</summary>
         public double leg = 30, legToGround = 0;
+        /// <summary>The length of the ends was set, also when it is the usual one.</summary>
+        public bool legSet;
         /// <summary>The joint of a ramp: a short straight at an angle from the node where the highway loses its extra lane.</summary>
         /// <summary>The bend with which the two directions of a highway go over to another gap at the end of a leg.</summary>
         public double legBend = 700;

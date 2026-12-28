@@ -24,7 +24,7 @@ namespace RampSolver
             R("ramp_lanes", 1, 2, 1, l => l.rampLanes, (l, v) => l.rampLanes = v, "lanes of the ramps, for heavy traffic; loops keep one"),
             R("lane_drop", 0, 3, 1, l => l.laneDrop, (l, v) => l.laneDrop = v, "highways whose right lane ends as an exit, so that they are a lane narrower from there; 0: none, 1: the first, 2: the second, 3: both"),
             R("lane_back", 0, 1, 1, l => l.laneBack, (l, v) => l.laneBack = v, "1: that lane begins again at the entry, 0: the highway stays narrower, for a new one"),
-            R("leg_length", 30, 700, 1, l => l.leg, (l, v) => l.leg = v, "how far the highways and the road go on after the last lane, bridge or ramp"),
+            R("leg_length", 30, 700, 1, l => l.leg, (l, v) => { l.leg = v; l.legSet = true; }, "how far the highways and the road go on after the last lane, bridge or ramp"),
             R("leg_to_ground", 0, 1, 1, l => l.legToGround, (l, v) => l.legToGround = v, "1: new highways and roads come down to the ground before they end, 0: they may end on a bridge, which makes them shorter"),
             R("leg_radius", 150, 3000, 1, l => l.legBend, (l, v) => l.legBend = v, "bend with which the two directions go over to another gap at the end of a leg"),
             R("ramp_slope", 2, 12, 0.01, l => l.rampSlope, (l, v) => l.rampSlope = v, "steepest ramp, percent"),
