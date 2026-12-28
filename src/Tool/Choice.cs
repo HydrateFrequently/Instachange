@@ -737,7 +737,7 @@ namespace Instachange
         /// </summary>
         public void FreeAll(Aim aim = null)
         {
-            LetGo(); ForgetOwn(); ForgetLanes(); flip = false; m_Square = null; m_General.Clear(); if (type != null) m_Sizes.Remove(type.name); gap = null; m_Turns = null; Array.Clear(m_Bends, 0, 4); Across = null; m_Least.Clear(); m_Most.Clear(); elevation = 0;
+            LetGo(); NoKin(); ForgetOwn(); ForgetLanes(); flip = false; m_Square = null; m_General.Clear(); if (type != null) m_Sizes.Remove(type.name); gap = null; m_Turns = null; Array.Clear(m_Bends, 0, 4); Across = null; m_Least.Clear(); m_Most.Clear(); elevation = 0;
             lanes = kUsualLanes; avenueLanes = roadLanes = kUsualRoad; if (aim == null || aim.links.Count == 0) through = Through.Highway; if (Tied(aim)) return; m_Spokes = kUsualSpokes; angle = Start;
         }
         private static bool Tied(Aim aim) => aim != null && aim.links.Count > 0 && !aim.TakesAngle;
