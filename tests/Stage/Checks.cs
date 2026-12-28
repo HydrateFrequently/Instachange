@@ -363,7 +363,7 @@ internal static class Checks
         var p = new Player(Play.Land(6, 5)); p.tool.Set("reset", 1); p.Pick("Stack"); if (!p.Place(new V())) return "not placed"; p.Run(30); var had = new HashSet<string>(read().Select(o => o.ToString()));
         Func<string, Action, int, string> one = (name, change, least) =>
         {
-            change(); p.Rest(); string now = p.Choice.Told(); p.Run(40); System.Threading.Thread.Sleep(300); var all = read().Where(o => had.Add(o.ToString())).ToList(); if (all.Count != 1 || (string)all[0]["change"] != name) return $"{name}: {all.Count} files, {string.Join(", ", all.Select(o => o["change"]))}, {string.Join("; ", p.Trouble())}";
+            change(); string now = p.Choice.Told(); p.Rest(); /* sizes of a square may give way in the search after it: the file has what the player set */ p.Run(40); System.Threading.Thread.Sleep(300); var all = read().Where(o => had.Add(o.ToString())).ToList(); if (all.Count != 1 || (string)all[0]["change"] != name) return $"{name}: {all.Count} files, {string.Join(", ", all.Select(o => o["change"]))}, {string.Join("; ", p.Trouble())}";
             var file = all[0]; if (file["steps"].Count() < least) return $"{name}: {file["steps"].Count()} steps"; foreach (var s in file["steps"]) foreach (var x in (Newtonsoft.Json.Linq.JObject)s[1]) file["choice"][x.Key] = x.Value; return Reel.Chosen(file).Told() == now ? null : $"{name}: other settings\n{Reel.Chosen(file).Told()}\nnot\n{now}";
         };
         int square = Preset.Of("Stack").ToList().FindIndex(s => s.fits != null && s.Fits(p.Choice, p.tool.Target)); if (square < 0) return "no square that fits only sometimes";

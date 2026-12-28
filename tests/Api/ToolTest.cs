@@ -1803,6 +1803,28 @@ internal static class ToolTest
             Check(moved > 0, "nothing had to give way");
         });
 
+        // Recorded in the game, 28 December 2026: each reset took 2.7 to 5.2 seconds, and a Turbine with a pulled ramp came back half as large again as it had been.
+        Test("tool: a reset goes back to the shape that was there", () =>
+        {
+            foreach (string type in new[] { "Turbine", "Cloverstack" })
+            {
+                var city = new FakeCity(); var c = Pick(type); var a = Aim.At(city, new V(), c); var first = Plan(city, c, a, type); if (first == null) return; var known = new Known(); Check(known.Ask(c, a) == null, type + ": it knows a shape before there was one");
+                known.Judged(c, a, first, true); c.Hold(first); string size = type == "Turbine" ? "sweep_size" : "flyover_radius"; c.Fix(size, first.used[size] + 25); Check(known.Ask(c, a) == null, type + ": it is asked for while sizes are held"); var other = Drawn.Of(Ask(city, c.AskOn(a, first, false, 8).ToString())["plans"][0], a, c.rotation);
+                c.FreeAll(); var q = c.AskOn(a, other, false, 8); Check(q["right_turns"] == null && q["road_ends"] == null, type + ": the shape that goes away has a say in the next one"); var again = known.Ask(c, a); Check(again != null, type + ": it has forgotten the shape"); if (again == null) continue;
+                var r = Ask(city, again.ToString()); Check((bool)r["ok"], type + ": the same shape doesn't fit any more"); if (!(bool)r["ok"]) continue; var back = Drawn.Of(r["plans"][0], a, c.rotation);
+                Check(first.used.All(x => Math.Abs(back.used[x.Key] - x.Value) < 0.06), type + ": other sizes"); Check(back.roads.Count == first.roads.Count && Enumerable.Range(0, first.roads.Count).All(i => (back.roads[i].curve[0].Flat - first.roads[i].curve[0].Flat).Length < 0.5), type + ": the roads lie elsewhere");
+                c.Fix("highway_slope", 3); Check(known.Ask(c, a) == null, type + ": other settings, and still that shape"); c.Free("highway_slope"); Check(known.Ask(c, a) != null, type + ": not there again"); Check(known.Ask(c, Aim.At(city, new V(300, 0), c)) == null, type + ": at another place too"); known.Judged(c, a, first, false); Check(known.Ask(c, a) == null, type + ": the game refuses it, and it is still offered");
+            }
+        });
+
+        // Recorded there too: "Size" took up to 6.4 seconds, and freeing one size 4.5.
+        Test("tool: a search is short where little is open", () =>
+        {
+            var city = new FakeCity(); var c = Pick("Turbine"); var a = Aim.At(city, new V(), c); var first = Plan(city, c, a, "Turbine"); if (first == null) return;
+            foreach (double part in new[] { 1.4, 1.2, 1.05 }) { double to = first.across * part; c.Size(to); var p = Drawn.Of(Ask(city, c.AskOn(a, first, false, 8).ToString())["plans"][0], a, c.rotation); Check(Math.Abs(p.across - to) < to * 0.03, $"{p.across:0} m across instead of {to:0}"); }
+            c.FreeAll(); c.Hold(first); c.Free("outer_radius"); var time = System.Diagnostics.Stopwatch.StartNew(); Check((bool)Ask(city, c.AskOn(a, first, false, 8).ToString())["ok"], "nothing fits with one size open"); double one = time.Elapsed.TotalSeconds; c.FreeAll(); time.Restart(); Ask(city, c.Ask(a, 8).ToString()); double all = time.Elapsed.TotalSeconds; Check(one < all * 0.7, $"one size takes {one:0.00} s, and all {all:0.00}");
+        });
+
         // Recorded in the game, 27 December 2026: one ramp that could not follow took up to two seconds, and no limit ended it.
         Test("tool: a search ends in the middle of a ramp that can't follow", () =>
         {
