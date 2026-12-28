@@ -172,6 +172,8 @@ namespace Instachange
         public double Reach(Handle h, V to, Drawn live, double length)
         {
             var now = (live ?? this).ends.Where(e => e.own == h.own).Select(e => (V?)e.at.Flat).FirstOrDefault(); if (now == null) { now = h.at.Flat; length = h.value; }
+            // Asked to be shorter than it can be, it counts from the shortest, or it would stay there for a while when the mouse goes out again.
+            else length = Math.Max(length, (live ?? this).ends.First(e => e.own == h.own).value);
             double off = (to - aim.at).Length - (now.Value - aim.at).Length; return Math.Abs(off) < kReached ? length : length + off;
         }
         private const double kReached = 0.5;

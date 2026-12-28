@@ -338,10 +338,10 @@ internal static class Checks
         foreach (string type in Catalog.Tiles.Where(t => t.type != null).Select(t => t.type).Where((t, i) => one == null ? i % 4 == part : t == one && part == 0)) foreach (bool shift in new[] { false, true }) foreach (int rough in type == "Evenly split Y" ? new[] { 0, 12 } : new[] { 0 }) for (int again = 0; again < 3; again++) // a busy computer finds the large ones too late now and then, so three times in a row counts
         {
             var far = new List<string>(); bool bad = false; Player p = null;
-            foreach (int side in all || type == "Evenly split Y" ? new[] { 0, 1, -1 } : new[] { 0 }) foreach (bool second in new[] { false, true })
+            foreach (int side in new[] { 0, 1, -1, 2, -2, 3 }) foreach (bool second in new[] { false, true })
             {
                 if (p == null || side != 0) { p = new Player(Play.Land(rough, 5)); p.Pick(type); if (!p.Place(new V())) { far.Add("not placed"); bad = true; break; } } p.See(new V()); p.Run(12); var h = (p.Points() ?? new List<Drawn.Handle>()).FirstOrDefault(x => x.knob == Settings.kStub && (x.bend != null && x.Second) == second); if (h.own == null) continue;
-                V at = p.tool.Target.at, out_ = h.at.Flat - at; double by = side * 25 * Math.PI / 180, longer = side == 0 ? 150 / out_.Length : 90 / out_.Length; V to = (out_ * Math.Cos(by) + new V(out_.z, -out_.x) * Math.Sin(by)) * (1 + longer);
+                V at = p.tool.Target.at, out_ = h.at.Flat - at; double by = (side == 3 ? 0 : side * 25) * Math.PI / 180, longer = (side == 0 ? 150 : side == 3 ? 550 : 90) / out_.Length; /* 2: far to the side, 3: far out */ V to = (out_ * Math.Cos(by) + new V(out_.z, -out_.x) * Math.Sin(by)) * (1 + longer);
                 if (!p.Pull(h, to - out_, 1.5, shift)) { far.Add($"{(second ? 2 : 1)} {side}: not caught"); bad = true; continue; } p.Rest(); var e = p.tool.Plan?.ends.FirstOrDefault(x => x.own == h.own) ?? default(Drawn.Handle); if (e.own == null) { far.Add($"{(second ? 2 : 1)} {side}: gone"); bad |= side == 0; continue; }
                 double miss = (e.at.Flat - at).Length - to.Length; far.Add($"{(second ? 2 : 1)} {side}: {miss:0}"); if (Math.Abs(miss) > 15 && (side == 0 || type == "Evenly split Y" && !(second && shift))) bad = true;
             }
