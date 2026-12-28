@@ -48,6 +48,8 @@ namespace RampSolver
         public double least;
         /// <summary>The search itself does not go higher than this, or 0. Up to the end of the range may be asked for.</summary>
         public double high;
+        /// <summary>For a space beside loops: how many metres of it a loop takes that gets a metre larger in its bend. See Choice.Keeps.</summary>
+        public double loops;
         /// <summary>Whether a larger value makes the interchange larger, rather than turning or choosing something.</summary>
         public bool Grows => !whole && !about.StartsWith("degrees", StringComparison.Ordinal) && !about.StartsWith("percent", StringComparison.Ordinal);
         /// <summary>The smallest value where bends may be unrealistically tight (see Site.Tighter). The checks still hold, so most plans stop before that.</summary>

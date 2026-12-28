@@ -126,8 +126,10 @@ namespace RampSolver
         public const string kInside = "outer_inside";
         /// <summary>An ordinary right turn that is pulled inward may not lie further out than this. Without it, one that has no room there goes out again to where it has, or the whole interchange grows for it. One that folds in is not bound by it.</summary>
         public const string kOuterMost = "outer_most";
+        /// <summary>Only with "@around", for a trumpet: how many metres further out than its bend needs the ramp around the loop swings, at least, to get past the loop. Given back, that ramp stays where it is while the loop gets smaller, and goes further out only as much as it has to.</summary>
+        public const string kSwings = "swings_out";
         internal const double kFarthest = 3000;
-        private static readonly string[] s_Places = { kOuter, kOuterRun, kInside, kOuterMost };
+        private static readonly string[] s_Places = { kOuter, kOuterRun, kInside, kOuterMost, kSwings };
         /// <summary>Whether a name says where one right turn runs.</summary>
         public static bool Places(string name) => name.StartsWith(kOuter + "@", StringComparison.Ordinal) || name.StartsWith(kOuterRun + "@", StringComparison.Ordinal) || name.StartsWith(kInside + "@", StringComparison.Ordinal);
 

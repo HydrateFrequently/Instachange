@@ -2097,7 +2097,7 @@ internal static class ToolTest
                         Check(off < (by == 0 ? 0.1 : 30) || kind, $"{type.name}: {h.knob} by {by} m moves a road by {off:0.0} m");
                     }
                     // Only the left turns of a Turbine go along with its right turns, by the same part: alone those have no room.
-                    foreach (var u in p.used) if (u.Key != h.knob && d.used.TryGetValue(u.Key, out double now)) { bool along = type.name == "Turbine" && h.knob == Settings.kOuter && (u.Key == "sweep_size" || u.Key == "split"); double to = along ? u.Value * want / h.value : u.Value; Check(Math.Abs(now - to) < (along ? 0.3 : 0.06), along ? $"{type.name}: {u.Key} is {now:0.0} and not {to:0.0}" : $"{type.name}: {u.Key} went along with {h.knob}"); }
+                    foreach (var u in p.used) if (u.Key != h.knob && d.used.TryGetValue(u.Key, out double now)) { bool along = type.name == "Turbine" && h.knob == Settings.kOuter && (u.Key == "sweep_size" || u.Key == "split"); double to = along ? u.Value * want / h.value : u.Value; if (h.knob == "loop_radius" && u.Key == "around") { Check(Math.Abs(now - Math.Max(12, u.Value + h.value - want)) < 0.1, $"{type.name}: around is {now:0.0}, with a loop from {h.value:0.0} to {want:0.0}"); continue; } Check(Math.Abs(now - to) < (along ? 0.3 : 0.06), along ? $"{type.name}: {u.Key} is {now:0.0} and not {to:0.0}" : $"{type.name}: {u.Key} went along with {h.knob}"); }
                 }
                 c.LetGo(); c.FreeAll();
             }
