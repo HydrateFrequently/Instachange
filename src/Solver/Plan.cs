@@ -291,7 +291,7 @@ namespace RampSolver
         {
             if (t.floor != null) return t.floor;
             if (m_Floor.TryGetValue(t, out var y) && y.Length == t.Count) return y;
-            var g = Land(t); y = new double[t.Count]; for (int i = 0; i < y.Length; i++) y[i] = graded == null ? g[i] : Math.Max(g[i] - limits.dig, Math.Min(g[i] + kBank, graded(t.p[i])));
+            var g = Land(t); y = new double[t.Count]; for (int i = 0; i < y.Length; i++) y[i] = graded == null ? g[i] : Math.Max(g[i] - (t.kind == Kind.Ramp ? Math.Min(kSunk, limits.dig) : limits.dig), Math.Min(g[i] + kBank, graded(t.p[i])));
             if (limits.layers > 0 && Uneven && t.kind != Kind.Fixed) for (int i = 0; i < y.Length; i++) y[i] -= Layers.kBed * (t.kind == Kind.Ramp || t.level ? 1 : Math.Max(0, Math.Min(1, (400 - Math.Abs(t.Station(i))) / 100)));
             if (t.kind == Kind.Main || t.kind == Kind.Road && !t.level)
             {
@@ -307,6 +307,8 @@ namespace RampSolver
             }
             return m_Floor[t] = y;
         }
+        /// <summary>A ramp follows the land and lies this far below it at most, unless it passes under a road: from 4 m on the game puts walls beside it, and a ramp through a hill then lay in a long trench for no reason.</summary>
+        private const double kSunk = 3.5;
         private const double kLegs = 500, kDown = 450, kBank = 4; // no bank is higher just to be level
         /// <summary>The usual length of a stub.</summary>
         private const double kUsual = 30;

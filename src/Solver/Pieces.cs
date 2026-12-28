@@ -61,6 +61,11 @@ namespace RampSolver
         public readonly List<int> lights = new List<int>();
         internal const double kShortest = 24;
         private const double kLongest = 140, kSame = 13, kFit = 0.35;
+        /// <summary>
+        /// An extra lane is as long as the longest piece, 140 m, so whether it stayed one piece hung on the last digit: asked again with the rounded numbers
+        /// of its own answer, the same interchange got a node more or less there.
+        /// </summary>
+        private const double kHair = 0.01;
 
         private sealed class Stop { public double s; public int node; }
         private readonly Plan m_Plan;
@@ -294,7 +299,7 @@ namespace RampSolver
         private List<double> Simple(Track t, double a, double b, double right, bool[] wide, double early, double late)
         {
             var r = new List<double>(); double least = a + early, end = late > kShortest ? b - late : b;
-            while (!(b - a < kLongest && Good(t, a, b, right, wide, true)))
+            while (!(b - a < kLongest + kHair && Good(t, a, b, right, wide, true)))
             {
                 double cut = Grid(t, Math.Min(a + kLongest, end - (end == b ? kShortest : 0)));
                 while (cut >= least && !Good(t, a, cut, right, wide, false)) cut -= t.step;
@@ -319,8 +324,8 @@ namespace RampSolver
                 // First what each way costs at least, without its line.
                 for (int i = j - 1; i >= 0; i--)
                 {
-                    double l = at[j] - at[i]; if (l > kLongest && !(i == 0 && j == last && l < kLongest * 1.4)) break; low = i; least[i] = kNone; if (l < kLeast && last > 1) continue;
-                    least[i] = cost[i] + end + 0.2 + (l < kShortest ? 2.5 : l < 45 ? 0.6 : 0) + (l > kLongest ? 1 : 0) + (i == 0 && j < last && l < early - 0.01 || j == last && i > 0 && l < late - 0.01 ? 8 : 0);
+                    double l = at[j] - at[i]; if (l > kLongest + kHair && !(i == 0 && j == last && l < kLongest * 1.4)) break; low = i; least[i] = kNone; if (l < kLeast && last > 1) continue;
+                    least[i] = cost[i] + end + 0.2 + (l < kShortest ? 2.5 : l < 45 ? 0.6 : 0) + (l > kLongest + kHair ? 1 : 0) + (i == 0 && j < last && l < early - 0.01 || j == last && i > 0 && l < late - 0.01 ? 8 : 0);
                 }
                 // Then the lines, the cheapest first, until none that is left can be better. Of two that cost the same the shorter piece is taken.
                 while (true)
@@ -426,9 +431,28 @@ namespace RampSolver
         private Bit Make(Track t, double a, double b, double right, int lanes, int from, int to)
         {
             var bit = new Bit { track = t.name, kind = t.kind, lanes = lanes, twoWay = t.twoWay, ring = t.level, street = t.street, from = from, to = to, length = b - a, width = t.width + (lanes - t.lanes) * m_Plan.limits.lane };
-            double k = Lay(bit, t, a, b, right, out _, out _), y0 = t.Height(a), y1 = t.Height(b), s0 = Slope(t, a), s1 = Slope(t, b);
-            bit.a.y = y0; bit.d.y = y1; bit.b.y = y0 + s0 * k; bit.c.y = y1 - s1 * k; Off(bit, t, a, b, right, 0, 0, 0);
+            double k = Lay(bit, t, a, b, right, out double h0, out double h1), l = k; Off(bit, t, a, b, right, 0, 0, 0); if (bit.off > kFar) Closer(bit, t, a, b, right, h0, h1, ref k, ref l);
+            double y0 = t.Height(a), y1 = t.Height(b), s0 = Slope(t, a), s1 = Slope(t, b); bit.a.y = y0; bit.d.y = y1; bit.b.y = y0 + s0 * k; bit.c.y = y1 - s1 * l;
             return bit;
+        }
+
+        /// <summary>
+        /// A line further beside the road than this is laid closer. That is one short, sharp turn that has to stay one piece, because another ramp lies beside
+        /// it: its line bends more in the middle than at its ends, and the handles of a round bend cut the corner.
+        /// </summary>
+        private const double kFar = 1.2;
+
+        /// <summary>Finds the handles, longer or shorter by up to a third, with which a piece is the least off its line.</summary>
+        private void Closer(Bit bit, Track t, double a, double b, double right, double h0, double h1, ref double k, ref double l)
+        {
+            double was = k, one = 1, two = 1, least = bit.off;
+            void Hands(double x, double y) { bit.b.x = bit.a.x + Math.Cos(h0) * was * x; bit.b.z = bit.a.z + Math.Sin(h0) * was * x; bit.c.x = bit.d.x - Math.Cos(h1) * was * y; bit.c.z = bit.d.z - Math.Sin(h1) * was * y; Off(bit, t, a, b, right, 0, 0, 0); }
+            for (double by = 0.16; by > 0.015; by /= 2)
+            {
+                double x = one, y = two;
+                for (int i = -2; i <= 2; i++) for (int j = -2; j <= 2; j++) { double p = x + i * by, q = y + j * by; if (p < 0.67 || p > 1.34 || q < 0.67 || q > 1.34) continue; Hands(p, q); if (bit.off < least - 1e-6) { least = bit.off; one = p; two = q; } }
+            }
+            Hands(one, two); k = was * one; l = was * two;
         }
 
         /// <summary>

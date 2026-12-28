@@ -40,6 +40,19 @@ internal static class SteepTest
             }
         });
 
+        // Where a hill stands in the way of a ramp, the ramp goes over it. It lay in a trench of up to 10 m between walls there, so as not to climb (owner's pictures of a Narrow Y and a Road cloverleaf, 28 December 2026).
+        foreach (bool left in new[] { false, true }) Test($"steep: a ramp goes over a hill, not through it{(left ? ", on the left" : "")}", () =>
+        {
+            foreach (var x in new[] { new[] { "highway_ends", "Narrow Y" }, new[] { "road_crosses", "Road cloverleaf" }, new[] { "road_crosses", "Diamond" }, new[] { "highway_ends", "Trumpet" } }) foreach (double turn in new[] { 0.0, 2 })
+            {
+                string what = $"{x[1]}, {turn}"; var city = new FakeCity { left = left, ground = v => 500 + 7 * Math.Sin(v.x / 75 + turn) + 7 * Math.Cos(v.z / 85 + turn) };
+                var r = Ask(city, $"{{'junction':'{x[0]}','at':[0,0],'heading_deg':0,'second_heading_deg':90,'prefab':'Highway Oneway - 3 lanes','type':'={x[1]}','seconds':8}}"); Check((bool)r["ok"], $"{what}: no plan. {Said(r)}"); if (!(bool)r["ok"]) continue;
+                double deep = 0; string worst = null;
+                foreach (var o in r["plans"][0]["roads"].Where(o => !((string)o["name"]).StartsWith("A") && !((string)o["name"]).StartsWith("B") && !((string)o["name"]).StartsWith("road"))) { var c = new Curved(P3(o["curve"][0]), P3(o["curve"][1]), P3(o["curve"][2]), P3(o["curve"][3])); for (int i = 0; i <= 8; i++) { var p = c.At(i / 8.0); double d = city.ground(p.Flat) - p.y; if (d > deep) { deep = d; worst = $"{((string)o["name"]).Split('\t')[0]} at {p.Flat}"; } } }
+                Console.WriteLine($"       {what}: {deep:0.0} m, {worst}"); Check(deep < 5.5 /* 3.5 m along its line, and pieces of up to 140 m cut off what lies between their ends */, $"{what}: {worst} lies {deep:0.0} m deep in the hill");
+            }
+        });
+
         // With one highway in a tunnel or a ditch, a ramp that joins the other one, which stays on the ground, has no reason to go down there (owner's recording of a cloverleaf, 27 December 2026).
         foreach (bool left in new[] { false, true }) Test($"steep: a ramp stays up beside the highway that is not lowered{(left ? ", on the left" : "")}", () =>
         {
