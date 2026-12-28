@@ -138,6 +138,34 @@ namespace RampSolver
             foreach (var d in plan.pulled.Values) { double h = Math.Atan2(d.ahead.z, d.ahead.x); d.ahead = V.Along(Head(d.place, h)); d.place = To(d.place); d.before = d.before.Select(To).ToArray(); }
             foreach (var x in least) if (x.Key.radius < x.Value && !Longer(plan, x.Key, x.Value)) return FormattableString.Invariant($"{x.Key.name} {kSaid} {x.Key.radius:0} m where the road bends"); return null;
         }
+        /// <summary>The tightest bend over 20 m that a highway or street may have on its finished line where legs were bent. For a highway it is the least that bend_radius takes; a street may bend to 80 m, and a direction of its own lies 15 m further inside.</summary>
+        private const double kSharp = 150, kSharpRoad = 65;
+        /// <summary>
+        /// Whether a highway or street of a plan with bent legs bends too tightly, measured on its line and not on the sizes asked for. R, 28 December 2026: "If it can't well then the bend can't be made as it would be unsafe to build that way".
+        /// Two legs that come round towards each other bend the ground between them within a few metres, and a road there got a hook or a kink (a Diamond with a bent street and highway). What a type bends by itself
+        /// comes on top of that, as where the directions of a diverging diamond cross over, and nothing is said of roads that lie there already. built: only as far as it will be built, or else all of the line. Null, or which road.
+        /// </summary>
+        internal static string Sharp(Plan plan, bool built)
+        {
+            foreach (var t in plan.tracks) if (Watched(t))
+            {
+                int from = 0, to = t.Count - 1; if (built) { var part = plan.Stretch(t); if (part == null) continue; from = t.Index(part[0]); to = t.Index(part[1]); }
+                double least = t.kind == Kind.Main ? kSharp : kSharpRoad; if (plan.unbent.TryGetValue(t.name, out double had)) least = 1 / (1 / least + 1 / had);
+                double is1 = Tightest(t, from, to); if (is1 < least) return FormattableString.Invariant($"{t.name} {kSaid} {is1:0} m where the road bends");
+            }
+            return null;
+        }
+        /// <summary>Keeps how each highway and street of a plan bends before its legs are bent, for Sharp. A street that was laid bent from the start has that bend in it already.</summary>
+        internal static void Measure(Plan plan) { foreach (var t in plan.tracks) if (Watched(t)) plan.unbent[t.name] = Tightest(t, 0, t.Count - 1); }
+        private static bool Watched(Track t) => (t.kind == Kind.Main || t.kind == Kind.Road) && t.floor == null && t.Count > 2;
+        /// <summary>The tightest bend of a line between two of its points, each measured over 20 m: a corner of a few metres doesn't hide in it, and what is rounded in the points doesn't count.</summary>
+        private static double Tightest(Track t, int from, int to)
+        {
+            int n = Math.Max(1, (int)Math.Round(10 / t.step)); double most = 0;
+            for (int i = Math.Max(0, from); i + 2 * n <= Math.Min(to, t.Count - 1); i++) { V a = t.p[i + n] - t.p[i], b = t.p[i + 2 * n] - t.p[i + n]; most = Math.Max(most, Math.Abs(Math.Atan2(a.Cross(b), a.Dot(b)))); }
+            return most < 1e-6 ? 1e6 : n * t.step / most;
+        }
+
         /// <summary>What such a reason says after the name of the ramp.</summary>
         public const string kSaid = "gets a bend of";
         /// <summary>The bends of a finished line are measured, so they may miss the limit by this part. A ramp that turns further than this is a loop.</summary>

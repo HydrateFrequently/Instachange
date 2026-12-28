@@ -71,6 +71,18 @@ namespace Instachange
 
         public void Stop() { lock (m_Lock) { m_Marking?.Cancel(); m_Marking = null; m_Now?.stop.Cancel(); m_Now = null; m_New = null; m_Near = null; m_Done = false; m_Reason = null; } }
 
+        /// <summary>
+        /// The answer as it is now, to have it back after other questions: a shape that doesn't fit stands only here, and would be gone after a pull that ends where it began. Null while a search goes on.
+        /// </summary>
+        public Action Keep()
+        {
+            lock (m_Lock)
+            {
+                if (m_Now == null || !m_Done) return null; var now = m_Now; var near = m_Near; var reason = m_Reason;
+                return () => { lock (m_Lock) { m_Marking?.Cancel(); m_Marking = null; if (m_Now != now) m_Now?.stop.Cancel(); m_Now = now; m_New = null; m_Near = near; m_Reason = reason; m_Done = true; } };
+            }
+        }
+
         private async void Run(Search s, JObject asked, Task<JObject> shape, JObject icon, JObject known, bool calm)
         {
             string text, question = asked.ToString(Formatting.None); var time = System.Diagnostics.Stopwatch.StartNew(); calm &= Calm.s_Like == Calm.Like.Now; var ask = Calm.s_Solver ?? Api.Solve; double seconds = (double?)asked["seconds"] ?? 40, most = seconds + ((bool?)asked["nearest"] == true ? Math.Max(1, seconds / 2) : 0) + kSpare;
