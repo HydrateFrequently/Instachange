@@ -29,7 +29,7 @@ namespace Instachange
             if (highways == null || highways.m_Menu == null) { Mod.log.Warn("The road menu was not found, so there is no Instachange tab."); return true; }
 
             var made = PrefabBase.Create<UIAssetCategoryPrefab>(Catalog.kCategory); made.m_Menu = highways.m_Menu;
-            var o = made.AddComponent<UIObject>(); o.m_Priority = After(system, highways); o.m_Icon = kIcons + "tab.svg";
+            var o = made.AddComponent<UIObject>(); o.m_Priority = Place(system, highways); o.m_Icon = kIcons + "tab.svg";
             if (!system.AddPrefab(made)) { Mod.log.Warn("The game did not take the Instachange tab."); return true; }
 
             if (!system.TryGetPrefab(new PrefabID(nameof(RoadPrefab), kRamp), out var ramp)) ramp = road; int n = 0;
@@ -53,13 +53,22 @@ namespace Instachange
             if (listed && tiles == Catalog.Tiles.Count) Mod.log.Info(text); else Mod.log.Warn(text);
         }
 
-        /// <summary>The place behind the tab that follows the highways: that is where the game has its intersections.</summary>
+        /// <summary>What goes wrong with the tabs of others costs ours only its place in the row.</summary>
+        private static int Place(PrefabSystem system, UIAssetCategoryPrefab highways)
+        {
+            try { return After(system, highways); } catch (Exception e) { Mod.log.Warn($"The tab stands right behind the highways, because the other tabs can't be read: {e}"); return Of(highways) + 1; }
+        }
+
+        /// <summary>
+        /// The place behind the tab that follows the highways: that is where the game has its intersections. TryGetPrefab answers true with null for a prefab of another type,
+        /// and ExtraLib's categories carry the data of the game's without being one: the tab was missing beside that mod in 0.1.0.
+        /// </summary>
         private static int After(PrefabSystem system, UIAssetCategoryPrefab highways)
         {
             int mine = Of(highways), next = int.MaxValue;
             using (var query = system.EntityManager.CreateEntityQuery(ComponentType.ReadOnly<UIAssetCategoryData>()))
             using (var all = query.ToEntityArray(Allocator.Temp))
-                foreach (var e in all) if (system.TryGetPrefab(e, out UIAssetCategoryPrefab c) && c.m_Menu == highways.m_Menu && Of(c) > mine) next = Math.Min(next, Of(c));
+                foreach (var e in all) if (system.TryGetPrefab(e, out UIAssetCategoryPrefab c) && c != null && c.m_Menu == highways.m_Menu && Of(c) > mine) next = Math.Min(next, Of(c));
             return next < int.MaxValue ? next : mine + 1;
         }
 
