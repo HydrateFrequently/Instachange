@@ -77,9 +77,9 @@ internal static class ToolTest
         Func<Drawn, List<V>> line = d => d.roads.Where(r => r.track == ramp).SelectMany(r => { var c = new Curved(r.curve[0], r.curve[1], r.curve[2], r.curve[3]); return Enumerable.Range(0, 21).Select(i => c.At(i / 20.0).Flat); }).ToList(); var to = line(b); return to.Count == 0 ? 1e9 : line(a).Max(v => to.Min(w => (v - w).Length));
     }
     /// <summary>A city with an open end some metres beyond, and beside, each road end of a plan on free land. road: the second road of the plan is a normal one. two: a highway on one road, or null for one with a road for each direction.</summary>
-    internal static FakeCity Around(Drawn plan, bool left, bool road, string two, double ahead, double aside)
+    internal static FakeCity Around(Drawn plan, bool left, bool road, string two, double ahead, double aside, Func<Drawn.Handle, bool> which = null)
     {
-        var city = new FakeCity { left = left }; foreach (var h in plan.ends)
+        var city = new FakeCity { left = left }; foreach (var h in plan.ends) if (which == null || which(h))
         {
             V tip = h.at.Flat, u = tip - plan.aim.at; u = u * (1 / u.Length); V at = tip + u * ahead + u.Turn(Math.PI / 2) * aside, to = at + u * 600; if (road && !h.First) city.Road("Medium Road", new P(at, 500), new P(to, 500)); else if (two != null) Two(city, two, at, to, false); else city.Highway(at, to);
         }
@@ -284,6 +284,7 @@ internal static class ToolTest
                 Func<Drawn, string, V> to = (d, own) => { V v = d.ends.First(e => e.own == own).at.Flat - a.at; return v * (1 / v.Length); };
                 foreach (var h in plan.ends.Where(e => e.Swings)) foreach (double by in new[] { -10.0, -4, 4, 10 })
                 {
+                    if (Math.Abs(by) * Math.PI / 180 * (h.at.Flat - a.at).Length < 10) continue; // so little to the side is nothing
                     double r = -by * Math.PI / 180, x = plan.Swing(h, a.at + (h.at.Flat - a.at).Turn(r), out double turn); Check(Math.Abs(turn - by) < 0.1 && Math.Abs(x) < 1, $"{h.own}: {turn:0.0} for {by} degrees"); c.Drag(plan, h, false, null); c.Swing(h.Second, 20, angle, turn); all++;
                     var q = Ask(city, c.Ask(a, 8).ToString()); if ((bool)q["ok"]) held++; else { c.LetGo(); q = Ask(city, c.Ask(a, 8).ToString()); } Check((bool)q["ok"], $"{type}, {h.own} by {by}: no plan"); if (!(bool)q["ok"]) { c.angle = angle; c.rotation = 20; continue; }
                     // The end is where it was pulled to, and the other road where it was.
@@ -353,7 +354,7 @@ internal static class ToolTest
                     var b = s.Put(); c.Drag(plan, h, false, null); Check(c.rotation == turned && c.angle == angle, what + ": the interchange turns"); var q = Ask(city, c.Ask(b, 8).ToString()); if (two > 0 && !(bool)q["ok"]) { c.LetGo(); q = Ask(city, c.Ask(b, 8).ToString()); } Check((bool)q["ok"], $"{what}: no plan: {Said(q)}"); if (!(bool)q["ok"]) continue; Whole(city, q, what);
                     var d = Drawn.Of(q["plans"][0], b, c.rotation); double moved = Moved(plan, d, h); worst = Math.Max(worst, moved); Check(d.snapped.Count == 1 && d.snapped[0].End == h.End && (d.snapped[0].at.Flat - at).Length < 1, what + ": not joined"); Check(two > 0 || moved < 0.6, $"{what}: {s_Moved} moved {moved:0.0} m");
                     // Pulled away again with Shift it comes loose, and goes along alone. Without Shift the road turns, and this leg is straight.
-                    var j = d.snapped.FirstOrDefault(); if (j.own == null) continue; V away = at - u * 60 + side * (Snap.kLoose + 20) * (to.x < 0 ? 1 : -1); s = new Snap(c, d, j, b, true); s.To(city, away); Check(s.Loosened && s.Link == null, what + ": a firm pull"); var e = s.Put(); c.Lead(d, j, e.at, away, j.value); q = Ask(city, c.Ask(e, 8).ToString()); Check((bool)q["ok"], $"{what}: loose, no plan: {Said(q)}");
+                    var j = d.snapped.FirstOrDefault(); if (j.own == null) continue; V away = at - u * 60 + side * (Snap.kLoose + 20) * (to.x < 0 ? 1 : -1); s = new Snap(c, d, j, b, true); s.To(city, away); Check(s.Loosened && s.Link == null, what + ": a firm pull"); var e = s.Put(); c.Lead(d, j, e.at, away, j.value); q = Ask(city, c.Ask(e, 8).ToString()); if (two > 0 && !(bool)q["ok"]) { c.LetGo(); q = Ask(city, c.Ask(e, 8).ToString()); } Check((bool)q["ok"], $"{what}: loose, no plan: {Said(q)}");
                     if ((bool)q["ok"]) { var f = Drawn.Of(q["plans"][0], e, c.rotation); double off = (f.ends.First(x => x.own == h.own).at.Flat - away).Length; moved = Moved(plan, f, h); Check(f.snapped.Count == 0 && (two > 0 || off < 6 && moved < 0.6), $"{what}: loose, {off:0.0} m beside the pointer, {s_Moved} moved {moved:0.0} m"); }
                 }
                 Console.WriteLine($"       {type}: others moved {worst:0.00} m at most");
@@ -424,8 +425,8 @@ internal static class ToolTest
             var bare = new FakeCity { left = left }; var c = Pick(type); c.left = left; c.rotation = 30; var a = Aim.At(bare, new V(), c); var plan = Plan(bare, c, a, type); if (plan == null) return; var back = c.Keep(); string told = c.Told();
             foreach (double ahead in new[] { 0.0, 30, 60, 200 })
             {
-                back(); var city = Around(plan, left, type == "Diamond", null, ahead, 0); var b = Snap.Close(city, c, plan, a); string what = $"{ahead:0} m further on"; if (ahead > Snap.kSnap) { Check(b == a && c.Told() == told, what + ": something joins"); continue; }
-                Check(b.links.Count == plan.ends.Count && c.rotation == 30, $"{what}: {b.links.Count} of {plan.ends.Count} join, turned to {c.rotation}"); var d = Plan(city, c, b, what); if (d == null) continue; Check(d.snapped.Count == plan.ends.Count, $"{what}: {d.snapped.Count} are joined");
+                back(); Func<Drawn.Handle, bool> low = h => type != "Diamond" || h.First; int all = plan.ends.Count(low); var city = Around(plan, left, type == "Diamond", null, ahead, 0, low); /* the street of a Diamond ends on its bridge, from there it can't come down in time */ var b = Snap.Close(city, c, plan, a); string what = $"{ahead:0} m further on"; if (ahead > Snap.kSnap) { Check(b == a && c.Told() == told, what + ": something joins"); continue; }
+                Check(b.links.Count == all && c.rotation == 30, $"{what}: {b.links.Count} of {all} join, turned to {c.rotation}"); var d = Plan(city, c, b, what); if (d == null) continue; Check(d.snapped.Count == all, $"{what}: {d.snapped.Count} are joined");
                 // The shape stays as it was, only the ends go on.
                 foreach (var x in plan.used) if (!x.Key.StartsWith(Settings.kStub) && d.used.TryGetValue(x.Key, out double now)) Check(Math.Abs(now - x.Value) < 0.11, $"{what}: {x.Key} from {x.Value} to {now}");
             }
@@ -1306,7 +1307,7 @@ internal static class ToolTest
                 c.Hold(usual); c.elevation = by; var q = c.AskOn(a, usual, false, 8); var r = Ask(city, q.ToString()); if (!(bool)r["ok"]) { Console.WriteLine($"       {type.name} {what}: {Said(r)}"); continue; }
                 Whole(city, r, what); var d = Drawn.Of(r["plans"][0], a, c.rotation); Check(d.elevation == by, what + ": it says " + d.elevation); Crossings(city, d, what);
                 foreach (var n in d.nodes.Where(n => n.joins != null)) Check((city.Node(n.joins.Value).at.Flat - n.at.Flat).Length < 9 && Math.Abs(city.Node(n.joins.Value).at.y - n.at.y) < 0.6, $"{what}: at a road that is there it is {n.at.y - city.Node(n.joins.Value).at.y:0.0} m too high");
-                foreach (var e in d.ends) Check(Math.Abs(e.at.y - 500 - by) < 1, $"{what}: a road end is {e.at.y - 500:0.0} m high");
+                foreach (var e in d.ends) Check(e.at.y - 500 - by > -1, $"{what}: a road end is {e.at.y - 500:0.0} m high");
                 // The whole goes along and keeps its shape. A bridge can come out up to 4 m higher or lower, where a joint would lie half on the ground for the game.
                 double low = d.roads.SelectMany(x => x.curve).Min(x => x.y) - usual.roads.SelectMany(x => x.curve).Min(x => x.y), high = d.top - usual.top; Check(Math.Abs(high - by) < 4.2 || by < 0 && usual.top < 1, $"{what}: the highest road is {high:0.0} m higher"); if (at == 0) { Check(Math.Abs(low - by) < 1.6, $"{what}: the lowest road is {low:0.0} m higher"); Check(Math.Abs(d.across - usual.across) < 2, $"{what}: {usual.across} m became {d.across} m"); }
             }
@@ -1339,7 +1340,7 @@ internal static class ToolTest
             foreach (double by in new[] { 0.0, 5, 10, 20, 30 })
             {
                 c.elevation = by; var r = Ask(city, (first == null ? c.Ask(a, 8) : c.AskOn(a, first, false, 8)).ToString()); if (!(bool)r["ok"]) { Check(by < 10, $"{by}: {Said(r)}"); Check(Reason.Of((string)r["error"]?["code"] ?? "in_the_way", Said(r), 0).advice != null, "no advice"); continue; }
-                fit++; var d = Drawn.Of(r["plans"][0], a, c.rotation); first = first ?? d; string what = $"by {by}"; Check(d.remove.Count == 0 && d.nodes.All(n => n.joins == null), what + ": it changes the one below"); foreach (var e in d.ends) Check(Math.Abs(e.at.y - 500 - by) < 1, $"{what}: a road end is {e.at.y - 500:0.0} m high"); double least = 99;
+                fit++; var d = Drawn.Of(r["plans"][0], a, c.rotation); first = first ?? d; string what = $"by {by}"; Check(d.remove.Count == 0 && d.nodes.All(n => n.joins == null), what + ": it changes the one below"); foreach (var e in d.ends) Check(e.at.y - 500 - by > -1, $"{what}: a road end is {e.at.y - 500:0.0} m high"); double least = 99;
                 foreach (var x in d.roads) foreach (var y in below.roads)
                 {
                     Curved u = new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]), v = new Curved(y.curve[0], y.curve[1], y.curve[2], y.curve[3]); double half = (city.Type(x.prefab).width + city.Type(y.prefab).width) / 2; if ((u.At(0.5).Flat - v.At(0.5).Flat).Length > (u.Length + v.Length) / 2 + half) continue;
@@ -1977,7 +1978,18 @@ internal static class ToolTest
             }
             var city = new FakeCity(); city.Highway(new V(-1500, 0), new V(1500, 0)); foreach (string t in new[] { "Trumpet", "Diamond", "Cloverleaf" }) { var c = Pick(t); var p = Plan(city, c, Aim.At(city, new V(0, 10), c), "highway, " + t); Check(p == null || p.remove.Count > 0, "highway, " + t + ": replaces nothing"); }
             city.Highway(new V(0, -1500), new V(0, 1500), height: v => 511); { var c = Pick(null); Plan(city, c, Aim.At(city, new V(10, 10), c), "crossing, best fit"); }
-            var open = new FakeCity(); open.Highway(new V(-1500, 0), new V(-600, 0)); open.Highway(new V(600, 0), new V(1500, 0)); { var c = Pick("Cloverleaf"); var p = Plan(open, c, Aim.At(open, new V(0, 0), c), "open ends"); Check(p == null || p.nodes.Count(n => n.joins != null) >= 4, "open ends: not joined"); }
+            // In the gap between two highway ends it fits where there is room, and joins neither by itself.
+            var open = new FakeCity(); open.Highway(new V(-1500, 0), new V(-680, 0)); open.Highway(new V(680, 0), new V(1500, 0)); { var c = Pick("Cloverleaf"); var p = Plan(open, c, Aim.At(open, new V(0, 0), c), "open ends"); Check(p == null || p.nodes.All(n => n.joins == null), "open ends: it joins by itself"); }
+        });
+
+        foreach (string type in new[] { "Cloverleaf", "Diamond", "Stack", "Turbine", "Trumpet" }) foreach (bool left in new[] { false, true }) Test($"tool: on the open end of a highway the new one goes on, {type}{(left ? ", left" : "")}", () =>
+        {
+            // R put one there on 27 December 2026, and it was refused as too short. Past its end the highway goes on as new, and joins nothing, also where another one begins further on.
+            foreach (double end in new[] { 4.0, 150, 400 }) foreach (bool more in new[] { false, true })
+            {
+                var city = new FakeCity { left = left }; city.Highway(new V(-3000, 0), new V(end, 0)); if (more) city.Highway(new V(1500, 0), new V(2500, 0)); var c = Pick(type); c.left = left; var a = Aim.At(city, new V(0, 3), c); string what = $"{end:0} m from the end{(more ? ", another one further on" : "")}"; Check(a.highway != null, what + ": not on the highway"); var p = Plan(city, c, a, what); if (p == null) { Check(false, what + ": no plan"); continue; }
+                Check(p.remove.Count > 0 && p.snapped.Count == 0 && p.nodes.Where(n => n.joins != null).All(n => n.at.x < end + 1), what + ": it joins something past the end"); Check(end > 200 || p.roads.Max(r => Math.Max(r.curve[0].x, r.curve[3].x)) > end + 20, what + ": nothing goes on past the end");
+            }
         });
 
         Test("tool: the ends of the angles", () =>
@@ -2522,10 +2534,10 @@ internal static class ToolTest
         Test("tool: which highways can bend", () =>
         {
             var x = Pick("Turbine"); x.Bend(false, 0.05); Check(x.bend == 0 && !x.AnyFixed, "nearly straight"); x.Bend(true, -9); Check(x.secondBend == -2 && x.AnyFixed, "not held within its range"); x.Pick(Solver.Recipes.First(r => r.name == "Pinavia")); Check(x.secondBend == -1, "a type that needs a wider bend");
-            // Only new roads take a bend: not those that are there, nor those that run into an open end.
+            // Only new roads take a bend: not those that are there, nor those that run into another road.
             x.Bend(false, 0.5); var city = new FakeCity(); city.Highway(new V(-1500, 0), new V(1500, 0)); var q = x.Ask(Aim.At(city, new V(0, 10), x), 1); Check(q["bend_radius"] == null && (double)q["second_bend_radius"] == 1000, "a new highway over one that is there");
             city.Highway(new V(0, -1500), new V(0, 1500), height: v => 511); q = x.Ask(Aim.At(city, new V(10, 10), x), 1); Check(q["bend_radius"] == null && q["second_bend_radius"] == null, "a crossing that is there");
-            var open = new FakeCity(); open.Highway(new V(-1500, 0), new V(-400, 0)); open.Highway(new V(400, 0), new V(1500, 0)); q = x.Ask(Aim.At(open, new V(), x), 1); Check(q["bend_radius"] == null && q["second_bend_radius"] != null, "open ends"); x.FreeAll(); Check(x.bend == 0 && x.secondBend == 0, "reset");
+            var open = new FakeCity(); open.Highway(new V(-1500, 0), new V(-400, 0)); open.Highway(new V(400, 0), new V(1500, 0)); q = x.Ask(Aim.At(open, new V(), x), 1); Check(q["bend_radius"] != null && q["second_bend_radius"] != null, "beside open ends, which it does not join by itself"); x.FreeAll(); Check(x.bend == 0 && x.secondBend == 0, "reset");
             // One side alone, and an S. The slider takes both sides again.
             var land = Aim.At(new FakeCity(), new V(), x); x.Bend(true, true, 0.5); q = x.Ask(land, 1); Check(x.Split(true) && x.AnyFixed && q["second_bend_radius"] == null && (double)q["second_bend_behind_radius"] == -2000 && q["bend_radius"] == null, "one side alone"); x.Bend(true, false, -0.5); q = x.Ask(land, 1); Check((double)q["second_bend_radius"] == 2000 && (double)q["second_bend_behind_radius"] == -2000, "an S");
             x.Bend(true, true, 0); q = x.Ask(land, 1); Check((double)q["second_bend_behind_radius"] == 0, "straight behind"); x.Bend(true, 0.4); q = x.Ask(land, 1); Check(!x.Split(true) && q["second_bend_behind_radius"] == null && (double)q["second_bend_radius"] == -2500, "the slider");
