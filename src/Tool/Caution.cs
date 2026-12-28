@@ -18,13 +18,16 @@ namespace Instachange
 
         internal static readonly string[] s_Slopes = { "ramp_slope", "highway_slope", "road_slope" };
 
+        /// <summary>The settings that a plan can break. The panel says so with the text OVER_ and the name.</summary>
+        internal static readonly string[] Locks = { "ramp_slope", "highway_slope", "road_slope", "least_ramp_radius", "least_loop_radius", "max_height", "longest_span", "pillar_gap", "weave_distance" };
+
         /// <summary>locked: whether the player has set this setting. Each one comes once, broken limits first.</summary>
         public static List<Caution> Of(Drawn plan, Func<string, bool> locked)
         {
             var r = new List<Caution>();
             Action<string, string[]> add = (text, settings) =>
             {
-                string limit = settings.FirstOrDefault(locked); var c = limit == null ? new Caution { text = text } : new Caution { text = "OVER", limit = limit }; if (!r.Any(x => x.text == c.text && x.limit == c.limit)) r.Add(c);
+                string limit = settings.FirstOrDefault(locked); var c = limit == null ? new Caution { text = text } : new Caution { text = "OVER_" + limit, limit = limit }; if (!r.Any(x => x.text == c.text && x.limit == c.limit)) r.Add(c);
             };
             foreach (string s in plan.faults) { string text = Kind(s, out var settings); if (!Shown(text) || settings.Any(locked)) add(text, settings); }
             if (plan.steeper && s_Slopes.Any(locked)) add("STEEP", s_Slopes);
