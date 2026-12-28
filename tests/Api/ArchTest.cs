@@ -46,5 +46,21 @@ internal static class ArchTest
                 foreach (string s in r["plans"][0]["swapped"].Select(o => (string)o)) { var two = s.Split(' ')[0].Split('/'); Check(two.Any(n => n.Length != 2 || n[1] != '+' && n[1] != '-') || two[0][0] != two[1][0] && x[0] != "highway_ends", $"{what}: {s}, one direction lies over the other"); }
             }
         });
+
+        // Two directions that are there lie right beside each other in many cities, and a two-way road that gets five lanes has them so too. They touch, they do not cross.
+        foreach (bool left in new[] { false, true }) Test($"arch: both directions of a highway that is there stay side by side{(left ? ", on the left" : "")}", () =>
+        {
+            foreach (var x in new[] { new[] { "highway_ends", "Trumpet" }, new[] { "highway_crosses", "Cloverleaf" } }) foreach (double gap in new[] { 0.0, 16, 17, 24 })
+            {
+                string what = $"{x[1]}, {(gap > 0 ? $"{gap} m apart" : "one road")}"; var city = new FakeCity { left = left };
+                var id = (gap > 0 ? city.Highway(new V(0, -2000), new V(0, 2000), gap)[0] : city.Road("Highway Twoway - 4 lanes", Enumerable.Range(-20, 41).Select(i => new P(new V(0, 100 * i), 500)).ToArray()))[20];
+                foreach (int lanes in new[] { 3, 5 })
+                {
+                    var r = Ask(city, $"{{'junction':'{x[0]}','highway':'{id}','second_heading_deg':90,'prefab':'Highway Oneway - {lanes} lanes','second_prefab':'Highway Oneway - 3 lanes','type':'={x[1]}','settings':{{'leg_to_ground':0}},'seconds':8}}".Replace(x[0] == "highway_ends" ? ",'second_prefab':'Highway Oneway - 3 lanes'" : "?", ""));
+                    Check((bool)r["ok"], $"{what}, {lanes} lanes: no plan. {Said(r)}"); if (!(bool)r["ok"]) continue;
+                    var y = r["plans"][0]["roads"].Where(o => ((string)o["name"]).StartsWith("A")).SelectMany(o => new[] { (double)o["curve"][0][1], (double)o["curve"][3][1] }).ToList(); if (y.Count > 0) Check(y.Max() - 500 < 12.5, $"{what}, {lanes} lanes: {y.Max() - 500:0.0} m high, one direction lies over the other");
+                }
+            }
+        });
     }
 }
