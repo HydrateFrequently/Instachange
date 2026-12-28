@@ -9,7 +9,7 @@ internal static class Checks
 {
     public static int Run()
     {
-        int wrong = 0; foreach (var c in new (string name, Func<string> run)[] { ("no other ramp goes further than the one that is pulled with Shift", StandsOut), ("a pull of another size keeps what one ramp was changed with Shift", Along), ("Size makes a wide Turbine small again", Shrinks), ("a shape that \"Best fit\" found is pulled as well as one that was picked", Best), ("right turns stay alike after plain changes", RightsAlike), ("a right turn beside a flyover that is pulled inward stops where its room ends, and says so", Inward), ("a square gives the shape on its icon, or is grey", Squares), ("nothing else changes while a point is held or the interchange is turned", OneAtATime), ("on a new Turbine a flyover that is pulled with Shift moves", Alone), ("a right turn that has no room with Shift says so", Says), ("a slider keeps what one ramp was changed with Shift", Keeps), ("an interchange that the search only came near to comes back too", Near), ("the end of a road over a two-way highway can be pulled aside", Aside), ("a pull never leaves the map empty", Empty), ("a placed interchange joins only close road ends, and only with the option on", Close), ("a pulled road end joins with the option off", Joins), ("no road end reaches for another by itself with the option off", Apart), ("between two highway ends each leg joins once it is pulled", Gap), ("a pull with Shift that has no room stays without trace", NoRoom), ("a square keeps its shape while the interchange follows the mouse", Follows), ("each kind of change is kept in a file, and can be read again", Recorded), ("all points of a ramp show before the first drag", Both), ("what the game takes and the mod does not build is red", Barred) })
+        int wrong = 0; foreach (var c in new (string name, Func<string> run)[] { ("Reset all gives a new interchange", Resets), ("no other ramp goes further than the one that is pulled with Shift", StandsOut), ("a pull of another size keeps what one ramp was changed with Shift", Along), ("Size makes a wide Turbine small again", Shrinks), ("a shape that \"Best fit\" found is pulled as well as one that was picked", Best), ("right turns stay alike after plain changes", RightsAlike), ("a right turn beside a flyover that is pulled inward stops where its room ends, and says so", Inward), ("a square gives the shape on its icon, or is grey", Squares), ("nothing else changes while a point is held or the interchange is turned", OneAtATime), ("on a new Turbine a flyover that is pulled with Shift moves", Alone), ("a right turn that has no room with Shift says so", Says), ("a slider keeps what one ramp was changed with Shift", Keeps), ("an interchange that the search only came near to comes back too", Near), ("the end of a road over a two-way highway can be pulled aside", Aside), ("a pull never leaves the map empty", Empty), ("a placed interchange joins only close road ends, and only with the option on", Close), ("a pulled road end joins with the option off", Joins), ("no road end reaches for another by itself with the option off", Apart), ("between two highway ends each leg joins once it is pulled", Gap), ("a pull with Shift that has no room stays without trace", NoRoom), ("a square keeps its shape while the interchange follows the mouse", Follows), ("each kind of change is kept in a file, and can be read again", Recorded), ("all points of a ramp show before the first drag", Both), ("what the game takes and the mod does not build is red", Barred) })
         {
             string only = Environment.GetEnvironmentVariable("ONLY") ?? Environment.GetEnvironmentVariable("JUST"); if (only != null && !c.name.Contains(only)) continue;
             string said; try { said = c.run(); } catch (Exception e) { said = e.ToString(); } Console.WriteLine((said == null ? "ok    " : "WRONG ") + c.name + (said == null ? "" : ": " + said)); if (said != null) wrong++;
@@ -87,6 +87,25 @@ internal static class Checks
         {
             var p = new Player(Play.Land(0, 5)); p.Pick("Turbine"); if (!p.Place(new V(0, 0))) return "not placed"; p.See(p.tool.Target.at); p.Run(12); var h = p.Points().First(x => x.knob == RampSolver.Settings.kOuter); V away = h.pull ?? h.at.Flat * (1 / h.at.Flat.Length);
             if (!p.Pull(h, away * far, 0.4, true, false)) return "not caught"; p.Run(1.5); bool said = p.tool.Stopped; p.Hold(false); p.Frame(); p.Keys(false, false); if (said != Math.Abs(far) > 5) return $"{far} m: {(said ? "says that there is no room" : "says nothing")}"; if (p.tool.Stopped) return "still says so after letting go";
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// After "Reset all" a ramp that was pulled with Shift still stood out, and the shape was not the one of a new interchange (third review of 0.2.0). After a change of lanes the panel said 3 again, and the map kept the 4.
+    /// Every other round the tool has forgotten the shapes that stood here, so the search has to find it.
+    /// </summary>
+    private static string Resets()
+    {
+        foreach (string type in new[] { "Cloverleaf", "Stack" }) foreach (int round in new[] { 0, 1, 2, 3 })
+        {
+            var p = new Player(Play.Land(0, 5)); p.Pick(type); if (!p.Place(new V(0, 0))) return "not placed"; p.Rest();
+            Func<List<Drawn.Handle>> all = () => { p.See(p.tool.Target.at); p.Run(12); return p.Points().Where(h => h.knob == RampSolver.Settings.kOuter).OrderBy(h => h.own, StringComparer.Ordinal).ToList(); };
+            Func<string> shape = () => string.Join(", ", p.tool.Plan.used.OrderBy(x => x.Key, StringComparer.Ordinal).Select(x => $"{x.Key} {x.Value:0.#}").Concat(all().Select(h => $"{h.own} {h.value:0.#}")).Concat(p.tool.Plan.roads.Select(r => r.prefab).Distinct().OrderBy(x => x, StringComparer.Ordinal)));
+            string fresh = shape(); var one = all()[0]; if (!p.Pull(one, (one.pull ?? one.at.Flat * (1 / one.at.Flat.Length)) * (round < 2 ? 40 : -40), 0.5, true)) return "not caught"; p.Rest();
+            var other = all()[1]; p.Pull(other, (other.pull ?? other.at.Flat * (1 / other.at.Flat.Length)) * 25, 0.5, false); p.Rest(); if (all().Max(h => h.value) - all().Min(h => h.value) < 5) return type + ": the ramps are alike before the reset";
+            if (round > 1) { p.tool.Set("lanes", 4); p.Rest(); if (shape() == fresh) return "no other lanes"; } if (round % 2 == 1) p.Put("m_Known", new Known());
+            p.tool.Set("reset", 1); p.Rest(); if (!p.Good || shape() != fresh) return $"{type}, round {round}: new {fresh}\n   reset {shape()}";
         }
         return null;
     }
