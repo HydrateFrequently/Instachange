@@ -289,7 +289,7 @@ namespace RampSolver
                 // The other direction of the same highway counts too, so that both are cut off at the same place.
                 at.AddRange(mouths.Where(m => Opposite(t, m.host)).Select(m => t.Nearest(m.host.At(m.station, out _))));
                 if (t.kind == Kind.Main && bent.Count > 0) { double far = bent.Values.Max(); at.Add(-far); at.Add(far); }
-                double legs = kLegs + (this.legs.Any(h => h.ahead > 0 || h.behind > 0 || h.one > 0) || !Uneven ? 300 : 0); // on level land a high one may take as long as it needs to come down
+                double legs = kLegs + (this.legs.Any(h => h.one > 0) || !Uneven ? 300 : 0); // on level land a high one may take as long as it needs to come down. A leg that joins goes to its end anyway, and the others are no longer for that
                 Func<int, double> more = end => Math.Max(0, Stands(t, end) - kUsual) * (Uneven ? 1.4 : 1); /* on hills there is no more room than that for its two directions to come to one height */ // a longer stub is not cut short by that
                 Meet from = Stumps.At(this, t, -1), to = Stumps.At(this, t, 1);
                 if (at.Count > 0) { int a = from != null ? 0 : t.Index(Math.Min(0, at.Min()) - legs - more(-1)), b = to != null ? t.Count - 1 : t.Index(Math.Max(0, at.Max()) + legs + more(1)); foreach (var goal in goals) { double s = t.Nearest(goal.at); if ((t.At(s, out _) - goal.at).Length > kBeside) continue; double on = Math.Max(0, Stands(t, Math.Sign(s)) - goal.was) + kLeast; if (s < 0) a = Math.Min(a, t.Index(s - on)); else b = Math.Max(b, t.Index(s + on)); } m_Ends[t] = new[] { t.Station(a), t.Station(b) }; for (int i = 0; i < a; i++) y[i] = y[a]; for (int i = b + 1; i < y.Length; i++) y[i] = y[b]; }
