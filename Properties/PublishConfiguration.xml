@@ -11,6 +11,8 @@
 Parametric Interchanges, formerly Instachange, builds highway interchanges made to measure. Pick one of 25 types, point at a place, and it works out the ramps, bridges and heights for that spot, instead of stamping a ready-made shape.
 
 ## How to use it
+**[Read the guide](GUIDE_LINK)** for the details. In short:
+
 1. Open the road menu and choose the **Parametric Interchanges** tab. It unlocks together with the highways.
 2. Pick a type, or **Best fit** to let the mod choose.
 3. Point at a crossing of two highways, at one highway, or at free land. The preview uses the game's own roads and shows the price.
@@ -65,7 +67,7 @@ The source code is public, and problems can be reported there: https://github.co
 Parametric Interchanges is a fan project. It is not made or endorsed by Colossal Order or Paradox Interactive.
   </LongDescription>
   <Thumbnail Value="Properties/Thumbnail.png" />
-  <Screenshot Value="Properties/Screenshots/cloverleaf.png" />
+  <!-- New pictures of 0.2.0 with its panel go here, at least two (owner, 28 December 2026: never the old one of 0.1.0 again). check-page.sh refuses an upload without them. -->
   <Tag Value="Code Mod" />
   <ForumLink Value="" />
   <ModVersion Value="0.2.0" />
