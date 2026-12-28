@@ -16,16 +16,16 @@ internal static class Checks
         return wrong;
     }
 
-    /// <summary>Owner, 28 December 2026: "This was frozen. I pressed low ring preset and got this result.", at 84 degrees with a slope that is set, two long loops and no ring. And "Through the middle" with a middle gap of 80 m was red.</summary>
+    /// <summary>Owner, 28 December 2026: "This was frozen. I pressed low ring preset and got this result.", at 84 degrees with a slope that is set, two long loops and no ring. And "Through the middle" with a middle gap of 80 m was red. Now it fits there, and is grey where no pillar has room.</summary>
     private static string Squares()
     {
         Func<string, string, int> at = (type, name) => Preset.Of(type).ToList().FindIndex(x => x.name == name); Func<Player, string, bool> on = (q, name) => q.tool.Suits(Preset.Of(q.Choice.type.name).First(x => x.name == name));
-        Action<Player> wait = q => { for (int i = 0; i < 40; i++) { q.Run(10); System.Threading.Thread.Sleep(50); } }; // they are asked in the background, on the real clock
+        Action<Player, bool> wait = (q, fits) => { for (int i = 0; i < 400 && on(q, "Through the middle") != fits; i++) { q.Run(10); System.Threading.Thread.Sleep(50); } }; // they are asked in the background, on the real clock
         var p = new Player(Play.Land(6, 21)); p.tool.Set("advanced", 1); p.Pick("Cloverstack"); p.tool.Set("lanes", 3); p.tool.Set("angle", 83.5); p.tool.Set("highway_slope", 5); if (!p.Place(new V())) return "not placed"; p.Rest(); p.tool.Set("preset", at("Cloverstack", "Low ring")); p.Rest();
         var used = p.tool.Plan.used; if (!p.Good || used["corners"] != 0 || used["flyover_radius"] < 200) return "no ring: " + string.Join(", ", used.Select(x => $"{x.Key} {x.Value:0.#}")); if (!Preset.Of("Cloverstack")[at("Cloverstack", "Low ring")].Fits(p.Choice, p.tool.Target) || !on(p, "Low ring")) return "the ring is grey";
-        p = new Player(Play.Land(0, 1)); p.tool.Set("advanced", 1); p.Pick("Stack"); p.tool.Set("lanes", 3); if (!p.Place(new V())) return "not placed"; p.tool.Set("gap", 80); p.Rest(); wait(p); if (on(p, "Through the middle")) return "not grey with a gap of 80 m"; if (!on(p, "Usual") || !on(p, "Wide ring")) return "others are grey as well";
+        p = new Player(Play.Land(0, 1)); p.tool.Set("advanced", 1); p.Pick("Stack"); p.tool.Set("lanes", 3); if (!p.Place(new V())) return "not placed"; p.tool.Set("gap", 80); p.Rest(); p.tool.Set("preset", at("Stack", "Through the middle")); p.Rest(); if (!p.Good || p.tool.Plan.used["swing"] != 0) return "red with a gap of 80 m"; p.tool.Set("preset", 0); p.Rest(); p.tool.Set("gap", 30); p.Rest(); wait(p, false); if (on(p, "Through the middle")) return "not grey with a gap of 30 m"; if (!on(p, "Usual") || !on(p, "Wide ring")) return "others are grey as well";
         string was = p.tool.Plan.key; p.tool.Set("preset", at("Stack", "Through the middle")); p.Rest(); if (p.tool.Plan.key != was) return "a click at a grey one does something";
-        p.tool.Set("gap", 40); p.Rest(); wait(p); if (!on(p, "Through the middle")) return "grey with a gap of 40 m"; p.tool.Set("preset", at("Stack", "Through the middle")); p.Rest(); return p.Good && p.tool.Plan.used["swing"] == 0 ? null : "not through the middle";
+        p.tool.Set("gap", 40); p.Rest(); wait(p, true); if (!on(p, "Through the middle")) return "grey with a gap of 40 m"; p.tool.Set("preset", at("Stack", "Through the middle")); p.Rest(); return p.Good && p.tool.Plan.used["swing"] == 0 ? null : "not through the middle";
     }
 
     /// <summary>The second point of a loop or flyover came only with the first drag (owner, 27 December 2026). What a ramp shows before it and after it is the same, on every ramp that can be pulled.</summary>
