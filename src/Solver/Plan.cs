@@ -556,6 +556,8 @@ namespace RampSolver
         /// <summary>From where to where a road would be built with the heights that it has now, or null when nothing needs it.</summary>
         internal double[] Reach(Track t) => Built(t, out double lo, out double hi) ? new[] { lo, hi } : null;
 
+        /// <summary>The two directions of this type may end at different heights, by up to 9 m. Where one of its highways is swung far enough, the first level place lies 110 m further out, and an end that is pulled did not follow the mouse. Level only until an end is pulled, it would jump by up to 225 m then.</summary>
+        private const string kApart = "Evenly split Y";
         /// <summary>How far apart in height the two directions of a highway may end.</summary>
         internal const double kEven = 0.5;
         /// <summary>
@@ -564,7 +566,7 @@ namespace RampSolver
         /// </summary>
         private double Even(Track t, int end, double s)
         {
-            if (t.kind != Kind.Main || Stumps.At(this, t, end) != null) return s; var o = tracks.FirstOrDefault(x => x.floor == null && x.y != null && Opposite(t, x) && (x.At(x.Nearest(t.At(s, out _)), out _) - t.At(s, out _)).Length < 120); if (o == null) return s;
+            if (t.kind != Kind.Main || type == kApart || Stumps.At(this, t, end) != null) return s; var o = tracks.FirstOrDefault(x => x.floor == null && x.y != null && Opposite(t, x) && (x.At(x.Nearest(t.At(s, out _)), out _) - t.At(s, out _)).Length < 120); if (o == null) return s;
             if (Built(o, out double from, out double to, false)) foreach (double need in new[] { from, to }) { double on = t.Nearest(o.At(need, out _)); if ((t.At(on, out _) - o.At(need, out _)).Length < 120 && (on - s) * end > 0) s = on; }
             int first = t.Index(s), n = first, stub = (int)(kUsual / t.step), far = 2 * (int)(kDown / t.step), k = o.Index(o.Nearest(t.p[n]));
             for (; Math.Abs(n - first) <= far; n += end)

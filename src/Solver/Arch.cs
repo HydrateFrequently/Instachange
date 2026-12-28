@@ -17,6 +17,8 @@ namespace RampSolver
         private const double kLonger = 40;
         /// <summary>And so many metres more for each metre of a dip that goes away, where a new highway may end on a bridge. Both directions end at the same height, so mostly it comes down there too (Plan.Even).</summary>
         private const double kPerDip = 25;
+        /// <summary>A lowered interchange may get only so much higher by it: its bridges come out higher already where a joint would lie half on the ground, and both together brought a Cloverstack that was lowered by 10 m down by only 5.</summary>
+        private const double kLowered = 1;
         /// <summary>A road that is lifted lifts those above it, and they may dip then.</summary>
         private const int kRounds = 3;
         /// <summary>How much of a dip is filled where all of it does not fit, because the roads above would get too high.</summary>
@@ -30,7 +32,7 @@ namespace RampSolver
             Action<Dictionary<Track, double[]>> back = y => { foreach (var x in y) x.Key.y = x.Value; };
             var all = roads.Concat(ramps).ToList(); Func<double[]> look = () => { var each = all.Select(t => Dip(plan, t)).ToList(); return new[] { each.Sum(), each.Max(), all.Max(t => { var low = plan.Lows(t); double top = 0; for (int i = 0; i < t.Count; i++) top = Math.Max(top, t.y[i] - low[i]); return top; }) }; };
             if (all.Count == 0 || plan.limits.layers > 0 || plan.sunk.Count + plan.lifted.Count > 0) return null; // what was set by hand stays as it is
-            var dips = look(); if (dips[1] < kDip) return null; var dip = roads.ToDictionary(t => t, t => Dip(plan, t)); var ends = roads.ToDictionary(t => t, t => plan.Reach(t)); begins();
+            var dips = look(); if (dips[1] < kDip) return null; double high = dips[2]; var dip = roads.ToDictionary(t => t, t => Dip(plan, t)); var ends = roads.ToDictionary(t => t, t => plan.Reach(t)); begins();
             Func<ICollection<Track>, bool, double, bool> lift = (which, full, share) =>
             {
                 bool any = false; plan.arches.Clear(); foreach (var x in given) plan.arches[x.Key] = x.Value; foreach (var x in kept) if (lifted) plan.arches[x.Key] = x.Value;
@@ -40,7 +42,7 @@ namespace RampSolver
                     bool more = false; foreach (var t in round == 0 ? which : which.Where(_ => share == 1).Union(ramps)) { var to = Of(plan, t, full && t.kind == Kind.Main, round == 0 ? share : 1); if (to == null) continue; plan.arches[t] = to; more = true; }
                     if (!more) break; var before = was.Keys.ToDictionary(t => t, t => t.y); /* what is worked out is written into them */ foreach (var t in was.Keys) t.y = t.y.ToArray(); if (Levels.Arched(plan) == null) { any = true; continue; } back(any ? before : kept); if (!any) return false; break;
                 }
-                if (!any) { back(kept); return true; } var left = look(); if (dips[0] - left[0] < Math.Max(0.1, kWorth * (left[2] - dips[2])) || left[1] > dips[1] + kDip || roads.Any(t => Longer(plan, t, was[t], ends[t], roads.Max(o => dip[o] - Dip(plan, o)))) || Wrong(plan, recipe, splits) || !good()) { back(kept); return false; }
+                if (!any) { back(kept); return true; } var left = look(); if (dips[0] - left[0] < Math.Max(0.1, kWorth * (left[2] - dips[2])) || left[1] > dips[1] + kDip || plan.limits.raise < 0 && left[2] > high + kLowered || roads.Any(t => Longer(plan, t, was[t], ends[t], roads.Max(o => dip[o] - Dip(plan, o)))) || Wrong(plan, recipe, splits) || !good()) { back(kept); return false; }
                 lifted = true; dips = left; kept = was.Keys.ToDictionary(t => t, t => t.y); return true;
             };
             if (!lift(roads, true, 1)) foreach (var pair in roads.GroupBy(t => t.name[0])) if (!lift(pair.ToList(), true, 1) && !lift(pair.ToList(), false, 1)) foreach (var t in pair) foreach (double share in kShares) if (lift(new[] { t }, false, share)) break;
