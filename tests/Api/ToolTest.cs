@@ -906,6 +906,22 @@ internal static class ToolTest
             Check(covered > 100, "the land covers nothing, so this tests nothing"); Check(still == 0, $"{still} places are still covered"); Check(away == 0, $"{away} heights changed away from the roads"); Check(relief.parts.Count < 800, $"{relief.parts.Count} parts");
         });
 
+        // After each arrow, on land that is not flat: every road can be seen except those that the game puts into a tunnel, also in a ditch and beside raised land.
+        foreach (string type in new[] { "Diamond", "Cloverleaf", "Stack" }) for (int o = 1; o <= 8; o++) { int order = o; Test($"tool: each level can be seen, {type}, {order}", () =>
+        {
+            var city = new FakeCity { ground = v => 500 + 0.02 * v.x + 1.5 * Math.Sin(v.x / 90) * Math.Cos(v.z / 110) }; var c = Pick(type); c.Order(order, type); var a = Aim.At(city, new V(), c); var d = Plan(city, c, a, type); if (d == null) return; const double step = 3.5, high = 1000, low = -100; double half = 8; var ditch = Ditch.Of(d, city.Ground, n => 2 * half);
+            // Which pieces are tunnels: as in the game, by how deep they lie, and none when the ditch puts them on the ground.
+            Func<P, double> up = p => p.y - city.Ground(p.Flat); var strips = new List<Relief.Strip>(); double far = 0; int tunnels = 0; foreach (var r in d.roads)
+            {
+                var curve = new Curved(r.curve[0], r.curve[1], r.curve[2], r.curve[3]); double[] deep = { up(curve.At(0)), up(curve.At(0.5)), up(curve.At(1)) }; bool tunnel = ditch == null && deep.Max() <= -8 && deep.Min() <= -12; if (tunnel) { tunnels++; continue; } int n = Math.Max(1, (int)Math.Ceiling(curve.Length / 10));
+                for (int i = 0; i < n; i++) { P p = curve.At(i / (double)n), q = curve.At((i + 1) / (double)n); strips.Add(new Relief.Strip { from = p.Flat, to = q.Flat, fromY = p.y, toY = q.y, fromHalf = half, toHalf = half, walls = ditch == null && deep.Min() < -4 }); foreach (var e in new[] { p, q }) far = Math.Max(far, Math.Max(Math.Abs(e.x), Math.Abs(e.z))); }
+            }
+            int at = (int)((7000 - far - 90) / step), wide = (int)((2 * far + 180) / step) + 1; var first = new V(-7000, -7000); var was = new ushort[wide * wide]; for (int j = 0; j < wide; j++) for (int i = 0; i < wide; i++) was[i + j * wide] = (ushort)Math.Round((city.Ground(new V(first.x + (at + i) * step, first.z + (at + j) * step)) - low) / (high - low) * 65535);
+            Func<ushort[], int> hidden = h => { int r = 0; foreach (var s in strips) { V way = (s.to - s.from) * (1 / (s.to - s.from).Length), side = new V(way.z, -way.x); for (double t = 0.1; t < 1; t += 0.4) for (double o2 = -half; o2 <= half; o2 += 2) { V v = s.from + (s.to - s.from) * t + side * o2; double x = (v.x - first.x) / step - at, z = (v.z - first.z) / step - at; int i = (int)x, j = (int)z; x -= i; z -= j; Func<int, int, double> of = (p, q) => h[p + q * wide] * (high - low) / 65535 + low; if ((of(i, j) * (1 - x) + of(i + 1, j) * x) * (1 - z) + (of(i, j + 1) * (1 - x) + of(i + 1, j + 1) * x) * z > s.fromY + (s.toY - s.fromY) * t) r++; } } return r; };
+            var before = (ushort[])was.Clone(); if (ditch != null) new Relief(ditch, 25, at, at, wide, wide, before, first, new V(step, step), high, low); var relief = new Relief(ditch, 25, at, at, wide, wide, (ushort[])was.Clone(), first, new V(step, step), high, low, strips); int old = hidden(before), now = hidden(relief.heights);
+            Console.WriteLine($"  {type}, order {order}: is {d.layers}, {tunnels} of {d.roads.Count} pieces in a tunnel, hidden places of the others {old} before, {now} now"); Check(d.layers == order, $"order {d.layers} instead of {order}"); Check(now == 0, $"{now} places are hidden"); Check(tunnels > 0 == (order == 3 || order == 4), $"{tunnels} tunnels");
+        }); }
+
         // With slopes that the player has set, or where nothing helps, it ends as it began.
         Test("tool: held sizes when nothing helps", () =>
         {
