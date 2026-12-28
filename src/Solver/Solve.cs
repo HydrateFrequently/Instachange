@@ -313,9 +313,11 @@ namespace RampSolver
             public IEnumerable<KeyValuePair<double[], int>> After(int n, int place, int end) { for (int k = n + 1; k < end; k++) yield return new KeyValuePair<double[], int>(Pick(k, ref place), Flips(k)); }
 
             /// <summary>One try. It runs on several threads at once, so it only reads what is outside of it.</summary>
+            /// <summary>What it costs that the ramps don't bend along with a road, and so differ from each other.</summary>
+            private const double kUneven = 50;
             public Look Try(double[] at, int flips)
             {
-                var site = this.site; var inner = this.inner; bool street = site.bends.Any(b => b.road == "road");
+                var site = this.site; var inner = this.inner; bool curved = site.bends.Any(b => b.whole), street = site.bends.Any(b => b.road == "road");
                 Func<string, double> Get = name =>
                 {
                     int one = name.IndexOf('@'); if (one < 0) return at[Array.FindIndex(knobs, k => k.name == name)];
@@ -327,17 +329,17 @@ namespace RampSolver
                     // Where the land bends with a leg, a post may just miss its place: then what that adds to the ramps is spread otherwise.
                     string first = null; for (int way = 0; way == 0 || way < Warp.kWays && l.why != null && site.bends.Count > 0; way++)
                     {
-                        // One way more for a street: it is bent first, and the interchange laid beside it. For some types that is the first one.
-                        if (way == Warp.kWays - 1 && !street) break; bool laid = street && way == (recipe.squarely ? 0 : Warp.kWays - 1); site = laid ? Warp.Laid(this.site) : this.site; inner = !laid ? this.inner : site.flipped ? site.Turned() : site;
+                        // One way more for a street, and for a road that bends as a whole: it is bent first, and the interchange laid beside it. For some types with a street that is the first one.
+                        if (way == Warp.kWays - 1 && !street && !curved) break; bool all = curved && way == Warp.kWays - 1, laid = all || street && way == (recipe.squarely ? 0 : Warp.kWays - 1); site = laid ? Warp.Laid(this.site, all) : this.site; inner = !laid ? this.inner : site.flipped ? site.Turned() : site;
                         var b = recipe.build(inner, Get); string tight = b.why; if (site.lenient && b.plan == null) b = recipe.build(Nearest.Tight(inner), Get); if (site.flipped && b.plan != null) { b.plan = b.plan.Flipped(); b.plan.mirror = true; }
-                        if (b.plan != null) { b.plan.type = recipe.name; b.plan.bends = street && recipe.squarely ? Math.Max(0, way - 1) : way; b.plan.legsBend = this.site.bends.Count > 0; b.plan.hurry = site.hurry; b.plan.tighter = site.tighter; b.plan.order = site.swapped; if (!site.Star) foreach (var h in new[] { site.a, site.b }) if (h != null && !b.plan.legs.Any(x => x.middle.name == h.middle.name)) b.plan.legs.Add(h); if (b.plan.roadEnds.Count == 0) b.plan.roadEnds.AddRange(site.roadEnds); }
+                        if (b.plan != null) { b.plan.type = recipe.name; b.plan.bends = street && recipe.squarely ? Math.Max(0, way - 1) : way; b.plan.legsBend = this.site.bends.Count > 0; if (all) b.plan.malus += kUneven; b.plan.hurry = site.hurry; b.plan.tighter = site.tighter; b.plan.order = site.swapped; if (!site.Star) foreach (var h in new[] { site.a, site.b }) if (h != null && !b.plan.legs.Any(x => x.middle.name == h.middle.name)) b.plan.legs.Add(h); if (b.plan.roadEnds.Count == 0) b.plan.roadEnds.AddRange(site.roadEnds); }
                         if (site.lenient && b.plan != null)
                         {
                             if (b.plan.faults == null) b.plan.faults = new List<Fault>(); b.plan.Note(tight, 4); b.plan.Note(slanted, 1 + slant / 5);
                             l.why = Nearest.Judge(site, recipe, b.plan, flips);
                         }
                         else l.why = b.why ?? Judge(site, recipe, b.plan, flips);
-                        if (way == 0) first = l.why; if (way == 0 || l.why == null) l.plan = b.plan; if (!street && b.plan?.warped != true) break; // it failed before anything was bent, or has too little room: it would again
+                        if (way == 0) first = l.why; if (way == 0 || l.why == null) l.plan = b.plan; if (!street && b.plan?.warped != true && !(curved && b.plan != null)) break; // it failed before anything was bent, or has too little room: it would again
                     }
                     l.why = l.why == null ? null : first;
                 }

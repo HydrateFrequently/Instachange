@@ -8,7 +8,9 @@ namespace RampSolver
     public sealed class Bent
     {
         public string road; public int way; public Track line;
-        internal Bent Mirrored() => new Bent { road = road, way = way, line = line.Mirrored() };
+        /// <summary>Its road bends as a whole, also where the interchange is: see Warp.Whole.</summary>
+        internal bool whole;
+        internal Bent Mirrored() => new Bent { road = road, way = way, line = line.Mirrored(), whole = whole };
     }
 
     /// <summary>
@@ -263,6 +265,14 @@ namespace RampSolver
         {
             var line = Of(site, road, way, out int on); var r = new Road(line, on); double h = r.Heading(0); if (road == "A" && site.arms < 180) { site.a.middle.At(0, out h); h += way > 0 ? Ends.Half(site) : Math.PI - Ends.Half(site); } var l = Pulled(r, r.At(0) + V.Along(h) * ahead + V.Right(h) * aside, road == "road"); if (l == null) return null;
             var bent = Line(line, on, l.Value, kOn, road == "road"); site.bends.Add(new Bent { road = road, way = way, line = bent }); Lay(site, road, On(Lines(site).First(x => x.Key == road).Value, way, on > 0 ? bent.Last - line.Last : line.first - bent.first)); return r.End(l.Value);
+        }
+
+        /// <summary>The recipes lay a road that bends as a whole as if it was straight, and each of its sides bends with everything beside it, as a leg that is pulled does.</summary>
+        internal static void Whole(Site site, string road)
+        {
+            var was = Lines(site).First(x => x.Key == road).Value;
+            foreach (int way in new[] { 1, -1 }) if ((way < 0 || road != "B" || !site.ends) && !site.bends.Any(b => b.road == road && b.way == way)) site.bends.Add(new Bent { road = road, way = way, line = Of(site, road, way, out _), whole = true });
+            V at = was.At(0, out double h); var line = was.Part(was.first, was.Last); line.radius = 1e9; line.p = line.p.Select((_, i) => at + V.Along(h) * line.Station(i)).ToArray(); line.heading = line.p.Select(_ => h).ToArray(); Lay(site, road, line);
         }
 
         private static void Lay(Site site, string road, Track line) { if (road == "road") site.road = line; else (road == "A" ? site.a : site.b).middle = line; }
