@@ -20,6 +20,8 @@ internal sealed class Player
     private bool Settled { get { var x = typeof(InterchangeTool).GetProperty("Settled", kAll); return x == null ? !Get<bool>("m_Relax") && !Get<Planner>("m_Planner").Busy : (bool)x.GetValue(tool); } }
     public void Put(string name, object v) => typeof(InterchangeTool).GetField(name, kAll).SetValue(tool, v);
     public void Call(string name) => typeof(InterchangeTool).GetMethod(name, kAll, null, Type.EmptyTypes, null).Invoke(tool, null);
+    /// <summary>What the panel is told now.</summary>
+    public string State => (string)typeof(PanelSystem).GetMethod("State", kAll).Invoke(panel, null);
     public Choice Choice => tool.choice; public double away = 1100;
     /// <summary>Which plans the game takes. It says so only some frames after it was shown.</summary>
     public Func<Drawn, bool> takes = p => true;

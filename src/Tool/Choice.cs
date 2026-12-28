@@ -843,17 +843,17 @@ namespace Instachange
         }
         /// <summary>
         /// A setting that is changed in the panel. Where some have a size of their own these go by as much as all others, as when all are pulled on the map (see Drag): what was changed alone stays different by as much
-        /// (owner, 27 December 2026). A road end that is joined to another road stays there. shown: the plan the change begins from, or null. ended: it stops before the value, because one of those can go no further.
+        /// (owner, 27 December 2026). A road end that is joined to another road stays there. step: as in Fix. shown: the plan the change begins from, or null. ended: it stops before the value, because one of those can go no further.
         /// </summary>
-        public bool Slide(string name, double value, Drawn shown, out bool ended)
+        public bool Slide(string name, double value, Drawn shown, out bool ended, double step = 0)
         {
-            if (!Slides(name, value, shown, out ended)) return false; if (m_KinFor == "set " + name && Fixed(name, out double now)) Keeps(name, now, m_UsedWas); return true;
+            if (!Slides(name, value, shown, step, out ended)) return false; if (m_KinFor == "set " + name && Fixed(name, out double now)) Keeps(name, now, m_UsedWas); return true;
         }
-        private bool Slides(string name, double value, Drawn shown, out bool ended)
+        private bool Slides(string name, double value, Drawn shown, double step, out bool ended)
         {
-            ended = false; bool first = m_KinFor != "set " + name; if (shown != null && !shown.Broken) Along("set " + name, name, shown); var row = Sheet.Find(Shape, name); if (row == null || row.toggle || name.IndexOf('@') >= 0 || double.IsNaN(value)) return Fix(name, value);
+            ended = false; bool first = m_KinFor != "set " + name; if (shown != null && !shown.Broken) Along("set " + name, name, shown); var row = Sheet.Find(Shape, name); if (row == null || row.toggle || name.IndexOf('@') >= 0 || double.IsNaN(value)) return Fix(name, value, step);
             var own = m_Own.Where(x => x.Key.StartsWith(name + "@", StringComparison.Ordinal) && !m_Own.ContainsKey(x.Key.Replace(name + "@", Settings.kLedFrom + "@")) && !(shown != null && shown.snapped.Any(e => e.own == x.Key))).ToList();
-            double was = 0; if (own.Count == 0 || !Fixed(name, out was) && !Held(name, out was) && !(shown != null && shown.used.TryGetValue(name, out was))) return Fix(name, value);
+            double was = 0; if (own.Count == 0 || !Fixed(name, out was) && !Held(name, out was) && !(shown != null && shown.used.TryGetValue(name, out was))) return Fix(name, value, step);
             // From how they lie in the plan where this slider was taken, not from what was asked for: larger loops may have pushed them all further.
             if (m_KinFor == "set " + name)
             {
@@ -862,7 +862,7 @@ namespace Instachange
             }
             // Where the first of them reaches the end of its slider all stop, or the difference would be lost.
             double by = value - was; foreach (double x in own.Select(x => x.Value).Concat(new[] { was })) if (x >= row.least && x <= row.most) by = Math.Max(row.least - x, Math.Min(row.most - x, by));
-            if (!Fix(name, was + by)) return false; Fixed(name, out double now); foreach (var x in own) Fix(x.Key, x.Value + now - was, kFine); ended = Math.Abs(now - Math.Max(row.least, Math.Min(row.most, value))) > row.step * 0.51; return true;
+            if (!Fix(name, was + by, step)) return false; Fixed(name, out double now); foreach (var x in own) Fix(x.Key, x.Value + now - was, kFine); ended = Math.Abs(now - Math.Max(row.least, Math.Min(row.most, value))) > row.step * 0.51; return true;
         }
 
         /// <summary>

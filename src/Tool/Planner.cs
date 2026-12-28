@@ -26,6 +26,8 @@ namespace Instachange
 
         /// <summary>Told of each question, only to record a pull in a build with GameTest.</summary>
         public Action<JObject> Asking;
+        /// <summary>Before each question: what else looks for something makes way.</summary>
+        public Action Starting;
 
         public bool Busy { get { lock (m_Lock) return m_Now != null && !m_Done; } }
 
@@ -34,7 +36,7 @@ namespace Instachange
         /// known: the question for a shape that fitted here with the same settings, see Known, or null. It is asked first, and only when it doesn't fit any more the search begins.
         public void Start(JObject question, Aim aim, double rotation, bool calm = false, Drawn shown = null, Preset.Shape like = null, JObject known = null)
         {
-            Asking?.Invoke(question); var s = new Search { aim = aim, rotation = rotation, shown = calm && Calm.s_Like == Calm.Like.Now ? shown : null, near = Calm.s_Tries.value >= Calm.s_Tries.most ? double.MaxValue : Calm.s_Tries.value };
+            Starting?.Invoke(); Asking?.Invoke(question); var s = new Search { aim = aim, rotation = rotation, shown = calm && Calm.s_Like == Calm.Like.Now ? shown : null, near = Calm.s_Tries.value >= Calm.s_Tries.most ? double.MaxValue : Calm.s_Tries.value };
             lock (m_Lock) { m_Marking?.Cancel(); m_Marking = null; m_Now?.stop.Cancel(); m_Now = s; m_New = null; m_Near = null; m_Done = false; m_Reason = null; }
             lock (m_Shapes) foreach (var x in m_Shapes.Where(x => !x.Value.plan.IsCompleted && x.Key != like?.question).ToList()) { x.Value.stop.Cancel(); m_Shapes.Remove(x.Key); } // those for the panel make way
             Run(s, question, like == null ? null : Open(like, false), like?.icon, known, like != null || calm && (shown == null || s.near <= 0));
@@ -126,7 +128,7 @@ namespace Instachange
             {
                 // What is wrong with the plan that is shown. Without one, the reason that is nearest to a solution: what lacks only some metres comes first.
                 var r = near != null ? near.worst : (o["problems"] ?? new JArray()).Concat(o["refused"] ?? new JArray()).OrderBy(x => (int?)x["missing_m"] ?? int.MaxValue).FirstOrDefault();
-                reason = Reason.Of((string)r?["code"] ?? "no_fit", r == null ? null : (r["type"] == null ? "" : r["type"] + ": ") + r["text"], (int?)r?["missing_m"] ?? 0);
+                reason = Reason.Of(r) ?? Reason.Of("no_fit", null, 0);
             }
             lock (m_Lock) { if (m_Now != s) return; if (plans.Count > 0) m_New = plans; if (near != null && m_Near?.key != near.key) m_Near = near; m_Done = done; m_Reason = reason; }
         }

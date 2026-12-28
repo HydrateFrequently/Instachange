@@ -50,13 +50,13 @@ namespace Instachange
 
         private string State()
         {
-            var t = m_Tool; var c = t.choice; var plan = t.Plan; var aim = t.Target; var why = t.Refused; bool dragging = t.Dragging(out string knob, out double value);
+            var t = m_Tool; var c = t.choice; var plan = t.Plan; var aim = t.Target; var why = t.Why; var wrong = t.Wrong; var ways = t.InTheWay; bool dragging = t.Dragging(out string knob, out double value);
             var o = new JObject
             {
                 ["placed"] = t.Placed, ["placeable"] = t.CanPlace, ["key"] = OptionsPage.FreezeKey, ["undo"] = t.Undoes, ["done"] = t.Done(out int lost), ["lost"] = lost, ["type"] = c.type?.name, ["mixed"] = c.IsMixed, ["found"] = c.type == null && plan != null ? Catalog.Title(Catalog.Of(plan.type)?.title ?? plan.type, plan.flipped) : null,
                 ["place"] = aim == null ? (t.JustBuilt ? "built" : "none") : aim.Free ? "free" : aim.links.Count > 0 ? aim.highway != null ? "crossing" : "joined" : aim.star != null || aim.second != null || aim.crossing != null ? "crossing" : aim.highway != null ? "highway" : "ends",
-                ["searching"] = t.Searching, ["refused"] = why?.title, ["missing"] = why?.missing ?? 0, ["advice"] = why?.advice, ["a"] = why?.a, ["b"] = why?.b, ["past"] = why != null && plan == null && t.Last != null, ["near"] = why != null && plan != null, ["ready"] = t.Buildable, ["over"] = t.Over, ["ended"] = t.Ended, ["overLocked"] = t.Over != null && c.Locked(t.Over) != null, ["variant"] = t.Variant,
-                ["rotation"] = Math.Round(c.rotation), ["angle"] = Math.Round(c.angle), ["leastAngle"] = c.LeastAngle, ["mostAngle"] = c.MostAngle, ["lanes"] = c.LanesAt(aim), ["leastLanes"] = c.LeastLanesAt(aim), ["mostLanes"] = c.MostLanesAt(aim), ["through"] = (int)c.through, ["onAvenue"] = c.OnAvenue(aim) || aim != null && aim.IsAvenue, ["roadLanes"] = c.roadLanes, ["roadMost"] = c.Joins != "road" || aim?.crossing != null ? 0 : aim?.roadMost ?? Choice.kRoads.Length, ["gap"] = c.GapAt(aim), ["leastGap"] = c.LeastGap(aim), ["elevation"] = c.elevation, ["lowest"] = Limits.kLowest, ["highest"] = Limits.kHighest, ["joins"] = aim?.Joins(c) ?? c.Joins,
+                ["searching"] = t.Searching, ["refused"] = why?.title, ["missing"] = why?.missing ?? 0, ["advice"] = why?.advice, ["a"] = why?.a, ["b"] = why?.b, ["past"] = why != null && plan == null && t.Last != null, ["near"] = why != null && plan != null, ["others"] = t.Refused != null && c.Holds, ["ready"] = t.Buildable, ["over"] = t.Over, ["ended"] = t.Ended, ["overLocked"] = t.Over != null && c.Locked(t.Over) != null, ["variant"] = t.Variant,
+                ["rotation"] = Math.Round(c.rotation), ["angle"] = Math.Round(c.angle, 1), ["leastAngle"] = c.LeastAngle, ["mostAngle"] = c.MostAngle, ["lanes"] = c.LanesAt(aim), ["leastLanes"] = c.LeastLanesAt(aim), ["mostLanes"] = c.MostLanesAt(aim), ["through"] = (int)c.through, ["onAvenue"] = c.OnAvenue(aim) || aim != null && aim.IsAvenue, ["roadLanes"] = c.roadLanes, ["roadMost"] = c.Joins != "road" || aim?.crossing != null ? 0 : aim?.roadMost ?? Choice.kRoads.Length, ["gap"] = Math.Round(c.GapAt(aim), 1), ["leastGap"] = c.LeastGap(aim), ["elevation"] = c.elevation, ["lowest"] = Limits.kLowest, ["highest"] = Limits.kHighest, ["joins"] = aim?.Joins(c) ?? c.Joins,
                 ["compact"] = c.compact, ["flow"] = c.flow, ["low"] = c.low, ["tidy"] = c.tidy, ["realistic"] = c.realistic, ["snapRoads"] = c.snapRoads, ["snapEnds"] = c.snapEnds, ["legs"] = (int)t.Legs, ["anyFixed"] = c.Changed(aim) || c.Holds, ["auto"] = c.auto, ["advanced"] = t.Advanced, ["holds"] = c.Holds, ["spokes"] = c.spokes, ["many"] = c.Many(aim), ["leastSpokes"] = c.LeastSpokes, ["mostSpokes"] = Choice.kMostSpokes, ["hasSpokes"] = c.TakesSpokes(aim), ["hasAngle"] = (aim == null || aim.TakesAngle) && !c.Many(aim), ["hasLanes"] = aim == null || aim.TakesLanes(c), ["hasGap"] = aim == null || aim.Free,
                 ["bend"] = c.bend, ["bendSplit"] = c.Split(false), ["secondBendSplit"] = c.Split(true), ["secondBend"] = c.secondBend, ["mostBend"] = c.MostBend, ["hasBend"] = (aim == null || aim.TakesBend) && !c.Many(aim), ["hasSecondBend"] = (aim == null || aim.TakesSecondBend) && !c.Many(aim)
             };
@@ -72,9 +72,14 @@ namespace Instachange
             {
                 if (!Sheet.Counts(r.name, aim, c.type, now)) continue;
                 bool held = c.Fixed(r.name, out double v); if (!held && !c.Held(r.name, out v)) v = last != null && last.used.TryGetValue(r.name, out double used) ? used : c.Unset(r); if (dragging && knob == r.name && !t.Alone) v = value;
-                var row = new JObject { ["name"] = r.name, ["section"] = r.section, ["unit"] = r.unit, ["least"] = r.least, ["most"] = r.most, ["step"] = r.step, ["toggle"] = r.toggle, ["value"] = Math.Round(r.name == Settings.kStub ? Math.Max(r.least, v) : v, 1), ["fixed"] = held || c.Owned(r.name).Count > 0, ["main"] = main.Contains(r.name), ["advised"] = advised?.Contains(r.name) == true, ["idle"] = r.name.StartsWith("lane_", StringComparison.Ordinal) && aim?.second == null && c.LanesAt(aim) < 3 };
+                var row = new JObject { ["name"] = r.name, ["section"] = r.section, ["unit"] = r.unit, ["least"] = r.least, ["most"] = r.most, ["step"] = r.step, ["toggle"] = r.toggle, ["value"] = Math.Round(r.name == Settings.kStub ? Math.Max(r.least, v) : v, 1), ["fixed"] = held || c.Owned(r.name).Count > 0, ["main"] = main.Contains(r.name), ["advised"] = advised?.Contains(r.name) == true || ways.Contains(r.name), ["idle"] = r.name.StartsWith("lane_", StringComparison.Ordinal) && aim?.second == null && c.LanesAt(aim) < 3 };
                 var reach = t.Marks(r.name, out bool fresh); if (reach != null && !r.toggle) { row["from"] = Math.Round(reach[0], 1); row["to"] = Math.Round(reach[1], 1); row["fresh"] = fresh; }
                 rows.Add(row);
+            }
+            if (wrong != null)
+            {
+                var x = new JObject { ["name"] = wrong.name, ["value"] = Math.Round(wrong.value, 2), ["typed"] = wrong.typed, ["why"] = wrong.why?.title, ["missing"] = wrong.why?.missing ?? 0, ["busy"] = t.Blaming }; if (wrong.beyond) { x["least"] = Math.Round(wrong.least, 1); x["most"] = Math.Round(wrong.most, 1); } else if (t.Fitting is double fits) x["nearest"] = Math.Round(fits, 2);
+                o["wrong"] = x; o["ways"] = new JArray(ways);
             }
             var squares = Preset.Of(c.IsMixed ? t.TileType : c.type?.name); if (squares.Count > 0) o["presets"] = new JArray(squares.Select(x => new JObject { ["name"] = x.name, ["icon"] = x.Icon, ["on"] = c.Is(x) && t.Suits(x), ["off"] = !t.Suits(x), ["square"] = !x.Fits(c, aim) }));
             o["mirror"] = Preset.Mirror(c.Joins, c.left, c.flip); o["rows"] = rows; return o.ToString(Formatting.None);
@@ -121,8 +126,9 @@ namespace Instachange
             var t = m_Tool; if (!t.Active) return;
             if (t.Dragging(out string knob, out double value))
             {
+                if (!t.GameTells && t.Why is Reason red) { m_Main.color = TooltipColor.Error; m_Main.icon = null; m_Main.value = Say(red.title); AddMouseTooltip(m_Main); }
                 if (t.Joined is string end) { m_Kind.value = Say(end); AddMouseTooltip(m_Kind); if (t.Held) return; }
-                if (t.Stopped) { m_Kind.value = Say("NO_ROOM"); AddMouseTooltip(m_Kind); }
+                if (t.Stopped) { m_Kind.value = Say("NO_ROOM"); AddMouseTooltip(m_Kind); } if (t.Stops is string stops) { m_Note.value = Say(stops); AddMouseTooltip(m_Note); }
                 if (t.OverRamp) { if (value > 0) { m_Size.value = Say("PULLED", (int)value); AddMouseTooltip(m_Size); } return; }
                 if (t.Unbent is string stopped) { m_Kind.value = Say(stopped); AddMouseTooltip(m_Kind); return; }
                 if (t.Led) { m_Size.value = Say("LED"); AddMouseTooltip(m_Size); return; }
@@ -145,14 +151,14 @@ namespace Instachange
                 }
                 return;
             }
-            var why = t.Refused; bool near = why != null && t.Plan != null; if (near && t.Placed) return; // the game and the panel say what is wrong
+            var why = t.Why; bool near = why != null && t.Plan != null; if (near && (t.Placed && t.Buildable || t.GameTells && (t.Placed || t.Refused == null))) return; // the game says what is wrong
             string code = why?.title; int missing = why?.missing ?? 0; m_Main.color = code != null ? TooltipColor.Error : TooltipColor.Info; m_Main.icon = null;
             if (t.Target == null) m_Main.value = Say(t.Done(out _) ?? "POINT");
             else if (code != null) m_Main.value = Say(code);
             else if (t.Buildable) { if (t.Placed) return; m_Main.value = Say("PIN"); m_Main.icon = "Media/Mouse/LMB.svg"; }
             else if (t.Shown && !t.Searching) return; // the game says what is wrong
             else m_Main.value = Say("SEARCHING");
-            AddMouseTooltip(m_Main); if (near) { m_Note.value = Say("PIN"); AddMouseTooltip(m_Note); }
+            AddMouseTooltip(m_Main); if (near && !t.Placed) { m_Note.value = Say("PIN"); AddMouseTooltip(m_Note); }
             else if (code != null && missing > 0) { m_Note.value = Say("MISSING", missing); AddMouseTooltip(m_Note); }
             else if (t.Shown && t.Zoned > 0) { m_Note.value = Say("ZONED", t.Zoned); AddMouseTooltip(m_Note); }
         }

@@ -1,4 +1,7 @@
+using System.Collections.Generic;
+using System.Linq;
 using System.Text.RegularExpressions;
+using Newtonsoft.Json.Linq;
 using RampSolver;
 
 namespace Instachange
@@ -45,6 +48,29 @@ namespace Instachange
                 default: return new string[0];
             }
         }
+
+        /// <summary>What is wrong with a plan that breaks rules, from its worst fault as the answer has it, see Drawn.worst. Null without one.</summary>
+        public static Reason Of(JToken worst) => worst == null ? null : Of((string)worst["code"] ?? "no_fit", (worst["type"] == null ? "" : worst["type"] + ": ") + worst["text"], (int?)worst["missing_m"] ?? 0);
+
+        /// <summary>
+        /// Why the game takes none of the plans. kinds: names of the game's own errors (Game.Tools.ErrorType) that it marks on the map. What a player can do about comes first, and without a mark that we know it only
+        /// says that the game doesn't take it.
+        /// </summary>
+        public static Reason Game(IEnumerable<string> kinds)
+        {
+            var all = new HashSet<string>(kinds); foreach (var x in s_Game) if (x.kinds.Any(all.Contains)) return new Reason { title = x.title, advice = x.advice, said = "the game: " + string.Join(", ", all) };
+            return new Reason { title = "game_no", advice = "DO_place", said = "the game: " + (all.Count == 0 ? "no mark" : string.Join(", ", all)) };
+        }
+
+        private static readonly (string title, string advice, string[] kinds)[] s_Game =
+        {
+            ("no_money", "DO_no_money", new[] { "NotEnoughMoney" }), ("not_owned", "DO_not_owned", new[] { "ExceedsCityLimits" }), ("in_water", "DO_in_water", new[] { "InWater", "NotOnShoreline" }),
+            ("in_the_way", "DO_in_the_way", new[] { "OverlapExisting", "AlreadyExists", "AlreadyUpgraded", "BlocksConnection", "ExceedsLotLimits" }), ("too_close", "DO_too_close", new[] { "NotEnoughClearance", "LowElevation" }),
+            ("too_steep", "DO_game_steep", new[] { "SteepSlope" }), ("too_tight", "DO_game_tight", new[] { "TightCurve" }), ("game_shape", "DO_game_shape", new[] { "InvalidShape", "ShortDistance", "LongDistance", "SmallArea" }),
+        };
+
+        /// <summary>A road should join one that is there and doesn't. The game takes that, and we don't build it.</summary>
+        public static readonly Reason Loose = new Reason { title = "not_joined", advice = "DO_not_joined", said = "a road end does not join" };
 
         /// <summary>code: one of docs/interface.md. said: the solver's sentence.</summary>
         public static Reason Of(string code, string said, int missing)

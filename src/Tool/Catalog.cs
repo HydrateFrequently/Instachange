@@ -197,6 +197,14 @@ namespace Instachange
             "DO_outside", "Move further in.",
             "DO_no_fit", "Change the sizes, or reset them.",
             "DO_place", "Try another spot or type.",
+            // What the game itself refuses, see Reason.Game.
+            "game_no", "The game can't build this here", "game_shape", "The game can't build this shape", "DO_game_shape", "Change a size a little, or turn it.",
+            "no_money", "Not enough money", "DO_no_money", "Try a smaller type.", "not_owned", "Outside your map tiles", "DO_not_owned", "Buy the tile first, or move it.",
+            "in_water", "In water", "DO_in_water", "Raise “Elevation”, or try another spot.", "too_close", "Too close to another road", "DO_too_close", "Raise “Clearance, existing”, or turn it.",
+            "DO_game_steep", "Lower “Steepest ramp”, or try flatter land.", "DO_game_tight", "Make the curves larger.",
+            "not_joined", "A road end doesn't connect", "DO_not_joined", "Pull that road end, or try another spot.",
+            // A number that doesn't fit, see Wrong.cs.
+            "WRONG", "{A} doesn't fit", "RANGE", "Goes from {A} to {B}.", "NEAREST", "Nearest that fits: {A}.", "WAY", "Or change “{A}”.", "WAY_ONLY", "Change “{A}”.", "WAYS", "Or change what is yellow.", "WAYS_ONLY", "Change what is yellow.", "LOOKING", "Looking for what fits.", "TYPE", "Click to type a number.",
             "DO_question", "Reset the settings.",
             "HIGHWAYS", "Highways", "HIGHWAYS_HINT", "Lanes, crossing angle, curves and road ends", "RAMPS", "Ramps", "RAMPS_HINT", "Loops, flyovers, outer ramps and ramp ends",
         };

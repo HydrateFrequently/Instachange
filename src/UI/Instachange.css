@@ -29,6 +29,14 @@
 .instachange-slider.instachange-narrow { margin: 0 2rem; }
 .instachange-nudge { width: 17rem; height: 17rem; padding: 0; display: flex; align-items: center; justify-content: center; border-radius: 3.4rem; font-size: var(--fontSizeS); }
 .instachange-number { width: 48rem; text-align: right; font-size: var(--fontSizeXS); color: var(--textColor); }
+/* The number is a field to type in. Its box is as wide as the number was and takes no room: only the colour of its edge changes. */
+.instachange-number { height: 17rem; box-sizing: border-box; padding: 0 2rem 0 0; line-height: 15rem; border: 1rem solid transparent; border-radius: 3.4rem; white-space: nowrap; overflow: hidden; }
+.instachange-typed:hover { border-color: rgba(255, 255, 255, 0.4); }
+.instachange-number.instachange-typing { opacity: 1; outline: none; background-color: rgba(0, 0, 0, 0.4); border-color: var(--accentColorNormal); }
+.instachange-number.instachange-bad { border-color: #ff7466; }
+.instachange-number.instachange-way { border-color: var(--highlightYellow); }
+.legacy-interface .instachange-number.instachange-bad { border-color: var(--negativeColor); }
+.legacy-interface .instachange-number.instachange-way { border-color: var(--warningColor); }
 .instachange-lock { width: 17rem; margin-left: 2rem; display: flex; justify-content: flex-end; }
 /* Its picture is smaller than the button, and ends where the rows end. */
 .instachange-lock-button { flex: 0 0 auto; margin-right: -4.5rem; width: 20.6rem; height: 20.6rem; opacity: 0.5; }

@@ -22,8 +22,6 @@ namespace Instachange
 
     public partial class InterchangeTool
     {
-        private EntityQuery m_Icons;
-
         /// <summary>The points for sizes, and where a ramp is held. The ones that only offer to bend a ramp are left out: they have no value yet.</summary>
         internal IReadOnlyList<Drawn.Handle> Handles => m_Handles.Where(h => h.knob != RampSolver.Pull.kAside || m_HandlesOf != null && m_HandlesOf.pulls.TryGetValue(h.track, out var u) && System.Math.Abs(u.came) > 0.5).ToList();
         internal bool Opened => m_Placed;
@@ -52,18 +50,6 @@ namespace Instachange
         {
             Set("placed", 0); Set("advanced", 0); choice.FreeAll(); choice.rotation = 0; choice.lanes = 3; choice.avenueLanes = 2; choice.roadLanes = 2; choice.through = Through.Highway; choice.auto = false; choice.variant = 1; choice.spokes = Choice.kUsualSpokes;
             choice.compact = choice.flow = choice.low = choice.tidy = choice.realistic = choice.snapRoads = true; choice.snapEnds = false; Legs = Legs.Curve; choice.angle = Math.Max(choice.LeastAngle, Math.Min(choice.MostAngle, 90)); m_Old = null; m_BuiltAt = null; Forget();
-        }
-
-        /// <summary>What the game marks in the preview: kind of error, and where.</summary>
-        internal List<KeyValuePair<string, float3>> Marked()
-        {
-            if (m_Icons == default) m_Icons = GetEntityQuery(ComponentType.ReadOnly<Icon>(), ComponentType.ReadOnly<Temp>(), ComponentType.ReadOnly<PrefabRef>(), ComponentType.Exclude<Deleted>()); var r = new List<KeyValuePair<string, float3>>();
-            using (var all = m_Icons.ToEntityArray(Allocator.Temp)) foreach (var e in all)
-            {
-                var prefab = EntityManager.GetComponentData<PrefabRef>(e).m_Prefab; if (!EntityManager.HasComponent<ToolErrorData>(prefab)) continue; var icon = EntityManager.GetComponentData<Icon>(e);
-                if (icon.m_Priority >= IconPriority.Error) r.Add(new KeyValuePair<string, float3>(EntityManager.GetComponentData<ToolErrorData>(prefab).m_Error.ToString(), icon.m_Location));
-            }
-            return r;
         }
 
         /// <summary>The kinds of error, how often each stands there, and where the first of each is, from the middle of the interchange. Never a place in the city.</summary>

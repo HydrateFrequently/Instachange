@@ -20,6 +20,7 @@ const OPTIONS = "game-ui/game/components/tool-options/";
 const { Section } = parts(OPTIONS + "mouse-tool-options/mouse-tool-options.tsx", "Section");
 const { ToolButton, StepToolButton } = parts(OPTIONS + "tool-button/tool-button.tsx", "ToolButton", "StepToolButton");
 const { Slider } = parts("game-ui/common/input/slider/slider.tsx", "Slider");
+const { TextInput } = parts("game-ui/common/input/text/text-input.tsx", "TextInput");
 const { Checkbox } = parts("game-ui/common/input/toggle/checkbox/checkbox.tsx", "Checkbox");
 const { AutoNavigationScope } = parts("game-ui/common/focus/auto-navigation-scope.tsx", "AutoNavigationScope");
 const { activeTool$ } = window["cs2/bindings"].tool, options = getModule(OPTIONS + "tool-options-panel.module.scss", "classes");
@@ -57,6 +58,8 @@ function useTexts() {
 }
 
 const number = v => String(v).replace(/\B(?=(\d{3})+(?!\d))/g, "\u2009");
+const radius = (t, v) => Math.abs(v) < 0.1 ? t("STRAIGHT") : `${number(Math.round(100 / Math.abs(v)) * 10)} m`;
+const says = (row, v) => row.text ? row.text(v) : shown({ ...row, value: Math.round(v * 10) / 10 });
 const shown = r => r.name === "corners" ? String(r.value + 1) : r.unit === "°" ? `${r.value}°` : r.unit ? `${r.value} ${r.unit}` : String(r.value);
 
 // ---- the place of the panel ----
@@ -155,6 +158,26 @@ function Nudge({ sign, off, onSelect, onRun }) {
 }
 const kHold = 500, kAgain = 200, kFrames = 4;
 
+/** A number that was typed, or null when it is none: with a comma or a point, and whatever unit stands behind it. */
+export function typed(text) { const m = /[-\u2212]?\d+(?:\.\d+)?|[-\u2212]?\.\d+/.exec(String(text).replace(/(\d)[\s\u2009](?=\d{3}(?!\d))/g, "$1").replace(",", ".")); return m ? Number(m[0].replace("\u2212", "-")) : null; }
+
+/**
+ * The number beside a slider. A click makes it a field to type in (owner, 28 December 2026: "Makes it faster for a power user by directly inputing the right number"). Enter takes what was typed, with one search. Esc, or a click
+ * elsewhere, leaves all as it was. It is as wide and high as the number, so nothing moves. mark: "bad" for a number that doesn't fit, "way" for one that is in the way of it.
+ */
+function Field({ text, raw, dim, mark, tooltip, onType }) {
+    const [held, hold] = useState(null), ref = useRef(null), last = useRef(""), open = held !== null;
+    useLayoutEffect(() => { const e = ref.current; if (!open || !e) return; e.focus && e.focus(); e.setSelectionRange && e.setSelectionRange(0, last.current.length); }, [open]);
+    const className = "instachange-number" + (dim && !mark ? " instachange-dim" : "") + (mark ? " instachange-" + mark : "");
+    if (!onType) return h("div", { className }, text);
+    const change = e => { last.current = e.target.value; hold(e.target.value); };
+    // The game's field lets go of the focus first and tells of the key after that, so what was typed is kept beside it.
+    const key = e => { if (e.keyCode !== 13) return; const v = typed(last.current); if (v !== null && last.current !== raw) onType(v); };
+    return open
+        ? h(TextInput, { ref, className: className + " instachange-typing", value: held, maxLength: 8, onChange: change, onBlur: () => hold(null), onKeyDown: key })
+        : h(Tooltip, { tooltip }, h("div", { className: className + " instachange-typed", onClick: () => { last.current = raw; hold(raw); } }, text));
+}
+
 /** One size: its slider with a step to each side, its value, and a lock that says who chose it. off: the place under the pointer decides it. The row stays, so that nothing below it jumps. */
 function SizeRow({ row, texts, name, about, onSet, onFree, auto, off }) {
     const [value, send, moving] = useSlide(row.value, row.step, onSet || (x => set("fix:" + row.name, x)));
@@ -171,7 +194,7 @@ function SizeRow({ row, texts, name, about, onSet, onFree, auto, off }) {
             : h(Fragment, null, h(Nudge, { sign: "\u2212", off: value <= row.least, onSelect: () => put(less), onRun: () => send(less) }),
                 h("div", { className: "instachange-slider instachange-narrow" }, h(Marks, { row }), h(Slider, { className: "instachange-bar", value, start: row.least, end: row.most, onChange: send })),
                 h(Nudge, { sign: "+", off: value >= row.most, onSelect: () => put(more), onRun: () => send(more) })),
-        h("div", { className: "instachange-number" + (fixed ? "" : " instachange-dim") }, row.toggle ? "" : row.text ? row.text(value) : shown({ ...row, value: Math.round(value * 10) / 10 })),
+        h(Field, { text: row.toggle ? "" : says(row, row.asked !== undefined && !moving ? row.asked : value), raw: row.raw ? row.raw(value) : String(Math.round(value * 10) / 10), dim: !fixed, mark: moving ? "" : row.mark, tooltip: texts.t("TYPE"), onType: !row.toggle && !row.words && (v => set("type:" + row.name, row.of ? row.of(v) : v)) }),
         onSet && !onFree ? h("div", { className: "instachange-lock" })
             : h(Tooltip, { tooltip: texts.t(row.fixed ? "FIXED" : auto ? "FREE" : "HELD") }, h("div", { className: "instachange-lock" }, h(Button, { variant: "icon", tinted: true, src: row.fixed ? LOCK : OPEN, className: "instachange-lock-button" + (row.fixed ? " instachange-on" : ""), onSelect: () => onFree ? (row.fixed ? onFree() : onSet(row.value, click)) : click((row.fixed ? "free:" : "fix:") + row.name, row.value) }))));
 }
@@ -192,16 +215,31 @@ function Squares({ s, texts }) {
 function Title({ children }) { return h("div", { className: "instachange-title" }, h("div", { className: "instachange-rule instachange-short" }), children, h("div", { className: "instachange-rule" })); }
 function Group({ title, children }) { return h("div", { className: "instachange-part" }, title && h(Title, null, title), children); }
 
+/** What the panel calls a number. */
+function called(s, texts, name) {
+    const road = s.joins === "road", end = s.joins === "end", { t } = texts;
+    switch (name) {
+        case "size": return t("SIZE"); case "gap": return t("GAP"); case "angle": return t("ANGLE"); case "spokes": return t("SPOKES"); case "roadLanes": return t("ROAD_LANES"); case "lanes": return t(road ? s.onAvenue ? "AVENUE_LANES" : "HIGHWAY_LANES" : "LANES");
+        case "bend": return t(road ? "BEND_HIGHWAY" : end ? "BEND_THROUGH" : "BEND_FIRST"); case "secondBend": return t(road ? "BEND_ROAD" : end ? "BEND_ENDING" : "BEND_SECOND"); default: return texts.setting(name);
+    }
+}
+
 function Status({ s, texts }) {
-    const { t } = texts, p = s.plan, word = x => isNaN(x) ? texts.setting(x) : x; // a number, or a setting's name
-    const [kind, text] = s.over ? ["bad", t(`OVER_${s.over}`)] : s.near && s.ready ? ["good", t(p && !p.clear ? "POSSIBLE" : "NEAR_READY")] : s.refused && s.holds ? ["bad", t("HOLDS")] : s.refused ? ["bad", s.missing > 0 ? t("MISSING", { N: s.missing }) : t(s.refused)] : s.place === "built" ? [s.done === "UNDO_NOT" ? "bad" : "good", t(s.done || "BUILT")] : s.place === "none" ? ["", t("POINT")] : s.searching ? ["", t(p ? "BETTER" : "SEARCHING")] : s.ready && s.size?.missed ? ["", t("NO_SIZE", { A: number(s.size.missed) })] : s.ready ? ["good", t(s.placed ? "READY" : "PIN")] : ["", ""];
-    const advised = s.advice && !s.ready; // it says what to do, so the general line and what the red lines are can wait: there is room for four short lines
+    const { t } = texts, p = s.plan, value = (name, v) => name === "bend" || name === "secondBend" ? radius(t, v) : name === "size" || name === "gap" ? `${number(Math.round(v))} m` : name === "angle" ? `${Math.round(v * 10) / 10}°` : says(s.rows.find(r => r.name === name) || {}, v), word = x => isNaN(x) ? texts.setting(x) : x; // a number, or a setting's name
+    const [kind, text] = s.over ? ["bad", t(`OVER_${s.over}`)] : s.near && s.ready ? ["good", t(p && !p.clear ? "POSSIBLE" : "NEAR_READY")] : s.refused === "no_fit" && s.others ? ["bad", t("HOLDS")] : s.refused ? ["bad", s.missing > 0 ? t("MISSING", { N: s.missing }) : t(s.refused)] : s.place === "built" ? [s.done === "UNDO_NOT" ? "bad" : "good", t(s.done || "BUILT")] : s.place === "none" ? ["", t("POINT")] : s.searching ? ["", t(p ? "BETTER" : "SEARCHING")] : s.ready && s.size?.missed ? ["", t("NO_SIZE", { A: number(s.size.missed) })] : s.ready ? ["good", t(s.placed ? "READY" : "PIN")] : ["", ""];
+    const advised = s.advice && !s.ready && !(s.ways || []).length; // it says what to do, so the general line and what the red lines are can wait: there is room for four short lines
+    const wrong = s.wrong && s.wrong.name !== undefined && s.wrong, ways = (s.ways || []).length > 0 && !s.over;
+    // What is known about the number that doesn't fit: the nearest one that does, and that others are in the way.
+    const help = wrong && !s.over && [wrong.busy && !ways && wrong.nearest === undefined ? t("LOOKING") : null, wrong.least !== undefined ? t("RANGE", { A: value(wrong.name, wrong.least), B: value(wrong.name, wrong.most) }) : wrong.name && wrong.nearest !== undefined && !wrong.busy && t("NEAREST", { A: value(wrong.name, wrong.nearest) }),
+        ways && ((or, one) => t((one ? "WAY" : "WAYS") + (or ? "" : "_ONLY"), { A: one && called(s, texts, s.ways[0]) }))(wrong.name && wrong.nearest !== undefined && !wrong.busy, s.ways.length === 1)].filter(Boolean).map(x => h("div", { key: x, className: "instachange-why" }, x));
+    if (wrong && wrong.name && (wrong.typed || !s.refused && !s.over)) return h(Scrollable, { className: "instachange-status", vertical: true, trackVisibility: "scrollable" }, h("div", { className: "instachange-says-all" },
+        h("div", { className: "instachange-says bad" }, t("WRONG", { A: value(wrong.name, wrong.value) })), wrong.why && h("div", { className: "instachange-why" }, wrong.missing > 0 ? t("MISSING", { N: wrong.missing }) : t(wrong.why)), help));
     const what = [s.found, s.mixed && t("MIXED")].filter(Boolean).join(", ");
     return h(Scrollable, { className: "instachange-status", vertical: true, trackVisibility: "scrollable" }, h("div", { className: "instachange-says-all" },
         h("div", { className: "instachange-first" }, what && h("div", { className: "instachange-found" }, what), h("div", { className: "instachange-says " + kind }, text)),
         s.ended && h("div", { className: "instachange-warn" }, t(s.ended)), // why the slider stands still
         s.overLocked ? h("div", { className: "instachange-why" }, t("DO_OVER", { A: texts.setting(s.over) })) : advised && h("div", { className: "instachange-why" }, t(s.advice, { A: word(s.a), B: word(s.b) })),
-        !advised && s.near && s.placed && !s.ready && !s.over && h("div", { className: "instachange-why" }, t("NEAR")),
+        help, !advised && !(help && help.length) && s.near && s.placed && !s.ready && !s.over && h("div", { className: "instachange-why" }, t("NEAR")),
         s.place === "built" && s.lost > 0 && h("div", { className: "instachange-warn" }, t("UNDO_LOST", { N: s.lost })),
         !advised && s.past && h("div", { className: "instachange-why" }, t("PAST")),
         p && (s.ready || s.over || !s.near) && p.cautions.filter(c => !s.over || c.limit !== s.over).map(c => h("div", { key: c.text + c.limit, className: c.limit ? "instachange-says bad" : "instachange-warn" }, t(c.text))), p && p.zoned > 0 && h("div", { className: "instachange-warn" }, t("ZONED", { N: p.zoned }))));
@@ -222,6 +260,12 @@ const kRows = 14;
 /** The settings of the solver that belong to the highways and their crossing (owner, 27 December 2026). All others belong to the ramps, with the junctions and rings that they lead to. */
 const HIGHWAYS = new Set(["arms", "spread", "road_over", "cross_angle", "leg_length", "leg_to_ground", "leg_radius", "highway_slope", "road_slope", "clearance", "clearance_existing", "max_cutting", "ditch_sides", "longest_span", "pillar_gap"]);
 
+/** The numbers of the place: they stand on the first tab too. */
+const PLACE = new Set(["spokes", "lanes", "roadLanes", "angle", "bend", "secondBend", "gap"]);
+
+/** A curve is typed as its radius, to the side that it has. 0 makes it straight. */
+const curved = v => ({ raw: x => Math.abs(x) < 0.1 ? "0" : String(Math.round(100 / Math.abs(x)) * 10), of: r => Math.abs(r) < 1 ? 0 : (r < 0 || v < 0 ? -1 : 1) * 1000 / Math.abs(r) });
+
 /** The tab that is open, for as long as the game runs. */
 let opened = "HIGHWAYS";
 
@@ -236,15 +280,16 @@ function Panel({ s }) {
     const mouse = useRef(false), [tab, open] = useState(opened), show = name => { opened = name; open(name); };
     const texts = useTexts(), edge = useEdge(), { t } = texts, p = s.plan, sides = s.place === "highway" || s.place === "ends", crossing = s.place === "crossing", fixed = crossing || s.place === "joined", turns = v => () => click("rotation", s.rotation + v);
     const own = (name, least, most, step, unit, value) => ({ name, least, most, step, unit, value, fixed: true });
-    const line = (row, name, about, off) => h(SizeRow, { key: row.name, row, texts, name, about, off, onSet: (v, by = set) => by(row.name, v) });
+    // The boxes of a number that doesn't fit and of those in its way. What was typed stays in its field until something else changes.
+    const wrong = s.wrong, ways = s.ways || [], boxed = row => wrong && wrong.name === row.name ? { ...row, mark: "bad", asked: wrong.typed ? wrong.value : undefined } : ways.includes(row.name) ? { ...row, mark: "way" } : row;
+    const line = (row, name, about, off) => h(SizeRow, { key: row.name, row: boxed(row), texts, name, about, off, onSet: (v, by = set) => by(row.name, v) });
     // It says which highway, and a number would look like how many lanes (owner, 28 December 2026).
-    const sized = row => h(SizeRow, { key: s.type + row.name, row: row.name === "lane_drop" ? { ...row, text: v => t(`DROP_${Math.round(v)}`) } : row, texts, auto: s.auto, off: row.idle });
+    const sized = row => h(SizeRow, { key: s.type + row.name, row: boxed(row.name === "lane_drop" ? { ...row, words: true, text: v => t(`DROP_${Math.round(v)}`) } : row), texts, auto: s.auto, off: row.idle });
     const many = s.many; // legs instead of two roads, with angles of their own
     // Bends come as 1 / km and are shown as a radius.
-    const radius = v => Math.abs(v) < 0.1 ? t("STRAIGHT") : `${number(Math.round(100 / Math.abs(v)) * 10)} m`;
-    const bend = (name, has, title) => !many && line({ ...own(name, -s.mostBend, s.mostBend, 0.05, "", s[name]), text: v => s[name + "Split"] && v === s[name] ? t("BEND_SPLIT") : radius(v) }, title, t("BEND_HINT"), !has);
-    const bends = [bend("bend", s.hasBend, s.joins === "road" ? t("BEND_HIGHWAY") : s.joins === "end" ? t("BEND_THROUGH") : t("BEND_FIRST")), bend("secondBend", s.hasSecondBend, s.joins === "road" ? t("BEND_ROAD") : s.joins === "end" ? t("BEND_ENDING") : t("BEND_SECOND"))].filter(Boolean);
-    const others = s.refused && s.holds; // its button takes the place of the numbers
+    const bend = (name, has, title) => !many && line({ ...own(name, -s.mostBend, s.mostBend, 0.05, "", s[name]), ...curved(s[name]), text: v => s[name + "Split"] && v === s[name] ? t("BEND_SPLIT") : radius(t, v) }, title, t("BEND_HINT"), !has);
+    const bends = [bend("bend", s.hasBend, called(s, texts, "bend")), bend("secondBend", s.hasSecondBend, called(s, texts, "secondBend"))].filter(Boolean);
+    const others = s.others; // its button takes the place of the numbers
     const other = s.advanced ? "SIMPLE" : "ADVANCED"; // the button names what it leads to
     const flip = h(ToolButton, { key: "flip", src: icon("flip"), tooltip: t("FLIP_HINT"), onSelect: () => click("flip", 1) });
     const road = s.joins === "road", highways = tab === "HIGHWAYS", height = s.rows.find(r => r.name === "max_height");
@@ -256,13 +301,13 @@ function Panel({ s }) {
     // What stands below the tabs, and what is left of the place and of the solver's settings.
     const room = kRows - 10 - (road && !s.type ? 1 : 0), all = [...(highways ? place : []), ...ordered.map(sized)], shown = all.slice(0, room), left = highways ? place.slice(room) : [], rest = ordered.slice(Math.max(0, room - (all.length - ordered.length)));
     // Simple also keeps what the player has set and what the advice speaks of, so nothing works out of sight. At the end it moves nothing.
-    const extra = s.advanced ? [] : [...left.filter(x => x.key === "bend" && s.hasBend && (s.bend || s.bendSplit) || x.key === "secondBend" && s.hasSecondBend && (s.secondBend || s.secondBendSplit)), ...rest.filter(r => r.fixed || r.advised).map(sized)];
+    const extra = s.advanced ? [] : [...left.filter(x => x.key === "bend" && s.hasBend && (s.bend || s.bendSplit) || x.key === "secondBend" && s.hasSecondBend && (s.secondBend || s.secondBendSplit) || ways.includes(x.key) || wrong && wrong.name === x.key), ...rest.filter(r => r.fixed || r.advised).map(sized)];
     const part = section => rest.filter(r => r.section === section); // one title for a few settings of the highways, so that all of them have room
     // Below them the squares, on both tabs and in one row, so they are always in sight and always in the same place (owner, 27 December 2026: "they can disappear").
     const squares = s.advanced && !!s.presets;
     // The ramps of a few types have so many settings that the titles between them would make them scroll.
     const titles = highways || !squares || rest.length < 16;
-    const wanted = name => name !== tab && rows.some(r => HIGHWAYS.has(r.name) === (name === "HIGHWAYS") && (r.advised || r.name === s.over));
+    const wanted = name => name !== tab && (name === "HIGHWAYS" && ways.some(w => PLACE.has(w)) || rows.some(r => HIGHWAYS.has(r.name) === (name === "HIGHWAYS") && (r.advised || r.name === s.over)));
     return h("div", { className: "instachange-panel" + (s.advanced ? " instachange-tall" : ""), ref: edge },
         h("div", { className: "instachange-top" },
             h("div", { className: "instachange-back" },
@@ -285,7 +330,7 @@ function Panel({ s }) {
             (!s.type || !road) && h(Line, { title: t("VARIANT") }, h(Stepper, { value: s.variant, less: LEFT, more: RIGHT, tip: t("VARIANT_HINT"), lessTip: t("PREVIOUS"), moreTip: t("NEXT"), lessOff: !!s.type || s.variant <= 1, moreOff: !!s.type, dim: !!s.type, onLess: () => click("variant", -1), onMore: () => click("variant", 1) }))),
         h(Scrollable, { className: "instachange-group instachange-sizes", vertical: true, trackVisibility: "reserve" },
             line({ ...own("auto", 0, 1, 1, "", s.auto ? 1 : 0), toggle: true, silent: true }, t("AUTO"), t("AUTO_HINT")),
-            h(SizeRow, { key: s.type + "size", row: { ...s.size, name: "size", step: 10, unit: "m", silent: true }, texts, auto: true, name: t("SIZE"), about: t("SIZE_HINT"), onSet: (v, by = set) => by("size", v), onFree: () => click("size", 0) }),
+            h(SizeRow, { key: s.type + "size", row: boxed({ ...s.size, name: "size", step: 10, unit: "m", silent: true }), texts, auto: true, name: t("SIZE"), about: t("SIZE_HINT"), onSet: (v, by = set) => by("size", v), onFree: () => click("size", 0) }),
             height && sized(height),
             h("div", { key: "tabs", className: "instachange-tabs" }, ["HIGHWAYS", "RAMPS"].map(name => h(Tooltip, { key: name, tooltip: t(name + "_HINT") }, h("div", { className: "instachange-tab" },
                 h(Button, { variant: "flat", className: "instachange-tab-button" + (name === tab ? " instachange-on" : ""), onSelect: () => show(name) }, t(name)), wanted(name) && h("div", { className: "instachange-dot" }))))),
