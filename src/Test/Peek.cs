@@ -147,7 +147,7 @@ namespace Instachange
 
         internal sealed class Seen
         {
-            public int nodes, found, junctions, matched, lights, lit, dark, darkLit, connected, priorities, groups;
+            public int nodes, found, junctions, matched, lights, lit, dark, darkLit, connected, priorities, groups, bare, painted;
             /// <summary>Ways that should be there and are not, and the other way round, as "node: arm > arm".</summary>
             public readonly List<string> missing = new List<string>(), extra = new List<string>(), unmatched = new List<string>();
             /// <summary>From how many ends of the interchange to how many others one gets, by the plan's rules and by the lanes in the city.</summary>
@@ -171,7 +171,15 @@ namespace Instachange
             var city = new City(MainThreadSystem.Instance); var r = new Seen { nodes = plan.nodes.Count }; Func<int, Entity> at = i => { var n = Find(city, plan.nodes[i].at); return n == null ? Entity.Null : Definitions.To(n.id); };
             for (int i = 0; i < plan.nodes.Count; i++) if (at(i) != Entity.Null) r.found++; else if (OnRoad(city, plan, i) != null) { r.found++; r.joined++; } else r.gone.Add($"node {i}, " + Nearest(city, plan.nodes[i].at));
             Func<int, bool> lit = i => { var e = at(i); return e != Entity.Null && EntityManager.HasComponent<TrafficLights>(e); };
-            r.lights = plan.lights.Count; r.lit = plan.lights.Count(lit); r.dark = plan.dark.Count; r.darkLit = plan.dark.Count(lit); if (rules == null) return r;
+            r.lights = plan.lights.Count; r.lit = plan.lights.Count(lit); r.dark = plan.dark.Count; r.darkLit = plan.dark.Count(lit);
+            var without = Crosswalks.Without(plan, n => city.Named(n, out _)); if (without != null) for (int i = 0; i < plan.nodes.Count; i++)
+            {
+                var ends = Enumerable.Range(0, plan.roads.Count).Where(k => plan.roads[k].from == i && (without[k] & Crosswalks.Ends.Start) != 0 || plan.roads[k].to == i && (without[k] & Crosswalks.Ends.End) != 0).ToList(); var e = ends.Count == 0 ? Entity.Null : at(i); if (e == Entity.Null) continue; r.bare += ends.Count;
+                bool ramp = plan.roads.Where((x, k) => (x.from == i || x.to == i) && !ends.Contains(k)).Any(); int seen = 0;
+                foreach (var c in EntityManager.GetBuffer<ConnectedEdge>(e, true)) { var on = EntityManager.GetComponentData<Game.Net.Edge>(c.m_Edge); if (on.m_Start != e && on.m_End != e) continue; var made = EntityManager.GetComponentData<Composition>(c.m_Edge); if ((EntityManager.GetComponentData<NetCompositionData>(on.m_Start == e ? made.m_StartNode : made.m_EndNode).m_Flags.m_General & CompositionFlags.General.Crosswalk) != 0) seen++; }
+                r.painted += Math.Max(0, seen - (ramp ? 1 : 0));
+            }
+            if (rules == null) return r;
             foreach (var m in rules.meetings.Where(m => m.arms.Count > 1))
             {
                 var node = Find(city, plan.nodes[m.node].at); var there = node == null ? null : Match(city, plan, m, node); string name = $"node {m.node}"; r.junctions++;
