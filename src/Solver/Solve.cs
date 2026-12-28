@@ -50,6 +50,7 @@ namespace RampSolver
             var even = Even(strict, joins, word, seen, () => over() || took.Elapsed.TotalSeconds > most); return fits(even) ? even : any;
         }
 
+        internal const string kUneven = "right1: no room for all right turns alike";
         /// <summary>So many seconds more than for a shape with turns that differ, one with turns that are alike is looked for.</summary>
         private const double kEven = 0.3;
         private static List<KeyValuePair<Recipe, Answer>> Even(Site site, string joins, string word, Action<Plan> seen, Func<bool> stop)
@@ -432,12 +433,14 @@ namespace RampSolver
             }
             Whole.Meet(p); string both = Whole.Wrong(p) ?? Whole.Near(p); if (both != null) return both; p.Mate();
             bool weaves = p.weaves ?? recipe.weaves, back = false; var turns = p.carried.Count > 0 ? new RightTurns(p, site.moving ? site.aside : site.aside * 1.2, weaves, site.loose) : null; string why = turns?.Aside(); if (why != null) return why;
+            // Whatever way they came to it: a change of a good, even shape doesn't end with an uneven one.
+            Func<bool> uneven = () => site.alike && !site.loose && Crossings.Differ(recipe.name, p.turns.Values); if (uneven()) return kUneven;
             if (!weaves) { string w = Weaves(p); if (w != null) return w; }
             Func<string> climb = () => Levels.Solve(p, flips) ?? Stumps.Reached(p) ?? Spans(p); var order = p.order; why = climb();
             // What stops it can be a right turn. Then the others go without them, and those find their own way between.
             if (why != null && turns != null) { p.order = order; turns.Out(); why = climb(); back = true; } if (why != null) return why;
             foreach (var t in p.tracks) { double lacks = Math.Max(p.Lacks(t), p.Short(t)); if (lacks > 0) return FormattableString.Invariant($"the road that is there is {Math.Ceiling(lacks):0} m too short: it has to come down again before its next junction"); }
-            if (back) { why = turns.Back(); if (why != null) return why; p.Mate(); }
+            if (back) { why = turns.Back(); if (why != null) return why; if (uneven()) return kUneven; p.Mate(); }
             // Rounding the heights where roads part can make a slope steeper than it was solved.
             foreach (var t in p.tracks) if (t.kind != Kind.Fixed && !t.level) for (int i = 1; i < t.Count; i++) if (Math.Abs(t.y[i] - t.y[i - 1]) > p.Rise(t, i) + 0.015 * t.step) return FormattableString.Invariant($"too steep: {t.name} climbs {Math.Abs(t.y[i] - t.y[i - 1]) / t.step * 100:0.0}% at {t.p[i]}");
             // Only where a road crosses: a turbine or stack can get hundreds of metres longer for it.

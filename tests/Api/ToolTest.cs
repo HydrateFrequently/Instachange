@@ -2282,11 +2282,26 @@ internal static class ToolTest
             var q = asks(995, true); Check(!(bool)Ask(city, q.ToString())["ok"], "on a curve it fits with turns that are alike, so this shows nothing"); q["any_turns"] = true; var any = Ask(city, q.ToString()); Check((bool)any["ok"] && ways(any) > 1, "any_turns finds nothing"); if (!(bool)any["ok"]) return;
             var fresh = Ask(city, asks(995, false).ToString()); Check((bool)fresh["ok"], "a new one finds nothing");
             // What is shown decides: by itself the tool asks for it once the turns that are shown differ, or something else is wrong.
-            var c = Pick("Turbine"); var a = Aim.At(city, new V(), c); var p = Plan(city, c, a, "Turbine", true); if (p == null) return; c.Hold(p, true, true); Check(c.AskOn(a, p, true, 5)["any_turns"] == null, "asked for beside a good shape");
+            var c = Pick("Turbine"); var a = Aim.At(city, new V(), c); var p = Plan(city, c, a, "Turbine", true); if (p == null) return; c.Hold(p, true, true); Check(c.AskOn(a, p, true, 5)["any_turns"]?.Type == JTokenType.Boolean && !(bool)c.AskOn(a, p, true, 5)["any_turns"], "asked for beside a good shape");
             q = c.AskOn(a, p, true, 5); q["any_turns"] = true; var even = Ask(city, q.ToString()); Check((bool)even["ok"] && ways(even) == 1, "on straight highways they differ");
             // Pulled far past the middle none of them ends at 0 m, which stands for "anywhere": then only the others were held.
             c.Drag(p, p.Handles().First(x => x.knob == Settings.kOuter), false, -400); var held = ((JObject)c.AskOn(a, p, true, 5)["settings"]).Properties().Where(x => x.Name.StartsWith(Settings.kOuter + "@", StringComparison.Ordinal)).ToList(); Check(held.Count == 4 && held.All(x => (double)x.Value >= 1), "some are held and others not: " + string.Join(", ", held.Select(x => x.Value)));
             p.turns = (JObject)any["plans"][0]["right_turns"]; c.Hold(p, true, true); Check((bool?)c.AskOn(a, p, true, 5)["any_turns"] == true, "not asked for where they differ already");
+        });
+        Test("tool: a change of a good shape keeps all right turns of one kind", () =>
+        {
+            // Earlier pulls can leave them at different distances. That alone is no reason for another kind (review, 28 December 2026: a Stack beside a highway of the city, and no Shift).
+            var city = new FakeCity(); int differed = 0; Func<JToken, int> ways = p => ((JObject)p["right_turns"]).Properties().Select(x => Corner.Way(x.Value.ToObject<double[]>())).Distinct().Count();
+            foreach (var (far, near, lies) in new[] { (285.8, 151.8, 2), (183.0, 164.8, 2), (309.1, 195.8, 0), (260.0, 140.0, 2) })
+            {
+                var s = new JObject { ["outer_radius"] = 229 }; for (int i = 1; i <= 4; i++) { s["outer_distance@right" + i] = i % 2 == 1 ? far : near; s["outer_inside@right" + i] = i % 2 == 1 && lies == 2 && far < 200 ? 0 : lies; }
+                var q = new JObject { ["type"] = "=Stack", ["junction"] = "highway_crosses", ["at"] = new JArray(0, 0), ["heading_deg"] = 0, ["second_heading_deg"] = 90, ["seconds"] = 5, ["settings"] = s };
+                var any = Ask(city, q.ToString()); if ((bool)any["ok"] && ways(any["plans"][0]) > 1) differed++; q["any_turns"] = false; var same = Ask(city, q.ToString()); foreach (var x in same["plans"]) Check(ways(x) == 1, $"{far} and {near} m: they differ");
+            }
+            Check(differed > 0, "they are alike without a word about it too, so this shows nothing");
+            var c = Pick("Stack"); var a = Aim.At(city, new V(), c); var p0 = Plan(city, c, a, "Stack", true); if (p0 == null) return; Func<bool?> said = () => (bool?)c.AskOn(a, p0, false, 5)["any_turns"];
+            c.Hold(p0); Check(said() == false, "a slider"); c.Size(p0.across * 0.9); Check(said() == false, "Size"); c.Size(null); c.Starts(p0); Check(said() == false, "Size let go");
+            c.FreeAll(a); Check(said() == null, "a reset begins a new one"); c.Settle(); var h = p0.Handles().First(x => x.knob == Settings.kOuter); c.Drag(p0, h, true, h.value + 20); Check(said() == null, "with Shift one may differ"); c.Drag(p0, h, false, h.value + 20); Check(said() == false, "a plain pull");
         });
         Test("tool: out of a red shape a right turn beside a flyover may fold in further out", () =>
         {

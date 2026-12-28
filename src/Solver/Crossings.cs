@@ -165,12 +165,12 @@ namespace RampSolver
                 return place(0) < wanted + kStays || place(wanted) < wanted + kStays;
             });
             // Where one can't keep its shape, all are laid anew: else it alone would get another one.
-            bool even = !site.loose && lefts.Distinct().Count() == 1; var same = even ? Same(plan, site, right, inside, k, (c, wanted, run) =>
+            bool even = !site.loose && lefts.Distinct().Count() == 1; if (even && site.alike && inside.Count < 4) inside.Clear(); var same = even ? Same(plan, site, right, inside, k, (c, wanted, run) =>
             {
                 Track[] at = shared(c.from, c.to); c.fa = at[0]; c.fb = at[1]; c.split = at[0] == null && at[1] == null ? 0 : k("split"); c.around = made.Where(m => !at.Contains(m)).Concat(at.Where(m => m != null)).ToList(); plan.corners[c.name] = c;
                 var x = plain(c, c.around, wanted, run).Item1; int way = x != null && plan.turns.TryGetValue(c.name, out var s) ? Corner.Way(s) : -1; if (x != null) Drop(plan, x); plan.turns.Remove(c.name); plan.corners.Remove(c.name); return way;
             }) : new Dictionary<string, int>();
-            if (same == null) return "right1: no room for all right turns alike";
+            if (same == null) return Solver.kUneven;
             for (int i = 0; i < 4; i++)
             {
                 var (from, to, turn) = right[i]; string n = "right" + (i + 1);
@@ -239,7 +239,7 @@ namespace RampSolver
             }
             while (all.Count > 0)
             {
-                var alike = all.Where(a => Math.Abs(a.turn - all[0].turn) < kSlant && Math.Abs(a.off - all[0].off) < kAlike).ToList(); all = all.Except(alike).ToList(); var ways = alike.Select(a => a.way).Distinct().OrderByDescending(w => alike.Count(a => a.way == w)).ToList(); if (ways.Contains(-1)) continue;
+                var alike = all.Where(a => site.alike || Math.Abs(a.turn - all[0].turn) < kSlant && Math.Abs(a.off - all[0].off) < kAlike).ToList(); all = all.Except(alike).ToList(); var ways = alike.Select(a => a.way).Distinct().OrderByDescending(w => alike.Count(a => a.way == w)).ToList(); if (ways.Contains(-1)) continue;
                 int one = ways.Where(w => alike.All(a => a.way == w || a.lay.Invoke(w) == w)).DefaultIfEmpty(-1).First(); if (one >= 0) foreach (var a in alike) r[a.name] = one;
                 // Another size has room for all of them, or a pull stops there.
                 else return null;
