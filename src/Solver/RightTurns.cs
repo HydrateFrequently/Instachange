@@ -21,13 +21,13 @@ namespace RampSolver
         public static bool Is(Track t) => t.kind == Kind.Ramp && t.name.StartsWith("right", StringComparison.Ordinal);
 
         /// <summary>weaves: whether its highways may weave. most: how far one may go to where it has room.</summary>
-        public RightTurns(Plan plan, double most, bool weaves) { m_Plan = plan; m_Weaves = weaves; m_Most = most; m_Turns = plan.tracks.Where(t => plan.carried.Contains(t.name)).ToList(); }
+        public RightTurns(Plan plan, double most, bool weaves) { m_Plan = plan; m_Weaves = weaves; m_Most = most; m_Turns = plan.tracks.Where(t => plan.carried.Contains(t.name)).ToList(); foreach (var t in m_Turns) if (plan.turns.TryGetValue(t.name, out var s)) m_Began[t.name] = Corner.Way(s); }
 
         /// <summary>Those that lie in the way of something go to the nearest place where they don't. What is wrong, or null.</summary>
         public string Aside()
         {
             for (int i = 0; i < m_Turns.Count; i++) if (m_Plan.unfit.Contains(m_Turns[i].name)) { m_Turns[i] = Moved(m_Turns[i], t => Beside(t)); if (m_Turns[i] == null) return m_Why; }
-            return null;
+            return Alike(t => Beside(t));
         }
 
         /// <summary>Takes them out of the plan, so that the others get their heights without them.</summary>
@@ -41,21 +41,46 @@ namespace RampSolver
         public string Back()
         {
             var p = m_Plan; p.mouths.AddRange(m_Mouths); p.joints.AddRange(m_Joints);
-            foreach (var t in m_Turns) { p.tracks.Add(t); if (Climbs(t)) continue; var u = Moved(t, Climbs); if (u == null) return m_Why; if (!Climbs(u)) return Why(u); }
+            for (int i = 0; i < m_Turns.Count; i++) { var t = m_Turns[i]; p.tracks.Add(t); if (Climbs(t)) continue; var u = Moved(t, Climbs); if (u == null) return m_Why; if (!Climbs(u)) return Why(u); m_Turns[i] = u; }
+            return Alike(Climbs, t => Climbs(t));
+        }
+
+        /// <summary>In what kind of shape each one ran before it had to go elsewhere, see Corner.Way.</summary>
+        private readonly Dictionary<string, int> m_Began = new Dictionary<string, int>();
+
+        /// <summary>
+        /// Those that ran alike still do, also where only some of them had to go elsewhere: then the others go along, or those find a place that keeps their shape. Each on its own took what was nearest, and two of the four
+        /// got another curve than the other two (owner, 28 December 2026). What is wrong, or null.
+        /// </summary>
+        private string Alike(Func<Track, bool> does, Action<Track> then = null)
+        {
+            var p = m_Plan; foreach (var group in Enumerable.Range(0, m_Turns.Count).Where(i => m_Turns[i].without == null && m_Began.ContainsKey(m_Turns[i].name)).GroupBy(i => m_Began[m_Turns[i].name]).Select(g => g.ToList()).ToList())
+            {
+                Func<int, int> way = i => Corner.Way(p.turns[m_Turns[i].name]); var ways = group.Select(way).Distinct().OrderBy(w => w == m_Began[m_Turns[group[0]].name] ? 0 : 1).ThenByDescending(w => group.Count(i => way(i) == w)).ToList(); if (ways.Count < 2) continue;
+                bool all = false; foreach (int w in ways)
+                {
+                    all = true; foreach (int i in group) if (way(i) != w)
+                    {
+                        var was = m_Turns[i]; var c = p.corners[was.name]; double[] shape = p.turns[was.name]; var u = Moved(was, does, w); if (u == null) { u = Lay(c, shape, true, out _); all = false; if (u == null) return m_Why; } then?.Invoke(u); m_Turns[i] = u; if (!all) break;
+                    }
+                    if (all) break;
+                }
+                if (!all) return $"{m_Turns[group[0]].name} {kOther}";
+            }
             return null;
         }
 
         private string m_Why; private static string Why(Track t) => $"{t.name} {kNoRoom} beside the other roads";
 
-        /// <summary>The same right turn at the nearest place that will do, or null.</summary>
-        private Track Moved(Track t, Func<Track, bool> does)
+        /// <summary>The same right turn at the nearest place that will do, or null. way: only in such a shape.</summary>
+        private Track Moved(Track t, Func<Track, bool> does, int way = -1)
         {
             // Where the player pulled it, it stays.
             var p = m_Plan; if (t.without != null) { m_Why = Why(t); return null; } var c = p.corners[t.name]; double[] was = p.turns[t.name], good = null;
             // In a mirror image the shapes are still laid as in the plan that it is the mirror of.
             Track there = c.plan == p ? t : c.plan.tracks.First(x => x.name == t.name); var line = Corner.Places(there); m_Were = p.mouths.Where(m => m.ramp == t && m.host.collector).ToList(); Crossings.Drop(p, t); if (there != t) Crossings.Drop(c.plan, there);
             Func<double[], bool> fits = s => { var x = Lay(c, s, false, out bool free); if (x == null) return false; int n = p.meetings.Count; free = free && Beside(x) && does(x); if (p.meetings.Count > n) p.meetings.RemoveRange(n, p.meetings.Count - n); Crossings.Drop(p, x); return free; };
-            foreach (var s in c.Others(line, m_Most)) if (fits(s)) { good = s; break; } if (good == null) { m_Why = Why(t); return null; }
+            foreach (var s in c.Others(line, m_Most)) if ((way < 0 || Corner.Way(s) == way) && fits(s)) { good = s; break; } if (good == null) { m_Why = Why(t); return null; }
             // As far back as it still fits. So it moves no further than it has to.
             var end = good; double no = 0, yes = 1; if (Corner.Between(was, end, 0) != null) for (int i = 0; i < kHalvings; i++) { double mid = (no + yes) / 2; var s = Corner.Between(was, end, mid); if (fits(s)) { yes = mid; good = s; } else no = mid; }
             return Lay(c, good, true, out _);
