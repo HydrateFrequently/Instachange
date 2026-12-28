@@ -126,7 +126,7 @@ General settings, in metres, degrees and percent:
 | `joint_angle` | 15 | | `clearance` | 11 |
 | `joint_length` | 30 | | `clearance_existing` | 11 |
 | `extra_lane`, `entry_lane` | 140 each | | `max_height` | 40 |
-| `leg_length` | 30 | | `leg_to_ground` | 1 |
+| `leg_length` | 30 | | `leg_to_ground` | 0 |
 | `leg_radius` | 700 | | `max_cutting` | 9 |
 | `elevation` | 0 | | | |
 | `ramp_slope` | 6 | | `longest_span` | 80 |
@@ -145,7 +145,7 @@ General settings, in metres, degrees and percent:
 
 `compact`, `flow` and `low` say what matters more: a small interchange, gentle bends or low bridges.
 
-`leg_length` (30 to 700) is what each highway and road goes on after the last thing that needs it. Mostly the way down from a bridge is much longer: at 4 % a highway that is 20 m up needs 500 m. With `leg_to_ground` 0 new highways may end on the bridge. Its two directions can then end at different heights. Highways that exist, legs that run into one, cuttings and tunnels, and the normal road still go all the way.
+`leg_length` (30 to 700) is what each highway and road goes on after the last thing that needs it. The way down from a bridge is much longer: at 4 % a highway that is 20 m up needs 500 m. So by default (`leg_to_ground` 0, since 0.2.0) new highways and roads may end on the bridge, right after the last ramp. The two directions of a highway can then end at different heights. A longer `leg_length` goes on down the same slope, and with `leg_to_ground` 1 they end on the ground. Highways that exist, legs that run into one, cuttings and tunnels, and the normal road still go all the way.
 
 `leg_length@A_ahead` and the like set one end alone (`Plan.Stub` has the names, `Plan.tips` the open ends of a trimmed plan). Both directions of a highway end together.
 

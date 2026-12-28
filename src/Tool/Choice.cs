@@ -20,10 +20,10 @@ namespace Instachange
         public Recipe type;
         /// <summary>Compass direction of a new first highway, and the angle to the second one. For what is there only the angle counts, and Flipped the side.</summary>
         public double rotation, angle = 90;
-        public int lanes = 3;
+        public int lanes = kUsualLanes;
         /// <summary>The kind of the road that runs through, where a normal road crosses it, and the lanes in each direction of an avenue.</summary>
         public Through through;
-        public int avenueLanes = 2;
+        public int avenueLanes = kUsualRoad;
         /// <summary>Whether the lanes are those of a new avenue at this place.</summary>
         public bool OnAvenue(Aim aim) => Joins == "road" && through == Through.Avenue && aim?.highway == null;
         public void SetLanes(int to, bool avenue) { if (avenue) avenueLanes = Math.Max(kLeastLanes, Math.Min(kRoads.Length, to)); else lanes = Math.Max(kLeastLanes, Math.Min(kMostLanes, to)); }
@@ -43,7 +43,7 @@ namespace Instachange
             to = Math.Max(LeastLanesAt(aim), Math.Min(MostLanesAt(aim), to)); if (aim?.there == null) SetLanes(to, OnAvenue(aim)); else { m_Was = to == aim.thereLanes ? null : aim.there; m_Moved = to == aim.thereLanes ? 0 : to; } // back at what is there: nothing is set
         }
         /// <summary>Lanes in each direction of a normal road that crosses a highway.</summary>
-        public int roadLanes = 2;
+        public int roadLanes = kUsualRoad;
         /// <summary>Between the two directions of new highways, or null for the usual.</summary>
         public double? gap;
         /// <summary>So much higher, or lower, the whole interchange lies, in metres.</summary>
@@ -265,7 +265,7 @@ namespace Instachange
             m_Own[Settings.kLedWas + end] = Fixed(Settings.kStub, out double usual) || Held(Settings.kStub, out usual) || plan.used.TryGetValue(Settings.kStub, out usual) ? usual : Sheet.Find(Shape, Settings.kStub)?.usual ?? 30; return true;
         }
         /// <summary>The same for a plan, with its bridges as well. one: for a change of one ramp alone.</summary>
-        public void Hold(Drawn plan, bool one = false, bool always = false) { foreach (string x in m_Own.Keys.Where(x => x.StartsWith(Settings.kOuter + "@", StringComparison.Ordinal) && plan.ramps.ContainsKey(x)).ToList()) Lies(plan, x); Hold(plan.type, plan.used, one ? plan.ramps : null, always); m_Steep = plan.steeper; if (m_Held == null) return; m_Swapped = plan.swapped; if (plan.tighter) m_Held[Settings.kTight] = 2; }
+        public void Hold(Drawn plan, bool one = false, bool always = false) { Return(plan); foreach (string x in m_Own.Keys.Where(x => x.StartsWith(Settings.kOuter + "@", StringComparison.Ordinal) && plan.ramps.ContainsKey(x)).ToList()) Lies(plan, x); Hold(plan.type, plan.used, one ? plan.ramps : null, always); m_Steep = plan.steeper; if (m_Held == null) return; m_Swapped = plan.swapped; if (plan.tighter) m_Held[Settings.kTight] = 2; }
         private string[] m_Swapped;
         /// <summary>Sizes of one ramp alone, by names of Solver.One. They belong to the interchange that is being shaped, so the next one begins without them.</summary>
         private readonly Dictionary<string, double> m_Own = new Dictionary<string, double>();
@@ -638,6 +638,17 @@ namespace Instachange
         }
         /// <summary>The square that was clicked last, or null. Its shape stays while the interchange follows the pointer over other land (owner, 27 December 2026), until the player shapes it otherwise.</summary>
         private Preset m_Square;
+        /// <summary>
+        /// A size that is still as the clicked square brought it. The player chose a look, not this number, so when nothing fits after a change it gives way as others do. Otherwise a flyover of the Stack through the
+        /// middle could not be pulled at all, because its straights and its swing are both at their end there.
+        /// </summary>
+        private bool Lent(string name, double value) => m_Square != null && !IsMixed && type?.name == m_Square.type && m_Square.sizes.TryGetValue(name, out double v) && Math.Abs(v - value) < 1e-6;
+        /// <summary>Such a size that has given way in this plan is no longer what is asked for.</summary>
+        private void Return(Drawn plan)
+        {
+            if (m_Square == null || type?.name != plan.type || !m_Sizes.TryGetValue(type.name, out var l)) return;
+            foreach (var x in m_Square.sizes) if (l.TryGetValue(x.Key, out double set) && Lent(x.Key, set) && plan.used.TryGetValue(x.Key, out double now) && Math.Abs(now - set) > 0.05) l.Remove(x.Key);
+        }
         /// <summary>The sizes come from a square: none are held from a plan, and what makes the square is still set. Others may be set beside it.</summary>
         private bool Shapes => m_Square != null && m_Held == null && m_Firm == null && !IsMixed && type?.name == m_Square.type && Across == null && m_Own.Keys.All(IsEnd) && (m_Square.sizes.Count == 0 || m_Sizes.TryGetValue(type.name, out var l) && m_Square.sizes.All(x => l.TryGetValue(x.Key, out double v) && Math.Abs(v - x.Value) < 1e-6));
         /// <summary>
@@ -708,8 +719,21 @@ namespace Instachange
             foreach (string own in Owned(name)) { m_Own.Remove(own); m_Held?.Remove(own); }
             if (name == Settings.kStub) foreach (string own in s_Led.SelectMany(Owned).ToList()) m_Own.Remove(own);
         }
-        /// <summary>Lets go of everything that is fixed for this type.</summary>
-        public void FreeAll() { LetGo(); ForgetOwn(); ForgetLanes(); flip = false; m_Square = null; m_General.Clear(); if (type != null) m_Sizes.Remove(type.name); gap = null; m_Turns = null; Array.Clear(m_Bends, 0, 4); Across = null; m_Least.Clear(); m_Most.Clear(); elevation = 0; }
+        /// <summary>
+        /// "Reset all": lets go of everything that is fixed for this type, and every row that shapes it goes back to where it began, those without a lock too (owner, 28 December 2026: "reset all never resets
+        /// crossing angle"). Roads that are there keep what they have, and so does a road that was joined to one: aim. Where it stands and which way it is turned are not its shape, and Prefer, Snapping and the traffic rules are habits, so they stay.
+        /// </summary>
+        public void FreeAll(Aim aim = null)
+        {
+            LetGo(); ForgetOwn(); ForgetLanes(); flip = false; m_Square = null; m_General.Clear(); if (type != null) m_Sizes.Remove(type.name); gap = null; m_Turns = null; Array.Clear(m_Bends, 0, 4); Across = null; m_Least.Clear(); m_Most.Clear(); elevation = 0;
+            lanes = kUsualLanes; avenueLanes = roadLanes = kUsualRoad; if (aim == null || aim.links.Count == 0) through = Through.Highway; if (Tied(aim)) return; m_Spokes = kUsualSpokes; angle = Start;
+        }
+        private static bool Tied(Aim aim) => aim != null && aim.links.Count > 0 && !aim.TakesAngle;
+        /// <summary>The crossing angle that a new interchange has: square, or as near to it as the type goes.</summary>
+        private double Start => Math.Max(LeastAngle, Math.Min(MostAngle, 90));
+        private const int kUsualLanes = 3, kUsualRoad = 2;
+        /// <summary>Whether "Reset all" would change something.</summary>
+        public bool Changed(Aim aim) => AnyFixed || m_Was != null || lanes != kUsualLanes || avenueLanes != kUsualRoad || roadLanes != kUsualRoad || through != Through.Highway && (aim == null || aim.links.Count == 0) || !Tied(aim) && (m_Spokes != kUsualSpokes || Math.Abs(angle - Start) > 0.01);
         /// <summary>After tight bends were switched off: every size that lies below the realistic ones goes up to the least of those.</summary>
         public void Raise()
         {
@@ -756,7 +780,7 @@ namespace Instachange
             if (Across != null) s[Settings.kSize] = Across.Value; if (Sheet.Tight) s[Settings.kTight] = 1; if (elevation != 0) s["elevation"] = elevation;
             foreach (var x in m_General) if (x.Key != Ditch.kSides) s[x.Key] = x.Value;
             if (m_Held != null) foreach (var x in m_Held) if (m_Part <= 0 && !m_Along && !(m_Free && Calm.Quick) || !x.Key.StartsWith(Settings.kOuter, StringComparison.Ordinal)) s[x.Key] = Give(x.Key, x.Value);
-            if (type != null && m_Sizes.TryGetValue(type.name, out var sizes)) foreach (var x in sizes) s[x.Key] = x.Value;
+            if (type != null && m_Sizes.TryGetValue(type.name, out var sizes)) foreach (var x in sizes) s[x.Key] = m_Firm != null && m_Step >= kAlone && Lent(x.Key, x.Value) ? Give(x.Key, x.Value) : x.Value;
             foreach (var x in m_Own) s[x.Key] = x.Value;
             if (!Calm.s_Inside) foreach (string own in m_Own.Keys.Where(x => x.StartsWith(Settings.kInside + "@", StringComparison.Ordinal))) s.Remove(own);
             // The setting of one type is an order too, and as one it keeps the lower road on the ground.
@@ -837,7 +861,7 @@ namespace Instachange
     {
         public string name, section, unit; public double least, most, usual, step = 1; public bool toggle;
         /// <summary>The same with another usual value. The rows of the general settings are there only once, so they must not be changed.</summary>
-        public Row Upto(double value) { var r = (Row)MemberwiseClone(); r.most = value; return r; }
+        public Row Tick() { var r = (Row)MemberwiseClone(); r.most = 1; r.toggle = true; return r; }
         public Row From(double value) { var r = (Row)MemberwiseClone(); r.usual = value; return r; }
     }
 
@@ -925,7 +949,7 @@ namespace Instachange
             var r = new List<Row>();
             if (type != null) foreach (var k in type.knobs)
                 r.Add(new Row { name = k.name, section = "shape", unit = k.whole ? "" : k.about.StartsWith("degrees", StringComparison.Ordinal) ? "°" : k.about.StartsWith("percent", StringComparison.Ordinal) ? "%" : "m", least = Tight ? k.Tightest : k.least, most = k.to, usual = k.usual, toggle = k.whole && k.least == 0 && k.to == 1 });
-            r.AddRange(s_General.Values.Where(x => (x.name != "road_slope" || type?.joins == "road") && (x.name != "ramp_lanes" || type?.name != "Pinavia")).Select(x => x.name == "lane_drop" && type != null && type.joins != "cross" ? x.Upto(1) : x)); return r; // the ring of a Pinavia needs its own lanes
+            r.AddRange(s_General.Values.Where(x => (x.name != "road_slope" || type?.joins == "road") && (x.name != "ramp_lanes" || type?.name != "Pinavia")).Select(x => x.name == "lane_drop" && type != null && type.joins != "cross" ? x.Tick() : x)); return r; // the ring of a Pinavia needs its own lanes. Only one highway runs through a T or past a road, so there a lane ends or it does not: as a slider from 0 to 1 it looked like a number of lanes (owner, 28 December 2026)
         }
 
         /// <summary>Where the outer ramps run is only set on the map, so it has no line in the panels.</summary>

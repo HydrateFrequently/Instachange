@@ -149,7 +149,7 @@ namespace RampSolver
             // Among all the tight sizes those of real roads are only a corner, and a small plan often has just one or two bends that are tight.
             if (wanted > 0 && site.tighter) starts.AddRange(new[] { 0.0, 0.2, 0.4 }.Select(x => knobs.Select((k, i) => k.whole || !k.Grows ? k.usual : Math.Max(k.from, Math.Min(k.to, recipe.knobs[i].least + (recipe.knobs[i].to - recipe.knobs[i].least) * x))).ToArray()));
             var wishes = Wishes(site, recipe, knobs); int[] rungs = null; if (site.firstFit && wishes != null && !site.lenient) starts.InsertRange(0, Rungs(knobs, wishes, out rungs));
-            var search = new Search { site = site, inner = inner, recipe = recipe, knobs = knobs, starts = starts, random = new Tape(site.seed), wanted = wanted, ahead = ahead, slant = slant, slanted = slanted, wishes = wishes, tries = site.tries }; var good = search.good;
+            var search = new Search { site = site, stop = stop, inner = inner, recipe = recipe, knobs = knobs, starts = starts, random = new Tape(site.seed), wanted = wanted, ahead = ahead, slant = slant, slanted = slanted, wishes = wishes, tries = site.tries }; var good = search.good;
             int tries = knobs.All(k => k.from >= k.to) ? 1 : site.tries; // With everything given all are the same, except that the first also looks at who passes over whom. Later ones scored better in 9 of 882 cases, by less than 1 %.
             // From a shape that is shown a shorter search will do, unless nothing fits.
             bool brief = site.beginAt != null && wishes == null && wanted <= 0 && tries > kBrief; if (brief) { search.tries = kBrief; starts.Insert(0, knobs.Select(k => site.beginAt.TryGetValue(k.name, out double v) ? Math.Max(k.from, Math.Min(k.to, v)) : k.usual).ToArray()); }
@@ -158,7 +158,7 @@ namespace RampSolver
             {
                 if (rungs != null && r.Best != null && r.Best.onRoads == 0 && Array.IndexOf(rungs, n) >= 0) break; // none that comes later is as near
                 var at = search.Pick(n, ref now); int flips = search.Flips(n); r.tried++;
-                var b = tasks == null ? search.Try(at, flips) : tasks.Get(n, at, flips, search.After(n, now, Math.Min(end(), n + 1 + Ahead<Look>.Far))); string why = b.why;
+                var b = tasks == null ? search.Try(at, flips) : tasks.Get(n, at, flips, search.After(n, now, Math.Min(end(), n + 1 + Ahead<Look>.Far))); string why = b.why; if (b.late) break;
                 if (b.fault != null && r.fault == null && !site.lenient) { r.fault = b.fault; broke?.Invoke(recipe.name, b.fault); } if (b.crash != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(b.crash).Throw();
                 if (why != null) { string kind = Plain(why); r.refused.TryGetValue(first.TryGetValue(kind, out string f) ? f : why, out int c); if (f != null && Miss(why) < Miss(f)) r.refused.Remove(f); else if (f != null) why = f; first[kind] = why; r.refused[why] = c + 1; continue; }
                 Keep(search, r, at, b, seen);
@@ -233,7 +233,7 @@ namespace RampSolver
                     for (int n = 0; n < kHalves && !(stop != null && stop()); n++, part /= 2)
                     {
                         if (search.knobs[i].whole && n > 0) break; var at = from.ToArray(); at[i] = Math.Round(from[i] + (search.wishes[i].Key - from[i]) * part, 3); r.tried++;
-                        var b = search.Try(at, 0); if (b.crash != null || b.fault != null || b.why != null || !Keep(search, r, at, b, seen)) continue;
+                        var b = search.Try(at, 0); if (b.crash != null || b.fault != null || b.late || b.why != null || !Keep(search, r, at, b, seen)) continue;
                         any = true; from = at; if (part == 1) break;
                     }
                 }
@@ -248,6 +248,8 @@ namespace RampSolver
         private sealed class Search
         {
             public Site site, inner;
+            /// <summary>Whether to stop now, also in the middle of a try.</summary>
+            public Func<bool> stop;
             public Recipe recipe;
             public Knob[] knobs;
             public List<double[]> starts;
@@ -293,7 +295,7 @@ namespace RampSolver
                     int one = name.IndexOf('@'); if (one < 0) return at[Array.FindIndex(knobs, k => k.name == name)];
                     return site.given.TryGetValue(name, out var own) ? own[0] : at[Array.FindIndex(knobs, k => k.name.Length == one && name.StartsWith(k.name, StringComparison.Ordinal))];
                 };
-                var l = new Look();
+                var l = new Look(); Pull.s_Stop = site.lenient ? null : stop; // the nearest one is all that can be drawn, so that is always finished
                 try
                 {
                     var b = recipe.build(inner, Get); string tight = b.why; if (site.lenient && b.plan == null) b = recipe.build(Nearest.Tight(inner), Get); if (site.flipped && b.plan != null) { b.plan = b.plan.Flipped(); b.plan.mirror = true; }
@@ -306,7 +308,9 @@ namespace RampSolver
                     else l.why = b.why ?? Judge(site, recipe, b.plan, flips);
                     l.plan = b.plan;
                 }
+                catch (Pull.Late) { l.late = true; l.why = "no time left"; }
                 catch (Exception e) { l.fault = e; l.why = recipe.name + ": a fault of the mod on this place"; } // One type with a fault must not take the others down with it.
+                finally { Pull.s_Stop = null; }
                 if (l.why != null) return l;
                 try
                 {
@@ -319,8 +323,8 @@ namespace RampSolver
             }
         }
 
-        /// <summary>What a try came to: a plan, or why there is none. bad and corners: posts on roads and tight corners, looked up only for a plan that was the best when it was made. crash: a fault behind all checks.</summary>
-        private sealed class Look { public Plan plan; public string why; public int bad; public double corners; public Exception fault, crash; }
+        /// <summary>What a try came to: a plan, or why there is none. late: it was stopped on the way. bad and corners: posts on roads and tight corners, looked up only for a plan that was the best when it was made. crash: a fault behind all checks.</summary>
+        private sealed class Look { public Plan plan; public string why; public int bad; public double corners; public bool late; public Exception fault, crash; }
 
         /// <summary>The name of a size for one ramp alone, such as "loop_radius@left2". Without a value of its own the ramp takes the size of all.</summary>
         public static string One(string knob, string ramp) => knob + "@" + ramp.Replace(' ', '_');

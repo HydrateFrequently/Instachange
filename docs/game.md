@@ -165,10 +165,12 @@ Read from the code of 1.7 on 26 December 2026, **not seen in the game**.
 
 - `TerrainSystem` keeps the heights in one map (`heightmap`, saved with the city) and draws from it four pictures, coarse to fine around the camera, with the land flattened for roads and buildings (`m_HeightmapCascade`, `RenderCascades`, called by `TerrainRenderSystem`). The heights that the game counts with are read back from the second one.
 - The land itself is drawn from what `TerrainSurface.CascadeTexture`, `_HeightMapArray` in its material and the global `colossal_TerrainTextureArray` say. `LandViewSystem` (`src/Mod/LandView.cs`) runs right after `TerrainRenderSystem`, in the same phase (`PreCulling`; in any other one the game leaves it out without a word, as the test of 26 December 2026 showed), copies the pictures that are new, draws the ditch or the raised land into the copy and sets those three to it. When the preview goes they are set back.
+- The same is done for every preview with roads, not only with a ditch. `TerrainSystem` leaves out everything with `Temp`, both where it moves the land to a road and where it cuts the land out over one (`m_RoadsGroup`, `RenderClipAreas`). So the land covered each preview road that lies just below it, and only the blue outline and the lane lines were left. The owner reported that on 27 December 2026. `LandViewSystem` takes the borders of the preview's roads from the game (`EdgeGeometry` and the two node geometries), and `Relief` puts the land 0.4 m under them, with sides as steep as the game's own. Roads in tunnels stay covered. Land that lies lower than a road is not raised in the preview. **Checked outside the game only.**
+- That takes about 1 ms on the build server, 3 ms for a made-up interchange 2 km across with its middle on bridges, and 5 to 7 ms if all of its roads lie on the ground (measured with Mono, the shape alone). After one of more than 4 ms the next is made on another thread and comes a frame later. Otherwise it happens at once, in the frame in which the shape of the roads changes, so the land goes along with them. When one of these took more than 4 ms during a drag, the log says so after it ("Land: ... new shapes while dragging").
 - So the city never changes for a preview: nothing has to be put back before saving, and plans, water and undo go by the real heights.
-- `Relief` (`src/Tool`) works the shape out on other threads, in about 0.02 to 0.2 seconds for the largest types on the build server. While something is dragged the land can be that much behind the roads. Until the first shape is there the tool paints the edges as before, also when this fails.
+- `Relief` (`src/Tool`) works the shape of a ditch out on other threads, in about 0.02 to 0.2 seconds for the largest types on the build server. While something is dragged the land can be that much behind the roads. Until the first shape is there the tool paints the edges as before, also when this fails.
 - What it doesn't show: rock on steep sides (the paint of the land goes by the real heights), and trees beside the road stay at their height until it is built.
-- The copy takes about 128 MB of graphics memory, only while the tool is active.
+- The copy takes about 128 MB of graphics memory, only while the tool is active. Since every preview with roads that the land would cover needs it, it is there most of the time then. For a new shape only the part where the last one was is copied again.
 
 ### Ramps at a two-way highway
 
@@ -195,6 +197,17 @@ Read from the files and the code of version 1.7 on 25 December 2026, **not seen 
 - The game puts traffic lights on such a node by itself: Medium, Large and XL Road prefer them, and two ways arrive (`CompositionSelectSystem.GetNodeFlags`). `General.RemoveTrafficLights` in the node's `Upgraded` stops that. Small Road and highways don't prefer lights.
 - A crosswalk across the avenue's end is likely, because three roads meet and the avenue has sidewalks. `Side.RemoveCrosswalk` on that piece should take it away; the mod doesn't do it yet.
 - `City` counts a bus lane, or a lane shared with trams, as a car lane.
+
+### Crosswalks
+
+Read from the code of version 1.7 on 28 December 2026. The owner saw crosswalks all over a diverging diamond that day; the build without them has **not been seen in the game**.
+
+- Wherever three or more roads meet, each road with sidewalks on both sides gets a crosswalk, with or without traffic lights (`CompositionSelectSystem.GetNodeFlags`). A ramp gets sidewalks at the node from its neighbours, and with them a crosswalk.
+- Each crosswalk can be taken away on its own: `Side.RemoveCrosswalk` in the `Upgraded` of the road, on the right for its end and on the left for its start, as with forbidden turns. The game's own road tool does the same.
+- Without the crosswalk people can still cross there. The lane for them stays, marked `Unsafe`: nothing is painted, there is no signal, they run, and finding a way avoids it (`LaneSystem.CreateNodePedestrianLane`, `PathUtils`). So no sidewalk is cut off. Traffic (its public source of that day) makes these lanes the same way, and Traffic Manager gives them no phase.
+- **A trap:** where one road comes in and two lead away, a crosswalk is the only reason for traffic lights, and it counts for each road alone. If one road there has none, the game drops `RemoveTrafficLights` from the node, and the next change nearby lights it for the crosswalk that is left. So there all go or none.
+- `src/Tool/Crosswalks.cs` chooses them, for the diverging diamond only. The four over the ramps that come from the highway stay. At the four ramps that lead away all go, because of the trap.
+- A path that ends in a node of a road makes a crosswalk there too, and counts as a reason for lights.
 
 ### Traffic lights and turn bans
 

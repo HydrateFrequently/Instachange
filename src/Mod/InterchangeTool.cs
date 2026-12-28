@@ -205,6 +205,8 @@ namespace Instachange
         /// <summary>Nothing about the shape on the map will change by itself any more: it is not searched for, and nothing is dragged or gives way. Only such a one can be built.</summary>
         internal bool Settled => !m_Placed || Calm.s_Like != Calm.Like.Now || m_Dragged == null && !m_Relax && !m_Planner.Busy && m_Trials.Settled;
         internal bool Buildable => Settled && Shown && GetAllowApply() && Plan.joined && Limit(Plan) == null;
+        /// <summary>The game takes the plan that is shown and draws it as any other, and still it can't be built: a road does not end where it should, or it goes beyond a lock. What the game itself refuses it marks in red.</summary>
+        internal bool Barred => Settled && Shown && GetAllowApply() && !Buildable;
         private Drawn m_LimitOf;
         private string m_Limit;
         /// <summary>A lock that is set or opened starts a new search, so the answer holds for as long as the plan does.</summary>
@@ -292,7 +294,7 @@ namespace Instachange
                 case "auto": choice.auto = on; if (!on || !choice.Holds) return; choice.LetGo(); break;
                 case "others": if (!choice.Holds) return; choice.LetGo(); break;
                 case "snapRoads": choice.snapRoads = on; Repoint(); break; case "snapEnds": choice.snapEnds = on; m_New = on; return; // what is joined stays
-                case "reset": choice.FreeAll(); break;
+                case "reset": choice.FreeAll(m_Aim); break;
                 case "preset":
                     var squares = Preset.Of(choice.IsMixed ? m_Prefab?.tile.type : choice.type?.name); if (v < 0 || v >= squares.Count || !squares[(int)v].Fits(choice, m_Aim)) return;
                     choice.Take(squares[(int)v]); Show(choice.type.name); m_Planner.ForgetMarks(); break;
@@ -981,6 +983,8 @@ namespace Instachange
                 foreach (var l in m_Cross.At(new City(MainThreadSystem.Instance), choice, aim, (long)Now))
                     b.DrawDashedLine(l.road ? s_Road : s_Line, new Colossal.Mathematics.Line3.Segment(ground, ground + new float3((float)l.way.x, 0f, (float)l.way.z) * 120f), 4f, 12f, 8f);
             }
+            // Else nobody could tell on the map that it is no answer (owner's recording, 27 December 2026: an interchange at the open end of a highway).
+            if (shown != null && Barred) foreach (var r in shown.roads) b.DrawCurve(s_Past, Definitions.To(r.curve, p => new P(p.Flat, p.y + 0.5)), Wide(r.prefab));
             DrawTouched(b);
             Outlined(b);
             var eye = Camera.main;
