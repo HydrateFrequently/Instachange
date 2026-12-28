@@ -2268,6 +2268,25 @@ internal static class ToolTest
             foreach (double size in new[] { 1e6, 1e9, double.PositiveInfinity, double.NaN }) { bool said = false; try { RampSolver.Path.Lay("ramp", new V(), 0, new[] { Part.Bend(3, size) }, 3); } catch (ArgumentException) { said = true; } Check(said, $"a bend of {size} m is laid"); }
             double mb = (GC.GetAllocatedBytesForCurrentThread() - before) / 1e6; Check(mb < 40, $"{mb:0} MB");
         });
+        Test("tool: ramps follow a road that bends only when asked", () =>
+        {
+            // Other mods get the ramps of 0.1.0 unless they ask for this, so each question of the tool with a bend has to say it.
+            foreach (string name in new[] { "Cloverleaf", "Stack" })
+            {
+                var city = new FakeCity(); Func<string, JToken> plan = more => { var r = Ask(city, $"{{'junction':'highway_crosses','at':[0,0],'heading_deg':0,'second_heading_deg':90,'type':'={name}','bend_radius':800{more}}}"); Check((bool)r["ok"], name + more + ": " + Said(r)); return (bool)r["ok"] ? r["plans"][0] : null; };
+                Func<JToken, double> apart = p => { var l = ((JObject)p["ramp_settings"]).Properties().Where(x => x.Name.StartsWith("outer_distance@", StringComparison.Ordinal)).Select(x => (double)x.Value).ToList(); return l.Count < 2 ? -1 : l.Max() - l.Min(); };
+                var none = plan(""); var no = plan(",'ramps_follow':false"); var yes = plan(",'ramps_follow':true"); if (none == null || no == null || yes == null) continue; Check(apart(yes) >= 0 && apart(yes) < 2, $"{name}: right turns {apart(yes):0.0} m apart"); Check(apart(none) > 5 && Math.Abs(apart(none) - apart(no)) < 0.01, $"{name}: left out the ramps follow all the same, {apart(none):0.0} and {apart(no):0.0} m apart");
+                var c = Pick(name); var a = Aim.At(city, new V(), c); Check(c.Ask(a, 3)["ramps_follow"] == null, name + ": straight roads need no word"); c.Bend(false, 1); foreach (var q in new[] { c.Ask(a, 3), c.Look(a) }) Check((bool?)q["ramps_follow"] == true, name + ": a question of the tool leaves it out");
+            }
+            Check(!(bool)Ask(new FakeCity(), "{'junction':'highway_crosses','at':[0,0],'heading_deg':0,'second_heading_deg':90,'bend_radius':800,'ramps_follow':3}")["ok"], "a number is taken for yes or no");
+        });
+        Test("tool: no question asks for more than there can be", () =>
+        {
+            // A side that was pulled far and then bent by the slider was asked to end 1,400 m aside, and the map went empty (28 December 2026).
+            var c = Pick("Cloverleaf"); var a = Aim.At(new FakeCity(), new V(), c); var own = (Dictionary<string, double>)typeof(Choice).GetField("m_Own", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(c);
+            foreach (double v in new[] { 1e5, -1e5, double.NaN }) foreach (string name in new[] { "leg_from", "leg_ahead", "leg_aside", "leg_was", "leg_bent_ahead", "leg_bent_aside", "leg_bent_was", "leg_length" }) { own.Clear(); own[name + "@A_ahead"] = v; if (double.IsNaN(v) && name == "leg_length") continue; string no = Settings.Set(new Site(), name + "@A_ahead", new[] { (double)c.Ask(a, 3)["settings"][name + "@A_ahead"] }); Check(no == null, no); }
+            foreach (double by in new[] { 2.0, -2 }) { own.Clear(); own["leg_bent_ahead@A_ahead"] = 900; own["leg_bent_aside@A_ahead"] = -900 * Math.Sign(by); foreach (double bend in new[] { by, -by, by / 2, 0 }) { c.Bend(false, bend); Check(own.Where(x => x.Key.StartsWith("leg_bent", StringComparison.Ordinal)).All(x => Math.Abs(x.Value) <= 1290.1), $"bent by {bend}: {string.Join(", ", own)}"); } }
+        });
         Test("tool: roads may end on a bridge for a player", () =>
         {
             // R's choice. Other mods get them on the ground (see "legs for other mods"), so each question of the tool has to say it.

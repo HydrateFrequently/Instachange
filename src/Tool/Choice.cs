@@ -383,8 +383,8 @@ namespace Instachange
             {
                 string leg = key.Substring(key.IndexOf('@') + 1), side = Settings.kBentAside + "@" + leg; if (leg[0] != 'A' != second || (!second || Joins != "end") && leg.EndsWith("_behind", StringComparison.Ordinal) != behind || !m_Own.TryGetValue(side, out double aside)) continue; double ahead = m_Own[key];
                 Func<string, double> was = x => m_BowWas.TryGetValue(leg + x, out double v) ? v : double.NaN; if (!(was("ahead now") == ahead && was("aside now") == aside && was("bend now") == bend)) { m_BowWas[leg + "ahead"] = ahead; m_BowWas[leg + "aside"] = aside; m_BowWas[leg + "bend"] = bend; }
-                double x0 = was("ahead"), z0 = was("aside"), far = Math.Sqrt(x0 * x0 + z0 * z0); Func<double, V> end = b => { double k = (behind ? -b : b) / 1000; return Math.Abs(k) < 1e-9 ? new V(far, 0) : new V(Math.Sin(k * far) / k, (1 - Math.Cos(k * far)) / k); }; V by = end(to) - end(was("bend"));
-                m_BowWas[leg + "ahead now"] = m_Own[key] = Math.Round(x0 + by.x, 1); m_BowWas[leg + "aside now"] = m_Own[side] = Math.Round(z0 + by.z, 1); m_BowWas[leg + "bend now"] = to;
+                double x0 = was("ahead"), z0 = was("aside"), far = Math.Sqrt(x0 * x0 + z0 * z0); Func<double, V> end = b => { double k = (behind ? -b : b) / 1000; return Math.Abs(k) < 1e-9 ? new V(far, 0) : new V(Math.Sin(k * far) / k, (1 - Math.Cos(k * far)) / k); }; V goes = new V(x0, z0) + end(to) - end(was("bend")); double out1 = goes.Length; if (out1 > Settings.kLedFar) goes = goes * (Settings.kLedFar / out1);
+                m_BowWas[leg + "ahead now"] = m_Own[key] = Math.Round(goes.x, 1); m_BowWas[leg + "aside now"] = m_Own[side] = Math.Round(goes.z, 1); m_BowWas[leg + "bend now"] = to;
             }
         }
         /// <summary>One leg alone stays straight as far as the interchange needs it, also when it runs into another road. See Settings.kLedFrom.</summary>
@@ -958,7 +958,7 @@ namespace Instachange
             foreach (var x in m_General) if (x.Key != Ditch.kSides) s[x.Key] = x.Value;
             if (m_Held != null) foreach (var x in m_Held) if (m_Part <= 0 && !m_Along && !(m_Free && Calm.Quick) || !x.Key.StartsWith(Settings.kOuter, StringComparison.Ordinal)) s[x.Key] = Give(x.Key, x.Value);
             if (type != null && m_Sizes.TryGetValue(type.name, out var sizes)) foreach (var x in sizes) s[x.Key] = m_Firm != null && m_Step >= kAlone && Lent(x.Key, x.Value) ? Give(x.Key, x.Value) : x.Value;
-            foreach (var x in m_Own) s[x.Key] = x.Value;
+            foreach (var x in m_Own) s[x.Key] = Settings.Within(x.Key, x.Value);
             // A right turn that runs outside its loop stays outside while another size changes. With a word about it a larger loop folds it in, and then the others no longer lie as they did. Beside sweeps the word is what keeps it where it lies.
             if (m_Other && m_KinFor != null && m_InWas != null && m_UsedWas != null && m_UsedWas.ContainsKey("loop_radius")) foreach (string own in m_Own.Keys.Where(x => x.StartsWith(Settings.kInside + "@", StringComparison.Ordinal) && !m_InWas.ContainsKey(x.Replace(Settings.kInside, Settings.kOuter)) && m_Own[x] < 1.5)) s.Remove(own);
             if (!Calm.s_Inside) foreach (string own in m_Own.Keys.Where(x => x.StartsWith(Settings.kInside + "@", StringComparison.Ordinal))) s.Remove(own);

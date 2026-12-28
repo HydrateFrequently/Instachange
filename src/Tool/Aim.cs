@@ -218,7 +218,7 @@ namespace Instachange
         public static double Slant(Aim aim, Choice c) => Math.Abs(Crossing(aim, c) - 90);
         private static double Crossing(Aim aim, Choice c) => aim?.m_Apart ?? c.angle;
 
-        private static readonly string[] s_Kept = { "junction", "type", "seconds", "settings", "flip", "swapped", "bend_radius", "bend_behind_radius", "second_bend_radius", "second_bend_behind_radius", "crossing_road", "prefab", "second_prefab", "carriageway_gap" };
+        private static readonly string[] s_Kept = { "junction", "type", "seconds", "settings", "flip", "swapped", "bend_radius", "bend_behind_radius", "second_bend_radius", "second_bend_behind_radius", "ramps_follow", "crossing_road", "prefab", "second_prefab", "carriageway_gap" };
         /// <summary>A question for this place, as one for the same interchange alone in the open, always at the same spot and turned the same way: with the angle and the lanes that it has here.</summary>
         public JObject Open(JObject q, Choice c)
         {
@@ -244,7 +244,7 @@ namespace Instachange
             foreach (bool second in new[] { false, true })
             {
                 if (!(second ? TakesSecondBend : TakesBend) || star != null || c.Many(this)) continue; string name = second ? "second_bend" : "bend"; double ahead = c.BendOf(second, false);
-                if (ahead != 0) q[name + "_radius"] = radius(ahead); if (c.Split(second)) q[name + "_behind_radius"] = radius(c.BendOf(second, true));
+                if (ahead != 0) q[name + "_radius"] = radius(ahead); if (c.Split(second)) q[name + "_behind_radius"] = radius(c.BendOf(second, true)); if (ahead != 0 || c.Split(second)) q["ramps_follow"] = true;
             }
             double along; if (star != null) { q["star"] = new JArray(Math.Round(at.x, 1), Math.Round(at.z, 1)); return; }
             if (c.Many(this))
