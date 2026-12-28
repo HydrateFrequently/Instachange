@@ -118,7 +118,7 @@ namespace Instachange
         public void Hold(string planType, IDictionary<string, double> used, IDictionary<string, double> ramps = null, bool always = false)
         {
             if (auto && ramps == null && !always) { LetGo(); return; }
-            Firm(); m_Here = null; m_HeldType = planType; m_Swapped = null; m_Held = new Dictionary<string, double>(used); if (ramps != null) foreach (var x in ramps) if (Settings.Places(x.Key) && !x.Key.StartsWith(Settings.kInside, StringComparison.Ordinal)) m_Held[x.Key] = x.Value;
+            Firm(); m_Here = null; m_Spaced = false; m_HeldType = planType; m_Swapped = null; m_Held = new Dictionary<string, double>(used); if (ramps != null) foreach (var x in ramps) if (Settings.Places(x.Key) && !x.Key.StartsWith(Settings.kInside, StringComparison.Ordinal)) m_Held[x.Key] = x.Value;
         }
         /// <summary>
         /// For a point that is dragged on the map: everything as this plan has it, also where its outer ramps run. They make way only where they have to.
@@ -127,7 +127,8 @@ namespace Instachange
         /// </summary>
         public void Drag(Drawn plan, Drawn.Handle h, bool one, double? to)
         {
-            Hold(plan, true, true); m_Rest = null; m_Single = null; m_Swung = false; m_Kin = null; if (to == null) { m_KinFor = null; return; } Chooses(plan, h.knob);
+            Hold(plan, true, true); if (h.knob == Settings.kStub) m_Held?.Remove(Solver.One(Settings.kSwings, "around")); // where its road lies differently the ramp around a loop has to be free to come in again
+            m_Rest = null; m_Single = null; m_Swung = false; m_Kin = null; if (to == null) { m_KinFor = null; return; } Chooses(plan, h.knob);
             if (one) m_KinFor = null; else Along("drag " + h.knob + " " + plan.key.GetHashCode(), h.knob, plan);
             // It stops at the tightest bend that the player allows, as it does at the end of its slider: below that nothing fits.
             if (h.knob.EndsWith("_radius", StringComparison.Ordinal) && h.knob != "ring_radius" && m_General.TryGetValue(h.knob == "loop_radius" ? "least_loop_radius" : "least_ramp_radius", out double tight)) to = Math.Max(to.Value, tight);
@@ -148,6 +149,7 @@ namespace Instachange
             // Where the first of them reaches the end of its slider all stop, or the difference would be lost.
             var row = Sheet.Find(Shape, h.knob); if (row != null) foreach (double was in all.Values) if (was >= row.least && was <= row.most) by = Math.Max(row.least - was, Math.Min(row.most - was, by));
             foreach (var x in all) if (x.Key.StartsWith(kSweep, StringComparison.Ordinal)) Pulled(x.Key, x.Value + by); else Fix(x.Key, x.Value + by, kFine);
+            Keeps(h.knob, h.value + by, plan.used);
             if (h.knob == Settings.kOuter && h.value > 1) Grow(plan, h.own, (h.value + by) / h.value);
             if (h.knob == Settings.kOuter) foreach (var x in all) { Lies(plan, x.Key); if (by < 0) Stop(x.Key, x.Value, x.Value + by, x.Key == h.own); }
         }
@@ -194,8 +196,21 @@ namespace Instachange
         /// </summary>
         private void Along(string what, string knob, Drawn plan)
         {
-            if (m_KinFor != what) { m_KinFor = what; m_SetOwn = null; m_KinWas = Kin(plan); m_OwnWas = m_Own.Where(x => m_KinWas.ContainsKey(x.Key) && !x.Key.StartsWith(knob + "@", StringComparison.Ordinal)).ToDictionary(x => x.Key, x => x.Value); m_WentAlong = new Dictionary<string, double>(); m_Stay = false; }
+            if (m_KinFor != what) { m_KinFor = what; m_SetOwn = null; m_KinWas = Kin(plan); m_UsedWas = new Dictionary<string, double>(plan.used); m_OwnWas = m_Own.Where(x => m_KinWas.ContainsKey(x.Key) && !x.Key.StartsWith(knob + "@", StringComparison.Ordinal)).ToDictionary(x => x.Key, x => x.Value); m_WentAlong = new Dictionary<string, double>(); m_Stay = false; }
             m_Times = 0;
+        }
+        private Dictionary<string, double> m_UsedWas;
+        private const string kSpace = "around";
+        /// <summary>The space that is held is no longer the one that is shown.</summary>
+        private bool m_Spaced;
+        /// <summary>
+        /// The space between a loop and the ramp around it is counted from the loop, so with that space held the ramp would go along with every change of the loop, though there is room (owner, 28 December 2026: "pushing shouldn't occur untill they are about to collide").
+        /// So the space changes instead and the ramp stays, until the space is as small as it may be. used: the sizes when the change began. A space that the player has set stays.
+        /// </summary>
+        private void Keeps(string knob, double value, IDictionary<string, double> used)
+        {
+            const string kLoop = "loop_radius"; if (knob != kLoop || m_Held == null || used == null || !m_Held.ContainsKey(kSpace) || Fixed(kSpace, out _) || !used.TryGetValue(kLoop, out double loop) || !used.TryGetValue(kSpace, out double space)) return;
+            var k = Solver.Find(type?.name ?? m_HeldType)?.At(between).knobs.FirstOrDefault(x => x.name == kSpace); if (k == null) return; m_Spaced = true; m_Held[kSpace] = Math.Max(Math.Min(k.least, space), Math.Min(Math.Max(k.to, space), space + (loop - value) * k.loops));
         }
         /// <summary>Whether single ramps have to go along further, or back, for this answer. Then they are set so, and it has to be asked again.</summary>
         public bool Learn(Drawn plan)
@@ -276,7 +291,7 @@ namespace Instachange
             m_Own[Settings.kLedWas + end] = Fixed(Settings.kStub, out double usual) || Held(Settings.kStub, out usual) || plan.used.TryGetValue(Settings.kStub, out usual) ? usual : Sheet.Find(Shape, Settings.kStub)?.usual ?? 30; return true;
         }
         /// <summary>The same for a plan, with its bridges as well. one: for a change of one ramp alone.</summary>
-        public void Hold(Drawn plan, bool one = false, bool always = false) { Return(plan); foreach (string x in m_Own.Keys.Where(x => x.StartsWith(Settings.kOuter + "@", StringComparison.Ordinal) && plan.ramps.ContainsKey(x)).ToList()) Lies(plan, x); Hold(plan.type, plan.used, one ? plan.ramps : null, always); m_Steep = plan.steeper; if (m_Held == null) return; m_Swapped = plan.swapped; if (plan.tighter) m_Held[Settings.kTight] = 2; }
+        public void Hold(Drawn plan, bool one = false, bool always = false) { Return(plan); foreach (string x in m_Own.Keys.Where(x => x.StartsWith(Settings.kOuter + "@", StringComparison.Ordinal) && plan.ramps.ContainsKey(x)).ToList()) Lies(plan, x); Hold(plan.type, plan.used, one ? plan.ramps : null, always); m_Steep = plan.steeper; if (m_Held == null) return; foreach (var x in plan.ramps) if (x.Key.StartsWith(Settings.kSwings + "@", StringComparison.Ordinal)) m_Held[x.Key] = x.Value; m_Swapped = plan.swapped; if (plan.tighter) m_Held[Settings.kTight] = 2; }
         private string[] m_Swapped;
         /// <summary>Sizes of one ramp alone, by names of Solver.One. They belong to the interchange that is being shaped, so the next one begins without them.</summary>
         private readonly Dictionary<string, double> m_Own = new Dictionary<string, double>();
@@ -537,9 +552,9 @@ namespace Instachange
             {
                 m_Firm = m_Held; m_FirmSwapped = m_Swapped;
                 // First as it is shown now. Mostly that takes the change as well, and then nothing else moves. Otherwise the sizes give way from there.
-                if (m_Seen != null && m_Seen.Any(x => m_Firm.TryGetValue(x.Key, out double was) && Math.Abs(was - x.Value) > 0.05))
+                if (m_Seen != null && m_Seen.Any(x => m_Firm.TryGetValue(x.Key, out double was) && Math.Abs(was - x.Value) > 0.05 && !(m_Spaced && x.Key == kSpace)))
                 {
-                    m_Held = m_Firm.ToDictionary(x => x.Key, x => m_Seen.TryGetValue(x.Key, out double now) ? now : x.Value); m_Swapped = m_SeenSwapped; return true;
+                    m_Held = m_Firm.ToDictionary(x => x.Key, x => m_Seen.TryGetValue(x.Key, out double now) && !(m_Spaced && x.Key == kSpace) ? now : x.Value); m_Swapped = m_SeenSwapped; return true;
                 }
             }
             if (Calm.Quick && m_Step == 0 && !m_Moving) m_Step = 1; // once it is let go, only time counts: the second step finds all that the first one does
@@ -712,6 +727,10 @@ namespace Instachange
         /// </summary>
         public bool Slide(string name, double value, Drawn shown, out bool ended)
         {
+            if (!Slides(name, value, shown, out ended)) return false; if (m_KinFor == "set " + name && Fixed(name, out double now)) Keeps(name, now, m_UsedWas); return true;
+        }
+        private bool Slides(string name, double value, Drawn shown, out bool ended)
+        {
             ended = false; bool first = m_KinFor != "set " + name; if (shown != null && !shown.Broken) Along("set " + name, name, shown); var row = Sheet.Find(Shape, name); if (row == null || row.toggle || name.IndexOf('@') >= 0 || double.IsNaN(value)) return Fix(name, value);
             var own = m_Own.Where(x => x.Key.StartsWith(name + "@", StringComparison.Ordinal) && !m_Own.ContainsKey(x.Key.Replace(name + "@", Settings.kLedFrom + "@")) && !(shown != null && shown.snapped.Any(e => e.own == x.Key))).ToList();
             double was = 0; if (own.Count == 0 || !Fixed(name, out was) && !Held(name, out was) && !(shown != null && shown.used.TryGetValue(name, out was))) return Fix(name, value);
@@ -836,7 +855,7 @@ namespace Instachange
 
         private static readonly System.Reflection.FieldInfo[] s_Fields = typeof(Choice).GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
         /// <summary>What is held or worked out for the plan that is shown: no change of the player's.</summary>
-        private static readonly HashSet<string> s_Own = new HashSet<string> { nameof(m_Held), nameof(m_Along), nameof(m_Grows), nameof(m_Lefts), nameof(m_Pulled), nameof(m_Went), nameof(m_Free), nameof(m_Anew), nameof(m_Freed), nameof(m_Swung), nameof(m_First), nameof(m_Moving), nameof(m_HeldType), nameof(m_Swapped), nameof(m_Here), nameof(m_Before), nameof(m_After), nameof(m_Next), nameof(m_Back), nameof(m_Take), nameof(m_Loose), nameof(m_Step), nameof(m_Part), nameof(m_Firm), nameof(m_Seen), nameof(m_SeenSwapped), nameof(m_Least), nameof(m_Most), nameof(m_By), nameof(m_Single), nameof(m_Kin), nameof(m_Pull), nameof(m_KinFor), nameof(m_KinWas), nameof(m_OwnWas), nameof(m_WentAlong), nameof(m_Stay), nameof(m_Times), nameof(m_SetFrom), nameof(m_SetOwn), nameof(m_Rest), nameof(m_RestSwapped), nameof(m_FirmSwapped), nameof(m_Fits), nameof(m_Steep), nameof(m_Star), nameof(between), nameof(left) };
+        private static readonly HashSet<string> s_Own = new HashSet<string> { nameof(m_Held), nameof(m_Along), nameof(m_Grows), nameof(m_Lefts), nameof(m_Pulled), nameof(m_Went), nameof(m_Free), nameof(m_Anew), nameof(m_Freed), nameof(m_Swung), nameof(m_First), nameof(m_Moving), nameof(m_HeldType), nameof(m_Swapped), nameof(m_Here), nameof(m_Before), nameof(m_After), nameof(m_Next), nameof(m_Back), nameof(m_Take), nameof(m_Loose), nameof(m_Step), nameof(m_Part), nameof(m_Firm), nameof(m_Seen), nameof(m_SeenSwapped), nameof(m_Least), nameof(m_Most), nameof(m_By), nameof(m_Single), nameof(m_Kin), nameof(m_Pull), nameof(m_KinFor), nameof(m_KinWas), nameof(m_OwnWas), nameof(m_UsedWas), nameof(m_Spaced), nameof(m_WentAlong), nameof(m_Stay), nameof(m_Times), nameof(m_SetFrom), nameof(m_SetOwn), nameof(m_Rest), nameof(m_RestSwapped), nameof(m_FirmSwapped), nameof(m_Fits), nameof(m_Steep), nameof(m_Star), nameof(between), nameof(left) };
 
         internal static bool Passing(string field) => s_Own.Contains(field);
 
