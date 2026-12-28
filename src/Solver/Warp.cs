@@ -91,6 +91,8 @@ namespace RampSolver
             }
             return r;
         }
+        /// <summary>Where a leg goes then that is laid in this direction from the crossing: see Leg.</summary>
+        internal V Way(V way) { V v = To(m_At + way * RampSolver.Leg.kFar) - m_At; return v * (1 / Math.Max(1e-6, v.Length)); }
         /// <summary>The direction in which a leg lies so far from the crossing.</summary>
         private double Way(Leg l, double far) { if (l.straight) return l.from.heading[0] + (l.way < 0 ? Math.PI : 0); V d = l.from.At(l.way * far, out _) - m_At; return Math.Atan2(d.z, d.x); }
         private double Head(V q, double h) { V d = V.Along(h) * 0.5, v = To(q + d) - To(q - d); return h + Track.Wrap(Math.Atan2(v.z, v.x) - h); }
