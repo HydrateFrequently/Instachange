@@ -606,6 +606,20 @@ namespace Instachange
             if (name == kOver) Order(0, null); Of(name)[name] = value; if (name == RampSolver.Ends.kArms) angle = Math.Max(LeastAngle, Math.Min(MostAngle, angle)); return true;
         }
         /// <summary>
+        /// A setting that is changed in the panel. Where some have a size of their own these go by as much as all others, as when all are pulled on the map (see Drag): what was changed alone stays different by as much
+        /// (owner, 27 December 2026). A road end that is joined to another road stays there. shown: the plan the change begins from, or null. ended: it stops before the value, because one of those can go no further.
+        /// </summary>
+        public bool Slide(string name, double value, Drawn shown, out bool ended)
+        {
+            ended = false; var row = Sheet.Find(Shape, name); if (row == null || row.toggle || name.IndexOf('@') >= 0 || double.IsNaN(value)) return Fix(name, value);
+            var own = m_Own.Where(x => x.Key.StartsWith(name + "@", StringComparison.Ordinal) && !m_Own.ContainsKey(x.Key.Replace(name + "@", Settings.kLedFrom + "@")) && !(shown != null && shown.snapped.Any(e => e.own == x.Key))).ToList();
+            double was = 0; if (own.Count == 0 || !Fixed(name, out was) && !Held(name, out was) && !(shown != null && shown.used.TryGetValue(name, out was))) return Fix(name, value);
+            // Where the first of them reaches the end of its slider all stop, or the difference would be lost.
+            double by = value - was; foreach (double x in own.Select(x => x.Value).Concat(new[] { was })) if (x >= row.least && x <= row.most) by = Math.Max(row.least - x, Math.Min(row.most - x, by));
+            if (!Fix(name, was + by)) return false; Fixed(name, out double now); foreach (var x in own) Fix(x.Key, x.Value + now - was, kFine); ended = Math.Abs(now - Math.Max(row.least, Math.Min(row.most, value))) > row.step * 0.51; return true;
+        }
+
+        /// <summary>
         /// A dogbone needs its ends further apart than two roundabouts, the more the gentler it bends. Where a held distance is refused for that, it becomes the least
         /// one that the refusal names, and nothing else moves. False when the refusal is about something else, or the player has set the distance.
         /// </summary>

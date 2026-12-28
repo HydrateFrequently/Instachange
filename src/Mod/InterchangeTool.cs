@@ -252,13 +252,18 @@ namespace Instachange
             if (step && Holding) return; if (step) Begin(name); Put(name, v); if (step) End(Steps.Slides(name));
         }
 
+        /// <summary>The slider that stopped last, because a ramp or road end with a size of its own can go no further. Until something else changes.</summary>
+        private string m_Ended;
+        /// <summary>The text for that, or null.</summary>
+        internal string Ended => m_Ended == null || choice.Owned(m_Ended).Count == 0 ? null : m_Ended == Settings.kStub ? "END_LIMIT" : "RAMP_LIMIT";
+
         /// <summary>A point is held, or the right button turns the interchange. Until that is let go no other change counts: a second one would take the place of the first in what Undo knows.</summary>
         private bool Holding => m_Dragged != null || m_TurnFrom != null;
 
         private void Put(string name, double v)
         {
             bool on = v > 0.5; if (name.StartsWith(kPoint, StringComparison.Ordinal)) { string row = name.Substring(kPoint.Length); if (on) m_Pointed = row; else if (m_Pointed == row) m_Pointed = null; return; }
-            if (name != "advanced") { m_Relax = false; choice.Settle(); }
+            if (name != "advanced") { m_Ended = null; m_Relax = false; choice.Settle(); }
             // One setting changes and the others stay. While it still follows the pointer every place needs other sizes, so there they are free.
             if (m_Placed && (name == "angle" || name == "lanes" || name == "through" || name == "roadLanes" || name == "gap" || name == "elevation" || name == "bend" || name == "secondBend" || name == "rotation" || name.IndexOf(':') > 0)) Hold(); if (name != "advanced") choice.By(name.Substring(name.IndexOf(':') + 1));
             switch (name)
@@ -294,7 +299,7 @@ namespace Instachange
                 // Only the land beside the ditch changes, so the plan stays.
                 case "fix:" + Ditch.kSides: choice.Fix(Ditch.kSides, v); return; case "free:" + Ditch.kSides: choice.Free(Ditch.kSides); return;
                 default:
-                    if (name.StartsWith("fix:", StringComparison.Ordinal)) { if (!choice.Fix(name.Substring(4), v)) return; }
+                    if (name.StartsWith("fix:", StringComparison.Ordinal)) { if (!choice.Slide(name.Substring(4), v, Last, out bool ended)) return; if (ended) m_Ended = name.Substring(4); }
                     else if (name.StartsWith("free:", StringComparison.Ordinal)) choice.Free(name.Substring(5)); else return;
                     break;
             }
@@ -321,7 +326,7 @@ namespace Instachange
         /// <summary>Notes how everything is now, right before a change. plan: what is shown, if it is known already.</summary>
         private void Begin(string name, Drawn plan = null)
         {
-            m_New = m_Tries = false; m_Outline = null; m_Sketch.Forget(); m_SketchedAt = null; if (name != "drag") Noted(name); m_Follow = name != "arrow"; m_KindSaid = null; m_Reached = m_Else = null; m_Wait.Stop();
+            m_Ended = null; m_New = m_Tries = false; m_Outline = null; m_Sketch.Forget(); m_SketchedAt = null; if (name != "drag") Noted(name); m_Follow = name != "arrow"; m_KindSaid = null; m_Reached = m_Else = null; m_Wait.Stop();
             var back = choice.Keep(); var aim = m_Aim; bool placed = m_Placed; string tile = m_Prefab?.tile.type; plan = plan ?? (Fresh ? m_Trials.Now : null); var plans = plan == null || plan != m_Trials.Now ? null : m_Trials.Plans.ToList();
             // The search may have found nothing that fits, and what came nearest was taken by the game all the same: then it is not among the plans, and without it nothing would come back.
             if (plans != null && !plans.Contains(plan)) plans.Insert(0, plan);
@@ -343,7 +348,7 @@ namespace Instachange
 
         private void Undo()
         {
-            string what = Undoes; if (what == "step") m_Steps.Back(); if (what != "built") return;
+            m_Ended = null; string what = Undoes; if (what == "step") m_Steps.Back(); if (what != "built") return;
             var last = m_Undo.Last; m_Planner.Stop(); m_Aim = null; m_Pointer = null; m_BuiltAt = null; Forget(); m_Taking = last; m_Frames = 0;
         }
 
@@ -790,7 +795,10 @@ namespace Instachange
         }
 
         /// <summary>The ramp that is pulled alone has no room to go on with the mouse, also not when other sizes give way.</summary>
-        internal bool Stopped => m_Dragged != null && m_Snap == null && m_None && choice.Single;
+        internal bool Stopped => m_Dragged != null && m_Snap == null && choice.Single && (m_None || Behind);
+        /// <summary>An outer ramp that has no room further out is laid as far out as it can be, and that counts as an answer.</summary>
+        private bool Behind => m_Dragged.Value.knob == Settings.kOuter && m_LiveFor != null && m_Live != null && m_Live.ramps.TryGetValue(m_Dragged.Value.own, out double at) && Math.Abs(m_GoodSize - m_Dragged.Value.value) > kBehind && Math.Abs(at - m_GoodSize) > kBehind;
+        private const double kBehind = 5;
         /// <summary>The text about the end that is dragged or under the pointer: what it is joined to, or why it does not join what is close to it. Null when there is nothing to say.</summary>
         internal string Joined => m_Dragged != null ? m_Snap?.Link != null ? m_None ? "SNAP_ROOM" : "SNAPPED" : m_Snap?.No : m_Under?.joins != null ? "SNAP_HOLD" : null;
         /// <summary>The end that is dragged is joined to another road now.</summary>

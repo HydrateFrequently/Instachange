@@ -198,6 +198,7 @@ function Status({ s, texts }) {
     const what = [s.found, s.mixed && t("MIXED")].filter(Boolean).join(", ");
     return h(Scrollable, { className: "instachange-status", vertical: true, trackVisibility: "scrollable" }, h("div", { className: "instachange-says-all" },
         h("div", { className: "instachange-first" }, what && h("div", { className: "instachange-found" }, what), h("div", { className: "instachange-says " + kind }, text)),
+        s.ended && h("div", { className: "instachange-warn" }, t(s.ended)), // why the slider stands still
         s.overLocked ? h("div", { className: "instachange-why" }, t("DO_OVER")) : advised && h("div", { className: "instachange-why" }, t(s.advice, { A: word(s.a), B: word(s.b) })),
         !advised && s.near && s.placed && !s.ready && !s.over && h("div", { className: "instachange-why" }, t("NEAR")),
         s.place === "built" && s.lost > 0 && h("div", { className: "instachange-warn" }, t("UNDO_LOST", { N: s.lost })),

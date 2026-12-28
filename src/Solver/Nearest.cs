@@ -59,7 +59,9 @@ namespace RampSolver
             double spare = p.limits.rampSlope > asked.rampSlope + 1e-9 ? 0.003 : 0.015, k = p.limits.rampSlope / asked.rampSlope;
             foreach (var t in p.tracks) if (t.kind != Kind.Fixed && !t.level)
             {
-                double least = p.Slope(t) / k, most = 0; int at = 0; for (int i = 1; i < t.Count; i++) { double g = Math.Abs(t.y[i] - t.y[i - 1]) / t.step; if (g > most) { most = g; at = i; } }
+                double least = p.Slope(t) / k, most = 0, worst = -1e9; int at = 0; var own = p.Own(t);
+                // A highway that is there may be as steep as it is, whatever k.
+                for (int i = 1; i < t.Count; i++) { double g = Math.Abs(t.y[i] - t.y[i - 1]) / t.step, may = own != null && own[i] > p.Slope(t) * t.step + 1e-9 ? own[i] / t.step : p.Slope(t) / k; if (g - may > worst) { worst = g - may; most = g; least = may; at = i; } }
                 if (most > least + spare) p.Note(FormattableString.Invariant($"too steep: {t.name} climbs {most * 100:0.0}% at {t.p[at]}"), 0.5 + (most - least) * 50);
             }
             if (recipe.joins == "road") p.malus += Solver.kSplit * Levels.Splits(p);
