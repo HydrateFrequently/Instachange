@@ -169,7 +169,7 @@ namespace Instachange
             m_Aim = null; m_Pointer = null; m_BuiltAt = null; Forget();
         }
 
-        protected override void OnStopRunning() { OptionsPage.Listening = false; m_Planner.Stop(); m_Joiner.Enabled = true; m_Steps.Clear(); m_Taking = null; Laid = null; m_Aim = null; m_Preview = m_Ghost = null; m_Placed = false; m_Dragged = null; m_TurnFrom = null; base.OnStopRunning(); }
+        protected override void OnStopRunning() { OptionsPage.Listening = false; m_Planner.Stop(); m_Joiner.Enabled = true; m_Steps.Clear(); if (m_Level != null) m_Undo.Land(m_Level, true); m_Level = null; m_Taking = null; Laid = null; m_Aim = null; m_Preview = m_Ghost = null; m_Placed = false; m_Dragged = null; m_TurnFrom = null; base.OnStopRunning(); }
 
         public override void InitializeRaycast()
         {
@@ -397,7 +397,9 @@ namespace Instachange
         private int m_Lost;
 
         /// <summary>The game refuses the way back and still shows why. For the test mode.</summary>
-        partial void NotBack();
+        partial void NotBack(ref string marked);
+        /// <summary>The one that is taken back once more, on land that is as before it already. When the game refuses that too, the land goes back to how it was made.</summary>
+        private UndoSystem.Entry m_Level;
         /// <summary>In a build with GameTest: something is pulled, let go or changed, and a frame has gone by. For how long the player waits, see src/Test/Waiting.cs.</summary>
         partial void Noted(string what);
         partial void Timed();
@@ -410,14 +412,20 @@ namespace Instachange
             var one = m_Taking; m_BuildNow = false; Action<string> end = said => { m_Taking = null; Laid = null; m_BuiltAt = one.plan.aim.at; m_Said = said; m_Lost = said == "UNDONE" ? one.zoned : 0; Change(); };
             if (Laid == null)
             {
-                deps = Clear(deps); var back = m_Undo.Lay(one, m_Barrier.CreateCommandBuffer(), new City(MainThreadSystem.Instance)); if (back == null) { m_Undo.Forget(one); end("UNDO_GONE"); return deps; }
+                if (m_Level != null && ++m_Frames < kPatience) { applyMode = ApplyMode.None; return deps; } // until the game counts with the other heights
+                deps = Clear(deps); var back = m_Undo.Lay(one, m_Barrier.CreateCommandBuffer(), new City(MainThreadSystem.Instance)); if (back == null) { m_Level = null; m_Undo.Forget(one); end("UNDO_GONE"); return deps; }
                 Laid = back; m_Frames = 0; return deps;
             }
             applyMode = ApplyMode.None; if (++m_Frames < 6) return deps;
             // A refusal counts only when it stays: the game may still be at work on a large interchange.
             if (!GetAllowApply() && m_Frames < kPatience) return deps;
-            if (!GetAllowApply()) { NotBack(); Mod.log.Warn($"Undo: the game refuses it, so {one.plan.type} stays"); end("UNDO_NOT"); return Clear(deps); }
-            m_Undo.Taken(one, Laid); applyMode = ApplyMode.Apply; m_Seed++; end("UNDONE"); return DestroyDefinitions(m_Definitions, m_Barrier, deps);
+            if (!GetAllowApply())
+            {
+                // The old roads are laid on the land as it is now. Where that was raised or dug out for the interchange, the game may refuse them for it (owner, 29 December 2026: a Single point on raised land), so once more on the old land.
+                string marked = ""; NotBack(ref marked); if (m_Level == null && m_Undo.Land(one, false)) { Mod.log.Info("Undo: the game refuses it" + marked + ", so once more with the land as it was before"); m_Level = one; Laid = null; m_Frames = 0; return Clear(deps); }
+                if (m_Level != null) m_Undo.Land(one, true); m_Level = null; Mod.log.Warn($"Undo: the game refuses it{marked}, so {one.plan.type} stays"); end("UNDO_NOT"); return Clear(deps);
+            }
+            m_Level = null; m_Undo.Taken(one, Laid); applyMode = ApplyMode.Apply; m_Seed++; end("UNDONE"); return DestroyDefinitions(m_Definitions, m_Barrier, deps);
         }
 
         /// <summary>Looks again at what is under the same place.</summary>
