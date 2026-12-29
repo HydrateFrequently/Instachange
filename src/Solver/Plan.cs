@@ -310,7 +310,7 @@ namespace RampSolver
                 at.AddRange(mouths.Where(m => Opposite(t, m.host)).Select(m => t.Nearest(m.host.At(m.station, out _))));
                 if (limits.legToGround < 0.5) at.AddRange(mouths.Where(m => m.side != Side.On && (m.host == t || Opposite(t, m.host))).Select(m => t.Nearest(m.host.At(m.station + (m.leaves ? -1 : 1) * Lane(m.leaves), out _))).ToList()); // the extra lane is built too
                 // Ramps meet a street at junctions. Without those the whole line of the street counted, and it rose by 70 m to be up in time on a mountain that began 300 m behind its end (owner, 29 December 2026).
-                if (t.kind == Kind.Road) foreach (var j in joints) if (Array.IndexOf(j.names, t.name) >= 0) { double s = t.Nearest(j.at); if ((t.At(s, out _) - j.at).Length < Math.Min(20, j.reach)) at.Add(s); }
+                if (t.kind == Kind.Road) foreach (var j in joints) if (Array.IndexOf(j.names, t.name) >= 0) { double s = t.Nearest(j.at); if ((t.At(s, out _) - j.at).Length < Math.Min(100, j.reach + 1)) at.Add(s); } // a roundabout is one junction as large as it is, and the street ends at its edge
                 // On a Pinavia no ramp leaves the highways: they meet its ramps, and each other, at junctions as well.
                 if (t.kind == Kind.Main && at.Count == 0)
                 {
