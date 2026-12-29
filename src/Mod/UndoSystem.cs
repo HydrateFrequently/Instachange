@@ -164,13 +164,19 @@ namespace Instachange
 
         private static P Snap(P p, List<P> ends) { foreach (var e in ends) if ((e.Flat - p.Flat).Length < 2 && Math.Abs(e.y - p.y) < 3) return e; return p; }
 
+        /// <summary>The land as it was before the interchange, or, again, as the interchange made it. False when it changed no land.</summary>
+        internal bool Land(Entry n, bool again)
+        {
+            if (n.land.Count == 0) return false; try { Digging.Back(World, n.land, again); return true; } catch (Exception e) { Mod.log.Warn("undo, land: " + e); return false; }
+        }
+
         /// <summary>The game takes the way back in this frame. The rest of what was there comes back with it, as far as that can be done now.</summary>
         internal void Taken(Entry n, List<Old> laid)
         {
             m_All.Remove(n); World.GetOrCreateSystemManaged<RulesSystem>().Drop(n.plan); int back = n.paid + Cost(); var purse = World.GetOrCreateSystemManaged<CitySystem>().City;
             // The game gives some of the money back for new roads. Together with this it is just what they cost.
             if (back != 0 && EntityManager.HasComponent<PlayerMoney>(purse)) { var m = EntityManager.GetComponentData<PlayerMoney>(purse); m.Add(back); EntityManager.SetComponentData(purse, m); }
-            if (n.land.Count > 0) try { Digging.Back(World, n.land); } catch (Exception e) { Mod.log.Warn("undo, land: " + e); }
+            Land(n, false);
             n.roads = laid; n.wait = kMade; m_After.Add(n); Mod.log.Info($"Undone: {n.plan.type}, money back {n.paid}");
         }
 

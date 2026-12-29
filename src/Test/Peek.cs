@@ -72,7 +72,11 @@ namespace Instachange
 
         /// <summary>What the game marked when it last refused the way back.</summary>
         internal List<KeyValuePair<string, float3>> Hindered { get; private set; } = new List<KeyValuePair<string, float3>>();
-        partial void NotBack()
+        partial void NotBack(ref string marked)
+        {
+            Hinder(); marked = "; " + (Hindered.Count == 0 ? "no mark" : string.Join(", ", Hindered.GroupBy(x => x.Key).Take(8).Select(g => FormattableString.Invariant($"{g.Count()} {g.Key} at {g.First().Value.x:0},{g.First().Value.z:0}"))));
+        }
+        private void Hinder()
         {
             Hindered = Marked(); if (Hindered.Count > 0) return;
             // Without a mark: roads and things that the game holds for wrong, or that have changed under the preview.

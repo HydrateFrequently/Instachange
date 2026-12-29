@@ -48,7 +48,7 @@ namespace Instachange
     {
         internal sealed class Old { } internal sealed class Entry { public Drawn plan; public int zoned; public List<Digging.Place> land; }
         public readonly List<Entry> all = new List<Entry>(); public Entry Last => all.LastOrDefault(); public Entry Note(Drawn p, City c, int zoned) { var e = new Entry { plan = p, zoned = zoned }; all.Add(e); return e; } public void Forget(Entry e) => all.Remove(e);
-        public List<Old> Lay(Entry e, EntityCommandBuffer cb, City c) => new List<Old>(); public Action<Entry> back = e => { }; public void Taken(Entry e, List<Old> l) { all.Remove(e); back(e); }
+        public List<Old> Lay(Entry e, EntityCommandBuffer cb, City c) => new List<Old>(); public Action<Entry> back = e => { }; public readonly List<string> lands = new List<string>(); public bool raised; public bool Land(Entry e, bool again) { if (!raised) return false; lands.Add(again ? "again" : "before"); return true; } public void Taken(Entry e, List<Old> l) { all.Remove(e); back(e); }
     }
     internal sealed class CleanTool { public bool Active => false; public bool OnPanel => false; public string State() => "{}"; public void Set(string n, double v) { } public string Says(out int n) { n = 0; return ""; } }
 }

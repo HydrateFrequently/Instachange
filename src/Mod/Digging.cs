@@ -101,15 +101,15 @@ namespace Instachange
             if (changed == 0) return 0; Put(terrain, map, land, a, n, per, off); return changed;
         }
 
-        /// <summary>Gives the land back the heights that it had before Dig. Places that somebody has changed since stay as they are.</summary>
-        public static void Back(World world, List<Place> places)
+        /// <summary>Gives the land back the heights that it had before Dig, or, again, those from after it. Places that somebody has changed since stay as they are.</summary>
+        public static void Back(World world, List<Place> places, bool again = false)
         {
             var terrain = world.GetOrCreateSystemManaged<TerrainSystem>(); if (places.Count == 0 || !(terrain.heightmap is RenderTexture map)) return;
             float2 per = new float2(map.width, map.height) / terrain.playableArea, off = terrain.playableOffset; int2 a = new int2(places.Min(p => p.x), places.Min(p => p.z)), n = new int2(places.Max(p => p.x), places.Max(p => p.z)) + 1 - a;
             var read = AsyncGPUReadback.Request(map, 0, a.x, n.x, a.y, n.y, 0, 1); read.WaitForCompletion(); if (read.hasError) { Mod.log.Warn("Land: it could not be read, so it stays"); return; }
             var land = read.GetData<ushort>().ToArray(); if (land.Length != n.x * n.y) return; int back = 0;
-            foreach (var p in places) { int i = p.x - a.x + (p.z - a.y) * n.x; if (Math.Abs(land[i] - p.now) > 1) continue; land[i] = p.was; back++; }
-            if (back > 0) Put(terrain, map, land, a, n, per, off); Mod.log.Info($"Land: {back} of {places.Count} places are as high as before");
+            foreach (var p in places) { int i = p.x - a.x + (p.z - a.y) * n.x; if (Math.Abs(land[i] - (again ? p.was : p.now)) > 1) continue; land[i] = again ? p.now : p.was; back++; }
+            if (back > 0) Put(terrain, map, land, a, n, per, off); Mod.log.Info($"Land: {back} of {places.Count} places are as high as {(again ? "the interchange made them" : "before")}");
         }
 
         /// <summary>Writes heights into the land's map. a, n: the first place and how many each way.</summary>
