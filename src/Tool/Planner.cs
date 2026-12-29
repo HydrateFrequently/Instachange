@@ -103,7 +103,7 @@ namespace Instachange
                 text = await solve(question, calm ? (Action<string>)null : better => Take(s, better, false)).ConfigureAwait(false);
                 if (icon != null && last != null && !((JArray)JObject.Parse(text)["plans"]).HasValues && !s.stop.IsCancellationRequested) text = await solve(Solving.Near(asked, last, true).ToString(Formatting.None), null).ConfigureAwait(false);
                 // Mostly one size alone makes the room that the land lacks, which is quick and keeps the shape best. Only where that fails all may change.
-                if (icon != null && !((JArray)JObject.Parse(text)["plans"]).HasValues && !s.stop.IsCancellationRequested) { var all = Solving.Near(asked, icon, false); all["seconds"] = Math.Max(0.5, (seconds - time.Elapsed.TotalSeconds) * (like.start != null ? kKeep : 1)); if (like.start != null) all["nearest"] = false; text = await solve(all.ToString(Formatting.None), null).ConfigureAwait(false); }
+                if (icon != null && !((JArray)JObject.Parse(text)["plans"]).HasValues && !s.stop.IsCancellationRequested) { var all = Solving.Near(asked, icon, false); double left = seconds - time.Elapsed.TotalSeconds; all["seconds"] = Math.Max(0.5, like.start != null ? Math.Min(kKeepMost, left * kKeep) : left); if (like.start != null) all["nearest"] = false; text = await solve(all.ToString(Formatting.None), null).ConfigureAwait(false); }
                 if (like?.start != null && !s.stop.IsCancellationRequested && (icon == null || !((JArray)JObject.Parse(text)["plans"]).HasValues))
                 {
                     // Nothing like the shape with which it begins has room here. Then the smallest that has, and with tight bends only where the player allows them and nothing else fits.
@@ -126,6 +126,8 @@ namespace Instachange
 
         /// <summary>Which part of the time that is left goes to keeping the shape before something else is looked for.</summary>
         private const double kKeep = 0.4;
+        /// <summary>And no more seconds than this: what is found later is hardly smaller, and the player waits for it.</summary>
+        private const double kKeepMost = 0.8;
 
         /// <summary>The same types as in an answer for the best type, each in the shape with which it begins where that has room.</summary>
         private async Task<string> Small(Search s, JObject asked, string text, Dictionary<string, Preset.Shape> starts, Func<string, Action<string>, Task<string>> solve, double seconds, System.Diagnostics.Stopwatch time)

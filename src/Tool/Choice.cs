@@ -817,7 +817,10 @@ namespace Instachange
             if (!Shapes || aim == null || aim.star != null || Many(aim)) return null; var q = aim.Open(Ask(aim, 8), this); var s = (JObject)q["settings"]; s["variant"] = variant; foreach (string own in m_Own.Keys) s.Remove(own);
             if (!aim.TakesArms && type != null && type.knobs.Any(k => k.name == RampSolver.Ends.kArms)) s[RampSolver.Ends.kArms] = 180; // the highway that is there goes straight on, so a Y is a T here and gets the curves of a small T
             var start = m_Square.Starts ? m_Square : null; if (start != null) s.Remove(Settings.kTight); // tight bends are for where the player asks for less, or nothing else fits
-            return new Preset.Shape { question = q.ToString(Newtonsoft.Json.Formatting.None), icon = m_Square.shape, start = start, search = start != null && (LanesAt(aim) != kUsualLanes || Aim.Slant(aim, this) > 0.5 || m_General.Count > 0 || gap != null || !aim.Free || avenueLanes != kUsualRoad || roadLanes != kUsualRoad || through != Through.Highway || type != null && m_Sizes.TryGetValue(type.name, out var set) && set.Count > 0) };
+            // The search for the smallest takes half a second that the player waits for. With other lanes or limits, or a crossing that is hardly slanted, what is near to the icon is as small or nearly (measured with all types: at most 8 % larger).
+            // Where a highway ends a few degrees count already: 464 instead of 392 m for a Trumpet at 83 degrees.
+            double slanted = type?.joins == "highway_ends" ? 0.5 : 8;
+            return new Preset.Shape { question = q.ToString(Newtonsoft.Json.Formatting.None), icon = m_Square.shape, start = start, search = start != null && (Aim.Slant(aim, this) > slanted || gap != null || !aim.Free || avenueLanes != kUsualRoad || roadLanes != kUsualRoad || through != Through.Highway || type != null && m_Sizes.TryGetValue(type.name, out var set) && set.Count > 0) };
         }
         /// <summary>For the best type: how each type begins, by its name. Null when a type is picked, or a size of the whole.</summary>
         public Dictionary<string, Preset.Shape> LikeAll(Aim aim)
