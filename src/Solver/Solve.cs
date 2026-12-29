@@ -24,7 +24,7 @@ namespace RampSolver
         private static List<Recipe> s_All;
         /// <summary>Told of the first fault of each answer: the tests fail on it.</summary>
         public static Action<string, Exception> broke;
-        public static IReadOnlyList<Recipe> Recipes => s_All ?? (s_All = Crossings.All().Concat(Ends.All()).Concat(Roads.All()).Concat(Rings.All()).Select(r => { r.squarely = r.joins == "road" && s_Squarely.Any(x => r.name.StartsWith(x, StringComparison.Ordinal)); return r; }).ToList());
+        public static IReadOnlyList<Recipe> Recipes => s_All ?? (s_All = Crossings.All().Concat(Ends.All()).Concat(Roads.All()).Concat(Rings.All()).Concat(Spiral.All()).Select(r => { r.squarely = r.joins == "road" && s_Squarely.Any(x => r.name.StartsWith(x, StringComparison.Ordinal)); return r; }).ToList());
         private static readonly string[] s_Squarely = { "Diamond", "Half diamond", "Double roundabout", "Single point", "Diverging diamond", "Roundabout" };
 
         private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Recipe> s_Mixed = new System.Collections.Concurrent.ConcurrentDictionary<string, Recipe>();
@@ -435,6 +435,7 @@ namespace RampSolver
         /// <summary>Checks a plan and gives it its score, or says what is wrong with it.</summary>
         public static string Judge(Site site, Recipe recipe, Plan p, int flips)
         {
+            if (p.winds) return Spiral.Judge(site, p);
             foreach (var m in p.mouths)
             {
                 if (m.side == Side.On || m.station >= m.host.first - 1 && m.station <= m.host.Last + 1) continue; var to = Stumps.At(p, m.host, m.station < 0 ? -1 : 1);

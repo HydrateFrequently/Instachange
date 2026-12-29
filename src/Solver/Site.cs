@@ -161,7 +161,7 @@ namespace RampSolver
         public double flow = 1, size = 1, height = 1;
 
         /// <summary>From the first highway's direction to the right, to the second one's: 90 crosses it squarely.</summary>
-        public double Angle { get { if (Star) return Math.PI / 2; a.middle.At(0, out double x); double y; if (b != null) b.middle.At(0, out y); else road.At(0, out y); return ((x - y) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI); } }
+        public double Angle { get { if (Star || b == null && road == null) return Math.PI / 2; a.middle.At(0, out double x); double y; if (b != null) b.middle.At(0, out y); else road.At(0, out y); return ((x - y) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI); } }
 
         /// <summary>One of the slopes was given: then no plan with steeper ones takes its place.</summary>
         internal bool slopesGiven;
