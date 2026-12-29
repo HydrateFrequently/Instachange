@@ -21,8 +21,9 @@ part() {
     api) timeout 900 dotnet "$src/bin/api/ApiTest.dll" $what > "$f" 2>&1; code=$?;;
     solver) nice -n 19 mono "$src/bin/solver.exe" "$what" > "$f" 2>&1; code=$?;;
     fast) IFS='|' read -r mode type seed count rough env <<< "$what"; env $env DOTNET_GCHeapHardLimit=0xC0000000 timeout 900 dotnet "$src/bin/stage/Stage.dll" "$mode" "$type" "$seed" "$count" "$rough" > "$f" 2>&1; code=$?
-      # Small marks are only counted. Wrong is a shape that is red, gone, crossing itself or never at rest, a warning, and a session that broke off, by its 3 GB for one.
-      if [ $code -le 1 ]; then code=0; grep -qE ' (RED|NOTHING|NO-REST|END-GONE|LOG|CROSSES)( |$)' "$f" && code=1; fi;;
+      # Wrong is a shape that is red, gone, crossing itself or never at rest, a warning, a session that broke off (by its 3 GB for one), and what breaks the owner's rules: a plain pull of one road end
+      # that takes another one along (29 December 2026), or ramps of a kind that a plain change leaves unequal. The other marks are only shown, the worst of each kind first: tests/marks.py.
+      if [ $code -le 1 ]; then code=0; grep -qE ' (RED|NOTHING|NO-REST|END-GONE|LOG|CROSSES|OTHER-END|UNEQUAL)( |$)' "$f" && code=1; fi;;
   esac; echo "$code $((SECONDS - from)) $2" >> "$out/$where.log"
 }
 export -f part
@@ -67,8 +68,8 @@ fi
 wrong="$(awk '$1 != 0' "$out/again.log" | cut -d' ' -f3- | sort)"; busy="$(awk '$1 == 0' "$out/again.log" | cut -d' ' -f3- | sort)"
 {
   echo "commit $(git -C "$src" rev-parse --short=8 HEAD)$([ -z "$(git -C "$src" status --porcelain)" ] || echo ' with changes'), $(((SECONDS - began + 30) / 60)) min, $n at once, $(wc -l < "$out/parts.log") parts"
-  echo "WRONG: $([ -z "$wrong" ] && echo 0 || echo "$wrong" | wc -l)"; [ -z "$wrong" ] || while read -r w; do echo "  $w"; f="$out/again/$(printf %s "$w" | tr -c 'A-Za-z0-9' _).txt"; grep -hE '^(FAILED|WRONG)|^  BAD.* (RED|NOTHING|NO-REST|END-GONE|LOG|CROSSES)( |$)|^     LOG|OutOfMemory' "$f" | head -4 | cut -c1-300 | sed 's/^/      /'; done <<< "$wrong"
-  echo "BUSY, wrong only beside others: $([ -z "$busy" ] && echo 0 || echo "$busy" | wc -l)"; [ -z "$busy" ] || while read -r w; do echo "  $w"; f="$out/parts/$(printf %s "$w" | tr -c 'A-Za-z0-9' _).txt"; grep -hE '^(FAILED|WRONG)|^  BAD.* (RED|NOTHING|NO-REST|END-GONE|LOG|CROSSES)( |$)' "$f" | head -2 | cut -c1-300 | sed 's/^/      /'; done <<< "$busy"
-  if [ -n "$films" ]; then echo "Small marks in the fast sessions:"; cat "$out"/parts/fast_*.txt | grep '^  BAD' | grep -oE '(OTHER-END|KINK|UNEQUAL|NOT-BACK|MISS-NO-REASON|MISS|UNDO-DIFFERS[A-Z-]*|CHANGED-WITHOUT-UNDO-STEP|POINT-GONE)( |$)' | sort | uniq -c; echo "Recorded pulls:"; cat "$work/result.txt"; fi
+  echo "WRONG: $([ -z "$wrong" ] && echo 0 || echo "$wrong" | wc -l)"; [ -z "$wrong" ] || while read -r w; do echo "  $w"; f="$out/again/$(printf %s "$w" | tr -c 'A-Za-z0-9' _).txt"; grep -hE '^(FAILED|WRONG)|^  BAD.* (RED|NOTHING|NO-REST|END-GONE|LOG|CROSSES|OTHER-END|UNEQUAL)( |$)|^     LOG|OutOfMemory' "$f" | head -4 | cut -c1-300 | sed 's/^/      /'; done <<< "$wrong"
+  echo "BUSY, wrong only beside others: $([ -z "$busy" ] && echo 0 || echo "$busy" | wc -l)"; [ -z "$busy" ] || while read -r w; do echo "  $w"; f="$out/parts/$(printf %s "$w" | tr -c 'A-Za-z0-9' _).txt"; grep -hE '^(FAILED|WRONG)|^  BAD.* (RED|NOTHING|NO-REST|END-GONE|LOG|CROSSES|OTHER-END|UNEQUAL)( |$)' "$f" | head -2 | cut -c1-300 | sed 's/^/      /'; done <<< "$busy"
+  if [ -n "$films" ]; then python3 "$src/tests/marks.py" "$out"/parts/fast_*.txt; echo "Recorded pulls:"; cat "$work/result.txt"; fi
 } | tee "$out/summary.txt"
 [ -z "$wrong" ] && [ "$films_worse" -ne 1 ]

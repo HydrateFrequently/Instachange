@@ -28,7 +28,7 @@ What each group had found by then:
 | Stage checks | 23 min one by one | 4 new ones, and each check stands for a fault that was found before | all, but at once; five that fail beside others come after the rest |
 | Road ends and big pulls (`bows`) | 9 min of work | ends 342 and 70 m off after turning on hills, an interchange that vanished | Turbine, Cloverleaf and Stack, flat and on hills |
 | Recorded pulls (`tests/replay.sh`) | about 45 min for 3 rounds | the most of all, in nearly every build | before publishing, one round; only what looks worse is repeated |
-| Fast sessions (`stage.sh flicks`, `sideways`) | 57 to 66 min for 525, 3 hours of repeats | the memory that ran full, red shapes, arms that cross, other ends moving along | 62 of the 525: those that found something grave, and each type twice (`tests/Stage/sessions.txt`). Only grave marks are repeated, once |
+| Fast sessions (`stage.sh flicks`, `sideways`) | 57 to 66 min for 525, 3 hours of repeats | the memory that ran full, red shapes, arms that cross, other ends moving along | 62 of the 525: those that found something grave, and each type twice (`tests/Stage/sessions.txt`). Only grave marks are repeated, once. Another road end that comes along, and ramps left unequal by a plain change, are wrong since 29 December; the rest is shown with its worst case (`tests/marks.py`) |
 | Solver (`tests/run.sh`) | 1 to 7 min | none in the mod | before publishing, because everything rests on it |
 | The same steps in two builds | 70 min | 1, which a stage check covers since | not by default |
 | Shift with a busy computer, 60 times | 23 min | 1 | the checks run once a few at once; `BUSY` shows it |
