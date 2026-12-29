@@ -446,13 +446,13 @@ namespace RampSolver
         private void Closer(Bit bit, Track t, double a, double b, double right, double h0, double h1, ref double k, ref double l)
         {
             double was = k, one = 1, two = 1, least = bit.off;
-            void Hands(double x, double y) { bit.b.x = bit.a.x + Math.Cos(h0) * was * x; bit.b.z = bit.a.z + Math.Sin(h0) * was * x; bit.c.x = bit.d.x - Math.Cos(h1) * was * y; bit.c.z = bit.d.z - Math.Sin(h1) * was * y; Off(bit, t, a, b, right, 0, 0, 0); }
+            Action<double, double> hands = (c, d) => { bit.b.x = bit.a.x + Math.Cos(h0) * was * c; bit.b.z = bit.a.z + Math.Sin(h0) * was * c; bit.c.x = bit.d.x - Math.Cos(h1) * was * d; bit.c.z = bit.d.z - Math.Sin(h1) * was * d; Off(bit, t, a, b, right, 0, 0, 0); };
             for (double by = 0.16; by > 0.015; by /= 2)
             {
                 double x = one, y = two;
-                for (int i = -2; i <= 2; i++) for (int j = -2; j <= 2; j++) { double p = x + i * by, q = y + j * by; if (p < 0.67 || p > 1.34 || q < 0.67 || q > 1.34) continue; Hands(p, q); if (bit.off < least - 1e-6) { least = bit.off; one = p; two = q; } }
+                for (int i = -2; i <= 2; i++) for (int j = -2; j <= 2; j++) { double p = x + i * by, q = y + j * by; if (p < 0.67 || p > 1.34 || q < 0.67 || q > 1.34) continue; hands(p, q); if (bit.off < least - 1e-6) { least = bit.off; one = p; two = q; } }
             }
-            Hands(one, two); k = was * one; l = was * two;
+            hands(one, two); k = was * one; l = was * two;
         }
 
         /// <summary>
