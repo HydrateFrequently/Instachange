@@ -178,6 +178,8 @@ namespace Instachange
         /// <summary>The plans are for something else from now on.</summary>
         private void Forget() { Changes(null); m_KindSaid = null; m_Patience.Stop(); m_Drawn = null; m_Reached = m_Else = null; m_Outline = null; m_Sketch.Forget(); m_SketchedAt = null; m_Wait.Stop(); m_Span.Stop(); m_Steady.Forget(); m_Apart.Forget(); m_ArrowsFrom = null; m_Planner.Stop(); m_Planner.ForgetMarks(); m_Marked = null; choice.LetGo(); choice.ForgetOwn(); choice.ForgetLanes(); m_Trials.Clear(); m_Steps.Clear(); m_Taking = null; Laid = null; m_Old = null; m_Asked = null; Change(); }
         private void Change() { m_Changed = true; m_MovedAt = Now; }
+        /// <summary>The highways end by another rule now, so where they ended before doesn't count.</summary>
+        internal void EndsAnew() { foreach (var p in new[] { Plan, m_Old }) if (p != null) p.rests = null; Change(); }
 
         // ---- what the panels show and set ----
 

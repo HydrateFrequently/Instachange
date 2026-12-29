@@ -25,7 +25,8 @@ namespace Instachange
             ("quick", "Quick pulls", "A pull keeps up with a quick mouse. Off: it first makes room for places the mouse has already left."),
             ("outline", "Outline at the mouse", "The ramp you pull follows the mouse at once as an outline. The solved shape comes after it."),
             ("glide", "Gliding highway ends", "Highway ends glide when they have to move far. Off: they jump."),
-            ("inside", "Outer ramps inside loops", "An outer ramp you pull inward goes inside the loop. Off: it stays outside.")
+            ("inside", "Outer ramps inside loops", "An outer ramp you pull inward goes inside the loop. Off: it stays outside."),
+            ("short", "Short road ends", "Highways end right after the last ramp, also on a bridge. Off: they go on until both directions are level, as before.")
         };
 
         /// <summary>An automatic test runs, so the usual values count. Only a build with GameTest has such a test.</summary>
@@ -58,7 +59,7 @@ namespace Instachange
 
         private static string Text() { using (var r = new StreamReader(typeof(TuneSystem).Assembly.GetManifestResourceStream("tune.js"))) return r.ReadToEnd(); }
 
-        private static bool On(string tick) => tick == "turns" ? Calm.s_Turns : tick == "stays" ? Calm.s_Stays : tick == "quick" ? Calm.s_Quick : tick == "outline" ? Calm.s_Outline : tick == "inside" ? Calm.s_Inside : Calm.s_Glide;
+        private static bool On(string tick) => tick == "turns" ? Calm.s_Turns : tick == "stays" ? Calm.s_Stays : tick == "quick" ? Calm.s_Quick : tick == "outline" ? Calm.s_Outline : tick == "inside" ? Calm.s_Inside : tick == "short" ? Calm.s_Short : Calm.s_Glide;
 
         internal static string State(bool shown)
         {
@@ -86,7 +87,7 @@ namespace Instachange
                 case "like": var was = Calm.s_Like; Older.Use((Calm.Like)(int)value); if (Calm.s_Like != was) m_Tool.Compare(was == Calm.Like.First || Calm.s_Like == Calm.Like.First); m_At = 0; Mod.log.Info(Calm.Copy()); return;
 #endif
                 case "done": Done(); return; // a slider was let go: what is set from now on stands in the log, and is kept
-                default: Put(name, value); return;
+                default: bool ends = Calm.s_Short; Put(name, value); if (Calm.s_Short != ends) m_Tool.EndsAnew(); return;
             }
         }
         /// <summary>A test runs with today's solver. It is not kept with the settings either, so the game always starts with it.</summary>
@@ -100,7 +101,7 @@ namespace Instachange
 
         private static void Put(string name, double value)
         {
-            bool on = value > 0.5; if (name == "turns") Calm.s_Turns = on; else if (name == "stays") Calm.s_Stays = on; else if (name == "glide") Calm.s_Glide = on; else if (name == "quick") Calm.s_Quick = on; else if (name == "outline") Calm.s_Outline = on; else if (name == "inside") Calm.s_Inside = on; else { var t = Calm.All.FirstOrDefault(x => x.name == name); if (t != null) t.value = value; }
+            bool on = value > 0.5; if (name == "turns") Calm.s_Turns = on; else if (name == "stays") Calm.s_Stays = on; else if (name == "glide") Calm.s_Glide = on; else if (name == "quick") Calm.s_Quick = on; else if (name == "outline") Calm.s_Outline = on; else if (name == "inside") Calm.s_Inside = on; else if (name == "short") Calm.s_Short = on; else { var t = Calm.All.FirstOrDefault(x => x.name == name); if (t != null) t.value = value; }
         }
 
         /// <summary>The values that are not the usual ones, for the log.</summary>
