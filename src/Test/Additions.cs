@@ -258,7 +258,7 @@ namespace Instachange
             yield return Find(false); yield return Empty(); foreach (bool advanced in new[] { false, true })
             {
                 string mode = advanced ? "Advanced" : "Simple", usual = null; var other = new List<string>(); int n = 0;
-                foreach (var tile in Catalog.Tiles)
+                foreach (var tile in Catalog.Tiles.Where(t => !m_Order.Few || t.type == null || Order.kFew.Contains(t.type)))
                 {
                     yield return Pick(tile); yield return Aim(m_Field); m_Tool.Set("placed", 1); m_Tool.Set("advanced", advanced ? 1 : 0); yield return Frames(4); yield return Rest(20); yield return Wait(0.15f); yield return Ask(kPanel); if (m_Seen == null || m_Seen.StartsWith("error", StringComparison.Ordinal)) { m_To.Add(mode, Results.kLook, "the panel could not be read: " + (m_Seen ?? "no answer")); yield break; }
                     var part = m_Seen.Split('|'); if (part.Length < 5) { other.Add(tile.title + " has no panel"); continue; } n++; string now = string.Join(" / ", part.Take(3)); usual = usual ?? now; if (now != usual) other.Add($"{tile.title} {now}");

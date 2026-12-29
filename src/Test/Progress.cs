@@ -10,8 +10,8 @@ namespace Instachange
         /// <summary>Seconds that a case of each group usually takes. Measured in the game on 27 December 2026; road ends, editing and joined ends are guesses until they have run there.</summary>
         private static readonly Dictionary<string, double> s_Usual = new Dictionary<string, double>
         {
-            { "first", 16 }, { "types", 5 }, { "roads there", 7 }, { "spokes", 6 }, { "does not fit", 5 }, { "clean-up", 39 }, { "saved", 15 }, { "shaping", 39 }, { "other kinds", 12 }, { "options", 7 }, { "flip", 8 }, { "ramps", 31 }, { "lanes", 5 }, { "hill", 5 }, { "angles", 6 }, { "joined ends", 25 }, { "undo", 20 }, { "tight", 7 }, { "ditches", 15 }, { "paint", 75 },
-            { "road ends", 22 }, { "editing", 75 }, { "waits", 44 }, { "symmetry", 16 }, { "outer ramps", 16 }, { "presets", 22 }, { "elevation", 20 }, { "one undo", 40 }, { "cross", 22 }, { "panel", 68 }, { "without the traffic mods", 8 }
+            { "first", 13 }, { "types", 5 }, { "roads there", 4 }, { "spokes", 6 }, { "does not fit", 9 }, { "clean-up", 7 }, { "saved", 15 }, { "shaping", 39 }, { "other kinds", 12 }, { "options", 9 }, { "flip", 8 }, { "ramps", 22 }, { "lanes", 5 }, { "hill", 5 }, { "angles", 6 }, { "joined ends", 7 }, { "undo", 18 }, { "tight", 7 }, { "ditches", 12 }, { "paint", 75 },
+            { "road ends", 20 }, { "editing", 45 }, { "waits", 32 }, { "symmetry", 17 }, { "outer ramps", 17 }, { "presets", 28 }, { "elevation", 20 }, { "one undo", 48 }, { "cross", 22 }, { "panel", 22 }, { "without the traffic mods", 9 }
         };
         /// <summary>The names of the groups as a player reads them.</summary>
         private static readonly Dictionary<string, string> s_Names = new Dictionary<string, string>

@@ -7,9 +7,37 @@ Four steps, decided by the owner on 26 December 2026:
 3. **Release candidate test**, in the game: only what is new or changed since the build that was installed before.
 4. **Before publishing test**, in the game, before every upload: what came since the version that players have, and one of each kind of the rest (owner, 27 December 2026: "Focusing on additions and not basic solving"). The list is `s_Publish` in `src/Test/Order.cs`, with words that choose cases of a group, and changes with each version. The main parts run again with Traffic and Traffic Manager switched off.
 
-To step 1 belongs `tests/stage.sh`: it runs the player's real tool and panel on a stand-in for the game (`tests/Stage/`), with a made-up city, mouse and keys. Without arguments it repeats the faults that were found that way. With a seed, seconds and a roughness of the land somebody clicks, pulls and undoes by chance, and after each change it checks that the interchange comes to rest, keeps what is locked, and comes back with Undo. It knows nothing of what the game itself refuses, digs or draws.
+To step 1 belongs `tests/short.sh`, which runs what is described below. `tests/stage.sh` is a part of it: it runs the player's real tool and panel on a stand-in for the game (`tests/Stage/`), with a made-up city, mouse and keys. Without arguments it repeats the faults that were found that way. With a seed, seconds and a roughness of the land somebody clicks, pulls and undoes by chance, and after each change it checks that the interchange comes to rest, keeps what is locked, and comes back with Undo. It knows nothing of what the game itself refuses, digs or draws.
 
 Before a change of the tool or the solver is merged, `tests/replay.sh <commit before> <commit after> <pull-*.json ...>` repeats pulls that were recorded in the game (`src/Test/Reel.cs`) with both, side by side, and lists each pull that is red now and fitted before, that keeps the player waiting longer, stands still longer, jumps further or ends further from the mouse. What looks worse is repeated twice first, and the middle run counts, because one pull varies from run to run. Every other change is recorded as well (`change-*.json`: sliders, check boxes, squares, turning, level arrows, the kind of a ramp) and is repeated in the same way, at the same times as then. The recordings hold the land of somebody's city, so they stay out of this repository.
+
+## What runs by default outside the game
+
+The owner, 29 December 2026: "we cannot have a test taking 8 hours. find out what tests have found real errors and then omit the amount of the other tests", and outside the game at most a quarter of the time of that day, in the game at most half of it. The long run for 0.2.0 took about 8.5 hours on the owner's computer, the test in the game 53 minutes.
+
+- **For each change:** `tests/short.sh <results>`. The interface tests, all stage checks, and road ends and big pulls of three types.
+- **Before publishing:** `tests/short.sh <results> <commit before> <folder with recordings>`. All that, 62 sessions of fast pulls, the solver, and each recorded pull once in both builds.
+
+It ends with a `summary.txt`: `WRONG` failed twice, the second time by itself. `BUSY` failed only beside others. That is not a pass: on 29 December 2026 such a check turned out to be a real fault on slow computers, where a ramp lost what Shift had changed.
+
+What each group had found by then:
+
+| Group | Time in the long run | Real errors | Now |
+|---|---|---|---|
+| Interface (`tests/api.sh`) | 11 to 15 min | 9 on five builds: road ends 140 m off, flips, bends, short legs, right turns that change | 1,331 of 1,704 tests. `tests/Api/Short.cs` leaves out the slowest, which never found anything, and in groups that never did all but nine types |
+| Stage checks | 23 min one by one | 4 new ones, and each check stands for a fault that was found before | all, but at once; five that fail beside others come after the rest |
+| Road ends and big pulls (`bows`) | 9 min of work | ends 342 and 70 m off after turning on hills, an interchange that vanished | Turbine, Cloverleaf and Stack, flat and on hills |
+| Recorded pulls (`tests/replay.sh`) | about 45 min for 3 rounds | the most of all, in nearly every build | before publishing, one round; only what looks worse is repeated |
+| Fast sessions (`stage.sh flicks`, `sideways`) | 57 to 66 min for 525, 3 hours of repeats | the memory that ran full, red shapes, arms that cross, other ends moving along | 62 of the 525: those that found something grave, and each type twice (`tests/Stage/sessions.txt`). Only grave marks are repeated, once |
+| Solver (`tests/run.sh`) | 1 to 7 min | none in the mod | before publishing, because everything rests on it |
+| The same steps in two builds | 70 min | 1, which a stage check covers since | not by default |
+| Shift with a busy computer, 60 times | 23 min | 1 | the checks run once a few at once; `BUSY` shows it |
+| Repeats on a quiet computer, hard cases | about 75 min | none that others had not found | no |
+| `stage.sh hover`, `aside` | 67 min of work | they only give numbers | only for work on sizes |
+
+What is left out stays in the repository. When a part of the mod is rebuilt, run all tests of that part, with words from their names: `tests/api.sh "tool: arrows"`. A group that finds something real comes back into the list, and a new fault gets a check that is as small as possible.
+
+In the game, `s_Publish` keeps 85 of the 155 cases and takes in four new ones, takes pictures only of what is wrong, and goes through seven types in place of all where one case takes every tile. Added up from the measured seconds that is about 23 minutes; it has not run like that yet.
 
 The rest of this page is about steps 3 and 4.
 

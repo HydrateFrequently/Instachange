@@ -32,16 +32,23 @@ namespace Instachange
         private static readonly string[] s_All = { "first", "types", "roads there", "spokes", "does not fit", "clean-up", "saved", "shaping", "other kinds", "options", "flip", "ramps", "lanes", "hill", "angles", "joined ends", "undo", "tight", "road ends", "editing", "waits", "symmetry", "outer ramps", "presets", "elevation", "one undo", "cross", "panel", "without the traffic mods", "ditches" };
 
         /// <summary>
-        /// What the test before publishing runs: first what came since the version that players have, then one of each kind of the rest (owner, 27 December 2026: "Focusing on additions and not basic solving"). With each group words
-        /// for the names of its cases, or none for all of them. Change this when the next version has other additions. More than half of the time goes to changing one interchange ("road ends", "editing"); what tests/ checks outside
-        /// the game with every build, such as pillars, clearances and each type on flat land, is only a small sample here (owner, 27 December 2026: "still testing the very early issues", "not editing the interchanges").
+        /// What the test before publishing runs: first what came since the version that players have, then a sample of the rest (owner, 27 December 2026: "Focusing on additions and not basic solving"). With each group words for the
+        /// names of its cases, a whole name after "=", or none for all of them. It may take half of the 53 minutes that it took on 29 December 2026 (owner, that day: "omit the amount of the other tests"), so what never found anything
+        /// has one or two cases left. The seconds of each case are in docs/testing.md. What comes in new makes room by taking something out. What tests/ checks outside the game with every build is only a small sample here.
         /// </summary>
         private static readonly KeyValuePair<string, string[]>[] s_Publish =
         {
-            Part("first"), Part("road ends"), Part("editing"), Part("waits", "Turbine", "Cloverleaf", "Stack", "Narrow Y"), Part("symmetry", "Turbine", "Cloverleaf", "Pinavia", "Trumpet", "Narrow Y"), Part("outer ramps"), Part("presets", "Turbine", "Stack", "Dogbone", "Diverging", "Narrow Y"), Part("elevation"), Part("ramps", "Turbine"), Part("joined ends", "its road", "two-way", "Shift", "close ends"), Part("one undo", "Cloverleaf", "Turbine"), Part("undo", "medium", "median", "while shaping"), Part("cross"), Part("panel"),
-            Part("without the traffic mods"), Part("types", "Turbine", "Trumpet", "Single point", "Half diamond"), Part("roads there", "avenue", "two-way", "side by side", "Dogbone", "Diverging", "900 m, road"), Part("spokes", "5 "), Part("other kinds", "Cloverleaf"), Part("options", "lowered", "on land", "raised inside", "roundabout", "without loop", "through two"), Part("lanes", "Avenue"),
-            Part("flip", "Trumpet", "Narrow Y"), Part("does not fit", "Cloverleaf"), Part("tight", "Turbine"), Part("clean-up"), Part("saved"), Part("ditches")
+            Part("first"),
+            Part("road ends", "=Turbine, flicked to the extremes and back", "=Cloverleaf, flicked to the extremes and back", "=Diamond, flicked to the extremes and back", "Stack, red", "=Turbine, road ends pulled to the side", "=Cloverleaf, road ends pulled to the side", "=Turbine, the middle of a road", "Semi-directional T, Straight", "=Turbine, one end alone with Shift", "=Cloverleaf, a bent end joins a road", "=Turbine, turned before and after it is placed", "=Turbine, curved, built and taken back", "Diamond, curved on a highway"),
+            Part("editing", "=Turbine, edited", "=Diamond, edited", "=Three flyovers and a loop, edited", "=Cloverleaf, edited on uneven land", "=Turbine, a long session", "=Turbine, squares while it follows the pointer", "Turbine, size and legs", "Three flyovers and a loop, size and legs", "Stack, a locked size", "Turbine, grows"),
+            Part("waits", "=Turbine", "=Cloverleaf"), Part("symmetry", "=Turbine", "=Trumpet", "=Narrow Y"), Part("outer ramps", "=Turbine", "=Cloverleaf"), Part("presets", "=Turbine", "=Narrow Y"), Part("elevation", "Turbine", "Diamond"), Part("ramps", "Turbine"), Part("joined ends", "its road", "two-way", "Shift", "close ends"), Part("one undo", "=Turbine"), Part("undo", "medium", "median", "while shaping"), Part("cross", "roads that are there"), Part("panel"),
+            Part("without the traffic mods", "=Diverging diamond", "=Road cloverleaf", "medium road", "taken back"), Part("types", "=Turbine", "=Trumpet", "=Single point", "=Half diamond"), Part("roads there", "Diamond on a two-way highway", "Trumpet on a two-way highway", "avenue", "side by side", "=Diverging diamond on a highway", "with 3 lanes each way"), Part("spokes", "Pinavia, 5", "Best fit where 5"), Part("other kinds", "Partial cloverleaf A"),
+            Part("options", "roundabouts on both sides", "Turbine, lowered", "raised inside", "through two"), Part("lanes", "=Diamond, through road Avenue"), Part("flip", "Narrow Y"), Part("does not fit", "Cloverleaf"), Part("tight", "Turbine"), Part("clean-up"), Part("saved"), Part("ditches", "in the preview", "highway in a ditch", "raised land")
         };
+        /// <summary>The types that stand for all of them where one check would go through every tile.</summary>
+        public static readonly HashSet<string> kFew = new HashSet<string> { "Turbine", "Cloverleaf", "Trumpet", "Narrow Y", "Diamond", "Single point (SPUI)", "Pinavia" };
+        /// <summary>The test before publishing: pictures only of what is wrong, a shorter long session, and kFew. A picture takes 1.3 seconds and more.</summary>
+        [JsonIgnore] public bool Few => parts || without;
         private static KeyValuePair<string, string[]> Part(string group, params string[] words) => new KeyValuePair<string, string[]>(group, words);
         [JsonIgnore] private bool parts;
 
@@ -65,7 +72,8 @@ namespace Instachange
 
         public static Order Read(string json) => JsonConvert.DeserializeObject<Order>(json) ?? throw new InvalidDataException("empty");
         public bool Wants(string what) => only.Count == 0 || only.Any(w => what.IndexOf(w, StringComparison.OrdinalIgnoreCase) >= 0);
-        public bool Wants(string group, string name) => Wants(group + " " + name) && (!parts || s_Publish.Any(p => p.Key == group && (p.Value.Length == 0 || p.Value.Any(w => name.IndexOf(w, StringComparison.OrdinalIgnoreCase) >= 0)))) && (news == null || news.Has(group, name) || group == "first" && name == kSmoke);
+        public bool Wants(string group, string name) => Wants(group + " " + name) && (!parts || s_Publish.Any(p => p.Key == group && (p.Value.Length == 0 || p.Value.Any(w => Named(w, name))))) && (news == null || news.Has(group, name) || group == "first" && name == kSmoke);
+        private static bool Named(string word, string name) => word[0] == '=' ? string.Equals(word.Substring(1), name, StringComparison.OrdinalIgnoreCase) : name.IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0;
         /// <summary>The case that every test begins with.</summary>
         public const string kSmoke = "place, build and look";
     }
@@ -96,6 +104,9 @@ namespace Instachange
         }
 
         public bool Is(string check, bool ok, string detail = null, JObject data = null) { Add(check, ok ? kPass : kFail, detail, data); return ok; }
+
+        /// <summary>Something in the case that runs now has failed or has to be looked at.</summary>
+        public bool Doubt => m_All.Skip(Math.Max(0, m_All.Count - 200)).Any(x => (string)x["group"] == group && (string)x["case"] == name && (string)x["result"] != kPass);
 
         public int Count(string result) => m_All.Count(o => (string)o["result"] == result);
 

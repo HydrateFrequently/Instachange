@@ -1,0 +1,62 @@
+flicks|Cloverleaf|2|30|0|
+flicks|Cloverleaf|3|30|0|
+flicks|Cloverleaf with C-D roads|3|30|0|
+flicks|Cloverstack|3|30|0|
+flicks|Cloverstack|5|30|12|
+flicks|Stack|5|30|12|
+flicks|Turbine|3|30|0|
+flicks|Roundabout, three levels|5|30|12|
+flicks|Partial cloverleaf A, two ramps a side|2|30|0|
+flicks|Narrow Y|3|30|0|
+sideways|Narrow Y|1|30|0|SIDES=1
+sideways|Narrow Y|2|30|0|SIDES=1
+sideways|Narrow Y|7|20|0|SIDES=1 LANES=2
+sideways|Diverging diamond|31|24|0|SIDES=1
+sideways|Partial cloverleaf B|33|24|12|SIDES=1
+sideways|Single point (SPUI)|41|24|0|MIX=1
+sideways|Single point (SPUI)|42|24|0|MIX=1
+sideways|Cloverstack|1|30|0|SIDES=1
+sideways|Stack|4|30|12|SIDES=1
+sideways|Turbine|1|30|0|SIDES=1
+flicks|Three flyovers and a loop|1|30|0|
+sideways|Three flyovers and a loop|4|30|12|SIDES=1
+sideways|Cloverleaf|1|30|0|SIDES=1
+sideways|Cloverleaf with C-D roads|4|30|12|SIDES=1
+flicks|Trumpet|5|30|12|
+sideways|Trumpet|1|30|0|SIDES=1
+flicks|Trumpet, other way round|1|30|0|
+sideways|Trumpet, other way round|4|30|12|SIDES=1
+flicks|Semi-directional T|5|30|12|
+sideways|Semi-directional T|1|30|0|SIDES=1
+flicks|Evenly split Y|1|30|0|
+sideways|Evenly split Y|4|30|12|SIDES=1
+flicks|Full Y|1|30|0|
+sideways|Full Y|4|30|12|SIDES=1
+flicks|Diamond|5|30|12|
+sideways|Diamond|1|30|0|SIDES=1
+flicks|Double roundabout|1|30|0|
+sideways|Double roundabout|4|30|12|SIDES=1
+flicks|Dogbone|5|30|12|
+sideways|Dogbone|1|30|0|SIDES=1
+flicks|Half diamond|1|30|0|
+sideways|Half diamond|4|30|12|SIDES=1
+flicks|Partial cloverleaf A|5|30|12|
+sideways|Partial cloverleaf A|1|30|0|SIDES=1
+flicks|Partial cloverleaf B|1|30|0|
+sideways|Partial cloverleaf A, two ramps a side|1|30|0|SIDES=1
+flicks|Folded diamond|1|30|0|
+sideways|Folded diamond|4|30|12|SIDES=1
+flicks|Folded diamond, other side|5|30|12|
+sideways|Folded diamond, other side|1|30|0|SIDES=1
+flicks|Road cloverleaf|1|30|0|
+sideways|Road cloverleaf|4|30|12|SIDES=1
+flicks|Single point (SPUI)|5|30|12|
+flicks|Diverging diamond|1|30|0|
+flicks|Roundabout, two levels|5|30|12|
+sideways|Roundabout, two levels|1|30|0|SIDES=1
+sideways|Roundabout, three levels|4|30|12|SIDES=1
+flicks|Pinavia|5|30|12|
+sideways|Pinavia|1|30|0|SIDES=1
+flicks|Turbine|6|30|0|LEFT=1
+flicks|Diverging diamond|7|20|0|LANES=5
+sideways|Trumpet|5|30|0|SIDES=1 LEFT=1

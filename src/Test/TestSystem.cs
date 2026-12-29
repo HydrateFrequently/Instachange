@@ -303,6 +303,7 @@ namespace Instachange
         /// <summary>A picture of the whole screen, panels and all. angle: 90 is from straight above.</summary>
         private IEnumerator Shot(string what, V at, double zoom, double angle = 55, float wait = 1.2f)
         {
+            if (m_Order.Few && m_To.group != "first" && !m_To.Doubt && (m_Tool.Plan == null || m_Tool.Buildable && !m_Tool.Plan.Broken)) yield break;
             Turn(at, zoom, angle); yield return Wait(wait); yield return Windows(); Hide(true); yield return Frames(3); string file = $"{++m_Shots:000}-{Results.File_(m_To.group + " " + m_To.name + " " + what)}.jpg"; var done = new TaskCompletionSource<byte[]>(); GameManager.instance.StartCoroutine(Capture(1600, done));
             yield return Until(() => done.Task.IsCompleted, 10); Hide(false); if (!done.Task.IsCompleted || done.Task.IsFaulted) { m_To.Add("picture " + what, Results.kLook, "there is none: " + (done.Task.Exception?.InnerException?.Message ?? "it took too long")); yield break; }
             File.WriteAllBytes(Path.Combine(m_To.folder, file), done.Task.Result); m_To.Add("picture " + what, Results.kPass, file);
