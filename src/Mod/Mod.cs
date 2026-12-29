@@ -20,6 +20,7 @@ namespace Instachange
             Solving.game = new MainThread();
             updateSystem.UpdateAt<MainThreadSystem>(SystemUpdatePhase.UIUpdate); // runs while the game is paused too
             updateSystem.UpdateBefore<MenuSystem, PrefabInitializeSystem>(SystemUpdatePhase.PrefabUpdate);
+            updateSystem.UpdateAt<StaySystem>(SystemUpdatePhase.PreTool); // before the game ends a tool that was changed
             updateSystem.UpdateAt<InterchangeTool>(SystemUpdatePhase.ToolUpdate);
             updateSystem.UpdateAt<CleanTool>(SystemUpdatePhase.ToolUpdate);
             updateSystem.UpdateAt<RulesSystem>(SystemUpdatePhase.ToolUpdate); // after the tool, and on when it is put away

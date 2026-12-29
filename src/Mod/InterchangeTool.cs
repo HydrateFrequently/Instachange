@@ -191,7 +191,9 @@ namespace Instachange
         /// <summary>How far a setting can go while the others stay, or null.</summary>
         internal double[] Marks(string name, out bool fresh) { fresh = false; return m_Placed ? m_Planner.Marks(name, out fresh) : null; }
         internal bool Searching => m_Planner.Busy || m_Aim != null && !Fresh;
-        internal bool Active => m_ToolSystem.activeTool == this;
+        /// <summary>Its panel shows. Not while the interface is hidden: it runs on then, see StaySystem, but takes no clicks and keys.</summary>
+        internal bool Active => m_ToolSystem.activeTool == this && !Hidden;
+        private bool Hidden => (m_ToolRaycastSystem.raycastFlags & RaycastFlags.FreeCameraDisable) != 0;
         internal Aim Target => m_Aim;
         /// <summary>The plan to show. Where nothing fits it is the one that comes nearest: the game marks in red what it does not take, and it can be shaped like any other.</summary>
         internal Drawn Plan => m_Dragged != null ? m_Live : m_Trials.Now ?? (m_Relax ? null : m_Planner.Near);
@@ -430,7 +432,7 @@ namespace Instachange
             {
                 Sheet.Tight = OptionsPage.Tight; m_Planner.ForgetMarks(); m_Marked = null; if (!Sheet.Tight) { choice.Raise(); Change(); } // what is shown stays when more is allowed
             }
-            bool panel = (m_ToolRaycastSystem.raycastFlags & RaycastFlags.UIDisable) != 0, over = !panel && (m_ToolRaycastSystem.raycastFlags & RaycastFlags.DebugDisable) == 0; if (hand != null) { panel = false; over = true; }
+            bool panel = (m_ToolRaycastSystem.raycastFlags & RaycastFlags.UIDisable) != 0, over = !panel && (m_ToolRaycastSystem.raycastFlags & RaycastFlags.DebugDisable) == 0; if (hand != null) { panel = false; over = true; } if (Hidden) { panel = true; over = false; }
             // On its way to a panel the pointer passes over the map. What the panels show and set is for the place where it rested last.
             if (panel && !m_OnPanel && !m_Placed && m_TurnFrom == null && m_Asked != null) { m_Aim = m_Asked; m_MovedAt = Now - kRest; if (Plan == null) m_Changed = true; }
             m_OnPanel = panel;
@@ -441,7 +443,7 @@ namespace Instachange
             else if (news != null || done && !m_Trials.Done) m_Trials.Take(news, done);
             if (stale && m_Preview != null) { m_Preview = null; m_Changed = true; } // the city changed under it
 
-            bool pressed = over && (hand?.Press() ?? applyAction.WasPressedThisFrame()); bool key = OptionsPage.FreezePressed && !Holding && Counts("key");
+            bool pressed = over && (hand?.Press() ?? applyAction.WasPressedThisFrame()); bool key = OptionsPage.FreezePressed && !Hidden && !Holding && Counts("key");
             // From here on a press is one that counts. The game may keep one with Shift or Ctrl for itself: see Drag.
             m_Twice = over && hand == null && (pressed || Beside()) && !Counts("map"); if (m_Twice) pressed = false;
             // A click and the key do the same, and the key also with the pointer over a panel, and back again. Only the Build button builds.
@@ -510,7 +512,7 @@ namespace Instachange
         {
             // Where something was taken back the land is empty again: as soon as the pointer comes back from the panel the next one shows there.
             if (!hit) m_Off = true; else if (m_Off) { m_Off = false; if (m_Said == "UNDONE") m_BuiltAt = null; }
-            if (!hit) { if (!m_Placed && m_TurnFrom == null && (hand != null || (m_ToolRaycastSystem.raycastFlags & RaycastFlags.UIDisable) == 0)) { m_Aim = null; m_Pointer = null; } return; }
+            if (!hit) { if (!m_Placed && m_TurnFrom == null && !m_OnPanel) { m_Aim = null; m_Pointer = null; } return; }
             var p = new V(ray.m_HitPosition.x, ray.m_HitPosition.z); if (m_TurnFrom != null || m_Dragged != null) return;
             if (m_BuiltAt != null) { if ((p - m_BuiltAt.Value).Length < kAway) return; m_BuiltAt = null; }
             float now = Now; bool moved = m_Pointer == null || (p - m_Pointer.Value).Length > 1.5;
