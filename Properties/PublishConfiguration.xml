@@ -70,8 +70,7 @@ The source code is public, and problems can be reported there: https://github.co
 Parametric Interchanges is a fan project. It is not made or endorsed by Colossal Order or Paradox Interactive.
   </LongDescription>
   <Thumbnail Value="Properties/Thumbnail.png" />
-  <Screenshot Value="Properties/Screenshots/1-network.png" />
-  <Screenshot Value="Properties/Screenshots/2-panel.png" />
+  <Screenshot Value="Properties/Screenshots/1-ways-to-edit.png" />
   <Screenshot Value="Properties/Screenshots/3-connect.png" />
   <Screenshot Value="Properties/Screenshots/4-interchange.png" />
   <Tag Value="Code Mod" />
