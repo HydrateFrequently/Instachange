@@ -44,14 +44,22 @@ namespace Instachange
         /// For the player's own panel: the shape of a square for these lanes, this angle and these settings, in the open on level land with nothing in the way, or null when it doesn't fit even there. icon: the shape on its
         /// icon (see Preset.shape). The search begins there, because from the few sizes that make a square it can end at quite another shape. later: marks of the settings go on beside it.
         /// </summary>
-        internal static async Task<JObject> Open(string question, JObject icon, CancellationToken stop, bool later = false)
+        internal static async Task<JObject> Open(string question, JObject icon, CancellationToken stop, bool later = false, Preset start = null)
         {
+            if (start != null)
+            {
+                // The smallest shape with other lanes, at another angle or with a size that the player has set. That can be smaller than what is near to the icon, but the search misses it now and then.
+                var near = icon == null ? null : await Open(question, icon, stop, later).ConfigureAwait(false); var small = JObject.Parse(question); start.Smallest(small); small["seconds"] = kSmall; var least = await Best(small, stop, later).ConfigureAwait(false);
+                Func<JObject, double> across = x => (double)x["across_m"] + ((bool)x["steeper"] ? 1e5 : 0); return near == null || least != null && across(least) < across(near) * 0.98 ? least ?? near : near;
+            }
             var q = JObject.Parse(question); q["nearest"] = false; if (icon == null) return await Best(q, stop, later).ConfigureAwait(false);
             var bare = (JObject)icon.DeepClone(); bare.Remove("right_turns"); var loose = (JObject)bare.DeepClone(); loose.Remove("swapped");
             // The right turns often keep the shape best, but not at every angle. Then all sizes may change, and more at last, because small ones like a swing need it where the crossing is slanted.
             foreach (var next in new[] { Near(q, icon, true), Near(q, bare, true), Near(q, icon, false), Near(q, loose, false, kFar) }) { next["nearest"] = false; next["seconds"] = 2; var r = await Best(next, stop, later).ConfigureAwait(false); if (r != null) return r; }
             q["seconds"] = 3; var last = await Best(q, stop, later).ConfigureAwait(false); return last != null && Alike(q, icon, last) ? last : null;
         }
+
+        private const double kSmall = 1.5;
 
         private static async Task<JObject> Best(JObject question, CancellationToken stop, bool later)
         {

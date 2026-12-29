@@ -36,7 +36,7 @@ namespace Instachange
         public static void Write(EntityManager em, EntityCommandBuffer cb, City city, Drawn plan, uint seed, Func<P, P> move, Rules rules = null) { foreach (var r in plan.roads) if (city.Named(r.prefab, out _) == null) throw new Refusal("place", "The road type " + r.prefab + " is gone."); Stage.asked = plan; }
     }
     /// <summary>The game's marks, as the stage is told to show them.</summary>
-    public partial class InterchangeTool { internal static string[] marks = new string[0]; partial void Kinds(ref List<string> kinds) => kinds = marks.ToList(); }
+    public partial class InterchangeTool { internal static string[] marks = new string[0]; private string Signs() => ""; partial void Kinds(ref List<string> kinds) => kinds = marks.ToList(); }
     internal sealed class LandViewSystem { public bool Shows => false; }
     internal static class Digging { public sealed class Place { } public static void Dig(World w, Ditch d, double sides, List<Place> land) { } }
     internal sealed class RulesSystem { public void Add(Drawn p, Rules r, bool a, bool b) { } }

@@ -1,0 +1,28 @@
+using System; using System.Collections.Generic; using System.Globalization; using System.Linq;
+using Instachange; using RampSolver;
+
+/// <summary>
+/// "hover [plain|lock|turn] [rough] [seed] [part such as 0/4] [type]": the pointer goes over the map in small steps, as somebody does who lines an interchange up with a road, and how large it is at each place.
+/// With lock, Size is locked at the first place, and with turn it is placed and turned instead (owner, 29 December 2026: "size jumping while trying to line it up with an existing road close by").
+/// </summary>
+internal static class Hover
+{
+    public static int Run(string[] a)
+    {
+        string how = a.Length > 1 ? a[1] : "plain"; double rough = a.Length > 2 ? double.Parse(a[2], CultureInfo.InvariantCulture) : 0; int seed = a.Length > 3 ? int.Parse(a[3]) : 1; var part = (a.Length > 4 ? a[4] : "0/1").Split('/').Select(int.Parse).ToArray(); string only = a.Length > 5 ? a[5] : null;
+        var types = Solver.Recipes.Where(r => !r.drawn && Catalog.Of(r.name) != null).Select(r => r.name).ToList(); types.Add(null); int k = 0, all = 0, red = 0; double jumps = 0, worst = 0, wait = 0;
+        foreach (string type in types.Where(t => only == null || t == only || only == "best" && t == null)) if (k++ % part[1] == part[0])
+        {
+            var city = Play.Land(rough, seed); city.Road("Highway Oneway - 3 lanes", Enumerable.Range(0, 9).Select(i => { var v = new V(-1600 + 400 * i, 620); return new P(v, city.Ground(v)); }).ToArray()); // a highway goes by
+            var p = new Player(city); p.Pick(type ?? "Turbine"); if (type == null) p.tool.TrySetPrefab(Game.Prefabs.PrefabSystem.all[Catalog.Tiles.First(t => t.type == null).Prefab]); p.See(new V()); p.Over(new V(60, 0)); p.Run(3); var sizes = new List<string>(); double was = 0, before = UnityEngine.Time.realtimeSinceStartup; string kind = null;
+            for (int i = 0; i < 9; i++)
+            {
+                double t0 = UnityEngine.Time.realtimeSinceStartup; if (how == "turn" && i > 0) p.tool.Set("rotation", i * 7); else p.Over(new V(13 * i, -31 * i)); p.Run(3); p.Rest(20); double took = UnityEngine.Time.realtimeSinceStartup - t0; wait += took; var plan = p.tool.Plan; all++;
+                bool good = plan != null && !plan.Broken; if (!good) red++; double now = plan?.across ?? 0; if (was > 0 && good && (type != null || plan.type == kind)) { jumps += Math.Abs(now - was); worst = Math.Max(worst, Math.Abs(now - was)); } sizes.Add((good ? "" : "RED") + now.ToString("0") + (took > 2 ? "(" + took.ToString("0.0") + "s)" : "")); if (good) { was = now; kind = plan.type; }
+                if (i == 0) { if (how != "plain" && plan != null) { if (how == "turn") p.Click(); p.tool.Set("size", Math.Round(plan.across)); p.Rest(); } }
+            }
+            Console.WriteLine($"{type ?? "Best fit",-40} {string.Join(" ", sizes)}   {(UnityEngine.Time.realtimeSinceStartup - before) / 9:0.0} s each"); foreach (string t in p.Trouble()) Console.WriteLine("  log " + t);
+        }
+        Console.WriteLine($"TOTAL {all} places, red {red}, jumps {jumps:0} m, largest {worst:0} m, {wait / Math.Max(1, all):0.00} s each"); return 0;
+    }
+}

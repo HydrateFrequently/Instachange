@@ -28,7 +28,8 @@ namespace Instachange
         public JObject shape => m_Shape ?? (PresetShapes.all.TryGetValue(Icon, out string s) ? m_Shape = JObject.Parse(s) : null);
         private JObject m_Shape;
         /// <summary>What to look for: the question for the square in the open (see Choice.Like), and the shape on its icon.</summary>
-        internal sealed class Shape { public string question; public JObject icon; }
+        /// <summary>start: the square with which a type begins (see Start). Then something also has to come where nothing like it fits. search: the lanes, the angle or a size are others than on the icon, so a smaller one may fit there.</summary>
+        internal sealed class Shape { public string question; public JObject icon; public Preset start; public bool search; }
         /// <summary>Name of its picture in src/UI/icons.</summary>
         public string Icon => Catalog.Of(type).icon + "-" + Regex.Replace(name.ToLowerInvariant(), "[^a-z0-9]+", "-").Trim('-');
 
@@ -40,6 +41,33 @@ namespace Instachange
         /// where traffic drives on the left it is left and right, or top and bottom where a highway ends, because that one keeps coming from the same side.
         /// </summary>
         public static string Mirror(string joins, bool left, bool flip) { bool ends = joins == "end"; return (left && !ends ? "x" : "") + (flip != (left && ends) ? "y" : ""); }
+
+        /// <summary>
+        /// How each type begins: at the smallest size that real roads have (owner, 29 December 2026: "All intersections start at the smallest realistic size as a default"). It is the square "Usual", so a click on that one gives the same again. A type without
+        /// a square of its own has one here that isn't shown. Null without a type.
+        /// </summary>
+        public static Preset Start(string type)
+        {
+            if (type == null || Solver.Find(type) == null || Catalog.Of(type) == null) return null; var shown = Of(type).FirstOrDefault(p => p.type == type && p.Starts); if (shown != null) return shown;
+            lock (s_Starts) return s_Starts.TryGetValue(type, out var p) ? p : s_Starts[type] = new Preset { name = "Start", type = type, sizes = new Dictionary<string, double>(), hidden = true };
+        }
+        /// <summary>What to ask for as the size of the whole, so that the smallest comes: less than the slider's own end, which some types go below.</summary>
+        public static double Least(Recipe type) => Math.Round(Sheet.Realistic(type) * 0.6);
+        /// <summary>
+        /// Turns a question into one for the smallest shape of the type. What it is stays as in this one: numbers without steps between, such as the corner of the loop. Only the ramps count as the size, so a Full Y would get shorter ramps for
+        /// highways that part 300 m earlier, and three flyovers a loop that sticks out: those stay within these ends.
+        /// </summary>
+        public void Smallest(JObject question)
+        {
+            var s = (JObject)question["settings"]; var recipe = Solver.Find(type); s.Remove(Settings.kTight); s[Settings.kSize] = Least(recipe); question["nearest"] = false;
+            foreach (var k in recipe.knobs) if (s[k.name] == null) { if ((k.preset || k.whole) && k.name != "road_over") s[k.name] = shape?["settings_used"]?[k.name] ?? k.usual; else if (s_Within.TryGetValue(type + "/" + k.name, out var ends)) s[k.name] = new JArray(ends[0], ends[1]); }
+        }
+        private static readonly Dictionary<string, double[]> s_Within = new Dictionary<string, double[]> { ["Full Y/spread"] = new double[] { 30, 86 }, ["Three flyovers and a loop/loop_radius"] = new double[] { 50, 56 } };
+        /// <summary>It is how its type begins: no size makes it.</summary>
+        public bool Starts => sizes.Count == 0 && rules.Count == 0;
+        /// <summary>It stands in no panel and has no icon.</summary>
+        public bool hidden;
+        private static readonly Dictionary<string, Preset> s_Starts = new Dictionary<string, Preset>();
 
         private static readonly Preset[] s_None = new Preset[0];
         private static readonly Dictionary<string, Preset[]> s_All = new[]
@@ -57,7 +85,7 @@ namespace Instachange
             For("Narrow Y", null, P("Usual", ""), P("One ramp inside", "outside=0"), P("Arms at 60°", "arms=60"), P("Arms at 80°", "arms=80"), P("60°, ramp inside", "arms=60,outside=0")),
             For("Full Y", null, P("Usual", ""), P("Wide curves", "outer_radius=300"), P("Highways close", "spread=30"), P("Highways apart", "spread=130"), P("Long straight", "lead=160")),
             For("Diamond", null, P("Usual", ""), P("Wide", "road_distance=130"), P("Long, narrow", "road_distance=55,reach=520"), P("Roundabout 1", "roundabouts=1"), P("Roundabout 2", "roundabouts=2")),
-            For("Single point (SPUI)", null, P("Usual", ""), P("Compact", "reach=160"), P("Road below", "road_over=0"), P("Long ramps", "reach=420")),
+            For("Single point (SPUI)", null, P("Usual", ""), P("Compact", "reach=160"), P("Road above", "road_over=1"), P("Long ramps", "reach=420")),
             For("Diverging diamond", null, P("Usual", ""), P("Long ramps", "reach=520"), P("Wide", "road_distance=160,cross_angle=55")),
             For("Double roundabout", "Dogbone", P("Two roundabouts", ""), P("Wide apart", "ring_radius=50,road_distance=140"), P("Long ramps", "reach=520"), P("Dogbone", "", "Dogbone"), P("Slim dogbone", "ring_radius=24,road_distance=90", "Dogbone"), P("Long dogbone", "road_distance=200", "Dogbone"), P("Long, slim dogbone", "ring_radius=24,road_distance=200", "Dogbone")),
             For("Roundabout, two levels", null, P("Usual", ""), P("Large ring", "ring_radius=160"), P("Small, long ramps", "ring_radius=70,reach=420")),

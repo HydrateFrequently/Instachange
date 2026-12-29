@@ -298,7 +298,11 @@ namespace Instachange
                 case "elevation": double was = choice.elevation; choice.Raise(on, World.GetOrCreateSystemManaged<NetToolSystem>().elevationStep); if (choice.elevation == was) return; break;
                 case "bend": case "secondBend": choice.Bend(name == "secondBend", v); break;
                 case "compact": choice.compact = on; choice.LetGo(); break; case "flow": choice.flow = on; choice.LetGo(); break; case "low": choice.low = on; choice.LetGo(); break;
-                case "size": choice.Size(v <= 0 ? (double?)null : v); break;
+                case "size":
+                    // The lock itself changes nothing: closed it holds what is there, and opened it only lets go of it.
+                    if (v <= 0 && choice.Across != null) { choice.Across = null; if (m_Placed) Hold(); return; }
+                    if (v > 0 && choice.Across == null && Fresh && !m_Planner.Busy && Plan is Drawn now && !now.Broken && Math.Abs(now.across - v) < 1) { choice.Lock(now); return; }
+                    choice.Size(v <= 0 ? (double?)null : v); break;
                 case "auto": choice.auto = on; if (!on || !choice.Holds) return; choice.LetGo(); break;
                 case "others": if (!choice.Holds) return; choice.LetGo(); break;
                 case "snapRoads": choice.snapRoads = on; Repoint(); break; case "snapEnds": choice.snapEnds = on; m_New = on; return; // what is joined stays
@@ -456,7 +460,7 @@ namespace Instachange
             else if (m_Relax && Fresh && !m_Planner.Busy) { m_Relax = choice.Again(m_Planner.Refused == null ? m_Trials.Now ?? m_Planner.Near : null, m_Planner.Refused?.said, !m_Wait.On && m_Span.Over(Now)); if (m_Relax) { Change(); m_MovedAt -= kRest; } }
             // With "Auto change all" nothing is held, so Again has no say, and a ramp with a size of its own goes along here.
             else if (!m_Relax && !choice.Holds && m_Placed && m_Dragged == null && Fresh && !m_Planner.Busy && m_Trials.Done && (m_Trials.Now == null || m_Trials.Now != m_Learned)) { m_Learned = m_Trials.Now; if (m_Learned != null ? choice.Learn(m_Learned) : m_Planner.Refused != null && choice.Unlearn(m_Planner.Refused.said)) { Change(); m_MovedAt -= kRest; } }
-            Connect(); Return(); Weigh(); var why = Refused; if (why != null && why.said != m_Told) { m_Told = why.said; Mod.log.Info($"Nothing fits: {why.said ?? why.title}{(choice.Holds ? " (with the other sizes held)" : "")}"); }
+            Connect(); Return(); Lock(); Weigh(); var why = Refused; if (why != null && why.said != m_Told) { m_Told = why.said; Mod.log.Info($"Nothing fits: {why.said ?? why.title}{(choice.Holds ? " (with the other sizes held)" : "")}"); }
             var plan = Fresh && !m_Turned ? Plan : null; Suit(); Mark(plan); Touch(plan); Paint(plan);
             bool build = m_BuildNow && Shown && plan == m_Preview; m_BuildNow = false;
             if (build && Buildable)
@@ -498,7 +502,7 @@ namespace Instachange
             if (m_Placed && !m_Planner.Busy && !m_Changed) m_Known.Judged(choice, m_Asked, plan, fits);
             if (m_Trials.Judge(plan, fits) && !fits) { string marked = m_Wet && GetAllowApply() ? "; its raised land or ditch lies in water" : Signs(); Refusing(ref marked); Mod.log.Info($"The game refuses this plan{(Plan != plan ? ", so another one is shown" : "")}: {plan.type}, {string.Join(", ", plan.used.Select(u => FormattableString.Invariant($"{u.Key} {u.Value:0.#}")))}{marked}"); }
             // With all sizes held there is only one plan.
-            if (!m_Trials.Stuck || m_Planner.Busy || choice.Holds || m_Round >= kRounds) return;
+            if (!m_Trials.Stuck || m_Planner.Busy || choice.Holds || m_AskedFixed || m_Round >= kRounds) return;
             m_Round++; m_Trials.Again(); m_Planner.Start(choice.AskOn(m_Asked, m_Placed ? plan : null, false, kSeconds, m_Round), m_Asked, plan.rotation, m_Placed, null, choice.Like(m_Asked));
         }
 
@@ -532,8 +536,25 @@ namespace Instachange
             choice.between = choice.Between(m_Aim); m_Asked = m_Aim; m_Changed = m_Cut = false; m_Round = 0; m_Old = Plan ?? m_Old; m_Trials.Clear(); var shown = m_Placed && m_Old != null && m_Old.aim.Near(m_Aim) ? m_Old : null; var q = choice.AskOn(m_Aim, shown, false, m_Wait.Seconds(Now, kSeconds)); if (!m_Wait.On) q["seconds"] = m_Span.Seconds(Now, kSeconds, (bool?)q["nearest"] == true);
             if (m_Wait.On && (m_Reached != null || m_Home != null)) { q["nearest"] = false; if (m_Short) q["hurry"] = true; } // there is a shape to go back to, so one that doesn't fit is not looked for
             // A shape that was here before with the same settings comes back at once, for instance after a reset.
-            m_Planner.Start(q, m_Aim, choice.rotation, shown != null, shown, choice.Like(m_Aim), m_Placed ? m_Known.Ask(choice, m_Aim) : null);
+            var kept = shown == null && Keeps(m_Aim) ? m_Fixed : null; m_AskedFixed = kept != null;
+            // With the size locked it is the same shape everywhere, or it is red.
+            if (kept != null) { m_Planner.Start(choice.AskKept(m_Aim, kept, kSeconds, false), m_Aim, choice.rotation, true, null, null, choice.AskKept(m_Aim, kept, kSeconds, true)); return; }
+            m_Planner.Start(q, m_Aim, choice.rotation, shown != null, shown, choice.Like(m_Aim), m_Placed ? m_Known.Ask(choice, m_Aim) : null, shown == null ? choice.LikeAll(m_Aim) : null);
         }
+
+        /// <summary>With the size locked: the shape that goes along with the pointer, all that was set for it, and whether the last question was for that one.</summary>
+        private Drawn m_Fixed;
+        private string m_FixedFor;
+        private bool m_AskedFixed;
+        private bool Keeps(Aim aim) => choice.Across != null && m_Fixed != null && aim.star == null && aim.Joins(choice) == m_Fixed.aim.Joins(choice) && m_FixedFor == choice.Shaped();
+        /// <summary>A shape stands: with the size locked that is the one to keep.</summary>
+        private void Lock()
+        {
+            if (!choice.Locks || m_AskedFixed || m_Dragged != null || m_TurnFrom != null || m_Relax || !Fresh || m_Planner.Busy || !m_Trials.Settled) return; var plan = m_Trials.Now; if (plan == null || plan.Broken || plan == m_Fixed && m_FixedFor == choice.Shaped()) return;
+            choice.Stands(plan); m_Fixed = plan; m_FixedFor = choice.Shaped();
+        }
+        /// <summary>It doesn't fit, and with the size locked nothing gives way for it.</summary>
+        internal bool Sized => choice.Across != null && Refused != null && (m_AskedFixed || choice.Firmly);
 
         /// <summary>The setting in the panel that the pointer is on or that is being changed, and the plan and the setting for which its stretches were looked up.</summary>
         private string m_Pointed, m_TouchedBy;
@@ -604,7 +625,7 @@ namespace Instachange
             if (m_Tries) { bool no = Plan == null || Plan.Broken || m_Trials.Stuck; if (no || m_Trials.Settled) m_Tries = false; if (no) m_Steps.Back(); return; }
             if (!m_New || !m_Trials.Settled) return; m_New = false; var plan = Plan; if (!choice.snapEnds || plan == null || m_Aim.own) return; // also a red one: a leg that lies on another road may only need to join it
             Begin("join", plan); var to = Snap.Close(new City(MainThreadSystem.Instance), choice, plan, m_Aim); if (to == m_Aim) return;
-            m_Aim = to; End(); m_Old = plan; m_Trials.Clear(); Change(); m_MovedAt -= kRest; m_Tries = true;
+            choice.By(Choice.kEnd); m_Aim = to; End(); m_Old = plan; m_Trials.Clear(); Change(); m_MovedAt -= kRest; m_Tries = true;
         }
 
         // ---- turning ----
@@ -676,7 +697,7 @@ namespace Instachange
             if (m_Under.Value.knob == Pull.kAside && on is Pointed.Spot here && here.thing == m_Under.Value.track && !(plan.pulls.TryGetValue(here.thing, out var held) && Math.Abs(held.came) > 0.5)) m_Under = new Drawn.Handle { knob = Pull.kAside, own = m_Under.Value.own, track = here.thing, at = here.at, perMetre = 1 };
             m_Unanswered = m_Relax || m_Planner.Busy || !m_Trials.Done; m_Answer = m_Unanswered ? null : m_Planner.Keep(); m_AnswerFor = m_Asked; m_AnswerRound = m_Round;
             m_Pointer = p; m_DragFrom = (p.Value - plan.aim.at).Length; m_Hand = m_HandAt = p.Value; m_Lag = new V(); m_DragPlan = m_Live = plan; m_Wait.Stop(); m_Span.Stop(); Calm.Live.Begin(); m_LiveFor = null; m_LiveAt = 0; m_StraightAt = null; m_Relax = m_Bending = m_Longer = m_Halves = m_Stuck = m_None = m_Led = false;
-            var taken = m_Under.Value; m_Pulled = p.Value; m_RotationWas = choice.rotation; m_AngleWas = choice.angle; if (taken.turns) { m_Spoke = choice.SpokeAt(Aim.Compass(taken.way) - m_Aim.First(choice)); m_SpokeFrom = choice.SpokeTurn(m_Spoke); } m_Snap = taken.knob == Settings.kStub ? new Snap(choice, plan, taken, m_Aim, Legs == Legs.Curve && m_Alone && !choice.Bends(m_Aim, taken), Legs) : null; m_BendFrom = m_BendNow = m_GoodBend = taken.knob == Drawn.kBend ? choice.BendOf(taken.Second, taken.Behind) : 0; m_WasLed = taken.leg != null && (choice.Led(taken) || choice.Bowed(taken)); m_GoodTo = m_AskedTo = m_HighTo = taken.at.Flat; m_Bowed = false; m_WhyNot = null; { var kept = choice.Keep(); var was = m_Aim; m_Origin = m_GoodEnd = m_AskedEnd = () => { kept(); m_Aim = was; }; } m_Away = m_Out = false; m_GoodSize = taken.value; m_GoodBy = m_AskedBy = new V(); m_Dragged = m_Under; m_DragTrack = taken.track; Grab(eye, taken); choice.By("drag"); m_Click = m_Slow && taken.track != null; m_ClickAt = Pointer(eye); m_Still = hand == null; choice.Settle(); Begin("drag", plan); Noted("pull"); return false;
+            var taken = m_Under.Value; m_Pulled = p.Value; m_RotationWas = choice.rotation; m_AngleWas = choice.angle; if (taken.turns) { m_Spoke = choice.SpokeAt(Aim.Compass(taken.way) - m_Aim.First(choice)); m_SpokeFrom = choice.SpokeTurn(m_Spoke); } m_Snap = taken.knob == Settings.kStub ? new Snap(choice, plan, taken, m_Aim, Legs == Legs.Curve && m_Alone && !choice.Bends(m_Aim, taken), Legs) : null; m_BendFrom = m_BendNow = m_GoodBend = taken.knob == Drawn.kBend ? choice.BendOf(taken.Second, taken.Behind) : 0; m_WasLed = taken.leg != null && (choice.Led(taken) || choice.Bowed(taken)); m_GoodTo = m_AskedTo = m_HighTo = taken.at.Flat; m_Bowed = false; m_WhyNot = null; { var kept = choice.Keep(); var was = m_Aim; m_Origin = m_GoodEnd = m_AskedEnd = () => { kept(); m_Aim = was; }; } m_Away = m_Out = false; m_GoodSize = taken.value; m_GoodBy = m_AskedBy = new V(); m_Dragged = m_Under; m_DragTrack = taken.track; Grab(eye, taken); choice.By(taken.leg != null || taken.turns || taken.knob == Settings.kStub || taken.knob == Drawn.kBend ? Choice.kEnd : "drag"); m_Click = m_Slow && taken.track != null; m_ClickAt = Pointer(eye); m_Still = hand == null; choice.Settle(); Begin("drag", plan); Noted("pull"); return false;
         }
 
         /// <summary>Ctrl was held when a point on a ramp was pressed, and the pointer has not moved since: when it is let go now the ramp gets another kind.</summary>

@@ -33,13 +33,14 @@ namespace Instachange
 
         /// <summary>calm: a shape is on the map already and would jump with every better one on the way, so only the last answer counts, and with shown, that shape, also those near enough to it: see Calm.s_Tries.</summary>
         /// like: the question for the shape that it has to stay near to, see Choice.Like, or null. It is solved once, and only as many of its sizes change as the land asks for.
+        /// starts: for the best type, the shapes with which each type begins: whichever is found becomes as small as that.
         /// known: the question for a shape that fitted here with the same settings, see Known, or null. It is asked first, and only when it doesn't fit any more the search begins.
-        public void Start(JObject question, Aim aim, double rotation, bool calm = false, Drawn shown = null, Preset.Shape like = null, JObject known = null)
+        public void Start(JObject question, Aim aim, double rotation, bool calm = false, Drawn shown = null, Preset.Shape like = null, JObject known = null, Dictionary<string, Preset.Shape> starts = null)
         {
             Starting?.Invoke(); Asking?.Invoke(question); var s = new Search { aim = aim, rotation = rotation, shown = calm && Calm.s_Like == Calm.Like.Now ? shown : null, near = Calm.s_Tries.value >= Calm.s_Tries.most ? double.MaxValue : Calm.s_Tries.value };
             lock (m_Lock) { m_Marking?.Cancel(); m_Marking = null; m_Now?.stop.Cancel(); m_Now = s; m_New = null; m_Near = null; m_Done = false; m_Reason = null; }
             lock (m_Shapes) foreach (var x in m_Shapes.Where(x => !x.Value.plan.IsCompleted && x.Key != like?.question).ToList()) { x.Value.stop.Cancel(); m_Shapes.Remove(x.Key); } // those for the panel make way
-            Run(s, question, like == null ? null : Open(like, false), like?.icon, known, like != null || calm && (shown == null || s.near <= 0));
+            Run(s, question, like, like == null ? null : Open(like, false), known, starts, like != null || starts != null || calm && (shown == null || s.near <= 0));
         }
 
         private sealed class Opened { public Task<JObject> plan; public readonly CancellationTokenSource stop = new CancellationTokenSource(); }
@@ -52,7 +53,7 @@ namespace Instachange
             lock (m_Shapes)
             {
                 if (m_Shapes.TryGetValue(of.question, out var o) && !o.plan.IsFaulted && !o.plan.IsCanceled) return o.plan; if (m_Shapes.Count >= kShapes) foreach (string x in m_Shapes.Where(x => x.Value.plan.IsCompleted).Select(x => x.Key).ToList()) m_Shapes.Remove(x);
-                m_Shapes[of.question] = o = new Opened(); return o.plan = Solving.Open(of.question, of.icon, o.stop.Token, later);
+                m_Shapes[of.question] = o = new Opened(); return o.plan = Solving.Open(of.question, of.icon, o.stop.Token, later, of.search || of.icon == null ? of.start : null);
             }
         }
 
@@ -85,8 +86,9 @@ namespace Instachange
             }
         }
 
-        private async void Run(Search s, JObject asked, Task<JObject> shape, JObject icon, JObject known, bool calm)
+        private async void Run(Search s, JObject asked, Preset.Shape like, Task<JObject> shape, JObject known, Dictionary<string, Preset.Shape> starts, bool calm)
         {
+            var icon = like?.icon;
             string text, question = asked.ToString(Formatting.None); var time = System.Diagnostics.Stopwatch.StartNew(); calm &= Calm.s_Like == Calm.Like.Now; var ask = Calm.s_Solver ?? Api.Solve; double seconds = (double?)asked["seconds"] ?? 40, most = seconds + ((bool?)asked["nearest"] == true ? Math.Max(1, seconds / 2) : 0) + kSpare;
             Func<string, Action<string>, Task<string>> solve = (q, better) => InTime(ask(q, better, s.stop.Token), most - time.Elapsed.TotalSeconds);
             try
@@ -99,7 +101,14 @@ namespace Instachange
                 if (shape != null) { icon = await InTime(shape, most - time.Elapsed.TotalSeconds).ConfigureAwait(false) ?? icon; if (s.stop.IsCancellationRequested) return; if (icon != null) question = Solving.Near(asked, icon, true).ToString(Formatting.None); }
                 text = await solve(question, calm ? (Action<string>)null : better => Take(s, better, false)).ConfigureAwait(false);
                 // Mostly one size alone makes the room that the land lacks, which is quick and keeps the shape best. Only where that fails all may change.
-                if (icon != null && !((JArray)JObject.Parse(text)["plans"]).HasValues && !s.stop.IsCancellationRequested) { var all = Solving.Near(asked, icon, false); all["seconds"] = Math.Max(0.5, seconds - time.Elapsed.TotalSeconds); text = await solve(all.ToString(Formatting.None), null).ConfigureAwait(false); }
+                if (icon != null && !((JArray)JObject.Parse(text)["plans"]).HasValues && !s.stop.IsCancellationRequested) { var all = Solving.Near(asked, icon, false); all["seconds"] = Math.Max(0.5, (seconds - time.Elapsed.TotalSeconds) * (like.start != null ? kKeep : 1)); if (like.start != null) all["nearest"] = false; text = await solve(all.ToString(Formatting.None), null).ConfigureAwait(false); }
+                if (like?.start != null && !s.stop.IsCancellationRequested && (icon == null || !((JArray)JObject.Parse(text)["plans"]).HasValues))
+                {
+                    // Nothing like the shape with which it begins has room here. Then the smallest that has, and with tight bends only where the player allows them and nothing else fits.
+                    var small = (JObject)asked.DeepClone(); bool tight = asked["settings"][Settings.kTight] != null; like.start.Smallest(small); small["nearest"] = !tight && (bool?)asked["nearest"] == true; small["seconds"] = Math.Max(0.5, (seconds - time.Elapsed.TotalSeconds) * (tight ? kKeep : 1)); text = await solve(small.ToString(Formatting.None), null).ConfigureAwait(false);
+                    if (tight && !s.stop.IsCancellationRequested && !((JArray)JObject.Parse(text)["plans"]).HasValues) { var any = (JObject)asked.DeepClone(); any["seconds"] = Math.Max(0.5, seconds - time.Elapsed.TotalSeconds); text = await solve(any.ToString(Formatting.None), null).ConfigureAwait(false); }
+                }
+                if (starts != null && !s.stop.IsCancellationRequested) text = await Small(s, asked, text, starts, solve, seconds, time).ConfigureAwait(false);
                 if (calm || Calm.s_Like != Calm.Like.Now) Calm.Live.answer = time.Elapsed.TotalSeconds; Take(s, text, true);
             }
             catch (OperationCanceledException) when (s.stop.IsCancellationRequested) { }
@@ -109,6 +118,24 @@ namespace Instachange
                 lock (m_Lock) if (m_Now == s) { m_Reason = Reason.Of("no_fit", null, 0); m_Done = true; }
             }
             catch (Exception e) { Solving.warn("tool: " + e); lock (m_Lock) if (m_Now == s) { m_Reason = Reason.Of("fault", null, 0); m_Done = true; } }
+        }
+
+        /// <summary>Which part of the time that is left goes to keeping the shape before something else is looked for.</summary>
+        private const double kKeep = 0.4;
+
+        /// <summary>The same types as in an answer for the best type, each in the shape with which it begins where that has room.</summary>
+        private async Task<string> Small(Search s, JObject asked, string text, Dictionary<string, Preset.Shape> starts, Func<string, Action<string>, Task<string>> solve, double seconds, System.Diagnostics.Stopwatch time)
+        {
+            var o = JObject.Parse(text); var plans = (JArray)o["plans"]; var done = new HashSet<string>();
+            for (int i = 0; i < plans.Count; i++)
+            {
+                string type = (string)plans[i]["type"]; if (!done.Add(type) || !starts.TryGetValue(type, out var like) || time.Elapsed.TotalSeconds > seconds * kKeep) continue;
+                var icon = await InTime(Open(like, false), Math.Max(0.1, seconds - time.Elapsed.TotalSeconds)).ConfigureAwait(false) ?? like.icon; if (s.stop.IsCancellationRequested) return text; if (icon == null) continue;
+                var q = (JObject)asked.DeepClone(); q["type"] = "=" + type; var found = (JArray)JObject.Parse(await solve(Solving.Near(q, icon, true).ToString(Formatting.None), null).ConfigureAwait(false))["plans"]; if (s.stop.IsCancellationRequested) return text; if (found.Count == 0) continue;
+                // Others of the same type are only variations of its search, so they go.
+                plans[i] = found[0]; for (int k = plans.Count - 1; k > i; k--) if ((string)plans[k]["type"] == type) plans.RemoveAt(k);
+            }
+            return o.ToString(Formatting.None);
         }
 
         /// <summary>So many seconds more than it was given an answer may take, for reading the city and the tries that are under way. Whatever holds it up then, the player doesn't wait for it (owner, 27 December 2026: "we can't have 8 second solving pauses").</summary>

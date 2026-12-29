@@ -76,9 +76,10 @@ def icon(plan, fine=None):
     return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">{out}</svg>\n'
 
 
-def shapes(files):
-    """src/Tool/PresetShapes.cs: with which sizes the solver made each icon."""
-    lines = [f'            {{ "{f.stem}", "{json.dumps(json.loads(f.read_text())["shape"], separators=(",", ":")).replace(chr(34), chr(39))}" }},\n' for f in files]
+def shapes(files, known):
+    """src/Tool/PresetShapes.cs: with which sizes the solver made each icon. known: the lines that stay, by the names of their icons."""
+    known.update({f.stem: f'            {{ "{f.stem}", "{json.dumps(json.loads(f.read_text())["shape"], separators=(",", ":")).replace(chr(34), chr(39))}" }},\n' for f in files})
+    lines = [known[k] for k in sorted(known)]
     return ('using System.Collections.Generic;\n\nnamespace Instachange\n{\n    /// <summary>The shapes on the icons of the squares, by the names of the icons: see Preset.shape. Written by tests/presets/run.sh, not by hand.</summary>\n'
             '    internal static class PresetShapes\n    {\n        internal static readonly Dictionary<string, string> all = new Dictionary<string, string>\n        {\n' + ''.join(lines) + '        };\n    }\n}\n')
 
@@ -86,5 +87,10 @@ def shapes(files):
 if __name__ == '__main__':
     files = sorted(pathlib.Path(sys.argv[1]).glob('*.json'))
     for f in files:
+        if json.loads(f.read_text())['hidden']:
+            continue
         (pathlib.Path(sys.argv[2]) / (f.stem + '.svg')).write_text(icon(json.loads(f.read_text()), FINE.get(f.stem)))
-    pathlib.Path(sys.argv[3]).write_text(shapes(files))
+    # A fourth argument: only some were solved, and the others stay as they are.
+    table = pathlib.Path(sys.argv[3])
+    kept = {l.split('"')[1]: l for l in table.read_text().splitlines(True) if l.startswith('            { "')} if len(sys.argv) > 4 else {}
+    table.write_text(shapes(files, kept))
