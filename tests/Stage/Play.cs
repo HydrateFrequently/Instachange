@@ -53,6 +53,7 @@ internal static class Play
                     foreach (var t in p.Trouble()) Wrong("log", t); if (!rested) { string wait = p.Wait; bool later = p.Rest(90); Wrong("no rest", did + ": " + wait + (later ? $"; it rests after {N(UnityEngine.Time.realtimeSinceStartup - t0)} s" : "; never")); break; }
                     if (!tool.Placed) { if (kind != "key") Wrong("not placed any more", did); break; }
                     try { JObject.Parse(p.panel.GetType().GetMethod("State", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(p.panel, null).ToString()); } catch (Exception e) { Wrong("panel", e.ToString()); }
+                    if (Steps(p) < since) { since = Steps(p); first = Told(p); firstGood = p.Good; } // the random Undo went back to before this interchange was placed: from here on this is the start
                     s_Did[s_Did.Count - 1] += p.Good ? " (ok)" : tool.Plan == null ? " (none)" : " (red)"; if (!p.Good) Add("red after " + kind); Check(p, did, kind, before, good, pull);
                     int now = Steps(p); if (now > steps + 1) Wrong("steps", $"{did}: {steps} steps before and {now} after"); if (now == steps && Told(p) != told && !kind.StartsWith("slide") && !Steps_(kind)) Wrong("no step", did + ": changed, and Undo doesn't know it\n" + Differ(told, Told(p)));
                     if (good && !p.Good && refuse <= 0)
