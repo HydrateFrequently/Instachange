@@ -25,7 +25,7 @@ namespace Instachange
         }
 
         /// <summary>Another end may move by so many metres when one is pulled, one that is let go may lie so far beside the pointer, and a road that has to stay so far beside where it was.</summary>
-        private const double kStays = 45 /* the smallest shapes grow a little when an end is pulled far, about 20 m at each end */, kBeside = 25, kSame = 3;
+        private const double kStays = 16 /* a small Cloverleaf or Turbine grows by one step for a bend */, kBeside = 25, kSame = 3;
 
         private readonly Func<Now> m_Now;
         private readonly Action<string, bool?, string> m_Say;
