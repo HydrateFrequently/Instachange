@@ -756,16 +756,16 @@ namespace Instachange
         {
             if (m_Bow is Bow b)
             {
-                // It bends as far as it can, as it would have in a slow pull.
-                if (b.tries-- > 0 && (b.to - b.from).Length > kBowTo) { b.to = (b.from + b.to) * 0.5; m_Bow = b; b.back(); choice.Arch(m_DragPlan, b.end, m_Aim.at, b.to, b.end.value, true, null); choice.Stays(); m_Relax = m_Short = false; m_Trials.Clear(); Change(); m_MovedAt -= kRest; m_Wait.Begin(Now); return; }
+                // It bends as far as it can, as it would have in a slow pull. Where only the time ran out, the same place is tried once more: on a busy computer it stopped halfway otherwise, though all of it fits.
+                bool late = !b.again && m_Wait.Back(Now); if (late || b.tries-- > 0 && (b.to - b.from).Length > kBowTo) { if (late) b.again = true; else b.to = (b.from + b.to) * 0.5; m_Bow = b; b.back(); choice.Arch(m_DragPlan, b.end, m_Aim.at, b.to, b.end.value, true, null); choice.Stays(); m_Relax = m_Short = false; m_Trials.Clear(); Change(); m_MovedAt -= kRest; m_Wait.Begin(Now); return; }
                 m_Bow = null;
             }
             if (m_Reached == m_DragPlan) { if (m_Counted) m_Steps.Drop("drag"); m_Start(); return; }
             m_Short = false; var to = m_Home = m_Reached; m_Reached = null; m_BackTo(); choice.Settle(); if (!choice.auto || choice.Single) choice.Hold(to, false, true); m_Old = to; m_Trials.Clear(); Change(); m_MovedAt -= kRest; m_Relax = choice.Holds;
         }
 
-        /// <summary>A leg that was let go where nothing fits: its end, the last place that fitted and what brings that back, where it was asked to go, and how often half of the way is still tried.</summary>
-        private struct Bow { public Drawn.Handle end; public V from, to; public Action back; public int tries; }
+        /// <summary>A leg that was let go where nothing fits: its end, the last place that fitted and what brings that back, where it was asked to go, how often half of the way is still tried, and whether all of it was tried again.</summary>
+        private struct Bow { public Drawn.Handle end; public V from, to; public Action back; public int tries; public bool again; }
         private Bow? m_Bow;
         private const int kTries = 3; private const double kBowTo = 20;
 
