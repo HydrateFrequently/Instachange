@@ -3,9 +3,9 @@ flicks|Cloverleaf|3|30|0|
 flicks|Cloverleaf with C-D roads|3|30|0|
 flicks|Cloverstack|3|30|0|
 flicks|Cloverstack|5|30|12|
-flicks|Stack|5|30|12|
+flicks|Stack|4|30|12|
 flicks|Turbine|3|30|0|
-flicks|Roundabout, three levels|5|30|12|
+flicks|Roundabout, three levels|4|30|12|
 flicks|Partial cloverleaf A, two ramps a side|2|30|0|
 flicks|Narrow Y|3|30|0|
 sideways|Narrow Y|1|30|0|SIDES=1

@@ -18,6 +18,8 @@ The owner, 29 December 2026: "we cannot have a test taking 8 hours. find out wha
 - **For each change:** `tests/short.sh <results>`. The interface tests, all stage checks, and road ends and big pulls of three types.
 - **Before publishing:** `tests/short.sh <results> <commit before> <folder with recordings>`. All that, 62 sessions of fast pulls, the solver, and each recorded pull once in both builds.
 
+On the owner's computer, 16 at once with the game closed, the first takes 11 minutes and the second 36 (29 December 2026).
+
 It ends with a `summary.txt`: `WRONG` failed twice, the second time by itself. `BUSY` failed only beside others. That is not a pass: on 29 December 2026 such a check turned out to be a real fault on slow computers, where a ramp lost what Shift had changed.
 
 What each group had found by then:
