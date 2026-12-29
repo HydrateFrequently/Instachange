@@ -4,7 +4,7 @@ Parametric interchange builder for Cities: Skylines II, formerly called Instacha
 
 **State:** version 0.2.0 is on [Paradox Mods](https://mods.paradoxplaza.com/mods/174177/Windows). Players get a tab in the road menu. Other mods can ask it for interchanges: [Subcontractor](https://github.com/HydrateFrequently/Subcontractor) needs it from its version 0.5.0 on. What is new: [CHANGELOG.md](CHANGELOG.md).
 
-The solver works out an interchange for one particular place. It bends one of 25 types to the angle, the curves and the land there, and answers with finished roads. It is plain C# without any game types.
+The solver works out an interchange for one particular place. It bends one of 26 types to the angle, the curves and the land there, and answers with finished roads. It is plain C# without any game types.
 
 | Where | What |
 |---|---|

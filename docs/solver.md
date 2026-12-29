@@ -70,6 +70,7 @@ Make a new `Site` for every question. The solver keeps the smoothed land in it (
 | | Single point (SPUI) | 70 to 110 |
 | | Road cloverleaf (weaves) | 60 to 120 |
 | | Diverging diamond, from one-way streets | 65 to 115 |
+| `climb`: one highway from a high bridge | Spiral | none |
 
 - `Solver.Choose` tries every type for a kind of junction, or the ones with a word in their name, and sorts them, best first. It leaves out types that weave or miss directions unless they are named, the two Ys, which lay the first highway in a way of their own, and the cloverleaf with C-D roads, which takes far more land than others (`Recipe.named`). When nothing fits, it tries once more with steeper roads (ramps 9 %, highways 6 %, other roads 8 %) and sets `steeper`. It doesn't when `ramp_slope` or `highway_slope` was changed, so asking for 7 % can fail where the usual 6 % succeeds.
 - `Solver.Run` works on one type and doesn't try steeper roads.
@@ -114,6 +115,18 @@ They follow chapter 7 of the [guide of Massachusetts](https://www.mass.gov/info-
 - Legs too close together need a wider ring, and the refusal says how wide. At the same width, more legs have shorter ramps.
 - The usual widths on flat land, evenly spread: roundabout with two levels 480 to 570 m, Pinavia 870 m with three legs and 1,450 to 1,630 m with six.
 - Without `spokes` nothing changes: a crossing of two roads goes the old way with the same results.
+
+## A highway that winds down
+
+`Spiral` (`src/Solver/Spiral.cs`), `joins` is "climb". The layout is that of the Nanpu bridge in Shanghai.
+
+- **Legs.** Each leg has a phase, its angle on the way round from where the bridge comes in, counted over all turns. Its ramp up joins there. Its ramp down leaves at the same angle, one or more turns lower: only after the last leg has joined, so that every leg passes under what lies above it. The leg that goes down last takes the highway itself.
+- **Two-way highways** (`Highway.whole`). Both directions are one road, so the highway goes to the last leg as it is. Just before that a ramp of one lane leaves on the inside and goes on round for the other legs.
+- **How tight** (`Tight`). The edge of a lower turn lies 3 m from the middle of the posts above, which is the least that the game takes. Where a pillar finds no place, the turns move apart metre by metre, and the last leg may go on round for a bit and bend back (`Swing`). When that doesn't help either, all circles get wider in steps of 10 m.
+- **What is held.** `Plan.begins` puts a node where the circles begin and where each leg could end. With that a longer end moves no other pillar, and the search always uses the usual lengths.
+- **`Plan.winds`** marks such a plan. Its roads cross themselves, so `Levels` leaves the heights alone, and what is a turn apart is no crossing.
+- **Limit.** With three or more lanes in each direction there is no place for the pillars when the last leg goes out 15 to 45 degrees before it would pass under the bridge again. It says so.
+- **Roads that are there.** Its ends don't join them yet: `legs` is refused.
 
 ## The settings
 

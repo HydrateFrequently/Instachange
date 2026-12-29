@@ -56,7 +56,7 @@ JSON. `junction`, a place and the directions of new roads are needed. The names 
 
 | Name | Meaning | Default |
 |---|---|---|
-| `junction` | `highway_crosses`, `highway_ends`, `road_crosses` or [`roads_meet`](#three-to-eight-roads-that-meet) | needed |
+| `junction` | `highway_crosses`, `highway_ends`, `road_crosses`, [`roads_meet`](#three-to-eight-roads-that-meet) or [`highway_climbs`](#a-highway-that-winds-down) | needed |
 | `highway`, `t` | an existing highway: segment id, and the position 0 to 1 on it where the middle should be. For `road_crosses` also an [avenue](#avenues-and-new-two-way-roads) | `t` 0.5 |
 | `second_highway` | id of an existing highway that crosses it; only for `highway_crosses` | |
 | `at`, `heading_deg` | instead of `highway`: `[x, z]`, and the compass direction of a new one (0 north, 90 east) | needed without `highway`; a leg can give the direction |
@@ -242,6 +242,16 @@ For both:
 - Don't read directions from the names of the roads in a plan: each entry of `ends` has its `heading_deg`. It has no `bend`.
 - A Pinavia with five or six legs keeps two lanes on its ring, and some ways need one change of lanes on it.
 - Codes: `place` when the junction doesn't suit (too few roads, too close together, no highway), and those of the solver for each type.
+
+### A highway that winds down
+
+`junction` is `highway_climbs`. **New after 0.2.1.** One type, "Spiral": a highway comes in on a high bridge and winds down in circles, and up to 12 legs leave the circles. Give `at` (the middle of the circles) and `heading_deg` (the way in which the bridge comes in). It is new on free land, so `highway`, `second_heading_deg`, `legs` and the bends are refused by name. `prefab` can be a one-way highway or a two-way one. With a two-way one the last leg is that whole highway, and the others are ramps.
+
+- **`start_phase` and `leg_phase_1` to `leg_phase_12`** say where the bridge comes in and where each leg goes out, in degrees on the way round. They count over all turns: 90 and 450 are the same spot, one turn apart. A leg leaves 45 or more after the start and at 1080 at most, and two legs are 20 or more apart as seen from above.
+- **A leg without a phase in `settings`** makes way for the others. `settings_used` says where it came to lie.
+- **`spiral_legs`** is how many legs there are, **`climb_height`** how far it comes down and **`spiral_radius`** the bend of the lowest circle. The last two grow where the shape needs it, unless they are given.
+- **In `ends`** each end has `phase`, the name of the setting that moves it round, and `goes_deg`, the compass direction in which its road goes on. `heading_deg` is the direction of the end as seen from the middle.
+- **Nobody can go from one leg to another leg.** All traffic goes over the bridge.
 
 ### Details that the code decides
 

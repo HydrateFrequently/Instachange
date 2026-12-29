@@ -1,3 +1,7 @@
+# What comes after 0.2.1
+
+- New type: **Spiral**. A highway winds down from a high bridge, with 1 to 12 legs. Pull a leg around the circle to choose where it goes out, also more than once round.
+
 # What is new in 0.2.1
 
 - Every type starts at the smallest size that real roads have.
