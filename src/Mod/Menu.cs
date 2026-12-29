@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Colossal.Localization;
 using Game;
 using Game.Prefabs;
@@ -33,7 +34,7 @@ namespace Instachange
             if (!system.AddPrefab(made)) { Mod.log.Warn("The game did not take the Instachange tab."); return true; }
 
             if (!system.TryGetPrefab(new PrefabID(nameof(RoadPrefab), kRamp), out var ramp)) ramp = road; int n = 0;
-            foreach (var tile in Catalog.Tiles)
+            foreach (var tile in Catalog.Tiles.Append(Catalog.Clean))
             {
                 var p = PrefabBase.Create<InterchangePrefab>(tile.Prefab); p.tile = tile;
                 var u = p.AddComponent<UIObject>(); u.m_Group = made; u.m_Priority = 10 * n++; u.m_Icon = kIcons + tile.icon + ".svg";
@@ -49,8 +50,8 @@ namespace Instachange
         {
             var entity = system.GetEntity(tab); int tiles = system.EntityManager.GetBuffer<UIGroupElement>(entity, true).Length; bool listed = false;
             foreach (var x in system.EntityManager.GetBuffer<UIGroupElement>(system.GetEntity(tab.m_Menu), true)) listed |= x.m_Prefab == entity;
-            string text = $"Road menu: the tab is {(listed ? "" : "not ")}listed, with {tiles} of {Catalog.Tiles.Count} tiles";
-            if (listed && tiles == Catalog.Tiles.Count) Mod.log.Info(text); else Mod.log.Warn(text);
+            string text = $"Road menu: the tab is {(listed ? "" : "not ")}listed, with {tiles} of {Catalog.Tiles.Count + 1} tiles";
+            if (listed && tiles == Catalog.Tiles.Count + 1) Mod.log.Info(text); else Mod.log.Warn(text);
         }
 
         /// <summary>What goes wrong with the tabs of others costs ours only its place in the row.</summary>
@@ -59,16 +60,13 @@ namespace Instachange
             try { return After(system, highways); } catch (Exception e) { Mod.log.Warn($"The tab stands right behind the highways, because the other tabs can't be read: {e}"); return Of(highways) + 1; }
         }
 
-        /// <summary>
-        /// The place behind the tab that follows the highways: that is where the game has its intersections. TryGetPrefab answers true with null for a prefab of another type,
-        /// and ExtraLib's categories carry the data of the game's without being one: the tab was missing beside that mod in 0.1.0.
-        /// </summary>
+        /// <summary>The place behind the tab that follows the highways: that is where the game has its intersections.</summary>
         private static int After(PrefabSystem system, UIAssetCategoryPrefab highways)
         {
             int mine = Of(highways), next = int.MaxValue;
             using (var query = system.EntityManager.CreateEntityQuery(ComponentType.ReadOnly<UIAssetCategoryData>()))
             using (var all = query.ToEntityArray(Allocator.Temp))
-                foreach (var e in all) if (system.TryGetPrefab(e, out UIAssetCategoryPrefab c) && c != null && c.m_Menu == highways.m_Menu && Of(c) > mine) next = Math.Min(next, Of(c));
+                foreach (var e in all) if (system.Is(e, out UIAssetCategoryPrefab c) && c.m_Menu == highways.m_Menu && Of(c) > mine) next = Math.Min(next, Of(c));
             return next < int.MaxValue ? next : mine + 1;
         }
 
@@ -93,12 +91,15 @@ namespace Instachange
 
         protected override void OnCreate() { base.OnCreate(); m_Prefabs = World.GetOrCreateSystemManaged<PrefabSystem>(); }
 
+        /// <summary>In a build with GameTest: whether the tab is to come later, see src/Test/LateTab.cs.</summary>
+        partial void Waits(ref bool wait);
+
         protected override void OnUpdate()
         {
             try
             {
                 if (m_Tab != null) { Enabled = false; Menu.Check(m_Prefabs, m_Tab); } // one frame later
-                else if (Menu.Add(m_Prefabs, out m_Tab) && m_Tab == null) Enabled = false;
+                else { bool wait = false; Waits(ref wait); if (wait) return; if (Menu.Add(m_Prefabs, out m_Tab) && m_Tab == null) Enabled = false; }
             }
             catch (Exception e) { Enabled = false; Mod.log.Error(e, "road menu"); }
         }

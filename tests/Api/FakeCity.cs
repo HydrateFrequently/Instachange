@@ -21,9 +21,12 @@ internal sealed class FakeCity : ICity, IGame
     public FakeCity()
     {
         for (int n = 1; n <= 5; n++) Add(new RoadType { name = $"Highway Oneway - {n} lane{(n > 1 ? "s" : "")}", road = true, highway = true, oneway = true, lanes = n, width = 4 * n + 4, cost = 100 * n, bridge = 80, sides = 0xffffffff });
+        foreach (int n in new[] { 2, 3, 4 }) Add(new RoadType { name = $"Highway Twoway - {n} lanes", road = true, highway = true, lanes = n, width = 4 * n + 4, cost = 90 * n, bridge = 80, sides = 0xffffffff });
         Add(new RoadType { name = "Medium Road", road = true, lanes = 4, width = 24, cost = 50, bridge = 80, sides = 0xffffffff });
         Add(new RoadType { name = "Medium Road Oneway", road = true, oneway = true, lanes = 2, width = 16, cost = 40, bridge = 80, sides = 0xffffffff });
         Add(new RoadType { name = "Small Road", road = true, lanes = 2, width = 16, cost = 30, bridge = 80, sides = 0xffffffff });
+        Add(new RoadType { name = "Large Road", road = true, lanes = 6, width = 32, cost = 70, bridge = 80, sides = 0xffffffff });
+        Add(new RoadType { name = "XL Road Divided", road = true, lanes = 8, width = 40, cost = 90, bridge = 80, sides = 0xffffffff });
         Add(new RoadType { name = "Train Track", lanes = 0, width = 8 });
     }
 
@@ -43,10 +46,44 @@ internal sealed class FakeCity : ICity, IGame
         {
             P a = m_Nodes[nodes[i]].at, d = m_Nodes[nodes[i + 1]].at; Func<double, P> on = f => new P(a.Flat * (1 - f) + d.Flat * f, a.y * (1 - f) + d.y * f);
             var s = new Segment { id = New(), start = nodes[i], end = nodes[i + 1], type = Type(type), curve = new Curved(a, on(1 / 3.0), on(2 / 3.0), d), width = Type(type).width, track = type.Contains("Track") };
+            // With three lanes two run along it and one back, as the game says it. For an even number the city may say nothing.
+            s.Lanes(s.type.lanes == 3 ? new[] { -4, 0, 4 }.Select(x => new KeyValuePair<double, bool>(left ? -x : x, x < 0)).ToArray() : new KeyValuePair<double, bool>[0], left);
             m_Roads[s.id] = s; m_Nodes[s.start].ends.Add(s.id); m_Nodes[s.end].ends.Add(s.id); r.Add(s.id);
         }
         return r;
     }
+
+    /// <summary>One road along a curve, with nodes of its own.</summary>
+    public Id Lay(string type, P[] c)
+    {
+        var s = new Segment { id = New(), start = AddNode(c[0]), end = AddNode(c[3]), type = Type(type), curve = new Curved(c[0], c[1], c[2], c[3]), width = Type(type).width };
+        s.Lanes(new KeyValuePair<double, bool>[0], left); m_Roads[s.id] = s; m_Nodes[s.start].ends.Add(s.id); m_Nodes[s.end].ends.Add(s.id); return s.id;
+    }
+
+    /// <summary>Everything of a plan as roads that are there, in the order of the plan.</summary>
+    public List<Id> Put(Drawn plan, V by = default)
+    {
+        var r = new List<Id>(); Func<P, P> to = p => new P(p.Flat + by, p.y); var nodes = plan.nodes.Select(n => AddNode(to(n.at))).ToArray();
+        foreach (var x in plan.roads)
+        {
+            var s = new Segment { id = New(), start = nodes[x.from], end = nodes[x.to], type = Type(x.prefab), curve = new Curved(to(x.curve[0]), to(x.curve[1]), to(x.curve[2]), to(x.curve[3])), width = Type(x.prefab).width };
+            s.Lanes(new KeyValuePair<double, bool>[0], left); m_Roads[s.id] = s; m_Nodes[s.start].ends.Add(s.id); m_Nodes[s.end].ends.Add(s.id); r.Add(s.id);
+        }
+        return r;
+    }
+
+    /// <summary>Builds a plan as the game does: what it replaces goes, and it joins the nodes that are there. Gives back what takes it all away again.</summary>
+    public Action Build(Drawn plan)
+    {
+        var gone = plan.remove.Distinct().Select(id => m_Roads[id]).ToList(); foreach (var s in gone) Remove(s.id); var nodes = plan.nodes.Select(n => n.joins ?? AddNode(n.at)).ToArray(); var made = new List<Id>();
+        foreach (var x in plan.roads)
+        {
+            var s = new Segment { id = New(), start = nodes[x.from], end = nodes[x.to], type = Type(x.prefab), curve = new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]), width = Type(x.prefab).width };
+            s.Lanes(new KeyValuePair<double, bool>[0], left); Add(s); made.Add(s.id);
+        }
+        return () => { foreach (var id in made) Remove(id); foreach (var s in gone) Add(s); };
+    }
+    private void Add(Segment s) { m_Roads[s.id] = s; m_Nodes[s.start].ends.Add(s.id); m_Nodes[s.end].ends.Add(s.id); }
 
     /// <summary>Both carriageways of a straight highway from one place to another, with a node every so many metres. The first list runs that way.</summary>
     public List<Id>[] Highway(V from, V to, double gap = 24, double every = 100, string type = "Highway Oneway - 3 lanes", Func<V, double> height = null)

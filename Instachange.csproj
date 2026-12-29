@@ -6,7 +6,7 @@
     <LangVersion>latest</LangVersion>
     <AssemblyName>Instachange</AssemblyName>
     <RootNamespace>Instachange</RootNamespace>
-    <Version>0.1.1</Version>
+    <Version>0.2.0</Version>
     <Optimize>true</Optimize>
     <DebugType>none</DebugType>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
@@ -17,11 +17,21 @@
     <ManagedPath Condition="'$(ManagedPath)'==''">$(HOME)/.local/share/Steam/steamapps/common/Cities Skylines II/Cities2_Data/Managed</ManagedPath>
     <AssemblySearchPaths>$(ManagedPath);$(AssemblySearchPaths)</AssemblySearchPaths>
   </PropertyGroup>
+  <!-- With -p:GameTest=true the mod can test itself in the game, see docs/testing.md. Never for a build that others get. -->
+  <PropertyGroup Condition="'$(GameTest)'=='true'"><DefineConstants>$(DefineConstants);GAMETEST</DefineConstants></PropertyGroup>
+  <PropertyGroup Condition="'$(GameTest)'=='true' And Exists('src/Test/Older/First/Solving.cs')"><DefineConstants>$(DefineConstants);OLDER</DefineConstants></PropertyGroup>
   <ItemGroup>
-    <Compile Include="src/**/*.cs" />
-    <Reference Include="Game;Colossal.Core;Colossal.Logging;Colossal.Mathematics;Colossal.Collections;Colossal.IO.AssetDatabase;Colossal.Localization;Colossal.UI.Binding;Newtonsoft.Json;netstandard;Unity.Burst;Unity.Collections;Unity.Entities;Unity.InputSystem;Unity.Mathematics;UnityEngine.CoreModule">
+    <Compile Include="src/**/*.cs" Exclude="src/Test/**/*.cs" />
+    <EmbeddedResource Include="src/UI/tune.js" LogicalName="tune.js" />
+    <Reference Include="Game;cohtml.Net;Colossal.UI;UnityEngine.IMGUIModule;Colossal.Core;Colossal.Logging;Colossal.Mathematics;Colossal.Collections;Colossal.IO.AssetDatabase;Colossal.Localization;Colossal.UI.Binding;Newtonsoft.Json;netstandard;Unity.Burst;Unity.Collections;Unity.Entities;Unity.InputSystem;Unity.Mathematics;UnityEngine.CoreModule;Unity.RenderPipelines.HighDefinition.Runtime;Unity.RenderPipelines.Core.Runtime">
       <Private>false</Private>
     </Reference>
+  </ItemGroup>
+  <ItemGroup Condition="'$(GameTest)'=='true'">
+    <!-- src/Test/Older is made by tests/older.py: older solvers to compare with. -->
+    <Compile Include="src/Test/**/*.cs" />
+    <None Include="src/Test/new.json" Link="selftest-new.json" CopyToOutputDirectory="PreserveNewest" />
+    <Reference Include="Cinemachine;Colossal.AssetPipeline;Colossal.PSI.Common;UnityEngine.ImageConversionModule;UnityEngine.ScreenCaptureModule"><Private>false</Private></Reference>
   </ItemGroup>
   <ItemGroup>
     <!-- The panels. The game finds the .mjs beside the .dll, and the icons under coui://ui-mods/instachange/. -->

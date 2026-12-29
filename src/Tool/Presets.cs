@@ -1,0 +1,88 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text.RegularExpressions;
+using Newtonsoft.Json.Linq;
+using RampSolver;
+
+namespace Instachange
+{
+    /// <summary>
+    /// A classic variation of an interchange, as a square in the panel (owner, 27 December 2026: "clear icons that show exactly what you get"). Its icon is drawn from the solver's own
+    /// plan by tests/presets, so whoever changes a line here or how a type is shaped draws the icons again. Only shapes that the solver finds on ordinary land with two to four lanes.
+    /// </summary>
+    internal sealed class Preset
+    {
+        public string name, type;
+        /// <summary>The sizes that make it. Everything else is found as usual.</summary>
+        public IReadOnlyDictionary<string, double> sizes;
+        /// <summary>General settings that belong to its look. They count while it is the square that was clicked last, and only as long as the player hasn't set them, so another square or a tile gives them back.</summary>
+        public IReadOnlyDictionary<string, double> rules = new Dictionary<string, double>();
+        /// <summary>Where the solver makes the shape of the icon: by how many degrees the crossing is off a right angle, and the lanes. Null: everywhere. Elsewhere the square is grey, so that no icon promises what doesn't come.</summary>
+        public Func<double, int, bool> fits;
+        public bool Fits(Choice c, Aim aim) => fits == null || fits(Aim.Slant(aim, c), c.LanesAt(aim));
+        /// <summary>
+        /// The plan on its icon as far as it counts for another place: all sizes, which ramp passes over which, and the right turns. tests/presets writes it together with the icon. Null in that tool before it is there.
+        /// </summary>
+        public JObject shape => m_Shape ?? (PresetShapes.all.TryGetValue(Icon, out string s) ? m_Shape = JObject.Parse(s) : null);
+        private JObject m_Shape;
+        /// <summary>What to look for: the question for the square in the open (see Choice.Like), and the shape on its icon.</summary>
+        internal sealed class Shape { public string question; public JObject icon; }
+        /// <summary>Name of its picture in src/UI/icons.</summary>
+        public string Icon => Catalog.Of(type).icon + "-" + Regex.Replace(name.ToLowerInvariant(), "[^a-z0-9]+", "-").Trim('-');
+
+        /// <summary>The squares of a type, or none. Two tiles that are one interchange share theirs, and each square knows its own tile.</summary>
+        public static IReadOnlyList<Preset> Of(string type) => type != null && s_All.TryGetValue(type, out var l) ? l : s_None;
+
+        /// <summary>
+        /// How the icons have to be turned to show what one gets: "x" swaps left and right, "y" top and bottom. They are drawn for traffic on the right and not flipped. Flip swaps top and bottom;
+        /// where traffic drives on the left it is left and right, or top and bottom where a highway ends, because that one keeps coming from the same side.
+        /// </summary>
+        public static string Mirror(string joins, bool left, bool flip) { bool ends = joins == "end"; return (left && !ends ? "x" : "") + (flip != (left && ends) ? "y" : ""); }
+
+        private static readonly Preset[] s_None = new Preset[0];
+        private static readonly Dictionary<string, Preset[]> s_All = new[]
+        {
+            For("Turbine", null, P("Usual", ""), P("Round", "sweep_roundness=100"), P("Long ovals", "sweep_roundness=0,sweep_size=300"), P("Wide", "sweep_size=400"), P("Separate exits", "shared_exits=0")),
+            For("Cloverstack", null, P("Usual", ""), P("Loops inside", "flyover_lead=0"), P("Low ring", "loop_stretch=140"), P("Wide flyovers", "flyover_radius=320"), P("Separate exits", "shared_exits=0")),
+            For("Stack", null, P("Usual", ""), P("Wide ring", "swing=25"), Middle(), P("Separate exits", "shared_exits=0"), P("Ring, separate exits", "shared_exits=0,swing=20"), P("Wide, separate exits", "shared_exits=0,flyover_radius=320")),
+            For("Three flyovers and a loop", null, P("Usual", ""), P("Loop, corner 1", "corners=0"), P("Loop, corner 2", "corners=1"), P("Loop, corner 3", "corners=2"), P("Large loop", "loop_radius=90"), P("Wide flyovers", "flyover_radius=320"), P("Separate exits", "shared_exits=0")),
+            For("Pinavia", null, P("Usual", ""), P("Round", "ring_roundness=100"), P("Small", "ring_size=200"), P("Large", "ring_size=420"), P("Large, round", "ring_size=420,ring_roundness=100")),
+            For("Roundabout, three levels", null, P("Usual", ""), P("Large ring", "ring_radius=160"), P("Small, long ramps", "ring_radius=70,reach=350")),
+            For("Cloverleaf", "Cloverleaf with C-D roads", P("Usual", ""), P("Long loops", "loop_stretch=140"), P("C-D road, highway 1", "cd_roads=1"), P("C-D road, highway 2", "cd_roads=2"), P("C-D roads, both", "", "Cloverleaf with C-D roads"), P("C-D roads, wide gap", "cd_gap=30", "Cloverleaf with C-D roads")),
+            For("Trumpet", null, P("Usual", ""), P("Compact", "swing_radius=100,loop_stretch=0"), P("Long loop", "loop_stretch=110"), P("Wide outer ramps", "outer_radius=300"), P("Wide swing", "swing=90")),
+            For("Semi-directional T", null, P("Usual", ""), P("Swing out", "swing=40"), P("Wide curves", "outer_radius=300"), P("Wide flyovers", "left_radius=320"), P("Long straight", "lead=200")),
+            For("Evenly split Y", null, P("Usual", ""), P("Tight", "left_radius=90"), P("Wide, low", "left_radius=450"), P("Arms at 150°", "arms=150"), P("Arms at 100°", "arms=100")),
+            For("Narrow Y", null, P("Usual", ""), P("One ramp inside", "outside=0"), P("Arms at 60°", "arms=60"), P("Arms at 80°", "arms=80"), P("60°, ramp inside", "arms=60,outside=0")),
+            For("Full Y", null, P("Usual", ""), P("Wide curves", "outer_radius=300"), P("Highways close", "spread=30"), P("Highways apart", "spread=130"), P("Long straight", "lead=160")),
+            For("Diamond", null, P("Usual", ""), P("Wide", "road_distance=130"), P("Long, narrow", "road_distance=55,reach=520"), P("Roundabout 1", "roundabouts=1"), P("Roundabout 2", "roundabouts=2")),
+            For("Single point (SPUI)", null, P("Usual", ""), P("Compact", "reach=160"), P("Road below", "road_over=0"), P("Long ramps", "reach=420")),
+            For("Diverging diamond", null, P("Usual", ""), P("Long ramps", "reach=520"), P("Wide", "road_distance=160,cross_angle=55")),
+            For("Double roundabout", "Dogbone", P("Two roundabouts", ""), P("Wide apart", "ring_radius=50,road_distance=140"), P("Long ramps", "reach=520"), P("Dogbone", "", "Dogbone"), P("Slim dogbone", "ring_radius=24,road_distance=90", "Dogbone"), P("Long dogbone", "road_distance=200", "Dogbone"), P("Long, slim dogbone", "ring_radius=24,road_distance=200", "Dogbone")),
+            For("Roundabout, two levels", null, P("Usual", ""), P("Large ring", "ring_radius=160"), P("Small, long ramps", "ring_radius=70,reach=420")),
+            For("Partial cloverleaf A", null, P("Usual", ""), P("Small loops", "loop_radius=50,around=120"), P("Roundabout 1", "roundabouts=1"), P("Roundabout 2", "roundabouts=2"), P("Two roundabouts", "roundabouts=3")),
+            For("Partial cloverleaf B", null, P("Usual", ""), P("Small loops", "loop_radius=50,around=120"), P("Roundabout 1", "roundabouts=1"), P("Roundabout 2", "roundabouts=2"), P("Two roundabouts", "roundabouts=3")),
+            For("Partial cloverleaf A, two ramps a side", null, P("Usual", ""), P("Small loops", "loop_radius=50,around=120"), P("Roundabout 1", "roundabouts=1"), P("Roundabout 2", "roundabouts=2"), P("Two roundabouts", "roundabouts=3")),
+            For("Road cloverleaf", null, P("Usual", ""), P("Small loops", "loop_radius=50,around=120"), P("No loop, corner 1", "open_corner=1"), P("No loop, corner 2", "open_corner=2"), P("No loop, corner 3", "open_corner=3"), P("No loop, corner 4", "open_corner=4")),
+            For("Folded diamond", null, P("Usual", ""), P("Small loops", "loop_radius=50"), P("Loops inside", "around=120"), P("Roundabout 1", "roundabouts=1"), P("Roundabout 2", "roundabouts=2"), P("Two roundabouts", "roundabouts=3")),
+            For("Half diamond", null, P("Usual", ""), P("Wide", "road_distance=130"), P("Long, narrow", "road_distance=55,reach=520")),
+        }.SelectMany(x => x).ToDictionary(x => x.Key, x => x.Value);
+
+        private static KeyValuePair<string, Preset[]>[] For(string type, string other, params Preset[] squares)
+        {
+            foreach (var p in squares) p.type = p.type ?? type; return new[] { type, other }.Where(t => t != null).Select(t => new KeyValuePair<string, Preset[]>(t, squares)).ToArray();
+        }
+
+        /// <summary>
+        /// The Stack as in the owner's photo: opposite flyovers side by side, all through the middle. Flyovers that don't swing out and have short straights go there, and the solver finds the bend. On a slant or with
+        /// four lanes no pillar has room under them, and at 70 or 115 degrees opposite ones cross again.
+        /// </summary>
+        private static Preset Middle() { var p = P("Through the middle", "swing=0,flyover_lead=30"); p.rules = new Dictionary<string, double> { ["joint_angle"] = 12 }; p.fits = (slant, lanes) => lanes <= 2 ? slant <= 10 : lanes == 3 && slant <= 5; return p; }
+
+        private static Preset P(string name, string sizes, string type = null) => new Preset
+        {
+            name = name, type = type, sizes = sizes.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries).Select(x => x.Split('=')).ToDictionary(x => x[0], x => double.Parse(x[1], CultureInfo.InvariantCulture))
+        };
+    }
+}

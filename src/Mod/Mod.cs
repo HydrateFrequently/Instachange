@@ -21,9 +21,26 @@ namespace Instachange
             updateSystem.UpdateAt<MainThreadSystem>(SystemUpdatePhase.UIUpdate); // runs while the game is paused too
             updateSystem.UpdateBefore<MenuSystem, PrefabInitializeSystem>(SystemUpdatePhase.PrefabUpdate);
             updateSystem.UpdateAt<InterchangeTool>(SystemUpdatePhase.ToolUpdate);
+            updateSystem.UpdateAt<CleanTool>(SystemUpdatePhase.ToolUpdate);
+            updateSystem.UpdateAt<RulesSystem>(SystemUpdatePhase.ToolUpdate); // after the tool, and on when it is put away
+            updateSystem.UpdateAt<UndoSystem>(SystemUpdatePhase.ToolUpdate); // the same
+            updateSystem.UpdateBefore<DitchSystem, Game.Tools.GenerateNodesSystem>(SystemUpdatePhase.Modification1); // the game has measured the heights by then, and builds nothing yet
+            updateSystem.UpdateAfter<LandViewSystem, Game.Rendering.TerrainRenderSystem>(SystemUpdatePhase.PreCulling); // the phase of TerrainRenderSystem itself, or this never runs; the game has drawn the heights of the land by then, and not yet the land
+            updateSystem.UpdateAt<CleanSystem>(SystemUpdatePhase.UIUpdate);
             updateSystem.UpdateAt<PanelSystem>(SystemUpdatePhase.UIUpdate);
             updateSystem.UpdateAt<InterchangeTooltips>(SystemUpdatePhase.UITooltip);
+            updateSystem.UpdateAt<TuneSystem>(SystemUpdatePhase.UIUpdate);
+            PaintChoice.Register(updateSystem); RoadPaintSystem.Register(updateSystem);
+#if GAMETEST
+            updateSystem.UpdateAt<LayTool>(SystemUpdatePhase.ToolUpdate);
+            updateSystem.UpdateAt<TestSystem>(SystemUpdatePhase.UIUpdate);
+            updateSystem.UpdateAt<TouchSystem>(SystemUpdatePhase.Modification1);
+            updateSystem.UpdateBefore<PaintSystem, Game.Net.UpdateCollectSystem>(SystemUpdatePhase.Modification5); // the lanes and lines are made, and neither drawn nor sorted yet
+            updateSystem.UpdateBefore<BeforeSaveSystem, Game.Serialization.BeginPrefabSerializationSystem>(SystemUpdatePhase.Serialize);
+            updateSystem.UpdateAfter<AfterSaveSystem, Game.Serialization.WriteSystem>(SystemUpdatePhase.Serialize);
+#endif
             try { Menu.AddTexts(); } catch (Exception e) { log.Error(e, "texts"); }
+            OptionsPage.Add(this);
             log.Info($"Instachange {typeof(Mod).Assembly.GetName().Version.ToString(3)} loaded, interface {Api.Version}");
             try
             {
@@ -39,6 +56,6 @@ namespace Instachange
             catch (Exception e) { log.Warn("Which copy runs: " + e.Message); }
         }
 
-        public void OnDispose() { Solving.game = null; }
+        public void OnDispose() { Solving.game = null; OptionsPage.Remove(); }
     }
 }

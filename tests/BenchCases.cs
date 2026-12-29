@@ -68,7 +68,7 @@ namespace CityMcp
             var all = Solver.Recipes.Where(x => !x.drawn).ToList();
             foreach (var t in all) if (t != diamond && t != clover && t.name != "Stack") r.Add(Of("Types", t).Built());
             foreach (var t in all) foreach (double a in new[] { t.least, (t.least + 90) / 2, (t.most + 90) / 2, t.most }) r.Add(Of("Angles", t).At(a));
-            foreach (var t in all) foreach (double b in t.name == "Pinavia" ? new[] { 2500.0, -2500 } : new[] { 900.0, -900 }) r.Add(Of("Bends", t).Bent(b));
+            foreach (var t in all) foreach (double b in t.name == "Pinavia" ? new[] { 2500.0, -2500 } : t.named ? new[] { -1700.0 } : new[] { 900.0, -900 }) r.Add(Of("Bends", t).Bent(b));
             // Each size of each type at its least and its most.
             foreach (var t in all) foreach (var k in t.knobs) if (k.to > k.from) foreach (double v in new[] { k.from, k.to }) { var c = Of("Sizes", t).With(k.name, v); c.edge = true; r.Add(c); }
             return r;

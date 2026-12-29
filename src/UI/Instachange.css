@@ -1,45 +1,103 @@
 /* Colours and corners come from the game's own variables, so the panel follows the interface style that the player has chosen. */
-.instachange-label { white-space: nowrap; margin-right: 16rem; }
-.instachange-value { width: 72rem; }
+.instachange-label { white-space: nowrap; margin-right: 13.7rem; font-size: var(--fontSizeXS); font-weight: normal; }
+.instachange-value { width: 61.7rem; }
 .instachange-dim { opacity: 0.6; }
-.instachange-workshop { width: 430rem; height: 690rem; }
-.instachange-workshop.instachange-simple { height: 530rem; }
-.instachange-content { min-height: 0; }
 .instachange-bar { flex: 1; }
-.instachange-header { flex: 1; }
-.instachange-stats { display: flex; flex-direction: row; justify-content: space-between; padding: 10rem 14rem 6rem 14rem; font-size: var(--fontSizeS); }
-.instachange-stat { display: flex; flex-direction: column; color: var(--textColor); }
-.instachange-stat-name { color: var(--textColorDim); font-size: var(--fontSizeXS); margin-bottom: 2rem; }
 .instachange-price { display: flex; flex-direction: row; align-items: center; }
-.instachange-price img { width: 16rem; height: 16rem; margin-right: 4rem; }
-.instachange-status { min-height: 22rem; margin-bottom: 8rem; font-size: var(--fontSizeS); color: var(--textColor); }
+.instachange-price img { width: 13.7rem; height: 13.7rem; margin-right: 3.4rem; }
 .instachange-says.good { color: var(--highlightGreen); }
 .instachange-says.bad { color: #ff7466; }
 .legacy-interface .instachange-says.good { color: var(--positiveColor); }
 .legacy-interface .instachange-says.bad { color: var(--negativeColor); }
-.instachange-why { color: var(--textColorDim); font-size: var(--fontSizeXS); margin-top: 3rem; }
-.instachange-warn { color: var(--highlightYellow); margin-top: 3rem; }
+/* Three lines are kept free, so that the panel keeps its size. */
+.instachange-result { height: 61.7rem; padding: 5.1rem 12rem 6.9rem 12rem; font-size: var(--fontSizeXS); }
+.instachange-why { color: var(--textColorDim); font-size: var(--fontSizeXXS); margin-top: 2.6rem; }
+.instachange-warn { color: var(--highlightYellow); margin-top: 2.6rem; }
 .legacy-interface .instachange-warn { color: var(--warningColor); }
-.instachange-group { padding: 8rem 14rem 8rem 14rem; border-top: 1rem solid rgba(255, 255, 255, 0.1); }
-.instachange-title { text-transform: uppercase; font-size: var(--fontSizeXS); color: var(--textColorDim); margin-bottom: 4rem; }
-.instachange-row { display: flex; flex-direction: row; align-items: center; height: 28rem; }
-.instachange-name { width: 164rem; font-size: var(--fontSizeS); color: var(--textColor); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.instachange-slider { flex: 1; display: flex; flex-direction: row; align-items: center; margin: 0 10rem 0 6rem; }
-.instachange-number { width: 58rem; text-align: right; font-size: var(--fontSizeS); color: var(--textColor); }
-.instachange-lock { width: 24rem; margin-left: 6rem; display: flex; justify-content: center; }
-.instachange-lock-button { width: 24rem; height: 24rem; opacity: 0.5; }
+.instachange-group { padding: 0 12rem; border-top: 1rem solid rgba(255, 255, 255, 0.1); }
+.instachange-part { padding: 0 12rem; }
+.instachange-title { display: flex; flex-direction: row; align-items: center; height: 24rem; margin: 0 -16rem 0 -12rem; text-transform: uppercase; white-space: nowrap; font-size: var(--fontSizeXXS); color: var(--textColorDim); }
+.instachange-rule { flex: 1 1 0; height: 1rem; margin-left: 6.9rem; background-color: rgba(255, 255, 255, 0.1); }
+.instachange-rule.instachange-short { flex: 0 0 125.2rem; margin: 0 6.9rem 0 0; }
+/* As large as the buttons beside a slider, and in line with them; both a little larger than the letters (owner, 27 December 2026). The game adds the border to the size otherwise. */
+.instachange-row .instachange-box { width: 17rem; height: 17rem; box-sizing: border-box; padding: 1rem; }
+.instachange-slider.instachange-tick { margin-left: 0; }
+/* To the same right edge as the buttons above: the game keeps 16rem free there for its scroll bar. */
+.instachange-row { display: flex; flex-direction: row; align-items: center; height: 24rem; margin-right: -16rem; }
+.instachange-name { width: 120rem; font-size: var(--fontSizeXS); color: var(--textColor); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.instachange-slider { flex: 1; display: flex; flex-direction: row; align-items: center; margin: 0 8.6rem 0 5.1rem; }
+.instachange-slider.instachange-narrow { margin: 0 2rem; }
+.instachange-nudge { width: 17rem; height: 17rem; padding: 0; display: flex; align-items: center; justify-content: center; border-radius: 3.4rem; font-size: var(--fontSizeS); }
+.instachange-number { width: 48rem; text-align: right; font-size: var(--fontSizeXS); color: var(--textColor); }
+.instachange-lock { width: 17rem; margin-left: 2rem; display: flex; justify-content: flex-end; }
+/* Its picture is smaller than the button, and ends where the rows end. */
+.instachange-lock-button { flex: 0 0 auto; margin-right: -4.5rem; width: 20.6rem; height: 20.6rem; opacity: 0.5; }
 .instachange-lock-button.instachange-on { opacity: 1; }
-.instachange-foot { display: flex; flex-direction: column; flex: 1; padding: 8rem 14rem 10rem 14rem; }
 .instachange-buttons { display: flex; flex-direction: row; justify-content: flex-end; }
-.instachange-button { padding: 6rem 14rem; font-size: var(--fontSizeS); border-radius: 4rem; margin-left: 8rem; }
+.instachange-button { padding: 5.1rem 12rem; font-size: var(--fontSizeXS); border-radius: 3.4rem; margin-left: 6.9rem; }
 .instachange-slider { position: relative; }
-.instachange-marks { position: absolute; left: 8rem; right: 8rem; top: 50%; height: 0; pointer-events: none; }
+.instachange-marks { position: absolute; left: 5.7rem; right: 5.7rem; top: 50%; height: 0; pointer-events: none; }
 .instachange-marks.instachange-old { opacity: 0.35; }
-.instachange-mark { position: absolute; top: -9rem; width: 3rem; height: 18rem; margin-left: -1.5rem; border-radius: 1.5rem; background-color: var(--highlightYellow); }
+.instachange-mark { position: absolute; top: -7.7rem; width: 2.6rem; height: 15.4rem; margin-left: -1.5rem; border-radius: 1.5rem; background-color: var(--highlightYellow); }
 .legacy-interface .instachange-mark { background-color: var(--warningColor); }
-.instachange-top { display: flex; flex-direction: row; align-items: center; justify-content: space-between; padding: 4rem 14rem 8rem 14rem; }
-.instachange-views { display: flex; flex-direction: row; }
-.instachange-view { padding: 5rem 14rem; font-size: var(--fontSizeS); border-radius: 4rem; margin-right: 4rem; opacity: 0.6; }
-.instachange-view.instachange-chosen { opacity: 1; background-color: var(--accentColorNormal); color: #ffffff; }
-.instachange-auto { display: flex; flex-direction: row; align-items: center; }
-.instachange-auto-name { margin-left: 8rem; font-size: var(--fontSizeS); color: var(--textColor); }
+.instachange-back { display: flex; flex-direction: row; align-items: center; }
+/* One size each, whatever is in it: 15 rows, their two lines and the numbers with the buttons, and 20 rows more in Advanced. The screen is 1080rem high; the game's buttons above and its toolbar below leave 910rem. */
+.instachange-panel { display: flex; flex-direction: column; height: 411rem; padding-top: 5.1rem; box-sizing: border-box; }
+.instachange-panel.instachange-tall { height: 891rem; }
+.instachange-more { height: 480rem; }
+.instachange-top, .instachange-lines, .instachange-foot, .instachange-more { flex: 0 0 auto; }
+.instachange-sizes { flex: 1 1 0; min-height: 0; }
+.instachange-off { opacity: 0.3; pointer-events: none; }
+.instachange-back .instachange-button { margin-left: 5.1rem; }
+/* Every row is 24rem high, and what one can click in it is as high as a check box (owner, 27 December 2026). */
+.instachange-top { position: relative; display: flex; flex-direction: row; align-items: center; justify-content: space-between; height: 24rem; padding: 0 12rem; }
+/* Between the buttons, and between the name and the buttons of the row below: two rows, so that four short lines need none of their own. More text than that scrolls. */
+.instachange-top .instachange-status { position: absolute; left: 104rem; right: 82rem; top: 0; height: 48rem; max-height: none; font-size: var(--fontSizeXXS); line-height: 12rem; color: var(--textColor); }
+.instachange-says-all { min-height: 24rem; display: flex; flex-direction: column; justify-content: center; }
+.instachange-status .instachange-why, .instachange-status .instachange-warn { margin-top: 0; }
+.instachange-top .instachange-button { height: 17rem; box-sizing: border-box; padding: 0 8.6rem; margin-left: 0; display: flex; align-items: center; justify-content: center; }
+.instachange-top .instachange-back .instachange-button { margin-left: 5.1rem; }
+.instachange-first { display: flex; flex-direction: row; flex-wrap: wrap; }
+.instachange-found { margin-right: 6.9rem; }
+.instachange-lines { padding: 0 2rem; }
+.instachange-foot { display: flex; flex-direction: row; align-items: center; justify-content: flex-end; padding: 6.9rem 12rem 5.1rem 12rem; border-top: 1rem solid rgba(255, 255, 255, 0.1); }
+.instachange-facts { flex: 1 1 0; display: flex; flex-direction: row; flex-wrap: wrap; white-space: nowrap; font-size: var(--fontSizeXXS); color: var(--textColorDim); }
+.instachange-foot .instachange-buttons { flex: 0 0 auto; }
+.instachange-facts > * { width: 50%; height: 15.4rem; }
+.instachange-fact { display: flex; flex-direction: row; color: var(--textColor); }
+.instachange-fact-name { color: var(--textColorDim); margin-right: 3.4rem; }
+.instachange-beyond { color: var(--highlightYellow); }
+.legacy-interface .instachange-beyond { color: var(--warningColor); }
+/* Everything is one step smaller than in the game's own panels: letters of the next size, and all measures times 6 / 7 (owner, 27 December 2026). These are the game's parts in it. */
+.instachange-lines > * { --size: 17rem; height: 24rem; box-sizing: border-box; padding: 0 10rem; }
+.instachange-lines button, .instachange-back > button:first-child { --size: 17rem; --iconSize: 14.6rem; width: 17rem; height: 17rem; }
+/* The bars of the step size: the game draws them for a larger button. */
+.instachange-lines svg { flex-shrink: 0; width: 12.5rem; height: 10rem; }
+.instachange-lines .instachange-value { height: 17rem; font-size: var(--fontSizeXS); }
+.instachange-slider .instachange-bar > div { --thumbSize: 11.4rem; --trackMargin: 5.7rem; --trackSize: 6.9rem; }
+.instachange-tabs { display: flex; flex-direction: row; align-items: center; height: 24rem; margin-right: -16rem; }
+.instachange-tab { flex: 1 1 0; position: relative; }
+.instachange-tab:first-child { margin-right: 3.4rem; }
+.instachange-tab-button { width: 100%; box-sizing: border-box; height: 17rem; padding: 0; display: flex; align-items: center; justify-content: center; border-radius: 3.4rem; font-size: var(--fontSizeXS); }
+.instachange-tab-button.instachange-on { background-color: var(--accentColorNormal); }
+.instachange-dot { position: absolute; top: 3rem; right: 3rem; width: 6rem; height: 6rem; border-radius: 3rem; background-color: var(--highlightYellow); }
+.legacy-interface .instachange-dot { background-color: var(--warningColor); }
+/* Two check boxes with their names in one row. */
+.instachange-ticks { display: flex; flex-direction: row; align-items: center; height: 24rem; margin-right: -16rem; }
+.instachange-half { flex: 1 1 0; display: flex; flex-direction: row; align-items: center; }
+.instachange-half .instachange-box { width: 17rem; height: 17rem; box-sizing: border-box; padding: 1rem; }
+.instachange-half-name { margin-left: 5.1rem; font-size: var(--fontSizeXS); color: var(--textColor); white-space: nowrap; }
+/* The variations fill the lower left of Advanced; the settings above them give up that much, so the panel keeps its size. With a title, because the owner did not see them without one (27 December 2026). */
+.instachange-more.instachange-above { height: 408rem; }
+.instachange-squares { flex: 0 0 auto; height: 72rem; box-sizing: border-box; padding: 0 12rem 2rem; }
+.instachange-squares .instachange-title { margin-right: -12rem; }
+.instachange-squares-row { display: flex; flex-direction: row; }
+.instachange-square { width: 44rem; height: 44rem; margin-right: 3rem; }
+/* The seven of a double roundabout have just room in one row. */
+.instachange-squares-many .instachange-square { width: 40rem; }
+.instachange-square-button { width: 100%; height: 100%; box-sizing: border-box; padding: 0; border-radius: 3.4rem; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+.instachange-square-button.instachange-on { background-color: var(--accentColorNormal); }
+.instachange-square-button img { width: 40rem; height: 40rem; }
+.instachange-mirror-x { transform: scale(-1, 1); }
+.instachange-mirror-y { transform: scale(1, -1); }
+.instachange-mirror-xy { transform: scale(-1, -1); }

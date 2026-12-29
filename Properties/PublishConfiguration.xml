@@ -1,40 +1,65 @@
 <Publish>
   <!-- Filled in after the first upload. Needed for every later one, and for Subcontractor's own page. -->
   <ModId Value="174177" />
-  <DisplayName Value="Instachange" />
-  <ShortDescription Value="Highway interchanges made to measure: 21 types that bend to the angle, the land and the highways you have. Shape them on the map or with sliders." />
+  <DisplayName Value="Parametric Interchanges" />
+  <ShortDescription Value="Interchanges made easy and elegant. Connect them into whole highway networks, shape them to fit the land, and curve them to make ends meet." />
   <LongDescription>
-# Instachange
+# Parametric Interchanges
 
-Instachange builds highway interchanges made to measure. Pick one of 21 types, point at a place, and it works out the ramps, bridges and heights for that spot, instead of stamping a ready-made shape.
+**Place, edit, build.**
+
+Interchanges made easy and elegant. Build entire highway networks in under an hour, connecting interchange to interchange. Shape them to fit the land, weave roads over and under each other, and curve them to make ends meet.
+
+Formerly called Instachange. Pick one of 25 types and point at a place. The mod works out the ramps, bridges and heights for that spot, instead of stamping a ready-made shape.
 
 ## How to use it
-1. Open the road menu and choose the **Instachange** tab. It unlocks together with the highways.
+**[Read the guide](https://github.com/HydrateFrequently/Instachange/blob/main/docs/user-guide.pdf)** for the details. In short:
+
+1. Open the road menu and choose the **Parametric Interchanges** tab. It unlocks together with the highways.
 2. Pick a type, or **Best fit** to let the mod choose.
 3. Point at a crossing of two highways, at one highway, or at free land. The preview uses the game's own roads and shows the price.
-4. Click to build. For more control, open **All Settings** first.
+4. Click to place it, shape it, then press **Build**.
 
 ## Shape it
-- Drag the points on the map to make loops and ramps larger or smaller. Hold Shift to change only one ramp.
-- Click the arrows on the two roads to choose which one goes over, stays on the ground or runs in a tunnel.
-- The workshop panel has a **Simple** view with the few settings that matter most, and an **Advanced** view with all of them.
-- Marks on the sliders show how far a setting can go while the others stay as they are.
+- Pull a road end sideways to curve the highway, and the ramps follow. Pull it along the road to change its length. **Straight** and **Curve** in the panel choose what a pull does.
+- Pull a road end onto another open road end to join them.
+- To turn the interchange, use **Rotation** or hold the right mouse button and move.
+- Drag the points on ramps and loops to pull them aside or change their size. Hold Shift to change only one ramp.
+- Ctrl + click on a ramp's point gives that ramp another type.
+- The arrows set the level of a road or ramp: bridge, raised land, ground, ditch or tunnel.
+- **Elevation** raises or lowers the whole interchange.
+- The pictures in **Advanced** switch between classic variations of a type.
+- **Flip** makes the mirror image. **Undo** takes back the last change, and also interchanges you have built.
+- H freezes the interchange in place. You can change the key in the options.
+- The panel starts simple. **Advanced** opens all settings.
 
 ## The types
-- **Two highways cross:** turbine, cloverstack, stack, three flyovers and a loop, Pinavia, three-level roundabout, cloverleaf
-- **One highway ends at another:** trumpet (two ways round), semi-directional T, full Y
-- **A road crosses a highway:** diamond, half diamond, folded diamond (two sides), single point, double roundabout, two-level roundabout, partial cloverleafs (three kinds)
+- **Two highways cross:** turbine, cloverstack, stack, three flyovers and a loop, Pinavia, three-level roundabout, cloverleaf, cloverleaf with C-D roads
+- **One highway ends at another, or three meet:** trumpet, semi-directional T, evenly split Y, narrow Y, full Y
+- **A road crosses a highway:** diamond, half diamond, folded diamond, diverging diamond, single point, double roundabout, dogbone, two-level roundabout, partial cloverleafs (three kinds), road cloverleaf
 
-## Early version
-- **There is no undo.** Save before you build. Zoned buildings in the way are demolished; the panel says how many homes and workplaces are affected.
+## Options
+- **Allow tight curves:** lets you shrink interchanges below realistic sizes.
+- **Performance rendering:** draws thick lines instead of the full preview while you drag.
+- **Developer tools:** a window for trying out how pulling roads and ramps feels. "Usual values" brings everything back.
+- **Road paint (experimental):** lane lines, arrows and words like on real motorways, in the style of the USA, England, Germany, Japan or China. **It is off by default and not finished.** Some lines are missing or wrong, and arrows are drawn from separate lines. Switch it off and all roads have the game's own lines again.
+
+## Known problems
+- Save before you build. Zoned buildings in the way are demolished, and undo does not bring them back. The panel says how many homes and workplaces are affected.
+- Build before you hide the interface or change to another tool. An interchange that is not built yet is lost then, even a frozen one.
+- Undo works until you load another city. If something new is in the way, it says so and nothing changes.
 - Steep land often has no solution, or the game refuses the result.
-- On a new highway, a second interchange within about 1.7 km of the first is often refused.
-- Large types can take 10 to 20 seconds to find a good solution.
-- Not tested in the game yet: tunnels, traffic on the left, and loading a city without the mod after it was saved with it. Try it on a copy of your city.
+- The game may refuse some interchanges on avenues. The preview turns red then.
+- A large type can lead its highways across streets more than about 600 m away. Look along them before you build.
+- Tunnels at small interchanges are sometimes refused.
+- In tight places, or between roads you already have, a large type can take several seconds to find a solution. On free land it takes about a second.
+- Not tested enough yet: traffic on the left, very large cities, and loading a city without the mod after it was saved with it. Try it on a copy of your city.
 - The texts are in English only.
 
 ## Other mods
-Other mods can ask Instachange for interchanges. Subcontractor needs it from version 0.5.0 on.
+- None are needed. With **Traffic** or **Traffic Manager** installed, the mod also sets lane connections, right of way and traffic lights there. The **Clean up traffic rules** tile does that for interchanges you already have, and saves the city first.
+- Medians from **Median Controller** stay on roads of the same type. This is new and has been tried little.
+- Other mods can ask this mod for interchanges. Subcontractor needs it from version 0.5.0 on.
 
 ## Good to know
 It sends nothing over the internet.
@@ -42,16 +67,19 @@ It sends nothing over the internet.
 ## Open source
 The source code is public, and problems can be reported there: https://github.com/HydrateFrequently/Instachange
 
-Instachange is a fan project. It is not made or endorsed by Colossal Order or Paradox Interactive.
+Parametric Interchanges is a fan project. It is not made or endorsed by Colossal Order or Paradox Interactive.
   </LongDescription>
   <Thumbnail Value="Properties/Thumbnail.png" />
-  <Screenshot Value="Properties/Screenshots/cloverleaf.png" />
+  <Screenshot Value="Properties/Screenshots/1-network.png" />
+  <Screenshot Value="Properties/Screenshots/2-panel.png" />
+  <Screenshot Value="Properties/Screenshots/3-connect.png" />
+  <Screenshot Value="Properties/Screenshots/4-interchange.png" />
   <Tag Value="Code Mod" />
   <ForumLink Value="" />
-  <ModVersion Value="0.1.1" />
+  <ModVersion Value="0.2.0" />
   <GameVersion Value="1.7.*" />
   <!-- At most 1000 characters. -->
   <Disclosure>The mod's code and texts were written with Claude, an AI model by Anthropic, directed by the author. The mod itself uses no AI.</Disclosure>
-  <ChangeLog Value="0.1.1: The Instachange tab shows up again when ExtraLib is on. An error in another mod's tool options no longer hides the whole interface." />
+  <ChangeLog Value="0.2.0: Instachange is now Parametric Interchanges&#10;&#10;- Curve a highway by pulling its end, and the ramps follow&#10;- One simple panel: place it, shape it on the map, then press Build&#10;- Undo, also for interchanges you have built&#10;- Six new types, like the diverging diamond and the dogbone&#10;- Presets: classic variations of each type with one click&#10;- Works on two-way highways and avenues, and sets the traffic rules&#10;&#10;Full list: https://github.com/HydrateFrequently/Instachange/blob/main/CHANGELOG.md" />
   <ExternalLink Type="github" Url="https://github.com/HydrateFrequently/Instachange" />
 </Publish>

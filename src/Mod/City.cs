@@ -50,17 +50,21 @@ namespace Instachange
             if (!m_EM.HasComponent<Edge>(e) || !m_EM.HasComponent<Curve>(e) || !m_EM.HasComponent<PrefabRef>(e)) return null;
             var ends = m_EM.GetComponentData<Edge>(e); var c = m_EM.GetComponentData<Curve>(e).m_Bezier; var prefab = m_EM.GetComponentData<PrefabRef>(e).m_Prefab;
             var s = new Segment { id = I(e), start = I(ends.m_Start), end = I(ends.m_End), curve = new Curved(At(c.a), At(c.b), At(c.c), At(c.d)), owned = m_EM.HasComponent<Owner>(e), type = Type(prefab), track = m_EM.HasComponent<TrackData>(prefab) };
+            var lanes = new List<KeyValuePair<double, bool>>();
             if (m_EM.HasComponent<Composition>(e))
             {
                 var made = m_EM.GetComponentData<Composition>(e).m_Edge;
                 if (made != Entity.Null && m_EM.HasComponent<NetCompositionData>(made)) s.width = m_EM.GetComponentData<NetCompositionData>(made).m_Width;
+                if (made != Entity.Null && s.type.road && !s.type.oneway && m_EM.HasBuffer<NetCompositionLane>(made))
+                    foreach (var l in m_EM.GetBuffer<NetCompositionLane>(made, true))
+                        if ((l.m_Flags & LaneFlags.Road) != 0 && (l.m_Flags & (LaneFlags.Master | LaneFlags.BicyclesOnly)) == 0) lanes.Add(new KeyValuePair<double, bool>(l.m_Position.x, (l.m_Flags & LaneFlags.Invert) != 0));
             }
-            return s;
+            s.Lanes(lanes, Left); return s;
         }
 
         public Node Node(Id id)
         {
-            var e = E(id); var n = new Node { id = id, at = At(m_EM.GetComponentData<GameNode>(e).m_Position), border = m_EM.HasComponent<Game.Net.OutsideConnection>(e) };
+            var e = E(id); var n = new Node { id = id, at = At(m_EM.GetComponentData<GameNode>(e).m_Position), border = m_EM.HasComponent<Game.Net.OutsideConnection>(e), roundabout = m_EM.HasComponent<Roundabout>(e) };
             if (m_EM.HasBuffer<ConnectedEdge>(e))
                 foreach (var c in m_EM.GetBuffer<ConnectedEdge>(e, true))
                 {
@@ -80,15 +84,21 @@ namespace Instachange
 
         public List<Segment> Near(V from, V to)
         {
+            var r = new List<Segment>(); foreach (var e in Nets(from, to)) { var s = Segment(e); if (s != null && (s.type.road || s.track)) r.Add(s); }
+            return r;
+        }
+
+        /// <summary>Is there a power line? The game refuses a road through a pylon.</summary>
+        public bool PowerLine(V from, V to) => Nets(from, to).Any(e => m_EM.HasComponent<PrefabRef>(e) && m_EM.HasComponent<PowerLineData>(m_EM.GetComponentData<PrefabRef>(e).m_Prefab));
+
+        private List<Entity> Nets(V from, V to)
+        {
             var tree = Sys<Game.Net.SearchSystem>().GetNetSearchTree(true, out var deps); deps.Complete();
-            var r = new List<Segment>();
             using (var found = new NativeList<Entity>(256, Allocator.Temp))
             {
                 var it = new Collector { bounds = new Bounds2(new float2((float)from.x, (float)from.z), new float2((float)to.x, (float)to.z)), found = found };
-                tree.Iterate(ref it);
-                foreach (var e in found.AsArray()) { var s = Alive(I(e)) ? Segment(e) : null; if (s != null && (s.type.road || s.track)) r.Add(s); }
+                tree.Iterate(ref it); return found.AsArray().Where(e => Alive(I(e))).ToList();
             }
-            return r;
         }
 
         // ---- land ----
