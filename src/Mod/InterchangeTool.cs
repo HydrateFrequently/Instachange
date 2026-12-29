@@ -419,7 +419,7 @@ namespace Instachange
         /// <summary>Looks again at what is under the same place.</summary>
         private void Repoint() { if (m_Aim != null) { var a = Look(m_Aim.at); m_Aim = m_Aim.own ? a.Keep(m_Aim, choice) : a; } }
 
-        private Aim Look(V p) => Aim.At(new City(MainThreadSystem.Instance), p, choice);
+        private Aim Look(V p) => Aim.At(new City(MainThreadSystem.Instance), p, choice, m_Aim);
 
         // ---- each frame ----
 
@@ -463,7 +463,7 @@ namespace Instachange
             Turn(over); Point(hit, ray, pressed); if (m_Dragged != null && !m_Click && !m_Still && Calm.s_Like != Calm.Like.First) Follow(false); Ask();
 
             Mend(); Timed(); Late(); if (choice.Switching && Fresh && !m_Planner.Busy) Switched();
-            else if (m_Relax && Fresh && !m_Planner.Busy) { m_Relax = !Firmly && choice.Again(m_Planner.Refused == null ? m_Trials.Now ?? m_Planner.Near : null, m_Planner.Refused?.said, !m_Wait.On && m_Span.Over(Now)); if (m_Relax) { Change(); m_MovedAt -= kRest; } }
+            else if (m_Relax && Fresh && !m_Planner.Busy) { m_Relax = !Firmly && choice.Again(m_Planner.Refused == null ? m_Trials.Now ?? m_Planner.Near : null, m_Planner.Refused?.said, !m_Wait.On && m_Span.Over(Now)); if (m_Relax) { Change(); m_MovedAt -= kRest; if (choice.Grew && m_Wait.On) m_Wait.Begin(Now); } }
             // With "Auto change all" nothing is held, so Again has no say, and a ramp with a size of its own goes along here.
             else if (!m_Relax && !choice.Holds && m_Placed && m_Dragged == null && Fresh && !m_Planner.Busy && m_Trials.Done && (m_Trials.Now == null || m_Trials.Now != m_Learned)) { m_Learned = m_Trials.Now; if (m_Learned != null ? choice.Learn(m_Learned) : m_Planner.Refused != null && choice.Unlearn(m_Planner.Refused.said)) { Change(); m_MovedAt -= kRest; } }
             Connect(); Return(); Lock(); Weigh(); var why = Refused; if (why != null && why.said != m_Told) { m_Told = why.said; Mod.log.Info($"Nothing fits: {why.said ?? why.title}{(choice.Holds ? " (with the other sizes held)" : "")}"); }

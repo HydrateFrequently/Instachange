@@ -2,6 +2,8 @@
 
 - Every type starts at the smallest size that real roads have.
 - The size stays the same while you look for a place. It changes only where the land leaves no room.
+- A road end that is pulled far makes the interchange grow only as much as the pull needs.
+- On a highway an interchange no longer turns around as soon as the mouse touches the middle.
 - **Size** can be locked. A locked size holds while you move, turn and connect. Only a change that needs another size moves it.
 
 # What is new in 0.2.0

@@ -59,7 +59,8 @@ namespace Instachange
         /// <summary>What meets here. The tile that takes the best type asks for that of a road where one crosses the highway.</summary>
         public string Joins(Choice c) => star != null || c.Many(this) ? "star" : crossing != null ? "road" : c.Joins;
 
-        public static Aim At(ICity city, V p, Choice choice)
+        /// <summary>last: where it pointed before, or null. Between the two directions of a highway the one that was taken stays until the pointer is well over the middle, because the whole interchange turns around with it.</summary>
+        public static Aim At(ICity city, V p, Choice choice, Aim last = null)
         {
             var many = choice.snapRoads && (choice.type == null || choice.type.spokes > 0) ? Many(city, p) : null; if (many != null) return many;
             var over = choice.snapRoads && (choice.type == null || choice.Joins == "road") ? Crossed(city, p, choice) : null; if (over != null) return over;
@@ -67,6 +68,8 @@ namespace Instachange
             if (choice.snapRoads)
             {
                 var one = Highways(city, p, kNear).Select(x => Line(city, x.Key, x.Value)).FirstOrDefault(m => m != null);
+                if (one != null && last?.highway != null && Math.Cos((Compass(one.dir) - last.m_Way) * Math.PI / 180) < -0.7 && Math.Abs((p - one.centre).Cross(one.dir)) < kOver)
+                    one = Highways(city, p, kNear).Select(x => Line(city, x.Key, x.Value)).FirstOrDefault(m => m != null && Math.Cos((Compass(m.dir) - last.m_Way) * Math.PI / 180) > 0.7 && (m.centre - one.centre).Length < kNear) ?? one;
                 // An avenue can run through where a road crosses it. The pointer has to be on it, because there are many in a city.
                 bool avenue = one == null && choice.Joins == "road"; if (avenue) one = Highways(city, p, kAvenue, Avenue).Select(x => Line(city, x.Key, x.Value, true)).FirstOrDefault(m => m != null);
                 if (one != null)
@@ -148,6 +151,9 @@ namespace Instachange
             if (c.through == Through.Single) return city.Roads.Where(r => r.highway && !r.oneway && r.lanes == 2).OrderBy(r => r.name == "Highway Twoway - 2 lanes" ? 0 : 1).ThenBy(r => r.cost).FirstOrDefault()?.name;
             return Enumerable.Range(Choice.kLeastLanes, Choice.kRoads.Length - 1).Where(n => city.Roads.Any(r => r.name == Choice.kRoads[n - 1])).OrderBy(n => Math.Abs(n - c.avenueLanes)).Select(n => Choice.kRoads[n - 1]).FirstOrDefault();
         }
+
+        /// <summary>So many metres over the middle of a highway it turns around.</summary>
+        private const double kOver = 6;
 
         /// <summary>Highways, or what is asked for, within some metres, the nearest first, with the place on them.</summary>
         private static List<KeyValuePair<Segment, double>> Highways(ICity city, V p, double near, Func<Segment, bool> kind = null)
