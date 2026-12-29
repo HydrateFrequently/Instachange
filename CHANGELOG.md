@@ -7,6 +7,7 @@
 - **Size** can be locked. A locked size holds while you move, turn and connect. Only a change that needs another size moves it.
 - Click a number beside a slider to type your own.
 - When a number has no room, its setting turns red with a short reason. What is in its way turns yellow, in the panel and on the map.
+- The white points to drag are always in sight, not only near the mouse.
 - The preset pictures are in the simple panel too.
 - An interchange that is not built yet stays on the map when you hide the interface.
 

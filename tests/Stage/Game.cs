@@ -134,7 +134,7 @@ namespace Game.Rendering
             public void DrawDashedCurve(UnityEngine.Color c, Colossal.Mathematics.Bezier4x3 b, float w, float d, float g) => Good(b.a, b.b, b.c, b.d);
             public void DrawLine(UnityEngine.Color c, Colossal.Mathematics.Line3.Segment s, float w) => Good(s.a, s.b); public void DrawLine(UnityEngine.Color c, UnityEngine.Color e, float o, StyleFlags f, Colossal.Mathematics.Line3.Segment s, float w, Unity.Mathematics.float2 r) => Good(s.a, s.b);
             public void DrawDashedLine(UnityEngine.Color c, Colossal.Mathematics.Line3.Segment s, float w, float d, float g) => Good(s.a, s.b);
-            public void DrawCircle(UnityEngine.Color c, Unity.Mathematics.float3 p, float d) => Good(p); public void DrawCircle(UnityEngine.Color c, UnityEngine.Color e, float o, StyleFlags f, Unity.Mathematics.float2 r, Unity.Mathematics.float3 p, float d) => Good(p);
+            public void DrawCircle(UnityEngine.Color c, Unity.Mathematics.float3 p, float d) => Good(p); public void DrawCircle(UnityEngine.Color c, UnityEngine.Color e, float o, StyleFlags f, Unity.Mathematics.float2 r, Unity.Mathematics.float3 p, float d) { points++; Good(p); } public static int points;
         }
         public Buffer GetBuffer(out Unity.Jobs.JobHandle deps) { deps = default; return default; }
     }
