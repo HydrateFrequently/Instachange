@@ -50,6 +50,14 @@
       "editing / Turbine, grows a little for a far pull"
     ] },
     { "what": "0.2.1: an interchange that is not built stays while the interface is hidden", "cases": [ "undo / with the interface hidden" ] },
+    { "what": "0.2.1: highways end right after the last ramp, a pulled end makes one curve, and with Shift an S", "cases": [
+      "road ends / Turbine, road ends right after the last ramp",
+      "road ends / Stack, road ends right after the last ramp",
+      "road ends / Semi-directional T, road ends right after the last ramp",
+      "road ends / Cloverleaf, one curve, and with Shift an S",
+      "road ends / Stack, one curve, and with Shift an S",
+      "road ends / Diamond, one curve, and with Shift an S"
+    ] },
     { "what": "Undo on a hill, and one interchange on dug land", "cases": [
       "undo / Diamond on a hill where a medium road crosses",
       "options / Cloverleaf, on land that another one left"
