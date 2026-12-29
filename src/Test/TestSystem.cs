@@ -200,8 +200,10 @@ namespace Instachange
         private HashSet<Id> m_Start = new HashSet<Id>();
         private List<Segment> Roads() => Here.Near(new V(-8000, -8000), new V(8000, 8000));
 
-        /// <summary>Takes everything away that the test has built.</summary>
-        private IEnumerator Empty()
+        /// <summary>Takes everything away that the test has built, and puts the land back. land: false leaves its cuttings and banks for what comes next.</summary>
+        private IEnumerator Empty(bool land = true) { yield return Clear(); if (land) yield return Restore(); }
+
+        private IEnumerator Clear()
         {
             for (int i = 0; i < 3; i++)
             {
@@ -219,7 +221,7 @@ namespace Instachange
         /// <summary>An empty and dry place, the flattest of the map and then made flat, and one on a hill, well away from it. The same on every run, because the map is.</summary>
         private IEnumerator Find(bool hill)
         {
-            const double kHill = 700; if (hill ? m_HasHill : m_HasField) yield break;
+            const double kHill = 700; if (hill ? m_HasHill : m_HasField) yield break; if (m_HasField || m_HasHill) yield return Empty();
             Func<V, double, bool> apart = (c, half) => { if (hill ? !m_HasField : !m_HasHill) return true; var d = c - (hill ? m_Field : m_Hill); return Math.Max(Math.Abs(d.x), Math.Abs(d.z)) > half + (hill ? m_Half : kHill) + 2 * kRim; };
             foreach (double half in hill ? new[] { 1300.0, 1000, kHill } : new[] { 1500.0, 1200, 900 })
             {
@@ -229,7 +231,9 @@ namespace Instachange
                     if (++n % 4 == 0) { yield return null; city = Here; } double range = Range(city, c, hill ? kHill : half); if (range > 1e8 || hill && !Free(city, c, half)) continue; double bad = hill ? Math.Abs(range - 60) : range; if (bad < least) { least = bad; best = c; } if (bad < (hill ? 8 : 5)) break;
                 }
                 // A hill of about the right height with less room is better than a flat place or a mountain with more.
-                if (least > (hill && half > kHill ? 25 : 1e8)) continue; if (hill) { m_Hill = best; m_HasHill = true; } else { m_Field = best; m_Half = half; m_HasField = true; } Setup(hill ? "Hill" : "Field", FormattableString.Invariant($"{best.x:0}, {best.z:0}, {Range(city, best, hill ? kHill : half):0} m up and down, {half:0} m free each way")); if (!hill && !m_Order.mine) yield return Flatten(least); yield break;
+                if (least > (hill && half > kHill ? 25 : 1e8)) continue; if (hill) { m_Hill = best; m_HasHill = true; } else { m_Field = best; m_Half = half; m_HasField = true; } Setup(hill ? "Hill" : "Field", FormattableString.Invariant($"{best.x:0}, {best.z:0}, {Range(city, best, hill ? kHill : half):0} m up and down, {half:0} m free each way")); if (m_Order.mine) yield break;
+                // Making the field flat can reach the edge of what was noted of the hill, so that is noted again.
+                if (!hill) { yield return Flatten(least); m_FieldLand = Noted(m_Field, m_Half + kRim); } if (m_HasHill) m_HillLand = Noted(m_Hill, 1300); yield break;
             }
             throw new InvalidOperationException("no empty and dry place was found");
         }

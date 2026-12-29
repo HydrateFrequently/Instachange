@@ -28,7 +28,7 @@ namespace Instachange
         /// <summary>Started with the button on the mod's page in the options. It asks first, and says at the end what came of it.</summary>
         [JsonIgnore] public bool button;
 
-        /// <summary>All groups for a new city, the most important first and the ditches last, because the land stays dug.</summary>
+        /// <summary>All groups for a new city, the most important first and the ditches last.</summary>
         private static readonly string[] s_All = { "first", "types", "roads there", "spokes", "does not fit", "clean-up", "saved", "shaping", "other kinds", "options", "flip", "ramps", "lanes", "hill", "angles", "joined ends", "undo", "tight", "road ends", "editing", "waits", "symmetry", "outer ramps", "presets", "elevation", "one undo", "cross", "panel", "without the traffic mods", "ditches" };
 
         /// <summary>
@@ -39,7 +39,7 @@ namespace Instachange
         private static readonly KeyValuePair<string, string[]>[] s_Publish =
         {
             Part("first"), Part("road ends"), Part("editing"), Part("waits", "Turbine", "Cloverleaf", "Stack", "Narrow Y"), Part("symmetry", "Turbine", "Cloverleaf", "Pinavia", "Trumpet", "Narrow Y"), Part("outer ramps"), Part("presets", "Turbine", "Stack", "Dogbone", "Diverging", "Narrow Y"), Part("elevation"), Part("ramps", "Turbine"), Part("joined ends", "its road", "two-way", "Shift", "close ends"), Part("one undo", "Cloverleaf", "Turbine"), Part("undo", "medium", "median", "while shaping"), Part("cross"), Part("panel"),
-            Part("without the traffic mods"), Part("types", "Turbine", "Trumpet", "Single point", "Half diamond"), Part("roads there", "avenue", "two-way", "side by side", "Dogbone", "Diverging", "900 m, road"), Part("spokes", "5 "), Part("other kinds", "Cloverleaf"), Part("options", "lowered", "raised inside", "roundabout", "without loop", "through two"), Part("lanes", "Avenue"),
+            Part("without the traffic mods"), Part("types", "Turbine", "Trumpet", "Single point", "Half diamond"), Part("roads there", "avenue", "two-way", "side by side", "Dogbone", "Diverging", "900 m, road"), Part("spokes", "5 "), Part("other kinds", "Cloverleaf"), Part("options", "lowered", "on land", "raised inside", "roundabout", "without loop", "through two"), Part("lanes", "Avenue"),
             Part("flip", "Trumpet", "Narrow Y"), Part("does not fit", "Cloverleaf"), Part("tight", "Turbine"), Part("clean-up"), Part("saved"), Part("ditches")
         };
         private static KeyValuePair<string, string[]> Part(string group, params string[] words) => new KeyValuePair<string, string[]>(group, words);
