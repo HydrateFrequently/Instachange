@@ -208,7 +208,7 @@ namespace Instachange
         internal bool Shown => Fresh && m_Preview != null && m_Preview == Plan && m_Frames >= 3;
         /// <summary>One that breaks rules can be built where the game takes it, as long as every road ends where it should.</summary>
         /// <summary>The game takes the plan, but it goes beyond this setting, which the player has locked: then it can't be built.</summary>
-        internal string Over => Shown && GetAllowApply() && Plan.joined ? Limit(Plan) : null;
+        internal string Over => Shown && GetAllowApply() && Plan.joined && Refused == null ? Limit(Plan) : null; // or the panel would name another reason than the text beside the mouse
         /// <summary>Nothing about the shape on the map will change by itself any more: it is not searched for, and nothing is dragged or gives way. Only such a one can be built.</summary>
         internal bool Settled => !m_Placed || Calm.s_Like != Calm.Like.Now || m_Dragged == null && !m_Relax && !m_Planner.Waited && m_Trials.Settled;
         internal bool Buildable => Settled && Shown && GetAllowApply() && Plan.joined && Limit(Plan) == null;
