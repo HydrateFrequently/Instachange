@@ -72,6 +72,9 @@ namespace Instachange
         /// <summary>A road should join one that is there and doesn't. The game takes that, and we don't build it.</summary>
         public static readonly Reason Loose = new Reason { title = "not_joined", advice = "DO_not_joined", said = "a road end does not join" };
 
+        /// <summary>Another two-way highway runs right beside this one: the interchange takes the place of one, and the other is in its way. Most likely each was meant to be one direction (owner, 29 December 2026).</summary>
+        public static Reason Doubled(Reason r) => new Reason { title = "doubled", advice = "DO_doubled", said = r.said, missing = r.missing };
+
         /// <summary>code: one of docs/interface.md. said: the solver's sentence.</summary>
         public static Reason Of(string code, string said, int missing)
         {

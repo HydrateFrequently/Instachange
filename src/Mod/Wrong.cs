@@ -30,9 +30,13 @@ namespace Instachange
             get
             {
                 if (m_Dragged != null) { if (m_Live != m_LiveOf) { m_LiveOf = m_Live; m_LiveSays = m_Live == null || !m_Live.Broken ? null : Reason.Of(m_Live.worst); } return m_LiveSays ?? TheGame(m_Live); }
-                return Refused ?? (Settled ? TheGame(Plan) : null);
+                // Where the solver only knows that nothing fits, the game's marks on what is shown say more.
+                var r = Refused; if (r == null || r.title == "no_fit" && r.said == null && Settled) r = (Settled ? TheGame(Plan) : null) ?? r;
+                return r != null && m_Aim != null && m_Aim.doubled && s_Doubled.Contains(r.title) ? Reason.Doubled(r) : r;
             }
         }
+        /// <summary>What a second highway beside this one can be the cause of.</summary>
+        private static readonly string[] s_Doubled = { "no_fit", "in_the_way", "too_close", "game_shape", "game_no" };
         private Reason TheGame(Drawn plan)
         {
             if (plan == null || !Shown || m_Frames < kSaid) return null; if (GetAllowApply()) return plan.joined || m_Dragged != null ? null : Reason.Loose;

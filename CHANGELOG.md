@@ -16,10 +16,12 @@
 - A road end can join a highway whose two directions lie up to 100 m apart, and it eases over to them.
 - Roads pass low under power lines and keep clear of the pylons.
 - Mountains far beyond the road ends no longer lift the whole interchange.
+- A two-way highway or avenue that is already there is only rebuilt as far as the interchange needs.
+- A street over a two-way highway no longer gets a pillar on the highway.
+- Two two-way highways right beside each other are named as the reason when nothing fits there.
 - Undo tries once more when the game refuses to take back an interchange on raised or lowered land.
 - A light blue line around the interchange shows how far out its roads follow the land. Drag its points to look further. **Reset all** makes it automatic again.
 - A highway or avenue that is already there has points on that line too. They set how far out it is rebuilt, so it can climb slowly to a hill or into a tunnel.
-- A two-way highway or avenue is rebuilt only as far as the interchange needs. Before, up to 1,500 m on each side were replaced.
 - The white points to drag are always in sight, not only near the mouse.
 - The preset pictures are in the simple panel too.
 - An interchange that is not built yet stays on the map when you hide the interface.

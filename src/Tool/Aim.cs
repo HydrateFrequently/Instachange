@@ -48,6 +48,8 @@ namespace Instachange
         /// <summary>The road type for new highways, or null for the usual. For highways that are there it is what the player wants instead, and null leaves them as they are. Of new ones the second is like the first where nothing else is said.</summary>
         public string prefab, secondPrefab;
         private bool m_Both, m_SecondBoth;
+        /// <summary>The highway here has both directions on one road, and another such road runs right beside it.</summary>
+        public bool doubled;
         /// <summary>What the highway or avenue that is there is like, for the lanes that the player sets for it, and its lanes in each direction. Of two highways the wider one counts. Null where nothing is there.</summary>
         public string there; public int thereLanes;
         /// <summary>The road types of the first and the second highway that are there, or null. Only for the shape in the open: at the place itself the roads are just there.</summary>
@@ -80,7 +82,7 @@ namespace Instachange
                 bool avenue = one == null && choice.Joins == "road"; if (avenue) one = Highways(city, p, kAvenue, Avenue).Select(x => Line(city, x.Key, x.Value, true)).FirstOrDefault(m => m != null);
                 if (one != null)
                 {
-                    a.highway = one.mine.edge.id; a.m_Both = one.Both; a.t = one.mine.t; a.at = one.centre; a.ground = city.Ground(a.at); a.m_Way = Compass(one.dir); if (!one.Both) a.m_Gap = Math.Max(8, Math.Min(80, one.Gap));
+                    a.highway = one.mine.edge.id; a.m_Both = one.Both; a.t = one.mine.t; a.at = one.centre; a.ground = city.Ground(a.at); a.m_Way = Compass(one.dir); a.doubled = one.Both && !avenue && Highways(city, one.centre, kDoubled, s => Fast(s) && s.Both && !s.id.Equals(one.mine.edge.id)).Any(x => (x.Key.curve.At(x.Value).Flat - one.centre).Length > kApart && Math.Abs(x.Key.curve.Along(x.Value).Dot(one.dir)) > 0.94); if (!one.Both) a.m_Gap = Math.Max(8, Math.Min(80, one.Gap));
                     Mainline two = null; if (choice.Joins == "cross") { two = Highways(city, one.centre, kCrossing).Select(x => Line(city, x.Key, x.Value)).FirstOrDefault(m => m != null && Math.Abs(m.dir.Dot(one.dir)) < 0.6); a.second = two?.mine.edge.id; a.m_SecondBoth = two != null && two.Both; }
                     if (a.second != null) a.Order(one, two);
                     a.Lanes(city, choice, one, two); return a;
@@ -157,6 +159,9 @@ namespace Instachange
             if (c.through == Through.Single) return city.Roads.Where(r => r.highway && !r.oneway && r.lanes == 2).OrderBy(r => r.name == "Highway Twoway - 2 lanes" ? 0 : 1).ThenBy(r => r.cost).FirstOrDefault()?.name;
             return Enumerable.Range(Choice.kLeastLanes, Choice.kRoads.Length - 1).Where(n => city.Roads.Any(r => r.name == Choice.kRoads[n - 1])).OrderBy(n => Math.Abs(n - c.avenueLanes)).Select(n => Choice.kRoads[n - 1]).FirstOrDefault();
         }
+
+        /// <summary>From and up to so many metres another two-way highway is beside this one, and not the next piece of it.</summary>
+        private const double kApart = 8, kDoubled = 60;
 
         /// <summary>So many metres over the middle of a highway it turns around.</summary>
         private const double kOver = 6;
