@@ -8,6 +8,7 @@
 - Click a number beside a slider to type your own.
 - When a number has no room, its setting turns red with a short reason. What is in its way turns yellow, in the panel and on the map.
 - A pulled road end moves alone. The other ends stay where they are.
+- Arrows at a pulled road end take it up, down to the ground, or into a cutting or a tunnel.
 - A road end can join a highway in a tunnel.
 - The white points to drag are always in sight, not only near the mouse.
 - The preset pictures are in the simple panel too.

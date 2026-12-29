@@ -84,6 +84,11 @@ namespace RampSolver
                 var one = s_Rules.First(x => x.name == name); if (v.Length != 1 || whole.Length == at + 1 || v[0] < one.least || v[0] > one.most) return FormattableString.Invariant($"{whole}: one number, {one.least:0} to {one.most:0} metres, for one end of a road");
                 site.given[whole] = v; return null;
             }
+            if (name == EndHeight.kSet)
+            {
+                if (v.Length != 1 || at < 0 || whole.Length == at + 1 || v[0] < EndHeight.kLeast || v[0] > EndHeight.kMost) return FormattableString.Invariant($"{EndHeight.kSet}@ and the name of a road's end, such as A_ahead: one number, {EndHeight.kLeast:0} to {EndHeight.kMost:0} metres above the ground");
+                site.given[whole] = v; return null;
+            }
             if (Leads(name))
             {
                 if (name == kBentShape && (v.Length != 1 || v[0] != kCurve && v[0] != kDouble)) return $"{whole}: 1 for one curve, 2 for an S"; double from = name == kLedFrom || name == kLedWas || name == kBentWas || name == kBentShape ? 0 : -kLedFar; if (!(whole.EndsWith("_ahead", StringComparison.Ordinal) || whole.EndsWith("_behind", StringComparison.Ordinal)) || at < 0 || v.Length != 1 || v[0] < from || v[0] > kLedFar) return FormattableString.Invariant($"{name}@ and the name of a road's end, such as A_ahead: one number, {from:0} to {kLedFar:0}"); site.given[whole] = v; return null;

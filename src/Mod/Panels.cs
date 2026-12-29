@@ -158,7 +158,8 @@ namespace Instachange
                 m_Size.value = new LocalizedString($"{Catalog.kText}[{(!t.Alone ? "SIZED" : t.AtStub ? "SIZED_STUB" : "SIZED_ONE")}]", null, new Dictionary<string, ILocElement> { ["NAME"] = LocalizedString.Id($"{Catalog.kSetting}[{knob}]"), ["N"] = LocalizedString.Value(size) }); AddMouseTooltip(m_Size);
                 return;
             }
-            if (t.OverArrow(out string way)) { m_Main.color = TooltipColor.Info; m_Main.icon = "Media/Mouse/LMB.svg"; m_Main.value = Say(way); AddMouseTooltip(m_Main); return; }
+            if (t.OverArrow(out string way)) { m_Main.color = TooltipColor.Info; m_Main.icon = "Media/Mouse/LMB.svg"; m_Main.value = Say(way, t.ArrowMetres); AddMouseTooltip(m_Main); return; }
+            if (t.OverGrey is string grey) { m_Main.color = TooltipColor.Info; m_Main.icon = null; m_Main.value = Say(grey, t.ArrowMetres); AddMouseTooltip(m_Main); return; }
             if (t.KindSaid is string only) { m_Kind.value = Say(only); AddMouseTooltip(m_Kind); return; }
             if (!t.OverRamp && t.Joined is string to) { m_Main.color = TooltipColor.Info; m_Main.icon = null; m_Main.value = Say(to); AddMouseTooltip(m_Main); return; }
             if (t.OverRamp || t.OverHandle || t.CanBend)

@@ -551,6 +551,8 @@ namespace Instachange
         /// ends, its ramps are what crosses the first one, so another order of the two takes the levels away again.
         /// </summary>
         public void Lift(string ramp, int to, string planType) { m_Own[ramp] = to; if (layers == 0) m_OrderType = planType; }
+        /// <summary>Puts one road end on a height above the ground, see EndHeight. Nothing else moves for it.</summary>
+        public void Raise(string end, double height, Drawn plan) { Hold(plan, true, true); m_Own[end] = height; EndsStay(plan, Settings.kStub + end.Substring(end.IndexOf('@'))); }
         public int? Lifted(string ramp) => m_Own.TryGetValue(ramp, out double v) ? (int)v : (int?)null;
         /// <summary>Whether a plan has every ramp on the level that it was put on. One that crosses nothing any more has none.</summary>
         public bool Lifts(Drawn plan) => plan != null && Owned(Stack.kLevel).All(k => !plan.levels.TryGetValue(k, out var l) || l[0] == (int)m_Own[k]);
@@ -883,7 +885,7 @@ namespace Instachange
         /// <summary>The interchange is shaped as this square and nothing of its shape is set beside that.</summary>
         public bool Is(Preset p) => !IsMixed && type?.name == p.type && layers == 0 && (Across == null || Came) && m_Own.Keys.All(IsEnd) && p.rules.All(x => !m_General.TryGetValue(x.Key, out double set) || Math.Abs(set - x.Value) < 1e-6) && (m_Sizes.TryGetValue(type.name, out var l) ? l.Count == p.sizes.Count && p.sizes.All(x => l.TryGetValue(x.Key, out double v) && Math.Abs(v - x.Value) < 1e-6) : p.sizes.Count == 0);
         /// <summary>A size of one road end, not of the interchange.</summary>
-        internal static bool IsEnd(string own) { int at = own.IndexOf('@'); string name = at < 0 ? own : own.Substring(0, at); return name == Settings.kStub || s_Legged.Contains(name); }
+        internal static bool IsEnd(string own) { int at = own.IndexOf('@'); string name = at < 0 ? own : own.Substring(0, at); return name == Settings.kStub || name == EndHeight.kSet || s_Legged.Contains(name); }
 
         private Dictionary<string, double> Of(string name)
         {
@@ -974,7 +976,7 @@ namespace Instachange
             Of(name)?.Remove(name); m_Held?.Remove(name);
             m_Freed = m_Held != null;
             foreach (string own in Owned(name)) { m_Own.Remove(own); m_Held?.Remove(own); }
-            if (name == Settings.kStub) foreach (string own in s_Legged.SelectMany(Owned).ToList()) m_Own.Remove(own);
+            if (name == Settings.kStub) foreach (string own in s_Legged.Concat(new[] { EndHeight.kSet }).SelectMany(Owned).ToList()) m_Own.Remove(own);
         }
         /// <summary>The whole is to get another size, or null for what suits best.</summary>
         public void Size(double? metres) { LetGo(); Across = metres; m_Anew = true; }
