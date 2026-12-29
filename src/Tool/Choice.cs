@@ -610,7 +610,7 @@ namespace Instachange
         /// large again as it was before, and the search took twice as long.
         /// </summary>
         private bool m_Anew;
-        private void Firm() { m_Free = m_First = m_Anew = m_Fresh = m_Freed = false; m_Step = 0; m_Part = 0; m_Grown = 0; m_Firm = null; m_FirmSwapped = null; m_Fits = -1; }
+        private void Firm() { m_Free = m_First = m_Anew = m_Fresh = m_Freed = false; m_Step = 0; m_Part = 0; m_Grown = 0; m_High = 0; m_Firm = null; m_FirmSwapped = null; m_Fits = -1; }
         /// <summary>While sizes give way, nobody needs to see what comes nearest to a try on the way.</summary>
         private bool Giving => m_Firm != null;
         /// <summary>Sizes are held that have not tried to give way yet.</summary>
@@ -926,7 +926,12 @@ namespace Instachange
             var m = System.Text.RegularExpressions.Regex.Match(said, Warp.kSaid + @" (\d+) m where the road bends, and needs ([\d.]+) m");
             if (m.Success) { names = Held("loop_radius", out _) ? new[] { "loop_radius", "outer_radius" } /* the right turns lie around the loops */ : new[] { "turn_radius", "slip_radius", "road_distance" }; by = Math.Max(1.01, double.Parse(m.Groups[2].Value, culture) / Math.Max(1, double.Parse(m.Groups[1].Value, culture) - 0.5)); }
             // The ramps of a Turbine cross each other so often that a bent road leaves some no way to climb. All of it a little wider gives them that.
-            else if (end && (said.Contains("too steep") || said.Contains(" above the ground at ")) && Held("sweep_size", out _)) { names = new[] { "sweep_size", "outer_radius", "swing_radius", "split" }; by = 1.08; }
+            else if (end && (said.Contains("too steep") || said.Contains(" above the ground at ")) && Held("sweep_size", out _))
+            {
+                names = new[] { "sweep_size", "outer_radius", "swing_radius", "split" }; by = 1.08;
+                // On a hill it can stand too high at any size. When a wider one doesn't come down, the others won't either, and each would only be waited for.
+                var over = System.Text.RegularExpressions.Regex.Match(said, @" is (\d+) m above the ground at "); double high = over.Success ? double.Parse(over.Groups[1].Value, culture) : 0; if (m_Grown > 0 && high > 0 && m_High > 0 && high >= m_High) return false; m_High = high;
+            }
             else return false;
             var to = new Dictionary<string, double>(); var knobs = Solver.Find(type?.name ?? m_HeldType)?.At(between).knobs; if (knobs == null) return false;
             foreach (string name in names) if (!Fixed(name, out _) && Held(name, out double now) && knobs.FirstOrDefault(x => x.name == name) is Knob k) { double next = Math.Min(now * by, Math.Max(now, k.to)); if (next > now + 0.05) to[name] = next; }
@@ -934,6 +939,8 @@ namespace Instachange
         }
         /// <summary>How often it has grown for this question, and how often it may.</summary>
         private int m_Grown;
+        /// <summary>How high above the ground the last refusal found a ramp, or 0.</summary>
+        private double m_High;
         /// <summary>A type whose ramps cross so often that a bent road mostly needs it to grow. Then a refusal should come quickly.</summary>
         public bool Grows => Held("sweep_size", out _) && !Fixed("sweep_size", out _);
         /// <summary>Whether the last call of Again let it grow. The search for that begins anew, so it gets its own time.</summary>
@@ -1050,7 +1057,7 @@ namespace Instachange
 
         private static readonly System.Reflection.FieldInfo[] s_Fields = typeof(Choice).GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
         /// <summary>What is held or worked out for the plan that is shown: no change of the player's.</summary>
-        private static readonly HashSet<string> s_Own = new HashSet<string> { nameof(m_Held), nameof(m_EndsStay), nameof(m_RestsWere), nameof(m_RestsOf), nameof(m_Any), nameof(m_Fresh), nameof(m_Along), nameof(m_Grows), nameof(m_Lefts), nameof(m_Pulled), nameof(m_Went), nameof(m_Free), nameof(m_Anew), nameof(m_Freed), nameof(m_Swung), nameof(m_First), nameof(m_Moving), nameof(m_HeldType), nameof(m_Swapped), nameof(m_Here), nameof(m_Before), nameof(m_After), nameof(m_Next), nameof(m_Back), nameof(m_Take), nameof(m_Loose), nameof(m_Step), nameof(m_Part), nameof(m_Firm), nameof(m_Seen), nameof(m_SeenSwapped), nameof(m_Least), nameof(m_Most), nameof(m_By), nameof(m_Single), nameof(m_Kin), nameof(m_Pull), nameof(m_KinFor), nameof(m_KinWas), nameof(m_OwnWas), nameof(m_UsedWas), nameof(m_InWas), nameof(m_Other), nameof(m_StaysIn), nameof(m_InAt), nameof(m_StaysAt), nameof(m_Deeper), nameof(m_Spaced), nameof(m_WentAlong), nameof(m_Stay), nameof(m_Tried), nameof(m_StayMoving), nameof(m_Times), nameof(m_SetFrom), nameof(m_SetOwn), nameof(m_Rest), nameof(m_RestSwapped), nameof(m_FirmSwapped), nameof(m_Fits), nameof(m_Steep), nameof(m_Star), nameof(m_Came), nameof(m_Relock), nameof(m_Grown), nameof(m_Grew), nameof(between), nameof(left) };
+        private static readonly HashSet<string> s_Own = new HashSet<string> { nameof(m_Held), nameof(m_EndsStay), nameof(m_RestsWere), nameof(m_RestsOf), nameof(m_Any), nameof(m_Fresh), nameof(m_Along), nameof(m_Grows), nameof(m_Lefts), nameof(m_Pulled), nameof(m_Went), nameof(m_Free), nameof(m_Anew), nameof(m_Freed), nameof(m_Swung), nameof(m_First), nameof(m_Moving), nameof(m_HeldType), nameof(m_Swapped), nameof(m_Here), nameof(m_Before), nameof(m_After), nameof(m_Next), nameof(m_Back), nameof(m_Take), nameof(m_Loose), nameof(m_Step), nameof(m_Part), nameof(m_Firm), nameof(m_Seen), nameof(m_SeenSwapped), nameof(m_Least), nameof(m_Most), nameof(m_By), nameof(m_Single), nameof(m_Kin), nameof(m_Pull), nameof(m_KinFor), nameof(m_KinWas), nameof(m_OwnWas), nameof(m_UsedWas), nameof(m_InWas), nameof(m_Other), nameof(m_StaysIn), nameof(m_InAt), nameof(m_StaysAt), nameof(m_Deeper), nameof(m_Spaced), nameof(m_WentAlong), nameof(m_Stay), nameof(m_Tried), nameof(m_StayMoving), nameof(m_Times), nameof(m_SetFrom), nameof(m_SetOwn), nameof(m_Rest), nameof(m_RestSwapped), nameof(m_FirmSwapped), nameof(m_Fits), nameof(m_Steep), nameof(m_Star), nameof(m_Came), nameof(m_Relock), nameof(m_Grown), nameof(m_High), nameof(m_Grew), nameof(between), nameof(left) };
 
         internal static bool Passing(string field) => s_Own.Contains(field);
 
