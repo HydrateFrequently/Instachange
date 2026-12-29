@@ -89,6 +89,8 @@ namespace RampSolver
         private bool Astray => legsBend || goals.Count > 0;
         /// <summary>The tightest bend that each highway and street had before the legs were bent.</summary>
         internal readonly Dictionary<string, double> unbent = new Dictionary<string, double>();
+        /// <summary>How often two directions of highways crossed before the legs were bent: see Warp.Over.</summary>
+        internal readonly Dictionary<string, int> over = new Dictionary<string, int>();
         /// <summary>Which way a leg that bends takes its ramps along, see Warp.kWays.</summary>
         internal int bends;
         /// <summary>A pull is going on.</summary>
@@ -824,6 +826,7 @@ namespace RampSolver
             foreach (var v in lights) r.lights.Add(new V(-v.x, v.z));
             // Who may not turn left where the exit ends may not where the entry begins: in the mirror the one is the other.
             foreach (var x in bans) r.bans.Add(new Ban { track = x.track.StartsWith("off ", StringComparison.Ordinal) ? "on " + x.track.Substring(4) : x.track.StartsWith("on ", StringComparison.Ordinal) ? "off " + x.track.Substring(3) : x.track, at = new V(-x.at.x, x.at.z), turns = x.turns, heading = Math.PI - x.heading });
+            foreach (var x in over) r.over[x.Key] = x.Value;
             foreach (var x in m_Kept) r.m_Kept[Other(x.Key)] = new[] { -x.Value[1], -x.Value[0] };
             foreach (var x in m_Far) r.m_Far.Add(new Far { a = Other(x.a), b = Other(x.b), onA = new[] { -x.onA[1], -x.onA[0] }, onB = new[] { -x.onB[1], -x.onB[0] }, cutA = x.cutA, cutB = x.cutB });
             foreach (string w in ways) { int i = w.IndexOf(" to ", StringComparison.Ordinal); r.ways.Add(Other(w.Substring(i + 4)) + " to " + Other(w.Substring(0, i))); }
