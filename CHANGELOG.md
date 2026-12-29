@@ -11,6 +11,7 @@
 - A road end that you shaped into an S with **Shift** stays an S when you pull it again. **Reset all** ends that.
 - Arrows at a pulled road end take it up, down to the ground, or into a ditch or a tunnel.
 - A road end can join a highway in a tunnel.
+- Roads pass low under power lines and keep clear of the pylons.
 - The white points to drag are always in sight, not only near the mouse.
 - The preset pictures are in the simple panel too.
 - An interchange that is not built yet stays on the map when you hide the interface.
