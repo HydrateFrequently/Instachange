@@ -110,6 +110,9 @@ namespace RampSolver
 
         /// <summary>How far single ends of the roads go on, by names of Stub, where that is not Limits.leg.</summary>
         public readonly Dictionary<string, double> stubs = new Dictionary<string, double>();
+        /// <summary>By the name of a road's end how far along it the land counts, where that was asked for. See Lookout.</summary>
+        public readonly Dictionary<string, double> looks = new Dictionary<string, double>();
+        private double Looks(Track t, int end) => looks.TryGetValue(Stub(t, end), out double far) && far > 0 ? far : limits.lookout;
         /// <summary>How high single ends lie above the ground, by names of Stub: see EndHeight. stopped: those that stay as they were, because another road is in the way.</summary>
         public readonly Dictionary<string, double> heights = new Dictionary<string, double>();
         public readonly HashSet<string> stopped = new HashSet<string>();
@@ -312,10 +315,40 @@ namespace RampSolver
                 double legs = limits.legToGround < 0.5 ? Math.Min(kLegs, limits.look + (limits.layers > 0 ? Layers.kTunnel / Slope(t) : 0)) : kLegs + (this.legs.Any(h => h.one > 0) || !Uneven ? 300 : 0); // on level land a high one may take as long as it needs to come down. A leg that joins goes to its end anyway, and the others are no longer for that
                 Func<int, double> more = end => Math.Max(0, Stands(t, end) - kUsual) * (Uneven ? 1.4 : 1) + (t.kind == Kind.Main ? Over(Leg(t, end * 400)) : 0); /* on hills there is no more room than that to come down */ // a longer stub is not cut short by that
                 Meet from = Stumps.At(this, t, -1), to = Stumps.At(this, t, 1);
+                bool looks = this.land != null && (Looks(t, -1) > 0 || Looks(t, 1) > 0); var whole = looks ? y.ToArray() : null; // also where the middle is level: a hill further out counts too
                 if (at.Count > 0) { int a = from != null ? 0 : t.Index(Math.Min(0, at.Min()) - legs - more(-1)), b = to != null ? t.Count - 1 : t.Index(Math.Max(0, at.Max()) + legs + more(1)); foreach (var goal in goals) { if (!Whose(goal, t)) continue; double s = t.Nearest(goal.at); if ((t.At(s, out _) - goal.at).Length > kBeside) continue; double on = Math.Max(0, Stands(t, Math.Sign(s)) - goal.was) + kLeast; if (s < 0) a = Math.Min(a, t.Index(s - on)); else b = Math.Max(b, t.Index(s + on)); } m_Ends[t] = new[] { t.Station(a), t.Station(b) }; for (int i = 0; i < a; i++) y[i] = y[a]; for (int i = b + 1; i < y.Length; i++) y[i] = y[b]; }
+                if (looks) Look(t, from != null, to != null, whole, y);
                 foreach (var m in new[] { from, to }) if (m != null) for (int i = 0; i < y.Length; i++) y[i] = m.Floor(t.Station(i), y[i], g[i] - limits.dig, Slope(t));
             }
             return m_Floor[t] = y;
+        }
+        /// <summary>
+        /// Where the player said how far to look at an end of a new road (see Lookout), it follows the land that far and is level from there on: the rest is cut away later. But it always looks as far
+        /// as it is built and a little further, which is up to kNearer less than it does by itself (Limits.look), and all the way where it joins a road that is there.
+        /// </summary>
+        private void Look(Track t, bool joinsFirst, bool joinsLast, double[] land, double[] y)
+        {
+            m_Ends.TryGetValue(t, out var ends); bool whole = ends == null; if (whole) ends = new[] { t.Station(0), t.Station(t.Count - 1) }; // no ramp leaves it, as on a Pinavia
+            var met = new List<double>(); if (whole) foreach (var j in joints) if (Array.IndexOf(j.names, t.name) >= 0) met.Add(t.Nearest(j.at)); if (whole) foreach (var r in tracks) if (r.kind == Kind.Ramp) foreach (var p in new[] { r.p[0], r.p[r.Count - 1] }) { double s = t.Nearest(p); if ((t.At(s, out _) - p).Length < t.width / 2 + 5) met.Add(s); }
+            foreach (int end in new[] { -1, 1 })
+            {
+                double far = Looks(t, end); if (far <= 0 || (end < 0 ? joinsFirst : joinsLast)) continue; double last = Math.Max(0, whole ? limits.look + Stands(t, end) + met.Select(x => x * end).DefaultIfEmpty(0).Max() : ends[end < 0 ? 0 : 1] * end - kNearer);
+                foreach (var goal in goals) { if (!Whose(goal, t)) continue; double s = t.Nearest(goal.at); if (s * end > 0 && (t.At(s, out _) - goal.at).Length <= kBeside) last = Math.Max(last, s * end + kLeast); }
+                int n = t.Index(end * last); while (n + end >= 0 && n + end < t.Count && t.p[n].Length < far - t.step / 2) n += end; // a part of a street can begin beyond the first ones
+                for (int i = t.Index(0); i != n; i += end) y[i] = land[i]; double level = y[n] = land[n]; for (int i = n + end; i >= 0 && i < t.Count; i += end) y[i] = level; ends[end < 0 ? 0 : 1] = t.Station(n);
+            }
+            m_Ends[t] = ends;
+        }
+        private const double kNearer = 45;
+        /// <summary>By the name of each new road and its end (-1 or 1) the place up to which it follows the land. Asked before Trim, which cuts the roads off.</summary>
+        public Dictionary<Tuple<string, int>, V> Looked()
+        {
+            var r = new Dictionary<Tuple<string, int>, V>();
+            foreach (var t in tracks.Where(t => t.floor == null && (t.kind == Kind.Main || t.kind == Kind.Road && !t.level)))
+            {
+                Floors(t); m_Ends.TryGetValue(t, out var e); foreach (int end in new[] { -1, 1 }) { V v = t.At(e != null ? e[end < 0 ? 0 : 1] : end < 0 ? t.first : t.Last, out _); r[Tuple.Create(t.name, end)] = v.Length > Lookout.kMost ? v * (Lookout.kMost / v.Length) : v; }
+            }
+            return r;
         }
         /// <summary>A ramp follows the land and lies this far below it at most, unless it passes under a road: from 4 m on the game puts walls beside it, and a ramp through a hill then lay in a long trench for no reason.</summary>
         private const double kSunk = 3.5;
@@ -839,7 +872,7 @@ namespace RampSolver
             foreach (var t in tracks) { var f = to[t] = t.Flipped(Other(t.name)); r.tracks.Add(f); if (ranks.TryGetValue(t.name, out var k)) { var was = t; r.ranks[f.name] = (x, i) => k(was, was.Count - 1 - i); } }
             foreach (var j in joints) r.joints.Add(j.Flipped());
             foreach (var m in mouths) r.mouths.Add(m.Flipped(to[m.ramp], to[m.host]));
-            foreach (var x in bent) r.bent[Other(x.Key)] = x.Value; foreach (var x in outer) r.outer[Other(x.Key)] = (x.Value & 1) << 1 | x.Value >> 1; foreach (var x in stubs) r.stubs[x.Key] = x.Value; foreach (var x in heights) r.heights[x.Key] = x.Value; foreach (var x in stack) r.stack[x.Key] = x.Value; foreach (var x in pulled) r.pulled[Other(x.Key)] = x.Value.Flipped(); foreach (string x in can) r.can.Add(Other(x)); r.faults = faults?.ToList(); r.swapped.AddRange(swapped);
+            foreach (var x in bent) r.bent[Other(x.Key)] = x.Value; foreach (var x in outer) r.outer[Other(x.Key)] = (x.Value & 1) << 1 | x.Value >> 1; foreach (var x in stubs) r.stubs[x.Key] = x.Value; foreach (var x in looks) r.looks[x.Key] = x.Value; foreach (var x in heights) r.heights[x.Key] = x.Value; foreach (var x in stack) r.stack[x.Key] = x.Value; foreach (var x in pulled) r.pulled[Other(x.Key)] = x.Value.Flipped(); foreach (string x in can) r.can.Add(Other(x)); r.faults = faults?.ToList(); r.swapped.AddRange(swapped);
             foreach (var x in ramps) r.ramps[x.Key] = x.Value; foreach (var x in turns) r.turns[x.Key] = x.Value; foreach (var x in corners) r.corners[x.Key] = x.Value; r.carried.UnionWith(carried); r.unfit.UnionWith(unfit); foreach (var x in lies) r.lies[x.Key] = x.Value; r.moving = moving; r.malus = malus; r.low = low; r.weaves = weaves; r.three = three; r.bow = bow; r.mirror = mirror; r.legs.AddRange(legs.Select(Site.Turned)); r.roadEnds.AddRange(roadEnds.Select(s => s.Mirrored())); r.goals.AddRange(goals.Select(x => x.Mirrored())); r.locked.UnionWith(locked);
             foreach (var v in lights) r.lights.Add(new V(-v.x, v.z));
             // Who may not turn left where the exit ends may not where the entry begins: in the mirror the one is the other.
@@ -892,6 +925,8 @@ namespace RampSolver
         public double dig = 9;
         /// <summary>So much higher, or lower, the whole interchange lies than it would by itself. See Site.Raise.</summary>
         public double raise;
+        /// <summary>So many metres from the middle new roads follow the land, or 0: as far as each one needs it. See Lookout.</summary>
+        public double lookout;
         /// <summary>So far it can be lowered and raised.</summary>
         public const double kLowest = -20, kHighest = 50;
         /// <summary>Which through road lies above the other, and whether the lower one is a tunnel: see Layers. 0: as the type has it.</summary>

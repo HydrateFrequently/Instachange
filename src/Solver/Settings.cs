@@ -84,6 +84,11 @@ namespace RampSolver
                 var one = s_Rules.First(x => x.name == name); if (v.Length != 1 || whole.Length == at + 1 || v[0] < one.least || v[0] > one.most) return FormattableString.Invariant($"{whole}: one number, {one.least:0} to {one.most:0} metres, for one end of a road");
                 site.given[whole] = v; return null;
             }
+            if (name == Lookout.kSet)
+            {
+                if (v.Length != 1 || whole.Length == at + 1 || v[0] != 0 && v[0] < Lookout.kLeast || v[0] > Lookout.kMost) return FormattableString.Invariant($"{Lookout.kSet}, or {Lookout.kSet}@ and the name of a road's end, such as A_ahead: one number, {Lookout.kLeast:0} to {Lookout.kMost:0} metres from the middle, or 0 for as far as the road needs it");
+                if (at < 0) site.limits.lookout = v[0]; else site.given[whole] = v; return null;
+            }
             if (name == EndHeight.kSet)
             {
                 if (v.Length != 1 || at < 0 || whole.Length == at + 1 || v[0] < EndHeight.kLeast || v[0] > EndHeight.kMost) return FormattableString.Invariant($"{EndHeight.kSet}@ and the name of a road's end, such as A_ahead: one number, {EndHeight.kLeast:0} to {EndHeight.kMost:0} metres above the ground");

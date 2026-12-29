@@ -133,6 +133,7 @@ namespace Instachange
         /// </summary>
         public void Drag(Drawn plan, Drawn.Handle h, bool one, double? to)
         {
+            if (h.knob == Lookout.kSet) { Look(plan, h, one, to); return; }
             Hold(plan, true, true); if (h.knob == Settings.kStub) { one = true; m_Held?.Remove(Solver.One(Settings.kSwings, "around")); EndsStay(plan, h.own); } // where its road lies differently the ramp around a loop has to be free to come in again
             m_Rest = null; m_Single = null; m_Swung = false; m_Kin = null; if (to == null) { m_KinFor = null; return; } Chooses(plan, h.knob);
             if (one) m_KinFor = null; else Along("drag " + h.knob + " " + plan.key.GetHashCode(), h.knob, plan);
@@ -160,6 +161,20 @@ namespace Instachange
             if (h.knob == Settings.kOuter && h.value > 1) Grow(plan, h.own, (h.value + by) / h.value);
             StayIn();
             if (h.knob == Settings.kOuter) foreach (var x in all) { Lies(plan, x.Key); if (by < 0) Stop(x.Key, x.Value, x.Value + by, x.Key == h.own); }
+        }
+        /// <summary>
+        /// How far out a road follows the land (see Lookout): both ends of it go by as much, or with Shift only this one, as with all other points. It is about the place and not a size of the interchange, so all sizes and road ends stay.
+        /// </summary>
+        private void Look(Drawn plan, Drawn.Handle h, bool one, double? to)
+        {
+            Hold(plan, true, true); EndsStay(plan, Settings.kStub + h.own.Substring(h.own.IndexOf('@'))); m_Rest = null; m_Single = null; m_Swung = false; m_Kin = null; m_KinFor = null; if (to == null) return;
+            foreach (var x in Looks(plan, h, one, to.Value)) m_Own[x.Key] = x.Value;
+        }
+        /// <summary>What such a pull asks for, by the names of the ends.</summary>
+        internal static Dictionary<string, double> Looks(Drawn plan, Drawn.Handle h, bool one, double to)
+        {
+            var other = one ? null : plan.Across(h); double by = to - h.value; var all = new List<Drawn.Handle> { h }; if (other != null) all.Add(other.Value);
+            foreach (var x in all) by = Math.Max(Math.Min(0, Lookout.kLeast - x.value), Math.Min(Math.Max(0, Lookout.kMost - x.value), by)); return all.ToDictionary(x => x.own, x => Math.Round(x.value + by, 1));
         }
         /// <summary>"Best fit" has no sizes of its own. As soon as one of the shape that it found is pulled, the player has chosen that type, and the size counts for it. Sizes that were set for the type earlier are not in the shape that is shown, so they go.</summary>
         private void Chooses(Drawn plan, string knob)
@@ -886,7 +901,7 @@ namespace Instachange
         /// <summary>The interchange is shaped as this square and nothing of its shape is set beside that.</summary>
         public bool Is(Preset p) => !IsMixed && type?.name == p.type && layers == 0 && (Across == null || Came) && m_Own.Keys.All(IsEnd) && p.rules.All(x => !m_General.TryGetValue(x.Key, out double set) || Math.Abs(set - x.Value) < 1e-6) && (m_Sizes.TryGetValue(type.name, out var l) ? l.Count == p.sizes.Count && p.sizes.All(x => l.TryGetValue(x.Key, out double v) && Math.Abs(v - x.Value) < 1e-6) : p.sizes.Count == 0);
         /// <summary>A size of one road end, not of the interchange.</summary>
-        internal static bool IsEnd(string own) { int at = own.IndexOf('@'); string name = at < 0 ? own : own.Substring(0, at); return name == Settings.kStub || name == EndHeight.kSet || s_Legged.Contains(name); }
+        internal static bool IsEnd(string own) { int at = own.IndexOf('@'); string name = at < 0 ? own : own.Substring(0, at); return name == Settings.kStub || name == EndHeight.kSet || name == Lookout.kSet || s_Legged.Contains(name); }
 
         private Dictionary<string, double> Of(string name)
         {

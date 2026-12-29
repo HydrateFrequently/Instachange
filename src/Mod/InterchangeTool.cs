@@ -246,6 +246,8 @@ namespace Instachange
         /// <summary>A ramp itself is under the pointer, or it is dragged.</summary>
         internal bool OverRamp => (m_Dragged ?? m_Under)?.knob == Pull.kAside;
         /// <summary>The handle under the pointer, or the one that is dragged, is at the end of a road.</summary>
+        /// <summary>It is a point of the line that says how far the roads look at the land.</summary>
+        internal bool AtLook => (m_Dragged ?? m_Under)?.knob == Lookout.kSet;
         internal bool AtStub => (m_Dragged ?? m_Under)?.knob == Settings.kStub;
         /// <summary>The number for the text of an arrow at a road end: how high or deep it leads, or how far the end has to be pulled out first.</summary>
         internal int ArrowMetres => m_Over is Drawn.Arrow a ? a.off ? a.lacks : (int)Math.Round(Math.Abs(a.height ?? 0)) : m_Grey?.lacks ?? 0;
@@ -703,7 +705,7 @@ namespace Instachange
                 if (m_Still) { Noted("click"); m_Dragged = null; return false; }
                 bool refused = m_None || m_Halves; Follow(true); if (m_LiveFor == null) { bool open = m_Away && m_Unanswered; m_Dragged = null; Noted("click"); if (open) { Change(); m_MovedAt -= kRest; m_Relax = choice.Holds; } return false; } if (Calm.s_Stays && Calm.s_Like == Calm.Like.Now) choice.Stays(); Noted("let go");
                 // The last question of the drag goes on as one like any other. Until it has its answer the newest plan stays. What the held sizes do not allow makes them give way, as with a slider.
-                var grabbed = m_Dragged.Value; bool stuck = m_Reached == null && !m_DragPlan.Broken && Calm.s_Like == Calm.Like.Now && (Calm.Stays(grabbed.knob) || grabbed.knob == Drawn.kBend || Bows && m_Snap.Link == null || m_Snap?.Link != null && m_Snap.Changed), firm = Calm.Firm(grabbed.knob, Alone, OverRamp ? 0 : Dragged() - grabbed.value); int steps = m_Steps.Count; bool bows = Bows && m_Snap.Link == null; m_Bow = !bows ? (Bow?)null : new Bow { end = grabbed, from = m_GoodTo, to = m_AskedTo, back = m_GoodEnd, tries = kTries };
+                var grabbed = m_Dragged.Value; bool stuck = m_Reached == null && !m_DragPlan.Broken && Calm.s_Like == Calm.Like.Now && (Calm.Stays(grabbed.knob) || grabbed.knob == Drawn.kBend || Bows && m_Snap.Link == null || m_Snap?.Link != null && m_Snap.Changed), firm = Calm.Firm(grabbed.knob, Alone, OverRamp ? 0 : Dragged() - grabbed.value); int steps = m_Steps.Count; bool bows = Bows && m_Snap.Link == null; m_Bow = !bows ? Joins(grabbed) : new Bow { end = grabbed, from = m_GoodTo, to = m_AskedTo, back = m_GoodEnd, tries = kTries };
                 // Where all is set as before the pull, all looks as before it too: there is no step that Undo could take back.
                 bool same = !m_DragPlan.Broken && m_Steps.Same(Told()); End(); if (same) { m_Bending = false; if (m_GrabKey != null) m_Apart.Drop(m_GrabKey); m_Start(); return false; }
                 m_Old = m_Live; m_Trials.Clear(); m_Dragged = null; m_Bending = false; if (m_GrabKey != null) m_Apart.Drop(m_GrabKey); Change(); m_MovedAt -= kRest; m_Relax = choice.Holds; m_Home = null; m_LetGo = Now; m_Short = Calm.Live.behind >= kGone && (!bows || refused) || bows && choice.Grows; m_Wait.Begin(Now);
@@ -825,7 +827,7 @@ namespace Instachange
             if (m_Bow is Bow b)
             {
                 // It bends as far as it can, as it would have in a slow pull. Where one curve doesn't fit all the way, it is tried with 70 % of the pull, then the half and a quarter, and with 60 % where the time leaves only one try: on a steep slope 60 to 70 % fits and the half does not (R's pull 195224). Where only the time ran out, the same place is tried once more: on a busy computer it stopped halfway otherwise, though all of it fits.
-                bool spent = m_Wait.Spent(Now), late = !b.again && (spent || First && !m_Short) && MayGoOn, half = !late && (MayGoOn || spent && b.tries == kTries) /* on a slow computer once, however late it is, or the whole pull is lost */ && b.tries-- > 0 && (b.to - b.from).Length > kBowTo; if (late || half) { if (late) b.again = true; else b.to = b.from + (b.to - b.from) * (spent ? 0.6 : b.tries == 2 ? 0.7 : b.tries == 1 ? 0.5 / 0.7 : 0.5); m_Bow = b; b.back(); choice.Arch(m_DragPlan, b.end, m_Aim.at, b.to, b.end.value + (b.to - m_Aim.at).Length - (b.end.at.Flat - m_Aim.at).Length, m_Bowed ? null : (bool?)false); choice.Stays(); m_Relax = m_Short = false; m_Trials.Clear(); Change(); m_MovedAt -= kRest; m_Wait.Begin(Now); return; }
+                bool spent = m_Wait.Spent(Now), late = !b.again && (spent || First && !m_Short) && MayGoOn, half = !late && !b.joined && (MayGoOn || spent && b.tries == kTries) /* on a slow computer once, however late it is, or the whole pull is lost */ && b.tries-- > 0 && (b.to - b.from).Length > kBowTo; if (late || half) { if (late) b.again = true; else b.to = b.from + (b.to - b.from) * (spent ? 0.6 : b.tries == 2 ? 0.7 : b.tries == 1 ? 0.5 / 0.7 : 0.5); m_Bow = b; b.back(); if (!b.joined) choice.Arch(m_DragPlan, b.end, m_Aim.at, b.to, b.end.value + (b.to - m_Aim.at).Length - (b.end.at.Flat - m_Aim.at).Length, m_Bowed ? null : (bool?)false); choice.Stays(); m_Relax = m_Short = false; m_Trials.Clear(); Change(); m_MovedAt -= kRest; m_Wait.Begin(Now); return; }
                 m_Bow = null;
             }
             if (m_Reached == m_DragPlan) { if (m_Counted) m_Steps.Drop(m_CountedAs); m_Start(); return; }
@@ -833,13 +835,18 @@ namespace Instachange
         }
 
         /// <summary>A leg that was let go where nothing fits: its end, the last place that fitted and what brings that back, where it was asked to go, how often half of the way is still tried, and whether all of it was tried again.</summary>
-        private struct Bow { public Drawn.Handle end; public V from, to; public Action back; public int tries; public bool again; }
+        private struct Bow { public Drawn.Handle end; public V from, to; public Action back; public int tries; public bool again; public bool joined; }
+        /// <summary>The line of how far to look, when it was let go: its search goes on for a while where only the time ran out, because all of a Stack is laid anew for it, and a busy computer lost the pull. There is no half of it.</summary>
+        private Bow? Joins(Drawn.Handle end)
+        {
+            if (end.knob != Lookout.kSet) return null; var kept = choice.Keep(); var aim = m_Aim; return new Bow { end = end, back = () => { kept(); m_Aim = aim; }, tries = kTries, joined = true };
+        }
         private Bow? m_Bow;
         /// <summary>
         /// The first try after a leg was let go. It is a quick one, as those during the pull were: it finds the shape that they have shown already. The thorough one can need most of the second on a slow computer, and then the pull was lost.
         /// It comes second, where the quick one refuses.
         /// </summary>
-        private bool First => m_Bow is Bow b && !b.again && b.tries == kTries;
+        private bool First => m_Bow is Bow b && !b.again && !b.joined && b.tries == kTries;
         private const int kTries = 3; private const double kBowTo = 20;
 
         /// <summary>The time after letting go, and the shape that it went back to.</summary>
@@ -868,7 +875,7 @@ namespace Instachange
             {
                 if (!m_Wait.Back(Now)) return;
                 // On a slow computer the first try of a pulled leg goes on for a while. Stopping it only to ask the same once more would throw away what it has done, and the new one had to wait for it besides.
-                if (First && m_Planner.Waited && m_Bow is Bow b) { b.again = true; m_Bow = b; m_Wait.Begin(Now - (1 - kMore) * Calm.s_Wait.value); return; }
+                if (m_Planner.Waited && m_Bow is Bow b && (First || b.joined && !b.again)) { b.again = true; m_Bow = b; m_Wait.Begin(Now - (1 - kMore) * Calm.s_Wait.value); return; }
                 m_Planner.Stop(); GoBack(); return;
             }
             if (!m_Wait.Over(Now)) return; m_Relax = false; if (m_Home == null || !Fresh) return; m_Planner.Stop(); choice.Settle(); m_Trials.Take(new List<Drawn> { m_Home }, true); m_Wait.Stop();
@@ -987,7 +994,7 @@ namespace Instachange
         }
         private V? m_StraightAt;
         /// <summary>The points of a plan. Where roads stay straight there is none to bend them.</summary>
-        private List<Drawn.Handle> Points(Drawn plan) => plan == null ? new List<Drawn.Handle>() : plan.Points().Where(h => Legs != Legs.Straight || h.knob != Drawn.kBend).ToList();
+        private List<Drawn.Handle> Points(Drawn plan) => plan == null ? new List<Drawn.Handle>() : plan.Points().Concat(plan.sights.Where(h => h.own != null)).Where(h => Legs != Legs.Straight || h.knob != Drawn.kBend).ToList();
         private Action m_AskedEnd, m_GoodEnd;
         /// <summary>The leg that is dragged alone is bent now.</summary>
         private bool m_Led;
@@ -1177,6 +1184,7 @@ namespace Instachange
                 var live = m_Live; if (m_Snap?.Bows == true && !m_WasLed && live != null && live.ends.Any(e => e.own == h.own && Math.Abs((e.at.Flat - m_DragPlan.aim.at).Dot(new V(h.way.z, -h.way.x))) > 1)) live = null;
                 return Within(row, m_DragPlan.Reach(h, to, live, live == null ? h.value : m_GoodSize));
             }
+            else if (h.knob == Lookout.kSet) return Choice.Looks(m_DragPlan, h, true, h.value + (m_Hand - m_Pulled).Dot(h.way))[h.own];
             else if (h.pull is V side) by = (m_Hand - m_Pulled).Dot(side);
             else by = (m_Hand - m_DragPlan.aim.at).Length - m_DragFrom;
             return Within(row, h.value + by * h.perMetre);
@@ -1223,7 +1231,7 @@ namespace Instachange
             var held = m_Dragged ?? m_Early ?? m_Under ?? m_Soon; Drawn.Handle? mine = null;
             // On the newest plan the point that is dragged is the one of the same ramp, or else the nearest for the same size.
             if (held != null) foreach (var h in m_Handles.Where(h => h.knob == held.Value.knob && h.own == held.Value.own)) if (mine == null || (h.at.Flat - held.Value.at.Flat).Length < (mine.Value.at.Flat - held.Value.at.Flat).Length) mine = h;
-            Shine(b);
+            Shine(b); Sighted(b);
             foreach (var h in m_Handles) if (m_Dragged == null || mine != null && mine.Value.at.Flat.Equals(h.at.Flat))
             {
                 bool own = mine != null && mine.Value.at.Flat.Equals(h.at.Flat), hot = own || held != null && held.Value.knob == h.knob && !Alone; var at = Definitions.To(h.at) + new float3(0, 1f, 0); var spot = at; float size = 1;
@@ -1294,6 +1302,19 @@ namespace Instachange
         private float Wide(string prefab) { if (!m_Widths.TryGetValue(prefab, out float wide)) m_Widths[prefab] = wide = (float)(new City(MainThreadSystem.Instance).Named(prefab, out _)?.width ?? 12); return wide; }
 
         private static void Point(OverlayRenderSystem.Buffer b, P at, Color c) => b.DrawCircle(new Color(0.1f, 0.15f, 0.2f, 0.9f), c, 1.5f, 0, new float2(0f, 1f), Definitions.To(at) + new float3(0, 1f, 0), 14f);
+
+        private static readonly Color s_Sight = new Color(0.55f, 0.85f, 1f, 0.55f), s_SightHot = new Color(0.55f, 0.85f, 1f, 0.95f); private object m_SightOf; private string m_SightAs; private List<float3> m_Sight = new List<float3>();
+        /// <summary>
+        /// The line round it up to which its roads follow the land (R, 29 December 2026: "the ring will tell us how far the solver looks out and by pulling it it will tell the solver how far to look"). While one of its points is held it is where the
+        /// pointer asks for it, at once. While anything else is pulled it is hidden like the other points. It isn't there where no road of it can be set.
+        /// </summary>
+        private void Sighted(OverlayRenderSystem.Buffer b)
+        {
+            if (m_Dragged != null && m_Dragged.Value.knob != Lookout.kSet || m_HandlesOf.sights.All(h => h.own == null)) return; bool held = m_Dragged != null; var plan = held ? m_DragPlan : m_HandlesOf; string own = null, other = null; double far = 0, others = 0;
+            if (held) { own = m_Dragged.Value.own; foreach (var x in Choice.Looks(plan, m_Dragged.Value, Alone, Dragged())) if (x.Key == own) far = x.Value; else { other = x.Key; others = x.Value; } }
+            string now = FormattableString.Invariant($"{own} {far:0} {other} {others:0}"); if (plan != m_SightOf || now != m_SightAs) { m_SightOf = plan; m_SightAs = now; var city = new City(MainThreadSystem.Instance); m_Sight = plan.Sight(own, far, other, others).Select(v => Definitions.To(new P(v, city.Ground(v)))).ToList(); }
+            var c = held || m_Under?.knob == Lookout.kSet ? s_SightHot : s_Sight; for (int i = 0; i < m_Sight.Count; i++) b.DrawLine(c, c, 0f, OverlayRenderSystem.StyleFlags.Projected, new Colossal.Mathematics.Line3.Segment(m_Sight[i], m_Sight[(i + 1) % m_Sight.Count]), 4f, new float2(1f, 1f));
+        }
 
         private static readonly Color s_Lit = new Color(1f, 1f, 1f, 0.35f), s_Was = new Color(1f, 1f, 1f, 0.6f);
         /// <summary>What the pointer is at gets a light line, and on an arrow the road that it is for. While a ramp is dragged there are dashes where it was.</summary>
