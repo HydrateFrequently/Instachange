@@ -28,12 +28,13 @@ internal static class Sideways
     public static void Begin(Drawn d) { s_Least.Clear(); foreach (var x in Line(d)) s_Least[x.Key] = Math.Min(x.Value.Key * 0.97, x.Key == "highway" ? 150 : 60); }
     public static string Kink(Drawn d) { string f = ""; foreach (var x in Line(d)) if (s_Least.TryGetValue(x.Key, out double least) && x.Value.Key < least) f += $" KINK {x.Key} bends at {N(x.Value.Key)} m, {x.Value.Value} (least {N(least)})"; return f; }
     static readonly Dictionary<string, string> s_Where = new Dictionary<string, string>();
-    // How often a right turn crosses a highway in the flat. Bridges count too, so only a change counts.
+    // How often a right turn crosses a highway in the flat. Bridges count too, so only a change counts. In 32 steps for each piece, and up to its ends where a bridge lies between: in 8 a crossing near the end of a piece was seen or not by chance (Narrow Y, seed 1). At one height the ends are left out, because there a ramp meets its highway.
+    static double High(Drawn.Road r, int i) => r.curve[0].y + (r.curve[3].y - r.curve[0].y) * i / 32;
     public static int Crossings(Drawn d)
     {
-        if (d == null) return 0; Func<Drawn.Road, List<V>> line = r => Enumerable.Range(0, 9).Select(i => At(r, i / 8.0)).ToList(); var rights = d.roads.Where(r => r.track != null && r.track.StartsWith("right", StringComparison.Ordinal)).Select(line).ToList(); var mains = d.roads.Where(r => r.track != null && !Ramp(r.track)).Select(line).ToList(); int n = 0;
+        if (d == null) return 0; Func<Drawn.Road, KeyValuePair<Drawn.Road, List<V>>> line = r => new KeyValuePair<Drawn.Road, List<V>>(r, Enumerable.Range(0, 33).Select(i => At(r, i / 32.0)).ToList()); var rights = d.roads.Where(r => r.track != null && r.track.StartsWith("right", StringComparison.Ordinal)).Select(line).ToList(); var mains = d.roads.Where(r => r.track != null && !Ramp(r.track)).Select(line).ToList(); int n = 0;
         Func<V, V, V, double> side = (a, b, c) => (b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x);
-        foreach (var x in rights) foreach (var m in mains) for (int i = 1; i < 8; i++) for (int j = 1; j < 8; j++) if (side(x[i], x[i + 1 > 8 ? 8 : i + 1], m[j]) * side(x[i], x[i + 1 > 8 ? 8 : i + 1], m[j - 1]) < 0 && side(m[j - 1], m[j], x[i]) * side(m[j - 1], m[j], x[i + 1 > 8 ? 8 : i + 1]) < 0) n++;
+        foreach (var x in rights) foreach (var m in mains) for (int i = 0; i < 32; i++) for (int j = 1; j <= 32; j++) if ((i > 0 && j > 1 && i < 31 && j < 32 || High(x.Key, i) - High(m.Key, j) is > 3 or < -3) && side(x.Value[i], x.Value[i + 1], m.Value[j]) * side(x.Value[i], x.Value[i + 1], m.Value[j - 1]) < 0 && side(m.Value[j - 1], m.Value[j], x.Value[i]) * side(m.Value[j - 1], m.Value[j], x.Value[i + 1]) < 0) n++;
         return n;
     }
     static string Kind(Drawn.Handle h) => (Flicks.s_Type == "Cloverstack" || Flicks.s_Type == "Three flyovers and a loop") && h.own != null && char.IsDigit(h.own[h.own.Length - 1]) ? h.knob + (h.own[h.own.Length - 1] % 2 == 0 ? " even" : " odd") : h.knob;
