@@ -72,7 +72,13 @@ The source code is public, and problems can be reported there: https://github.co
 Parametric Interchanges is a fan project. It is not made or endorsed by Colossal Order or Paradox Interactive.
   </LongDescription>
   <Thumbnail Value="Properties/Thumbnail.png" />
-  <Screenshot Value="Properties/Screenshots/1-ways-to-edit.png" />
+  <Screenshot Value="Properties/Screenshots/info-1-shape-it.png" />
+  <Screenshot Value="Properties/Screenshots/info-2-place-it.png" />
+  <Screenshot Value="Properties/Screenshots/info-3-connect.png" />
+  <Screenshot Value="Properties/Screenshots/info-4-up-and-down.png" />
+  <Screenshot Value="Properties/Screenshots/info-5-panel.png" />
+  <Screenshot Value="Properties/Screenshots/info-6-lanes-and-traffic.png" />
+  <Screenshot Value="Properties/Screenshots/info-7-25-types.png" />
   <Screenshot Value="Properties/Screenshots/3-connect.png" />
   <Screenshot Value="Properties/Screenshots/4-interchange.png" />
   <Tag Value="Code Mod" />
