@@ -89,7 +89,7 @@ namespace RampSolver
                 Put(m.host, m.side == Side.On ? (m.leaves ? m.host.Last : m.host.first) : m.station, n);
             }
             foreach (var w in plan.narrows) { var t = roads.FirstOrDefault(x => x.name == w.track); if (t != null) foreach (double s in w.at) Put(t, s, Node()); }
-            foreach (var w in plan.begins) { var t = roads.FirstOrDefault(x => x.name == w.Key); if (t != null) Begins(t, t.Index(t.Nearest(w.Value))); }
+            foreach (var w in plan.begins) { var t = roads.FirstOrDefault(x => x.name == w.Key.Replace(Spiral.kEnd, "")); if (t != null) Begins(t, t.Index(t.Nearest(w.Value))); }
             Ends(roads);
             // Where a lane more begins or ends.
             foreach (var m in plan.mouths)
@@ -144,10 +144,10 @@ namespace RampSolver
             }
         }
 
-        /// <summary>A node where the circles of a road that winds begin, or as little further out on the bridge as a pillar can stand.</summary>
+        /// <summary>A node where the circles of a road that winds begin, or where its leg could end, or as little further out as a pillar can stand.</summary>
         private void Begins(Track t, int at)
         {
-            var free = Solver.Free(m_Plan, t, false); int way = t.y[0] > t.y[t.Count - 1] ? -1 : 1, i = at; while (i > 0 && i < t.Count - 1 && !free[i]) i += way;
+            var free = Solver.Free(m_Plan, t, false); int way = at < t.Count / 2 ? -1 : 1, i = at; while (i > 0 && i < t.Count - 1 && !free[i]) i += way;
             if (t.Station(i) > t.first + kShortest && t.Station(i) < t.Last - kShortest) Put(t, t.Station(i), Node());
         }
 

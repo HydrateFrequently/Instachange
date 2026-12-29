@@ -77,12 +77,12 @@ internal static class CrossTest
             {
                 var c = Pick(type, left); c.rotation = 300; c.Fix(Ends.kArms, arms); if (flip) c.TurnOver(null, null, false); look(land, c, Aim.At(land, new V(), c), $"arms {arms}{(flip ? ", flipped" : "")}");
             }
-            // On a highway that is there and lies aslant.
-            foreach (bool flip in new[] { false, true }) foreach (double turned in new[] { 0.0, 180 })
+            // On a highway that is there and lies aslant. The spiral takes no road that is there.
+            bool alone = type?.joins == "climb"; if (!alone) foreach (bool flip in new[] { false, true }) foreach (double turned in new[] { 0.0, 180 })
             {
                 var city = new FakeCity { left = left }; city.Highway(new V(-2400, -900), new V(2400, 900)); var c = Pick(type, left); c.rotation = turned; if (flip) c.TurnOver(null, null, false); var a = Aim.At(city, new V(0, 5), c); Check(a.highway != null, "no highway under the pointer"); look(city, c, a, $"on a highway, turned {turned}{(flip ? ", flipped" : "")}");
             }
-            if (type?.joins != "end")
+            if (type?.joins != "end" && !alone)
             {
                 // Two highways that cross, and a road that crosses one.
                 bool road = type?.joins == "road"; var city = new FakeCity { left = left }; if (road) ToolTest.Crossed(city, "Medium Road", out _, 1200, 1200, null, 0.2); else { city.Highway(new V(0, -2400), new V(0, 2400)); city.Highway(new V(-2400, -400), new V(2400, 400)); }

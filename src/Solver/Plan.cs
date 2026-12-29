@@ -203,7 +203,7 @@ namespace RampSolver
         internal bool winds;
         /// <summary>Of a plan that winds: the number of the leg that each road runs to.</summary>
         public readonly Dictionary<string, int> goes = new Dictionary<string, int>();
-        /// <summary>Of a plan that winds: where the circles of a road begin. A node stands there, so that a longer or shorter bridge before it moves no pillar of theirs.</summary>
+        /// <summary>Of a plan that winds: where the circles of a road begin, and where its leg could end. A node stands there, so that a longer bridge or leg moves no other pillar.</summary>
         internal readonly Dictionary<string, V> begins = new Dictionary<string, V>();
         /// <summary>Of a plan that winds: how far, in radians from the bridge, a ramp has turned at its beginning that goes on around the circles below the highway.</summary>
         internal readonly Dictionary<string, double> rounds = new Dictionary<string, double>();
