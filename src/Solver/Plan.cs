@@ -311,6 +311,12 @@ namespace RampSolver
                 if (limits.legToGround < 0.5) at.AddRange(mouths.Where(m => m.side != Side.On && (m.host == t || Opposite(t, m.host))).Select(m => t.Nearest(m.host.At(m.station + (m.leaves ? -1 : 1) * Lane(m.leaves), out _))).ToList()); // the extra lane is built too
                 // Ramps meet a street at junctions. Without those the whole line of the street counted, and it rose by 70 m to be up in time on a mountain that began 300 m behind its end (owner, 29 December 2026).
                 if (t.kind == Kind.Road) foreach (var j in joints) if (Array.IndexOf(j.names, t.name) >= 0) { double s = t.Nearest(j.at); if ((t.At(s, out _) - j.at).Length < Math.Min(20, j.reach)) at.Add(s); }
+                // On a Pinavia no ramp leaves the highways: they meet its ramps, and each other, at junctions as well.
+                if (t.kind == Kind.Main && at.Count == 0)
+                {
+                    foreach (var j in joints) if (Array.IndexOf(j.names, t.name) >= 0) at.Add(t.Nearest(j.at));
+                    foreach (var r in tracks) if (r.kind == Kind.Ramp) foreach (var p in new[] { r.p[0], r.p[r.Count - 1] }) { double s = t.Nearest(p); if ((t.At(s, out _) - p).Length < t.width / 2 + 5) at.Add(s); }
+                }
                 if (t.kind == Kind.Main && bent.Count > 0) { double far = bent.Values.Max(); at.Add(-far); at.Add(far); }
                 double legs = limits.legToGround < 0.5 ? Math.Min(kLegs, limits.look + (limits.layers > 0 ? Layers.kTunnel / Slope(t) : 0)) : kLegs + (this.legs.Any(h => h.one > 0) || !Uneven ? 300 : 0); // on level land a high one may take as long as it needs to come down. A leg that joins goes to its end anyway, and the others are no longer for that
                 Func<int, double> more = end => Math.Max(0, Stands(t, end) - kUsual) * (Uneven ? 1.4 : 1) + (t.kind == Kind.Main ? Over(Leg(t, end * 400)) : 0); /* on hills there is no more room than that to come down */ // a longer stub is not cut short by that

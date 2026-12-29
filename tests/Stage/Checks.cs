@@ -1321,7 +1321,7 @@ internal static class Checks
     {
         Func<bool, FakeCity> city = hill => { var c = new FakeCity(); if (hill) c.ground = v => 400 + Math.Max(0, v.x - 700) * 0.8; else c.ground = v => 400; c.Highway(new V(0, -1100), new V(0, 1100), 24); return c; };
         Func<Player, double> top = p => p.tool.Plan.roads.SelectMany(r => new[] { r.curve[0], r.curve[3] }).Max(q => q.y - p.city.Ground(q.Flat));
-        foreach (string type in new[] { "Partial cloverleaf A", "Partial cloverleaf B", "Diamond", "Dogbone", "Double roundabout", "Folded diamond", "Cloverleaf", "Stack", "Turbine", "Trumpet" })
+        foreach (string type in new[] { "Partial cloverleaf A", "Partial cloverleaf B", "Diamond", "Dogbone", "Double roundabout", "Folded diamond", "Cloverleaf", "Stack", "Turbine", "Trumpet", "Pinavia" })
         {
             var tops = new double[2]; for (int i = 0; i < 2; i++) { var p = new Player(city(i == 1)); p.Pick(type); p.Place(new V()); p.Rest(); if (p.tool.Plan == null || !p.Good) return $"{type}, {(i == 1 ? "a mountain" : "level")}: {(p.tool.Plan == null ? "nothing" : "red")}, {p.tool.Refused?.said}"; tops[i] = top(p); }
             if (tops[1] > tops[0] + 6) return $"{type}: {tops[1]:0.0} m high before a mountain, {tops[0]:0.0} m on level land";
