@@ -157,7 +157,7 @@ General settings, in metres, degrees and percent:
 - **The ramps** (`Warp.Fair`): what the ground adds to their bends is spread along them. How far is tried in three ways when a plan just misses a rule (`Warp.kWays`). For a road there is one way more: it is bent first and the interchange laid beside it. Diamonds, Single point and the other types in `Solver.s_Squarely` begin with that.
 - **Too tight** (`Warp.Longer`): a ramp takes the least bend where it is too tight, and the rest of it makes up for that. When that isn't enough its joint moves out along the highway, up to 240 m. Otherwise the plan is refused.
 - **The arms of a Y** lie closer together than their road, so `Site.arms` gives the angle and `Ends.OneSide` the line of each. For traffic on the left the place is mirrored and those lines go the other way round (`Warp.Same`).
-- **The other ends** stay where they are shown with `stay` in `Trim` (`ends_stay` in a question), also on level land.
+- **The other ends** stay where they are shown with `stay` in `Trim` (`ends_stay` in a question), also on level land. When the ramps come nearer to one, its last piece gets shorter instead, down to 25 m.
 
 `layers` says which of the two through roads lies on top. The first is highway A.
 

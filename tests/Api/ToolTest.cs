@@ -390,13 +390,13 @@ internal static class ToolTest
                     if (arm) { Check(s.Link == null, what + ": the arm of a Y joins"); continue; } Check(s.Link != null && s.Changed && s.No == null && (s.Link.at - at).Length < 1, $"{what}: does not join, {s.No}"); if (s.Link == null) continue;
                     // It stays for a while, and is loose when it was pulled far enough.
                     foreach (double off in new[] { Snap.kLoose - 10, 10 - Snap.kLoose }) { s.To(city, at + u * off); Check(s.Link != null, what + ": comes loose at once"); } s.To(city, at + u.Turn(Math.PI / 2) * (Snap.kLoose + 5)); Check(s.Link == null && !s.Changed && s.Put() == a, what + ": still joined"); s.To(city, at);
-                    var b = s.Put(); c.Drag(plan, h, false, null); if (s.Whole) c.EndsStay(plan); Check(!b.Free && !b.Same(a) && b.Near(a) && b.links.Count == 1, what + ": the place"); all++; var q = Ask(city, c.Ask(b, 8).ToString()); if ((bool)q["ok"]) held++; else { c.LetGo(); q = Ask(city, c.Ask(b, 8).ToString()); }
+                    var b = s.Put(); c.Drag(plan, h, false, null); if (s.Whole) c.EndsStay(plan, h.own); Check(!b.Free && !b.Same(a) && b.Near(a) && b.links.Count == 1, what + ": the place"); all++; var q = Ask(city, c.Ask(b, 8).ToString()); if ((bool)q["ok"]) held++; else { c.LetGo(); q = Ask(city, c.Ask(b, 8).ToString()); }
                     Whole(city, q, what, type != "Half diamond"); if (!(bool)q["ok"]) continue; var d = Drawn.Of(q["plans"][0], b, c.rotation); var j = d.snapped.FirstOrDefault(x => x.End == h.End); Check(d.snapped.Count == 1 && j.own != null && (j.at.Flat - at).Length < 1 && d.nodes.Count(n => n.joins != null) == (road ? 1 : 2), $"{what}: joined {string.Join(", ", d.snapped.Select(x => x.End))}"); if (j.own == null) continue;
                     // The other road does not move, and the end across from it can't turn it.
                     foreach (var o in d.ends) { var was = plan.ends.First(x => x.own == o.own); if (o.End[0] == h.End[0]) Check(!o.Swings, what + ": turns by its other end"); else Check(Math.Abs(o.at.Flat.x * was.at.Flat.z - o.at.Flat.z * was.at.Flat.x) / was.at.Flat.Length < 6, $"{what}: {o.End} moved aside"); }
                     // Taken again: small pulls do nothing, a firm one takes it off, and shorter does as well. Then it is a free end again, and as long as it was pulled.
                     var kept = c.Keep(); s = new Snap(c, d, j, b); s.To(city, at + u * -(Snap.kLoose - 10)); Check(s.Link != null && !s.Changed && s.Put() == b, what + ": a small pull"); V to = at + u * -(Snap.kLoose + 20); s.To(city, to); Check(s.Link == null && s.Loosened, what + ": a firm pull"); double length = j.value; var live = d; Drawn f = null;
-                    for (int i = 0; i < 4; i++) { var e = s.Put(); double now = Math.Max(row.least, d.Reach(j, to, live, length)); if (s.Bows) c.Arch(d, j, e.at, to, now, false); else c.Drag(d, j, true, now); s.To(city, to); q = Ask(city, c.Ask(e, 8).ToString()); if (!(bool)q["ok"]) { c.LetGo(); q = Ask(city, c.Ask(e, 8).ToString()); } /* other sizes give way, as in the tool */ Check((bool)q["ok"] && e.Free, $"{what}: loose, no plan: {Said(q)}"); if (!(bool)q["ok"]) break; f = live = Drawn.Of(q["plans"][0], e, c.rotation); length = now; }
+                    for (int i = 0; i < 4; i++) { var e = s.Put(); double now = Math.Max(row.least, d.Reach(j, to, live, length)); if (s.Bows) c.Arch(d, j, e.at, to, now); else c.Drag(d, j, true, now); s.To(city, to); q = Ask(city, c.Ask(e, 8).ToString()); if (!(bool)q["ok"]) { c.LetGo(); q = Ask(city, c.Ask(e, 8).ToString()); } /* other sizes give way, as in the tool */ Check((bool)q["ok"] && e.Free, $"{what}: loose, no plan: {Said(q)}"); if (!(bool)q["ok"]) break; f = live = Drawn.Of(q["plans"][0], e, c.rotation); length = now; }
                     if (f != null) { var end = f.ends.FirstOrDefault(x => x.own == h.own); Check(end.own != null && f.snapped.Count == 0 && (end.at.Flat - to).Length < 12, $"{what}: loose, {(end.own == null ? 1e9 : (end.at.Flat - to).Length):0} m beside the pointer"); } kept();
                 }
                 if (all > 0) Console.WriteLine($"       {type}{(left ? ", left" : "")}: the sizes held {held} of {all} times");
@@ -521,7 +521,7 @@ internal static class ToolTest
                 finally { Sheet.Tight = false; }
             }
         });
-        // Only Shift + drag moves one ramp alone (owner, 27 December 2026: "shift+click drag should make asymetric moves only"). A plain pull moves all of its kind, also after a pull before it, and by as much where one was changed alone.
+        // Only Shift + drag moves one ramp alone (owner, 27 December 2026: "shift+click drag should make asymetric moves only"). A plain pull moves all of its kind, also after a pull before it, and by as much where one was changed alone. The end of a road always moves alone (owner, 29 December 2026).
         foreach (string type in Solver.Recipes.Select(r => r.name)) Test("tool: a plain pull moves all of its kind, " + type, () =>
         {
             var city = new FakeCity(); var c = Pick(type); var a = Aim.At(city, new V(), c); var first = Plan(city, c, a, type, type != "Half diamond"); if (first == null) return; int pulls = 0, twins = 0; var fits = new HashSet<string>(); var kinds = new List<string>();
@@ -531,7 +531,7 @@ internal static class ToolTest
                 // Four pulls of points in turn, the third with Shift. Each in two steps, as the tool asks while the mouse moves.
                 for (int n = 0; n < 5; n++)
                 {
-                    var all = kind(p); if (all.Count < 2) break; if (n == 0) kinds.Add(knob); var h = all[n % all.Count]; bool alone = n == 2; Drawn d = null; JObject said = null; var start = p; double by = 0;
+                    var all = kind(p); if (all.Count < 2) break; if (n == 0) kinds.Add(knob); var h = all[n % all.Count]; bool alone = n == 2 || knob == Settings.kStub; Drawn d = null; JObject said = null; var start = p; double by = 0;
                     foreach (double sign in new[] { 1.0, -1 })
                     {
                         var back = c.Keep(); foreach (double part in new[] { 2.0, 4 }) { by = part * sign; c.Drag(start, h, alone, h.value + by); var q = c.AskOn(a, start, true, 8); said = (JObject)q["settings"]; var r = Ask(city, q.ToString());
@@ -540,7 +540,7 @@ internal static class ToolTest
                             d = (bool)r["ok"] ? Drawn.Of(r["plans"][0], a, 0) : null; }
                         if (d != null) break; back();
                     }
-                    if (d == null) continue; pulls++; if (!alone) fits.Add(knob); var now = kind(d); foreach (var x in all)
+                    if (d == null) continue; pulls++; if (n != 2) fits.Add(knob); var now = kind(d); foreach (var x in all)
                     {
                         bool moves = !alone || x.own == h.own; string pull = $"{type}, pull {n + 1}{(alone ? " with Shift" : "")} of {h.own} by {by}"; double asked = (double)(said[x.own] ?? said[knob] ?? x.value), goes = (double)(said[h.own] ?? said[knob]) - h.value; var row = Sheet.Find(c.type, knob);
                         // At the end of the slider of one all stop, so that they stay as different as they were.
@@ -548,7 +548,7 @@ internal static class ToolTest
                         if (moves || knob != Settings.kOuter) Check(Math.Abs(asked - was - (moves ? goes : 0)) < 0.2, $"{pull}: {x.own} is to go {asked - was:0.0} m, not {(moves ? goes : 0):0.0}");
                         if (x.own == h.own) Check(Math.Abs(goes - by) < 0.2 || goes * by >= 0 && all.Any(z => Math.Min(Math.Abs(z.value + goes - row.least), Math.Abs(z.value + goes - row.most)) < 0.2), $"{pull}: goes {goes:0.0} m");
                         // What fits can be less than what was asked for, but opposite ramps are alike until one is changed alone.
-                        var y = now.FirstOrDefault(z => z.own == x.own); var twin = all.FirstOrDefault(z => z.own != x.own && Math.Abs(z.value - x.value) < 0.1 && (z.at.Flat + x.at.Flat).Length < 1); if (n >= 2 || twin.own == null || y.own == null) continue;
+                        var y = now.FirstOrDefault(z => z.own == x.own); var twin = all.FirstOrDefault(z => z.own != x.own && Math.Abs(z.value - x.value) < 0.1 && (z.at.Flat + x.at.Flat).Length < 1); if (n >= 2 || alone || twin.own == null || y.own == null) continue;
                         var other = now.FirstOrDefault(z => z.own == twin.own); if (other.own != null) { twins++; Check(Math.Abs(y.value - other.value) < 0.2, $"{pull}: {x.own} is {y.value:0.0} m and {twin.own} {other.value:0.0}"); }
                     }
                     p = d;
@@ -2020,7 +2020,7 @@ internal static class ToolTest
             foreach (bool ramp in new[] { false, true }) foreach (bool bend in new[] { false, true }) foreach (bool end in new[] { false, true }) foreach (bool alone in new[] { false, true }) foreach (bool turns in new[] { false, true }) foreach (string kind in new[] { null, "KIND_LOOP", "KIND_FLYOVER", "KIND_SWEEP", "KIND_RAMP" })
             {
                 var says = Hints.Of(ramp, bend, end, alone, turns, kind).Select(id => { Check(Catalog.HasText(id), id + ": no text"); return texts[$"{Catalog.kText}[{id}]"]; }).ToList(); var at = says.Select(x => Array.FindIndex(order, o => x.StartsWith(o, StringComparison.Ordinal))).ToList();
-                Check(at[0] == 0 && at.All(i => i >= 0) && at.Zip(at.Skip(1), (a, b) => a < b).All(x => x) && at.Contains(3), "one line for each action, in one order: " + string.Join(" | ", says)); Check((alone && !bend || ramp) == at.Contains(2), "Shift: " + string.Join(" | ", says)); Check((kind != null) == at.Contains(4), "its next kind: " + string.Join(" | ", says));
+                Check(at[0] == 0 && at.All(i => i >= 0) && at.Zip(at.Skip(1), (a, b) => a < b).All(x => x) && at.Contains(3), "one line for each action, in one order: " + string.Join(" | ", says)); Check((alone && !bend && !(end && turns) /* a road end always goes alone, so Shift changes nothing there */ || ramp) == at.Contains(2), "Shift: " + string.Join(" | ", says)); Check((kind != null) == at.Contains(4), "its next kind: " + string.Join(" | ", says));
             }
             // A flyover and an outer ramp differ only in what another kind can be.
             Check(Hints.Of(false, false, false, true, false, "KIND_SWEEP").Take(3).SequenceEqual(Hints.Of(false, false, false, true, false, null)), "two ramps, two hints");

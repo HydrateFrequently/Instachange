@@ -627,8 +627,8 @@ internal static class Checks
             var was = p.tool.Plan; var h = was.ends.First(x => x.own.EndsWith("A_ahead", StringComparison.Ordinal)); V u = h.at.Flat * (1 / h.at.Flat.Length), side = new V(u.z, -u.x); string what = $"{type}{(rough > 0 ? " on hills" : "")}";
             foreach (double by in new[] { 60.0, 200 })
             {
-                string no = Take(p, h.own, h.at.Flat + side * by); if (no != null) return $"{what}, {by}: {no}, {was.across:0} to {p.tool.Plan?.across:0}: {string.Join("; ", p.said)}"; p.said.Clear(); var now = p.tool.Plan; if (!p.Good) return $"{what}, {by}: red: {p.Why}";
-                foreach (var e in now.ends.Where(x => x.own != h.own)) { double off = (e.at.Flat - was.ends.First(x => x.own == e.own).at.Flat).Length; if (off > (rough > 0 ? 60 : 45)) return $"{what}, {by}: {e.own} moved {off:0} m"; /* the smallest grows a little for it */ }
+                string no = Take(p, h.own, h.at.Flat + side * by, type == "Turbine" && rough > 0 ? 80 : 25); /* a Turbine on hills would have to grow more for it, and then the other ends move */ if (no != null) return $"{what}, {by}: {no}, {was.across:0} to {p.tool.Plan?.across:0}: {string.Join("; ", p.said)}"; p.said.Clear(); var now = p.tool.Plan; if (!p.Good) return $"{what}, {by}: red: {p.Why}";
+                foreach (var e in now.ends.Where(x => x.own != h.own)) { double off = (e.at.Flat - was.ends.First(x => x.own == e.own).at.Flat).Length; if (off > 16) return $"{what}, {by}: {e.own} moved {off:0} m"; /* the smallest grows a little for it */ }
                 if (by < 200) continue; Func<Drawn, Dictionary<string, V>> far = d => d.roads.Where(r => r.track != "A+" && r.track != "A-" && r.track[0] != 'B' && !r.track.StartsWith("road", StringComparison.Ordinal)).GroupBy(r => r.track).ToDictionary(g => g.Key, g => g.SelectMany(r => r.curve).Select(x => x.Flat).OrderByDescending(x => x.Dot(u)).First());
                 // Where a ramp meets the bent highway it went aside with it, at each ramp that reaches there.
                 var before = far(was); double least = far(now).Where(x => before.TryGetValue(x.Key, out var b) && b.Dot(u) > 250 && x.Value.Dot(u) > 250).Select(x => (x.Value - before[x.Key]).Dot(side)).DefaultIfEmpty(999).Min(); if (Environment.GetEnvironmentVariable("SAY") != null) Console.WriteLine($"{what}: along {least:0}"); if (least < 5) return $"{what}: a ramp came along by only {least:0} m";
@@ -637,10 +637,10 @@ internal static class Checks
         return null;
     }
     /// <summary>Pulls one road end to a place, as a player does, and says what went wrong.</summary>
-    private static string Take(Player p, string own, V to)
+    private static string Take(Player p, string own, V to, double beside = 25)
     {
         p.See(p.tool.Target.at); p.Run(12); var h = (p.Points() ?? new List<Drawn.Handle>()).FirstOrDefault(x => x.own == own); if (h.own == null) return "no point at " + own; if (!p.Pull(h, to - h.at.Flat, 1)) return own + " can't be taken"; p.Rest();
-        var e = p.tool.Plan?.ends.FirstOrDefault(x => x.own == own) ?? default(Drawn.Handle); if (e.own == null) return own + " is gone"; return !p.Good || p.tool.AtLimit != null || p.tool.Legs == Legs.Straight ? null : (e.at.Flat - to).Length > 25 ? $"{own} ends {(e.at.Flat - to).Length:0} m beside the mouse" : null;
+        var e = p.tool.Plan?.ends.FirstOrDefault(x => x.own == own) ?? default(Drawn.Handle); if (e.own == null) return own + " is gone"; return !p.Good || p.tool.AtLimit != null || p.tool.Legs == Legs.Straight ? null : (e.at.Flat - to).Length > beside ? $"{own} ends {(e.at.Flat - to).Length:0} m beside the mouse" : null;
     }
 
     /// <summary>R, 28 December 2026: "straight means straight and it means legs can't be bent."</summary>
@@ -788,6 +788,33 @@ internal static class Checks
         return null;
     }
 
+    /// <summary>
+    /// R, 29 December 2026: "Dragging out one road very often causes the other ends to follow as if symetrical editing is applied somehow. Can't have that. makes the whole thing useless." All ends shared one length while the mouse was near the line. So for every type:
+    /// each kind of end pulled far out, aside and both, plain and with Shift, also when another one was pulled out before. The others stay where they are; a small interchange may grow by a few metres for a bend. Then another tile is clicked, and that begins with short ends.
+    /// Every second type stands on hills. ALL=1 prints how far they went, TYPE is one type. In four parts, which can run side by side.
+    /// </summary>
+    private static string OnlyOneEnd(int part)
+    {
+        bool all = Environment.GetEnvironmentVariable("ALL") != null; string one = Environment.GetEnvironmentVariable("TYPE"); int n = -1, late = 0;
+        foreach (string type in Catalog.Tiles.Where(t => t.type != null).Select(t => t.type))
+        {
+            n++; if (one == null ? n % 4 != part : type != one || part != 0) continue; int rough = n % 8 < 4 ? 0 : 5;
+            foreach (var (what, ahead, aside, shift, most) in new[] { ("out", 250.0, 0.0, false, 5.0), ("out with Shift", 250, 0, true, 5), ("aside", 0, 120, false, 16), ("aside with Shift", 0, -120, true, 16), ("far", 400, 300, false, 16), ("inward", -150, 0, false, 5) })
+            {
+                var p = new Player(Play.Land(rough, 5)); p.Pick(type); if (!p.Place(new V())) return type + " can't be placed"; if (!p.Good) break; p.See(p.tool.Target.at); p.Run(12); double general = p.tool.Plan.used.TryGetValue(Settings.kStub, out double l) ? l : 0; var told = new List<string>();
+                foreach (string own in p.tool.Plan.ends.GroupBy(e => e.leg[0]).Select(g => g.First().own).ToList()) // one of each road, one after the other, so the second finds the first one long
+                {
+                    var was = p.tool.Plan; var h = (p.Points() ?? new List<Drawn.Handle>()).FirstOrDefault(x => x.own == own); if (h.own == null) return $"{type}, {what}: no point at {own}"; if (!p.Pull(h, h.way * ahead + new V(h.way.z, -h.way.x) * aside, 0.5, shift)) return $"{type}, {what}: {own} can't be taken"; p.Rest();
+                    string no = OthersWent(p, was, own, all ? 9999 : most); if (no != null) return $"{type}{(rough > 0 ? " on hills" : "")}, {what}, {own}: {no}"; double off = was.ends.Where(e => e.own != own).Select(e => (p.tool.Plan.ends.First(o => o.own == e.own).at.Flat - e.at.Flat).Length).DefaultIfEmpty(0).Max(), miss = (p.tool.Plan.ends.First(e => e.own == own).at.Flat - h.at.Flat - h.way * ahead - new V(h.way.z, -h.way.x) * aside).Length;
+                    told.Add($"{own.Substring(own.IndexOf('@') + 1)} {off:0}, {miss:0} beside the mouse"); if (!all && aside == 0 && ahead > 0 && miss > 15 && ++late > 2 /* a busy computer runs out of time now and then */) return $"{type}, {what}, {own}: it ends {miss:0} m beside the mouse"; if (p.Choice.Fixed(Settings.kStub, out double now)) return $"{type}, {what}, {own}: the length of all ends is {now:0} now"; p.See(p.tool.Target.at); p.Run(12);
+                }
+                if (all) Console.WriteLine($"  {type}{(rough > 0 ? " on hills" : "")}, {what}: {string.Join("; ", told)}"); if (what != "out") continue;
+                string other = type == "Trumpet" ? "Semi-directional T" : "Trumpet"; p.Pick(other); p.Rest(); if (p.tool.Plan == null) return $"{type}, then {other}: nothing"; var longer = p.tool.Plan.ends.Where(e => e.value > 31).ToList(); if (longer.Count > 0) return $"{type}, then {other}: {longer[0].own} is {longer[0].value:0} m long";
+            }
+        }
+        return null;
+    }
+
     /// <summary>One pull with Shift made another road 300 to 770 m longer: far beyond their ends the two lines crossed, and the other road was built that far to pass over there (also in 6b64080e, before the bend; found on 28 December 2026).</summary>
     private static string ShiftOneEnd()
     {
@@ -797,7 +824,7 @@ internal static class Checks
             foreach (string own in new[] { ends.First(h => h.leg[0] == 'A').own, ends.First(h => h.leg[0] != 'A').own })
             {
                 var was = p.tool.Plan; var h = p.Points().First(x => x.own == own); if (!p.Pull(h, new V(h.way.z, -h.way.x) * by.Item1 + h.way * by.Item2, 0.5, true)) return $"{type}: {own} can't be taken"; p.Rest(); all++;
-                string no = OthersWent(p, was, own, by.Item1 == -300 ? 240 /* a ramp that gets too tight joins further out, by as much as Warp.kOut */ : 45); if (no != null) return $"{type}, {own} by {by}: {no}"; foreach (var x in was.used) if (x.Key.IndexOf('@') < 0 && p.tool.Plan.used.TryGetValue(x.Key, out double size) && Math.Abs(size - x.Value) > 1) return $"{type}, {own} by {by}: {x.Key} went from {x.Value:0.#} to {size:0.#}"; for (int i = 0; i < 3 && p.tool.Undoes == "step"; i++) { p.tool.Set("undo", 1); p.Rest(); }
+                string no = OthersWent(p, was, own, 16); if (no != null) return $"{type}, {own} by {by}: {no}"; foreach (var x in was.used) if (x.Key.IndexOf('@') < 0 && p.tool.Plan.used.TryGetValue(x.Key, out double size) && Math.Abs(size - x.Value) > 1) return $"{type}, {own} by {by}: {x.Key} went from {x.Value:0.#} to {size:0.#}"; for (int i = 0; i < 3 && p.tool.Undoes == "step"; i++) { p.tool.Set("undo", 1); p.Rest(); }
             }
         }
         return all < 30 ? $"only {all} pulls" : null;
@@ -809,7 +836,7 @@ internal static class Checks
         foreach (string type in new[] { "Cloverleaf", "Stack", "Trumpet", "Diamond" }) foreach (bool shift in new[] { false, true }) foreach (int side in new[] { 1, -1 })
         {
             var p = new Player(new FakeCity()); p.Pick(type); if (!p.Place(new V())) return type + " can't be placed"; p.See(new V()); p.Rest(); var h = p.Points().First(x => x.knob == Settings.kStub && x.leg == "A_ahead"); double far = h.at.Flat.Length + 250; V to = h.way * far + new V(h.way.z, -h.way.x) * (far * 0.25 * side); var was = p.tool.Plan; string what = $"{type}{(shift ? " with Shift" : "")}, side {side}";
-            if (!p.Pull(h, to - h.at.Flat, 1, shift)) return what + ": can't be taken"; p.Rest(); if (!p.Good) return what + ": red: " + p.Why; var d = p.tool.Plan; var e = d.ends.First(x => x.own == h.own); if ((e.at.Flat - to).Length > 15) return $"{what}: {(e.at.Flat - to).Length:0} m beside the mouse"; string no = OthersWent(p, was, h.own, 45); if (no != null) return what + ": " + no;
+            if (!p.Pull(h, to - h.at.Flat, 1, shift)) return what + ": can't be taken"; p.Rest(); if (!p.Good) return what + ": red: " + p.Why; var d = p.tool.Plan; var e = d.ends.First(x => x.own == h.own); if ((e.at.Flat - to).Length > 15) return $"{what}: {(e.at.Flat - to).Length:0} m beside the mouse"; string no = OthersWent(p, was, h.own, 16); if (no != null) return what + ": " + no;
             var tip = d.roads.Where(r => r.track == "A+").SelectMany(r => new[] { (r.curve[0], r.curve[1]), (r.curve[3], r.curve[2]) }).OrderBy(x => (x.Item1.Flat - e.at.Flat).Length).First(); V on = tip.Item1.Flat - tip.Item2.Flat; double turned = Math.Atan2(on.Dot(new V(h.way.z, -h.way.x)), on.Dot(h.way)) * side * 180 / Math.PI;
             if (shift ? Math.Abs(turned) > 6 : turned < 22) return $"{what}: its end has turned by {turned:0} degrees";
         }

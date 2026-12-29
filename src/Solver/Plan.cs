@@ -654,7 +654,7 @@ namespace RampSolver
         /// Ends the highways and roads a little after the last thing that needs them: a ramp, an extra lane, or a bridge that has to come down.
         /// After that a carriageway eases over to where its leg wants it. node: where such a road may end, for one that is there already: gets the road, a
         /// distance and a direction, and gives the next such distance. aside: how far to its right the old road lies there. into: the lanes that the old road has in
-        /// this direction when it is one road for both, otherwise 0. shown: Plan.rests of the plan that is shown now, so that new roads end where they do there (see Rest). moving: that one is being changed. stay: only one leg bends, so the others end no nearer than there.
+        /// this direction when it is one road for both, otherwise 0. shown: Plan.rests of the plan that is shown now, so that new roads end where they do there (see Rest). moving: that one is being changed. stay: only one end moves, so the others stay there as long as they can.
         /// </summary>
         public void Trim(Func<Track, double, int, double> node = null, Func<Track, double, double> aside = null, Func<Track, int> into = null, IReadOnlyDictionary<string, double[]> shown = null, bool moving = false, bool stay = false)
         {
@@ -674,7 +674,8 @@ namespace RampSolver
                             // An end that was pulled counts from there also when it is let go, or it would jump then.
                             Func<int, bool> own = end => moving || along || Math.Abs(Asked(Stub(t, end)) - kLeast) > 0.05; bool on = own(-1), off = own(1); lo = Rest(t, -1, lo, least, was[0] + least - was[2], on, along); hi = Rest(t, 1, hi, most, was[1] + most - was[3], off, along);
                             if (limits.legToGround < 0.5 && limits.levelEnds > 0) { if (!on) lo = Even(t, -1, lo); if (!off) hi = Even(t, 1, hi); }
-                            if (stay) { lo = Math.Min(lo, was[0]); hi = Math.Max(hi, was[1]); }
+                            // Only one end moves. The others stay in their place also when the ramps come nearer to them, as long as a short piece is left.
+                            if (stay) { lo = Math.Min(lo + Math.Max(0, Stands(t, -1) - kNear), was[0]); hi = Math.Max(hi - Math.Max(0, Stands(t, 1) - kNear), was[1]); }
                         }
                         rests[t.name] = new[] { lo, hi, least, most };
                     }
@@ -770,6 +771,8 @@ namespace RampSolver
             return r;
         }
         private const double kRests = 0.3, kFree = 12;
+        /// <summary>The shortest piece that an end keeps after the last thing that needs its road, while another end is pulled: shorter, and the last lane would go on to the end.</summary>
+        private const double kNear = Pieces.kShortest + 1;
 
         /// <summary>How long the piece of the two-way road is that a new highway closes into.</summary>
         public const double kStub = 48;
