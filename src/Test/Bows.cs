@@ -19,7 +19,7 @@ namespace Instachange
         public sealed class Act { public string kind, name; public P at; public V[] by; public V from, way; public double seconds, value; public bool alone; }
 
         /// <summary>What stands there after it. grabbed: the pointer found the point. said: what stood beside the pointer before it let go. wait: seconds from letting go until it was there.</summary>
-        public sealed class Now { public Edits.State state; public IReadOnlyList<Drawn.Handle> handles; /* how it is turned, the angle between the roads, and how much the first road bends ahead and behind */ public double rotation, angle, ahead, behind; public bool grabbed; public string said; public double? wait; public Drawn plan => state.plan;
+        public sealed class Now { public Edits.State state; public IReadOnlyList<Drawn.Handle> handles; /* how it is turned, the angle between the roads, and how much the first road bends ahead and behind */ public double rotation, angle, ahead, behind; public bool grabbed; public string said; public double? wait; /* why that shape would not do where the interchange lies now, or null when it would. Only outside the game, which has hills */ public Func<Drawn, string> kept; public Drawn plan => state.plan;
             /// <summary>The settings change with the next pull, so what is needed of them is copied.</summary>
             public Now(Choice c) { rotation = c.rotation; angle = c.angle; ahead = c.BendOf(false, false); behind = c.BendOf(false, true); }
         }
@@ -85,7 +85,7 @@ namespace Instachange
         /// <summary>The other ends stay, nothing turns, and no ramp of a kind differs from the others.</summary>
         private void Rest(string what, Now was, Now n, string own, double stays = kStays)
         {
-            var off = was.plan.ends.Where(e => e.own != own).Select(e => { var o = Of(n.plan, e.own); return new { e.own, off = o.own == null ? 1e6 : (o.at.Flat - e.at.Flat).Length }; }).OrderByDescending(x => x.off).FirstOrDefault(); if (off != null) Is(what + ": the other ends stay", off.off <= stays, $"{off.own} by {N(off.off)} m");
+            var off = was.plan.ends.Where(e => e.own != own).Select(e => { var o = Of(n.plan, e.own); return new { e.own, off = o.own == null ? 1e6 : (o.at.Flat - e.at.Flat).Length }; }).OrderByDescending(x => x.off).FirstOrDefault(); if (off != null) Is(what + ": the other ends stay", off.off <= Math.Max(stays, kBeside + (n.plan.across - was.plan.across) / 2) /* a pull that needs more room makes all of it grow, and then each end goes out by half of that */, $"{off.own} by {N(off.off)} m");
             Is(what + ": no road turns", n.rotation == was.rotation && n.angle == was.angle); string uneven = Edits.Uneven(was.plan, n.plan); Is(what + ": right turns and loops stay alike", uneven == null, uneven);
         }
 
@@ -235,15 +235,15 @@ namespace Instachange
             const double kPixels = 160, kDegrees = 0.36; yield return Fresh(type); yield return new Act { kind = "aim", name = type }; var was = m_Now(); if (was.plan == null) { Is("it is shown at the pointer", false, Why(was)); yield break; } double r = was.rotation; Func<double, double, bool> near = (x, y) => { double d = Math.Abs(Choice.Turn(x - y)); return Math.Min(d, 360 - d) < 1.5; };
             yield return new Act { kind = "turn", value = kPixels }; var n = m_Now(); Is("the right button turns it before it is placed", near(n.rotation, r + kPixels * kDegrees), $"{N(r)} to {N(n.rotation)} degrees"); yield return new Act { kind = "place" }; n = m_Now(); if (!n.state.placed || n.plan == null) { Is("it can be placed", false, Why(n)); yield break; } Is("placed it stays turned", near(n.rotation, r + kPixels * kDegrees), N(n.rotation) + " degrees");
             var start = n; var h = End(n); if (h.knob == null) { Is("there is an end to pull", false); yield break; } V at = n.plan.aim.at; yield return Pull(h, Aside(Unit(h.at.Flat - at)) * 150); was = m_Now(); if (!Fits("an end pulled to the side", was)) yield break; r = was.rotation;
-            foreach (double by in new[] { 40.0, 130 }) { yield return Set("rotation", r + by); n = m_Now(); Around($"the slider by {N(by)} degrees", was, n, by); }
-            yield return new Act { kind = "turn", value = -100 }; n = m_Now(); Is("the right button turns it once it is placed", near(n.rotation, r + 130 - 100 * kDegrees), N(n.rotation) + " degrees"); Around("the right button", was, n, 130 - 100 * kDegrees); yield return Picture("turned"); foreach (var a in Back("turned", start)) yield return a;
+            double from = 0; foreach (double by in new[] { 40.0, 130 }) { yield return Set("rotation", r + by); n = m_Now(); if (Around($"the slider by {N(by)} degrees", was, n, by - from)) { was = n; from = by; } }
+            yield return new Act { kind = "turn", value = -100 }; n = m_Now(); Is("the right button turns it once it is placed", near(n.rotation, r + 130 - 100 * kDegrees), N(n.rotation) + " degrees"); Around("the right button", was, n, 130 - 100 * kDegrees - from); yield return Picture("turned"); foreach (var a in Back("turned", start)) yield return a;
         }
 
-        /// <summary>All ends and roads lie where the turn takes them.</summary>
-        private void Around(string what, Now was, Now n, double by)
+        /// <summary>All ends and roads lie where the turn takes them. True where the land did not take the shape as it was: from there on the new one counts.</summary>
+        private bool Around(string what, Now was, Now n, double by)
         {
-            Is(what + ": it fits", n.state.good, n.state.good ? null : Why(n)); if (n.plan == null) return; V at = was.plan.aim.at; double a = by * Math.PI / 180; Func<V, V> to = p => { V v = p - at; return at + new V(v.x * Math.Cos(a) + v.z * Math.Sin(a), v.z * Math.Cos(a) - v.x * Math.Sin(a)); };
-            double ends = was.plan.ends.Max(e => { var o = Of(n.plan, e.own); return o.own == null ? 1e6 : (o.at.Flat - to(e.at.Flat)).Length; }); Is(what + ": the ends turn along", ends <= 6, N(ends) + " m off"); double off = Off(was.plan, n.plan, t => true, out string most, to); Is(what + ": the roads keep their shape", off <= kStays, off > 0 ? $"{most} by {N(off)} m" : null);
+            Is(what + ": it fits", n.state.good, n.state.good ? null : Why(n)); if (n.plan == null) return false; V at = was.plan.aim.at; double a = by * Math.PI / 180; Func<V, V> to = p => { V v = p - at; return at + new V(v.x * Math.Cos(a) + v.z * Math.Sin(a), v.z * Math.Cos(a) - v.x * Math.Sin(a)); };
+            double ends = was.plan.ends.Max(e => { var o = Of(n.plan, e.own); return o.own == null ? 1e6 : (o.at.Flat - to(e.at.Flat)).Length; }); if (ends > 6 && n.kept?.Invoke(was.plan) is string why) { m_Say(what + ": another size", null, "the one before would not do there: " + why); return true; } Is(what + ": the ends turn along", ends <= 6, N(ends) + " m off"); double off = Off(was.plan, n.plan, t => true, out string most, to); Is(what + ": the roads keep their shape", off <= kStays, off > 0 ? $"{most} by {N(off)} m" : null); return false;
         }
     }
 }

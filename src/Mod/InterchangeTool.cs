@@ -540,8 +540,8 @@ namespace Instachange
             if (m_Aim == null) { Cut(); return; }
             if (Fresh || m_TurnFrom != null || m_Dragged != null || Now - m_MovedAt < kRest) { if (!Fresh) Cut(); return; }
             if (m_Asked != null && !m_Aim.Same(m_Asked) && (m_Aim.at - m_Asked.at).Length > 2) { choice.LetGo(); m_Planner.ForgetMarks(); if (m_Aim.Joins(choice) != m_Asked.Joins(choice)) choice.ForgetOwn(); } // another place needs other sizes, and with the best type a road needs other types than a highway
-            choice.between = choice.Between(m_Aim); m_Asked = m_Aim; m_Changed = m_Cut = false; m_Round = 0; m_Old = Plan ?? m_Old; m_Trials.Clear(); var shown = m_Placed && m_Old != null && m_Old.aim.Near(m_Aim) ? m_Old : null; var q = choice.AskOn(m_Aim, shown, false, m_Wait.Seconds(Now, kSeconds)); if (!m_Wait.On) q["seconds"] = m_Span.Seconds(Now, kSeconds, (bool?)q["nearest"] == true);
-            if (m_Wait.On && (m_Reached != null || m_Home != null)) { q["nearest"] = false; if (m_Short) q["hurry"] = true; } // there is a shape to go back to, so one that doesn't fit is not looked for
+            choice.between = choice.Between(m_Aim); m_Asked = m_Aim; m_Changed = m_Cut = false; m_Round = 0; m_Old = Plan ?? m_Old; m_Trials.Clear(); var shown = m_Placed && m_Old != null && m_Old.aim.Near(m_Aim) ? m_Old : null; var q = choice.AskOn(m_Aim, shown, false, m_Wait.Seconds(Now, kSeconds) + (First ? kMore * Calm.s_Wait.value : 0) /* see Late */); if (!m_Wait.On) q["seconds"] = m_Span.Seconds(Now, kSeconds, (bool?)q["nearest"] == true);
+            if (m_Wait.On && (m_Reached != null || m_Home != null)) { q["nearest"] = false; if (m_Short || First) q["hurry"] = true; } // there is a shape to go back to, so one that doesn't fit is not looked for
             // A shape that was here before with the same settings comes back at once, for instance after a reset.
             var kept = shown == null && Keeps(m_Aim) ? m_Fixed : null; m_AskedFixed = kept != null;
             // With the size locked it is the same shape everywhere, or it is red.
@@ -601,7 +601,9 @@ namespace Instachange
         /// <summary>While nothing else is looked for, looks which squares of the panel fit. The shape of one that is clicked later is known then.</summary>
         private void Suit()
         {
-            if (!(m_Advanced || m_Placed) || m_Aim == null || m_Dragged != null || m_TurnFrom != null || m_Relax || m_Planner.Busy || Now < m_SuitsNext) return; m_SuitsNext = Now + 0.25f;
+            if (!(m_Advanced || m_Placed) || m_Aim == null) return;
+            if (m_Dragged != null || m_TurnFrom != null || m_Relax || m_Planner.Busy) { m_SuitsNext = Now + (m_Advanced ? 0 : 1); return; } // the next pull comes soon, and on a slow computer it had to wait for this
+            if (Now < m_SuitsNext) return; m_SuitsNext = Now + 0.25f;
             string told = choice.Told(); if (told != m_SuitsFor || m_SuitsAt != m_Aim)
             {
                 m_SuitsFor = told; m_SuitsAt = m_Aim; m_Suiting = Preset.Of(choice.IsMixed ? m_Prefab?.tile.type : choice.type?.name).Where(x => x.Fits(choice, m_Aim)).Select(x => new KeyValuePair<Preset, Preset.Shape>(x, choice.Like(x, m_Aim))).Where(x => x.Value != null).ToList();
@@ -788,7 +790,7 @@ namespace Instachange
             if (m_Bow is Bow b)
             {
                 // It bends as far as it can, as it would have in a slow pull. Where only the time ran out, the same place is tried once more: on a busy computer it stopped halfway otherwise, though all of it fits.
-                bool late = !b.again && m_Wait.Spent(Now); if (MayGoOn && (late || b.tries-- > 0 && (b.to - b.from).Length > kBowTo)) { if (late) b.again = true; else b.to = (b.from + b.to) * 0.5; m_Bow = b; b.back(); choice.Arch(m_DragPlan, b.end, m_Aim.at, b.to, b.end.value, true, null); choice.Stays(); m_Relax = m_Short = false; m_Trials.Clear(); Change(); m_MovedAt -= kRest; m_Wait.Begin(Now); return; }
+                bool spent = m_Wait.Spent(Now), late = !b.again && (spent || First && !m_Short) && MayGoOn, half = !late && (MayGoOn || spent && b.tries == kTries) /* on a slow computer once, however late it is, or the whole pull is lost */ && b.tries-- > 0 && (b.to - b.from).Length > kBowTo; if (late || half) { if (late) b.again = true; else b.to = (b.from + b.to) * 0.5; m_Bow = b; b.back(); choice.Arch(m_DragPlan, b.end, m_Aim.at, b.to, b.end.value, true, null); choice.Stays(); m_Relax = m_Short = false; m_Trials.Clear(); Change(); m_MovedAt -= kRest; m_Wait.Begin(Now); return; }
                 m_Bow = null;
             }
             if (m_Reached == m_DragPlan) { if (m_Counted) m_Steps.Drop("drag"); m_Start(); return; }
@@ -798,6 +800,11 @@ namespace Instachange
         /// <summary>A leg that was let go where nothing fits: its end, the last place that fitted and what brings that back, where it was asked to go, how often half of the way is still tried, and whether all of it was tried again.</summary>
         private struct Bow { public Drawn.Handle end; public V from, to; public Action back; public int tries; public bool again; }
         private Bow? m_Bow;
+        /// <summary>
+        /// The first try after a leg was let go. It is a quick one, as those during the pull were: it finds the shape that they have shown already. The thorough one can need most of the second on a slow computer, and then the pull was lost.
+        /// It comes second, where the quick one refuses.
+        /// </summary>
+        private bool First => m_Bow is Bow b && !b.again && b.tries == kTries;
         private const int kTries = 3; private const double kBowTo = 20;
 
         /// <summary>The time after letting go, and the shape that it went back to.</summary>
@@ -806,6 +813,8 @@ namespace Instachange
         private double m_LetGo;
         /// <summary>A second try and each step of growing get a new second. So that they don't add up, none begins later than a little after the first one (owner: one second is the limit), and no pull takes much more than two.</summary>
         private bool MayGoOn => Now - m_LetGo < 1.2 * Calm.s_Wait.value;
+        /// <summary>How much longer the first try of a pulled leg may take, as a part of the usual wait.</summary>
+        private const double kMore = 0.7;
         private Drawn m_Home;
         /// <summary>The shape was still behind the mouse when it was let go. So the solver has mostly refused that place already, and a refusal should come quickly.</summary>
         private bool m_Short;
@@ -814,7 +823,13 @@ namespace Instachange
         private void Late()
         {
             if (!m_Wait.On || m_Dragged != null) return; bool busy = m_Relax || !Fresh || m_Planner.Busy; if (!busy && m_Reached == null) { m_Wait.Stop(); return; } if (!busy) return;
-            if (m_Reached != null) { if (m_Wait.Back(Now)) { m_Planner.Stop(); GoBack(); } return; }
+            if (m_Reached != null)
+            {
+                if (!m_Wait.Back(Now)) return;
+                // On a slow computer the first try of a pulled leg goes on for a while. Stopping it only to ask the same once more would throw away what it has done, and the new one had to wait for it besides.
+                if (First && m_Planner.Busy && m_Bow is Bow b) { b.again = true; m_Bow = b; m_Wait.Begin(Now - (1 - kMore) * Calm.s_Wait.value); return; }
+                m_Planner.Stop(); GoBack(); return;
+            }
             if (!m_Wait.Over(Now)) return; m_Relax = false; if (m_Home == null || !Fresh) return; m_Planner.Stop(); choice.Settle(); m_Trials.Take(new List<Drawn> { m_Home }, true); m_Wait.Stop();
         }
 

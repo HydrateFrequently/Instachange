@@ -11,13 +11,24 @@ internal static class Bowed
     /// <summary>Player.Rest looks on for about so many seconds after nothing changes any more.</summary>
     private const double kCalm = 0.15;
 
+    /// <summary>Why the land doesn't take that shape as the interchange lies now, with its bridges or with others: a limit that it would break. Null when it would fit.</summary>
+    private static string Kept(Player p, Drawn plan)
+    {
+        string why = null; foreach (bool first in new[] { true, false })
+        {
+            var asked = Api.Solve(p.Choice.AskKept(p.tool.Target, plan, 4, first).ToString(), null, default); while (!asked.IsCompleted) p.Frame(); var o = Newtonsoft.Json.Linq.JObject.Parse(asked.Result); var got = o["plans"].FirstOrDefault();
+            if (got != null && !(bool)got["steeper"]) return null; why = got != null ? "steeper than usual" : (string)o["refused"]?.FirstOrDefault()?["text"] ?? why;
+        }
+        return why;
+    }
+
     public static int Run(string[] args)
     {
         string only = args.Length > 1 && args[1] != "all" ? args[1] : ""; double rough = args.Length > 2 ? double.Parse(args[2], System.Globalization.CultureInfo.InvariantCulture) : 0; int wrong = 0, all = 0; bool say = Environment.GetEnvironmentVariable("SAY") != null;
         foreach (var c in Bows.All().Where(c => c.Key.Contains(only, StringComparison.Ordinal)))
         {
             Player p = null; Hand hand = null; bool grabbed = true; string said = null; double? wait = null; var clock = Stopwatch.StartNew(); double high = 0; var city = Play.Land(rough, 5);
-            Func<Bows.Now> now = () => new Bows.Now(p.Choice) { state = new Edits.State { plan = p.tool.Plan, told = p.Choice.Told(), refused = p.tool.Refused?.said ?? p.tool.Refused?.title, good = p.Good, placed = p.tool.Placed, rests = !p.Searching, steps = p.Get<Steps>("m_Steps").Count }, handles = p.Points().Where(h => h.knob != RampSolver.Pull.kAside).ToList(), grabbed = grabbed, said = said, wait = wait };
+            Func<Bows.Now> now = () => new Bows.Now(p.Choice) { state = new Edits.State { plan = p.tool.Plan, told = p.Choice.Told(), refused = p.tool.Refused?.said ?? p.tool.Refused?.title, good = p.Good, placed = p.tool.Placed, rests = !p.Searching, steps = p.Get<Steps>("m_Steps").Count }, handles = p.Points().Where(h => h.knob != RampSolver.Pull.kAside).ToList(), grabbed = grabbed, said = said, wait = wait, kept = rough > 0 ? plan => Kept(p, plan) : (Func<Drawn, string>)null };
             Action<string, bool?, string> tell = (what, ok, detail) => { all++; if (ok == false) wrong++; if (ok != true || say) Console.WriteLine($"{(ok == null ? "look " : ok.Value ? "      " : "WRONG")} {c.Key}: {what}{(string.IsNullOrEmpty(detail) ? "" : ": " + detail)}"); };
             Action<string> shown = type => { p = new Player(city); p.tool.Set("reset", 1); p.Pick(type); p.See(new V()); hand = new Hand { at = new P(new V(), city.Ground(new V())) }; p.tool.hand = hand; p.Rest(); };
             foreach (var a in c.Value(new Bows(now, tell)))
