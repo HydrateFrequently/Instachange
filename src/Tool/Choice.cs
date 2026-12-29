@@ -208,7 +208,7 @@ namespace Instachange
         private void Along(string what, string knob, Drawn plan)
         {
             if (m_KinFor != what) { m_KinFor = what; m_Other = knob != Settings.kOuter; m_SetOwn = null; m_KinWas = Kin(plan); m_UsedWas = new Dictionary<string, double>(plan.used); m_InWas = m_KinWas.Where(x => Inside(plan, x.Key)).ToDictionary(x => x.Key, x => x.Value); m_InAt = m_InWas.ToDictionary(x => x.Key, x => Loop(plan)); m_StaysIn = new Dictionary<string, double>(); m_StaysAt = new Dictionary<string, double>(); m_OwnWas = m_Own.Where(x => m_KinWas.ContainsKey(x.Key) && !x.Key.StartsWith(knob + "@", StringComparison.Ordinal)).ToDictionary(x => x.Key, x => x.Value); m_WentAlong = new Dictionary<string, double>(); m_Stay = false; }
-            m_Times = m_Deeper = m_Tried = 0; m_Stay = false; // each step of a pull tries it anew
+            m_Times = m_Deeper = m_Tried = 0; m_Stay = m_Retried = false; // each step of a pull tries it anew
         }
         private Dictionary<string, double> m_UsedWas;
         /// <summary>The right turns that ran inside their loops when this change began, with the last place where they did. And those that stay there, because further out there is none.</summary>
@@ -261,6 +261,8 @@ namespace Instachange
         public bool Learn(Drawn plan)
         {
             if (Unfolds(plan)) return true;
+            // In a pull the place from its beginning can be the one that doesn't fit, because the others are far from there by now. This answer says where they are, so it is tried once more from it.
+            if (m_Stay && m_StayMoving && m_Moving && !m_Retried && Loses(plan)) { m_Retried = true; m_Stay = m_StayMoving = false; m_Times = 0; }
             if (m_Stay && m_StayMoving && !m_Moving) { m_Stay = m_StayMoving = false; m_Times = 0; } // given up during the pull, where time is short. Once it is let go there is more
             if (m_KinFor == null || m_Stay || m_OwnWas.Count == 0 || plan == null || plan.Broken || m_Times >= 2) return false; var now = Kin(plan); bool more = false;
             foreach (var own in m_OwnWas)
@@ -273,6 +275,20 @@ namespace Instachange
             }
             if (more) m_Times++; return more;
         }
+        private bool m_Retried;
+        /// <summary>
+        /// In this shape a ramp is no longer as far from the others of its kind as the player put it with Shift, though the change was one of another size. Such a shape may show on the way, but it is not one to stay with or
+        /// to go back to: on a busy computer the time ran out before the next question, and the difference was gone (29 December 2026). One that stays inside its loop because there is no place further out doesn't count.
+        /// </summary>
+        public bool Loses(Drawn plan)
+        {
+            if (m_KinFor == null || m_OwnWas == null || m_OwnWas.Count == 0 || plan == null || plan.Broken) return false; var now = Kin(plan);
+            return m_OwnWas.Keys.Any(own => m_Own.ContainsKey(own) && !m_StaysIn.ContainsKey(own) && now.TryGetValue(own, out double at) && Went(plan, now, own, out double all) && Math.Abs(all - (at - m_KinWas[own])) > 2 && Math.Abs(Lay(own) - m_KinWas[own]) > 1);
+        }
+        /// <summary>Where most of its kind lay when the change began.</summary>
+        private double Lay(string own) { string kind = own.Substring(0, own.IndexOf('@') + 1); var lay = m_KinWas.Where(x => x.Key.StartsWith(kind, StringComparison.Ordinal)).Select(x => x.Value).OrderBy(x => x).ToList(); return lay[(lay.Count - 1) / 2]; }
+        /// <summary>The last question again is only to take single ramps along.</summary>
+        public bool Learnt { get; private set; }
         /// <summary>That change is over, or was taken back.</summary>
         public void NoKin() { m_KinFor = null; m_Kin = null; }
         /// <summary>
@@ -650,7 +666,7 @@ namespace Instachange
         /// </summary>
         public bool Again(Drawn plan, string said, bool late = false)
         {
-            m_Grew = false;
+            m_Grew = Learnt = false;
             if (m_Step < 0 || m_Held == null && m_Firm == null || Calm.s_Like == Calm.Like.First) return false; // 0.1.0 had no sizes that give way
             if (Outdone(plan))
             {
@@ -658,7 +674,7 @@ namespace Instachange
                 if (!late && m_Firm != null && m_Held != m_Firm) { m_Held = m_Firm; m_Swapped = m_FirmSwapped; m_First = false; m_Step = 0; m_Part = 0; m_Fits = -1; return true; }
                 plan = null;
             }
-            if (plan != null ? Learn(plan) : Unlearn(said, late: late)) return true;
+            if (plan != null ? Learnt = Learn(plan) : Unlearn(said, late: late)) return true;
             if (plan == null && m_Firm == null && Grow(said)) return true; // before anything else is laid anew, because after letting go there is time for only one or two searches
             // First without the right turns that go along: then those are laid anew, also with other radii, before any other size gives way for them.
             if (plan == null && TurnsFirst) { m_Went = false; m_Free = true; return true; }

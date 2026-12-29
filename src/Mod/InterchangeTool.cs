@@ -463,9 +463,9 @@ namespace Instachange
             Turn(over); Point(hit, ray, pressed); if (m_Dragged != null && !m_Click && !m_Still && Calm.s_Like != Calm.Like.First) Follow(false); Ask();
 
             Mend(); Timed(); Late(); if (choice.Switching && Fresh && !m_Planner.Busy) Switched();
-            else if (m_Relax && Fresh && !m_Planner.Busy) { m_Relax = !Firmly && choice.Again(m_Planner.Refused == null ? m_Trials.Now ?? m_Planner.Near : null, m_Planner.Refused?.said, !m_Wait.On && m_Span.Over(Now)); if (m_Relax) { Change(); m_MovedAt -= kRest; if (choice.Grew && m_Wait.On && MayGoOn) m_Wait.Begin(Now); } }
+            else if (m_Relax && Fresh && !m_Planner.Busy) { m_Relax = !Firmly && choice.Again(m_Planner.Refused == null ? m_Trials.Now ?? m_Planner.Near : null, m_Planner.Refused?.said, !m_Wait.On && m_Span.Over(Now)); if (m_Relax) { Change(); m_MovedAt -= kRest; if ((choice.Grew || choice.Learnt) && m_Wait.On && MayGoOn) m_Wait.Begin(Now); } }
             // With "Auto change all" nothing is held, so Again has no say, and a ramp with a size of its own goes along here.
-            else if (!m_Relax && !choice.Holds && m_Placed && m_Dragged == null && Fresh && !m_Planner.Busy && m_Trials.Done && (m_Trials.Now == null || m_Trials.Now != m_Learned)) { m_Learned = m_Trials.Now; if (m_Learned != null ? choice.Learn(m_Learned) : m_Planner.Refused != null && choice.Unlearn(m_Planner.Refused.said)) { Change(); m_MovedAt -= kRest; } }
+            else if (!m_Relax && !choice.Holds && m_Placed && m_Dragged == null && Fresh && !m_Planner.Busy && m_Trials.Done && (m_Trials.Now == null || m_Trials.Now != m_Learned)) { m_Learned = m_Trials.Now; if (m_Learned != null ? choice.Learn(m_Learned) : m_Planner.Refused != null && choice.Unlearn(m_Planner.Refused.said)) { Change(); m_MovedAt -= kRest; if (m_Learned != null && m_Wait.On && MayGoOn) m_Wait.Begin(Now); } }
             Connect(); Return(); Lock(); Weigh(); var why = Refused; if (why != null && why.said != m_Told) { m_Told = why.said; Mod.log.Info($"Nothing fits: {why.said ?? why.title}{(choice.Holds ? " (with the other sizes held)" : "")}"); }
             var plan = Fresh && !m_Turned ? Plan : null; Suit(); Mark(plan); Touch(plan); Paint(plan);
             bool build = m_BuildNow && Shown && plan == m_Preview; m_BuildNow = false;
@@ -794,13 +794,14 @@ namespace Instachange
         private Action m_BackTo;
         /// <summary>The pull is a step of its own for Undo.</summary>
         private bool m_Counted;
-        private void Reached() { if (m_Live.Broken || Calm.s_Like != Calm.Like.Now) return; var kept = choice.Keep(); var was = m_Aim; m_Reached = m_Live; m_BackTo = () => { kept(); m_Aim = was; }; }
+        private void Reached() { if (m_Live.Broken || Calm.s_Like != Calm.Like.Now || choice.Loses(m_Live)) return; var kept = choice.Keep(); var was = m_Aim; m_Reached = m_Live; m_BackTo = () => { kept(); m_Aim = was; }; }
 
         /// <summary>Let go where nothing fits, whatever gives way, it goes back to the last shape that did, instead of on to one that looks quite different and is red.</summary>
         private void Return()
         {
-            if (m_Else != null && m_Dragged == null && !m_Relax && Fresh && !m_Planner.Busy && m_Trials.Done) { bool none = Plan == null; m_Else = null; if (none) { m_Reached = m_DragPlan; GoBack(); return; } }
-            if (m_Reached == null || m_Dragged != null || m_Relax || !Fresh || m_Planner.Busy || !m_Trials.Done) return; if (m_Trials.Now != null && !m_Trials.Now.Broken) { m_Reached = null; return; }
+            if (m_Else != null && m_Dragged == null && !m_Relax && Fresh && !m_Planner.Busy && m_Trials.Done) { bool none = Plan == null || choice.Loses(Plan); m_Else = null; if (none) { m_Reached = m_DragPlan; GoBack(); return; } }
+            if (m_Dragged != null || m_Relax || !Fresh || m_Planner.Busy || !m_Trials.Done) return; bool loses = m_Trials.Now != null && choice.Loses(m_Trials.Now);
+            if (m_Reached == null) { if (loses && m_Home != null && m_Trials.Now != m_Home) m_Trials.Take(new List<Drawn> { m_Home }, true); return; } if (m_Trials.Now != null && !m_Trials.Now.Broken && !loses) { m_Reached = null; return; }
             GoBack();
         }
         /// <summary>What was grabbed, where a pull that fits nowhere still shows its red shape: the end of a road, and an interchange that was red before. In the short time after letting go the search may not even find a red one. Then this comes back, so that the map never stays empty.</summary>

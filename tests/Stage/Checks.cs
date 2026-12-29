@@ -304,13 +304,19 @@ internal static class Checks
     }
 
     /// <summary>Larger loops push the outer ramps out, and the one with a size of its own stayed behind (second review of 0.2.0). Also when "Auto change all" is on, and with the slider of the loops. The slider of the pushed size begins at where they lie.</summary>
+    /// <summary>A pull with Shift that holds still until the ramp has followed for the most part: on a busy computer it moves nothing otherwise, and then there is no difference to keep.</summary>
+    private static bool Held(Player p, Drawn.Handle h, V by, double seconds, double least = 15)
+    {
+        if (!p.Pull(h, by, seconds, true, false)) return false; double end = UnityEngine.Time.realtimeSinceStartup + 20; Func<double> gone = () => p.Points().Where(x => x.own == h.own && x.knob == h.knob).Select(x => Math.Abs(x.value - h.value)).FirstOrDefault();
+        while (gone() < least && UnityEngine.Time.realtimeSinceStartup < end) p.Frame(); p.Hold(false); p.Frame(); p.Keys(false, false); p.Rest(); return true;
+    }
     private static string Along()
     {
         foreach (int how in new[] { 0, 1, 2 })
         {
             var p = new Player(Play.Land(0, 5)); p.Pick("Cloverleaf"); if (!p.Place(new V(0, 0))) return "not placed"; Func<string, List<Drawn.Handle>> all = knob => { p.See(p.tool.Target.at); p.Run(12); return p.Points().Where(h => h.knob == knob).OrderBy(h => h.own, StringComparer.Ordinal).ToList(); };
-            Func<Drawn.Handle, V> away = h => h.pull ?? h.at.Flat * (1 / h.at.Flat.Length); var outer = all(RampSolver.Settings.kOuter); if (!p.Pull(outer[1], away(outer[1]) * 30, 0.4, true)) return "not caught"; p.Rest(); outer = all(RampSolver.Settings.kOuter); double apart = outer[1].value - outer[0].value, before = outer[0].value; if (apart < 10) return "no difference with Shift";
-            if (how == 1) { p.tool.Set("auto", 1); p.Rest(); outer = all(RampSolver.Settings.kOuter); apart = outer[1].value - outer[0].value; } /* that alone lays everything anew */ string what = how == 0 ? "a pull" : how == 1 ? "a pull with Auto change all" : "a slider"; if (how == 2) { p.tool.Set("fix:loop_radius", 90); p.Rest(); } else { var loop = all("loop_radius")[0]; 
+            Func<Drawn.Handle, V> away = h => h.pull ?? h.at.Flat * (1 / h.at.Flat.Length); var outer = all(RampSolver.Settings.kOuter); if (!Held(p, outer[1], away(outer[1]) * 30, 0.4)) return "not caught"; outer = all(RampSolver.Settings.kOuter); double apart = outer[1].value - outer[0].value, before = outer[0].value; if (apart < 10) return "no difference with Shift";
+            if (how == 1) { p.tool.Set("auto", 1); p.Rest(); outer = all(RampSolver.Settings.kOuter); apart = outer[1].value - outer[0].value; } /* that alone lays everything anew */ string what = how == 0 ? "a pull" : how == 1 ? "a pull with Auto change all" : "a slider"; if (how == 2) { p.tool.Set("fix:loop_radius", 90); p.Rest(); } else for (int tr = 0; tr < 4; tr++) { /* on a busy computer a whole pull may be refused, and all stays as it was: once more then */ if (tr > 0 && (how == 1 || all(RampSolver.Settings.kOuter)[0].value - before >= 5 || Math.Abs(all(RampSolver.Settings.kOuter)[1].value - all(RampSolver.Settings.kOuter)[0].value - apart) > 2)) break; var loop = all("loop_radius")[0]; 
                 // Held still until the loop has followed: on a busy computer it stops short otherwise, and then it pushes nothing.
                 double end = UnityEngine.Time.realtimeSinceStartup + 20; Func<double> gone = () => p.Points().Where(h => h.own == loop.own && h.knob == loop.knob).Select(h => h.value - loop.value).FirstOrDefault();
                 if (!p.Pull(loop, away(loop) * 40, 0.5, false, false)) return "loop not caught"; while (gone() < 15 && UnityEngine.Time.realtimeSinceStartup < end) p.Frame(); p.Hold(false); p.Frame(); p.Keys(false, false); p.Rest();
@@ -319,7 +325,7 @@ internal static class Checks
         }
         {
             var p = new Player(Play.Land(0, 5)); p.Pick("Partial cloverleaf A"); if (!p.Place(new V(0, 0))) return "not placed"; Func<string, List<Drawn.Handle>> all = knob => { p.See(p.tool.Target.at); p.Run(12); return p.Points().Where(h => h.knob == knob).OrderBy(h => h.own, StringComparer.Ordinal).ToList(); };
-            Func<Drawn.Handle, V> away = h => h.pull ?? h.at.Flat * (1 / h.at.Flat.Length); var reach = all("reach"); if (!p.Pull(reach[1], away(reach[1]) * 25, 0.4, true)) return "not caught"; p.Rest(); var loop = all("loop_radius")[0]; if (!p.Pull(loop, away(loop) * 20, 0.5)) return "loop not caught"; p.Rest();
+            Func<Drawn.Handle, V> away = h => h.pull ?? h.at.Flat * (1 / h.at.Flat.Length); var reach = all("reach"); if (!Held(p, reach[1], away(reach[1]) * 25, 0.4)) return "not caught"; var loop = all("loop_radius")[0]; if (!p.Pull(loop, away(loop) * 20, 0.5)) return "loop not caught"; p.Rest();
             reach = all("reach"); double apart = reach[1].value - reach[0].value; if (Math.Abs(apart) < 5) return "no difference with Shift"; p.tool.Set("fix:reach", Math.Round(reach[0].value / 10) * 10 + 30); p.Rest(); reach = all("reach"); if (Math.Abs(reach[1].value - reach[0].value - apart) > 2) return $"the slider after a push: the difference goes from {apart:0.0} to {reach[1].value - reach[0].value:0.0}";
         }
         return null;
@@ -366,7 +372,7 @@ internal static class Checks
     {
         foreach (var x in new[] { ("Cloverleaf", "loop_radius", 12.0, 6.0), ("Turbine", "sweep_size", -30.0, 25.0), ("Stack", "flyover_radius", 20.0, 30.0) })
         {
-            var p = new Player(Play.Land(0, 5)); p.Pick(x.Item1); if (!p.Place(new V(0, 0))) return "not placed"; p.See(p.tool.Target.at); p.Run(12); var h = p.Points().First(y => y.knob == x.Item2); V away = h.pull ?? h.at.Flat * (1 / h.at.Flat.Length); if (!p.Pull(h, away * x.Item3, 0.4, true, false)) return "not caught"; p.Run(0.8); /* held still until the ramp follows: this is about the slider, not about a quick pull on a busy computer */ p.Hold(false); p.Frame(); p.Keys(false, false); p.Rest();
+            var p = new Player(Play.Land(0, 5)); p.Pick(x.Item1); if (!p.Place(new V(0, 0))) return "not placed"; p.See(p.tool.Target.at); p.Run(12); var h = p.Points().First(y => y.knob == x.Item2); V away = h.pull ?? h.at.Flat * (1 / h.at.Flat.Length); if (!Held(p, h, away * x.Item3, 0.4, 8)) return "not caught"; /* this is about the slider, not about a quick pull on a busy computer */
             Func<double[]> now = () => p.Choice.Fixed(h.own, out double own) && p.tool.Plan != null && p.tool.Plan.used.TryGetValue(x.Item2, out double all) ? new[] { all, own - all } : null; var was = now(); if (was == null || Math.Abs(was[1]) < 2) return x.Item1 + ": no difference with Shift"; if (was[0] + was[1] + x.Item4 > Sheet.Find(p.Choice.Shape, x.Item2).most) return $"{x.Item1}: pulled so far, to {was[0] + was[1]:0.0}, that the slider has no room for {x.Item4}";
             foreach (double by in new[] { x.Item4, x.Item4 / 2, 0 }) { p.tool.Set("fix:" + x.Item2, was[0] + by); p.Rest(); var to = now(); if (to == null || !p.Good) return $"{x.Item1}, slider by {by}: nothing fits"; if (p.tool.Ended != null) return $"{x.Item1}, slider by {by}: says that a ramp is at its limit"; if (Math.Abs(to[0] - was[0] - by) > 1) return $"{x.Item1}: the slider stops at {to[0]:0.0}, not {was[0] + by:0.0}"; if (Math.Abs(to[1] - was[1]) > 0.6) return $"{x.Item1}, slider by {by}: the difference is {to[1]:0.0}, not {was[1]:0.0}"; }
             p.tool.Set("fix:" + x.Item2, 1e6); var end = now(); var row = Sheet.Find(p.Choice.Shape, x.Item2); p.Choice.Fixed(x.Item2, out double set); p.Choice.Fixed(h.own, out double one); if (Math.Max(set, one) > row.most + 0.01 || Math.Abs(one - set - was[1]) > 1) return $"{x.Item1}: at the end of the slider {set:0.0} and {one:0.0}";
@@ -381,7 +387,7 @@ internal static class Checks
     {
         int moved = 0; string said = ""; foreach (double far in new[] { 30.0, -30, 60, -60 })
         {
-            var p = new Player(Play.Land(0, 5)); p.Pick("Turbine"); if (!p.Place(new V(0, 0))) return "not placed"; p.See(p.tool.Target.at); p.Run(12); var h = p.Points().First(x => x.knob == "sweep_size"); V away = h.pull ?? h.at.Flat * (1 / h.at.Flat.Length); if (!p.Pull(h, away * far, 0.5, true)) return "not caught"; p.Rest();
+            var p = new Player(Play.Land(0, 5)); p.Pick("Turbine"); if (!p.Place(new V(0, 0))) return "not placed"; p.See(p.tool.Target.at); p.Run(12); var h = p.Points().First(x => x.knob == "sweep_size"); V away = h.pull ?? h.at.Flat * (1 / h.at.Flat.Length); if (!Held(p, h, away * far, 0.5, 8)) return "not caught";
             p.See(p.tool.Target.at); p.Run(12); double by = p.Points().First(x => x.own == h.own).value - h.value; said += $" {far} m: {by:0.0}"; if (p.Good && by * far > 0 && Math.Abs(by) > 8) moved++;
         }
         return moved >= 3 ? null : $"{moved} of 4 move:{said}";
