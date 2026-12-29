@@ -1730,7 +1730,7 @@ internal static class ToolTest
             {
                 Solving.game = city; pl.Start(c.AskOn(a, shown, false, 8), a, c.rotation, shown != null, shown, c.Like(a)); Drawn d = null; bool done = false; while (!done) { System.Threading.Thread.Sleep(2); var l = pl.News(out done); if (l != null && l.Count > 0) d = l[0]; } return d;
             };
-            Func<Drawn, List<V>> run = d => d.roads.Where(r => !r.track.StartsWith("A") && !r.track.StartsWith("B") && !r.track.StartsWith("road")).SelectMany(r => { var k = new Curved(r.curve[0], r.curve[1], r.curve[2], r.curve[3]); int n = 1 + (int)((r.curve[3].Flat - r.curve[0].Flat).Length / 15); return Enumerable.Range(0, n + 1).Select(i => k.At(i / (double)n).Flat - d.aim.at); }).ToList();
+            Func<Drawn, List<V>> run = d => d.roads.Where(r => !r.track.StartsWith("A") && !r.track.StartsWith("B") && !r.track.StartsWith("road") || d.roads.All(x => x.track.StartsWith("A")) /* a spiral with one leg */).SelectMany(r => { var k = new Curved(r.curve[0], r.curve[1], r.curve[2], r.curve[3]); int n = 1 + (int)((r.curve[3].Flat - r.curve[0].Flat).Length / 15); return Enumerable.Range(0, n + 1).Select(i => k.At(i / (double)n).Flat - d.aim.at); }).ToList();
             Func<Drawn, Drawn, double> off = (x, y) => { var a = run(x); var b = run(y); return Math.Max(a.Average(p => b.Min(q => (p - q).Length)), b.Average(p => a.Min(q => (p - q).Length))); };
             foreach (var type in Catalog.Tiles.Where(t => t.type != null && Preset.Of(t.type)[0].type == t.type).Select(t => t.type).Where((x, i) => i % 4 == part))
             {

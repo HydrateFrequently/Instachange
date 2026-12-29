@@ -183,7 +183,7 @@ namespace Instachange
             // One that somebody pulled or put on a height can go up and down as well.
             var ends = new JArray(plan.tips.GroupBy(e => e.Item1).Select(g =>
             {
-                var o = endOf(g); string leg = (string)o["leg"]; if (!place.site.given.Keys.Any(k => k.IndexOf('@') is int i && i > 0 && (k.Substring(i + 1) == g.Key && (k.StartsWith(Settings.kStub, StringComparison.Ordinal) || k.StartsWith(EndHeight.kSet, StringComparison.Ordinal)) || leg != null && k.Substring(i + 1) == leg && !k.StartsWith(Settings.kStub, StringComparison.Ordinal) && k.StartsWith("leg_", StringComparison.Ordinal)))) return o;
+                var o = endOf(g); string leg = (string)o["leg"]; if (plan.winds /* its bridge has a height of its own, and its legs come down to the ground */ || !place.site.given.Keys.Any(k => k.IndexOf('@') is int i && i > 0 && (k.Substring(i + 1) == g.Key && (k.StartsWith(Settings.kStub, StringComparison.Ordinal) || k.StartsWith(EndHeight.kSet, StringComparison.Ordinal)) || leg != null && k.Substring(i + 1) == leg && !k.StartsWith(Settings.kStub, StringComparison.Ordinal) && k.StartsWith("leg_", StringComparison.Ordinal)))) return o;
                 o["height_m"] = Math.Round(EndHeight.Now(plan, g.Key), 1); foreach (bool up in new[] { true, false }) { var way = EndHeight.Next(plan, g.Key, up); var w = new JObject(); if (way.to != null) w["to_m"] = way.to.Value; else { w["no"] = way.why; if (way.lacks > 0) w["lacks_m"] = way.lacks; } o[up ? "up" : "down"] = w; } return o;
             }));
             // The same for those that run into a road which is there: where they meet it, and which one that is.

@@ -88,6 +88,7 @@ namespace Instachange
             For("Single point (SPUI)", null, P("Usual", ""), P("Compact", "reach=160"), P("Road above", "road_over=1"), P("Long ramps", "reach=420")),
             For("Diverging diamond", null, P("Usual", ""), P("Long ramps", "reach=520"), P("Wide", "road_distance=160,cross_angle=55")),
             For("Double roundabout", "Dogbone", P("Two roundabouts", ""), P("Wide apart", "ring_radius=50,road_distance=140"), P("Long ramps", "reach=520"), P("Dogbone", "", "Dogbone"), P("Slim dogbone", "ring_radius=24,road_distance=90", "Dogbone"), P("Long dogbone", "road_distance=200", "Dogbone"), P("Long, slim dogbone", "ring_radius=24,road_distance=200", "Dogbone")),
+            For("Spiral", null, P("Usual", ""), P("One leg", "spiral_legs=1,leg_phase_1=450"), P("Four legs", "spiral_legs=4"), P("Six legs", "spiral_legs=6"), P("One more turn", "leg_phase_1=630,leg_phase_2=720,leg_phase_3=810")),
             For("Roundabout, two levels", null, P("Usual", ""), P("Large ring", "ring_radius=160"), P("Small, long ramps", "ring_radius=70,reach=420")),
             For("Partial cloverleaf A", null, P("Usual", ""), P("Small loops", "loop_radius=50,around=120"), P("Roundabout 1", "roundabouts=1"), P("Roundabout 2", "roundabouts=2"), P("Two roundabouts", "roundabouts=3")),
             For("Partial cloverleaf B", null, P("Usual", ""), P("Small loops", "loop_radius=50,around=120"), P("Roundabout 1", "roundabouts=1"), P("Roundabout 2", "roundabouts=2"), P("Two roundabouts", "roundabouts=3")),

@@ -14,14 +14,14 @@ internal static class Pre
         Directory.CreateDirectory(args[0]); var part = (args.Length > 1 ? args[1] : "0/1").Split('/').Select(int.Parse).ToArray(); int missing = 0, n = 0; var land = new FakeCity(); Solving.game = land;
         foreach (var p in Catalog.Tiles.SelectMany(t => Preset.Of(t.type).Concat(new[] { Preset.Start(t.type) })).Where(p => p != null).Distinct())
         {
-            if (s_Starts && !p.Starts || s_Only != null && p.name != s_Only) continue;
+            if (s_Starts && !p.Starts || s_Only != null && p.name != s_Only && p.type != s_Only) continue;
             if (n++ % part[1] != part[0]) continue;
             string why = null; var plan = p.Starts && !s_Old ? Least(land, p, out why) : Solve(land, p, false, null, out why); if (s_Starts && plan != null) Console.WriteLine($"{p.type,-42} {plan.across:0} m, slider from {Sheet.Across(Solver.Find(p.type))[0]:0}, {(plan.steeper ? "STEEP " : "")}{string.Join(" ", plan.used.Select(u => $"{u.Key}={u.Value:0.#}"))}");
             // The usual search doesn't come to every shape with three lanes. With two it does, and from there to the one with three.
             if (plan == null) { var two = Solve(land, p, true, null, out _); if (two != null) plan = Solve(land, p, false, Shape(two), out _); }
             if (plan == null) { missing++; Console.WriteLine($"{p.type}, {p.name}: {why}"); continue; }
             var tracks = new JArray(plan.roads.GroupBy(r => r.track).Select(g => new JObject { ["n"] = g.Key, ["prefab"] = g.First().prefab, ["s"] = new JArray(g.Select(r => new JArray(Enumerable.Range(0, 11).Select(i => At(r.curve, i / 10.0))))) }));
-            File.WriteAllText(System.IO.Path.Combine(args[0], p.Icon + ".json"), new JObject { ["tracks"] = tracks, ["shape"] = Shape(plan), ["hidden"] = p.hidden }.ToString(Newtonsoft.Json.Formatting.None));
+            File.WriteAllText(System.IO.Path.Combine(args[0], p.Icon + ".json"), new JObject { ["tracks"] = tracks, ["shape"] = Shape(plan), ["hidden"] = p.hidden, ["round"] = plan.ends.Any(e => e.phase != null) }.ToString(Newtonsoft.Json.Formatting.None));
         }
         return missing > 0 ? 1 : 0;
     }

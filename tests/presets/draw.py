@@ -23,8 +23,25 @@ def thin(line, off=0.12):
     return [line[0], line[-1]] if far[i] <= off else thin(line[:i + 1], off)[:-1] + thin(line[i:], off)
 
 
+def round_part(plan):
+    found = []
+    for t in plan['tracks']:
+        if t['n'] not in MAIN:
+            continue
+        for s in t['s']:
+            for a, b, c in zip(s, s[1:], s[2:]):
+                turn = math.atan2(c[1] - b[1], c[0] - b[0]) - math.atan2(b[1] - a[1], b[0] - a[0])
+                if abs(math.remainder(turn, 2 * math.pi)) > 0.0025 * math.dist(a[:2], c[:2]):
+                    found.append(b)
+    x, y = [sorted(p[i] for p in found) for i in (0, 1)]
+    mx, my, r = (x[0] + x[-1]) / 2, (y[0] + y[-1]) / 2, max(x[-1] - x[0], y[-1] - y[0]) * 0.72
+    return [(mx - r, my - r), (mx + r, my + r)]
+
+
 def icon(plan, fine=None):
     ramps = [p for t in plan['tracks'] if t['n'] not in MAIN for s in t['s'] for p in s]
+    if plan.get('round'):  # a spiral: its circles, and as much of the legs as fits around them
+        ramps = round_part(plan)
     x0, x1 = min(p[0] for p in ramps), max(p[0] for p in ramps)
     y0, y1 = min(p[1] for p in ramps), max(p[1] for p in ramps)
     scale = 100 / (max(x1 - x0, y1 - y0) * 1.1)
