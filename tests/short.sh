@@ -4,7 +4,7 @@
 #   tests/short.sh <results> <commit before> <recordings folder>  before publishing: all that, big fast sessions, the solver, and the recorded pulls against the build before
 # N=16 is how many run at once (12 while somebody plays, so that 4 cores stay free). Lowest priority. Needs the .NET SDK 8 and python3; the solver test needs mono, and is left out without it.
 # What needs the computer for itself runs after the rest, a few at a time. What fails runs once more by itself: red twice is WRONG, red only in between others is BUSY. BUSY is no pass: a player's computer can be slow too.
-# The results hold somebody's land when recordings run, so they never go into the repository. Ends with 0 when nothing is WRONG.
+# The results hold somebody's land when recordings run, so they never go into the repository. Ends with 0 when nothing is WRONG, with 2 when a part could not run.
 set -uo pipefail
 [ $# -eq 1 ] || [ $# -eq 3 ] || { sed -n '2,8p' "$0"; exit 2; }
 src="$(cd "$(dirname "$0")/.." && pwd)"; mkdir -p "$1"; out="$(cd "$1" && pwd)"; n="${N:-16}"; few=$((n > 4 ? n / 4 : 1)); before="${2:-}"; films="${3:-}"
@@ -53,7 +53,8 @@ films_worse=0
 if [ -n "$films" ]; then
   # Two builds side by side, each with half of the room. replay.sh repeats what looks worse twice before it counts.
   step "recorded pulls"; work="$out/films"; mkdir -p "$work"; mapfile -t files < <(find "$films" -maxdepth 1 \( -name 'pull-*.json' -o -name 'change-*.json' \) | sort); lots=$((n / 4 > 0 ? n / 4 : 1)); echo "${#files[@]} recordings"
-  REPLAY_WORK="$work/builds" ONLY_BUILD=1 nice -n 19 "$src/tests/replay.sh" "$before" . "${files[0]}" > "$work/build.txt" 2>&1 || { cat "$work/build.txt"; exit 2; }
+  REPLAY_WORK="$work/builds" ONLY_BUILD=1 nice -n 19 "$src/tests/replay.sh" "$before" . "${files[0]}" > "$work/build.txt" 2>&1 || { films_worse=3; { echo "THE RECORDED PULLS DID NOT RUN: the two builds could not be made. $work/build.txt"; grep -E 'error|fatal' "$work/build.txt" | sort -u | head -5 | cut -c1-300; } > "$work/result.txt"; }
+  if [ $films_worse -eq 0 ]; then
   play() { local lot="$1" side="$2"; shift 2; nice -n 19 dotnet "$out/films/builds/$side/bin/s.dll" pulls "$@" >> "$out/films/$side-$lot.txt" 2>> "$out/films/errors.txt"; }
   for ((k = 0; k < lots; k++)); do mine=(); for ((i = k; i < ${#files[@]}; i += lots)); do mine+=("${files[i]}"); done; [ ${#mine[@]} -eq 0 ] || for side in before after; do play $k $side "${mine[@]}" & done; done; wait
   cat "$work"/before-*.txt > "$work/before.txt"; cat "$work"/after-*.txt > "$work/after.txt"
@@ -62,6 +63,7 @@ if [ -n "$films" ]; then
     step "${#some[@]} recordings again"; for side in before after; do play again$again $side "${some[@]}" & done; wait; cat "$work/before-again$again.txt" >> "$work/before.txt"; cat "$work/after-again$again.txt" >> "$work/after.txt"
   done
   python3 "$src/tests/Replay/compare.py" "$work/before.txt" "$work/after.txt" > "$work/result.txt"; films_worse=$?
+  fi
   git -C "$src" worktree remove --force "$work/builds/before-tree" 2> /dev/null
 fi
 
@@ -72,4 +74,4 @@ wrong="$(awk '$1 != 0' "$out/again.log" | cut -d' ' -f3- | sort)"; busy="$(awk '
   echo "BUSY, wrong only beside others: $([ -z "$busy" ] && echo 0 || echo "$busy" | wc -l)"; [ -z "$busy" ] || while read -r w; do echo "  $w"; f="$out/parts/$(printf %s "$w" | tr -c 'A-Za-z0-9' _).txt"; grep -hE '^(FAILED|WRONG)|^  BAD.* (RED|NOTHING|NO-REST|END-GONE|LOG|CROSSES|OTHER-END|UNEQUAL)( |$)' "$f" | head -2 | cut -c1-300 | sed 's/^/      /'; done <<< "$busy"
   if [ -n "$films" ]; then python3 "$src/tests/marks.py" "$out"/parts/fast_*.txt; echo "Recorded pulls:"; cat "$work/result.txt"; fi
 } | tee "$out/summary.txt"
-[ -z "$wrong" ] && [ "$films_worse" -ne 1 ]
+[ "$films_worse" -ne 3 ] || exit 2; [ -z "$wrong" ] && [ "$films_worse" -ne 1 ]
