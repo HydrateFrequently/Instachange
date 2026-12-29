@@ -567,7 +567,7 @@ namespace RampSolver
             double lo = 1e9, hi = -1e9; Action<double> need = s => { if (s < lo) lo = s; if (s > hi) hi = s; };
             foreach (var m in mouths) if (m.host == t) { need(m.station); if (m.side != Side.On && (!m.runs || Lanes(m.ramp, m.leaves ? m.ramp.first + 1 : m.ramp.Last - 1, out _, 5) > 1) && !t.both) need(m.station + (m.leaves ? -1 : 1) * Lane(m.leaves)); }
             foreach (var j in joints) if (Array.IndexOf(j.names, t.name) >= 0) for (int i = 0; i < t.Count; i++) if ((t.p[i] - j.at).Length < Math.Min(20, j.reach)) need(t.Station(i));
-            if (above) foreach (var m in meetings) if (m.a == t || m.b == t) { var l = m.a == t ? m.ia : m.ib; need(t.Station(l.Min())); need(t.Station(l.Max())); }
+            if (above) foreach (var m in meetings) if ((m.a == t || m.b == t) && !(m.a.both && m.b.both && Opposite(m.a, m.b))) /* the two directions of one road touch all along it, so a two-way highway was built anew for 1,500 m to both sides (owner, 29 December 2026) */ { var l = m.a == t ? m.ia : m.ib; need(t.Station(l.Min())); need(t.Station(l.Max())); }
             if (bent.TryGetValue(t.name, out double far)) { need(-far); need(far); }
             from = lo; to = hi; return lo <= hi;
         }
