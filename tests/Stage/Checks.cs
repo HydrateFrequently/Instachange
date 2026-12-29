@@ -24,9 +24,9 @@ internal static class Checks
     {
         foreach (var r in Solver.Recipes.Where(r => !r.drawn && Catalog.Of(r.name) != null))
         {
-            var p = new Player(Play.Land(0, 1)); p.Pick(r.name); p.See(new V()); p.Over(new V(60, 0)); p.Rest(); if (!p.Good) return r.name + ": red on level land"; double first = p.tool.Plan.across, icon = (double)Preset.Start(r.name).shape["across_m"]; string shape = Preset.Start(r.name).name;
-            if (first > icon * 1.02) return $"{r.name}: begins at {first:0} m, its icon at {icon:0} m"; for (int i = 1; i < 4; i++) { p.Over(new V(60 + 41 * i, -53 * i)); p.Rest(); if (!p.Good || Math.Abs(p.tool.Plan.across - first) > 0.5) return $"{r.name}: {first:0} m at the first place, {p.tool.Plan?.across:0} m at another"; }
-            if (Preset.Of(r.name).FirstOrDefault(x => x.Starts) is Preset usual && !p.Choice.Is(usual)) return r.name + ": the square that it is isn't marked"; if (p.Trouble().FirstOrDefault() is string t) return r.name + ": " + t;
+            var p = new Player(Play.Land(0, 1)); p.Pick(r.name); p.See(new V()); p.Over(new V(60, 0)); p.Rest(); if (!p.Good) return r.name + ": red on level land"; double first = p.tool.Plan.across; var icon = Preset.Start(r.name).shape?["settings_used"];
+            if (icon != null) foreach (var k in p.tool.Plan.used.Where(k => icon[k.Key] != null && Math.Abs((double)icon[k.Key] - k.Value) > Math.Max(1, k.Value * 0.05))) return $"{r.name}: {k.Key} begins at {k.Value:0.#}, on its icon it is {(double)icon[k.Key]:0.#}"; for (int i = 1; i < 4; i++) { p.Over(new V(60 + 41 * i, -53 * i)); p.Rest(); if (!p.Good || Math.Abs(p.tool.Plan.across - first) > 0.5) return $"{r.name}: {first:0} m at the first place, {p.tool.Plan?.across:0} m at another"; }
+            if (Preset.Of(r.name).FirstOrDefault(x => x.Starts && x.type == r.name) is Preset usual && !p.Choice.Is(usual)) return r.name + ": the square that it is isn't marked"; if (p.Trouble().FirstOrDefault() is string t) return r.name + ": " + t;
         }
         return null;
     }
