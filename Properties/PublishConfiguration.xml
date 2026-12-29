@@ -2,13 +2,15 @@
   <!-- Filled in after the first upload. Needed for every later one, and for Subcontractor's own page. -->
   <ModId Value="174177" />
   <DisplayName Value="Parametric Interchanges" />
-  <ShortDescription Value="Highway interchanges made to measure: 25 types that bend to the angle, the land and the highways you have. Shape them on the map or with sliders." />
+  <ShortDescription Value="Interchanges made easy and elegant. Connect them into whole highway networks, shape them to fit the land, and curve them to make ends meet." />
   <LongDescription>
 # Parametric Interchanges
 
 **Place, edit, build.**
 
-Parametric Interchanges, formerly Instachange, builds highway interchanges made to measure. Pick one of 25 types, point at a place, and it works out the ramps, bridges and heights for that spot, instead of stamping a ready-made shape.
+Interchanges made easy and elegant. Build entire highway networks in under an hour, connecting interchange to interchange. Shape them to fit the land, weave roads over and under each other, and curve them to make ends meet.
+
+Formerly called Instachange. Pick one of 25 types and point at a place. The mod works out the ramps, bridges and heights for that spot, instead of stamping a ready-made shape.
 
 ## How to use it
 **[Read the guide](https://github.com/HydrateFrequently/Instachange/blob/main/docs/user-guide.pdf)** for the details. In short:
@@ -20,7 +22,7 @@ Parametric Interchanges, formerly Instachange, builds highway interchanges made 
 
 ## Shape it
 - Pull a road end sideways to curve the highway, and the ramps follow. Pull it along the road to change its length. **Straight** and **Curve** in the panel choose what a pull does.
-- Pull a road end onto another open road end to join them. Go from one interchange to the next and build highway networks fast.
+- Pull a road end onto another open road end to join them.
 - To turn the interchange, use **Rotation** or hold the right mouse button and move.
 - Drag the points on ramps and loops to pull them aside or change their size. Hold Shift to change only one ramp.
 - Ctrl + click on a ramp's point gives that ramp another type.
@@ -44,6 +46,7 @@ Parametric Interchanges, formerly Instachange, builds highway interchanges made 
 
 ## Known problems
 - Save before you build. Zoned buildings in the way are demolished, and undo does not bring them back. The panel says how many homes and workplaces are affected.
+- Build before you hide the interface or change to another tool. An interchange that is not built yet is lost then, even a frozen one.
 - Undo works until you load another city. If something new is in the way, it says so and nothing changes.
 - Steep land often has no solution, or the game refuses the result.
 - The game may refuse some interchanges on avenues. The preview turns red then.
@@ -67,7 +70,10 @@ The source code is public, and problems can be reported there: https://github.co
 Parametric Interchanges is a fan project. It is not made or endorsed by Colossal Order or Paradox Interactive.
   </LongDescription>
   <Thumbnail Value="Properties/Thumbnail.png" />
-  <!-- New pictures of 0.2.0 with its panel go here, at least two (owner, 28 December 2026: never the old one of 0.1.0 again). check-page.sh refuses an upload without them. -->
+  <Screenshot Value="Properties/Screenshots/1-network.png" />
+  <Screenshot Value="Properties/Screenshots/2-panel.png" />
+  <Screenshot Value="Properties/Screenshots/3-connect.png" />
+  <Screenshot Value="Properties/Screenshots/4-interchange.png" />
   <Tag Value="Code Mod" />
   <ForumLink Value="" />
   <ModVersion Value="0.2.0" />
