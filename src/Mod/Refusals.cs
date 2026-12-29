@@ -27,6 +27,23 @@ namespace Instachange
             return r;
         }
 
+        /// <summary>For the log: the kinds of error, how often each stands there, and what the game holds for wrong where it marks nothing. Never a place: players put their logs on the net.</summary>
+        private string Signs()
+        {
+            try
+            {
+                var all = Marked(); var wrong = new List<string>(); int roads = 0;
+                using (var q = GetEntityQuery(ComponentType.ReadOnly<Error>()).ToEntityArray(Allocator.Temp)) foreach (var e in q)
+                {
+                    if (EntityManager.HasComponent<Temp>(e) && EntityManager.HasComponent<Game.Net.Edge>(e)) roads++;
+                    if (all.Count == 0) wrong.Add(EntityManager.HasComponent<PrefabRef>(e) && World.GetOrCreateSystemManaged<PrefabSystem>().TryGetPrefab(EntityManager.GetComponentData<PrefabRef>(e).m_Prefab, out PrefabBase p) ? p.name : "?");
+                }
+                string said = all.Count > 0 ? string.Join(", ", all.GroupBy(x => x.Key).OrderByDescending(g => g.Count()).Select(g => $"{g.Count()} {g.Key}")) : "no mark" + (wrong.Count > 0 ? ", errors on " + string.Join(", ", wrong.GroupBy(n => n).OrderByDescending(g => g.Count()).Take(4).Select(g => $"{g.Count()} {g.Key}")) : "");
+                return $"; {said}; {roads} roads red";
+            }
+            catch (System.Exception e) { return "; marks: " + e.Message; }
+        }
+
         partial void Kinds(ref List<string> kinds) => kinds = Marked().Select(x => x.Key).Distinct().ToList();
     }
 }

@@ -49,8 +49,8 @@
 .instachange-mark { position: absolute; top: -7.7rem; width: 2.6rem; height: 15.4rem; margin-left: -1.5rem; border-radius: 1.5rem; background-color: var(--highlightYellow); }
 .legacy-interface .instachange-mark { background-color: var(--warningColor); }
 .instachange-back { display: flex; flex-direction: row; align-items: center; }
-/* One size each, whatever is in it: 15 rows, their two lines and the numbers with the buttons, and 20 rows more in Advanced. The screen is 1080rem high; the game's buttons above and its toolbar below leave 910rem. */
-.instachange-panel { display: flex; flex-direction: column; height: 411rem; padding-top: 5.1rem; box-sizing: border-box; }
+/* One size each, whatever is in it: 15 rows, their two lines, the squares and the numbers with the buttons, and 17 rows more in Advanced. The screen is 1080rem high; the game's buttons above and its toolbar below leave 910rem. */
+.instachange-panel { display: flex; flex-direction: column; height: 483rem; padding-top: 5.1rem; box-sizing: border-box; }
 .instachange-panel.instachange-tall { height: 891rem; }
 .instachange-more { height: 480rem; }
 .instachange-top, .instachange-lines, .instachange-foot, .instachange-more { flex: 0 0 auto; }
@@ -96,7 +96,7 @@
 .instachange-half { flex: 1 1 0; display: flex; flex-direction: row; align-items: center; }
 .instachange-half .instachange-box { width: 17rem; height: 17rem; box-sizing: border-box; padding: 1rem; }
 .instachange-half-name { margin-left: 5.1rem; font-size: var(--fontSizeXS); color: var(--textColor); white-space: nowrap; }
-/* The variations fill the lower left of Advanced; the settings above them give up that much, so the panel keeps its size. With a title, because the owner did not see them without one (27 December 2026). */
+/* The variations stand above the buttons, in Simple and in Advanced; the settings of Advanced give up that much, so the panel keeps its size. With a title, because the owner did not see them without one (27 December 2026). */
 .instachange-more.instachange-above { height: 408rem; }
 .instachange-squares { flex: 0 0 auto; height: 72rem; box-sizing: border-box; padding: 0 12rem 2rem; }
 .instachange-squares .instachange-title { margin-right: -12rem; }

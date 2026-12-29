@@ -495,12 +495,24 @@ namespace Instachange
             const string h = Lay.kHighway; Func<Lay[]> none = () => new Lay[0], one = () => new[] { New().Way(h, m_Field, 0, -Out, Out) };
             return new[]
             {
-                C("while shaping", ChangesBack), C("Diamond on empty land", () => TakenBack("Diamond", none, null)), C("Diamond on a highway", () => TakenBack("Diamond", one, null)), C("Trumpet on a highway", () => TakenBack("Trumpet", one, null)), C("Diamond on a two-way highway", () => TakenBack("Diamond", () => new[] { New().Way(Lay.kTwoway, m_Field, 0, -Out, Out, 0) }, null)),
+                C("while shaping", ChangesBack), C("with the interface hidden", HiddenAndBack), C("Diamond on empty land", () => TakenBack("Diamond", none, null)), C("Diamond on a highway", () => TakenBack("Diamond", one, null)), C("Trumpet on a highway", () => TakenBack("Trumpet", one, null)), C("Diamond on a two-way highway", () => TakenBack("Diamond", () => new[] { New().Way(Lay.kTwoway, m_Field, 0, -Out, Out, 0) }, null)),
                 C("Diamond on a two-way highway that gets more lanes", () => TakenBack("Diamond", () => new[] { New().Way(Lay.kTwoway, m_Field, 0, -Out, Out, 0) }, null, 3)), C("Single point on an avenue", () => TakenBack("Single point (SPUI)", () => new[] { New().Way("Large Road", m_Field, 0, -Out, Out, 0) }, null)),
                 C("Turbine where two highways cross on two levels", () => TakenBack("Turbine", () => new[] { New().Way(h, m_Field, 0, -Out, Out), New().Way(h, m_Field, 90, -Out, Out, 24, 0, Lay.kOver) }, null)), C("Diamond where a medium road crosses", () => TakenBack("Diamond", () => new[] { New().Way(h, m_Field, 0, -Out, Out), New().Way("Medium Road", m_Field, 90, -Out, Out, 0) }, null)),
                 C("medians from Median Controller", MediansBack),
                 C("Diamond in a ditch", () => TakenBack("Diamond", none, () => m_Tool.choice.Order(5, "Diamond")))
             };
+        }
+
+        /// <summary>The key that hides the interface, with an interchange that is not built: it stays on the map, takes no keys, and is there with its steps afterwards.</summary>
+        private IEnumerator HiddenAndBack()
+        {
+            var hide = typeof(Game.UI.InGame.PhotoModeUISystem).GetMethod("SetOverlayHidden", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic); m_To.Is("the game can hide its interface as before", hide != null); if (hide == null) yield break;
+            Action<bool> hidden = on => hide.Invoke(World.GetOrCreateSystemManaged<Game.UI.InGame.PhotoModeUISystem>(), new object[] { on });
+            yield return Find(false); yield return Empty(); yield return Pick("Cloverleaf"); yield return Aim(m_Field); m_Tool.Set("placed", 1); yield return Frames(3); yield return Rest(); var first = m_Tool.Plan; if (first == null) { Answer("there is a plan", Told()); yield break; }
+            m_Tool.Set("fix:loop_radius", 90); yield return Frames(3); yield return Rest(); var was = m_Tool.Plan;
+            try { hidden(true); yield return Frames(120); m_To.Is("hidden: it stays on the map", m_Tool.Placed && m_Tool.Plan == was && m_Tool.Shown, m_Tool.Plan == null ? "there is no plan" : null); m_To.Is("hidden: the panel is gone", !m_Tool.Active); }
+            finally { hidden(false); }
+            yield return Frames(5); m_To.Is("back: the same interchange", m_Tool.Active && m_Tool.Placed && m_Tool.Plan == was && m_Tool.Shown, m_Tool.Plan == null ? "there is no plan" : null); m_Tool.Set("undo", 1); yield return Frames(3); yield return Rest(); m_To.Is("back: Undo takes back the step before", m_Tool.Placed && m_Tool.Plan != null && m_Tool.Plan.key == first.key, m_Tool.Plan == null ? "there is no plan" : null); yield return Empty();
         }
 
         /// <summary>Some changes to one that is placed, each taken back: every time the very same shape is there again.</summary>

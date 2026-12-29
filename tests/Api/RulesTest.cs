@@ -71,6 +71,15 @@ internal static class RulesTest
             }
         });
 
+        // Seen in the log of 0.2.0 on 29 December 2026: "lanes at 0 junctions, right of way at 0" for a Trumpet with 64 roads.
+        Test("rules: a Trumpet needs none on highways of two one-way roads", () =>
+        {
+            var type = Solver.Recipes.First(r => r.name == "Trumpet"); Func<FakeCity, Rules> on = c => { var d = Plan(c, type); return d == null ? null : Rules.Of(d, c.Type, c.left); };
+            var free = new FakeCity(); var a = on(free); var there = new FakeCity(); there.Highway(new V(-1500, 0), new V(1500, 0)); var b = on(there); var one = new FakeCity(); one.Road("Highway Twoway - 2 lanes", Enumerable.Range(-15, 31).Select(i => new P(new V(i * 100, 0), 500)).ToArray()); var c2 = on(one);
+            Func<Rules, string> count = r => $"{r.meetings.Count(m => m.Junction)} with a two-way road, {r.meetings.Count(m => m.gives.Any(g => g != Rules.Way.None))} where somebody gives way"; Console.WriteLine($"  free land: {count(a)}\n  a highway there: {count(b)}\n  a two-way highway there: {count(c2)}");
+            Check(!a.meetings.Any(m => m.Needs), "rules on free land: " + count(a)); Check(!b.meetings.Any(m => m.Needs), "rules on a highway: " + count(b)); Check(c2.meetings.Any(m => m.Junction) && c2.meetings.Any(m => m.gives.Contains(Rules.Way.Yield)), "none on a two-way highway: " + count(c2));
+        });
+
         // The last merge can lie a few metres before the end of the highway. Both ends of that rest are one node, and the rules can't be made for a road from a node to itself.
         Test("rules: a highway that ends right behind its last merge", () =>
         {
