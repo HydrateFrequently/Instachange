@@ -934,7 +934,8 @@ internal static class Checks
         {
             var p = new Player(Play.Land(0, 5)); p.Pick(type); if (!p.Place(new V())) return type + " can't be placed"; p.See(p.tool.Target.at); p.Run(12); var was = p.tool.Plan; var h = p.Points().First(x => x.knob == Drawn.kBend && !x.Second); V u = h.at.Flat * (1 / h.at.Flat.Length);
             if (!p.Pull(h, new V(u.z, -u.x) * 120, 0.5)) return type + ": the middle can't be taken"; p.Rest(); if (!p.Good) return $"{type}: red: {p.Why}"; var now = p.tool.Plan; double bend = p.Choice.BendOf(false, h.Behind); if (Math.Abs(bend) < 0.2) return type + ": the road is straight";
-            foreach (var e in now.ends.Where(x => x.leg[0] != 'A')) { double off = (e.at.Flat - was.ends.First(x => x.own == e.own).at.Flat).Length; if (off > 40) return $"{type}: {e.own} moved {off:0} m"; }
+            foreach (var e in now.ends.Where(x => x.leg[0] != 'A')) { double off = (e.at.Flat - was.ends.First(x => x.own == e.own).at.Flat).Length; if (off > 40 + Math.Max(0, now.across - was.across) / 2) return $"{type}: {e.own} moved {off:0} m"; } // the small start grows for it
+            if (now.across > was.across * 1.25) return $"{type}: {was.across:0} m became {now.across:0} m";
             foreach (double by in new[] { bend, 1.4, -1.4, 0 })
             {
                 p.tool.Set("bend", by); p.Rest(); if (!p.Good) return $"{type}, bent by {by}: red: {p.Why}"; var l = p.tool.Plan.ramps.Where(x => x.Key.StartsWith(Settings.kOuter + "@", StringComparison.Ordinal)).Select(x => x.Value).ToList(); if (l.Count > 1 && l.Max() - l.Min() > 2) return $"{type}, bent by {by}: right turns lie {l.Min():0} to {l.Max():0} m out";

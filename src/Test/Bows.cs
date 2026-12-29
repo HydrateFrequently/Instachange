@@ -162,7 +162,7 @@ namespace Instachange
         {
             yield return Fresh(type); var was = m_Now(); if (!Begins(was)) yield break; var h = was.handles.FirstOrDefault(x => x.knob == Drawn.kBend && !x.Second); if (h.knob == null) { Is("a road has a point in its middle", false); yield break; }
             yield return Pull(h, Aside(Unit(h.at.Flat - was.plan.aim.at)) * 120); var n = m_Now(); if (!Fits("the middle 120 m to the side", n)) yield break; double bend = h.Behind ? n.behind : n.ahead; Is("the road bends", Math.Abs(bend) >= 0.2, bend.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " in 1 / km");
-            var off = was.plan.ends.Where(e => e.leg[0] != 'A').Select(e => (Of(n.plan, e.own).at.Flat - e.at.Flat).Length).DefaultIfEmpty(0).Max(); Is("the other road stays", off <= 40, N(off) + " m"); yield return Picture("the middle pulled");
+            var off = was.plan.ends.Where(e => e.leg[0] != 'A').Select(e => (Of(n.plan, e.own).at.Flat - e.at.Flat).Length).DefaultIfEmpty(0).Max(); Is("the other road stays", off <= 40 + Math.Max(0, n.plan.across - was.plan.across) / 2, N(off) + " m"); // its ends go out as far as the small start has to grow yield return Picture("the middle pulled");
             foreach (double by in new[] { 1.4, -1.4, 0 })
             {
                 yield return Set("bend", by); n = m_Now(); string what = "bend " + by.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture); Is(what + ": it fits", n.state.good, n.state.good ? null : Why(n)); if (n.plan == null) break;

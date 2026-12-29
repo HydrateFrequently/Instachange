@@ -659,12 +659,13 @@ namespace Instachange
                 plan = null;
             }
             if (plan != null ? Learn(plan) : Unlearn(said, late: late)) return true;
+            if (plan == null && m_Firm == null && Grow(said)) return true; // before anything else is laid anew, because after letting go there is time for only one or two searches
             // First without the right turns that go along: then those are laid anew, also with other radii, before any other size gives way for them.
             if (plan == null && TurnsFirst) { m_Went = false; m_Free = true; return true; }
             if (Single && plan == null && Calm.s_Room.value <= 0) return false;
             if (plan == null && Inward && m_Grows != 1 && GoAlong(m_Grows)) return true;
             if (Inward || Single && plan != null && m_Firm == null) return false;
-            if (plan == null && m_Firm == null && (MoveOut(said) || Grow(said))) return true;
+            if (plan == null && m_Firm == null && MoveOut(said)) return true;
             // Steep from the last step, it would only be asked for once more, and the answer would be the same.
             bool latest = Clicked && m_Fits < 0 && m_Step == Parts.Length;
             if (plan != null && (!plan.steeper || m_Steep || latest || m_Step > Parts.Length || Caution.s_Slopes.Any(n => Fixed(n, out _)))) { if (m_Firm != null) { m_Rest = m_Firm; m_RestSwapped = m_FirmSwapped; Hold(plan, false, true); } return false; }
@@ -920,11 +921,11 @@ namespace Instachange
         /// </summary>
         private bool Grow(string said)
         {
-            if (said == null || !m_Own.Keys.Any(x => x.StartsWith(Settings.kBentAhead, StringComparison.Ordinal))) return false; string[] names; double by; var culture = System.Globalization.CultureInfo.InvariantCulture;
+            if (said == null) return false; bool end = m_Own.Keys.Any(x => x.StartsWith(Settings.kBentAhead, StringComparison.Ordinal)); string[] names; double by; var culture = System.Globalization.CultureInfo.InvariantCulture;
             var m = System.Text.RegularExpressions.Regex.Match(said, Warp.kSaid + @" (\d+) m where the road bends, and needs ([\d.]+) m");
             if (m.Success) { names = Held("loop_radius", out _) ? new[] { "loop_radius", "outer_radius" } /* the right turns lie around the loops */ : new[] { "turn_radius", "slip_radius", "road_distance" }; by = Math.Max(1.01, double.Parse(m.Groups[2].Value, culture) / Math.Max(1, double.Parse(m.Groups[1].Value, culture) - 0.5)); }
             // The ramps of a Turbine cross each other so often that a bent road leaves some no way to climb. All of it a little wider gives them that.
-            else if ((said.Contains("too steep") || said.Contains(" above the ground at ")) && Held("sweep_size", out _)) { names = new[] { "sweep_size", "outer_radius", "swing_radius", "split" }; by = 1.08; }
+            else if (end && (said.Contains("too steep") || said.Contains(" above the ground at ")) && Held("sweep_size", out _)) { names = new[] { "sweep_size", "outer_radius", "swing_radius", "split" }; by = 1.08; }
             else return false;
             var to = new Dictionary<string, double>(); var knobs = Solver.Find(type?.name ?? m_HeldType)?.At(between).knobs; if (knobs == null) return false;
             foreach (string name in names) if (!Fixed(name, out _) && Held(name, out double now) && knobs.FirstOrDefault(x => x.name == name) is Knob k) { double next = Math.Min(now * by, Math.Max(now, k.to)); if (next > now + 0.05) to[name] = next; }
@@ -932,6 +933,8 @@ namespace Instachange
         }
         /// <summary>How often it has grown for this question, and how often it may.</summary>
         private int m_Grown;
+        /// <summary>A type whose ramps cross so often that a bent road mostly needs it to grow. Then a refusal should come quickly.</summary>
+        public bool Grows => Held("sweep_size", out _) && !Fixed("sweep_size", out _);
         /// <summary>Whether the last call of Again let it grow. The search for that begins anew, so it gets its own time.</summary>
         public bool Grew => m_Grew;
         private bool m_Grew;
