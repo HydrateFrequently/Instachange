@@ -277,7 +277,7 @@ namespace Instachange
             bool on = v > 0.5; if (name.StartsWith(kPoint, StringComparison.Ordinal)) { string row = name.Substring(kPoint.Length); if (on) m_Pointed = row; else if (m_Pointed == row) m_Pointed = null; return; }
             if (name != "advanced") { m_Ended = null; m_Relax = false; choice.Settle(); var began = Shaped; if (began != null) choice.Starts(began); }
             // One setting changes and the others stay. While it still follows the pointer every place needs other sizes, so there they are free.
-            if (m_Placed && (name == "angle" || name == "lanes" || name == "through" || name == "roadLanes" || name == "gap" || name == "elevation" || name == "bend" || name == "secondBend" || name == "rotation" || name.IndexOf(':') > 0)) Hold(); if (name != "advanced") choice.By(name.Substring(name.IndexOf(':') + 1));
+            if (m_Placed && (name == "angle" || name == "lanes" || name == "through" || name == "roadLanes" || name == "gap" || name == "elevation" || name == "bend" || name == "secondBend" || name == "rotation" || name.IndexOf(':') > 0)) Hold(); if (name != "advanced") By(name.Substring(name.IndexOf(':') + 1));
             switch (name)
             {
                 case "placed": if (on == m_Placed || on && !CanPlace) return; if (on && !Fresh) { m_Aim = Look(m_Aim.at); m_MovedAt = Now - kRest; } m_Placed = m_New = on; m_Tries = false; m_Pointed = null; m_Steady.Forget(); m_Apart.Forget(); m_ArrowsFrom = null; if (m_Dragged != null) Change(); m_Dragged = null; m_Under = null; if (!on) { m_Pointer = null; choice.LetGo(); m_Reached = m_Else = null; m_Wait.Stop(); } return;
@@ -459,7 +459,7 @@ namespace Instachange
             Turn(over); Point(hit, ray, pressed); if (m_Dragged != null && !m_Click && !m_Still && Calm.s_Like != Calm.Like.First) Follow(false); Ask();
 
             Mend(); Timed(); Late(); if (choice.Switching && Fresh && !m_Planner.Busy) Switched();
-            else if (m_Relax && Fresh && !m_Planner.Busy) { m_Relax = choice.Again(m_Planner.Refused == null ? m_Trials.Now ?? m_Planner.Near : null, m_Planner.Refused?.said, !m_Wait.On && m_Span.Over(Now)); if (m_Relax) { Change(); m_MovedAt -= kRest; } }
+            else if (m_Relax && Fresh && !m_Planner.Busy) { m_Relax = !Firmly && choice.Again(m_Planner.Refused == null ? m_Trials.Now ?? m_Planner.Near : null, m_Planner.Refused?.said, !m_Wait.On && m_Span.Over(Now)); if (m_Relax) { Change(); m_MovedAt -= kRest; } }
             // With "Auto change all" nothing is held, so Again has no say, and a ramp with a size of its own goes along here.
             else if (!m_Relax && !choice.Holds && m_Placed && m_Dragged == null && Fresh && !m_Planner.Busy && m_Trials.Done && (m_Trials.Now == null || m_Trials.Now != m_Learned)) { m_Learned = m_Trials.Now; if (m_Learned != null ? choice.Learn(m_Learned) : m_Planner.Refused != null && choice.Unlearn(m_Planner.Refused.said)) { Change(); m_MovedAt -= kRest; } }
             Connect(); Return(); Lock(); Weigh(); var why = Refused; if (why != null && why.said != m_Told) { m_Told = why.said; Mod.log.Info($"Nothing fits: {why.said ?? why.title}{(choice.Holds ? " (with the other sizes held)" : "")}"); }
@@ -548,15 +548,20 @@ namespace Instachange
         private Drawn m_Fixed;
         private string m_FixedFor;
         private bool m_AskedFixed;
+        /// <summary>What was changed last, also while a pull puts the choice back to how it was before.</summary>
+        private string m_Lately;
+        private void By(string name) { choice.By(name); m_Lately = name; }
+        /// <summary>The size is locked and the last change only lines the interchange up: nothing else gives way for that.</summary>
+        private bool Firmly => choice.Across != null && Choice.Lines(m_Lately);
         private bool Keeps(Aim aim) => choice.Across != null && m_Fixed != null && aim.star == null && aim.Joins(choice) == m_Fixed.aim.Joins(choice) && m_FixedFor == choice.Shaped();
         /// <summary>A shape stands: with the size locked that is the one to keep.</summary>
         private void Lock()
         {
             if (!choice.Locks || m_AskedFixed || m_Dragged != null || m_TurnFrom != null || m_Relax || !Fresh || m_Planner.Busy || !m_Trials.Settled) return; var plan = m_Trials.Now; if (plan == null || plan.Broken || plan == m_Fixed && m_FixedFor == choice.Shaped()) return;
-            choice.Stands(plan); m_Fixed = plan; m_FixedFor = choice.Shaped();
+            choice.Stands(plan, m_Lately); m_Fixed = plan; m_FixedFor = choice.Shaped();
         }
         /// <summary>It doesn't fit, and with the size locked nothing gives way for it.</summary>
-        internal bool Sized => choice.Across != null && Refused != null && (m_AskedFixed || choice.Firmly);
+        internal bool Sized => choice.Across != null && Refused != null && (m_AskedFixed || Firmly);
 
         /// <summary>The setting in the panel that the pointer is on or that is being changed, and the plan and the setting for which its stretches were looked up.</summary>
         private string m_Pointed, m_TouchedBy;
@@ -627,7 +632,7 @@ namespace Instachange
             if (m_Tries) { bool no = Plan == null || Plan.Broken || m_Trials.Stuck; if (no || m_Trials.Settled) m_Tries = false; if (no) m_Steps.Back(); return; }
             if (!m_New || !m_Trials.Settled) return; m_New = false; var plan = Plan; if (!choice.snapEnds || plan == null || m_Aim.own) return; // also a red one: a leg that lies on another road may only need to join it
             Begin("join", plan); var to = Snap.Close(new City(MainThreadSystem.Instance), choice, plan, m_Aim); if (to == m_Aim) return;
-            choice.By(Choice.kEnd); m_Aim = to; End(); m_Old = plan; m_Trials.Clear(); Change(); m_MovedAt -= kRest; m_Tries = true;
+            By(Choice.kEnd); m_Aim = to; End(); m_Old = plan; m_Trials.Clear(); Change(); m_MovedAt -= kRest; m_Tries = true;
         }
 
         // ---- turning ----
@@ -638,7 +643,7 @@ namespace Instachange
         private void Turn(bool over)
         {
             var mouse = InputManager.instance.mousePosition; var at = hand != null ? new float2((float)hand.turned, 0) : new float2(mouse.x, mouse.y);
-            if (over && !Tied && !Holding && (hand != null ? hand.Turns() : secondaryApplyAction.WasPressedThisFrame() && Counts("turn"))) { m_TurnFrom = at; m_TurnedFrom = choice.rotation; m_Turned = false; if (m_Placed) { Begin("turn"); m_Relax = false; choice.Settle(); Hold(); choice.By("turn"); } return; }
+            if (over && !Tied && !Holding && (hand != null ? hand.Turns() : secondaryApplyAction.WasPressedThisFrame() && Counts("turn"))) { m_TurnFrom = at; m_TurnedFrom = choice.rotation; m_Turned = false; if (m_Placed) { Begin("turn"); m_Relax = false; choice.Settle(); Hold(); By("turn"); } return; }
             if (m_TurnFrom == null) return; double by = at.x - m_TurnFrom.Value.x;
             if (Math.Abs(by) > 8) m_Turned = true; if (m_Turned) choice.rotation = Choice.Turn(m_TurnedFrom + by * 0.36);
             if (hand?.turning ?? secondaryApplyAction.IsPressed()) return;
@@ -699,7 +704,7 @@ namespace Instachange
             if (m_Under.Value.knob == Pull.kAside && on is Pointed.Spot here && here.thing == m_Under.Value.track && !(plan.pulls.TryGetValue(here.thing, out var held) && Math.Abs(held.came) > 0.5)) m_Under = new Drawn.Handle { knob = Pull.kAside, own = m_Under.Value.own, track = here.thing, at = here.at, perMetre = 1 };
             m_Unanswered = m_Relax || m_Planner.Busy || !m_Trials.Done; m_Answer = m_Unanswered ? null : m_Planner.Keep(); m_AnswerFor = m_Asked; m_AnswerRound = m_Round;
             m_Pointer = p; m_DragFrom = (p.Value - plan.aim.at).Length; m_Hand = m_HandAt = p.Value; m_Lag = new V(); m_DragPlan = m_Live = plan; m_Wait.Stop(); m_Span.Stop(); Calm.Live.Begin(); m_LiveFor = null; m_LiveAt = 0; m_StraightAt = null; m_Relax = m_Bending = m_Longer = m_Halves = m_Stuck = m_None = m_Led = false;
-            var taken = m_Under.Value; m_Pulled = p.Value; m_RotationWas = choice.rotation; m_AngleWas = choice.angle; if (taken.turns) { m_Spoke = choice.SpokeAt(Aim.Compass(taken.way) - m_Aim.First(choice)); m_SpokeFrom = choice.SpokeTurn(m_Spoke); } m_Snap = taken.knob == Settings.kStub ? new Snap(choice, plan, taken, m_Aim, Legs == Legs.Curve && m_Alone && !choice.Bends(m_Aim, taken), Legs) : null; m_BendFrom = m_BendNow = m_GoodBend = taken.knob == Drawn.kBend ? choice.BendOf(taken.Second, taken.Behind) : 0; m_WasLed = taken.leg != null && (choice.Led(taken) || choice.Bowed(taken)); m_GoodTo = m_AskedTo = m_HighTo = taken.at.Flat; m_Bowed = false; m_WhyNot = null; { var kept = choice.Keep(); var was = m_Aim; m_Origin = m_GoodEnd = m_AskedEnd = () => { kept(); m_Aim = was; }; } m_Away = m_Out = false; m_GoodSize = taken.value; m_GoodBy = m_AskedBy = new V(); m_Dragged = m_Under; m_DragTrack = taken.track; Grab(eye, taken); choice.By(taken.leg != null || taken.turns || taken.knob == Settings.kStub || taken.knob == Drawn.kBend ? Choice.kEnd : "drag"); m_Click = m_Slow && taken.track != null; m_ClickAt = Pointer(eye); m_Still = hand == null; choice.Settle(); Begin("drag", plan); Noted("pull"); return false;
+            var taken = m_Under.Value; m_Pulled = p.Value; m_RotationWas = choice.rotation; m_AngleWas = choice.angle; if (taken.turns) { m_Spoke = choice.SpokeAt(Aim.Compass(taken.way) - m_Aim.First(choice)); m_SpokeFrom = choice.SpokeTurn(m_Spoke); } m_Snap = taken.knob == Settings.kStub ? new Snap(choice, plan, taken, m_Aim, Legs == Legs.Curve && m_Alone && !choice.Bends(m_Aim, taken), Legs) : null; m_BendFrom = m_BendNow = m_GoodBend = taken.knob == Drawn.kBend ? choice.BendOf(taken.Second, taken.Behind) : 0; m_WasLed = taken.leg != null && (choice.Led(taken) || choice.Bowed(taken)); m_GoodTo = m_AskedTo = m_HighTo = taken.at.Flat; m_Bowed = false; m_WhyNot = null; { var kept = choice.Keep(); var was = m_Aim; m_Origin = m_GoodEnd = m_AskedEnd = () => { kept(); m_Aim = was; }; } m_Away = m_Out = false; m_GoodSize = taken.value; m_GoodBy = m_AskedBy = new V(); m_Dragged = m_Under; m_DragTrack = taken.track; Grab(eye, taken); By(taken.leg != null || taken.turns || taken.knob == Drawn.kBend || taken.own != null && Choice.IsEnd(taken.own) ? Choice.kEnd : "drag"); m_Click = m_Slow && taken.track != null; m_ClickAt = Pointer(eye); m_Still = hand == null; choice.Settle(); Begin("drag", plan); Noted("pull"); return false;
         }
 
         /// <summary>Ctrl was held when a point on a ramp was pressed, and the pointer has not moved since: when it is let go now the ramp gets another kind.</summary>
@@ -842,7 +847,7 @@ namespace Instachange
             if (!m_Gives) return false; if (Now - m_LiveAt > (m_Halves ? kNearerFor : Calm.s_Give.value)) { if (m_Halves) return false; m_None = false; m_Stuck = true; m_High = m_AskedSize; m_HighTo = m_AskedTo; m_WhyNot = m_Planner.Refused; return true; }
             // The mouse has gone on: what counts is where it is now, and that often fits at once. Where the size stays the same, as at its limit, the others give way in the next frame.
             if (Calm.Quick && m_Tried++ > 0 && (m_Hand - m_AskedAt).Length >= kGone) { m_AskedAt = m_Hand; m_None = false; return true; }
-            m_Gives = choice.Again(null, m_Planner.Refused?.said); if (m_Gives) Live(); return m_Gives;
+            m_Gives = !Firmly && choice.Again(null, m_Planner.Refused?.said); if (m_Gives) Live(); return m_Gives;
         }
 
         /// <summary>While a point is dragged, asks for the plan with the size that it has now, one question after the other. All else stays as it was when the drag began. last: only sets it.</summary>
@@ -1014,7 +1019,7 @@ namespace Instachange
         {
             var plan = m_ArrowsOf; m_Over = null; if (m_Near == null) return false; if (m_Near.Value.off) return pressed; // it can go no further, and this click was still for the arrow
             m_Over = m_Near; if (!pressed) return false;
-            Begin("arrow"); m_Relax = false; choice.Settle(); Hold(); choice.By(Choice.kArrow); if (m_Over.Value.ramp != null) choice.Lift(m_Over.Value.ramp, m_Over.Value.to, plan.type); else choice.Order(m_Over.Value.to, plan.type); m_ArrowsOf = null; m_Relax = choice.Holds; m_Over = null; End(); Change(); m_MovedAt -= kRest; return true;
+            Begin("arrow"); m_Relax = false; choice.Settle(); Hold(); By(Choice.kArrow); if (m_Over.Value.ramp != null) choice.Lift(m_Over.Value.ramp, m_Over.Value.to, plan.type); else choice.Order(m_Over.Value.to, plan.type); m_ArrowsOf = null; m_Relax = choice.Holds; m_Over = null; End(); Change(); m_MovedAt -= kRest; return true;
         }
 
         // ---- what overlaps slides apart while the camera rests ----

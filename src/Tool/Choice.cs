@@ -650,7 +650,7 @@ namespace Instachange
         /// </summary>
         public bool Again(Drawn plan, string said, bool late = false)
         {
-            if (m_Step < 0 || m_Held == null && m_Firm == null || Calm.s_Like == Calm.Like.First || Firmly) return false; // 0.1.0 had no sizes that give way
+            if (m_Step < 0 || m_Held == null && m_Firm == null || Calm.s_Like == Calm.Like.First) return false; // 0.1.0 had no sizes that give way
             if (Outdone(plan))
             {
                 // What was shown on the way had moved the others along, and from there the search finds only more of that. So once more from how all lay before.
@@ -841,11 +841,10 @@ namespace Instachange
             string of = type?.name ?? ""; bool came = Across == null || Came; m_Across[of] = plan.across; if (came) m_Came[of] = plan.across; else m_Came.Remove(of); m_Relock = false;
         }
         /// <summary>A shape stands after a change. With a lock on the size, that one counts from now on: what was changed needed another size. Not for a number that was asked for and has no room.</summary>
-        public void Stands(Drawn plan) { if (m_Relock || Across != null && m_By != "size" && !Lines) Lock(plan); }
-        /// <summary>What was changed last only lines the interchange up: it was turned or raised, or the end of a road was pulled or joined. With a lock on the size nothing gives way for that.</summary>
-        private bool Lines => m_By == kEnd || m_By == "turn" || m_By == "rotation" || m_By == "elevation";
+        public void Stands(Drawn plan, string by) { if (m_Relock || Across != null && by != Settings.kSize && !Lines(by)) Lock(plan); }
+        /// <summary>Such a change only lines the interchange up: it was turned or raised, or the end of a road was pulled or joined. With a lock on the size nothing gives way for that.</summary>
+        public static bool Lines(string by) => by == kEnd || by == "turn" || by == "rotation" || by == "elevation";
         internal const string kEnd = "end";
-        public bool Firmly => Across != null && Lines;
         /// <summary>All that shapes the interchange, as text: not where and how it lies.</summary>
         public string Shaped() => string.Join("\n", s_Fields.Where(f => !s_Own.Contains(f.Name) && !s_Lies.Contains(f.Name)).Select(f => f.Name + " " + Text(f.GetValue(this))));
         private static readonly HashSet<string> s_Lies = new HashSet<string> { nameof(rotation), nameof(elevation), nameof(snapRoads), nameof(snapEnds), nameof(tidy), nameof(realistic), nameof(auto) };
@@ -859,7 +858,7 @@ namespace Instachange
         /// <summary>The interchange is shaped as this square and nothing of its shape is set beside that.</summary>
         public bool Is(Preset p) => !IsMixed && type?.name == p.type && layers == 0 && (Across == null || Came) && m_Own.Keys.All(IsEnd) && p.rules.All(x => !m_General.TryGetValue(x.Key, out double set) || Math.Abs(set - x.Value) < 1e-6) && (m_Sizes.TryGetValue(type.name, out var l) ? l.Count == p.sizes.Count && p.sizes.All(x => l.TryGetValue(x.Key, out double v) && Math.Abs(v - x.Value) < 1e-6) : p.sizes.Count == 0);
         /// <summary>A size of one road end, not of the interchange.</summary>
-        private static bool IsEnd(string own) { int at = own.IndexOf('@'); string name = at < 0 ? own : own.Substring(0, at); return name == Settings.kStub || s_Legged.Contains(name); }
+        internal static bool IsEnd(string own) { int at = own.IndexOf('@'); string name = at < 0 ? own : own.Substring(0, at); return name == Settings.kStub || s_Legged.Contains(name); }
 
         private Dictionary<string, double> Of(string name)
         {
