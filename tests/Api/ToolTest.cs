@@ -1738,7 +1738,7 @@ internal static class ToolTest
                 {
                     string what = $"{type}, {p.name}"; var c = Pick(p.type); c.Take(p); var at = Aim.At(flat, new V(), c); Check(c.Like(at) != null, what + ": no shape to keep to"); var icon = Clicked(flat, c, at); Check(icon != null, what + ": no icon"); if (icon == null) continue;
                     foreach (bool auto in new[] { false, true }) if (before != null) { c.auto = auto; var d = ask(flat, c, at, before); Check(d != null && off(d, icon) < 1.5, $"{what}, after another square{(auto ? ", all may change" : "")}: {(d == null ? "none" : $"{off(d, icon):0} m off")}"); } c.auto = false;
-                    foreach (var place in new[] { new V(700, 300), new V(-900, 500) }) { var a = Aim.At(hills, place, c); var d = ask(hills, c, a, null); Check(d != null && off(d, icon) < 20, $"{what} on hills: {(d == null ? "none" : $"{off(d, icon):0} m off")}"); }
+                    foreach (var place in new[] { new V(700, 300), new V(-900, 500) }) { var a = Aim.At(hills, place, c); var d = ask(hills, c, a, null); Check(d != null && off(d, icon) < (type == "Spiral" ? 40 /* its legs go on until they are down on the land */ : 20), $"{what} on hills: {(d == null ? "none" : $"{off(d, icon):0} m off")}"); }
                     before = icon;
                 }
             }
