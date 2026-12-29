@@ -350,7 +350,7 @@ internal static class ApiTest
                 Whole(city, r, what); Check(past(r["plans"][0]) < 5, $"{what}: goes on for {past(r["plans"][0]):0} m after what needs it"); Check(r["plans"][0]["ends"].All(e => (double)e["length_m"] == 30), what + ": a stub longer than usual");
                 var shown = (JObject)r["plans"][0]["road_ends"].DeepClone(); foreach (var e in shown.Properties()) { e.Value[0] = (double)e.Value[0] - 300; e.Value[1] = (double)e.Value[1] + 300; } q["road_ends"] = shown; r = Ask(city, q.ToString()); Check((bool)r["ok"] && past(r["plans"][0]) < 5, what + ": it stays as long as the plan that was shown");
                 // Shorter ends are no reason to stand higher: a Cloverstack once came out 5 m higher with them.
-                Func<JToken, double> top = p => p["roads"].SelectMany(w => w["curve"]).Max(c => (double)c[1]); q.Remove("road_ends"); double low = top(Ask(city, q.ToString())["plans"][0]); q["level_ends"] = true; r = Ask(city, q.ToString()); if ((bool)r["ok"]) Check(Math.Abs(low - top(r["plans"][0])) < 0.6, $"{what}: with short ends the highest road is at {low:0.0}, with level ones at {top(r["plans"][0]):0.0}");
+                Func<JToken, double> top = p => p["roads"].SelectMany(w => w["curve"]).Max(c => (double)c[1]); q.Remove("road_ends"); double low = top(Ask(city, q.ToString())["plans"][0]); q["settings"]["leg_to_ground"] = 1; r = Ask(city, q.ToString()); if ((bool)r["ok"]) Check(low - top(r["plans"][0]) < 0.6, $"{what}: with short ends the highest road is at {low:0.0}, with ends on the ground at {top(r["plans"][0]):0.0}");
             }
         });
 

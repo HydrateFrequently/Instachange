@@ -51,8 +51,6 @@ namespace Instachange
         public Dictionary<string, double[]> rests;
         /// <summary>With them: no road ends nearer to the crossing than it did, also where nothing needs that length any more.</summary>
         public bool endsStay;
-        /// <summary>See Limits.levelEnds.</summary>
-        public bool levelEnds;
         public bool moving;
         public double aside = RightTurns.kFar;
         /// <summary>The same entry of that plan: its right turns keep their shapes and move nothing else. See Site.turns.</summary>
@@ -73,7 +71,7 @@ namespace Instachange
         public readonly List<Refusal> problems = new List<Refusal>();
 
         private static readonly string[] s_Names = { "junction", "highway", "t", "second_highway", "at", "heading_deg", "second_heading_deg", "bend_radius", "second_bend_radius", "bend_behind_radius", "second_bend_behind_radius", "type", "settings", "prefab", "second_prefab",
-            "crossing_road", "existing_road", "ring_road", "carriageway_gap", "legs", "keep_roads", "look_around", "planned", "inside", "seconds", "diagnostics", "nearest", "star", "spokes", "swapped", "flip", "road_ends", "ends_stay", "level_ends", "ramps_follow", "moving", "hurry", "first_fit", "any_turns", "as_found", "begin_at", "right_turns", "right_turns_aside" };
+            "crossing_road", "existing_road", "ring_road", "carriageway_gap", "legs", "keep_roads", "look_around", "planned", "inside", "seconds", "diagnostics", "nearest", "star", "spokes", "swapped", "flip", "road_ends", "ends_stay", "ramps_follow", "moving", "hurry", "first_fit", "any_turns", "as_found", "begin_at", "right_turns", "right_turns_aside" };
         private const double kFar = 30000; // the map is 57 km wide
 
         /// <summary>The names whose values cannot be used, so that nothing else complains about them.</summary>
@@ -119,7 +117,7 @@ namespace Instachange
             if (!None(o["bend_behind_radius"])) q.bendBehind = q.Bend(o, "bend_behind_radius"); if (!None(o["second_bend_behind_radius"])) q.secondBendBehind = q.Bend(o, "second_bend_behind_radius");
             q.prefab = q.Text(o, "prefab"); q.secondPrefab = q.Text(o, "second_prefab"); q.crossingRoad = q.Text(o, "crossing_road"); q.ringRoad = q.Text(o, "ring_road");
             q.gap = q.Number(o, "carriageway_gap", 8, 80);
-            q.keepRoads = q.Switch(o, "keep_roads", true); q.diagnostics = q.Switch(o, "diagnostics", false); q.nearest = q.Switch(o, "nearest", false); q.flip = q.Switch(o, "flip", false); q.moving = q.Switch(o, "moving", false); q.endsStay = q.Switch(o, "ends_stay", false); q.levelEnds = q.Switch(o, "level_ends", false); q.rampsFollow = q.Switch(o, "ramps_follow", false); q.hurry = q.Switch(o, "hurry", false); q.firstFit = q.Switch(o, "first_fit", false); q.anyTurns = q.Switch(o, "any_turns", false); q.alike = !q.Switch(o, "any_turns", true); q.asFound = q.Switch(o, "as_found", false);
+            q.keepRoads = q.Switch(o, "keep_roads", true); q.diagnostics = q.Switch(o, "diagnostics", false); q.nearest = q.Switch(o, "nearest", false); q.flip = q.Switch(o, "flip", false); q.moving = q.Switch(o, "moving", false); q.endsStay = q.Switch(o, "ends_stay", false); q.rampsFollow = q.Switch(o, "ramps_follow", false); q.hurry = q.Switch(o, "hurry", false); q.firstFit = q.Switch(o, "first_fit", false); q.anyTurns = q.Switch(o, "any_turns", false); q.alike = !q.Switch(o, "any_turns", true); q.asFound = q.Switch(o, "as_found", false);
             if (!None(o["swapped"])) { if (o["swapped"] is JArray w && w.All(x => x.Type == JTokenType.String)) q.swapped = w.Select(x => (string)x).ToArray(); else q.Bad("swapped: a list of texts, as a plan has it."); }
             if (!None(o["road_ends"])) { if (o["road_ends"] is JObject e && e.Properties().All(x => x.Value is JArray a && a.Count == 4 && a.All(v => v.Type == JTokenType.Integer || v.Type == JTokenType.Float))) q.rests = e.Properties().ToDictionary(x => x.Name, x => x.Value.Select(v => (double)v).ToArray()); else q.Bad("road_ends: as a plan has it, four numbers for each road."); }
             if (!None(o["begin_at"])) { if (o["begin_at"] is JObject b && b.Properties().All(x => x.Value.Type == JTokenType.Integer || x.Value.Type == JTokenType.Float)) q.beginAt = b.Properties().ToDictionary(x => x.Name, x => (double)x.Value); else q.problems.Add(new Refusal("begin_at", "has to be sizes by their names, as in settings_used")); }

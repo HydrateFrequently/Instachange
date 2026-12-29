@@ -334,8 +334,8 @@ internal static class ToolTest
                         var d = last = Drawn.Of(q["plans"][0], a, c.rotation); double off = (d.ends.First(e => e.own == h.own).at.Flat - to).Length, moved = Moved(plan, d, h); if (recipe.name == "Full Y" && moved < 5.1) moved = 0; farthest = Math.Max(farthest, off); worst = Math.Max(worst, moved); Check(off < (recipe.name == "Half diamond" ? 20 : 4), $"{what} by {by}: {off:0.0} m beside the pointer, {(d.ends.First(e => e.own == h.own).at.Flat - a.at).Length:0} instead of {(to - a.at).Length:0} m out, needs {plan.Needs(h.End):0}, then {d.Needs(h.End):0}, was {(h.at.Flat - a.at).Length:0}"); Check(moved < 0.6, $"{what} by {by}: {s_Moved} moved {moved:0.0} m");
                     }
                     if (last == null) continue;
-                    // Pulled without Shift all ends get longer, this one too, and it stays bent. Flipped it is the mirror image. Back on its road, or freed, it is as it was.
-                    c.Drag(last, last.ends.First(e => e.own == h.own), false, h.value + 60); var r = Ask(city, c.Ask(a, 8).ToString()); Check((bool)r["ok"] || recipe.name == "Narrow Y", what + ": longer, no plan"); if ((bool)r["ok"]) { var d = Drawn.Of(r["plans"][0], a, c.rotation); foreach (var e in last.ends) { double more = (d.ends.First(x => x.own == e.own).at.Flat - e.at.Flat).Length; Check(Math.Abs(more - 60) < 6, $"{what}: {e.End} got {more:0} m longer"); } }
+                    // Pulled without Shift only this end gets longer, and it stays bent (owner, 29 December 2026). Flipped it is the mirror image. Back on its road, or freed, it is as it was.
+                    c.Drag(last, last.ends.First(e => e.own == h.own), false, h.value + 60); var r = Ask(city, c.Ask(a, 8).ToString()); Check((bool)r["ok"] || recipe.name == "Narrow Y", what + ": longer, no plan"); if ((bool)r["ok"]) { var d = Drawn.Of(r["plans"][0], a, c.rotation); foreach (var e in last.ends) { double more = (d.ends.First(x => x.own == e.own).at.Flat - e.at.Flat).Length; Check(e.own == h.own ? Math.Abs(more - 60) < 6 : more < 6, $"{what}: pulled at this end, {e.End} got {more:0} m longer"); } }
                     back(); c.Lead(plan, h, a.at, h.at.Flat + u * 30 + side * 5, h.value + 30); Check(!c.Led(h), what + ": still bent"); r = Ask(city, c.Ask(a, 8).ToString()); if ((bool)r["ok"]) { var d = Drawn.Of(r["plans"][0], a, c.rotation); double off = (d.ends.First(e => e.own == h.own).at.Flat - h.at.Flat - u * 30).Length; Check(off < 4 && Moved(plan, d, h) < 0.6, $"{what}: straight again, {off:0.0} m"); } else Check(false, what + ": straight again, no plan");
                     c.Lead(plan, h, a.at, h.at.Flat + u * 250 + side * 100, h.value); c.Free(Settings.kStub); Check(!c.Led(h), what + ": bent after its length was freed");
                 }
@@ -2187,13 +2187,13 @@ internal static class ToolTest
             var city = new FakeCity(); var c = Pick(type.name); var a = Aim.At(city, new V(), c); var p = Plan(city, c, a, type.name, type.name != "Half diamond"); if (p == null) return; var times = new List<double>(); var most = new List<double>(); int none = 0;
             foreach (var h in p.Handles().Where(x => x.knob != Drawn.kBend).GroupBy(x => x.knob).Select(g => g.First()))
             {
-                c.auto = h.knob != Settings.kStub; c.ForgetOwn(); double was = -1;
+                c.auto = h.knob != Settings.kStub; c.ForgetOwn(); double was = -1; string knob = h.knob == Settings.kOuter || h.knob == Settings.kStub ? h.own : h.knob; // a road end is always pulled alone
                 foreach (double by in new[] { 0.0, 0.1, 0.4, 5, 25, 60 })
                 {
-                    c.Drag(p, h, false, by == 0 ? (double?)null : h.value + by); Check(c.Holds, "not held while dragging"); double want = h.value; if (by > 0 && !c.Fixed(h.knob == Settings.kOuter ? h.own : h.knob, out want)) { Check(false, $"{type.name}: {h.knob} can't be set"); break; }
+                    c.Drag(p, h, false, by == 0 ? (double?)null : h.value + by); Check(c.Holds, "not held while dragging"); double want = h.value; if (by > 0 && !c.Fixed(knob, out want)) { Check(false, $"{type.name}: {h.knob} can't be set"); break; }
                     var watch = System.Diagnostics.Stopwatch.StartNew(); var r = Ask(city, c.Ask(a, 2).ToString()); double ms = watch.Elapsed.TotalMilliseconds; if ((bool)r["ok"]) times.Add(ms); else most.Add(ms);
                     var n = (bool)r["ok"] ? r["plans"][0] : r["nearest"]; if (n == null) { none++; Check(by >= 5, $"{type.name}: {h.knob} {want}: nothing to see. {Said(r)}"); continue; } /* so far out the ramps lie on each other */ var d = Drawn.Of(n, a, 0); Check(d.type == p.type, type.name + ": another type");
-                    if (by > 0 && d.used.TryGetValue(h.knob, out double got)) { Check(Math.Abs(got - want) < 0.06, $"{type.name}: {h.knob} is {got} and not {want}"); if (by < 1) Check(got > was - 1e-9 && (was < 0 || want >= Sheet.Find(type, h.knob).most || got > was), $"{type.name}: {h.knob} jumps from {was} to {got}"); was = got; }
+                    if (by > 0 && d.used.TryGetValue(knob, out double got)) { Check(Math.Abs(got - want) < 0.06, $"{type.name}: {h.knob} is {got} and not {want}"); if (by < 1) Check(got > was - 1e-9 && (was < 0 || want >= Sheet.Find(type, h.knob).most || got > was), $"{type.name}: {h.knob} jumps from {was} to {got}"); was = got; }
                     // It begins with exactly what is on the map, bridges and road ends too, and a small step moves nothing far.
                     if (by <= 0.4)
                     {

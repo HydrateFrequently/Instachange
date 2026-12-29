@@ -587,10 +587,9 @@ namespace RampSolver
         private double Over(double aside) => Math.Abs(aside) > 0.3 ? Math.Max(60, Math.Sqrt(6 * Math.Abs(aside) * limits.legBend)) : 0;
 
         /// <summary>From where to where a road is built, without what comes after: as far as something needs it, and on until it has come down, or up, to where it would lie by itself.
-        /// With legToGround 0 a new highway or road ends right there, also on a bridge and with one direction higher than the other (R, 29 December 2026), but still not in a cutting or a tunnel.</summary>
-        private bool Built(Track t, out double lo, out double hi, bool even = true, bool? level = null)
+        /// With legToGround 0 a new highway or road ends right there, also on a bridge and with one direction higher than the other (R, 29 December 2026), but still not in a cutting or a tunnel. level: only to measure by, as if both directions had to end at one height.</summary>
+        private bool Built(Track t, out double lo, out double hi, bool even = true, bool level = false)
         {
-            bool levels = level ?? limits.levelEnds > 0;
             if (!Needs(t, true, out lo, out hi)) return false;
             if (t.y != null)
             {
@@ -598,8 +597,8 @@ namespace RampSolver
                 bool there = t.floor != null; // one that is there always goes back to its own height, or it would meet the rest with a step
                 // On level land a high one goes on past kDown to where it is down; on hills the land may only fall away from it.
                 Func<int, int, int> down = (from, way) => { int far = (int)(kDown / t.step), n = from; while ((way < 0 ? n > 0 : n < t.Count - 1) && Math.Abs(n - from) < (there ? t.Count : Uneven ? far : 2 * far) && off(n)) n += way; return there || !off(n) || Math.Abs(n - from) <= far ? n : from + way * far; };
-                int a = t.Index(lo), b = t.Index(hi), c = down(a, -1), e = down(b, 1); if (!high || levels || c != a) lo = Math.Min(lo, t.Station(c)); if (!high || levels || e != b) hi = Math.Max(hi, t.Station(e)); // one that ends right there goes along with it evenly, not in steps of a place
-                if (high && even && levels) { lo = Even(t, -1, lo); hi = Even(t, 1, hi); }
+                int a = t.Index(lo), b = t.Index(hi), c = down(a, -1), e = down(b, 1); if (!high || level || c != a) lo = Math.Min(lo, t.Station(c)); if (!high || level || e != b) hi = Math.Max(hi, t.Station(e)); // one that ends right there goes along with it evenly, not in steps of a place
+                if (high && even && level) { lo = Even(t, -1, lo); hi = Even(t, 1, hi); }
             }
             return true;
         }
@@ -612,7 +611,7 @@ namespace RampSolver
         /// <summary>How far apart in height the two directions of a highway may end.</summary>
         internal const double kEven = 0.5;
         /// <summary>
-        /// With Limits.levelEnds, for comparing: where both directions of a new highway can end on a bridge, they end at the same height, so that it can go on from there: R, 28 December 2026. From s on it is the first place behind which, after
+        /// Only for Reach: from s on, where both directions of a new highway would end at the same height if they had to. It is the first place behind which, after
         /// a stub of the usual length, they are level, or both on the ground. It does not depend on how long the stub is, so an end that is pulled moves at once.
         /// </summary>
         private double Even(Track t, int end, double s)
@@ -675,8 +674,7 @@ namespace RampSolver
                         if (shown != null && shown.TryGetValue(t.name, out var was)) 
                         {
                             // An end that was pulled counts from there also when it is let go, or it would jump then.
-                            Func<int, bool> own = end => moving || along || Math.Abs(Asked(Stub(t, end)) - kLeast) > 0.05; bool on = own(-1), off = own(1); lo = Rest(t, -1, lo, least, was[0] + least - was[2], on, along); hi = Rest(t, 1, hi, most, was[1] + most - was[3], off, along);
-                            if (limits.legToGround < 0.5 && limits.levelEnds > 0) { if (!on) lo = Even(t, -1, lo); if (!off) hi = Even(t, 1, hi); }
+                            Func<int, bool> own = end => moving || along || Math.Abs(Asked(Stub(t, end)) - kLeast) > 0.05; bool on = own(-1), off = own(1); lo = Rest(t, -1, lo, least, was[0] + least - was[2], on); hi = Rest(t, 1, hi, most, was[1] + most - was[3], off);
                             // Only one end moves. The others stay in their place also when the ramps come nearer to them, as long as a short piece is left.
                             if (stay) { lo = Math.Min(lo + Math.Max(0, Stands(t, -1) - kNear), was[0]); hi = Math.Max(hi - Math.Max(0, Stands(t, 1) - kNear), was[1]); }
                         }
@@ -762,13 +760,13 @@ namespace RampSolver
         /// <summary>
         /// Where a new road ends when it is shown with an end already. On hills it meets the ground at several places, and the first of them comes and goes with every small change, by hundreds of metres.
         /// So the end stays as far from what needs the road as it is while the road lies on the ground there, or else goes to the nearest place where it does. moving: until the change is over it stays also where the road is a bridge.
-        /// stay: also on level land, where a leg beside it bends. usual: where it would end by itself. need: as far as something needs the road. was: where it is shown, moved along with the need.
+        /// usual: where it would end by itself. need: as far as something needs the road. was: where it is shown, moved along with the need.
         /// </summary>
-        private double Rest(Track t, int end, double usual, double need, double was, bool moving, bool stay)
+        private double Rest(Track t, int end, double usual, double need, double was, bool moving)
         {
             if (t.y == null || Stumps.At(this, t, end) != null) return usual; double want = end < 0 ? Math.Min(was, need) : Math.Max(was, need); if (want < t.first || want > t.Last) return usual;
             // It ends where the last ramp joins, whatever was shown before. Also while a size is moving, or the ends would go there with a jump after letting go.
-            if (limits.legToGround < 0.5 && !(limits.levelEnds > 0 && (Uneven || stay))) return usual;
+            if (limits.legToGround < 0.5) return usual;
             Func<int, double> off = n => t.y[n] - Floor(t, n); int from = t.Index(want); double r = usual;
             if (Math.Abs(off(from)) <= kRests) r = want;
             else if (moving) { int n = from; while (n > 0 && n < t.Count - 1 && off(n) < -kRests) n += end; r = n == from ? want : t.Station(n); }
@@ -870,8 +868,6 @@ namespace RampSolver
         public double lane = 4, border = 4;
         /// <summary>Metres that a new highway or road goes on after the last thing that needs it, and whether they come down to the ground before they end (1) or may end on a bridge (0). R, 27 December 2026: shorter ends after the last ramp, so 0.</summary>
         public double leg = 30, legToGround = 0;
-        /// <summary>A highway that may end on a bridge goes on until its two directions are level, as in 0.2.0. Only to compare the two in the game (R, 29 December 2026: "i'd need to A/B test what feels best"): goes away once one is chosen.</summary>
-        public double levelEnds;
         /// <summary>The joint of a ramp: a short straight at an angle from the node where the highway loses its extra lane.</summary>
         /// <summary>The bend with which the two directions of a highway go over to another gap at the end of a leg.</summary>
         public double legBend = 700;
