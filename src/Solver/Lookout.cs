@@ -52,23 +52,23 @@ namespace RampSolver
         internal static Lookout Of(Site site)
         {
             double all = site.limits.lookout; var own = site.given.Where(g => g.Key.StartsWith(kSet + "@", StringComparison.Ordinal) && g.Value[0] > 0).ToDictionary(g => g.Key.Substring(kSet.Length + 1), g => g.Value[0]);
-            if (all <= 0 && own.Count == 0) return null; var legs = new List<KeyValuePair<double, double>>();
+            if (all <= 0 && own.Count == 0) return null; var legs = new List<KeyValuePair<double, double>>(); bool any = all > 0;
             // The recipes lay the second highway so that it runs to the right of the first, and a road so that it runs to its left, however they were given. The names of their ends go by that.
             V first = site.a == null ? new V(0, 1) : site.a.middle.At(300, out _) - site.a.middle.At(0, out _);
-            Action<Track, string, int> add = (t, name, side) =>
+            Action<Track, string, int, bool> add = (t, name, side, there) =>
             {
                 if (t == null) return; name = name.Replace(' ', '_');
                 foreach (int end in new[] { -1, 1 })
                 {
                     if (end < 0 ? t.first > -1 : t.Last < 1) continue; V v = t.At(end * 300, out _) - t.At(0, out _); if (v.Length < 1) continue;
                     double right = v.x * first.z - v.z * first.x; bool ahead = side == 0 ? end > 0 : right * side > 0;
-                    double far = new[] { "", "_in", "_out" }.Select(part => own.TryGetValue(name + part + (ahead ? "_ahead" : "_behind"), out double x) ? x : 0).Max(); // between roundabouts a street has an in and an out part
+                    double far = new[] { "", "_in", "_out" }.Select(part => own.TryGetValue(name + part + (ahead ? "_ahead" : "_behind"), out double x) ? x : 0).Max(); if (there) far = 0; else if (far > 0) any = true; // how far one that is there goes is no question of the land (see Spread); between roundabouts a street has an in and an out part
                     legs.Add(new KeyValuePair<double, double>(Math.Atan2(v.z, v.x), far > 0 ? far : all > 0 ? all : kMost));
                 }
             };
-            add(site.a?.middle, "A", 0); add(site.b?.middle, "B", 1); if (!site.Star) add(site.road, "road", -1);
-            foreach (var x in site.spokes) if (x.half == 0) { var t = x.highway?.middle ?? x.road; add(t, t.name, 0); } // the halves of a road that runs through are ends of A and B
-            return new Lookout(legs);
+            add(site.a?.middle, "A", 0, site.a?.stays == true); add(site.b?.middle, "B", 1, site.b?.stays == true); if (!site.Star) add(site.road, "road", -1, site.road?.floor != null);
+            foreach (var x in site.spokes) if (x.half == 0) { var t = x.highway?.middle ?? x.road; add(t, t.name, 0, x.highway?.stays == true || x.road?.floor != null); } // the halves of a road that runs through are ends of A and B
+            return any ? new Lookout(legs) : null;
         }
     }
 }

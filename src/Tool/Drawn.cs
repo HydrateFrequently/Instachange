@@ -35,6 +35,8 @@ namespace Instachange
             public bool Curves => bend != null && knob == Settings.kStub;
             /// <summary>The other end of its road is joined to one that is there, so this one can't turn it.</summary>
             public bool still;
+            /// <summary>For how far a road looks: it was there before, so this is how far out it is built anew.</summary>
+            public bool there;
             /// <summary>So many metres it goes on only because it did so in the plan that was shown. A pull inwards takes them away.</summary>
             public double level;
             /// <summary>The road that this end of a road is joined to, or null while it is free.</summary>
@@ -164,7 +166,7 @@ namespace Instachange
             foreach (var l in p["lanes"] ?? new JArray()) { P at = Place(l["at"]); V away = Place(l["away"]).Flat - at.Flat; d.lanes.Add(new Handle { knob = (bool)l["entry"] ? kEntry : kLane, track = (string)l["ramp"], value = (double)l["length_m"], perMetre = 1, at = at, pull = away * (1 / Math.Max(1e-6, away.Length)) }); }
             foreach (var l in p["lookout"] ?? new JArray())
             {
-                double heading = (double)l["heading_deg"], far = (double)l["far_m"]; d.sights.Add(new Handle { knob = Lookout.kSet, own = (string)l["setting"], value = far, perMetre = 1, at = Place(l["at"]), way = V.Along((90 - heading) * Math.PI / 180) });
+                double heading = (double)l["heading_deg"], far = (double)l["far_m"]; d.sights.Add(new Handle { knob = Lookout.kSet, own = (string)l["setting"], there = (bool?)l["there"] ?? false, value = far, perMetre = 1, at = Place(l["at"]), way = V.Along((90 - heading) * Math.PI / 180) });
             }
             foreach (var r in p["remove"]) if (Id.Read((string)r, out var id)) d.remove.Add(id);
             d.lights.AddRange(p["lights"].Select(l => (int)l)); if (p["no_lights"] is JArray dark) d.dark.AddRange(dark.Select(l => (int)l)); return d;

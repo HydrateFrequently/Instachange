@@ -112,7 +112,7 @@ namespace RampSolver
         public readonly Dictionary<string, double> stubs = new Dictionary<string, double>();
         /// <summary>By the name of a road's end how far along it the land counts, where that was asked for. See Lookout.</summary>
         public readonly Dictionary<string, double> looks = new Dictionary<string, double>();
-        private double Looks(Track t, int end) => looks.TryGetValue(Stub(t, end), out double far) && far > 0 ? far : limits.lookout;
+        internal double Looks(Track t, int end) => looks.TryGetValue(Stub(t, end), out double far) && far > 0 ? far : limits.lookout;
         /// <summary>How high single ends lie above the ground, by names of Stub: see EndHeight. stopped: those that stay as they were, because another road is in the way.</summary>
         public readonly Dictionary<string, double> heights = new Dictionary<string, double>();
         public readonly HashSet<string> stopped = new HashSet<string>();
@@ -346,13 +346,16 @@ namespace RampSolver
             m_Ends[t] = ends;
         }
         private const double kNearer = 45;
-        /// <summary>By the name of each new road and its end (-1 or 1) the place up to which it follows the land. Asked before Trim, which cuts the roads off.</summary>
-        public Dictionary<Tuple<string, int>, V> Looked()
+        /// <summary>An end of a road, by its name (see Stub): how far it follows the land, or for one that is there, where it is back on its old line. The two directions of a highway have one each.</summary>
+        public struct Seen { public string end, track; public int side; public V at; public bool there; }
+        /// <summary>All of them. Asked before Trim, which cuts the roads off.</summary>
+        public List<Seen> Looked()
         {
-            var r = new Dictionary<Tuple<string, int>, V>();
-            foreach (var t in tracks.Where(t => t.floor == null && (t.kind == Kind.Main || t.kind == Kind.Road && !t.level)))
+            var r = new List<Seen>(); if (!m_Stretched) { m_Stretched = true; Spread.Put(this, m_Until); } Action<Track, int, double> add = (t, end, s) => { V v = t.At(s, out _); while (t.floor != null && v.Length < Lookout.kLeast && s > t.first && s < t.Last) v = t.At(s += end * t.step, out _); r.Add(new Seen { end = Stub(t, end), track = t.name, side = end, at = v.Length > Lookout.kMost ? v * (Lookout.kMost / v.Length) : v, there = t.floor != null }); };
+            foreach (var t in tracks.Where(t => t.kind == Kind.Main || t.kind == Kind.Road && !t.level))
             {
-                Floors(t); m_Ends.TryGetValue(t, out var e); foreach (int end in new[] { -1, 1 }) { V v = t.At(e != null ? e[end < 0 ? 0 : 1] : end < 0 ? t.first : t.Last, out _); r[Tuple.Create(t.name, end)] = v.Length > Lookout.kMost ? v * (Lookout.kMost / v.Length) : v; }
+                if (t.floor != null) { if (Built(t, out double lo, out double hi)) foreach (int end in new[] { -1, 1 }) if (!Tied(t, end) && (end < 0 ? t.first < -Lookout.kLeast : t.Last > Lookout.kLeast)) add(t, end, end < 0 ? lo : hi); continue; }
+                Floors(t); m_Ends.TryGetValue(t, out var e); foreach (int end in new[] { -1, 1 }) add(t, end, e != null ? e[end < 0 ? 0 : 1] : end < 0 ? t.first : t.Last);
             }
             return r;
         }
@@ -632,7 +635,7 @@ namespace RampSolver
 
         /// <summary>From where to where a road is built, without what comes after: as far as something needs it, and on until it has come down, or up, to where it would lie by itself.
         /// With legToGround 0 a new highway or road ends right there, also on a bridge and with one direction higher than the other (R, 29 December 2026), but still not in a cutting or a tunnel. level: only to measure by, as if both directions had to end at one height.</summary>
-        private bool Built(Track t, out double lo, out double hi, bool even = true, bool level = false)
+        internal bool Built(Track t, out double lo, out double hi, bool even = true, bool level = false)
         {
             if (!Needs(t, true, out lo, out hi)) return false;
             if (t.y != null)
@@ -644,8 +647,13 @@ namespace RampSolver
                 int a = t.Index(lo), b = t.Index(hi), c = down(a, -1), e = down(b, 1); if (!high || level || c != a) lo = Math.Min(lo, t.Station(c)); if (!high || level || e != b) hi = Math.Max(hi, t.Station(e)); // one that ends right there goes along with it evenly, not in steps of a place
                 if (high && even && level) { lo = Even(t, -1, lo); hi = Even(t, 1, hi); }
             }
+            if (m_Until.TryGetValue(t, out var until)) { if (until[0] != 0) lo = Math.Min(lo, until[0]); if (until[1] != 0) hi = Math.Max(hi, until[1]); }
             return true;
         }
+        /// <summary>See Spread.</summary>
+        private readonly Dictionary<Track, double[]> m_Until = new Dictionary<Track, double[]>(); private bool m_Stretched;
+        /// <summary>Its line ends at the next interchange: its extra lane runs on to there.</summary>
+        internal bool Tied(Track t, int end) => m_Ties.ContainsKey(Tuple.Create(t.name, end));
 
         /// <summary>From where to where a road would be built with the heights that it has now, if its two directions ended level, or null when nothing needs it. Arch measures by it how much further out a highway comes down: with the short ends it would see nothing of that, and a Cloverstack stood 5 m higher.</summary>
         internal double[] Reach(Track t) => Built(t, out double lo, out double hi, true, true) ? new[] { lo, hi } : null;
@@ -704,7 +712,7 @@ namespace RampSolver
         /// </summary>
         public void Trim(Func<Track, double, int, double> node = null, Func<Track, double, double> aside = null, Func<Track, int> into = null, IReadOnlyDictionary<string, double[]> shown = null, bool moving = false, bool stay = false)
         {
-            if (m_Trimmed) return; m_Trimmed = true; bool along = stay || legsBend;
+            if (m_Trimmed) return; m_Trimmed = true; if (!m_Stretched) { m_Stretched = true; Spread.Put(this, m_Until); } bool along = stay || legsBend;
             var span = new Dictionary<Track, double[]>(); var full = new Dictionary<Track, double[]>(); var shortest = new Dictionary<Track, double[]>(); // without a stub: where it ends now, and as far as something needs it
             foreach (var t in tracks.ToList())
             {

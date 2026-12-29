@@ -248,6 +248,8 @@ namespace Instachange
         /// <summary>The handle under the pointer, or the one that is dragged, is at the end of a road.</summary>
         /// <summary>It is a point of the line that says how far the roads look at the land.</summary>
         internal bool AtLook => (m_Dragged ?? m_Under)?.knob == Lookout.kSet;
+        /// <summary>And its road was there before.</summary>
+        internal bool AtOld => AtLook && (m_Dragged ?? m_Under).Value.there;
         internal bool AtStub => (m_Dragged ?? m_Under)?.knob == Settings.kStub;
         /// <summary>The number for the text of an arrow at a road end: how high or deep it leads, or how far the end has to be pulled out first.</summary>
         internal int ArrowMetres => m_Over is Drawn.Arrow a ? a.off ? a.lacks : (int)Math.Round(Math.Abs(a.height ?? 0)) : m_Grey?.lacks ?? 0;

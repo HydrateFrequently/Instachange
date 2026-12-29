@@ -18,6 +18,8 @@
 - Mountains far beyond the road ends no longer lift the whole interchange.
 - Undo tries once more when the game refuses to take back an interchange on raised or lowered land.
 - A light blue line around the interchange shows how far out its roads follow the land. Drag its points to look further. **Reset all** makes it automatic again.
+- A highway or avenue that is already there has points on that line too. They set how far out it is rebuilt, so it can climb slowly to a hill or into a tunnel.
+- A two-way highway or avenue is rebuilt only as far as the interchange needs. Before, up to 1,500 m on each side were replaced.
 - The white points to drag are always in sight, not only near the mouse.
 - The preset pictures are in the simple panel too.
 - An interchange that is not built yet stays on the map when you hide the interface.
