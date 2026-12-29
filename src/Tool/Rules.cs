@@ -56,6 +56,8 @@ namespace Instachange
             public List<Phase> phases;
             /// <summary>A junction with a road that has both directions: there the game allows more than is meant.</summary>
             public bool Junction => Crosses || arms.Count > 2 && arms.Any(a => a.Two) || arms.Count > 1 && arms[arms.Count - 1].road < 0 && arms.Count(a => a.road >= 0) > 1;
+            /// <summary>The game's own rules are not enough here: it would allow ways that are not meant, or nobody would know who goes first. Where one-way roads part and join with all their lanes going on, they are.</summary>
+            public bool Needs => Junction || gives != null && gives.Any(g => g != Way.None);
             /// <summary>Two one-way streets cross here and are two directions of one road, as at a diverging diamond: everybody goes straight on.</summary>
             public bool Crosses;
             /// <summary>Only traffic lights help here when no other rule can be set: a ramp ends across a road, and the game would let the road wait for it.</summary>

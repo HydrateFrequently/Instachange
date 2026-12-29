@@ -197,7 +197,7 @@ namespace Instachange
                 if (sign && !EntityManager.HasComponent<TrafficLights>(at)) { Sign(m, there, ends); signed++; done = true; }
                 if (done) { Renew(at, there.Select(t => t.edge)); j.done.Add(m.node); }
             }
-            Mod.log.Info($"Traffic: lanes at {tidied} junctions, right of way at {signed}{(skipped > 0 ? $", {skipped} are not as planned and stay as the game made them" : "")}");
+            Mod.log.Info($"Traffic: lanes at {tidied} junctions, right of way at {signed}{(skipped > 0 ? $", {skipped} are not as planned and stay as the game made them" : "")}{(tidied + signed + skipped == 0 && !j.rules.meetings.Any(m => m.Needs) ? ", none needed: no two-way road meets a ramp here, and no lane ends where ramps join" : "")}");
         }
 
         /// <summary>The road that one end of a lane in a junction lies on.</summary>
