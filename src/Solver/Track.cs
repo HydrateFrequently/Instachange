@@ -194,6 +194,11 @@ namespace RampSolver
         }
 
         /// <summary>Mirrored (x becomes -x) and driven the other way.</summary>
+        /// <summary>A power line. The game refuses a road that goes over one or stands on a pylon, and one under the wires from Site.kUnderWire on. y is that height, so a road may come right up to it.</summary>
+        public bool Wire => kind == Kind.Fixed && name.StartsWith("wire ", StringComparison.Ordinal);
+        /// <summary>One of its pylons. No road goes over it, and none under it.</summary>
+        public bool Pylon => kind == Kind.Fixed && name.StartsWith("pylon ", StringComparison.Ordinal);
+
         public Track Flipped(string called)
         {
             int n = p.Length; var t = (Track)MemberwiseClone(); t.name = called; t.first = -Last; t.begin = -end; t.end = -begin;

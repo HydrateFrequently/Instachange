@@ -107,7 +107,7 @@ namespace Instachange
         {
             private readonly ICity m_City; public Meadow(ICity city) { m_City = city; }
             public int Number => m_City.Number; public bool Left => m_City.Left; public bool Alive(Id id) => m_City.Alive(id); public Segment Segment(Id id) => m_City.Segment(id); public Node Node(Id id) => m_City.Node(id);
-            public List<Segment> Near(V from, V to) => new List<Segment>(); public double Ground(V p) => 500; public double? Water(V p) => null;
+            public List<Segment> Near(V from, V to) => new List<Segment>(); public List<Curved> Wires(V from, V to) => new List<Curved>(); public double Ground(V p) => 500; public double? Water(V p) => null;
             public IReadOnlyList<RoadType> Roads => m_City.Roads; public RoadType Named(string name, out bool locked) => m_City.Named(name, out locked); public TurnFlags Turns => m_City.Turns;
         }
 

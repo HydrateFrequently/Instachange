@@ -239,7 +239,9 @@ namespace RampSolver
 
         public Track Add(Track t, double rank) { tracks.Add(t); ranks[t.name] = (x, i) => rank; return t; }
         public Track Add(Track t, Func<Track, int, double> rank) { tracks.Add(t); ranks[t.name] = rank; return t; }
-        public double Rank(Track t, int i) => t.kind == Kind.Fixed && !ranks.ContainsKey(t.name) ? (land != null && t.y[i] - Math.Max(Ground(t.p[i]), Real(t.p[i])) > 5 ? 50 : -1) : ranks[t.name](t, i);
+        /// <summary>So much room there is nowhere: see Track.Wire.</summary>
+        private const double kNever = 200;
+        public double Rank(Track t, int i) => t.kind == Kind.Fixed && !ranks.ContainsKey(t.name) ? (t.Wire ? 50 : land != null && t.y[i] - Math.Max(Ground(t.p[i]), Real(t.p[i])) > 5 ? 50 : -1) : ranks[t.name](t, i);
         public void Join(V at, double reach, params string[] names) => joints.Add(new Joint { at = at, reach = reach, names = names });
 
         public double Slope(Track t) => t.level ? 0 : t.kind == Kind.Main ? limits.highwaySlope : t.kind == Kind.Ramp ? limits.rampSlope : limits.roadSlope;
@@ -324,7 +326,7 @@ namespace RampSolver
             if (Math.Abs(s) < 300) return true; for (int k = 0; k < mouths.Count; k++) if (mouths[k].host == t && Math.Abs(mouths[k].station - s) < Lane(mouths[k].leaves) + 60) return true; return false;
         }
         /// <summary>From the surface of the lower road to the surface of the upper one.</summary>
-        public double Clear(Track low, Track up) => low.kind == Kind.Fixed ? Math.Max(limits.clear, limits.clearFixed) : limits.clear;
+        public double Clear(Track low, Track up) => up.Wire ? 0 : low.Wire || low.Pylon ? kNever : low.kind == Kind.Fixed ? Math.Max(limits.clear, limits.clearFixed) : limits.clear;
         /// <summary>The first of two roads on one surface that the other follows.</summary>
         public bool Leads(Track a, Track b)
         {

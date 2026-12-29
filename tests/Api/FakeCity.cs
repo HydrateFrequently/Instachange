@@ -106,6 +106,10 @@ internal sealed class FakeCity : ICity, IGame
         var p = new[] { s.curve.a, s.curve.b, s.curve.c, s.curve.d };
         return p.Max(x => x.x) + s.width / 2 >= from.x && p.Min(x => x.x) - s.width / 2 <= to.x && p.Max(x => x.z) + s.width / 2 >= from.z && p.Min(x => x.z) - s.width / 2 <= to.z;
     }).ToList();
+    private readonly List<Curved> m_Wires = new List<Curved>();
+    /// <summary>A power line with a pylon at each of these places.</summary>
+    public void Line(params P[] pylons) { for (int i = 0; i + 1 < pylons.Length; i++) { P a = pylons[i], d = pylons[i + 1]; Func<double, P> on = f => new P(a.Flat * (1 - f) + d.Flat * f, a.y * (1 - f) + d.y * f); m_Wires.Add(new Curved(a, on(1 / 3.0), on(2 / 3.0), d)); } }
+    public List<Curved> Wires(V from, V to) => m_Wires.Where(c => Math.Max(c.a.x, c.d.x) >= from.x && Math.Min(c.a.x, c.d.x) <= to.x && Math.Max(c.a.z, c.d.z) >= from.z && Math.Min(c.a.z, c.d.z) <= to.z).ToList();
     public double Ground(V p) => ground(p);
     public double? Water(V p) => water(p);
     public IReadOnlyList<RoadType> Roads => m_Types.Where(t => t.road && !locked.Contains(t.name)).ToList();

@@ -59,7 +59,7 @@ Newer than the last test in the game, so all of it **not seen in the game**:
 - It looks at random and finds a good answer, not the best. The result still depends on `seed`.
 - It doesn't go on from a near miss. Where legs join highways nearby, many types miss by 1 to 20 m.
 - `compact` doesn't lead to the smallest one: steeper roads are only tried when nothing else fits, or when `ramp_slope` and `highway_slope` are set higher.
-- Tunnels only for one of the two through roads, when `layers` asks for it. It doesn't see buildings or power lines.
+- Tunnels only for one of the two through roads, when `layers` asks for it. It doesn't see buildings. Power lines count as something to go under, at most 9.5 m above the ground, and 7 m around the middle of a pylon stay free (`Place.Wires`); measured with the high-voltage line only.
 - **Avenues as through roads** (service interchanges only): the avenue stays one road, and only a type that doesn't fit on it parts it into two highways without sidewalks. The stretch must have no side streets. A crossing of two avenues that is there can't be replaced, and streets with one lane each way and avenues with a tramway are refused.
 - **The road that is there stays** (the owner's rule, 26 December 2026: "it should read the lanes and road type that is there and build the interchange. If i set the number of lanes diffrently with the slider the highway should change accordingly"). In the tool the lanes slider begins at what is there, and `Choice.Moved` says whether the player has moved it. Not seen in the game yet: ramps that join a two-way highway or an avenue directly.
 - Where a pair of one-way roads becomes a two-way highway, that place itself can't be replaced: an interchange on either side has to end before it.

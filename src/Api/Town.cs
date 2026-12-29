@@ -70,6 +70,8 @@ namespace Instachange
 
         public double Length { get { double r = 0; var was = a.Flat; for (int i = 1; i <= 32; i++) { var q = At(i / 32.0).Flat; r += (q - was).Length; was = q; } return r; } }
 
+        public Curved Raised(double by) => new Curved(new P(a.Flat, a.y + by), new P(b.Flat, b.y + by), new P(c.Flat, c.y + by), new P(d.Flat, d.y + by));
+
         /// <summary>How far a place is from the curve, and where on it that is.</summary>
         public double Distance(V p, out double t)
         {
@@ -137,6 +139,8 @@ namespace Instachange
         Node Node(Id id);
         /// <summary>Roads and railways whose box touches this one.</summary>
         List<Segment> Near(V from, V to);
+        /// <summary>Power lines on pylons whose box touches this one, with their course on the ground. A pylon stands at each end of a piece.</summary>
+        List<Curved> Wires(V from, V to);
         double Ground(V p);
         /// <summary>The surface of the water, or null on land.</summary>
         double? Water(V p);
