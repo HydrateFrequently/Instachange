@@ -844,7 +844,13 @@ namespace Instachange
         /// <summary>Ends a search that goes on for too long after something was let go. First it goes back to the last shape that fitted, and when not even that is settled in time, that shape stays as it was drawn.</summary>
         private void Late()
         {
-            if (!m_Wait.On || m_Dragged != null) return; bool busy = m_Relax || !Fresh || m_Planner.Busy; if (!busy && m_Reached == null) { m_Wait.Stop(); return; } if (!busy) return;
+            if (!m_Wait.On || m_Dragged != null) return; bool busy = m_Relax || !Fresh || m_Planner.Busy; if (!busy && m_Reached == null)
+            {
+                // The way back can be refused too: a search near the last shape that fitted needs what only the one before it had. Then that shape stays as it was drawn, or the map would be empty.
+                if (Plan == null && m_Home != null) { if (!m_Trials.Done) return; choice.Settle(); m_Trials.Take(new List<Drawn> { m_Home }, true); }
+                m_Wait.Stop(); return;
+            }
+            if (!busy) return;
             if (m_Reached != null)
             {
                 if (!m_Wait.Back(Now)) return;
