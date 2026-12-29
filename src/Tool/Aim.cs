@@ -34,7 +34,9 @@ namespace Instachange
         /// </summary>
         public sealed class Link { public Id id; public string end; public V at; public double on, y; public bool road, avenue;
             /// <summary>The leg that bends into it with everything beside it, or null: so the arm of a Y joins and stays an arm. Its name is not always that of its end: with traffic on the left the two arms change places.</summary>
-            public string leg; }
+            public string leg;
+            /// <summary>How many degrees lay between the two arms of the Y when this one was joined.</summary>
+            public double? arms; }
         public IReadOnlyList<Link> links { get; private set; } = new Link[0];
         /// <summary>Ends were joined or loosened here, so no others join by themselves.</summary>
         public bool own { get; private set; }
@@ -293,8 +295,11 @@ namespace Instachange
         }
 
         /// <summary>An arm of a Y stays an arm only where it bends into its road, also after a Reset. Where its end goes to says that road, so these numbers only have to be there.</summary>
-        public void Bend(JObject settings)
+        public void Bend(JObject settings, Recipe type)
         {
+            // The highways that are there hold the arms as far apart as they were. After a Reset or in another type of Y they would go back to the angle that it begins with, and where that was too far off nothing could be drawn at all.
+            var knob = type?.knobs.FirstOrDefault(k => k.name == RampSolver.Ends.kArms); var held = links.LastOrDefault(l => l.leg != null && l.arms != null && l.end[0] == 'A');
+            if (knob != null && knob.usual < 179.5 && held != null && settings[knob.name] == null && Math.Abs(held.arms.Value - knob.usual) > 0.5) settings[knob.name] = held.arms.Value;
             foreach (var l in links.Where(x => x.leg != null && x.end[0] == 'A')) if (settings[Settings.kBentAhead + "@" + l.leg] == null) { settings[Settings.kBentAhead + "@" + l.leg] = 100; settings[Settings.kBentAside + "@" + l.leg] = 0; settings[Settings.kBentWas + "@" + l.leg] = 30; }
         }
 

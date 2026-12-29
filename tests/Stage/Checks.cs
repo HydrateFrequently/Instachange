@@ -589,11 +589,11 @@ internal static class Checks
 
     /// <summary>
     /// R, 29 December 2026: "im having issues connecting a Y to existing highways". The two arms could not join, and nothing said so: the highway there was only in the way. Each end is pulled to one, with the arms as wide as R had them too,
-    /// and the highways lie 16, 40 and 60 m apart. The arms stay arms, also after a Reset, and Undo takes the last one off. With traffic on the left the legs of wide arms have the names of each other's ends.
+    /// and the highways lie 16, 40 and 60 m apart. The arms stay arms and as far apart, also after a Reset and in the other type of Y (at 100 degrees and more the map was empty then), and Undo takes the last one off. With traffic on the left the legs of wide arms have the names of each other's ends.
     /// </summary>
     private static string YJoins()
     {
-        foreach (string type in new[] { "Evenly split Y", "Narrow Y" }) foreach (double arms in type == "Narrow Y" ? new[] { 40.0 } : new[] { 120.0, 140 }) foreach (bool left in arms == 140 ? new[] { false, true } : new[] { false })
+        foreach (string type in new[] { "Evenly split Y", "Narrow Y" }) foreach (double arms in type == "Narrow Y" ? new[] { 40.0, 100 } : new[] { 120.0, 140 }) foreach (bool left in arms == 140 ? new[] { false, true } : new[] { false })
         {
             Func<Player, bool> begin = x => { x.Pick(type); x.tool.Set("fix:arms", arms); return x.Place(new V()); }; var p = new Player(new FakeCity { left = left }); string what = $"{type}, {arms} degrees{(left ? ", traffic on the left" : "")}"; if (!begin(p)) return what + ": can't be placed"; var ends = p.tool.Plan.ends.ToList(); var city = new FakeCity { left = left }; var to = new Dictionary<string, V>(); double gap = 16;
             foreach (var e in ends) { V u = e.way * (1 / e.way.Length), open = e.at.Flat + u * 260 + new V(u.z, -u.x) * 20; to[e.own] = open; city.Highway(open, open + u * 600, gap); gap = gap == 16 ? 40 : 60; }
@@ -606,7 +606,9 @@ internal static class Checks
                 }
                 if (!p.Good || p.tool.Plan.snapped.Count != joined || Math.Abs(p.tool.Plan.used["arms"] - arms) > 0.1 || (p.tool.Plan.snapped.First(x => x.End == e.End).at.Flat - to[e.own]).Length > 1) return $"{what}, {e.End}: {state()}";
             }
-            p.tool.Set("undo", 1); p.Rest(); if (!p.Good || p.tool.Plan.snapped.Count != 2) return $"{what}, Undo: {state()}"; p.tool.Set("reset", 1); p.Rest(); if (!p.Good || p.tool.Plan.snapped.Count != 2 || p.tool.Plan.used["arms"] > 125) return $"{what}, Reset: {state()}";
+            p.tool.Set("undo", 1); p.Rest(); if (!p.Good || p.tool.Plan.snapped.Count != 2) return $"{what}, Undo: {state()}"; p.tool.Set("reset", 1); p.Rest(); if (!p.Good || p.tool.Plan.snapped.Count != 2 || Math.Abs(p.tool.Plan.used["arms"] - arms) > 0.1) return $"{what}, Reset: {state()}";
+            // The other type of Y begins with its arms elsewhere, and the highways that are there hold them.
+            string other = type == "Narrow Y" ? "Evenly split Y" : "Narrow Y"; p.Pick(other); p.Rest(); p.Run(1.0); p.Rest(); if (!p.Good || p.tool.Plan.type != other || p.tool.Plan.snapped.Count != 2 || Math.Abs(p.tool.Plan.used["arms"] - arms) > 0.1) return $"{what}, then {other}: {state()}";
         }
         return null;
     }

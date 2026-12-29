@@ -82,7 +82,7 @@ namespace Instachange
         {
             m_Back(); if (link == null && !Loosened || link != null && m_Handle.joins != null && !Loosened) return m_First;
             var a = m_First.Own(m_Plan, m_Choice).Without(m_Handle.End); if (!alone) m_Choice.Unlead(m_Handle); if (link == null) return a;
-            if (Whole && (!Ahead(link) || !m_Choice.Leads(m_Plan, m_First, m_Handle))) { link.leg = m_Handle.leg; m_Choice.ArchInto(m_Plan, m_Handle, m_First.at, link.at); } else { link.leg = null; if (m_Legs == Legs.Straight || Whole) { m_Choice.Unbow(m_Handle); if (m_Handle.Curves) m_Choice.Bend(m_Handle.Second, m_Handle.Behind, 0); } if (alone || !s_Swings) m_Choice.Straight(m_Plan, m_Handle, m_First.at); else Swing(link.at); } return a.With(link);
+            if (Whole && (!Ahead(link) || !m_Choice.Leads(m_Plan, m_First, m_Handle))) { link.leg = m_Handle.leg; link.arms = m_Handle.First && m_Plan.used.TryGetValue(Ends.kArms, out double arms) && arms < 179.5 ? arms : (double?)null; m_Choice.ArchInto(m_Plan, m_Handle, m_First.at, link.at); } else { link.leg = null; if (m_Legs == Legs.Straight || Whole) { m_Choice.Unbow(m_Handle); if (m_Handle.Curves) m_Choice.Bend(m_Handle.Second, m_Handle.Behind, 0); } if (alone || !s_Swings) m_Choice.Straight(m_Plan, m_Handle, m_First.at); else Swing(link.at); } return a.With(link);
         }
 
         /// <summary>
