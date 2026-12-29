@@ -159,6 +159,8 @@ General settings, in metres, degrees and percent:
 - **The arms of a Y** lie closer together than their road, so `Site.arms` gives the angle and `Ends.OneSide` the line of each. For traffic on the left the place is mirrored and those lines go the other way round (`Warp.Same`).
 - **The other ends** stay where they are shown with `stay` in `Trim` (`ends_stay` in a question), also on level land. When the ramps come nearer to one, its last piece gets shorter instead, down to 25 m.
 
+`lookout@A_ahead` and the like (100 to 1400, `Lookout.cs`) say how far from the middle an end follows the land, and `lookout` that for all. Without them it is `Limits.look` past the last ramp (`Plan.Floors`). `Plan.Looked` has the places, the same ones that `Floors` holds. Once one is given, land outside the line through them also counts for nothing in `Grade`.
+
 `layers` says which of the two through roads lies on top. The first is highway A.
 
 | `layers` | First road | Second road |

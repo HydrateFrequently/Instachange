@@ -35,7 +35,6 @@ namespace RampSolver
             R("max_height", 10, 100, 1, l => l.highest, (l, v) => l.highest = v, "highest road above the ground"),
             R("max_cutting", 0, 11, 1, l => l.dig, (l, v) => l.dig = v, "how deep roads may lie below the ground"),
             R("elevation", Limits.kLowest, Limits.kHighest, 1, l => l.raise, (l, v) => l.raise = v, "how much higher (or, below 0, lower) the whole interchange lies, with the ends of new roads; max_height and max_cutting count from there"),
-            R(Lookout.kSet, 0, Lookout.kMost, 1, l => l.lookout, (l, v) => l.lookout = v, "metres from the middle up to which new roads follow the land, with @ and the name of a road's end for that one alone; 0: as far as each road needs it"),
             R("longest_span", 30, 200, 1, l => l.bridge, (l, v) => l.bridge = v, "longest bridge piece between two pillars"),
             R("pillar_gap", 0, 15, 1, l => l.pillar, (l, v) => l.pillar = v, "from a pillar to the edge of a road below"),
             R("least_loop_radius", 25, 150, 1, l => l.loop, (l, v) => l.loop = v, "tightest bend of a loop"),
@@ -85,10 +84,10 @@ namespace RampSolver
                 var one = s_Rules.First(x => x.name == name); if (v.Length != 1 || whole.Length == at + 1 || v[0] < one.least || v[0] > one.most) return FormattableString.Invariant($"{whole}: one number, {one.least:0} to {one.most:0} metres, for one end of a road");
                 site.given[whole] = v; return null;
             }
-            if (at >= 0 && name == Lookout.kSet)
+            if (name == Lookout.kSet)
             {
-                if (v.Length != 1 || whole.Length == at + 1 || v[0] != 0 && v[0] < Lookout.kLeast || v[0] > Lookout.kMost) return FormattableString.Invariant($"{Lookout.kSet}@ and the name of a road's end, such as A_ahead: one number, {Lookout.kLeast:0} to {Lookout.kMost:0} metres from the middle, or 0 for as far as the road needs it");
-                site.given[whole] = v; return null;
+                if (v.Length != 1 || whole.Length == at + 1 || v[0] != 0 && v[0] < Lookout.kLeast || v[0] > Lookout.kMost) return FormattableString.Invariant($"{Lookout.kSet}, or {Lookout.kSet}@ and the name of a road's end, such as A_ahead: one number, {Lookout.kLeast:0} to {Lookout.kMost:0} metres from the middle, or 0 for as far as the road needs it");
+                if (at < 0) site.limits.lookout = v[0]; else site.given[whole] = v; return null;
             }
             if (name == EndHeight.kSet)
             {
@@ -126,7 +125,6 @@ namespace RampSolver
             {
                 if (v.Length != 1) return $"{name}: give one number";
                 if (v[0] < r.least || v[0] > r.most) return FormattableString.Invariant($"{name}: {r.least:0.##} to {r.most:0.##}, {r.about}");
-                if (name == Lookout.kSet && v[0] != 0 && v[0] < Lookout.kLeast) return FormattableString.Invariant($"{name}: {Lookout.kLeast:0} to {Lookout.kMost:0}, or 0 for as far as each road needs it");
                 if (name == "layers" && v[0] != Math.Floor(v[0])) return "layers: a whole number, 0 to 8";
                 if (name == "ramp_lanes" && v[0] != Math.Floor(v[0])) return "ramp_lanes: 1 or 2";
                 if ((name == "lane_drop" || name == "lane_back") && v[0] != Math.Floor(v[0])) return $"{name}: a whole number";

@@ -8,9 +8,10 @@ namespace Instachange
     /// </summary>
     internal static class Hints
     {
-        /// <summary>ramp: a ramp itself, not a point on it. bend: a road's bend. end: a road's end. alone: Shift takes only this one. turns: pulled sideways it turns. curves: pulled sideways its whole side bends. leads: pulled alone it bends beyond the ramps. becomes: the text for its next kind, or null. The texts are in Catalog.</summary>
-        public static List<string> Of(bool ramp, bool bend, bool end, bool alone, bool turns, string becomes, bool curves = false, bool leads = true)
+        /// <summary>ramp: a ramp itself, not a point on it. bend: a road's bend. end: a road's end. alone: Shift takes only this one. turns: pulled sideways it turns. curves: pulled sideways its whole side bends. leads: pulled alone it bends beyond the ramps. becomes: the text for its next kind, or null. look: how far a road follows the land. The texts are in Catalog.</summary>
+        public static List<string> Of(bool ramp, bool bend, bool end, bool alone, bool turns, string becomes, bool curves = false, bool leads = true, bool look = false)
         {
+            if (look) return new List<string> { "DRAG_LOOK", "DRAG_LOOK_ONE", "DRAG_FINE" };
             var r = new List<string> { ramp ? "DRAG_ALL_RAMPS" : bend ? "DRAG_CURVE" : !alone ? "DRAG_THIS" : !end ? "DRAG_ALL" : "DRAG_STUBS" };
             if (turns && !ramp && !bend) r.Add("DRAG_SPOKE"); else if (curves && !ramp && !bend) r.Add("DRAG_SIDE");
             // The end of a road always goes alone, so Shift has its line only where it bends that otherwise.

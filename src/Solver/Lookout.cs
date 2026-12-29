@@ -62,7 +62,8 @@ namespace RampSolver
                 {
                     if (end < 0 ? t.first > -1 : t.Last < 1) continue; V v = t.At(end * 300, out _) - t.At(0, out _); if (v.Length < 1) continue;
                     double right = v.x * first.z - v.z * first.x; bool ahead = side == 0 ? end > 0 : right * side > 0;
-                    legs.Add(new KeyValuePair<double, double>(Math.Atan2(v.z, v.x), own.TryGetValue(name + (ahead ? "_ahead" : "_behind"), out double far) ? far : all > 0 ? all : kMost));
+                    double far = new[] { "", "_in", "_out" }.Select(part => own.TryGetValue(name + part + (ahead ? "_ahead" : "_behind"), out double x) ? x : 0).Max(); // between roundabouts a street has an in and an out part
+                    legs.Add(new KeyValuePair<double, double>(Math.Atan2(v.z, v.x), far > 0 ? far : all > 0 ? all : kMost));
                 }
             };
             add(site.a?.middle, "A", 0); add(site.b?.middle, "B", 1); if (!site.Star) add(site.road, "road", -1);

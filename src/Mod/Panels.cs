@@ -155,7 +155,7 @@ namespace Instachange
                 if (t.Swung is double turned) { m_Size.value = Say("SWUNG", (int)Math.Round(turned)); AddMouseTooltip(m_Size); return; }
                 if (t.Bending is double curve) { m_Bend.value = Math.Abs(curve) < 0.1 ? Say("BEND_NONE") : Say("BEND_SIDE", (int)Math.Round(100 / Math.Abs(curve)) * 10); AddMouseTooltip(m_Bend); return; }
                 string unit = Sheet.Find(t.choice.type, knob)?.unit, size = value.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + (unit == "°" ? "°" : unit == "%" ? " %" : " m");
-                m_Size.value = new LocalizedString($"{Catalog.kText}[{(!t.Alone ? "SIZED" : t.AtStub ? "SIZED_STUB" : "SIZED_ONE")}]", null, new Dictionary<string, ILocElement> { ["NAME"] = LocalizedString.Id($"{Catalog.kSetting}[{knob}]"), ["N"] = LocalizedString.Value(size) }); AddMouseTooltip(m_Size);
+                m_Size.value = new LocalizedString($"{Catalog.kText}[{(!t.Alone ? "SIZED" : t.AtStub || t.AtLook ? "SIZED_STUB" : "SIZED_ONE")}]", null, new Dictionary<string, ILocElement> { ["NAME"] = LocalizedString.Id($"{Catalog.kSetting}[{knob}]"), ["N"] = LocalizedString.Value(size) }); AddMouseTooltip(m_Size);
                 return;
             }
             if (t.OverArrow(out string way)) { m_Main.color = TooltipColor.Info; m_Main.icon = "Media/Mouse/LMB.svg"; m_Main.value = Say(way, t.ArrowMetres); AddMouseTooltip(m_Main); return; }
@@ -164,7 +164,7 @@ namespace Instachange
             if (!t.OverRamp && t.Joined is string to) { m_Main.color = TooltipColor.Info; m_Main.icon = null; m_Main.value = Say(to); AddMouseTooltip(m_Main); return; }
             if (t.OverRamp || t.OverHandle || t.CanBend)
             {
-                int n = 0; foreach (string id in Hints.Of(t.OverRamp, t.CanBend && !t.CanAlone, t.AtStub, t.CanAlone, t.CanTurn, t.Becomes, t.CanArc, t.CanLead))
+                int n = 0; foreach (string id in Hints.Of(t.OverRamp, t.CanBend && !t.CanAlone, t.AtStub, t.CanAlone, t.CanTurn, t.Becomes, t.CanArc, t.CanLead, t.AtLook))
                 {
                     if (n == m_Hints.Count) m_Hints.Add(new StringTooltip { path = "instachangeHint" + n, color = TooltipColor.Info }); var hint = m_Hints[n++];
                     hint.value = id == "DRAG_THIS" ? new LocalizedString($"{Catalog.kText}[{id}]", null, new Dictionary<string, ILocElement> { ["NAME"] = LocalizedString.Id($"{Catalog.kSetting}[{t.Knob}]") }) : Say(id); AddMouseTooltip(hint);

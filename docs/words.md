@@ -25,6 +25,7 @@ One word for one thing, in the panel, on the map, in the pictures and on the mod
 | Road end | the end of a road, as we draw it | - |
 | Junction | roads meet on one level | intersection |
 | Ring | only the Pinavia's; the others have roundabouts | - |
+| Lookout | the light blue line round an interchange: how far out its new roads follow the land | - |
 | Middle gap | between the two directions of a highway | median |
 
 ## Measures

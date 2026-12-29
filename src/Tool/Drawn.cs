@@ -117,6 +117,16 @@ namespace Instachange
         public readonly List<Handle> ends = new List<Handle>();
         /// <summary>The same for those that are joined to open ends of roads that are there.</summary>
         public readonly List<Handle> snapped = new List<Handle>();
+        /// <summary>How far out each side of it follows the land, see Lookout. Those with a name of their own can be pulled.</summary>
+        public readonly List<Handle> sights = new List<Handle>();
+        /// <summary>The line through them, as places on the map. own, far: with this one pulled there already, or null.</summary>
+        public V[] Sight(string own = null, double far = 0, string other = null, double othersFar = 0) => sights.Count == 0 ? new V[0] : new Lookout(sights.Select(h => new KeyValuePair<double, double>(Math.Atan2(h.way.z, h.way.x), h.own != null && h.own == own ? far : h.own != null && h.own == other ? othersFar : h.value))).line.Select(v => aim.at + v).ToArray();
+        /// <summary>The other end of the same road, or null where that has none. A street between roundabouts has a part that comes in, and one that goes out at its other end.</summary>
+        public Handle? Across(Handle h)
+        {
+            bool ahead = h.own.EndsWith("_ahead", StringComparison.Ordinal); string road = h.own.Substring(0, h.own.LastIndexOf('_')); if (road.EndsWith("_in", StringComparison.Ordinal)) road = road.Substring(0, road.Length - 3) + "_out"; else if (road.EndsWith("_out", StringComparison.Ordinal)) road = road.Substring(0, road.Length - 4) + "_in";
+            string to = road + (ahead ? "_behind" : "_ahead"); foreach (var x in sights) if (x.own == to) return x; return null;
+        }
         /// <summary>Where the extra lanes of the highways begin and end.</summary>
         public readonly List<Handle> lanes = new List<Handle>();
         public readonly List<Joint> nodes = new List<Joint>();
@@ -152,6 +162,10 @@ namespace Instachange
             foreach (var e in p["joined_ends"] ?? new JArray()) if (Id.Read((string)e["joins"], out var to)) d.snapped.Add(new Handle { knob = Settings.kStub, own = (string)e["setting"], value = (double)e["length_m"], perMetre = 1, at = Place(e["at"]), bend = (Place(e["at"]).Flat - (aim?.at ?? new V())).Length < kNear ? null : Bends(aim, (string)e["bend"]), side = (string)e["bend"], leg = (string)e["leg"], joins = to, twoWay = (string)e["two_way"], way = V.Along((90 - (double)e["heading_deg"]) * Math.PI / 180) });
             for (int i = 0; i < d.ends.Count; i++) { var h = d.ends[i]; h.still = d.snapped.Any(s => s.End[0] == h.End[0]); d.ends[i] = h; }
             foreach (var l in p["lanes"] ?? new JArray()) { P at = Place(l["at"]); V away = Place(l["away"]).Flat - at.Flat; d.lanes.Add(new Handle { knob = (bool)l["entry"] ? kEntry : kLane, track = (string)l["ramp"], value = (double)l["length_m"], perMetre = 1, at = at, pull = away * (1 / Math.Max(1e-6, away.Length)) }); }
+            foreach (var l in p["lookout"] ?? new JArray())
+            {
+                double heading = (double)l["heading_deg"], far = (double)l["far_m"]; d.sights.Add(new Handle { knob = Lookout.kSet, own = (string)l["setting"], value = far, perMetre = 1, at = Place(l["at"]), way = V.Along((90 - heading) * Math.PI / 180) });
+            }
             foreach (var r in p["remove"]) if (Id.Read((string)r, out var id)) d.remove.Add(id);
             d.lights.AddRange(p["lights"].Select(l => (int)l)); if (p["no_lights"] is JArray dark) d.dark.AddRange(dark.Select(l => (int)l)); return d;
         }

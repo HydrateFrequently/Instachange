@@ -16,6 +16,7 @@
 - A road end can join a highway whose two directions lie up to 100 m apart, and it eases over to them.
 - Roads pass low under power lines and keep clear of the pylons.
 - Mountains far beyond the road ends no longer lift the whole interchange.
+- A light blue line around the interchange shows how far out its roads follow the land. Drag its points to look further. **Reset all** makes it automatic again.
 - The white points to drag are always in sight, not only near the mouse.
 - The preset pictures are in the simple panel too.
 - An interchange that is not built yet stays on the map when you hide the interface.

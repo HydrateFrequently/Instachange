@@ -66,6 +66,7 @@ namespace Instachange
             }
             // Where a road runs back over itself, only the last node of that place, seen from the middle, has nothing of the old road left on what is new.
             Func<Track, Old, Func<int, double>, int, int, bool> last = (t, o, to, i, way) => !o.folded || Enumerable.Range(0, o.nodes.Count).All(k => (k - i) * (along(t, o) ? way : -way) <= 0 || (to(k) - to(i)) * way > 0);
+            var looked = plan.Looked();
             plan.Trim((t, s, way) =>
             {
                 if (!own.TryGetValue(t.name, out var o)) return s;
@@ -186,12 +187,28 @@ namespace Instachange
                 string id = g.First().Value; var o = endOf(g.Select(e => e.Key).GroupBy(e => e.Item1).First()); var at = place.meets.Where(m => m.highway.ToString() == id).Select(m => m.at).ToList(); if (at.Count == 0) return null;
                 o["at"] = At(new P(new V(at.Average(p => p.x), at.Average(p => p.z)), at.Average(p => p.y))); o["joins"] = id; var both = place.meets.First(m => m.highway.ToString() == id).both; if (both != null) o["two_way"] = both.name; return o;
             }).Where(o => o != null));
+            // How far out each new road follows the land. The line on the map goes through all of these (see Lookout). Those without a setting can't be changed: a road that is there, one that is joined, and a side without a road.
+            const double kPast = 120; var lookout = new JArray(); var legs = new List<KeyValuePair<double, double>>(); Func<V, V> real = v => place.left ? new V(-v.x, v.z) : v; Func<V, double> wayOf = v => Math.Atan2(v.z, v.x);
+            Func<double, double, double> reach = (way, wide) => plan.tracks.Where(t => t.kind != Kind.Fixed).SelectMany(t => t.p).Select(real).Where(v => v.Length > 1 && Math.Abs(Math.IEEERemainder(wayOf(v) - way, 2 * Math.PI)) < wide).Select(v => v.Length).DefaultIfEmpty(0).Max() + kPast;
+            Action<string, double, double> leg = (name, way, far) =>
+            {
+                V v = V.Along(way) * far; legs.Add(new KeyValuePair<double, double>(way, far)); var o = new JObject { ["heading_deg"] = Math.Round(((90 - way * 180 / Math.PI) % 360 + 360) % 360, 2), ["far_m"] = Math.Round(far, 1), ["at"] = At(world(new P(v, (place.site.real ?? place.site.land)(real(v))))) };
+                if (name != null) o["setting"] = Lookout.kSet + "@" + name; lookout.Add(o);
+            };
+            Func<string, int, V> tipOf = (track, end) => { var t = plan.tracks.First(x => x.name == track); return real(t.p[end > 0 ? t.Count - 1 : 0]); };
+            foreach (var g in plan.tips.GroupBy(e => e.Item1)) { var at = g.Where(e => looked.ContainsKey(Tuple.Create(e.Item2, e.Item3))).Select(e => real(looked[Tuple.Create(e.Item2, e.Item3)])).ToList(); if (at.Count > 0) { V v = at.Aggregate((a, b) => a + b) * (1.0 / at.Count); leg(g.Key, wayOf(v), v.Length); } }
+            foreach (var t in plan.tracks.Where(t => t.kind == Kind.Main || t.kind == Kind.Road && !t.level).ToList())
+                foreach (int end in new[] { -1, 1 }) { V v = tipOf(t.name, end); if (v.Length > kPast && legs.All(l => Math.Abs(Math.IEEERemainder(l.Key - wayOf(v), 2 * Math.PI)) > 0.3)) leg(null, wayOf(v), reach(wayOf(v), 0.2)); }
+            foreach (var l in legs.OrderBy(l => (l.Key + 4 * Math.PI) % (2 * Math.PI)).ToList())
+            {
+                double gap = legs.Select(x => ((x.Key - l.Key) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI)).Where(x => x > 1e-6).DefaultIfEmpty(2 * Math.PI).Min(); if (gap > 2.6) leg(null, l.Key + gap / 2, reach(l.Key + gap / 2, 0.8));
+            }
             int order = Layers.Of(plan); var size = plan.Size; var count = new Dictionary<string, int>();
             json = new JObject
             {
                 ["type"] = recipe.name, ["about"] = recipe.about,
                 ["size_m"] = new JArray((int)Math.Round(size.x), (int)Math.Round(size.z)), ["across_m"] = (int)Math.Round(plan.across), ["highest_road_m"] = (int)Math.Round(plan.High), ["elevation_m"] = Math.Round(plan.limits.raise, 2), ["tightest_ramp_m"] = (int)Math.Round(plan.Ramps.Min(t => t.radius)),
-                ["extremes"] = Extremes(plan), ["steeper"] = plan.limits.rampSlope > place.site.limits.rampSlope + 1e-9, ["tighter"] = plan.tighter, ["weaves"] = plan.weaves ?? recipe.weaves, ["flipped"] = place.site.flipped, ["layers"] = order, ["ramp_levels"] = new JObject(Stack.Of(plan).Select(l => new JProperty(l.ramp, new JArray(l.now, l.least, l.most)))), ["swapped"] = new JArray(plan.swapped), ["right_turns"] = new JObject(plan.turns.OrderBy(x => x.Key, StringComparer.Ordinal).Select(x => new JProperty(x.Key, new JArray((plan.homes.TryGetValue(x.Key, out var home) ? x.Value.Concat(home) : x.Value).Select(v => Math.Round(v, 4)))))), ["road_ends"] = new JObject(plan.rests.OrderBy(x => x.Key, StringComparer.Ordinal).Select(x => new JProperty(x.Key, new JArray(x.Value.Select(v => Math.Round(v, 2)))))),
+                ["extremes"] = Extremes(plan), ["steeper"] = plan.limits.rampSlope > place.site.limits.rampSlope + 1e-9, ["tighter"] = plan.tighter, ["weaves"] = plan.weaves ?? recipe.weaves, ["flipped"] = place.site.flipped, ["lookout"] = lookout, ["layers"] = order, ["ramp_levels"] = new JObject(Stack.Of(plan).Select(l => new JProperty(l.ramp, new JArray(l.now, l.least, l.most)))), ["swapped"] = new JArray(plan.swapped), ["right_turns"] = new JObject(plan.turns.OrderBy(x => x.Key, StringComparer.Ordinal).Select(x => new JProperty(x.Key, new JArray((plan.homes.TryGetValue(x.Key, out var home) ? x.Value.Concat(home) : x.Value).Select(v => Math.Round(v, 4)))))), ["road_ends"] = new JObject(plan.rests.OrderBy(x => x.Key, StringComparer.Ordinal).Select(x => new JProperty(x.Key, new JArray(x.Value.Select(v => Math.Round(v, 2)))))),
                 ["settings_used"] = new JObject(plan.used.Select(u => new JProperty(u.Key, u.Value))), ["can_pull"] = new JArray(plan.Ramps.Select(t => t.name).Where(plan.can.Contains)), ["ramp_pulls"] = new JObject(plan.pulled.OrderBy(x => x.Key, StringComparer.Ordinal).Select(x => new JProperty(x.Key, Pulled(place, x.Value)))), ["ramp_settings"] = new JObject(plan.ramps.Select(u => new JProperty(u.Key, Math.Round(u.Value, 3)))),
                 ["nodes"] = new JArray(nodes.Select(n => { var o = new JObject { ["at"] = At(n.at) }; if (n.node != null) o["joins"] = n.node.Value.ToString(); return o; })),
                 ["roads"] = new JArray(roads.Select(x =>
