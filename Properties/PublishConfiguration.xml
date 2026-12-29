@@ -46,7 +46,7 @@ Formerly called Instachange. Pick one of 25 types and point at a place. The mod 
 
 ## Known problems
 - Save before you build. Zoned buildings in the way are demolished, and undo does not bring them back. The panel says how many homes and workplaces are affected.
-- Build before you hide the interface or change to another tool. An interchange that is not built yet is lost then, even a frozen one.
+- Build before you open photo mode or change to another tool. An interchange that is not built yet is lost then, even a frozen one.
 - Undo works until you load another city. If something new is in the way, it says so and nothing changes.
 - Steep land often has no solution, or the game refuses the result.
 - The game may refuse some interchanges on avenues. The preview turns red then.

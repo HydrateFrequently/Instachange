@@ -87,7 +87,7 @@ namespace UnityEngine.InputSystem
 namespace Colossal.Mathematics { public struct Bezier4x3 { public Unity.Mathematics.float3 a, b, c, d; } public static class Line3 { public struct Segment { public Unity.Mathematics.float3 a, b; public Segment(Unity.Mathematics.float3 a, Unity.Mathematics.float3 b) { this.a = a; this.b = b; } } } }
 namespace Game.Buildings { public struct Building { } }
 namespace Game.City { }
-namespace Game.Common { public struct Deleted { } public struct RaycastHit { public Unity.Mathematics.float3 m_HitPosition; } public enum RaycastFlags { DebugDisable = 1, UIDisable = 2, SubElements = 4 } public enum TypeMask { Terrain = 1, Net = 2 } }
+namespace Game.Common { public struct Deleted { } public struct RaycastHit { public Unity.Mathematics.float3 m_HitPosition; } public enum RaycastFlags { DebugDisable = 1, UIDisable = 2, SubElements = 4, FreeCameraDisable = 8 } public enum TypeMask { Terrain = 1, Net = 2 } }
 namespace Game.Input
 {
     public sealed class ProxyAction { public bool shouldBeEnabled, pressed, was; public bool IsPressed() => pressed; public bool WasPressedThisFrame() => pressed && !was; }
