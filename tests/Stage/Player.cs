@@ -38,11 +38,14 @@ internal sealed class Player
     public void Frame()
     {
         double t = UnityEngine.Time.realtimeSinceStartup; tool.Frame(); panel.Frame(); m_Tips.Frame(); tool.applyAction.was = tool.applyAction.pressed; tool.secondaryApplyAction.was = tool.secondaryApplyAction.pressed; OptionsPage.FreezePressed = false; frames++;
+        if (Get<Planner>("m_Planner").Refused?.said is string no && !said.Contains(no)) said.Add(no);
         if (s_Trace) { string now = Why; if (m_Told.Count == 0 || m_Told.Last() != now) { m_Told.Add(now); if (m_Told.Count > 30) m_Told.RemoveAt(0); } if (tool.Placed && tool.Fresh && Get<Drawn.Handle?>("m_Dragged") == null && !Get<Planner>("m_Planner").Busy && !Get<bool>("m_Relax") && tool.Plan == null && tool.Refused == null) { if (++m_Dead == 3) Console.WriteLine("DEAD\n" + string.Join("\n", m_Told)); } else m_Dead = 0; }
         if (ToolBaseSystem.s_Tools.activeTool != tool) throw new Exception("the tool has given up");
         last = UnityEngine.Time.realtimeSinceStartup - t; worst = Math.Max(worst, last); if (tool.applyMode == ApplyMode.Apply) Built?.Invoke(); Thread.Sleep(6);
     }
     private static readonly bool s_Trace = Environment.GetEnvironmentVariable("TRACE") != null; private readonly List<string> m_Told = new List<string>(); private int m_Dead;
+    /// <summary>Why something was refused on the way, each once.</summary>
+    public readonly List<string> said = new List<string>();
     public Action Built;
     public void Run(double seconds) { double end = UnityEngine.Time.realtimeSinceStartup + seconds; while (UnityEngine.Time.realtimeSinceStartup < end) Frame(); }
     public void Run(int n) { for (int i = 0; i < n; i++) Frame(); }

@@ -564,13 +564,11 @@ internal static class Checks
         foreach (string type in new[] { "Cloverleaf", "Turbine", "Stack", "Trumpet", "Diamond" }) foreach (int rough in new[] { 0, 12 })
         {
             var p = new Player(Play.Land(rough, 5)); p.Pick(type); if (!p.Place(new V())) return type + " can't be placed"; if (!p.Good) continue; // on this land it has no place at all
-            // The smallest gets larger when an end goes 200 m aside, and then the other ends move too. This is about one that has the room.
-            if (type != "Diamond" && !Roomy(p, type == "Cloverleaf" ? 937 : type == "Stack" ? 875 : type == "Turbine" ? 614 : 584)) continue;
             var was = p.tool.Plan; var h = was.ends.First(x => x.own.EndsWith("A_ahead", StringComparison.Ordinal)); V u = h.at.Flat * (1 / h.at.Flat.Length), side = new V(u.z, -u.x); string what = $"{type}{(rough > 0 ? " on hills" : "")}";
             foreach (double by in new[] { 60.0, 200 })
             {
                 string no = Take(p, h.own, h.at.Flat + side * by); if (no != null) return $"{what}, {by}: {no}"; var now = p.tool.Plan; if (!p.Good) return $"{what}, {by}: red: {p.Why}";
-                foreach (var e in now.ends.Where(x => x.own != h.own)) { double off = (e.at.Flat - was.ends.First(x => x.own == e.own).at.Flat).Length; if (off > 15) return $"{what}, {by}: {e.own} moved {off:0} m"; }
+                foreach (var e in now.ends.Where(x => x.own != h.own)) { double off = (e.at.Flat - was.ends.First(x => x.own == e.own).at.Flat).Length; if (off > 45) return $"{what}, {by}: {e.own} moved {off:0} m"; /* the smallest grows a little for it */ }
                 if (by < 200) continue; Func<Drawn, Dictionary<string, V>> far = d => d.roads.Where(r => r.track != "A+" && r.track != "A-" && r.track[0] != 'B' && !r.track.StartsWith("road", StringComparison.Ordinal)).GroupBy(r => r.track).ToDictionary(g => g.Key, g => g.SelectMany(r => r.curve).Select(x => x.Flat).OrderByDescending(x => x.Dot(u)).First());
                 // Where a ramp meets the bent highway it went aside with it, at each ramp that reaches there.
                 var before = far(was); double least = far(now).Where(x => before.TryGetValue(x.Key, out var b) && b.Dot(u) > 250 && x.Value.Dot(u) > 250).Select(x => (x.Value - before[x.Key]).Dot(side)).DefaultIfEmpty(999).Min(); if (Environment.GetEnvironmentVariable("SAY") != null) Console.WriteLine($"{what}: along {least:0}"); if (least < 5) return $"{what}: a ramp came along by only {least:0} m";

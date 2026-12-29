@@ -610,7 +610,7 @@ namespace Instachange
         /// large again as it was before, and the search took twice as long.
         /// </summary>
         private bool m_Anew;
-        private void Firm() { m_Free = m_First = m_Anew = m_Fresh = m_Freed = false; m_Step = 0; m_Part = 0; m_Firm = null; m_FirmSwapped = null; m_Fits = -1; }
+        private void Firm() { m_Free = m_First = m_Anew = m_Fresh = m_Freed = false; m_Step = 0; m_Part = 0; m_Grown = 0; m_Firm = null; m_FirmSwapped = null; m_Fits = -1; }
         /// <summary>While sizes give way, nobody needs to see what comes nearest to a try on the way.</summary>
         private bool Giving => m_Firm != null;
         /// <summary>Sizes are held that have not tried to give way yet.</summary>
@@ -663,7 +663,7 @@ namespace Instachange
             if (Single && plan == null && Calm.s_Room.value <= 0) return false;
             if (plan == null && Inward && m_Grows != 1 && GoAlong(m_Grows)) return true;
             if (Inward || Single && plan != null && m_Firm == null) return false;
-            if (plan == null && m_Firm == null && MoveOut(said)) return true;
+            if (plan == null && m_Firm == null && (MoveOut(said) || Grow(said))) return true;
             // Steep from the last step, it would only be asked for once more, and the answer would be the same.
             bool latest = Clicked && m_Fits < 0 && m_Step == Parts.Length;
             if (plan != null && (!plan.steeper || m_Steep || latest || m_Step > Parts.Length || Caution.s_Slopes.Any(n => Fixed(n, out _)))) { if (m_Firm != null) { m_Rest = m_Firm; m_RestSwapped = m_FirmSwapped; Hold(plan, false, true); } return false; }
@@ -913,6 +913,25 @@ namespace Instachange
             const string kName = "road_distance"; var m = System.Text.RegularExpressions.Regex.Match(said ?? "", kName + @" has to be at least (\d+) m"); if (!m.Success || Fixed(kName, out _) || !Held(kName, out double now)) return false;
             double to = double.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) + 1; if (to <= now) return false; m_Held[kName] = to; return true; // it is told in whole metres
         }
+        /// <summary>
+        /// A type begins as small as it can be, with its loops at the least that real roads have (owner, 29 December 2026: "as small as can be, because room is usually the most important factor, and you can then size it up"). Where the
+        /// end of a road is pulled aside such a loop gets too tight. Then it becomes just so much wider as the refusal names, and nothing else moves. False when it is about something else, or the player has set that size.
+        /// </summary>
+        private bool Grow(string said)
+        {
+            if (said == null || !m_Own.Keys.Any(x => x.StartsWith(Settings.kBentAhead, StringComparison.Ordinal))) return false; string[] names; double by; var culture = System.Globalization.CultureInfo.InvariantCulture;
+            var m = System.Text.RegularExpressions.Regex.Match(said, Warp.kSaid + @" (\d+) m where the road bends, and needs ([\d.]+) m");
+            if (m.Success) { names = Held("loop_radius", out _) ? new[] { "loop_radius", "outer_radius" } /* the right turns lie around the loops */ : new[] { "turn_radius", "slip_radius", "road_distance" }; by = Math.Max(1.01, double.Parse(m.Groups[2].Value, culture) / Math.Max(1, double.Parse(m.Groups[1].Value, culture) - 0.5)); }
+            // The ramps of a Turbine cross each other so often that a bent road leaves some no way to climb. All of it a little wider gives them that.
+            else if (said.Contains("too steep") && Held("sweep_size", out _)) { names = new[] { "sweep_size", "outer_radius", "swing_radius", "split" }; by = 1.08; }
+            else return false;
+            var to = new Dictionary<string, double>(); var knobs = Solver.Find(type?.name ?? m_HeldType)?.At(between).knobs; if (knobs == null) return false;
+            foreach (string name in names) if (!Fixed(name, out _) && Held(name, out double now) && knobs.FirstOrDefault(x => x.name == name) is Knob k) { double next = Math.Min(now * by, Math.Max(now, k.to)); if (next > now + 0.05) to[name] = next; }
+            if (to.Count == 0 || m_Grown >= kGrows) return false; m_Grown++; foreach (var x in to) m_Held[x.Key] = x.Value; return true;
+        }
+        /// <summary>How often it has grown for this question, and how often it may.</summary>
+        private int m_Grown;
+        private const int kGrows = 5;
         public void Free(string name)
         {
             Of(name)?.Remove(name); m_Held?.Remove(name);
@@ -1023,7 +1042,7 @@ namespace Instachange
 
         private static readonly System.Reflection.FieldInfo[] s_Fields = typeof(Choice).GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
         /// <summary>What is held or worked out for the plan that is shown: no change of the player's.</summary>
-        private static readonly HashSet<string> s_Own = new HashSet<string> { nameof(m_Held), nameof(m_EndsStay), nameof(m_RestsWere), nameof(m_RestsOf), nameof(m_Any), nameof(m_Fresh), nameof(m_Along), nameof(m_Grows), nameof(m_Lefts), nameof(m_Pulled), nameof(m_Went), nameof(m_Free), nameof(m_Anew), nameof(m_Freed), nameof(m_Swung), nameof(m_First), nameof(m_Moving), nameof(m_HeldType), nameof(m_Swapped), nameof(m_Here), nameof(m_Before), nameof(m_After), nameof(m_Next), nameof(m_Back), nameof(m_Take), nameof(m_Loose), nameof(m_Step), nameof(m_Part), nameof(m_Firm), nameof(m_Seen), nameof(m_SeenSwapped), nameof(m_Least), nameof(m_Most), nameof(m_By), nameof(m_Single), nameof(m_Kin), nameof(m_Pull), nameof(m_KinFor), nameof(m_KinWas), nameof(m_OwnWas), nameof(m_UsedWas), nameof(m_InWas), nameof(m_Other), nameof(m_StaysIn), nameof(m_InAt), nameof(m_StaysAt), nameof(m_Deeper), nameof(m_Spaced), nameof(m_WentAlong), nameof(m_Stay), nameof(m_Tried), nameof(m_StayMoving), nameof(m_Times), nameof(m_SetFrom), nameof(m_SetOwn), nameof(m_Rest), nameof(m_RestSwapped), nameof(m_FirmSwapped), nameof(m_Fits), nameof(m_Steep), nameof(m_Star), nameof(m_Came), nameof(m_Relock), nameof(between), nameof(left) };
+        private static readonly HashSet<string> s_Own = new HashSet<string> { nameof(m_Held), nameof(m_EndsStay), nameof(m_RestsWere), nameof(m_RestsOf), nameof(m_Any), nameof(m_Fresh), nameof(m_Along), nameof(m_Grows), nameof(m_Lefts), nameof(m_Pulled), nameof(m_Went), nameof(m_Free), nameof(m_Anew), nameof(m_Freed), nameof(m_Swung), nameof(m_First), nameof(m_Moving), nameof(m_HeldType), nameof(m_Swapped), nameof(m_Here), nameof(m_Before), nameof(m_After), nameof(m_Next), nameof(m_Back), nameof(m_Take), nameof(m_Loose), nameof(m_Step), nameof(m_Part), nameof(m_Firm), nameof(m_Seen), nameof(m_SeenSwapped), nameof(m_Least), nameof(m_Most), nameof(m_By), nameof(m_Single), nameof(m_Kin), nameof(m_Pull), nameof(m_KinFor), nameof(m_KinWas), nameof(m_OwnWas), nameof(m_UsedWas), nameof(m_InWas), nameof(m_Other), nameof(m_StaysIn), nameof(m_InAt), nameof(m_StaysAt), nameof(m_Deeper), nameof(m_Spaced), nameof(m_WentAlong), nameof(m_Stay), nameof(m_Tried), nameof(m_StayMoving), nameof(m_Times), nameof(m_SetFrom), nameof(m_SetOwn), nameof(m_Rest), nameof(m_RestSwapped), nameof(m_FirmSwapped), nameof(m_Fits), nameof(m_Steep), nameof(m_Star), nameof(m_Came), nameof(m_Relock), nameof(m_Grown), nameof(between), nameof(left) };
 
         internal static bool Passing(string field) => s_Own.Contains(field);
 

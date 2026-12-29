@@ -130,13 +130,13 @@ namespace RampSolver
         {
             m_Soft = s_Soft[Math.Min(plan.bends, s_Soft.Length - 1)]; var to = new Dictionary<Track, Func<double, double>>(); var least = new Dictionary<Track, double>(); var were = new Dictionary<Track, V[]>(); foreach (var t in plan.tracks) if (t.kind != Kind.Fixed)
             {
-                if (t.kind == Kind.Ramp) were[t] = t.p; if (t.kind == Kind.Ramp) least[t] = Math.Min(Measured(t), Math.Abs(t.heading[t.Count - 1] - t.heading[0]) > kLoop ? plan.limits.loop : plan.limits.ramp) * kTight; to[t] = Bend(t);
+                if (t.kind == Kind.Ramp) were[t] = t.p; if (t.kind == Kind.Ramp) { double had = Measured(t), limit = Math.Abs(t.heading[t.Count - 1] - t.heading[0]) > kLoop ? plan.limits.loop : plan.limits.ramp; least[t] = (had < limit * kTight ? Math.Max(Math.Min(had, kTurn), had * kTurned) : Math.Min(had, limit)) * kTight; } to[t] = Bend(t);
             }
             foreach (var m in plan.mouths) if (to.TryGetValue(m.host, out var at)) m.station = at(m.station); foreach (var j in plan.joints) j.at = To(j.at);
             for (int i = 0; i < plan.legs.Count; i++) { var h = plan.legs[i]; var t = h.middle.Part(h.middle.first, h.middle.Last); Bend(t); plan.legs[i] = Like(h, t); }
             for (int i = 0; i < plan.lights.Count; i++) plan.lights[i] = To(plan.lights[i]); foreach (var b in plan.bans) { if (b.heading != null) b.heading = Head(b.at, b.heading.Value); b.at = To(b.at); }
             foreach (var d in plan.pulled.Values) { double h = Math.Atan2(d.ahead.z, d.ahead.x); d.ahead = V.Along(Head(d.place, h)); d.place = To(d.place); d.before = d.before.Select(To).ToArray(); }
-            foreach (var x in least) if (x.Key.radius < x.Value && !Longer(plan, x.Key, x.Value)) return FormattableString.Invariant($"{x.Key.name} {kSaid} {x.Key.radius:0} m where the road bends");
+            foreach (var x in least) if (x.Key.radius < x.Value && !Longer(plan, x.Key, x.Value)) return FormattableString.Invariant($"{x.Key.name} {kSaid} {x.Key.radius:0} m where the road bends, and needs {x.Value:0.0} m");
             foreach (var x in were) if (Crosses(x.Key.p, x.Key.step) && !Crosses(x.Value, x.Key.step)) return $"{x.Key.name} crosses itself where the road bends"; return null;
         }
         /// <summary>Whether a ramp crosses itself. One arm of a Y that was pulled over the other made a loop of the ramp between them, at one level or nearly.</summary>
@@ -216,6 +216,8 @@ namespace RampSolver
         public const string kSaid = "gets a bend of";
         /// <summary>The bends of a finished line are measured, so they may miss the limit by this part. A ramp that turns further than this is a loop.</summary>
         private const double kTight = 0.97, kLoop = 3.5;
+        /// <summary>A bend below the limit for ramps is a turn at a street, as at a single point, and those may get tighter by this part, but not below so many metres. Held at just what they were, nothing at all could bend beside them.</summary>
+        private const double kTurned = 0.75, kTurn = 30;
 
         // ---- ramps that got too tight ----
 
