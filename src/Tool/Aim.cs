@@ -46,6 +46,8 @@ namespace Instachange
         private bool m_Both, m_SecondBoth;
         /// <summary>What the highway or avenue that is there is like, for the lanes that the player sets for it, and its lanes in each direction. Of two highways the wider one counts. Null where nothing is there.</summary>
         public string there; public int thereLanes;
+        /// <summary>The road types of the first and the second highway that are there, or null. Only for the shape in the open: at the place itself the roads are just there.</summary>
+        private string m_Like, m_LikeSecond;
         /// <summary>It is a highway on one two-way road, or an avenue.</summary>
         public bool TwoWay { get; private set; }
         public bool IsAvenue { get; private set; }
@@ -175,7 +177,7 @@ namespace Instachange
         {
             Func<Mainline, int> each = m => m == null ? 0 : m.Both ? Math.Max(m.mine.edge.ahead, m.mine.edge.back) : m.mine.edge.type.lanes; Func<Mainline, string> kind = m => m == null ? "" : !m.mine.edge.type.highway ? "avenue" : m.Both ? "two-way" : "one-way";
             thereLanes = Math.Max(each(one), each(two)); IsAvenue = kind(one) == "avenue"; TwoWay = kind(one) == "two-way" && kind(two) != "one-way"; there = string.Join(" ", new[] { kind(one) + each(one), kind(two) + each(two) }.OrderBy(x => x, StringComparer.Ordinal));
-            if (!(choice.Moved(this) is int n)) return; bool swapped = !highway.Value.Equals(one.mine.edge.id);
+            bool swapped = !highway.Value.Equals(one.mine.edge.id); Func<Mainline, string> now = m => m?.mine.edge.type.name; m_Like = now(swapped ? two : one); m_LikeSecond = now(swapped ? one : two); if (!(choice.Moved(this) is int n)) return;
             Func<Mainline, string> type = m => { if (m == null) return null; string t = Kind(city, kind(m), n); return t == m.mine.edge.type.name ? null : t; }; prefab = type(swapped ? two : one); secondPrefab = type(swapped ? one : two);
         }
 
@@ -230,7 +232,7 @@ namespace Instachange
         {
             var o = new JObject(q.Properties().Where(x => s_Kept.Contains(x.Name)).Select(x => new JProperty(x.Name, x.Value.DeepClone()))); double? to = (double?)q["second_heading_deg"], from = (double?)q["heading_deg"] ?? (highway == null ? (double?)null : m_Way % 180);
             o["at"] = new JArray(0, 0); o["heading_deg"] = 0; o["second_heading_deg"] = Math.Round(Choice.Turn(to != null && from != null ? to.Value - from.Value : Crossing(this, c)), 2);
-            if (o["prefab"] == null && there != null) o["prefab"] = there; if (m_Gap != null) o["carriageway_gap"] = Math.Round(Math.Max(20, Math.Min(80, m_Gap.Value)), 1); return o;
+            if (o["prefab"] == null && m_Like != null) o["prefab"] = m_Like; if (o["second_prefab"] == null && m_LikeSecond != null && m_LikeSecond != m_Like) o["second_prefab"] = m_LikeSecond; if (m_Gap != null) o["carriageway_gap"] = Math.Round(Math.Max(20, Math.Min(80, m_Gap.Value)), 1); return o;
         }
 
         /// <summary>Whether the player's angle and lanes count here, or the highways that are there have both already.</summary>

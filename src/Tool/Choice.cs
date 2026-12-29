@@ -814,7 +814,8 @@ namespace Instachange
         /// </summary>
         public Preset.Shape Like(Aim aim)
         {
-            if (!Shapes || aim == null || aim.star != null || Many(aim)) return null; var q = aim.Open(Ask(aim, 8), this); var s = (JObject)q["settings"]; s["variant"] = variant; foreach (string own in m_Own.Keys) s.Remove(own); 
+            if (!Shapes || aim == null || aim.star != null || Many(aim)) return null; var q = aim.Open(Ask(aim, 8), this); var s = (JObject)q["settings"]; s["variant"] = variant; foreach (string own in m_Own.Keys) s.Remove(own);
+            if (!aim.TakesArms && type != null && type.knobs.Any(k => k.name == RampSolver.Ends.kArms)) s[RampSolver.Ends.kArms] = 180; // the highway that is there goes straight on, so a Y is a T here and gets the curves of a small T
             var start = m_Square.Starts ? m_Square : null; if (start != null) s.Remove(Settings.kTight); // tight bends are for where the player asks for less, or nothing else fits
             return new Preset.Shape { question = q.ToString(Newtonsoft.Json.Formatting.None), icon = m_Square.shape, start = start, search = start != null && (LanesAt(aim) != kUsualLanes || Aim.Slant(aim, this) > 0.5 || m_General.Count > 0 || gap != null || !aim.Free || avenueLanes != kUsualRoad || roadLanes != kUsualRoad || through != Through.Highway || type != null && m_Sizes.TryGetValue(type.name, out var set) && set.Count > 0) };
         }
@@ -994,7 +995,7 @@ namespace Instachange
             if (Shapes && !moving)
             {
                 // The shape before a square has no say in what comes: with its right turns, or begun at its sizes, something between the two came out. Only its road ends stay. See Like.
-                m_Went = false; m_Seen = null; m_SeenSwapped = null; var f = Ask(aim, seconds, round); if (shown?.rests != null && shown.aim.Near(aim) && shown.flipped == flip) f["road_ends"] = Rests(shown); return f;
+                m_Went = false; m_Seen = null; m_SeenSwapped = null; var f = Ask(aim, seconds, round); if (!m_Fresh /* after a reset not even those: longer ones would stay */ && shown?.rests != null && shown.aim.Near(aim) && shown.flipped == flip) f["road_ends"] = Rests(shown); return f;
             }
             m_Went = false; m_Seen = null; m_SeenSwapped = null; if (Calm.s_Like != Calm.Like.Now || shown == null || !shown.aim.Near(aim) || shown.flipped != flip) return Ask(aim, seconds, round);
             if (m_Anew) { var whole = Ask(aim, seconds, round); if (Across != null) Begins(whole, aim, shown); return whole; }

@@ -47,6 +47,10 @@ internal static class Checks
                 foreach (var e in legs()) if (was.TryGetValue(e.Key, out double far) && Math.Abs(far - e.Value) > 15) return $"{type}: {e.Key} reaches {far:0} m, and {e.Value:0} m after {40 * i} m";
             }
         }
+        foreach (var (type, most) in new[] { ("Evenly split Y", 600.0), ("Narrow Y", 760) }) // a T there: 758 and 1020 m, as long as no small shape was looked for
+        {
+            var city = Play.Land(0, 1); city.Highway(new V(-1600, 0), new V(1600, 0)); var p = new Player(city); p.Pick(type); p.See(new V()); p.Over(new V(-120, -4)); p.Rest(); if (!p.Good) return type + ": red on a highway"; if (p.tool.Plan.across > most) return $"{type}: {p.tool.Plan.across:0} m on a highway";
+        }
         return null;
     }
 
@@ -373,12 +377,12 @@ internal static class Checks
             var first = make(null); if (first?.tool.Plan == null) return "it can't be placed"; string found = first.tool.Plan.type;
             foreach (string knob in first.Points().Where(h => h.track != null && h.knob != Pull.kAside).Select(h => h.knob).Distinct().ToList()) foreach (int way in new[] { 1, -1 })
             {
-                var moved = new double[2]; string after = null; for (int i = 0; i < 2; i++)
+                var moved = new double[2]; var was = new double[2]; string after = null; for (int i = 0; i < 2; i++)
                 {
                     var p = make(i == 0 ? null : found); if (p?.tool.Plan == null) { moved[i] = -1; continue; } p.See(new V()); p.Run(12); var h = p.Points().Where(x => x.knob == knob).OrderBy(x => x.track, StringComparer.Ordinal).FirstOrDefault(); if (h.knob == null || !p.Pull(h, h.at.Flat * (30 * way / Math.Max(1, h.at.Flat.Length)), 0.5)) { moved[i] = -1; continue; }
-                    p.Rest(); if (p.tool.Plan == null) { moved[i] = -1; continue; } var now = p.Points().Where(x => x.knob == knob && x.track == h.track).ToList(); moved[i] = now.Count == 0 ? -1 : Math.Abs(now[0].value - h.value); if (i == 0) { after = p.tool.Plan.type; if (after != found) return $"{found} became {after}"; }
+                    was[i] = h.value; p.Rest(); if (p.tool.Plan == null) { moved[i] = -1; continue; } var now = p.Points().Where(x => x.knob == knob && x.track == h.track).ToList(); moved[i] = now.Count == 0 ? -1 : Math.Abs(now[0].value - h.value); if (i == 0) { after = p.tool.Plan.type; if (after != found) return $"{found} became {after}"; }
                 }
-                if (Environment.GetEnvironmentVariable("SAY") != null) Console.WriteLine($"  {found}, {knob} {way}: best fit {moved[0]:0.0}, picked {moved[1]:0.0}"); if (moved[1] < 5) continue; all++; if (moved[0] < moved[1] / 2) bad += $"; {found}, {knob} by {30 * way} m: {moved[0]:0} m, picked {moved[1]:0} m";
+                if (Environment.GetEnvironmentVariable("SAY") != null) Console.WriteLine($"  {found}, {knob} {way}: best fit {moved[0]:0.0}, picked {moved[1]:0.0}, from {was[0]:0.0} and {was[1]:0.0}"); if (moved[1] < 5 || Math.Abs(was[0] - was[1]) > 5 /* a picked type begins small, so its loop has room where that of "Best fit" is as wide as it can be */) continue; all++; if (moved[0] < moved[1] / 2) bad += $"; {found}, {knob} by {30 * way} m: {moved[0]:0} m, picked {moved[1]:0} m";
             }
         }
         return bad != "" ? bad.Substring(2) : all < 4 ? $"only {all} pulls" : null;

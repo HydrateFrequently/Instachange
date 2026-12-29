@@ -2376,7 +2376,7 @@ internal static class ToolTest
             }
             Check(differed > 0, "they are alike without a word about it too, so this shows nothing");
             var c = Pick("Stack"); var a = Aim.At(city, new V(), c); var p0 = Plan(city, c, a, "Stack", true); if (p0 == null) return; Func<bool?> said = () => (bool?)c.AskOn(a, p0, false, 5)["any_turns"];
-            c.Hold(p0); Check(said() == false, "a slider"); c.Size(p0.across * 0.9); Check(said() == false, "Size"); c.Size(null); c.Starts(p0); Check(said() == false, "Size let go");
+            c.Hold(p0); Check(said() == false, "a slider"); c.Size(p0.across * 0.9); Check(said() == false, "Size"); c.Size(null); c.Starts(p0); Check(said() == null && c.Like(a) != null, "Size let go: it begins as its square again, which brings its own right turns");
             c.FreeAll(a); Check(said() == null, "a reset begins a new one"); c.Settle(); var h = p0.Handles().First(x => x.knob == Settings.kOuter); c.Drag(p0, h, true, h.value + 20); Check(said() == null, "with Shift one may differ"); c.Drag(p0, h, false, h.value + 20); Check(said() == false, "a plain pull");
         });
         Test("tool: out of a red shape a right turn beside a flyover may fold in further out", () =>
