@@ -583,8 +583,9 @@ namespace RampSolver
 
         /// <summary>From where to where a road is built, without what comes after: as far as something needs it, and on until it has come down, or up, to where it would lie by itself.
         /// With legToGround 0 a new highway or road ends right there, also on a bridge and with one direction higher than the other (R, 29 December 2026), but still not in a cutting or a tunnel.</summary>
-        private bool Built(Track t, out double lo, out double hi, bool even = true)
+        private bool Built(Track t, out double lo, out double hi, bool even = true, bool? level = null)
         {
+            bool levels = level ?? limits.levelEnds > 0;
             if (!Needs(t, true, out lo, out hi)) return false;
             if (t.y != null)
             {
@@ -592,14 +593,14 @@ namespace RampSolver
                 bool there = t.floor != null; // one that is there always goes back to its own height, or it would meet the rest with a step
                 // On level land a high one goes on past kDown to where it is down; on hills the land may only fall away from it.
                 Func<int, int, int> down = (from, way) => { int far = (int)(kDown / t.step), n = from; while ((way < 0 ? n > 0 : n < t.Count - 1) && Math.Abs(n - from) < (there ? t.Count : Uneven ? far : 2 * far) && off(n)) n += way; return there || !off(n) || Math.Abs(n - from) <= far ? n : from + way * far; };
-                int a = t.Index(lo), b = t.Index(hi), c = down(a, -1), e = down(b, 1); if (!high || limits.levelEnds > 0 || c != a) lo = Math.Min(lo, t.Station(c)); if (!high || limits.levelEnds > 0 || e != b) hi = Math.Max(hi, t.Station(e)); // one that ends right there goes along with it evenly, not in steps of a place
-                if (high && even && limits.levelEnds > 0) { lo = Even(t, -1, lo); hi = Even(t, 1, hi); }
+                int a = t.Index(lo), b = t.Index(hi), c = down(a, -1), e = down(b, 1); if (!high || levels || c != a) lo = Math.Min(lo, t.Station(c)); if (!high || levels || e != b) hi = Math.Max(hi, t.Station(e)); // one that ends right there goes along with it evenly, not in steps of a place
+                if (high && even && levels) { lo = Even(t, -1, lo); hi = Even(t, 1, hi); }
             }
             return true;
         }
 
-        /// <summary>From where to where a road would be built with the heights that it has now, or null when nothing needs it.</summary>
-        internal double[] Reach(Track t) => Built(t, out double lo, out double hi) ? new[] { lo, hi } : null;
+        /// <summary>From where to where a road would be built with the heights that it has now, if its two directions ended level, or null when nothing needs it. Arch measures by it how much further out a highway comes down: with the short ends it would see nothing of that, and a Cloverstack stood 5 m higher.</summary>
+        internal double[] Reach(Track t) => Built(t, out double lo, out double hi, true, true) ? new[] { lo, hi } : null;
         /// <summary>The same with its ends: all that is built of it.</summary>
         internal double[] Stretch(Track t) => Built(t, out double lo, out double hi) ? new[] { Ends(t, -1, lo, hi), Ends(t, 1, lo, hi) } : null;
 
@@ -612,7 +613,7 @@ namespace RampSolver
         private double Even(Track t, int end, double s)
         {
             if (t.kind != Kind.Main || Stumps.At(this, t, end) != null) return s; var o = tracks.FirstOrDefault(x => x.floor == null && x.y != null && Opposite(t, x) && (x.At(x.Nearest(t.At(s, out _)), out _) - t.At(s, out _)).Length < 120); if (o == null) return s;
-            if (Built(o, out double from, out double to, false)) foreach (double need in new[] { from, to }) { double on = t.Nearest(o.At(need, out _)); if ((t.At(on, out _) - o.At(need, out _)).Length < 120 && (on - s) * end > 0) s = on; }
+            if (Built(o, out double from, out double to, false, true)) foreach (double need in new[] { from, to }) { double on = t.Nearest(o.At(need, out _)); if ((t.At(on, out _) - o.At(need, out _)).Length < 120 && (on - s) * end > 0) s = on; }
             int first = t.Index(s), n = first, stub = (int)(kUsual / t.step), far = 2 * (int)(kDown / t.step), k = o.Index(o.Nearest(t.p[n]));
             for (; Math.Abs(n - first) <= far; n += end)
             {
