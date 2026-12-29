@@ -49,7 +49,7 @@ namespace RampSolver
             double away = (station - s) * end, g = Math.Max(-slope, Math.Min(slope, stump.grade)); // away: back towards the interchange
             if (away <= Same) return y - g * away;
             double at = y - g * Same, most = 0.9 * slope * (away - Same);
-            return Math.Max(at - most, Math.Max(deepest, Math.Min(at + most, land)));
+            return Math.Max(at - most, Math.Max(Math.Min(deepest, at + most), Math.Min(at + most, land))); // one that ends in a tunnel is deeper there than anything else may lie
         }
     }
 
