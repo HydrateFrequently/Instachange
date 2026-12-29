@@ -13,6 +13,7 @@
 - Arrows at a pulled road end take it up, down to the ground, or into a ditch or a tunnel.
 - The two arms of an evenly split Y or a narrow Y can join highways too.
 - A road end can join a highway in a tunnel.
+- A road end can join a highway whose two directions lie up to 100 m apart, and it eases over to them.
 - Roads pass low under power lines and keep clear of the pylons.
 - The white points to drag are always in sight, not only near the mouse.
 - The preset pictures are in the simple panel too.

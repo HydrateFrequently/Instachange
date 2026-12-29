@@ -17,8 +17,8 @@ namespace Instachange
         private const double kFar = 1290, kAngle = 0.76, kAngleAlone = 0.5, kInLine = 0.998;
         /// <summary>A leg that bends alone finds its road only when it does not end further to the side than this, as the cosine: see Site.Leg.</summary>
         private const double kSideways = 0.72;
-        /// <summary>The two directions of a highway end so far beside each other at most, and one so much further on.</summary>
-        private const double kBeside = 70, kAhead = 25;
+        /// <summary>The two directions of a highway end so far beside each other at most, and one so much further on. Ends that are closer to each other than the last are the same one.</summary>
+        private const double kBeside = Mainline.kNearEnd, kAhead = 25, kSame = 35;
         /// <summary>Where a leg is looked along for open ends: no nearer to the middle than this, every so many metres.</summary>
         private const double kLeast = 150, kStep = 30;
 
@@ -37,7 +37,7 @@ namespace Instachange
         /// <summary>Why it can't join the end that it is close to: it stands so far above or below that end that there is no room for the way down or up, or there is no room for another reason.</summary>
         public string Room()
         {
-            double y = m_Handle.at.y; foreach (var r in m_Plan.roads) foreach (var p in new[] { r.curve[0], r.curve[3] }) if ((p.Flat - m_Handle.at.Flat).Length < kBeside / 2 && Math.Abs(p.y - Link.y) > Math.Abs(y - Link.y)) y = p.y;
+            double y = m_Handle.at.y; foreach (var r in m_Plan.roads) foreach (var p in new[] { r.curve[0], r.curve[3] }) if ((p.Flat - m_Handle.at.Flat).Length < kSame && Math.Abs(p.y - Link.y) > Math.Abs(y - Link.y)) y = p.y;
             double off = y - Link.y, way = (Link.at - m_Handle.at.Flat).Length; return Math.Abs(off) < kLevel || Math.Abs(off) < way * kGentle ? "SNAP_ROOM" : off > 0 ? "SNAP_HIGH" : "SNAP_LOW";
         }
         /// <summary>So many metres of height are never the reason, nor is a way with so little slope.</summary>
@@ -146,9 +146,9 @@ namespace Instachange
                 {
                     // The other direction ends beside it.
                     var twin = all.Where(o => o.start != e.start && o.road.type.oneway && Aim.Fast(o.road) && o.on.Dot(e.on) > 0.94 && (o.at - e.at).Length < kBeside && Math.Abs((o.at - e.at).Dot(e.on)) < kAhead && Right(e, o, city.Left)).OrderBy(o => (o.at - e.at).Length).Select(o => (Open?)o).FirstOrDefault();
-                    if (twin == null || Aim.Line(city, e.road, 0.5) == null) wrong = "SNAP_ONE_WAY"; else { at = (e.at + twin.Value.at) * 0.5; d = Math.Min(d, (at - p).Length); }
+                    if (twin == null || Aim.Line(city, e.road, 0.5, false, true) == null) wrong = "SNAP_ONE_WAY"; else { at = (e.at + twin.Value.at) * 0.5; d = Math.Min(d, (at - p).Length); }
                 }
-                if (taken.Any(t => (t - at).Length < kBeside / 2)) continue; if (wrong != null) { if (d < other) { other = d; why = wrong; } continue; }
+                if (taken.Any(t => (t - at).Length < kSame)) continue; if (wrong != null) { if (d < other) { other = d; why = wrong; } continue; }
                 if (d >= near) continue; near = d; best = new Aim.Link { id = e.road.id, end = m_Handle.End, at = at, on = Math.Atan2(e.on.z, e.on.x), road = road, avenue = avenue, y = e.y };
             }
             if (best == null) no = why; return best;
