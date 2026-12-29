@@ -652,7 +652,7 @@ namespace Instachange
                 if (m_Still) { Noted("click"); m_Dragged = null; return false; }
                 bool refused = m_None || m_Halves; Follow(true); if (m_LiveFor == null) { bool open = m_Away && m_Unanswered; m_Dragged = null; Noted("click"); if (open) { Change(); m_MovedAt -= kRest; m_Relax = choice.Holds; } return false; } if (Calm.s_Stays && Calm.s_Like == Calm.Like.Now) choice.Stays(); Noted("let go");
                 // The last question of the drag goes on as one like any other. Until it has its answer the newest plan stays. What the held sizes do not allow makes them give way, as with a slider.
-                var grabbed = m_Dragged.Value; bool stuck = m_Reached == null && !m_DragPlan.Broken && Calm.s_Like == Calm.Like.Now && (Calm.Stays(grabbed.knob) || grabbed.knob == Drawn.kBend || Bows && m_Snap.Link == null), firm = Calm.Firm(grabbed.knob, Alone, OverRamp ? 0 : Dragged() - grabbed.value); int steps = m_Steps.Count; bool bows = Bows && m_Snap.Link == null; m_Bow = !bows || !m_Bowed ? (Bow?)null : new Bow { end = grabbed, from = m_GoodTo, to = m_AskedTo, back = m_GoodEnd, tries = kTries };
+                var grabbed = m_Dragged.Value; bool stuck = m_Reached == null && !m_DragPlan.Broken && Calm.s_Like == Calm.Like.Now && (Calm.Stays(grabbed.knob) || grabbed.knob == Drawn.kBend || Bows && m_Snap.Link == null || m_Snap?.Link != null && m_Snap.Changed), firm = Calm.Firm(grabbed.knob, Alone, OverRamp ? 0 : Dragged() - grabbed.value); int steps = m_Steps.Count; bool bows = Bows && m_Snap.Link == null; m_Bow = !bows || !m_Bowed ? (Bow?)null : new Bow { end = grabbed, from = m_GoodTo, to = m_AskedTo, back = m_GoodEnd, tries = kTries };
                 // Where all is set as before the pull, all looks as before it too: there is no step that Undo could take back.
                 bool same = !m_DragPlan.Broken && m_Steps.Same(Told()); End(); if (same) { m_Bending = false; if (m_GrabKey != null) m_Apart.Drop(m_GrabKey); m_Start(); return false; }
                 m_Old = m_Live; m_Trials.Clear(); m_Dragged = null; m_Bending = false; if (m_GrabKey != null) m_Apart.Drop(m_GrabKey); Change(); m_MovedAt -= kRest; m_Relax = choice.Holds; m_Home = null; m_Short = Calm.Live.behind >= kGone && (!bows || refused); m_Wait.Begin(Now);
@@ -929,7 +929,9 @@ namespace Instachange
         private bool Behind => m_Dragged.Value.knob == Settings.kOuter && m_LiveFor != null && m_Live != null && m_Live.ramps.TryGetValue(m_Dragged.Value.own, out double at) && Math.Abs(m_GoodSize - m_Dragged.Value.value) > kBehind && Math.Abs(at - m_GoodSize) > kBehind;
         private const double kBehind = 5;
         /// <summary>The text about the end that is dragged or under the pointer: what it is joined to, or why it does not join what is close to it. Null when there is nothing to say.</summary>
-        internal string Joined => m_Dragged != null ? m_Snap?.Link != null ? m_None ? "SNAP_ROOM" : "SNAPPED" : m_Snap?.No : m_Under?.joins != null ? "SNAP_HOLD" : null;
+        internal string Joined => m_Dragged != null ? m_Snap?.Link != null ? Unjoined ? m_Snap.Room() : "SNAPPED" : m_Snap?.No : m_Under?.joins != null ? "SNAP_HOLD" : null;
+        /// <summary>It was asked to join and nothing fitted that way until now, also while other sizes are still given up for it.</summary>
+        private bool Unjoined => m_None || m_Stuck && (m_Live == null || m_Live.snapped.All(x => x.own != m_Dragged.Value.own));
         /// <summary>The end that is dragged is joined to another road now.</summary>
         internal bool Held => m_Dragged != null && m_Snap?.Link != null;
 

@@ -32,7 +32,7 @@ namespace Instachange
         /// An open end that the player has pulled the end of a new road to. end: which one, as in Drawn.Handle.End. road: a normal road, and avenue: one that the highway of a service interchange runs into.
         /// on: the direction in which it goes on there, as an angle of the solver. An Aim is never changed once it was asked for, so each change gives a new one.
         /// </summary>
-        public sealed class Link { public Id id; public string end; public V at; public double on; public bool road, avenue; }
+        public sealed class Link { public Id id; public string end; public V at; public double on, y; public bool road, avenue; }
         public IReadOnlyList<Link> links { get; private set; } = new Link[0];
         /// <summary>Ends were joined or loosened here, so no others join by themselves.</summary>
         public bool own { get; private set; }

@@ -35,7 +35,7 @@ namespace Instachange
             public bool Curves => bend != null && knob == Settings.kStub;
             /// <summary>The other end of its road is joined to one that is there, so this one can't turn it.</summary>
             public bool still;
-            /// <summary>So many metres it goes on only for its two directions to end at one height. A pull inwards takes them away.</summary>
+            /// <summary>So many metres it goes on only because it did so in the plan that was shown. A pull inwards takes them away.</summary>
             public double level;
             /// <summary>The road that this end of a road is joined to, or null while it is free.</summary>
             public Id? joins;

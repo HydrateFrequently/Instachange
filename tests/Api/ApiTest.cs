@@ -339,6 +339,18 @@ internal static class ApiTest
             }
         });
 
+            Test("ends at the ramps" + side, () =>
+        {
+            // Owner, 29 December 2026: the interchange always ends where the ramps connect to the highway. On hills too, and also when a plan with longer ends was shown before.
+            foreach (double rough in new[] { 0.0, 12 }) foreach (var x in new[] { ("highway_crosses", "Stack"), ("highway_crosses", "Turbine"), ("highway_crosses", "Cloverstack"), ("highway_crosses", "Cloverleaf"), ("highway_ends", "Trumpet"), ("highway_ends", "Semi-directional T"), ("road_crosses", "Single point (SPUI)"), ("road_crosses", "Diamond") })
+            {
+                var city = new FakeCity { left = left, ground = v => 500 + rough * Math.Sin(v.x / 260 + 0.4) + rough * Math.Cos(v.z / 240) }; string what = $"{x.Item2}, left {left}, hills {rough:0} m"; JObject q = JObject.Parse($"{{'junction':'{x.Item1}','at':[0,0],'heading_deg':90,'second_heading_deg':0,'type':'={x.Item2}','settings':{{'leg_to_ground':0}}}}");
+                Func<JToken, double> past = p => ((JObject)p["road_ends"]).Properties().Max(e => { var v = e.Value.Select(n => (double)n).ToArray(); return Math.Max(v[2] - v[0], v[1] - v[3]); }); var r = Ask(city, q.ToString()); if (!(bool)r["ok"]) { Check(rough > 0, what + ": " + Said(r)); continue; }
+                Whole(city, r, what); Check(past(r["plans"][0]) < 5, $"{what}: goes on for {past(r["plans"][0]):0} m after what needs it"); Check(r["plans"][0]["ends"].All(e => (double)e["length_m"] == 30), what + ": a stub longer than usual");
+                var shown = (JObject)r["plans"][0]["road_ends"].DeepClone(); foreach (var e in shown.Properties()) { e.Value[0] = (double)e.Value[0] - 300; e.Value[1] = (double)e.Value[1] + 300; } q["road_ends"] = shown; r = Ask(city, q.ToString()); Check((bool)r["ok"] && past(r["plans"][0]) < 5, what + ": it stays as long as the plan that was shown");
+            }
+        });
+
             Test("short legs" + side, () =>
         {
             // Where new highways may end on a bridge, one that is there is still joined at its own nodes, at its height, and with traffic on the left too.
@@ -351,7 +363,7 @@ internal static class ApiTest
                     Whole(city, r, what); if (!(bool)r["ok"]) { Check(false, what + ": " + Said(r)); continue; }
                     size[down] = r["plans"][0]["nodes"].Max(n => Math.Abs((double)n["at"][2]));
                 }
-                /* both directions end at one height, so where one lies on the ground the other comes down nearly all the way */ Check(size[0] < size[1] - 30, $"{x.Item2}, left {left}, there {there}: the new highway reaches {size[0]:0} m, and {size[1]:0} m on the ground");
+                Check(size[0] < size[1] - 100, $"{x.Item2}, left {left}, there {there}: the new highway reaches {size[0]:0} m, and {size[1]:0} m on the ground");
             }
         });
 

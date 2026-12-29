@@ -34,6 +34,14 @@ namespace Instachange
         public Aim.Link Link { get; private set; }
         /// <summary>The text that says why it does not join the end that it is close to, or null.</summary>
         public string No { get; private set; }
+        /// <summary>Why it can't join the end that it is close to: it stands so far above or below that end that there is no room for the way down or up, or there is no room for another reason.</summary>
+        public string Room()
+        {
+            double y = m_Handle.at.y; foreach (var r in m_Plan.roads) foreach (var p in new[] { r.curve[0], r.curve[3] }) if ((p.Flat - m_Handle.at.Flat).Length < kBeside / 2 && Math.Abs(p.y - Link.y) > Math.Abs(y - Link.y)) y = p.y;
+            double off = y - Link.y, way = (Link.at - m_Handle.at.Flat).Length; return Math.Abs(off) < kLevel || Math.Abs(off) < way * kGentle ? "SNAP_ROOM" : off > 0 ? "SNAP_HIGH" : "SNAP_LOW";
+        }
+        /// <summary>So many metres of height are never the reason, nor is a way with so little slope.</summary>
+        private const double kLevel = 2, kGentle = 0.03;
         /// <summary>This leg bends alone (Shift): the interchange does not turn for it.</summary>
         public readonly bool alone;
         /// <summary>What its road does to reach another one.</summary>
@@ -48,7 +56,7 @@ namespace Instachange
         {
             // Where nothing fitted with an end joined, the plan before that is shown, and there it is free.
             m_Legs = legs; this.alone = alone && choice.Leads(plan, aim, handle); m_Choice = choice; m_Plan = plan; m_Handle = handle; m_First = handle.joins == null && aim.links.Any(l => l.end == handle.End) ? aim.Without(handle.End) : aim; m_Back = choice.Keep(); aim.Own(plan, choice); m_Rotation = choice.rotation; m_Angle = choice.angle; m_Back();
-            if (handle.joins != null) Link = aim.links.FirstOrDefault(l => l.end == handle.End) ?? new Aim.Link { id = handle.joins.Value, end = handle.End, at = handle.at.Flat };
+            if (handle.joins != null) Link = aim.links.FirstOrDefault(l => l.end == handle.End) ?? new Aim.Link { id = handle.joins.Value, end = handle.End, at = handle.at.Flat, y = handle.at.y };
         }
 
         /// <summary>Whether this end can join others: only one of a new road at a crossing of two, and not the arm of a Y, which would become a T.</summary>
@@ -118,7 +126,7 @@ namespace Instachange
 
         // ---- the ends that are there ----
 
-        private struct Open { public Segment road; public bool start; public V at, on; }
+        private struct Open { public Segment road; public bool start; public V at, on; public double y; }
 
         /// <summary>The open end nearest to a place that a road of this kind can join, or null and the text that says why not.</summary>
         private Aim.Link Nearest(ICity city, V p, out string no)
@@ -127,7 +135,7 @@ namespace Instachange
             foreach (var s in city.Near(p - far, p + far))
             {
                 if (s.owned || !s.type.road) continue;
-                foreach (bool start in new[] { true, false }) { var n = city.Node(start ? s.start : s.end); if (n.border || n.ends.Count != 1) continue; all.Add(new Open { road = s, start = start, at = n.at.Flat, on = s.curve.Along(start ? 0 : 1) * (start ? 1 : -1) }); }
+                foreach (bool start in new[] { true, false }) { var n = city.Node(start ? s.start : s.end); if (n.border || n.ends.Count != 1) continue; all.Add(new Open { road = s, start = start, at = n.at.Flat, y = n.at.y, on = s.curve.Along(start ? 0 : 1) * (start ? 1 : -1) }); }
             }
             Aim.Link best = null; double near = kSnap; string why = null; double other = kSnap;
             foreach (var e in all)
@@ -141,7 +149,7 @@ namespace Instachange
                     if (twin == null || Aim.Line(city, e.road, 0.5) == null) wrong = "SNAP_ONE_WAY"; else { at = (e.at + twin.Value.at) * 0.5; d = Math.Min(d, (at - p).Length); }
                 }
                 if (taken.Any(t => (t - at).Length < kBeside / 2)) continue; if (wrong != null) { if (d < other) { other = d; why = wrong; } continue; }
-                if (d >= near) continue; near = d; best = new Aim.Link { id = e.road.id, end = m_Handle.End, at = at, on = Math.Atan2(e.on.z, e.on.x), road = road, avenue = avenue };
+                if (d >= near) continue; near = d; best = new Aim.Link { id = e.road.id, end = m_Handle.End, at = at, on = Math.Atan2(e.on.z, e.on.x), road = road, avenue = avenue, y = e.y };
             }
             if (best == null) no = why; return best;
         }
