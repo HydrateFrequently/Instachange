@@ -533,7 +533,7 @@ internal static class Checks
     /// <summary>The owner saw legs reach for highways hundreds of metres away (27 December 2026). Off from the start; switched on, ends within 40 m join, the shape stays and does not turn, and Undo loosens them.</summary>
     private static string Close()
     {
-        foreach (string type in new[] { "Cloverleaf", "Trumpet", "Diamond" })
+        foreach (string type in new[] { "Cloverleaf", "Trumpet", "Diamond", "Evenly split Y", "Narrow Y" })
         {
             var p = new Player(new FakeCity()); p.Pick(type); if (!p.Place(new V(0, 0))) return type + " can't be placed"; var plan = p.tool.Plan; double turned = p.Choice.rotation; Func<double, bool, Player> placed = (ahead, on) => { var q = new Player(Around(plan, ahead)); q.Pick(type); q.tool.Set("snapEnds", on ? 1 : 0); q.Place(new V(0, 0)); return q; };
             int near = type == "Trumpet" ? 2 : plan.ends.Count(h => !High(h)); // with roads around it the Trumpet stops its longest leg earlier, out of reach
@@ -578,7 +578,7 @@ internal static class Checks
                 V at = p.tool.Target.at, out_ = h.at.Flat - at; double by = (side == 3 ? 0 : side * 25) * Math.PI / 180, longer = (side == 0 ? 150 : side == 3 ? 550 : 90) / out_.Length; /* 2: far to the side, 3: far out */ V to = (out_ * Math.Cos(by) + new V(out_.z, -out_.x) * Math.Sin(by)) * (1 + longer);
                 if (!p.Pull(h, to - out_, 1.5, shift, false)) { far.Add($"{(second ? 2 : 1)} {side}: not caught"); bad = true; continue; }
                 // One arm of a Narrow Y can't swing over the other: there it stops on the way and says that it has no more room.
-                bool arms = type == "Narrow Y" && !second && side == 2, told = false; if (arms) for (int k = 0; k < 40 && !told; k++) { p.Run(5); told = p.tool.Unbent != null; } p.Hold(false); p.Frame(); p.Keys(false, false); p.Rest(); var e = p.tool.Plan?.ends.FirstOrDefault(x => x.own == h.own) ?? default(Drawn.Handle); if (e.own == null) { far.Add($"{(second ? 2 : 1)} {side}: gone"); bad |= side == 0; continue; }
+                bool arms = type == "Narrow Y" && !second && side == 2, told = false; if (arms) for (int k = 0; k < 150 && !told; k++) { p.Run(5); told = p.tool.Unbent != null; } p.Hold(false); p.Frame(); p.Keys(false, false); p.Rest(); var e = p.tool.Plan?.ends.FirstOrDefault(x => x.own == h.own) ?? default(Drawn.Handle); if (e.own == null) { far.Add($"{(second ? 2 : 1)} {side}: gone"); bad |= side == 0; continue; }
                 double miss = (e.at.Flat - at).Length - to.Length; far.Add($"{(second ? 2 : 1)} {side}: {miss:0}"); double asked = p.Choice.Fixed(h.own, out double mine) || p.Choice.Fixed(Settings.kStub, out mine) ? mine : e.value; bool shortest = miss > 0 && asked < e.value - 1; far[far.Count - 1] += shortest ? " shortest" : ""; V went = e.at.Flat - at; if (arms && told && Math.Atan2(went.Dot(new V(out_.z, -out_.x)), went.Dot(out_)) > 20 * Math.PI / 180) { far[far.Count - 1] += " stopped"; continue; }
                 if (Math.Abs(miss) > (side == 0 || side == 3 ? 15 : 45) && !shortest && (side == 0 || side == 3 || ends && (!shift || second && Math.Abs(side) == 1 && (type == "Semi-directional T" || type == "Full Y")))) bad = true;
             }

@@ -453,7 +453,7 @@ namespace Instachange
             bool hit = GetRaycastResult(out Entity _, out RaycastHit ray, out bool stale) && over; if (hand != null && (hit = hand.at != null)) ray.m_HitPosition = Definitions.To(hand.at.Value); var news = m_Planner.News(out bool done);
             // What is drawn already stays the same object, so that it is not drawn again.
             if (news != null && m_Preview != null) { int i = news.FindIndex(p => p.key == m_Preview.key); if (i >= 0) news[i] = m_Preview; }
-            if (m_Dragged != null && m_LiveFor != null) { var got = news?[0] ?? m_Planner.Near; bool worse = Calm.s_Like == Calm.Like.Now && got != null && got.Broken && m_Live != null && !m_Live.Broken; if (got != null && choice.Outdone(got)) { got = null; m_Outdone = true; worse = false; } if (got != null && choice.Unfolds(got)) Live(); else if (worse) Refuse(); else if (got != null) { m_Live = got; Reached(); m_GoodSize = m_AskedSize; m_GoodBend = m_AskedBend; m_GoodBy = m_AskedBy; m_GoodEnd = m_AskedEnd; m_GoodTo = m_AskedTo; m_None = false; if (m_Halves) m_Stuck = done; if (done && choice.Learn(got)) Live(); } else if (done && (m_Planner.Refused != null || m_Outdone)) { if (choice.Unlearn(m_Planner.Refused?.said, true)) Live(); else if (!Gives()) Refuse(); } }
+            if (m_Dragged != null && m_LiveFor != null) { var got = news?[0] ?? m_Planner.Near; bool worse = Calm.s_Like == Calm.Like.Now && got != null && got.Broken && m_Live != null && !m_Live.Broken; if (got != null && choice.Outdone(got)) { got = null; m_Outdone = true; worse = false; } if (got != null && choice.Unfolds(got)) Live(); else if (worse) Refuse(); else if (got != null) { if (!m_Halves) m_Unbent = null; m_Live = got; Reached(); m_GoodSize = m_AskedSize; m_GoodBend = m_AskedBend; m_GoodBy = m_AskedBy; m_GoodEnd = m_AskedEnd; m_GoodTo = m_AskedTo; m_None = false; if (m_Halves) m_Stuck = done; if (done && choice.Learn(got)) Live(); } else if (done && (m_Planner.Refused != null || m_Outdone)) { if (choice.Unlearn(m_Planner.Refused?.said, true)) Live(); else if (!Gives()) Refuse(); } }
             else if (news != null || done && !m_Trials.Done) m_Trials.Take(news, done);
             if (stale && m_Preview != null) { m_Preview = null; m_Changed = true; } // the city changed under it
 
@@ -898,7 +898,7 @@ namespace Instachange
         /// <summary>After a question of a drag that nothing fits. False when there is nothing to draw either.</summary>
         private bool Gives()
         {
-            if (!m_Gives) return false; if (Now - m_LiveAt > (m_Halves ? kNearerFor : Calm.s_Give.value)) { if (m_Halves) return false; m_None = false; m_Stuck = true; m_High = m_AskedSize; m_HighTo = m_AskedTo; m_WhyNot = m_Planner.Refused; return true; }
+            if (!m_Gives) return false; if (Now - m_LiveAt > (m_Halves ? kNearerFor : Calm.s_Give.value) && !(m_Halves && m_Tried < kNearerTries && Now - m_LiveAt < Calm.s_Give.value)) { if (m_Halves) return false; m_None = false; m_Stuck = true; m_High = m_AskedSize; m_HighTo = m_AskedTo; m_WhyNot = m_Planner.Refused; return true; }
             // The mouse has gone on: what counts is where it is now, and that often fits at once. Where the size stays the same, as at its limit, the others give way in the next frame.
             if (Calm.Quick && m_Tried++ > 0 && (m_Hand - m_AskedAt).Length >= kGone) { m_AskedAt = m_Hand; m_None = false; return true; }
             m_Gives = !Firmly && choice.Again(null, m_Planner.Refused?.said); if (m_Gives) Live(); return m_Gives;
@@ -923,6 +923,8 @@ namespace Instachange
         private double m_High;
         /// <summary>It ends when so many metres lie between what fits and what doesn't, and each place gets so many seconds.</summary>
         private const double kNearerTo = 8, kNearerFor = 0.4;
+        /// <summary>On a slow computer one answer alone can take that long. So often other sizes may give way all the same, or places that fit count as if they did not.</summary>
+        private const int kNearerTries = 3;
         private void Refuse() { m_WhyNot = m_Planner.Refused; m_HighTo = m_AskedTo; m_High = m_AskedSize; m_Stuck = true; m_None = !m_Halves; }
 
         /// <summary>Half of the way each time. A slow pull would have come as far step by step, and a quick one must not end shorter.</summary>
@@ -950,7 +952,10 @@ namespace Instachange
             m_AskedTo = to; var kept = choice.Keep(); var aim = m_Aim; m_AskedEnd = () => { kept(); m_Aim = aim; }; AskFor();
         }
         /// <summary>The text that says why a leg does not bend any further, or null: a ramp there would be tighter than allowed, or something else has no room.</summary>
-        internal string Unbent => !(Bows && m_Bowed) && m_Dragged?.knob != Drawn.kBend || Held || !(m_None || m_Halves || m_Stuck || choice.Aside) ? Short : m_WhyNot?.said != null && m_WhyNot.said.Contains(Warp.kSaid) ? "BEND_TIGHT" : "BEND_ROOM";
+        /// <remarks>Only said once the search has found how far it goes. Past its limit an arm of a Narrow Y needs seconds for that, and who believed the text and let go lost most of the bend. Until then what was said before stays, unless the end has come after the pointer.</remarks>
+        internal string Unbent { get { if (m_Dragged == null) return m_Unbent = null; if (!m_Planner.Busy || choice.Aside) m_Unbent = NoFurther; return m_Unbent; } }
+        private string m_Unbent;
+        private string NoFurther => !(Bows && m_Bowed) && m_Dragged?.knob != Drawn.kBend || Held || !(m_None || m_Halves || m_Stuck || choice.Aside) ? Short : m_WhyNot?.said != null && m_WhyNot.said.Contains(Warp.kSaid) ? "BEND_TIGHT" : "BEND_ROOM";
         /// <summary>The same for an end that comes to rest far from the pointer for another reason: whether it lacks length, or can't get further to the side.</summary>
         private string Short
         {
