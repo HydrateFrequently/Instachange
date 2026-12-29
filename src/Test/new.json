@@ -39,6 +39,16 @@
       "roads there / Cloverleaf, both directions side by side on a bend of 1500 m",
       "roads there / Cloverleaf, both directions side by side on a bend of 1500 m, now 5 lanes"
     ] },
+    { "what": "0.2.1: small from the start, calm while it moves, and a locked size holds", "cases": [
+      "editing / Cloverleaf, size and legs stay on flat land",
+      "editing / Turbine, size and legs stay on flat land",
+      "editing / Cloverleaf, size and legs stay along a highway",
+      "editing / Three flyovers and a loop, size and legs stay along a highway",
+      "editing / Stack, a locked size holds on the hill",
+      "editing / Trumpet, a locked size holds on the hill",
+      "editing / Cloverleaf, grows a little for a far pull",
+      "editing / Turbine, grows a little for a far pull"
+    ] },
     { "what": "0.2.1: an interchange that is not built stays while the interface is hidden", "cases": [ "undo / with the interface hidden" ] },
     { "what": "Undo on a hill, and one interchange on dug land", "cases": [
       "undo / Diamond on a hill where a medium road crosses",
