@@ -355,7 +355,7 @@ namespace Instachange
         /// <summary>A highway that a leg is to run into: whichever of its segments was given, the end that is nearest to the crossing counts.</summary>
         private End Open(ICity city, Id id)
         {
-            var m = new Mainline(city, id, 0.5, "legs", joins == "road"); var e = new End { id = id, type = m.mine.edge.type }; var s = e.stump = new Stump { id = id.ToString() };
+            var m = new Mainline(city, id, 0.5, "legs", joins == "road", Mainline.kNearEnd); var e = new End { id = id, type = m.mine.edge.type }; var s = e.stump = new Stump { id = id.ToString() };
             if (m.Both) return Single(city, m, e);
             var outward = new V(); double climb = 0; bool open = true, hasRight = false, hasLeft = false; Id rightmost = default, leftmost = default;
             foreach (var o in m.Ways.Select(w => m.Line(w, kReach)))

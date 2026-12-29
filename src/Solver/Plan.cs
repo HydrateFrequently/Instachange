@@ -697,7 +697,7 @@ namespace RampSolver
                 var t = x.Key; double lo = x.Value[0], hi = x.Value[1]; bool stays = node != null && t.floor != null; int one = stays && into != null ? into(t) : 0; var closes = Closes(t);
                 if (!stays || one > 0 || t.both || Loose(t)) { var both = Beside(span, t); lo = both[0]; hi = both[1]; }
                 if (m_Ends.TryGetValue(t, out var ends)) { lo = Math.Max(lo, ends[0]); hi = Math.Min(hi, ends[1]); }
-                double from = lo, to = hi, before = 0, after = 0; int first = one, last = one;
+                double from = lo, to = hi, before = 0, after = 0; int first = one, last = one; var joins = new bool[2];
                 for (int end = -1; end <= 1; end += 2)
                 {
                     var stump = stays ? null : Stumps.At(this, t, end); if (stump != null) snapped.Add(new KeyValuePair<Tuple<string, string, int>, string>(Tuple.Create(Stub(t, end), t.name, end), stump.stump.id));
@@ -710,6 +710,7 @@ namespace RampSolver
                     if (stump != null)
                     {
                         // Into the highway that is there, over all the way that is left for it.
+                        joins[end < 0 ? 0 : 1] = true;
                         if (end < 0) { lo = stump.station; before = (stump.Aside(t) - Shift(t, end)); from = Math.Min(from, x.Value[0]); if (before != 0) from = Math.Max(from, lo + stump.Room(this, t)); }
                         else { hi = stump.station; after = (stump.Aside(t) - Shift(t, end)); to = Math.Max(to, x.Value[1]); if (after != 0) to = Math.Min(to, hi - stump.Room(this, t)); }
                         continue;
@@ -750,7 +751,7 @@ namespace RampSolver
                 }
                 var c = Cut(t, Math.Max(t.first, t.Station(t.Index(lo))), Math.Min(t.Last, t.Station(t.Index(hi))));
                 if (c == null) continue;
-                if (before != 0 || after != 0) c.Aside(s => s < from ? before * Ease((from - s) / Math.Max(1, from - c.first), first) : s > to ? after * Ease((s - to) / Math.Max(1, c.Last - to), last) : 0);
+                if (before != 0 || after != 0) c.Aside(s => s < from ? before * Over((from - s) / Math.Max(1, from - c.first), first, joins[0]) : s > to ? after * Over((s - to) / Math.Max(1, c.Last - to), last, joins[1]) : 0);
                 if (first > 0) narrows.Add(new Narrow(c, -1, first)); if (last > 0) narrows.Add(new Narrow(c, 1, last));
             }
             Together(); EndHeight.Put(this);
@@ -810,6 +811,9 @@ namespace RampSolver
         private bool m_Trimmed;
         /// <summary>The way over to another line: back to the old direction, or, into one road for both directions, with the angle that the bend has then.</summary>
         private static double Ease(double f, int one) => one > 0 ? Math.Max(0, Math.Min(1, f)) * Math.Max(0, Math.Min(1, f)) : Soft(f);
+        private static double Over(double f, int one, bool joins) => joins ? Glide(f) : Ease(f, one);
+        /// <summary>The way over to a highway with another space between its directions. It begins and ends without a jerk, and bends less than Soft on the same way.</summary>
+        internal static double Glide(double f) { f = Math.Max(0, Math.Min(1, f)); return f * f * f * (f * (6 * f - 15) + 10); }
         private static double Soft(double f) { f = Math.Max(0, Math.Min(1, f)); return f * f * (3 - 2 * f); }
 
         /// <summary>Takes away the part of a road that nothing uses, for a highway that ends here.</summary>

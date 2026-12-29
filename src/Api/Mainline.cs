@@ -50,8 +50,11 @@ namespace Instachange
         /// <summary>Between the middles of the two carriageways, 0 when they are one road.</summary>
         public double Gap => Both ? 0 : (mine.at.Flat - twin.at.Flat).Length;
 
+        /// <summary>So far apart are the two directions of a highway at most: one that an interchange stands on, and one that a leg runs into, which has the way to it to come together.</summary>
+        internal const double kNear = 70, kNearEnd = 100;
+
         /// <summary>what: how the question calls it. avenue: whether it may be a normal road too. Fails when it is nothing that an interchange can be built on.</summary>
-        public Mainline(ICity city, Id id, double t, string what, bool avenue = false)
+        public Mainline(ICity city, Id id, double t, string what, bool avenue = false, double near = kNear)
         {
             m_City = city;
             if (!city.Alive(id)) throw new Refusal("place", $"{what}: {id} is not there any more. Look at the area again.");
@@ -62,14 +65,14 @@ namespace Instachange
             if (e.type.lanes < 1 || !e.type.oneway && !e.Both) throw new Refusal("place", $"{what}: {id} is a {e.type.name}, without lanes in both directions.");
             mine = new Way { edge = e, t = t, at = e.curve.At(t) }; dir = e.curve.Along(t);
             if (Both) { centre = mine.at.Flat; return; }
-            twin = Opposite() ?? throw new Refusal("place", $"{what}: no carriageway in the other direction within 70 m of {id}. An interchange needs both; build the other one first.");
+            twin = Opposite(near) ?? throw new Refusal("place", $"{what}: no carriageway in the other direction within {near:0} m of {id}. An interchange needs both; build the other one first.");
             centre = (mine.at.Flat + twin.at.Flat) * 0.5;
         }
 
         /// <summary>The nearest one-way highway beside it, with traffic the other way.</summary>
-        private Way Opposite()
+        private Way Opposite(double near)
         {
-            Way best = null; double near = 70; var at = mine.at; var far = new V(near, near);
+            Way best = null; var at = mine.at; var far = new V(near, near);
             foreach (var e in m_City.Near(at.Flat - far, at.Flat + far))
             {
                 if (e.owned || !e.type.highway || !e.type.oneway) continue;

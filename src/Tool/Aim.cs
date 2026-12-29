@@ -172,7 +172,7 @@ namespace Instachange
         }
 
         /// <summary>The highway with both its directions, or null when it has only one.</summary>
-        internal static Mainline Line(ICity city, Segment s, double t, bool avenue = false) { try { return new Mainline(city, s.id, t, "highway", avenue); } catch (Refusal) { return null; } }
+        internal static Mainline Line(ICity city, Segment s, double t, bool avenue = false, bool end = false) { try { return new Mainline(city, s.id, t, "highway", avenue, end ? Mainline.kNearEnd : Mainline.kNear); } catch (Refusal) { return null; } }
 
         /// <summary>Reads the lanes of what is there. Its road type changes only where the player has moved the slider. The two are as they were found; by now they may count the other way round (Order).</summary>
         private void Lanes(ICity city, Choice choice, Mainline one, Mainline two)
