@@ -2767,6 +2767,19 @@ internal static class ToolTest
             }
             Console.WriteLine($"       {type}: {fits} fit, {not} don't");
         });
+        Test("solver: in a hurry a high road over a low floor counts from the ground", () =>
+        {
+            // Land that falls away under left4: its floor is dug below the ground, so 40 m above the ground is more than 40 m above the floor.
+            Func<V, double> land = v => 9.8 * Math.Sin(-0.0009 * v.x + 0.0032 * v.z + 4.4) + 4.4 * Math.Sin(0.0015 * v.x + 0.0046 * v.z + 3.5) + 3.4 * Math.Sin(0.007 * v.z + 5.9);
+            var sizes = new Dictionary<string, double> { ["outer_radius"] = 260, ["sweep_size"] = 400, ["sweep_roundness"] = 30, ["swing"] = 22, ["swing_radius"] = 360, ["split"] = 190 };
+            Func<bool, Answer> ask = hurry =>
+            {
+                var s = new Site { tries = 1, a = Highway.Bent("A", new V(), Math.PI / 2), b = Highway.Bent("B", new V(), 0), land = land, hurry = hurry };
+                foreach (var k in sizes) Check(Settings.Set(s, k.Key, new[] { k.Value }) == null, k.Key + " is refused"); var there = Track.Through("road there", Kind.Fixed, new[] { new V(-220, -910), new V(660, 670) }); there.width = 16; there.lanes = 2; there.y = there.p.Select(land).ToArray(); s.through.Add(there);
+                return Solver.Run(s, Solver.Find("Turbine"));
+            };
+            var slow = ask(false); var quick = ask(true); Check(slow.Best != null, "the case itself doesn't fit: " + slow.Why); Check(quick.Best != null, "not in a hurry: " + quick.Why);
+        });
         Test("tool: sizes give way from what is shown", () =>
         {
             var city = new FakeCity(); var c = Pick("Cloverleaf"); var a = Aim.At(city, new V(), c); var p = Plan(city, c, a, "Cloverleaf", true); if (p == null) return; var h = p.Handles().First(x => x.knob != Drawn.kBend && x.knob != Settings.kStub); string other = p.used.Keys.First(k => k != h.knob && k != "shared_exits" && k != "corners");

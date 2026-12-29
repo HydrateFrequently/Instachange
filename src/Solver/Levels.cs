@@ -338,8 +338,10 @@ namespace RampSolver
                     foreach (var t in tracks) if (t.kind != Kind.Fixed) { double[] y = t.y, g = plan.Grounds(t); for (int i = 0; i < y.Length; i++) if (y[i] - g[i] > top && plan.Counts(t, i)) { top = y[i] - g[i]; over = t; at = i; } }
                     return over == null ? null : FormattableString.Invariant($"{over.name} is {Math.Ceiling(top - 1e-6):0} m above the ground at {over.p[at]}, and {plan.highest:0.#} m is the most");
                 }
-                foreach (var t in tracks) if (t.kind != Kind.Fixed) { double[] y = t.y, f = plan.Floors(t); for (int i = 0; i < y.Length; i++) { double d = y[i] - f[i]; if (d > most && plan.Counts(t, i)) { most = highBy = d; highest = t; highAt = i; } } }
-                if (most > plan.highest + (plan.hurry && plan.faults == null ? 0.02 : 15)) break; // heights never come down again; further up it only says better by how much
+                // In a hurry it ends at the limit itself, so it measures like the check above: a floor can lie below the ground.
+                bool hurry = plan.hurry && plan.faults == null;
+                foreach (var t in tracks) if (t.kind != Kind.Fixed) { double[] y = t.y, f = hurry ? plan.Grounds(t) : plan.Floors(t); for (int i = 0; i < y.Length; i++) { double d = y[i] - f[i]; if (d > most && plan.Counts(t, i)) { most = highBy = d; highest = t; highAt = i; } } }
+                if (most > plan.highest + (hurry ? 0.02 : 15)) break; // heights never come down again; further up it only says better by how much
                 most = 0;
             }
             plan.stuck = above; return $"too steep to fit: {pushed()} at {pusher?.at ?? new V()}, and there is no room to climb{(highest == null ? "" : $": {highest.name} is already {highBy:0} m above the ground at {highest.p[highAt]}")}";
