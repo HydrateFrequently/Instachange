@@ -112,7 +112,7 @@ namespace Instachange
             bool all = known && q.problems.Count == before && !q.Wrong("legs"); // otherwise the bad leg may be the one that gives the direction
             // What was not said, the highways that the legs run into say: the directions and the road types.
             double? first = one != null ? Math.Atan2(one.dir.z, one.dir.x) : q.heading != null ? Math.PI / 2 - q.heading.Value * Math.PI / 180 : Heading(ends, null);
-            double? next = p.street != null ? p.street.heading : q.secondHeading != null ? Math.PI / 2 - q.secondHeading.Value * Math.PI / 180 : first == null ? null : Heading(ends, first);
+            double? next = p.street != null ? p.street.heading : q.secondHeading != null ? Math.PI / 2 - q.secondHeading.Value * Math.PI / 180 : q.joins == Spiral.kJoins ? first : first == null ? null : Heading(ends, first);
             if (all && q.legs.Count > 0)
             {
                 if (first == null && q.highway == null && !q.Wrong("highway") && !q.Wrong("heading_deg")) q.NoHeading();
@@ -269,6 +269,7 @@ namespace Instachange
         {
             double gap = q.gap ?? (one != null && !one.Both ? Clamp(one.Gap, 8, 80) : 24);
             site.a = One(one != null ? Existing(city, one, "A", highway, gap) : RampSolver.Highway.Bent("A", new V(), first.Value, q.bend, 1500, highway.lanes, Math.Max(gap, Apart(highway)), q.bendBehind), single, one, m_Whole);
+            if (joins == Spiral.kJoins) return; // it is alone
             if (two != null) site.b = One(Existing(city, two, "B", second, gap), secondSingle, two, m_SecondWhole);
             else
             {

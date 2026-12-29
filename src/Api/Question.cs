@@ -81,7 +81,7 @@ namespace Instachange
         public bool Wrong(string name) => m_Wrong.Contains(name);
 
         public static string Cut(string s, int most = 60) => s != null && s.Length > most ? s.Substring(0, most) + "..." : s;
-        public static string Word(string joins) => joins == "cross" ? "highway_crosses" : joins == "end" ? "highway_ends" : joins == "star" ? "roads_meet" : "road_crosses";
+        public static string Word(string joins) => joins == "cross" ? "highway_crosses" : joins == "end" ? "highway_ends" : joins == "star" ? "roads_meet" : joins == Spiral.kJoins ? "highway_climbs" : "road_crosses";
         private static string N(double v) => v.ToString("0.##", CultureInfo.InvariantCulture);
 
         /// <summary>What f gives, or null when it is refused: then the reason is one more problem, and the reading goes on.</summary>
@@ -101,20 +101,21 @@ namespace Instachange
 
             q.Names(o, s_Names, "");
             string junction = q.Text(o, "junction");
-            q.joins = junction == "highway_crosses" ? "cross" : junction == "highway_ends" ? "end" : junction == "road_crosses" ? "road" : junction == "roads_meet" ? "star" : null;
-            if (q.joins == null && !q.Wrong("junction")) q.Bad("\"junction\" is highway_crosses, highway_ends, road_crosses or roads_meet.");
+            q.joins = junction == "highway_crosses" ? "cross" : junction == "highway_ends" ? "end" : junction == "road_crosses" ? "road" : junction == "roads_meet" ? "star" : junction == "highway_climbs" ? Spiral.kJoins : null;
+            if (q.joins == null && !q.Wrong("junction")) q.Bad("\"junction\" is highway_crosses, highway_ends, highway_climbs, road_crosses or roads_meet.");
             q.highway = q.Entity(o, "highway"); q.second = q.Entity(o, "second_highway"); q.existing = q.Entity(o, "existing_road"); q.t = q.Number(o, "t", 0, 1) ?? 0.5;
             bool first = !None(o["highway"]), second = !None(o["second_highway"]), legs = !None(o["legs"]) && !(o["legs"] is JArray l0 && !l0.Any(x => !(x is JObject leg) || !None(leg["highway"]))); // whether a leg may give the directions: only one that runs into a highway
             if (second && q.joins != null && q.joins != "cross") q.Bad("second_highway is only for highway_crosses. A highway that ends is built from the interchange outwards: give second_heading_deg.");
             bool there = !None(o["existing_road"]); if (there && q.joins != null && q.joins != "road") q.Bad("existing_road is only for road_crosses.");
             if (there && !first) q.Bad("existing_road: give also \"highway\", the id of a segment of the highway that it crosses.");
             if (there && !None(o["crossing_road"])) q.Bad("existing_road: a road that is there keeps its own type; leave out crossing_road.");
+            bool climbs = q.joins == Spiral.kJoins; if (climbs) foreach (string name in new[] { "highway", "second_heading_deg", "bend_radius", "second_bend_radius", "legs" }) if (!None(o[name])) q.Bad($"{name} is not for highway_climbs: it is new on free land. Give at and heading_deg, and the phases of its legs as settings.");
             bool many = q.joins == "star", drawn = !None(o["star"]); q.Spokes(o, many);
             if (!None(o["at"])) q.at = q.Place(o["at"], "at"); else if (many && drawn) { }
             else if (!first) q.Bad("Give \"highway\", the id of a segment of a highway that is there, or \"at\" [x, z] and \"heading_deg\" for a new one.");
             q.heading = q.Number(o, "heading_deg", -3600, 3600); q.secondHeading = q.Number(o, "second_heading_deg", -3600, 3600);
             if (!many && !first && !legs && None(o["heading_deg"])) q.NoHeading();
-            if (!many && !second && !there && !legs && None(o["second_heading_deg"])) q.NoSecondHeading();
+            if (!many && !climbs && !second && !there && !legs && None(o["second_heading_deg"])) q.NoSecondHeading();
             q.bend = q.Bend(o, "bend_radius"); q.secondBend = q.Bend(o, "second_bend_radius");
             if (!None(o["bend_behind_radius"])) q.bendBehind = q.Bend(o, "bend_behind_radius"); if (!None(o["second_bend_behind_radius"])) q.secondBendBehind = q.Bend(o, "second_bend_behind_radius");
             q.prefab = q.Text(o, "prefab"); q.secondPrefab = q.Text(o, "second_prefab"); q.crossingRoad = q.Text(o, "crossing_road"); q.ringRoad = q.Text(o, "ring_road");

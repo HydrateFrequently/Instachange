@@ -166,6 +166,11 @@ namespace Instachange
                     // Each leg can lie in another direction, so its end turns it.
                     var end = new V(at.Average(p => p.x), at.Average(p => p.z)); return new JObject { ["setting"] = Settings.kStub + "@" + g.Key, ["heading_deg"] = Math.Round(((90 - Math.Atan2(end.z, end.x) * 180 / Math.PI) % 360 + 360) % 360, 2), ["at"] = At(world(new P(end, at.Average(p => p.y)))), ["length_m"] = Math.Round(plan.Length(g.Key), 1), ["level_m"] = Math.Round(plan.Level(g.Key), 1) };
                 }
+                if (plan.winds)
+                {
+                    // Pulled around the circles, an end changes its phase. The direction is that from the middle of the place, as for a star.
+                    var end = new V(at.Average(p => p.x), at.Average(p => p.z)); return new JObject { ["setting"] = Settings.kStub + "@" + g.Key, ["phase"] = g.Key == Spiral.kBridge ? Spiral.kStart : Spiral.kPhase + g.Key.Substring(Spiral.kLeg.Length), ["heading_deg"] = Math.Round(((90 - Math.Atan2(end.z, end.x) * 180 / Math.PI) % 360 + 360) % 360, 2), ["at"] = At(world(new P(end, at.Average(p => p.y)))), ["length_m"] = Math.Round(plan.Length(g.Key), 1), ["level_m"] = 0 };
+                }
                 // Which way the road leaves the crossing towards this end, and the entry of the question that bends that side.
                 bool second = g.Key[0] != 'A'; var line = second ? place.site.road ?? place.site.b?.middle : place.site.a.middle; var middle = line.At(0, out double way); double arm = second ? 0 : plan.bow / 2; var there = new V(at.Average(p => p.x), at.Average(p => p.z)); if (place.left) { way = Math.PI - way; arm = -arm; middle = new V(-middle.x, middle.z); }
                 bool behind = (there - middle).Dot(V.Along(way)) < 0;
