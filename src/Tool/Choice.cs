@@ -373,10 +373,11 @@ namespace Instachange
 
         /// <summary>
         /// One leg follows the pointer with everything beside it: its road and the ramps there bend, the other legs stay (R, 28 December 2026). Close to its road it lies on that again and only gets longer or shorter.
-        /// at: the crossing, to: where its end is pulled to, length: how long it has to be when it is straight, twice: it bends in an S and not in one curve (R, 29 December 2026: "normal curve for bend and shift for the s-type thingy"), or null as it is. True when it bends.
+        /// at: the crossing, to: where its end is pulled to, length: how long it has to be when it is straight, twice: it bends in an S and not in one curve (R, 29 December 2026: "normal curve for bend and shift for the s-type thingy"), or null as it is. One that is an S already stays one without Shift too, or its road would jump aside: Reset or pulling it straight ends that. True when it bends.
         /// </summary>
         public bool Arch(Drawn plan, Drawn.Handle h, V at, V to, double length, bool? twice = false)
         {
+            if (twice == false && m_Own.TryGetValue(Settings.kBentShape + "@" + h.leg, out double shape) && shape == Settings.kDouble) twice = true;
             Aside = false; V v = to - at; bool was = Led(h) || Bowed(h) || h.joins != null; V out1 = h.at.Flat - at; double far = v.Length, side = was || h.bend == null || BendOf(h.Second, h.Behind) != 0 ? Math.Abs(plan.Arc(h, to) - (h.bend == null ? 0 : BendOf(h.Second, h.Behind))) / 1000 * far * far / 2 : Math.Abs(v.Dot(new V(out1.z, -out1.x))) / Math.Max(1, out1.Length);
             if (side < kStraight) { if (!was) { Drag(plan, h, true, Math.Abs(length - h.value) < kFine / 2 ? (double?)null : length); return false; } Drag(plan, h, true, null); Unlead(h); Unbow(h); Fix(h.own, length, kFine); return false; }
             Drag(plan, h, true, null); double least = Needs(plan, h, at, was, 0) + kLeastEnd, most = Settings.kLedFar; double turned = Math.Atan2(v.Dot(new V(h.way.z, -h.way.x)), v.Dot(h.way)), off = Math.Max(-kAside, Math.Min(kAside, turned)) * Math.Min(1, far / least); // pulled into the middle it lies straight again
