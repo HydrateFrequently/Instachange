@@ -19,11 +19,13 @@ namespace RampSolver
         /// middles of the two carriageways have to come so that their inner lanes run straight on into it. 0: two one-way roads.</summary>
         public int rightLanes, leftLanes;
         public bool One => rightLanes > 0;
+        /// <summary>The leg bends into it with everything beside it: see Warp.Join.</summary>
+        public bool bent;
 
         public double Gap => Math.Abs((right - left).Dot(V.Right(heading)));
 
         /// <summary>In a mirror, where the other carriageway is the one that goes away.</summary>
-        public Stump Mirrored() => new Stump { id = id, at = new V(-at.x, at.z), heading = Math.PI - heading, grade = grade, right = new V(-left.x, left.z), left = new V(-right.x, right.z), rightY = leftY, leftY = rightY, rightLanes = leftLanes, leftLanes = rightLanes };
+        public Stump Mirrored() => new Stump { id = id, at = new V(-at.x, at.z), heading = Math.PI - heading, grade = grade, right = new V(-left.x, left.z), left = new V(-right.x, right.z), rightY = leftY, leftY = rightY, rightLanes = leftLanes, leftLanes = rightLanes, bent = bent };
     }
 
     /// <summary>Where one carriageway runs into its node of a stump.</summary>

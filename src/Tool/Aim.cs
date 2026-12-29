@@ -32,7 +32,9 @@ namespace Instachange
         /// An open end that the player has pulled the end of a new road to. end: which one, as in Drawn.Handle.End. road: a normal road, and avenue: one that the highway of a service interchange runs into.
         /// on: the direction in which it goes on there, as an angle of the solver. An Aim is never changed once it was asked for, so each change gives a new one.
         /// </summary>
-        public sealed class Link { public Id id; public string end; public V at; public double on, y; public bool road, avenue; }
+        public sealed class Link { public Id id; public string end; public V at; public double on, y; public bool road, avenue;
+            /// <summary>The leg that bends into it with everything beside it, or null: so the arm of a Y joins and stays an arm. Its name is not always that of its end: with traffic on the left the two arms change places.</summary>
+            public string leg; }
         public IReadOnlyList<Link> links { get; private set; } = new Link[0];
         /// <summary>Ends were joined or loosened here, so no others join by themselves.</summary>
         public bool own { get; private set; }
@@ -239,8 +241,8 @@ namespace Instachange
         public bool TakesAngle => TakesSecondBend && links.All(l => l.end[0] == 'A');
         /// <summary>Whether the first road and the second one can bend: only new ones that do not run into an open end.</summary>
         public bool TakesBend => star == null && highway == null;
-        /// <summary>Whether the first highway can be laid as the arms of a Y: only a new one that joins nothing.</summary>
-        public bool TakesArms => TakesBend && links.All(l => l.end[0] != 'A');
+        /// <summary>Whether the first highway can be laid as the arms of a Y: only a new one that joins nothing, or bends into what it joins.</summary>
+        public bool TakesArms => TakesBend && links.All(l => l.end[0] != 'A' || l.leg != null);
         public bool TakesSecondBend => star == null && second == null && crossing == null;
         public bool TakesLanes(Choice c) => star == null && (there != null ? !c.Many(this) : prefab != null && (c.Joins != "road" || c.through != Through.Single));
 
@@ -288,6 +290,12 @@ namespace Instachange
         private void Join(JObject q, Choice c, double gap)
         {
             if (links.Count == 0) return; q["legs"] = new JArray(links.Select(l => new JObject { [l.road ? "road" : "highway"] = l.id.ToString() })); q["carriageway_gap"] = Math.Round(gap, 2);
+        }
+
+        /// <summary>An arm of a Y stays an arm only where it bends into its road, also after a Reset. Where its end goes to says that road, so these numbers only have to be there.</summary>
+        public void Bend(JObject settings)
+        {
+            foreach (var l in links.Where(x => x.leg != null && x.end[0] == 'A')) if (settings[Settings.kBentAhead + "@" + l.leg] == null) { settings[Settings.kBentAhead + "@" + l.leg] = 100; settings[Settings.kBentAside + "@" + l.leg] = 0; settings[Settings.kBentWas + "@" + l.leg] = 30; }
         }
 
         /// <summary>The same place with whatever is joined there: a plan for one can still be shaped at the other.</summary>

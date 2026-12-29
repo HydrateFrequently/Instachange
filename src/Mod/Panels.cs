@@ -149,7 +149,7 @@ namespace Instachange
                 if (t.Joined is string end) { m_Kind.value = Say(end); AddMouseTooltip(m_Kind); if (t.Held) return; }
                 if (t.Stopped) { m_Kind.value = Say("NO_ROOM"); AddMouseTooltip(m_Kind); } if (t.Stops is string stops) { m_Note.value = Say(stops); AddMouseTooltip(m_Note); }
                 if (t.OverRamp) { if (value > 0) { m_Size.value = Say("PULLED", (int)value); AddMouseTooltip(m_Size); } return; }
-                if (t.Unbent is string stopped) { m_Kind.value = Say(stopped); AddMouseTooltip(m_Kind); return; }
+                if (t.Unbent is string stopped) { if (t.Joined == null) { m_Kind.value = Say(stopped); AddMouseTooltip(m_Kind); } return; } // why it does not join says more, and both have the same place
                 if (t.Led) { m_Size.value = Say("LED"); AddMouseTooltip(m_Size); return; }
                 if (t.Swung == null && t.AtLimit is string most) { m_Size.value = Say(most); AddMouseTooltip(m_Size); return; }
                 if (t.Swung is double turned) { m_Size.value = Say("SWUNG", (int)Math.Round(turned)); AddMouseTooltip(m_Size); return; }

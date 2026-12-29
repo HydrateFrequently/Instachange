@@ -373,9 +373,20 @@ namespace RampSolver
         /// <summary>Bends a leg all along so that it runs into an open end that is there. False when that would be too tight.</summary>
         internal static bool Join(Site site, string road, int way, Stump to)
         {
-            var line = Lines(site).First(x => x.Key == road).Value; var r = new Road(line, way); var l = Fit(r, to.at, 0, to.heading); if (l == null || !Good(r, l.Value, road == "road")) return false; var bent = Line(line, way, l.Value, kPast, road == "road"); site.bends.Add(new Bent { road = road, way = way, line = bent });
+            if (road == "A" && site.arms < 180) return JoinArm(site, way, to); var line = Lines(site).First(x => x.Key == road).Value; var r = new Road(line, way); var l = Fit(r, to.at, 0, to.heading); if (l == null || !Good(r, l.Value, road == "road")) return false; var bent = Line(line, way, l.Value, kPast, road == "road"); site.bends.Add(new Bent { road = road, way = way, line = bent });
             // As it is laid it has to end with it, so that both have the same ends.
             line = way > 0 ? line.Part(line.first, bent.Last) : line.Part(bent.first, line.Last); Lay(site, road, line); return true;
+        }
+        /// <summary>The same for the arm of a Y, which bends from where the arm lies and not from its highway.</summary>
+        private static bool JoinArm(Site site, int way, Stump to)
+        {
+            var line = Of(site, "A", way, out int on); var r = new Road(line, on); var l = Fit(r, to.at, 0, to.heading); if (l == null || !Good(r, l.Value, false)) return false; var bent = Line(line, on, l.Value, kPast, false); site.bends.Add(new Bent { road = "A", way = way, line = bent });
+            double far = on > 0 ? bent.Last : -bent.first; var m = site.a.middle; m = On(m, way, far - (way > 0 ? m.Last : -m.first)); Lay(site, "A", way > 0 ? m.Part(m.first, far) : m.Part(-far, m.Last)); return true;
+        }
+        /// <summary>The side of a road that a place lies on: ahead of the crossing (1) or behind it (-1). The arms of a Y lie closer together than their road.</summary>
+        internal static int SideOf(Site site, string road, V to)
+        {
+            Func<int, double> along = way => { var line = Of(site, road, way, out int on); V at = line.At(0, out _), u = line.At(on * 400, out _) - at; return (to - at).Dot(u) / u.Length; }; return along(1) > along(-1) ? 1 : -1;
         }
     }
 }
