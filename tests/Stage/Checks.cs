@@ -529,7 +529,7 @@ internal static class Checks
     /// <summary>The owner saw legs reach for highways hundreds of metres away (27 December 2026). Off from the start; switched on, ends within 40 m join, the shape stays and does not turn, and Undo loosens them.</summary>
     private static string Close()
     {
-        foreach (string type in new[] { "Cloverleaf", "Trumpet", "Diamond" })
+        foreach (string type in new[] { "Cloverleaf", "Trumpet", "Diamond", "Evenly split Y", "Narrow Y" })
         {
             var p = new Player(new FakeCity()); p.Pick(type); if (!p.Place(new V(0, 0))) return type + " can't be placed"; var plan = p.tool.Plan; double turned = p.Choice.rotation; Func<double, bool, Player> placed = (ahead, on) => { var q = new Player(Around(plan, ahead)); q.Pick(type); q.tool.Set("snapEnds", on ? 1 : 0); q.Place(new V(0, 0)); return q; };
             int near = type == "Trumpet" ? 2 : plan.ends.Count(h => !High(h)); // with roads around it the Trumpet stops its longest leg earlier, out of reach
