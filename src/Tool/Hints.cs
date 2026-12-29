@@ -13,7 +13,7 @@ namespace Instachange
         {
             var r = new List<string> { ramp ? "DRAG_ALL_RAMPS" : bend ? "DRAG_CURVE" : !alone ? "DRAG_THIS" : !end ? "DRAG_ALL" : "DRAG_STUBS" };
             if (turns && !ramp && !bend) r.Add("DRAG_SPOKE"); else if (curves && !ramp && !bend) r.Add("DRAG_SIDE");
-            if (ramp) r.Add("DRAG_RAMP"); else if (alone && !bend) r.Add(!end ? "DRAG_ALONE" : !leads || turns ? "DRAG_STUB_LENGTH" : "DRAG_STUB_ALONE");
+            if (ramp) r.Add("DRAG_RAMP"); else if (alone && !bend) r.Add(!end ? "DRAG_ALONE" : curves && !turns ? "DRAG_STUB_S" : !leads || turns ? "DRAG_STUB_LENGTH" : "DRAG_STUB_ALONE");
             r.Add("DRAG_FINE"); if (becomes != null) r.Add(becomes); return r;
         }
     }

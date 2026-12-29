@@ -320,7 +320,7 @@ namespace Instachange
 
         // ---- one leg alone ----
 
-        private static readonly string[] s_Led = { Settings.kLedFrom, Settings.kLedAhead, Settings.kLedAside, Settings.kLedWas }, s_Bowed = { Settings.kBentAhead, Settings.kBentAside, Settings.kBentWas }, s_Legged = s_Led.Concat(s_Bowed).ToArray();
+        private static readonly string[] s_Led = { Settings.kLedFrom, Settings.kLedAhead, Settings.kLedAside, Settings.kLedWas }, s_Bowed = { Settings.kBentAhead, Settings.kBentAside, Settings.kBentWas, Settings.kBentShape }, s_Legged = s_Led.Concat(s_Bowed).ToArray();
         /// <summary>So far to the side of its road a leg has to be pulled to bend, in metres. Closer to it, it is straight.</summary>
         private const double kStraight = 10;
         /// <summary>Whether one leg can be bent without the rest: a new one, at a crossing of two roads or where one ends, and not the arm of a Y, which would become a T.</summary>
@@ -353,21 +353,21 @@ namespace Instachange
 
         /// <summary>
         /// One leg follows the pointer with everything beside it: its road and the ramps there bend, the other legs stay (R, 28 December 2026). Close to its road it lies on that again and only gets longer or shorter.
-        /// at: the crossing, to: where its end is pulled to, length: how long it has to be when it is straight, one: the other ends don't get longer with it. True when it bends.
+        /// at: the crossing, to: where its end is pulled to, length: how long it has to be when it is straight, one: the other ends don't get longer with it, twice: it bends in an S and not in one curve (R, 29 December 2026: "normal curve for bend and shift for the s-type thingy"), or null as it is. True when it bends.
         /// </summary>
-        public bool Arch(Drawn plan, Drawn.Handle h, V at, V to, double length, bool one = false)
+        public bool Arch(Drawn plan, Drawn.Handle h, V at, V to, double length, bool one = false, bool? twice = false)
         {
             Aside = false; V v = to - at; bool was = Led(h) || Bowed(h) || h.joins != null; V out1 = h.at.Flat - at; double far = v.Length, side = was || h.bend == null || BendOf(h.Second, h.Behind) != 0 ? Math.Abs(plan.Arc(h, to) - (h.bend == null ? 0 : BendOf(h.Second, h.Behind))) / 1000 * far * far / 2 : Math.Abs(v.Dot(new V(out1.z, -out1.x))) / Math.Max(1, out1.Length);
             if (side < kStraight) { if (!was) { Drag(plan, h, one, Math.Abs(length - h.value) < kFine / 2 ? (double?)null : length); if (Math.Abs(length - h.value) < 5) EndsStay(plan); /* a pull to the side has just begun */ return false; } Drag(plan, h, false, null); Unlead(h); Unbow(h); Fix(h.own, length, kFine); EndsStay(plan); return false; }
             double part = was || one ? 0 : Math.Max(0, 1 - (side - kStraight) / kLetsGo), longer = (far - (h.at.Flat - at).Length) * part * part * (3 - 2 * part); var row = Sheet.Find(Shape, Settings.kStub); double usual = row == null ? h.value + longer : Math.Max(row.Pulled, Math.Min(row.most, h.value + longer));
             Drag(plan, h, false, Math.Abs(longer) < 1 ? (double?)null : usual); double least = Needs(plan, h, at, was, 0) + kLeastEnd, most = Settings.kLedFar; double turned = Math.Atan2(v.Dot(new V(h.way.z, -h.way.x)), v.Dot(h.way)), off = Math.Max(-kAside, Math.Min(kAside, turned)) * Math.Min(1, far / least); // pulled into the middle it lies straight again
             if (off != turned || far < least || far > most) v = (h.way * Math.Cos(off) + new V(h.way.z, -h.way.x) * Math.Sin(off)) * Math.Max(least, Math.Min(most, far));
-            Aside = Math.Abs(turned) > kAside + 0.02 && far >= least; Unlead(h); m_Own.Remove(h.own); Bow(plan, h, v); return true;
+            Aside = Math.Abs(turned) > kAside + 0.02 && far >= least; Unlead(h); m_Own.Remove(h.own); Bow(plan, h, v, twice); return true;
         }
-        private void Bow(Drawn plan, Drawn.Handle h, V v)
+        private void Bow(Drawn plan, Drawn.Handle h, V v, bool? twice = null)
         {
             EndsStay(plan); string end = "@" + h.leg; m_Own[Settings.kBentAhead + end] = Math.Round(v.Dot(h.way), 1); m_Own[Settings.kBentAside + end] = Math.Round(v.Dot(new V(h.way.z, -h.way.x)), 1);
-            m_Own[Settings.kBentWas + end] = Usually(plan);
+            m_Own[Settings.kBentWas + end] = Usually(plan); if (twice != null || !m_Own.ContainsKey(Settings.kBentShape + end)) m_Own[Settings.kBentShape + end] = twice == true ? Settings.kDouble : Settings.kCurve;
         }
         /// <summary>The same for a leg that runs into another road at a place.</summary>
         public void ArchInto(Drawn plan, Drawn.Handle h, V at, V to) { Unlead(h); m_Own.Remove(h.own); Bow(plan, h, to - at); }

@@ -422,7 +422,7 @@ namespace Instachange
         private void Bent(Question q, string road, int way)
         {
             double? ahead = Led(q, Settings.kBentAhead, road, way > 0), aside = Led(q, Settings.kBentAside, road, way > 0), was = Led(q, Settings.kBentWas, road, way > 0); if (ahead == null || aside == null || was == null || Joined(road, way) || road == "B" && way > 0 && site.ends) return;
-            V? end = Warp.Pull(site, road, way, ahead.Value, aside.Value); if (end != null) site.goals.Add(new Goal { at = end.Value, was = was.Value, leg = road + way, road = road });
+            V? end = Warp.Pull(site, road, way, ahead.Value, aside.Value, Led(q, Settings.kBentShape, road, way > 0) ?? 0); if (end != null) site.goals.Add(new Goal { at = end.Value, was = was.Value, leg = road + way, road = road });
         }
         /// <summary>Whether this leg runs into a road that is there.</summary>
         private bool Joined(string road, int way)

@@ -676,7 +676,7 @@ namespace Instachange
             if (m_Under.Value.knob == Pull.kAside && on is Pointed.Spot here && here.thing == m_Under.Value.track && !(plan.pulls.TryGetValue(here.thing, out var held) && Math.Abs(held.came) > 0.5)) m_Under = new Drawn.Handle { knob = Pull.kAside, own = m_Under.Value.own, track = here.thing, at = here.at, perMetre = 1 };
             m_Unanswered = m_Relax || m_Planner.Busy || !m_Trials.Done; m_Answer = m_Unanswered ? null : m_Planner.Keep(); m_AnswerFor = m_Asked; m_AnswerRound = m_Round;
             m_Pointer = p; m_DragFrom = (p.Value - plan.aim.at).Length; m_Hand = m_HandAt = p.Value; m_Lag = new V(); m_DragPlan = m_Live = plan; m_Wait.Stop(); m_Span.Stop(); Calm.Live.Begin(); m_LiveFor = null; m_LiveAt = 0; m_StraightAt = null; m_Relax = m_Bending = m_Longer = m_Halves = m_Stuck = m_None = m_Led = false;
-            var taken = m_Under.Value; m_Pulled = p.Value; m_RotationWas = choice.rotation; m_AngleWas = choice.angle; if (taken.turns) { m_Spoke = choice.SpokeAt(Aim.Compass(taken.way) - m_Aim.First(choice)); m_SpokeFrom = choice.SpokeTurn(m_Spoke); } m_Snap = taken.knob == Settings.kStub ? new Snap(choice, plan, taken, m_Aim, Legs == Legs.Curve && m_Alone, Legs) : null; m_BendFrom = m_BendNow = m_GoodBend = taken.knob == Drawn.kBend ? choice.BendOf(taken.Second, taken.Behind) : 0; m_WasLed = taken.leg != null && (choice.Led(taken) || choice.Bowed(taken)); m_GoodTo = m_AskedTo = m_HighTo = taken.at.Flat; m_Bowed = false; m_WhyNot = null; { var kept = choice.Keep(); var was = m_Aim; m_Origin = m_GoodEnd = m_AskedEnd = () => { kept(); m_Aim = was; }; } m_Away = m_Out = false; m_GoodSize = taken.value; m_GoodBy = m_AskedBy = new V(); m_Dragged = m_Under; m_DragTrack = taken.track; Grab(eye, taken); choice.By("drag"); m_Click = m_Slow && taken.track != null; m_ClickAt = Pointer(eye); m_Still = hand == null; choice.Settle(); Begin("drag", plan); Noted("pull"); return false;
+            var taken = m_Under.Value; m_Pulled = p.Value; m_RotationWas = choice.rotation; m_AngleWas = choice.angle; if (taken.turns) { m_Spoke = choice.SpokeAt(Aim.Compass(taken.way) - m_Aim.First(choice)); m_SpokeFrom = choice.SpokeTurn(m_Spoke); } m_Snap = taken.knob == Settings.kStub ? new Snap(choice, plan, taken, m_Aim, Legs == Legs.Curve && m_Alone && !choice.Bends(m_Aim, taken), Legs) : null; m_BendFrom = m_BendNow = m_GoodBend = taken.knob == Drawn.kBend ? choice.BendOf(taken.Second, taken.Behind) : 0; m_WasLed = taken.leg != null && (choice.Led(taken) || choice.Bowed(taken)); m_GoodTo = m_AskedTo = m_HighTo = taken.at.Flat; m_Bowed = false; m_WhyNot = null; { var kept = choice.Keep(); var was = m_Aim; m_Origin = m_GoodEnd = m_AskedEnd = () => { kept(); m_Aim = was; }; } m_Away = m_Out = false; m_GoodSize = taken.value; m_GoodBy = m_AskedBy = new V(); m_Dragged = m_Under; m_DragTrack = taken.track; Grab(eye, taken); choice.By("drag"); m_Click = m_Slow && taken.track != null; m_ClickAt = Pointer(eye); m_Still = hand == null; choice.Settle(); Begin("drag", plan); Noted("pull"); return false;
         }
 
         /// <summary>Ctrl was held when a point on a ramp was pressed, and the pointer has not moved since: when it is let go now the ramp gets another kind.</summary>
@@ -755,7 +755,7 @@ namespace Instachange
             if (m_Bow is Bow b)
             {
                 // It bends as far as it can, as it would have in a slow pull.
-                if (b.tries-- > 0 && (b.to - b.from).Length > kBowTo) { b.to = (b.from + b.to) * 0.5; m_Bow = b; b.back(); choice.Arch(m_DragPlan, b.end, m_Aim.at, b.to, b.end.value, true); choice.Stays(); m_Relax = m_Short = false; m_Trials.Clear(); Change(); m_MovedAt -= kRest; m_Wait.Begin(Now); return; }
+                if (b.tries-- > 0 && (b.to - b.from).Length > kBowTo) { b.to = (b.from + b.to) * 0.5; m_Bow = b; b.back(); choice.Arch(m_DragPlan, b.end, m_Aim.at, b.to, b.end.value, true, null); choice.Stays(); m_Relax = m_Short = false; m_Trials.Clear(); Change(); m_MovedAt -= kRest; m_Wait.Begin(Now); return; }
                 m_Bow = null;
             }
             if (m_Reached == m_DragPlan) { if (m_Counted) m_Steps.Drop("drag"); m_Start(); return; }
@@ -898,7 +898,7 @@ namespace Instachange
 
         /// <summary>
         /// While the end of a road is dragged. It joins another road's open end close by, and then nothing but that changes: the length that it had on the way is forgotten. Otherwise it goes where the pointer is:
-        /// sideways its leg bends with everything beside it (see Legs), and in or out it gets another length. With Shift this leg bends there alone, and the rest stays. One that was joined comes loose alone.
+        /// sideways its leg bends with everything beside it (see Legs), and in or out it gets another length. With Shift that is an S instead of one curve, and only this end gets longer. A leg that can't bend that way bends alone with Shift, behind the interchange, and the rest stays. One that was joined comes loose alone.
         /// </summary>
         private void FollowEnd(bool last)
         {
@@ -918,7 +918,7 @@ namespace Instachange
         private void SetEnd(Drawn.Handle h, V to, double v, bool one, bool joined)
         {
             if (joined) { choice.Drag(m_DragPlan, h, false, null); if (m_Snap.Whole && !m_DragPlan.Broken) choice.EndsStay(m_DragPlan); return; } if (m_Snap.alone) { m_Led = choice.Lead(m_DragPlan, h, m_Aim.at, to, v); return; } // only this leg goes along
-            m_Bowed = false; if (m_Snap.Bows) { m_Bowed = choice.Arch(m_DragPlan, h, m_Aim.at, to, v, one && !m_Snap.Loosened); return; }
+            m_Bowed = false; if (m_Snap.Bows) { m_Bowed = choice.Arch(m_DragPlan, h, m_Aim.at, to, v, one && !m_Snap.Loosened, m_Alone); return; }
             choice.Drag(m_DragPlan, h, one, m_Longer ? v : (double?)null); if (m_WasLed) { choice.Unlead(h); choice.Unbow(h); }
             if (Legs == Legs.Straight && h.Curves) choice.Bend(h.Second, h.Behind, 0);
             if (h.Swings) { if (m_Bending && Snap.s_Swings) choice.Swing(h.Second, m_RotationWas, m_AngleWas, m_BendNow); }

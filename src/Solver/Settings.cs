@@ -60,6 +60,8 @@ namespace RampSolver
         /// For a leg that runs into a road that is there the place does not count: it bends all along to get there. See Warp.
         /// </summary>
         public const string kBentAhead = "leg_bent_ahead", kBentAside = "leg_bent_aside", kBentWas = "leg_bent_was";
+        /// <summary>In what shape such a leg bends: 1 is one curve and 2 an S, which gives way to a curve as far as it would be too tight. Left out it is an S for a small bend and a curve for a large one.</summary>
+        public const string kBentShape = "leg_bent_shape"; public const double kCurve = 1, kDouble = 2;
         /// <summary>How far such a place can lie from the crossing.</summary>
         public const double kLedFar = 1290;
         /// <summary>What a question of the tool may say for one road end: a pull and a bend together can lead further than that. The same for a ramp that is pulled.</summary>
@@ -67,9 +69,9 @@ namespace RampSolver
         {
             int at = own.IndexOf('@'); string name = at < 0 ? own : own.Substring(0, at); if (at >= 0 && name == kStub) { var r = s_Rules.First(x => x.name == name); return Math.Max(r.least, Math.Min(r.most, v)); }
             if (at >= 0 && Pulls(name)) return name == Pull.kAt ? Math.Max(Pull.kFirst, Math.Min(Pull.kLast, v)) : Math.Max(-Pull.kMost, Math.Min(Pull.kMost, v));
-            return !Leads(name) ? v : double.IsNaN(v) ? 0 : Math.Max(name == kLedFrom || name == kLedWas || name == kBentWas ? 0 : -kLedFar, Math.Min(kLedFar, v));
+            return !Leads(name) ? v : double.IsNaN(v) ? 0 : Math.Max(name == kLedFrom || name == kLedWas || name == kBentWas || name == kBentShape ? 0 : -kLedFar, Math.Min(kLedFar, v));
         }
-        private static bool Leads(string name) => name == kLedFrom || name == kLedAhead || name == kLedAside || name == kLedWas || name == kBentAhead || name == kBentAside || name == kBentWas;
+        private static bool Leads(string name) => name == kLedFrom || name == kLedAhead || name == kLedAside || name == kLedWas || name == kBentAhead || name == kBentAside || name == kBentWas || name == kBentShape;
 
         /// <summary>Sets one thing. Null when done, otherwise what is wrong with it.</summary>
         public static string Set(Site site, string name, double[] v)
@@ -84,7 +86,7 @@ namespace RampSolver
             }
             if (Leads(name))
             {
-                double from = name == kLedFrom || name == kLedWas || name == kBentWas ? 0 : -kLedFar; if (!(whole.EndsWith("_ahead", StringComparison.Ordinal) || whole.EndsWith("_behind", StringComparison.Ordinal)) || at < 0 || v.Length != 1 || v[0] < from || v[0] > kLedFar) return FormattableString.Invariant($"{name}@ and the name of a road's end, such as A_ahead: one number, {from:0} to {kLedFar:0}"); site.given[whole] = v; return null;
+                if (name == kBentShape && (v.Length != 1 || v[0] != kCurve && v[0] != kDouble)) return $"{whole}: 1 for one curve, 2 for an S"; double from = name == kLedFrom || name == kLedWas || name == kBentWas || name == kBentShape ? 0 : -kLedFar; if (!(whole.EndsWith("_ahead", StringComparison.Ordinal) || whole.EndsWith("_behind", StringComparison.Ordinal)) || at < 0 || v.Length != 1 || v[0] < from || v[0] > kLedFar) return FormattableString.Invariant($"{name}@ and the name of a road's end, such as A_ahead: one number, {from:0} to {kLedFar:0}"); site.given[whole] = v; return null;
             }
             if (Pulls(name))
             {

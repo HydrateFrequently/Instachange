@@ -276,13 +276,13 @@ namespace RampSolver
             return null;
         }
 
-        /// <summary>The leg for a pull: as much of an S as it asks for, and less where the road would bend too tightly. Where even one curve would, it goes as near to the place as it can.</summary>
-        private static Shape? Pulled(Road r, V to, bool road)
+        /// <summary>The leg for a pull. shape: see Settings.kBentShape. As much of an S as it asks for, and less where the road would bend too tightly. Where even one curve would, it goes as near to the place as it can.</summary>
+        private static Shape? Pulled(Road r, V to, bool road, double shape)
         {
             V at = r.At(0), v = to - at; double far = v.Length, wide = road ? kWideRoad : kWide, least = road ? kLeastRoad : kLeast; V line = r.At(far) - at; double from = Math.Atan2(line.z, line.x), off = Track.Wrap(Math.Atan2(v.z, v.x) - from); off = Math.Max(-kMost, Math.Min(kMost, off));
             Func<double, Shape?> one = part => Fit(r, at + V.Along(from + off * part) * far, 1, null); var last = one(1);
             if (last == null || r.Tightest(last.Value) < least) { double lo = 0, hi = 1; for (int i = 0; i < 10; i++) { double m = (lo + hi) / 2; var x = one(m); if (x == null || r.Tightest(x.Value) < least) hi = m; else { lo = m; last = x; } } off *= lo; if (lo == 0) return null; }
-            double clean = (Math.Abs(off) - kS) / (kCurve - kS); clean = Math.Max(0, Math.Min(1, clean)); clean = clean * clean * (3 - 2 * clean); to = at + V.Along(from + off) * far; var s = Fit(r, to, clean, null); if (s != null && r.Tightest(s.Value) >= wide) return s;
+            double clean = (Math.Abs(off) - kS) / (kCurve - kS); clean = Math.Max(0, Math.Min(1, clean)); clean = shape == Settings.kCurve ? 1 : shape == Settings.kDouble ? 0 : clean * clean * (3 - 2 * clean); to = at + V.Along(from + off) * far; var s = Fit(r, to, clean, null); if (s != null && r.Tightest(s.Value) >= wide) return s;
             double a = clean, b = 1; for (int i = 0; i < 8; i++) { double m = (a + b) / 2; var x = Fit(r, to, m, null); if (x != null && r.Tightest(x.Value) >= wide) { b = m; last = x; } else a = m; } return last;
         }
 
@@ -304,9 +304,9 @@ namespace RampSolver
         }
 
         /// <summary>Bends a leg so that it ends at a place, seen from the crossing: ahead along the leg as it leaves there, and aside to its right. Gives where it ends, or null when it stays as it is.</summary>
-        public static V? Pull(Site site, string road, int way, double ahead, double aside)
+        public static V? Pull(Site site, string road, int way, double ahead, double aside, double shape = 0)
         {
-            var line = Of(site, road, way, out int on); var r = new Road(line, on); double h = r.Heading(0); if (road == "A" && site.arms < 180) { site.a.middle.At(0, out h); h += way > 0 ? Ends.Half(site) : Math.PI - Ends.Half(site); } var l = Pulled(r, r.At(0) + V.Along(h) * ahead + V.Right(h) * aside, road == "road"); if (l == null) return null;
+            var line = Of(site, road, way, out int on); var r = new Road(line, on); double h = r.Heading(0); if (road == "A" && site.arms < 180) { site.a.middle.At(0, out h); h += way > 0 ? Ends.Half(site) : Math.PI - Ends.Half(site); } var l = Pulled(r, r.At(0) + V.Along(h) * ahead + V.Right(h) * aside, road == "road", shape); if (l == null) return null;
             var bent = Line(line, on, l.Value, kOn, road == "road"); site.bends.Add(new Bent { road = road, way = way, line = bent }); Lay(site, road, On(Lines(site).First(x => x.Key == road).Value, way, on > 0 ? bent.Last - line.Last : line.first - bent.first)); return r.End(l.Value);
         }
 
