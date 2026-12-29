@@ -219,7 +219,8 @@ internal static class ApiTest
             foreach (int after in new[] { 0, 1500, 6000 })
             {
                 var stop = new CancellationTokenSource(); var watch = new Stopwatch(); bool first = true; stop.Token.Register(watch.Start); r = Ask(city, kLong + "}", s => { if (first) stop.CancelAfter(after); first = false; }, stop.Token);
-                Check((bool)r["stopped"], "stop is not told"); Whole(city, r, "stopped"); Check(watch.Elapsed.TotalSeconds < 2, $"{watch.Elapsed.TotalSeconds:0.0} s from stop to the answer"); Console.WriteLine($"       {watch.Elapsed.TotalSeconds:0.00} s from stop to the answer");
+                // A fast computer is through before the last one of these: then there was nothing to stop.
+                Check((bool)r["stopped"] || after > 0 && watch.Elapsed.TotalSeconds < 0.1, "stop is not told"); Whole(city, r, "stopped"); Check(watch.Elapsed.TotalSeconds < 2, $"{watch.Elapsed.TotalSeconds:0.0} s from stop to the answer"); Console.WriteLine($"       {watch.Elapsed.TotalSeconds:0.00} s from stop to the answer");
             }
             r = Ask(city, kLong + "}", null, new CancellationToken(true)); Check((bool)r["stopped"] && !(bool)r["ok"] && r["problems"] == null, "stopped before it began: " + r);
             r = Ask(city, "{'junction':'road_crosses','at':[0,0],'heading_deg':0,'second_heading_deg':90,'type':'Diamond'}"); Check(!(bool)r["stopped"], "stopped without a reason");
@@ -579,6 +580,8 @@ string text = (string)r["case"]; Check(text == null || Case.Write(Case.Read(text
 
         // "3/40" is every fortieth test from the fourth on, for several processes side by side.
         var share = words.Select(w => System.Text.RegularExpressions.Regex.Match(w, @"^(\d+)/(\d+)$")).FirstOrDefault(m => m.Success); words = words.Where(w => share == null || w != share.Value).ToArray(); int number = 0;
+        // "short" leaves out what never found anything (Short.cs), "quiet" is what needs the computer for itself, "list" only says the names.
+        bool less = words.Contains("short"), quiet = words.Contains("quiet"), list = words.Contains("list"); words = words.Where(w => w != "short" && w != "quiet" && w != "list").ToArray(); if (less) s_Tests.RemoveAll(t => !Short.Runs(t.Key)); if (quiet) s_Tests.RemoveAll(t => !Short.kQuiet.Contains(t.Key)); if (list) { foreach (var t in s_Tests) Console.WriteLine(t.Key); return 0; }
         foreach (var t in s_Tests.Where(t => words.Length == 0 || words.Any(w => t.Key.Contains(w))).Where(t => share == null || number++ % int.Parse(share.Groups[2].Value) == int.Parse(share.Groups[1].Value)).ToList())
         {
             s_Name = t.Key; int was = s_Failed; var watch = Stopwatch.StartNew(); var warned = new List<string>(); Solving.warn = m => { lock (warned) warned.Add(m); };

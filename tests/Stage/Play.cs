@@ -34,6 +34,8 @@ internal static class Play
         if (args.Length > 0 && args[0] == "chains") { int n = Chains.Run(args); Environment.Exit(n); return n; }
         if (args.Length > 0 && args[0] == "hover") { int n = Hover.Run(args); Environment.Exit(n); return n; }
         if (args.Length > 0 && args[0] == "aside") { int n = Aside.Run(args); Environment.Exit(n); return n; }
+        if (args.Length > 0 && args[0] == "flicks") { int n = Flicks.Run(args); Environment.Exit(n > 0 ? 1 : 0); return n; }
+        if (args.Length > 0 && args[0] == "sideways") { int n = Sideways.Run(args); Environment.Exit(n > 0 ? 1 : 0); return n; }
         if (args.Length > 0 && args[0] == "bows") { int n = Bowed.Run(args); Environment.Exit(n); return n; }
         int seed = args.Length > 0 ? int.Parse(args[0]) : 1; double seconds = args.Length > 1 ? double.Parse(args[1], CultureInfo.InvariantCulture) : 60, rough = args.Length > 2 ? double.Parse(args[2], CultureInfo.InvariantCulture) : 0; string only = args.Length > 3 ? args[3] : null;
         var random = new Random(seed); Func<double> chance = random.NextDouble; var city = Land(rough, seed); double end = UnityEngine.Time.realtimeSinceStartup + seconds; if (Environment.GetEnvironmentVariable("LEFT") != null) city.left = true; if (rough > 0 && chance() < 0.5) { double level = 500 - rough / 3; city.water = v => city.ground(v) < level ? level : (double?)null; } double refuse = double.TryParse(Environment.GetEnvironmentVariable("REFUSE"), NumberStyles.Float, CultureInfo.InvariantCulture, out double rf) ? rf : 0;
