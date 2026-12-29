@@ -92,6 +92,8 @@ namespace Instachange
             public double Seconds(double now, double usual) => On ? Math.Max(0.1, Math.Min(usual, End - (now < End - kBack - 0.1 ? kBack : 0) - now)) : usual;
             /// <summary>There is no time left to look further.</summary>
             public bool Back(double now) => On && now >= End - kBack + kLate;
+            /// <summary>The last question may have ended only because its time was up.</summary>
+            public bool Spent(double now) => On && now >= End - kBack - 0.02;
             /// <summary>Whatever is there now has to stay.</summary>
             public bool Over(double now) => On && now >= End;
         }
