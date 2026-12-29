@@ -172,12 +172,17 @@ namespace Instachange
         /// beside the line of its road, so there it counts from that line.</summary>
         public double Swing(Handle h, V to, out double turn, bool exact = false)
         {
-            if (h.phase != null) { V to2 = to - aim.at; double far = Out(h, to), side = (h.at.Flat - aim.at).Cross(h.goes); V lies = h.goes * far + new V(h.goes.z, -h.goes.x) * side; turn = Math.Atan2(to2.x * lies.z - to2.z * lies.x, to2.Dot(lies)) * 180 / Math.PI; if (!exact && Math.Abs(turn) * Math.PI / 180 * to2.Length < kSide) turn = 0; return far - Out(h, h.at.Flat); }
+            if (h.phase != null) { V to2 = to - aim.at; double side = Side(h, null), far = Out(side, to); V lies = h.goes * far + new V(h.goes.z, -h.goes.x) * side; turn = Math.Atan2(to2.x * lies.z - to2.z * lies.x, to2.Dot(lies)) * 180 / Math.PI; if (!exact && Math.Abs(turn) * Math.PI / 180 * to2.Length < kSide) turn = 0; return far - Out(Side(h, null), h.at.Flat); }
             V now = to - aim.at, was = h.joins != null ? h.way * now.Length : h.at.Flat - aim.at; turn = Math.Atan2(now.x * was.z - now.z * was.x, now.Dot(was)) * 180 / Math.PI; if (!exact && Math.Abs(turn) * Math.PI / 180 * now.Length < kSide) turn = 0; return now.Length - was.Length;
         }
 
         /// <summary>How far along its road, from beside the middle, the end of a road of a spiral lies when it is at a place: it goes round until its road leads there.</summary>
-        private double Out(Handle h, V to) { double side = (h.at.Flat - aim.at).Cross(h.goes), far = (to - aim.at).Length; return Math.Sqrt(Math.Max(1, far * far - side * side)); }
+        private double Out(double side, V to) { double far = (to - aim.at).Length; return Math.Sqrt(Math.Max(1, far * far - side * side)); }
+        /// <summary>How far beside the middle the road of such an end lies. live: the newest plan of this drag: where the circles found their place anew, that is different there.</summary>
+        private double Side(Handle h, Drawn live)
+        {
+            if (live != null) foreach (var e in live.ends) if (e.own == h.own && e.phase != null) return (e.at.Flat - live.aim.at).Cross(e.goes); return (h.at.Flat - aim.at).Cross(h.goes);
+        }
 
         /// <summary>
         /// How long the end of a road has to be to reach as far out as it is pulled. live: the newest plan of this drag, and length: how long the end was asked to be there. Where the end came out
@@ -188,7 +193,7 @@ namespace Instachange
             var now = (live ?? this).ends.Where(e => e.own == h.own).Select(e => (V?)e.at.Flat).FirstOrDefault(); if (now == null) { now = h.at.Flat; length = h.value; }
             // Asked to be shorter than it can be, it counts from the shortest, or it would stay there for a while when the mouse goes out again.
             else length = Math.Max(length, (live ?? this).ends.First(e => e.own == h.own).value);
-            double off = h.phase != null ? Out(h, to) - Out(h, now.Value) : (to - aim.at).Length - (now.Value - aim.at).Length; return Math.Abs(off) < kReached ? length : length + off;
+            double off = h.phase != null ? Out(Side(h, null), to) - Out(Side(h, live), now.Value) : (to - aim.at).Length - (now.Value - aim.at).Length; return Math.Abs(off) < kReached ? length : length + off;
         }
         private const double kReached = 0.5;
 
