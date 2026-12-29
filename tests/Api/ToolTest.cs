@@ -1673,7 +1673,8 @@ internal static class ToolTest
                 Check(no.advice != null && (x.advice == "" || no.advice == x.advice), x.type + ": " + no.advice); if (x.advice == "DO_HIGH") Check(double.Parse(no.a) > double.Parse(no.b), $"{no.a} m is not more than {no.b} m");
             }
             foreach (string code in new[] { "question", "place", "outside", "in_the_way", "no_fit", "too_steep", "too_short" }) Check(Reason.Of(code, "", 0).advice != null, "no advice for " + code);
-            foreach (string id in new[] { "DO_TIGHT", "DO_BEND", "DO_PILLAR", "DO_WEAVE", "DO_ANGLE" }) Check(Catalog.HasText(id), "no text " + id);
+            Check(Reason.Of("no_fit", "A+ crosses A+ on " + Warp.kOver, 0).advice == "DO_BEND_LESS", "the advice where highways would cross");
+            foreach (string id in new[] { "DO_BEND_LESS", "DO_TIGHT", "DO_BEND", "DO_PILLAR", "DO_WEAVE", "DO_ANGLE" }) Check(Catalog.HasText(id), "no text " + id);
             var tight = Reason.Of("no_fit", "loop_radius 60 is less than least_loop_radius 70: raise the first or lower the second", 0); Check(texts.ContainsKey($"{Catalog.kSetting}[{tight.a}]") && texts.ContainsKey($"{Catalog.kSetting}[{tight.b}]"), "names of settings");
         });
 
