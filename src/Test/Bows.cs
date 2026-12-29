@@ -14,7 +14,7 @@ namespace Instachange
     {
         /// <summary>
         /// One thing to do. fresh: a new one of this type is placed on empty land. aim: only shown at the pointer. place: placed. pull: from a point by way of some places, metres from there, each reached in so many seconds, and let go at the last.
-        /// set: as the panel sends it. turn: the right button goes so many pixels to the side. road: a highway begins at a place and leads away. picture: of what stands there.
+        /// set: as the panel sends it. turn: the right button goes so many pixels to the side. road: a highway begins at a place and leads away. arrow: the one that takes this road end up (1) or down (-1). picture: of what stands there.
         /// </summary>
         public sealed class Act { public string kind, name; public P at; public V[] by; public V from, way; public double seconds, value; public bool alone; }
 
@@ -43,6 +43,7 @@ namespace Instachange
             foreach (string t in new[] { "Turbine", "Cloverleaf", "Diamond", "Single point (SPUI)" }) yield return one(t, "the middle of a road", b => b.Middle(t));
             foreach (string t in new[] { "Cloverleaf", "Semi-directional T" }) yield return one(t, "Straight", b => b.Straight(t));
             foreach (string t in new[] { "Turbine", "Stack", "Semi-directional T" }) yield return one(t, "road ends right after the last ramp", b => b.Short(t));
+            foreach (string t in new[] { "Trumpet", "Diamond" }) yield return one(t, "a pulled end goes into a tunnel", b => b.Under(t));
             foreach (string t in new[] { "Cloverleaf", "Stack", "Diamond" }) yield return one(t, "one curve, and with Shift an S", b => b.Shapes(t));
             foreach (string t in new[] { "Cloverleaf", "Turbine" }) yield return one(t, "one end alone with Shift", b => b.Alone(t));
             foreach (string t in new[] { "Cloverleaf", "Stack" }) yield return one(t, "a bent end joins a road", b => b.Join(t));
@@ -181,6 +182,19 @@ namespace Instachange
                 double off = n.plan.ends.Select(x => { V v = Unit(Of(was.plan, x.own).at.Flat - at); return Math.Abs((x.at.Flat - at).Dot(Aside(v)) - (Of(was.plan, x.own).at.Flat - at).Dot(Aside(v))); }).Max(); Is(e.own + ": all roads stay in their line", off <= 1, N(off) + " m beside it"); Is(e.own + ": no road turns", n.rotation == was.rotation && n.angle == was.angle);
             }
             yield return Picture("straight"); foreach (var a in Back("Straight", was)) yield return a; yield return Set("legs", 1);
+        }
+
+        /// <summary>The arrows at an end that was pulled out take it up to a bridge, and down into a cutting and a tunnel, and the game has to take that (owner, 29 December 2026: "i'd rather have it able to end underground from the start"). Nothing else moves.</summary>
+        private IEnumerable<Act> Under(string type)
+        {
+            yield return Fresh(type); var n = m_Now(); if (!Begins(n)) yield break; var h = End(n, type != "Diamond"); if (h.own == null) h = End(n); if (h.own == null) { Is("there is a road end to pull", false); yield break; }
+            yield return Pull(h, Unit(h.at.Flat - n.plan.aim.at) * 500, 0.8); n = m_Now(); if (!Fits("pulled out", n)) yield break; var was = n.plan; string own = h.own; Func<Now, double> high = x => { var e = Of(x.plan, own); return e.at.y - was.aim.ground; };
+            foreach (var step in new[] { (up: 1.0, to: "up"), (up: -1.0, to: "down again"), (up: -1.0, to: "into a cutting"), (up: -1.0, to: "into a tunnel") })
+            {
+                double before = high(n); yield return new Act { kind = "arrow", name = own, value = step.up }; n = m_Now(); if (!Fits(step.to, n)) yield break; double now = high(n); Is(step.to + ": it goes there", (now - before) * step.up > 3, $"from {N(before)} to {N(now)} m");
+                double most = n.plan.ends.Where(e => e.own != own).Max(e => (e.at.Flat - Of(was, e.own).at.Flat).Length); Is(step.to + ": nothing else moves", most < 0.6, N(most) + " m");
+            }
+            Is("it ends in a tunnel", high(n) < -10, N(high(n)) + " m"); yield return Picture("ends in a tunnel"); yield return new Act { kind = "build" };
         }
 
         /// <summary>A new highway ends where its last ramp joins, also up on a bridge (owner, 29 December 2026), and so it can be built: the game has to take ends that hang in the air, and two directions at different heights.</summary>

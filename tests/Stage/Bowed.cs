@@ -41,6 +41,11 @@ internal static class Bowed
                     case "place": hand.Click(); p.Run(5); p.Rest(); break;
                     case "set": p.tool.Set(a.name, a.value); from = UnityEngine.Time.realtimeSinceStartup; p.Rest(); break;
                     case "turn": hand.turned = 0; hand.turning = true; p.Run(2); for (int i = 1; i <= 8; i++) { hand.turned = a.value * i / 8; p.Run(1); } hand.turning = false; p.Run(2); p.Rest(); break;
+                    case "arrow":
+                    {
+                        var end = p.tool.Plan?.ends.FirstOrDefault(e => e.own == a.name) ?? default; if (end.own != null) p.See(end.at.Flat); p.Run(60); var arrow = p.Arrows().FirstOrDefault(x => x.AtEnd && x.up == a.value > 0 && !x.off); grabbed = arrow.ramp != null; if (!grabbed) break;
+                        hand.at = hand.over = arrow.at; p.Run(3); var top = Arrows3D.Middle(arrow, UnityEngine.Camera.main); hand.over = new P(new V(top.x, top.z), top.y); p.Run(3); grabbed = p.tool.OverArrow(out _); if (grabbed) hand.Click(); p.Run(3); p.Rest(); break;
+                    }
                     case "road": city.Highway(a.from, a.from + a.way * 300, height: city.Ground); break;
                     case "pull":
                         p.See(p.tool.Target.at); p.Run(12); hand.alone = a.alone; hand.at = hand.over = a.at; p.Run(3); hand.held = true; hand.Click(); p.Run(3); grabbed = p.Get<Drawn.Handle?>("m_Dragged") != null; V was = a.at.Flat;

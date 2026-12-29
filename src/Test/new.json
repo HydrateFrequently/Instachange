@@ -58,6 +58,10 @@
       "road ends / Stack, one curve, and with Shift an S",
       "road ends / Diamond, one curve, and with Shift an S"
     ] },
+    { "what": "0.2.1: arrows at a pulled road end take it up, and down into a tunnel", "cases": [
+      "road ends / Trumpet, a pulled end goes into a tunnel",
+      "road ends / Diamond, a pulled end goes into a tunnel"
+    ] },
     { "what": "Undo on a hill, and one interchange on dug land", "cases": [
       "undo / Diamond on a hill where a medium road crosses",
       "options / Cloverleaf, on land that another one left"
