@@ -52,6 +52,33 @@ internal static class SpiralTest
                 foreach (string other in new[] { "A_bridge", "A_leg_1", "A_leg_2", "A_leg_3" }) if (other != end) { double off = (Flat(End(b, other)["at"]) - Flat(End(a, other)["at"])).Length; Check(off < 1, $"{end} {more:0} m longer moves {other} by {off:0.0} m"); }
             }
         });
+        Test("climbs: legs that nobody placed make way", () =>
+        {
+            var city = new FakeCity(); foreach (var x in new[] { "'leg_phase_2':275", "'leg_phase_1':180,'spiral_legs':6", "'start_phase':330", "'start_phase':330,'leg_phase_1':700,'spiral_legs':5" })
+            {
+                var r = Ask(city, Asked(x)); Check((bool)r["ok"], $"{x}: {Said(r)}"); if (!(bool)r["ok"]) continue; var used = (JObject)r["plans"][0]["settings_used"]; int n = (int)used["spiral_legs"]; var at = Enumerable.Range(1, n).Select(i => (double)used["leg_phase_" + i]).ToList();
+                foreach (var g in (JObject)JObject.Parse("{" + x + "}")) Check((double)used[g.Key] == (double)g.Value, $"{x}: {g.Key} is {used[g.Key]}"); for (int i = 0; i < n; i++) { Check(at[i] >= (double)used["start_phase"] + 45 - 0.01, $"{x}: leg {i + 1} at {at[i]}"); for (int j = 0; j < i; j++) Check(Apart(at[i], at[j]) > 19.9, $"{x}: legs {j + 1} and {i + 1} at {at[j]} and {at[i]}"); }
+            }
+        });
+        // As many legs as there is space for, and every highway: one road for both directions, or one for each. No pillar on a road.
+        foreach (string road in new[] { "Highway Oneway - 2 lanes", "Highway Oneway - 3 lanes", "Highway Oneway - 4 lanes", "Highway Oneway - 5 lanes", "Highway Twoway - 2 lanes", "Highway Twoway - 4 lanes" }) foreach (int legs in new[] { 1, 3, 8, 12 }) Test($"climbs: {legs} legs, {road}", () =>
+        {
+            var city = new FakeCity(); if (city.Roads.All(x => x.name != road)) { Console.WriteLine("       no " + road); return; } var r = Ask(city, Asked($"'spiral_legs':{legs}").Replace("'heading_deg'", $"'prefab':'{road}','heading_deg'")); Check((bool)r["ok"], Said(r)); if (!(bool)r["ok"]) return; var plan = r["plans"][0]; Whole(city, r, road, false);
+            var ends = plan["ends"].Select(e => (string)e["setting"]).Distinct().Count(); Check(ends == legs + 1, $"{ends} ends"); Check(plan["roads"].Any(x => (string)x["prefab"] == road), "another highway");
+        });
+        Test("climbs: a pulled leg goes round, past a full turn", () =>
+        {
+            foreach (bool left in new[] { false, true }) foreach (bool flip in new[] { false, true })
+            {
+                string what = (left ? "left" : "right") + (flip ? ", flipped" : ""); var city = new FakeCity { left = left }; var c = new Choice { left = left }; c.Pick(Solver.Find("Spiral")); if (flip) c.TurnOver(null, null, false); var a = Aim.At(city, new V(), c); Func<Drawn> plan = () => { var r = Ask(city, c.Ask(a, 8).ToString()); Check((bool)r["ok"], $"{what}: {Said(r)}"); return (bool)r["ok"] ? Drawn.Of(r["plans"][0], a, c.rotation) : null; };
+                var p = plan(); if (p == null) return; Func<Drawn, string, double> way = (d, own) => { var e = d.ends.First(x => x.own.EndsWith(own, StringComparison.Ordinal)); return Aim.Compass(e.goes); }; var h = p.ends.First(e => e.own.EndsWith("A_leg_1", StringComparison.Ordinal)); int sign = left != flip ? -1 : 1;
+                // By 40 degrees clockwise on the map, and the others stay. Then on, more than once round.
+                c.GoRound(p, h, 40 * sign); var q = plan(); if (q == null) return; Check(Math.Abs(q.used["leg_phase_1"] - 310) < 0.01, $"{what}: at {q.used["leg_phase_1"]}"); Check(Apart(way(q, "A_leg_1"), way(p, "A_leg_1") + 40 * sign) < 12, $"{what}: it goes {way(q, "A_leg_1"):0} and went {way(p, "A_leg_1"):0}"); foreach (string o in new[] { "A_bridge", "A_leg_2", "A_leg_3" }) Check(Apart(way(q, o), way(p, o)) < 1, $"{what}: {o} went along");
+                c.GoRound(p, h, 400 * sign); q = plan(); if (q == null) return; Check(Math.Abs(q.used["leg_phase_1"] - 670) < 0.01, $"{what}: a turn further it is at {q.used["leg_phase_1"]}");
+                // The bridge back past its place: all legs count a turn more then, and stay.
+                c.GoRound(p, h, 0); var b = p.ends.First(e => e.phase == "start_phase"); c.GoRound(p, b, -30 * sign); q = plan(); if (q == null) return; Check(Math.Abs(q.used["start_phase"] - 330) < 0.01 && Math.Abs(q.used["leg_phase_1"] - 630) < 0.01, $"{what}: the bridge at {q.used["start_phase"]}, the leg at {q.used["leg_phase_1"]}"); foreach (string o in new[] { "A_leg_1", "A_leg_2", "A_leg_3" }) Check(Apart(way(q, o), way(p, o)) < 1, $"{what}: {o} went along with the bridge");
+            }
+        });
         Test("climbs: what doesn't fit is said", () =>
         {
             var city = new FakeCity(); foreach (var x in new[] { new[] { "'leg_phase_1':270,'leg_phase_2':280", "too close together" }, new[] { "'climb_height':20", "a turn climbs only" }, new[] { "'spiral_legs':1,'leg_phase_1':90,'climb_height':60", "too steep" } }) { var r = Ask(city, Asked(x[0])); Check(!(bool)r["ok"] && Said(r).Contains(x[1]), $"{x[0]}: {Said(r)}"); }
