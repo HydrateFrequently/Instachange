@@ -332,7 +332,7 @@ namespace Instachange
             m_Hand.held = true; m_Hand.Click(); yield return Until(() => m_Tool.Taken != null, 2); if (!m_To.Is(what + ": it is taken", m_Tool.Taken != null)) { m_Hand.held = false; yield break; }
             yield return Pull(h, way * by, what);
             if (view > 0) yield return Shot(what + " held", m_Tool.Plan, 75); m_Tool.Dragging(out string knob, out double to); m_Hand.held = false; yield return Frames(3); yield return Rest();
-            string name = alone ? h.own ?? h.knob : knob; if (h.knob == Settings.kStub && !alone) name = h.knob; // Without Shift all ends of roads get longer together.
+            string name = alone || h.knob == Settings.kStub ? h.own ?? h.knob : knob; // A road end is always pulled alone.
             if (Math.Abs(to - h.value) < 0.06) { m_To.Add(what + " is set", Results.kPass, FormattableString.Invariant($"it is at its end already, {to:0.#}, and stays there")); if (view > 0) yield return Shot(what + " let go", m_Tool.Plan, 75); yield break; }
             if (m_Tool.WentBack(out double good) && Math.Abs(good - to) > 1.1) { m_To.Add(what + " is set", Results.kLook, FormattableString.Invariant($"nothing can be drawn at {to:0.#}, so it went back to {good:0.#}")); to = good; }
             // The outer ramps go in or out together, each from its own distance.

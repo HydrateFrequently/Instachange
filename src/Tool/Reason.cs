@@ -26,7 +26,7 @@ namespace Instachange
         public Reason Lifted() => new Reason { title = "level", advice = a != null ? advice : "DO_level", a = a, b = b, said = said };
 
         /// <summary>The text for an arrow.</summary>
-        public static string Arrow(Drawn.Arrow a) => a.ramp == null ? Arrow(a.to, a.first) : a.up ? "TO_RAMP_OVER" : a.to > 0 ? "TO_RAMP_UNDER" : "TO_RAMP_DOWN";
+        public static string Arrow(Drawn.Arrow a) => a.AtEnd ? a.off ? a.no : a.height > 1 ? "END_BRIDGE" : a.height > -1 ? "END_GROUND" : a.height > -12 ? "END_DITCH" : "END_TUNNEL" : a.ramp == null ? Arrow(a.to, a.first) : a.up ? "TO_RAMP_OVER" : a.to > 0 ? "TO_RAMP_UNDER" : "TO_RAMP_DOWN";
 
         /// <summary>The text for an arrow at one of the two roads. to: the order that it leads to.</summary>
         public static string Arrow(int to, bool first)

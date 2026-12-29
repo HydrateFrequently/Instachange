@@ -389,10 +389,11 @@ namespace Instachange
 
         /// <summary>
         /// One leg follows the pointer with everything beside it: its road and the ramps there bend, the other legs stay (R, 28 December 2026). Close to its road it lies on that again and only gets longer or shorter.
-        /// at: the crossing, to: where its end is pulled to, length: how long it has to be when it is straight, twice: it bends in an S and not in one curve (R, 29 December 2026: "normal curve for bend and shift for the s-type thingy"), or null as it is. True when it bends.
+        /// at: the crossing, to: where its end is pulled to, length: how long it has to be when it is straight, twice: it bends in an S and not in one curve (R, 29 December 2026: "normal curve for bend and shift for the s-type thingy"), or null as it is. One that is an S already stays one without Shift too, or its road would jump aside: Reset or pulling it straight ends that. True when it bends.
         /// </summary>
         public bool Arch(Drawn plan, Drawn.Handle h, V at, V to, double length, bool? twice = false)
         {
+            if (twice == false && m_Own.TryGetValue(Settings.kBentShape + "@" + h.leg, out double shape) && shape == Settings.kDouble) twice = true;
             Aside = false; V v = to - at; bool was = Led(h) || Bowed(h) || h.joins != null; V out1 = h.at.Flat - at; double far = v.Length, side = was || h.bend == null || BendOf(h.Second, h.Behind) != 0 ? Math.Abs(plan.Arc(h, to) - (h.bend == null ? 0 : BendOf(h.Second, h.Behind))) / 1000 * far * far / 2 : Math.Abs(v.Dot(new V(out1.z, -out1.x))) / Math.Max(1, out1.Length);
             if (side < kStraight) { if (!was) { Drag(plan, h, true, Math.Abs(length - h.value) < kFine / 2 ? (double?)null : length); return false; } Drag(plan, h, true, null); Unlead(h); Unbow(h); Fix(h.own, length, kFine); return false; }
             Drag(plan, h, true, null); double least = Needs(plan, h, at, was, 0) + kLeastEnd, most = Settings.kLedFar; double turned = Math.Atan2(v.Dot(new V(h.way.z, -h.way.x)), v.Dot(h.way)), off = Math.Max(-kAside, Math.Min(kAside, turned)) * Math.Min(1, far / least); // pulled into the middle it lies straight again
@@ -567,6 +568,8 @@ namespace Instachange
         /// ends, its ramps are what crosses the first one, so another order of the two takes the levels away again.
         /// </summary>
         public void Lift(string ramp, int to, string planType) { m_Own[ramp] = to; if (layers == 0) m_OrderType = planType; }
+        /// <summary>Puts one road end on a height above the ground, see EndHeight. Nothing else moves for it.</summary>
+        public void Raise(string end, double height, Drawn plan) { Hold(plan, true, true); m_Own[end] = height; EndsStay(plan, Settings.kStub + end.Substring(end.IndexOf('@'))); }
         public int? Lifted(string ramp) => m_Own.TryGetValue(ramp, out double v) ? (int)v : (int?)null;
         /// <summary>Whether a plan has every ramp on the level that it was put on. One that crosses nothing any more has none.</summary>
         public bool Lifts(Drawn plan) => plan != null && Owned(Stack.kLevel).All(k => !plan.levels.TryGetValue(k, out var l) || l[0] == (int)m_Own[k]);
@@ -899,7 +902,7 @@ namespace Instachange
         /// <summary>The interchange is shaped as this square and nothing of its shape is set beside that.</summary>
         public bool Is(Preset p) => !IsMixed && type?.name == p.type && layers == 0 && (Across == null || Came) && m_Own.Keys.All(IsEnd) && p.rules.All(x => !m_General.TryGetValue(x.Key, out double set) || Math.Abs(set - x.Value) < 1e-6) && (m_Sizes.TryGetValue(type.name, out var l) ? l.Count == p.sizes.Count && p.sizes.All(x => l.TryGetValue(x.Key, out double v) && Math.Abs(v - x.Value) < 1e-6) : p.sizes.Count == 0);
         /// <summary>A size of one road end, not of the interchange.</summary>
-        internal static bool IsEnd(string own) { int at = own.IndexOf('@'); string name = at < 0 ? own : own.Substring(0, at); return name == Settings.kStub || s_Legged.Contains(name); }
+        internal static bool IsEnd(string own) { int at = own.IndexOf('@'); string name = at < 0 ? own : own.Substring(0, at); return name == Settings.kStub || name == EndHeight.kSet || s_Legged.Contains(name); }
 
         private Dictionary<string, double> Of(string name)
         {
@@ -990,7 +993,7 @@ namespace Instachange
             Of(name)?.Remove(name); m_Held?.Remove(name);
             m_Freed = m_Held != null;
             foreach (string own in Owned(name)) { m_Own.Remove(own); m_Held?.Remove(own); }
-            if (name == Settings.kStub) foreach (string own in s_Legged.SelectMany(Owned).ToList()) m_Own.Remove(own);
+            if (name == Settings.kStub) foreach (string own in s_Legged.Concat(new[] { EndHeight.kSet }).SelectMany(Owned).ToList()) m_Own.Remove(own);
         }
         /// <summary>The whole is to get another size, or null for what suits best.</summary>
         public void Size(double? metres) { LetGo(); Across = metres; m_Anew = true; }
@@ -1062,7 +1065,7 @@ namespace Instachange
         {
             if (m_Here != null && !m_Here.Same(aim)) LetGo();
             var q = new JObject { ["junction"] = Question.Word(aim.Joins(this)), ["seconds"] = seconds, ["nearest"] = round == 0 && !Giving }; string name = type?.name ?? m_HeldType ?? m_OrderType; if (name != null) q["type"] = "=" + name;
-            m_Star = aim.star != null; aim.Tell(q, this); if (flip) q["flip"] = true; if (!Calm.s_Short) q["level_ends"] = true; if (m_Swapped != null) q["swapped"] = new JArray(m_Swapped);
+            m_Star = aim.star != null; aim.Tell(q, this); if (flip) q["flip"] = true; if (m_Swapped != null) q["swapped"] = new JArray(m_Swapped);
             var s = new JObject { ["compact"] = Weight(compact), ["flow"] = Weight(flow), ["low"] = Weight(low), ["variant"] = variant + 1000 * round, [Settings.kToGround] = 0 }; // for a player roads may end on a bridge; left out it would be 1, for other mods
             if (Across != null) s[Settings.kSize] = Across.Value; if (Sheet.Tight) s[Settings.kTight] = 1; if (elevation != 0) s["elevation"] = elevation;
             if (Rules != null) foreach (var x in Rules) s[x.Key] = x.Value;

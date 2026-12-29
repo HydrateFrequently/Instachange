@@ -185,7 +185,7 @@ namespace Instachange
         /// <summary>What passes through, the outline, and the mirror.</summary>
         private void Rest(Question q, ICity city)
         {
-            Through(q, city); site.swapped = q.swapped; site.flipped = q.flip; rests = q.rests; moving = q.moving; endsStay = q.endsStay; site.limits.levelEnds = q.levelEnds ? 1 : 0; site.hurry = q.hurry; site.firstFit = q.firstFit; site.anyTurns = q.anyTurns; site.alike = q.alike; site.anew = !q.alike && q.rests == null && q.turns == null && !q.moving && !q.hurry && !q.firstFit; site.asFound = q.asFound; site.beginAt = q.beginAt; site.turns = q.turns; site.homes = q.homes; site.aside = q.aside; site.moving = q.moving;
+            Through(q, city); site.swapped = q.swapped; site.flipped = q.flip; rests = q.rests; moving = q.moving; endsStay = q.endsStay; site.hurry = q.hurry; site.firstFit = q.firstFit; site.anyTurns = q.anyTurns; site.alike = q.alike; site.anew = !q.alike && q.rests == null && q.turns == null && !q.moving && !q.hurry && !q.firstFit; site.asFound = q.asFound; site.beginAt = q.beginAt; site.turns = q.turns; site.homes = q.homes; site.aside = q.aside; site.moving = q.moving;
             if (q.inside != null) { site.inside = q.inside.Select(Local).ToArray(); site.mustStayInside = true; }
             // So far as in the world; the solver knows only traffic on the right.
             if (!left) return;
@@ -520,11 +520,29 @@ namespace Instachange
                     Pass("existing " + e.id, c, 8, e.width);
                 }
             }
+            if (q.keepRoads) Wires(city, new V(q.lookAround, q.lookAround));
             for (int i = 0; i < q.planned.Count; i++)
             {
                 // Shorter than 8 m it is no road, and farther away than the highways are drawn it is in nobody's way.
                 var c = q.planned[i].curve; double l = c.Length; if (l < 8 || c.Distance(origin, out _) > 1700) continue;
                 Pass("planned " + (i + 1), c, Math.Max(8, (int)Math.Ceiling(l / 25)), q.planned[i].width);
+            }
+        }
+
+        /// <summary>The game refuses a road under a power line from about 10 m above the ground on: 155 of 155 places in one session of 29 December 2026, and next to none lower down. Measured with the high-voltage line only. It also refuses one that comes within 7 m of the middle of a pylon.</summary>
+        private const double kUnderWire = 9.5, kPylon = 14;
+
+        private void Wires(ICity city, V r)
+        {
+            var poles = new List<V>();
+            foreach (var c in city.Wires(origin - r, origin + r).OrderBy(c => (c.At(0.5).Flat - origin).Length).Take(60))
+            {
+                if (c.Length < 8) continue; Pass("wire " + site.through.Count, c.Raised(kUnderWire), 4, 1);
+                foreach (var end in new[] { c.a, c.d })
+                {
+                    if (poles.Any(o => (o - end.Flat).Length < 5)) continue; poles.Add(end.Flat); V on = c.Along(0.5) * 1.5;
+                    Pass("pylon " + site.through.Count, new Curved(new P(end.Flat - on, end.y), new P(end.Flat - on * (1 / 3.0), end.y), new P(end.Flat + on * (1 / 3.0), end.y), new P(end.Flat + on, end.y)), 4, kPylon);
+                }
             }
         }
 

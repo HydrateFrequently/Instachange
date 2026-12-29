@@ -80,6 +80,6 @@ namespace Instachange
         public const double kPoint = 7;
 
         /// <summary>Whether an arrow is for this road or ramp.</summary>
-        public static bool Of(Drawn.Arrow a, string thing) => thing != null && (a.ramp != null ? Solver.One(Stack.kLevel, thing) == a.ramp : a.first ? thing == "A" : thing == "B" || thing == "road");
+        public static bool Of(Drawn.Arrow a, string thing) => thing != null && (a.ramp != null && !a.AtEnd ? Solver.One(Stack.kLevel, thing) == a.ramp : a.first ? thing == "A" : thing == "B" || thing == "road");
     }
 }

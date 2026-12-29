@@ -91,6 +91,21 @@ namespace Instachange
         /// <summary>Is there a power line? The game refuses a road through a pylon.</summary>
         public bool PowerLine(V from, V to) => Nets(from, to).Any(e => m_EM.HasComponent<PrefabRef>(e) && m_EM.HasComponent<PowerLineData>(m_EM.GetComponentData<PrefabRef>(e).m_Prefab));
 
+        private static readonly HashSet<string> s_Wires = new HashSet<string>(); // named in the log
+        public List<Curved> Wires(V from, V to)
+        {
+            var r = new List<Curved>();
+            foreach (var e in Nets(from, to))
+            {
+                if (!m_EM.HasComponent<PrefabRef>(e) || !m_EM.HasComponent<PowerLineData>(m_EM.GetComponentData<PrefabRef>(e).m_Prefab)) continue;
+                var s = Segment(e); if (s == null || s.owned || s.type.road || s.track) continue;
+                bool high = s.type.above > 3; // a cable below the ground reaches no higher than that
+                if (s_Wires.Add(s.type.name)) Mod.log.Info(FormattableString.Invariant($"power line {s.type.name}: reaches from {s.type.below:0.0} to {s.type.above:0.0} m, {(high ? "roads go under it" : "taken for a cable")}"));
+                if (high) r.Add(s.curve);
+            }
+            return r;
+        }
+
         private List<Entity> Nets(V from, V to)
         {
             var tree = Sys<Game.Net.SearchSystem>().GetNetSearchTree(true, out var deps); deps.Complete();

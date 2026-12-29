@@ -57,6 +57,11 @@ namespace Instachange
         public struct Arrow
         {
             public bool first, up; public int to; public P at; public string ramp;
+            /// <summary>At a road end that the player pulled: so high above the ground it lies after that. ramp is then the setting EndHeight.kSet of that end.</summary>
+            public double? height;
+            /// <summary>Why a grey one at a road end can't be clicked, as an id of a text, and by how many metres the end has to go out for it.</summary>
+            public string no; public int lacks;
+            public bool AtEnd => ramp != null && ramp.StartsWith(EndHeight.kSet + "@", StringComparison.Ordinal);
             /// <summary>It can go no further that way: grey, so that the place of the other one stays plain.</summary>
             public bool off;
             /// <summary>Metres to the next place with arrows (see Solid.Scale).</summary>
@@ -64,7 +69,7 @@ namespace Instachange
             /// <summary>Where it is drawn while it stands beside its true place (see Apart), and how many times as large, because that is nearer to the eye.</summary>
             public P? moved; public double zoom;
             /// <summary>Where the road lies after that, as in Layers.Level. A ramp that passes over nothing any more stays down.</summary>
-            public int Level => ramp == null ? Layers.Level(to, first) : to > 0 ? Layers.kOnBridge : Layers.kOnGround;
+            public int Level => AtEnd ? height > 1 ? Layers.kOnBridge : height > -1 || height == null ? Layers.kOnGround : height > -12 ? Layers.kInDitch : Layers.kInTunnel : ramp == null ? Layers.Level(to, first) : to > 0 ? Layers.kOnBridge : Layers.kOnGround;
             public bool Same(Arrow o) => first == o.first && up == o.up && ramp == o.ramp;
         }
 
@@ -147,6 +152,7 @@ namespace Instachange
                 knob = Settings.kStub, own = (string)e["setting"], value = (double)e["length_m"], level = (double?)e["level_m"] ?? 0, perMetre = 1, at = Place(e["at"]),
                 bend = (Place(e["at"]).Flat - (aim?.at ?? new V())).Length < kNear ? null : Bends(aim, (string)e["bend"]), side = (string)e["bend"], leg = (string)e["leg"], phase = (string)e["phase"], goes = e["goes_deg"] == null ? new V() : V.Along((90 - (double)e["goes_deg"]) * Math.PI / 180), turns = e["bend"] == null && aim?.star == null && (aim?.highway == null || !((string)e["setting"]).Contains("@A_")), way = V.Along((90 - (double)e["heading_deg"]) * Math.PI / 180)
             });
+            foreach (var e in p["ends"] ?? new JArray()) if (e["height_m"] != null) d.EndArrows(e, d.ends.First(h => h.own == (string)e["setting"]));
             foreach (var e in p["joined_ends"] ?? new JArray()) if (Id.Read((string)e["joins"], out var to)) d.snapped.Add(new Handle { knob = Settings.kStub, own = (string)e["setting"], value = (double)e["length_m"], perMetre = 1, at = Place(e["at"]), bend = (Place(e["at"]).Flat - (aim?.at ?? new V())).Length < kNear ? null : Bends(aim, (string)e["bend"]), side = (string)e["bend"], leg = (string)e["leg"], joins = to, twoWay = (string)e["two_way"], way = V.Along((90 - (double)e["heading_deg"]) * Math.PI / 180) });
             for (int i = 0; i < d.ends.Count; i++) { var h = d.ends[i]; h.still = d.snapped.Any(s => s.End[0] == h.End[0]); d.ends[i] = h; }
             foreach (var l in p["lanes"] ?? new JArray()) { P at = Place(l["at"]); V away = Place(l["away"]).Flat - at.Flat; d.lanes.Add(new Handle { knob = (bool)l["entry"] ? kEntry : kLane, track = (string)l["ramp"], value = (double)l["length_m"], perMetre = 1, at = at, pull = away * (1 / Math.Max(1e-6, away.Length)) }); }
@@ -357,6 +363,31 @@ namespace Instachange
                 if (near < Math.Max(40, half * 0.5)) yield return new Handle { knob = kBend, track = second ? roads.Any(r => r.track.StartsWith("road", StringComparison.Ordinal)) ? "road" : line("B") : line("A"), bend = e.bend, way = e.way, at = best, perMetre = 1 };
             }
         }
+
+        /// <summary>What the arrows at the road ends lead to: see Finished. A road end that nobody pulled has none.</summary>
+        private readonly List<Arrow> m_EndArrows = new List<Arrow>();
+        /// <summary>The longest that an end can be pulled out: see leg_length.</summary>
+        private static readonly double kLongest = Settings.Generals().First(g => g.name == Settings.kStub).most;
+        private void EndArrows(JToken e, Handle h)
+        {
+            foreach (bool up in new[] { true, false })
+            {
+                if (!(e[up ? "up" : "down"] is JObject w)) return; string no = (string)w["no"];
+                m_EndArrows.Add(new Arrow { ramp = EndHeight.kSet + "@" + h.End, first = h.First, up = up, height = (double?)w["to_m"], off = no != null, no = no == "steep" ? h.value + ((int?)w["lacks_m"] ?? 0) - 10 > kLongest ? "END_FULL" : "END_STEEP" : no == "road" ? "END_ROAD" : null, lacks = (int?)w["lacks_m"] ?? 0 });
+            }
+        }
+
+        /// <summary>The arrows at the ends of roads that were pulled: a little inward from the point there, in the middle between the two directions.</summary>
+        public List<Arrow> EndArrows()
+        {
+            return m_EndArrows.Select(a =>
+            {
+                var h = ends.First(e => e.End == a.ramp.Substring(a.ramp.IndexOf('@') + 1)); V to = h.at.Flat - h.way * Math.Min(kAtEnd, (h.at.Flat - aim.at).Length / 2);
+                var near = roads.Where(x => Pointed.Of(a, Pointed.Thing(x.track))).GroupBy(x => x.track).Select(g => g.SelectMany(x => { var c = new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]); int n = 1 + (int)(Long(x) / 5); return Enumerable.Range(0, n + 1).Select(i => c.At(i / (double)n)); }).OrderBy(q => (q.Flat - to).Length).First()).Where(q => (q.Flat - to).Length < kAtEnd).ToList();
+                a.at = near.Count == 0 ? h.at : new P(new V(near.Average(q => q.x), near.Average(q => q.z)), near.Max(q => q.y)); return a;
+            }).ToList();
+        }
+        private const double kAtEnd = 60;
 
         /// <summary>The arrows at both roads. now: the order from which they lead on. Each stands beside the crossing where the sizes leave most room.</summary>
         public List<Arrow> Arrows(int now)

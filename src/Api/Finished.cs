@@ -180,7 +180,12 @@ namespace Instachange
                 string leg = (!second ? "A" : place.site.road != null ? "road" : "B") + (behind ? "_behind" : "_ahead"); way += behind ? Math.PI - arm : arm;
                 return new JObject { ["setting"] = Settings.kStub + "@" + g.Key, ["leg"] = leg, ["bend"] = (second ? "second_" : "") + (behind && !place.site.ends || behind && !second ? "bend_behind_radius" : "bend_radius"), ["heading_deg"] = Math.Round(((90 - way * 180 / Math.PI) % 360 + 360) % 360, 2), ["at"] = At(world(new P(new V(at.Average(p => p.x), at.Average(p => p.z)), at.Average(p => p.y)))), ["length_m"] = Math.Round(plan.Length(g.Key), 1), ["level_m"] = Math.Round(plan.Level(g.Key), 1) };
             };
-            var ends = new JArray(plan.tips.GroupBy(e => e.Item1).Select(endOf));
+            // One that somebody pulled or put on a height can go up and down as well.
+            var ends = new JArray(plan.tips.GroupBy(e => e.Item1).Select(g =>
+            {
+                var o = endOf(g); string leg = (string)o["leg"]; if (!place.site.given.Keys.Any(k => k.IndexOf('@') is int i && i > 0 && (k.Substring(i + 1) == g.Key && (k.StartsWith(Settings.kStub, StringComparison.Ordinal) || k.StartsWith(EndHeight.kSet, StringComparison.Ordinal)) || leg != null && k.Substring(i + 1) == leg && !k.StartsWith(Settings.kStub, StringComparison.Ordinal) && k.StartsWith("leg_", StringComparison.Ordinal)))) return o;
+                o["height_m"] = Math.Round(EndHeight.Now(plan, g.Key), 1); foreach (bool up in new[] { true, false }) { var way = EndHeight.Next(plan, g.Key, up); var w = new JObject(); if (way.to != null) w["to_m"] = way.to.Value; else { w["no"] = way.why; if (way.lacks > 0) w["lacks_m"] = way.lacks; } o[up ? "up" : "down"] = w; } return o;
+            }));
             // The same for those that run into a road which is there: where they meet it, and which one that is.
             var snapped = new JArray(plan.snapped.GroupBy(e => e.Key.Item1).Select(g =>
             {

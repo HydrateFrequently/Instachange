@@ -19,7 +19,7 @@ namespace Instachange
     internal sealed class City : ICity
     {
         public City(MainThreadSystem s) { } private static FakeCity C => Stage.city;
-        public int Number => C.Number; public bool Left => C.Left; public bool Alive(Id id) => C.Alive(id); public Segment Segment(Id id) => C.Segment(id); public Node Node(Id id) => C.Node(id); public List<Segment> Near(V a, V b) => C.Near(a, b); public double Ground(V p) => C.Ground(p); public double? Water(V p) => C.Water(p);
+        public int Number => C.Number; public bool Left => C.Left; public bool Alive(Id id) => C.Alive(id); public Segment Segment(Id id) => C.Segment(id); public Node Node(Id id) => C.Node(id); public List<Segment> Near(V a, V b) => C.Near(a, b); public List<Curved> Wires(V a, V b) => C.Wires(a, b); public double Ground(V p) => C.Ground(p); public double? Water(V p) => C.Water(p);
         public IReadOnlyList<RoadType> Roads => C.Roads; public RoadType Named(string n, out bool locked) => C.Named(n, out locked); public TurnFlags Turns => C.Turns;
     }
     internal static class Mod

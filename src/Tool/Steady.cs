@@ -31,7 +31,7 @@ namespace Instachange
         /// <summary>There are always two for a road: the one that can go no further is grey. now: the order of the roads.</summary>
         private static IEnumerable<Drawn.Arrow> Pairs(List<Drawn.Arrow> arrows, int now)
         {
-            foreach (var g in arrows.GroupBy(Key)) { var a = g.First(); foreach (var x in g) yield return x; if (g.Count() < 2) yield return new Drawn.Arrow { first = a.first, up = !a.up, ramp = a.ramp, at = a.at, off = true, to = a.ramp == null ? now : a.up ? a.to - 1 : a.to + 1 }; }
+            foreach (var g in arrows.GroupBy(Key)) { var a = g.First(); foreach (var x in g) yield return x; if (g.Count() < 2) yield return new Drawn.Arrow { first = a.first, up = !a.up, ramp = a.ramp, at = a.at, off = true, height = a.height, to = a.ramp == null ? now : a.up ? a.to - 1 : a.to + 1 }; }
         }
 
         /// <summary>The arrows of the newest plan, at the places where they were as far as that is right.</summary>

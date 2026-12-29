@@ -40,6 +40,11 @@ namespace Instachange
                         var was = m_Tool.Plan; m_Tool.Waited = null; Clock = true; yield return Along(a.at, a.by, (float)a.seconds, a.alone, s => said = s);
                         if (m_Grabbed) { yield return Until(() => m_Tool.Waited != null || m_Tool.Rests && m_Tool.Plan == was, 12); if (m_Tool.Waited != null) wait = m_Tool.WaitedFor; } Clock = false; yield return Rest(20); break;
                     }
+                    case "arrow":
+                    {
+                        var end = m_Tool.Plan?.ends.FirstOrDefault(e => e.own == a.name) ?? default; if (end.own != null) Turn(end.at.Flat, 0, 75); yield return Wait(0.7f); var arrow = m_Tool.Arrows.FirstOrDefault(x => x.AtEnd && x.up == a.value > 0 && !x.off); m_Grabbed = arrow.ramp != null; if (m_Grabbed) yield return Press(arrow);
+                        yield return Rest(20); if (m_Tool.Plan != null) Frame(m_Tool.Plan, 75); yield return Wait(0.7f); break;
+                    }
                     case "build": yield return Build(false); break;
                     case "picture": yield return Shot(a.name, m_Tool.Plan, 75); break;
                     default: throw new InvalidOperationException("no act " + a.kind);

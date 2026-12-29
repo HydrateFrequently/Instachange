@@ -182,8 +182,6 @@ namespace Instachange
         /// <summary>The plans are for something else from now on.</summary>
         private void Forget() { Changes(null); m_KindSaid = null; m_Patience.Stop(); m_Drawn = null; m_Reached = m_Else = null; m_Outline = null; m_Sketch.Forget(); m_SketchedAt = null; m_Wait.Stop(); m_Span.Stop(); m_Steady.Forget(); m_Apart.Forget(); m_ArrowsFrom = null; m_Planner.Stop(); m_Planner.ForgetMarks(); m_Marked = null; choice.LetGo(); choice.ForgetOwn(); choice.ForgetLanes(); m_Trials.Clear(); m_Steps.Clear(); m_Taking = null; Laid = null; m_Old = null; m_Asked = null; Change(); }
         private void Change() { m_Changed = true; m_MovedAt = Now; }
-        /// <summary>The highways end by another rule now, so where they ended before doesn't count.</summary>
-        internal void EndsAnew() { foreach (var p in new[] { Plan, m_Old }) if (p != null) p.rests = null; Change(); }
 
         // ---- what the panels show and set ----
 
@@ -249,6 +247,11 @@ namespace Instachange
         internal bool OverRamp => (m_Dragged ?? m_Under)?.knob == Pull.kAside;
         /// <summary>The handle under the pointer, or the one that is dragged, is at the end of a road.</summary>
         internal bool AtStub => (m_Dragged ?? m_Under)?.knob == Settings.kStub;
+        /// <summary>The number for the text of an arrow at a road end: how high or deep it leads, or how far the end has to be pulled out first.</summary>
+        internal int ArrowMetres => m_Over is Drawn.Arrow a ? a.off ? a.lacks : (int)Math.Round(Math.Abs(a.height ?? 0)) : m_Grey?.lacks ?? 0;
+        /// <summary>Why the grey arrow under the pointer can't be clicked, or null.</summary>
+        internal string OverGrey => m_Near == null ? null : m_Grey?.no;
+        private Drawn.Arrow? m_Grey;
         internal bool OverArrow(out string text) { text = m_Over == null ? null : Reason.Arrow(m_Over.Value); return m_Over != null; }
         /// <summary>The handle under the pointer, or the one that is dragged, stands for its ramp alone.</summary>
         internal bool Alone => One(m_Dragged ?? m_Under);
@@ -695,7 +698,7 @@ namespace Instachange
                 bool same = !m_DragPlan.Broken && m_Steps.Same(Told()); End(); if (same) { m_Bending = false; if (m_GrabKey != null) m_Apart.Drop(m_GrabKey); m_Start(); return false; }
                 m_Old = m_Live; m_Trials.Clear(); m_Dragged = null; m_Bending = false; if (m_GrabKey != null) m_Apart.Drop(m_GrabKey); Change(); m_MovedAt -= kRest; m_Relax = choice.Holds; m_Home = null; m_LetGo = Now; m_Short = Calm.Live.behind >= kGone && (!bows || refused) || bows && choice.Grows; m_Wait.Begin(Now);
                 // Nothing fitted on the whole way of a ramp. If nothing fits now that it is let go either, all is as before the pull. Otherwise it would stay red, with a size of its own in the way of every other change.
-                if (stuck) { m_Reached = m_DragPlan; m_Counted = m_Steps.Count > steps; if (refused && firm) GoBack(); } else if (m_Reached == null) { m_Else = m_DragPlan; m_Counted = m_Steps.Count > steps; } return false;
+                if (stuck) { m_Reached = m_DragPlan; m_Counted = m_Steps.Count > steps; m_CountedAs = "drag"; if (refused && firm) GoBack(); } else if (m_Reached == null) { m_Else = m_DragPlan; m_Counted = m_Steps.Count > steps; m_CountedAs = "drag"; } return false;
             }
             // While the next plan is searched for the points stay where they are, as the arrows do (owner, 29 December 2026: "the UI has to stop hiding the white parametric nodes").
             var plan = Shaped; var stood = plan ?? (m_HandlesOf != null && m_Aim != null && m_HandlesOf.aim.Near(m_Aim) && m_HandlesOf.rotation == choice.rotation && (choice.type == null || choice.type.name == m_HandlesOf.type) ? m_HandlesOf : null); if (stood != m_HandlesOf) { m_HandlesOf = stood; m_Handles = Points(stood); }
@@ -806,7 +809,7 @@ namespace Instachange
             GoBack();
         }
         /// <summary>What was grabbed, where a pull that fits nowhere still shows its red shape: the end of a road, and an interchange that was red before. In the short time after letting go the search may not even find a red one. Then this comes back, so that the map never stays empty.</summary>
-        private Drawn m_Else;
+        private Drawn m_Else; private string m_CountedAs = "drag";
         private void GoBack()
         {
             if (m_Bow is Bow b)
@@ -815,7 +818,7 @@ namespace Instachange
                 bool spent = m_Wait.Spent(Now), late = !b.again && (spent || First && !m_Short) && MayGoOn, half = !late && (MayGoOn || spent && b.tries == kTries) /* on a slow computer once, however late it is, or the whole pull is lost */ && b.tries-- > 0 && (b.to - b.from).Length > kBowTo; if (late || half) { if (late) b.again = true; else b.to = b.from + (b.to - b.from) * (spent ? 0.6 : b.tries == 2 ? 0.7 : b.tries == 1 ? 0.5 / 0.7 : 0.5); m_Bow = b; b.back(); choice.Arch(m_DragPlan, b.end, m_Aim.at, b.to, b.end.value + (b.to - m_Aim.at).Length - (b.end.at.Flat - m_Aim.at).Length, m_Bowed ? null : (bool?)false); choice.Stays(); m_Relax = m_Short = false; m_Trials.Clear(); Change(); m_MovedAt -= kRest; m_Wait.Begin(Now); return; }
                 m_Bow = null;
             }
-            if (m_Reached == m_DragPlan) { if (m_Counted) m_Steps.Drop("drag"); m_Start(); return; }
+            if (m_Reached == m_DragPlan) { if (m_Counted) m_Steps.Drop(m_CountedAs); m_Start(); return; }
             m_Short = false; var to = m_Home = m_Reached; m_Reached = null; m_BackTo(); bool stay = choice.OthersStay; choice.Settle(); if (!choice.auto || choice.Single) { choice.Hold(to, false, true); if (stay) choice.EndsStay(to, choice.EndPulled); } m_Old = to; m_Trials.Clear(); Change(); m_MovedAt -= kRest; m_Relax = choice.Holds;
         }
 
@@ -844,7 +847,13 @@ namespace Instachange
         /// <summary>Ends a search that goes on for too long after something was let go. First it goes back to the last shape that fitted, and when not even that is settled in time, that shape stays as it was drawn.</summary>
         private void Late()
         {
-            if (!m_Wait.On || m_Dragged != null) return; bool busy = m_Relax || !Fresh || m_Planner.Busy; if (!busy && m_Reached == null) { m_Wait.Stop(); return; } if (!busy) return;
+            if (!m_Wait.On || m_Dragged != null) return; bool busy = m_Relax || !Fresh || m_Planner.Busy; if (!busy && m_Reached == null)
+            {
+                // The way back can be refused too: a search near the last shape that fitted needs what only the one before it had. Then that shape stays as it was drawn, or the map would be empty.
+                if (Plan == null && m_Home != null) { if (!m_Trials.Done) return; choice.Settle(); m_Trials.Take(new List<Drawn> { m_Home }, true); }
+                m_Wait.Stop(); return;
+            }
+            if (!busy) return;
             if (m_Reached != null)
             {
                 if (!m_Wait.Back(Now)) return;
@@ -1059,9 +1068,10 @@ namespace Instachange
         /// <summary>The arrows that take a road up or down. True when the click was for one of them.</summary>
         private bool Click(bool pressed)
         {
-            var plan = m_ArrowsOf; m_Over = null; if (m_Near == null) return false; if (m_Near.Value.off) return pressed; // it can go no further, and this click was still for the arrow
+            var plan = m_ArrowsOf; m_Over = m_Grey = null; if (m_Near == null) return false; if (m_Near.Value.off) { m_Grey = m_Near; return pressed; } // it can go no further, and this click was still for the arrow
             m_Over = m_Near; if (!pressed) return false;
-            Begin("arrow"); m_Relax = false; choice.Settle(); Hold(); By(Choice.kArrow); if (m_Over.Value.ramp != null) choice.Lift(m_Over.Value.ramp, m_Over.Value.to, plan.type); else choice.Order(m_Over.Value.to, plan.type); m_ArrowsOf = null; m_Relax = choice.Holds; m_Over = null; End(); Change(); m_MovedAt -= kRest; return true;
+            Begin("arrow"); m_Relax = false; choice.Settle(); Hold(); By(Choice.kArrow); if (m_Over.Value.AtEnd) choice.Raise(m_Over.Value.ramp, m_Over.Value.height.Value, plan); else if (m_Over.Value.ramp != null) choice.Lift(m_Over.Value.ramp, m_Over.Value.to, plan.type); else choice.Order(m_Over.Value.to, plan.type); bool end = m_Over.Value.AtEnd; m_ArrowsOf = null; m_Relax = choice.Holds && !end; m_Over = null; End(); Change(); m_MovedAt -= kRest;
+            if (end) { m_DragPlan = m_Else = plan; m_Counted = true; m_CountedAs = "arrow"; } return true; // only the height of that end changes, so no size gives way for it, and should another shape come the one from before stays
         }
 
         // ---- what overlaps slides apart while the camera rests ----
@@ -1130,7 +1140,7 @@ namespace Instachange
         {
             if (plan != null) m_ArrowsFrom = plan; else if (m_ArrowsFrom != null && m_Aim != null && m_ArrowsFrom.aim.Near(m_Aim) && (choice.type == null || choice.type.name == m_ArrowsFrom.type)) plan = m_ArrowsFrom;
             int now = choice.layers != 0 ? choice.Layer : plan?.layers ?? 0; if (plan == m_ArrowsOf && now == m_ArrowsNow && m_ArrowsHeld == m_Steady.Held) return;
-            m_ArrowsOf = plan; m_ArrowsNow = now; m_ArrowsHeld = m_Steady.Held; m_Arrows = plan?.Arrows(now) ?? new List<Drawn.Arrow>(); if (plan == null) return; m_Arrows.AddRange(plan.RampArrows(choice.Lifted, m_Arrows)); var city = new City(MainThreadSystem.Instance);
+            m_ArrowsOf = plan; m_ArrowsNow = now; m_ArrowsHeld = m_Steady.Held; m_Arrows = plan?.Arrows(now) ?? new List<Drawn.Arrow>(); if (plan == null) return; m_Arrows.AddRange(plan.RampArrows(choice.Lifted, m_Arrows)); m_Arrows.AddRange(plan.EndArrows()); var city = new City(MainThreadSystem.Instance);
             m_Arrows = m_Steady.Place(m_Arrows.Select(a => { a.at = new P(a.at.Flat, Math.Max(a.at.y, city.Ground(a.at.Flat))); return a; }).ToList(), plan, now); // above a tunnel on the ground
         }
 
