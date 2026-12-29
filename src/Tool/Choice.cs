@@ -356,7 +356,7 @@ namespace Instachange
         private string m_RestsWere, m_RestsOf;
         private JToken Rests(Drawn shown) => m_EndsStay && m_RestsWere != null && m_RestsOf == shown.type ? JObject.Parse(m_RestsWere) : shown.rests.DeepClone();
         /// <summary>From now on only this end moves.</summary>
-        internal void EndsStay(Drawn plan, string own) { m_EndsStay = true; m_RestsWere = plan.rests?.ToString(Newtonsoft.Json.Formatting.None); m_RestsOf = plan.type; m_EndsWere = plan.ends.Concat(plan.snapped).GroupBy(e => e.own).ToDictionary(g => g.Key, g => new Dictionary<string, double> { ["x"] = g.First().at.x, ["z"] = g.First().at.z }); m_EndPulled = own; }
+        internal void EndsStay(Drawn plan, string own) { m_EndsStay = true; m_RestsWere = plan.rests?.ToString(Newtonsoft.Json.Formatting.None); m_RestsOf = plan.type; m_EndsWere = plan.Broken ? null /* a red one has its ends anywhere, and they jump with each step: that is no reason not to show it */ : plan.ends.Concat(plan.snapped).GroupBy(e => e.own).ToDictionary(g => g.Key, g => new Dictionary<string, double> { ["x"] = g.First().at.x, ["z"] = g.First().at.z }); m_EndPulled = own; }
         /// <summary>Whether one end is pulled and the others stay.</summary>
         internal bool OthersStay => m_EndsStay; internal string EndPulled => m_EndPulled;
         private Dictionary<string, Dictionary<string, double>> m_EndsWere; private string m_EndPulled;
