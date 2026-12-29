@@ -77,6 +77,9 @@ namespace Instachange
 
         private static double Give(Knob k, double value, double part) => part * Math.Max(Math.Abs(value), (k.to - k.from) / 4);
 
+        /// <summary>A plan as Near takes it: only what makes its shape.</summary>
+        internal static JObject Shape(Drawn d) { var o = new JObject { ["type"] = d.type, ["settings_used"] = JObject.FromObject(d.used) }; if (d.swapped != null) o["swapped"] = new JArray(d.swapped); if (d.turns != null) o["right_turns"] = d.turns; return o; }
+
         /// <summary>
         /// A question that keeps to the shape of a plan: each size that the question leaves open stays as near to that of the plan as it can and never goes far from it, numbers without steps between stay as they are, and
         /// bridges and right turns begin as they are there. one: only one of the sizes changes, or none.

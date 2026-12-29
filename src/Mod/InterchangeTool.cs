@@ -41,6 +41,10 @@ namespace Instachange
         internal readonly Choice choice = new Choice();
         private readonly Trials m_Trials = new Trials();
         private readonly Known m_Known = new Known();
+        /// <summary>The last shape that fitted while the interchange follows the mouse, and for which settings. Where the smallest has no room this one is tried first, so that the size doesn't jump from step to step
+        /// (owner, 29 December 2026: "we need it to calm the heck down").</summary>
+        private Drawn m_Stood;
+        private string m_StoodFor;
         /// <summary>How often it has looked again since the question, because the game refused every plan.</summary>
         private int m_Round;
         private const int kRounds = 2;
@@ -502,6 +506,7 @@ namespace Instachange
         {
             bool fits = GetAllowApply(); if (fits && Ditch != null) { var city = new City(MainThreadSystem.Instance); if (m_Frames >= m_WetNext || choice.Sides != m_WetSides || Ditch != m_WetOf) { m_Wet = Ditch.Wet(choice.Sides, city.Water); m_WetOf = Ditch; m_WetSides = choice.Sides; m_WetNext = m_Frames + 60; if (m_Wet) Mod.log.Info(Ditch.raised ? "The raised land of this plan would lie in water" : "The ditch of this plan would fill with water"); } if (m_Wet) fits = false; }
             if (m_Placed && !m_Planner.Busy && !m_Changed) m_Known.Judged(choice, m_Asked, plan, fits);
+            if (!m_Placed && fits && !plan.Broken && !m_Planner.Busy && !m_Changed) { m_Stood = plan; m_StoodFor = choice.Shaped(); }
             if (m_Trials.Judge(plan, fits) && !fits) { string marked = m_Wet && GetAllowApply() ? "; its raised land or ditch lies in water" : Signs(); Refusing(ref marked); Mod.log.Info($"The game refuses this plan{(Plan != plan ? ", so another one is shown" : "")}: {plan.type}, {string.Join(", ", plan.used.Select(u => FormattableString.Invariant($"{u.Key} {u.Value:0.#}")))}{marked}"); }
             // With all sizes held there is only one plan.
             if (!m_Trials.Stuck || m_Planner.Busy || choice.Holds || m_AskedFixed || m_Round >= kRounds) return;
@@ -541,7 +546,7 @@ namespace Instachange
             var kept = shown == null && Keeps(m_Aim) ? m_Fixed : null; m_AskedFixed = kept != null;
             // With the size locked it is the same shape everywhere, or it is red.
             if (kept != null) { m_Planner.Start(choice.AskKept(m_Aim, kept, kSeconds, false), m_Aim, choice.rotation, true, null, null, choice.AskKept(m_Aim, kept, kSeconds, true)); return; }
-            m_Planner.Start(q, m_Aim, choice.rotation, shown != null, shown, choice.Like(m_Aim), m_Placed ? m_Known.Ask(choice, m_Aim) : null, shown == null ? choice.LikeAll(m_Aim) : null);
+            m_Planner.Start(q, m_Aim, choice.rotation, shown != null, shown, choice.Like(m_Aim), m_Placed ? m_Known.Ask(choice, m_Aim) : null, shown == null ? choice.LikeAll(m_Aim) : null, m_Placed || m_Stood == null || choice.type?.name != m_Stood.type || choice.Shaped() != m_StoodFor ? null : Solving.Shape(m_Stood));
         }
 
         /// <summary>With the size locked: the shape that goes along with the pointer, all that was set for it, and whether the last question was for that one.</summary>
