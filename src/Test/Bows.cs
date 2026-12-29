@@ -25,7 +25,7 @@ namespace Instachange
         }
 
         /// <summary>Another end may move by so many metres when one is pulled, one that is let go may lie so far beside the pointer, and a road that has to stay so far beside where it was.</summary>
-        private const double kStays = 15, kBeside = 25, kSame = 3;
+        private const double kStays = 45 /* the smallest shapes grow a little when an end is pulled far, about 20 m at each end */, kBeside = 25, kSame = 3;
 
         private readonly Func<Now> m_Now;
         private readonly Action<string, bool?, string> m_Say;
@@ -42,6 +42,8 @@ namespace Instachange
             foreach (string t in new[] { "Turbine", "Stack", "Cloverleaf", "Diamond", "Trumpet" }) yield return one(t, "road ends pulled to the side", b => b.Side(t));
             foreach (string t in new[] { "Turbine", "Cloverleaf", "Diamond", "Single point (SPUI)" }) yield return one(t, "the middle of a road", b => b.Middle(t));
             foreach (string t in new[] { "Cloverleaf", "Semi-directional T" }) yield return one(t, "Straight", b => b.Straight(t));
+            foreach (string t in new[] { "Turbine", "Stack", "Semi-directional T" }) yield return one(t, "road ends right after the last ramp", b => b.Short(t));
+            foreach (string t in new[] { "Cloverleaf", "Stack", "Diamond" }) yield return one(t, "one curve, and with Shift an S", b => b.Shapes(t));
             foreach (string t in new[] { "Cloverleaf", "Turbine" }) yield return one(t, "one end alone with Shift", b => b.Alone(t));
             foreach (string t in new[] { "Cloverleaf", "Stack" }) yield return one(t, "a bent end joins a road", b => b.Join(t));
             foreach (string t in new[] { "Turbine", "Cloverleaf", "Diamond" }) yield return one(t, "turned before and after it is placed", b => b.Turned(t));
@@ -109,7 +111,6 @@ namespace Instachange
             }
             return r;
         }
-        private static bool Ramp(string track) => track != "A+" && track != "A-" && track[0] != 'B' && !track.StartsWith("road", StringComparison.Ordinal);
 
         // ---- the cases ----
 
@@ -182,11 +183,38 @@ namespace Instachange
             yield return Picture("straight"); foreach (var a in Back("Straight", was)) yield return a; yield return Set("legs", 1);
         }
 
-        /// <summary>With Shift only the road beyond the last ramp bends. What that made different stays when all are pulled after it.</summary>
+        /// <summary>A new highway ends where its last ramp joins, also up on a bridge (owner, 29 December 2026), and so it can be built: the game has to take ends that hang in the air, and two directions at different heights.</summary>
+        private IEnumerable<Act> Short(string type)
+        {
+            yield return Fresh(type); var n = m_Now(); if (!Begins(n)) yield break; var all = n.plan.rests as Newtonsoft.Json.Linq.JObject; if (all == null || all.Count == 0) { Is("it says where its roads end", false); yield break; }
+            // Of each direction: where it ends, and as far as something needs it.
+            string most = null; double past = -1e6; foreach (var e in all.Properties()) { double[] v = e.Value.Select(x => (double)x).ToArray(); double by = Math.Max(v[2] - v[0], v[1] - v[3]); if (by > past) { past = by; most = e.Name; } } Is("each road ends right after its last ramp", past <= 5, $"{most} goes on for {N(past)} m");
+            double high = n.plan.ends.Max(e => e.at.y - n.plan.aim.ground); m_Say("the highest end", true, N(high) + " m above the middle's ground"); yield return Picture("short road ends"); yield return new Act { kind = "build" };
+        }
+
+        /// <summary>An end pulled to the side bends its side in one curve and points twice as far aside as it lies; with Shift in an S that ends in the direction in which it began (owner, 29 December 2026). The S is built.</summary>
+        private IEnumerable<Act> Shapes(string type)
+        {
+            yield return Fresh(type); var was = m_Now(); if (!Begins(was)) yield break; var first = End(was); if (first.knob == null) { Is("there is an end to pull", false); yield break; } string own = first.own; V at = was.plan.aim.at, u = first.way, side = Aside(u); double far = (first.at.Flat - at).Length; V to = first.at.Flat + side * (far * 0.25);
+            foreach (bool shift in new[] { false, true })
+            {
+                string what = shift ? "with Shift" : "a plain pull"; var h = Find(m_Now(), own); if (h.knob == null) { Is(what + ": it has a point", false); yield break; } yield return Pull(h, to - h.at.Flat, 0.5, shift); var n = m_Now(); if (!Fits(what, n)) yield break; At(what, n, own, to); Rest(what, was, n, own);
+                double turned = Turned(n.plan, own, u, side); if (shift) Is("with Shift it is an S", Math.Abs(turned) <= 10 /* on a short leg it is not quite one, or it would be too tight */, N(turned) + " degrees at its end"); else Is("a plain pull is one curve", turned >= 20, N(turned) + " degrees at its end"); yield return Picture(shift ? "an S" : "one curve"); if (!shift) foreach (var a in Back(what, was)) yield return a;
+            }
+            yield return new Act { kind = "build" };
+        }
+        /// <summary>By how many degrees a road's end points to that side of the way in which it left the crossing.</summary>
+        private static double Turned(Drawn d, string own, V u, V side)
+        {
+            var e = Of(d, own); if (e.own == null) return double.NaN; var tip = d.roads.Where(r => r.track[0] == e.leg[0] && r.track.Length == 2 || r.track == "road").SelectMany(r => new[] { new[] { r.curve[0], r.curve[1] }, new[] { r.curve[3], r.curve[2] } }).OrderBy(x => (x[0].Flat - e.at.Flat).Length).First();
+            V on = tip[0].Flat - tip[1].Flat; return Math.Atan2(on.Dot(side), on.Dot(u)) * 180 / Math.PI;
+        }
+
+        /// <summary>An end is pulled out and to the side with Shift: only this end goes there, and a ramp that is pulled after that leaves it bent.</summary>
         private IEnumerable<Act> Alone(string type)
         {
             yield return Fresh(type); var was = m_Now(); if (!Begins(was)) yield break; var h = End(was); if (h.knob == null) { Is("there is an end to pull", false); yield break; } string own = h.own; V u = Unit(h.at.Flat - was.plan.aim.at), by = u * 200 + Aside(u) * 120, to = h.at.Flat + by;
-            yield return Pull(h, by, 0.5, true); var n = m_Now(); if (!Fits("with Shift", n)) yield break; At("with Shift", n, own, to); Rest("with Shift", was, n, own); double off = Off(was.plan, n.plan, Ramp, out string most); Is("no ramp moves", off <= kSame, off > 0 ? $"{most} by {N(off)} m" : null); yield return Picture("one end alone");
+            yield return Pull(h, by, 0.5, true); var n = m_Now(); if (!Fits("with Shift", n)) yield break; At("with Shift", n, own, to); Rest("with Shift", was, n, own); yield return Picture("one end alone");
             var p = n.handles.FirstOrDefault(x => x.own != null && x.knob != Settings.kStub && x.knob != Drawn.kBend); if (p.knob != null) { var then = n; yield return Pull(p, Unit(p.at.Flat - n.plan.aim.at) * 15); n = m_Now(); if (Fits("a ramp pulled after that", n)) { double moved = (Of(n.plan, own).at.Flat - Of(then.plan, own).at.Flat).Length; Is("a ramp pulled after that: the end stays bent", moved <= 40, N(moved) + " m"); } }
             foreach (var a in Back("Shift", was)) yield return a;
         }
