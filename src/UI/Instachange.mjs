@@ -261,6 +261,9 @@ const kRows = 14;
 /** The settings of the solver that belong to the highways and their crossing (owner, 27 December 2026). All others belong to the ramps, with the junctions and rings that they lead to. */
 const HIGHWAYS = new Set(["arms", "spread", "road_over", "cross_angle", "leg_length", "leg_to_ground", "leg_radius", "highway_slope", "road_slope", "clearance", "clearance_existing", "max_cutting", "ditch_sides", "longest_span", "pillar_gap"]);
 
+/** Parts of the list that are the same for every type. A square leaves them alone. */
+const GENERAL = new Set(["legs", "slopes", "limits"]);
+
 /** The numbers of the place: they stand on the first tab too. */
 const PLACE = new Set(["spokes", "lanes", "roadLanes", "angle", "bend", "secondBend", "gap"]);
 
@@ -300,12 +303,13 @@ function Panel({ s }) {
         !many && line(own("angle", s.leastAngle, s.mostAngle, 1, "°", s.angle), t("ANGLE"), t("ANGLE_HINT"), !s.hasAngle), ...bends, line(own("gap", s.leastGap, 80, 1, "m", s.gap), t("GAP"), t("GAP_HINT"), !s.hasGap)].filter(Boolean);
     const rows = s.rows.filter(r => r !== height), here = rows.filter(r => HIGHWAYS.has(r.name) === highways), most = [...here.filter(r => r.main), ...here.filter(r => !r.main && r.section === "shape")], ordered = [...most, ...here.filter(r => !most.includes(r))];
     // What stands below the tabs, and what is left of the place and of the solver's settings.
-    const room = kRows - 10 - (road && !s.type ? 1 : 0), all = [...(highways ? place : []), ...ordered.map(sized)], shown = all.slice(0, room), left = highways ? place.slice(room) : [], rest = ordered.slice(Math.max(0, room - (all.length - ordered.length)));
+    // Below them the squares, on both tabs, in Simple and in Advanced and in one row, so they are always in sight and always in the same place (owner, 27 December 2026: "they can disappear"; 29 December: "presets to go in the simple UI also, same place as the advanced").
+    // Without them Simple has room for three more rows.
+    const squares = !!s.presets, room = kRows - 10 - (road && !s.type ? 1 : 0) + (squares || s.advanced ? 0 : 3), all = [...(highways ? place : []), ...ordered.map(sized)], shown = all.slice(0, room), left = highways ? place.slice(room) : [], rest = ordered.slice(Math.max(0, room - (all.length - ordered.length)));
     // Simple also keeps what the player has set and what the advice speaks of, so nothing works out of sight. At the end it moves nothing.
-    const extra = s.advanced ? [] : [...left.filter(x => x.key === "bend" && s.hasBend && (s.bend || s.bendSplit) || x.key === "secondBend" && s.hasSecondBend && (s.secondBend || s.secondBendSplit) || ways.includes(x.key) || wrong && wrong.name === x.key), ...rest.filter(r => r.fixed || r.advised).map(sized)];
+    // The sizes of a square are all set too, but the lit square says so already.
+    const lit = squares && s.presets.some(x => x.on), extra = s.advanced ? [] : [...left.filter(x => x.key === "bend" && s.hasBend && (s.bend || s.bendSplit) || x.key === "secondBend" && s.hasSecondBend && (s.secondBend || s.secondBendSplit) || ways.includes(x.key) || wrong && wrong.name === x.key), ...rest.filter(r => r.fixed && !(lit && !GENERAL.has(r.section)) || r.advised).map(sized)];
     const part = section => rest.filter(r => r.section === section); // one title for a few settings of the highways, so that all of them have room
-    // Below them the squares, on both tabs and in one row, so they are always in sight and always in the same place (owner, 27 December 2026: "they can disappear").
-    const squares = s.advanced && !!s.presets;
     // The ramps of a few types have so many settings that the titles between them would make them scroll.
     const titles = highways || !squares || rest.length < 16;
     const wanted = name => name !== tab && (name === "HIGHWAYS" && ways.some(w => PLACE.has(w)) || rows.some(r => HIGHWAYS.has(r.name) === (name === "HIGHWAYS") && (r.advised || r.name === s.over)));
