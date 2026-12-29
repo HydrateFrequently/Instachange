@@ -20,7 +20,7 @@ namespace Instachange
         private readonly object m_Lock = new object();
         private Search m_Now;
         private List<Drawn> m_New;
-        private bool m_Done;
+        private bool m_Done, m_Told;
         private Reason m_Reason;
         private Drawn m_Near;
 
@@ -30,6 +30,8 @@ namespace Instachange
         public Action Starting;
 
         public bool Busy { get { lock (m_Lock) return m_Now != null && !m_Done; } }
+        /// <summary>It searches, or its last answer has not been fetched with News yet. An answer can come in the middle of a frame, after the tool has asked what is new. Whoever takes the search for over then, and has no plan, takes it for one that found nothing.</summary>
+        public bool Waited { get { lock (m_Lock) return m_Now != null && !(m_Done && m_Told); } }
 
         /// <summary>calm: a shape is on the map already and would jump with every better one on the way, so only the last answer counts, and with shown, that shape, also those near enough to it: see Calm.s_Tries.</summary>
         /// like: the question for the shape that it has to stay near to, see Choice.Like, or null. It is solved once, and only as many of its sizes change as the land asks for.
@@ -39,7 +41,7 @@ namespace Instachange
         public void Start(JObject question, Aim aim, double rotation, bool calm = false, Drawn shown = null, Preset.Shape like = null, JObject known = null, Dictionary<string, Preset.Shape> starts = null, JObject last = null)
         {
             Starting?.Invoke(); Asking?.Invoke(question); var s = new Search { aim = aim, rotation = rotation, shown = calm && Calm.s_Like == Calm.Like.Now ? shown : null, near = Calm.s_Tries.value >= Calm.s_Tries.most ? double.MaxValue : Calm.s_Tries.value };
-            lock (m_Lock) { m_Marking?.Cancel(); m_Marking = null; m_Now?.stop.Cancel(); m_Now = s; m_New = null; m_Near = null; m_Done = false; m_Reason = null; }
+            lock (m_Lock) { m_Marking?.Cancel(); m_Marking = null; m_Now?.stop.Cancel(); m_Now = s; m_New = null; m_Near = null; m_Done = m_Told = false; m_Reason = null; }
             lock (m_Shapes) foreach (var x in m_Shapes.Where(x => !x.Value.plan.IsCompleted && x.Key != like?.question).ToList()) { x.Value.stop.Cancel(); m_Shapes.Remove(x.Key); } // those for the panel make way
             Run(s, question, like, like == null ? null : Open(like, false), known, starts, last, like != null || starts != null || calm && (shown == null || s.near <= 0));
         }
@@ -73,7 +75,7 @@ namespace Instachange
         /// <summary>Whether the square fits with these settings in the open, or null while that is not known.</summary>
         public bool? Suits(Preset.Shape of) { lock (m_Shapes) return m_Shapes.TryGetValue(of.question, out var o) && o.plan.Status == TaskStatus.RanToCompletion ? o.plan.Result != null : (bool?)null; }
 
-        public void Stop() { lock (m_Lock) { m_Marking?.Cancel(); m_Marking = null; m_Now?.stop.Cancel(); m_Now = null; m_New = null; m_Near = null; m_Done = false; m_Reason = null; } }
+        public void Stop() { lock (m_Lock) { m_Marking?.Cancel(); m_Marking = null; m_Now?.stop.Cancel(); m_Now = null; m_New = null; m_Near = null; m_Done = m_Told = false; m_Reason = null; } }
 
         /// <summary>
         /// The answer as it is now, to have it back after other questions: a shape that doesn't fit stands only here, and would be gone after a pull that ends where it began. Null while a search goes on.
@@ -83,7 +85,7 @@ namespace Instachange
             lock (m_Lock)
             {
                 if (m_Now == null || !m_Done) return null; var now = m_Now; var near = m_Near; var reason = m_Reason;
-                return () => { lock (m_Lock) { m_Marking?.Cancel(); m_Marking = null; if (m_Now != now) m_Now?.stop.Cancel(); m_Now = now; m_New = null; m_Near = near; m_Reason = reason; m_Done = true; } };
+                return () => { lock (m_Lock) { m_Marking?.Cancel(); m_Marking = null; if (m_Now != now) m_Now?.stop.Cancel(); m_Now = now; m_New = null; m_Near = near; m_Reason = reason; m_Done = m_Told = true; } };
             }
         }
 
@@ -167,7 +169,7 @@ namespace Instachange
         }
 
         /// <summary>Plans that came since the last call, best first, or null. done: the search is over.</summary>
-        public List<Drawn> News(out bool done) { lock (m_Lock) { var r = m_New; m_New = null; done = m_Done; return r; } }
+        public List<Drawn> News(out bool done) { lock (m_Lock) { var r = m_New; m_New = null; done = m_Told = m_Done; return r; } }
 
         // ---- how far each setting can go ----
 

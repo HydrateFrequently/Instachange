@@ -133,7 +133,7 @@ namespace Instachange
             if (Dragging(out string knob, out _)) { Stuck(knob); return; }
             if (m_Typed != null)
             {
-                if (!m_Placed || !Fresh || m_TurnFrom != null || m_Relax || m_Planner.Busy || !m_Trials.Done) return; bool no = Plan == null || Plan.Broken && !Buildable && (m_Frames >= kSaid || !Shown) || m_Trials.Stuck;
+                if (!m_Placed || !Fresh || m_TurnFrom != null || m_Relax || m_Planner.Waited || !m_Trials.Done) return; bool no = Plan == null || Plan.Broken && !Buildable && (m_Frames >= kSaid || !Shown) || m_Trials.Stuck;
                 if (!no) { if (m_Trials.Settled && Shown && m_Frames > kSaid) m_Typed = null; return; }
                 if (Plan != null && !Shown) return; var not = m_Typed; m_Typed = null; not.why = Why; bool solver = m_Planner.Refused != null; var from = m_From; m_Steps.Back(); Wrong = not; Mod.log.Info($"Typed, and it doesn't fit: {not.name} {not.value:0.##}, {not.why?.said}"); if (solver && !not.last) Seek(not.name, not.value, from, null, not.why); return;
             }
@@ -151,9 +151,9 @@ namespace Instachange
         /// <summary>A pull that goes no further, once the pointer rests: the size that it asks for is the number that doesn't fit.</summary>
         private void Stuck(string knob)
         {
-            bool stuck = (m_None || m_Stuck || m_Halves) && m_LiveFor != null && RowOf(knob) != null && knob != Settings.kStub; if (!stuck) { if (Wrong != null && !m_Planner.Busy) { Wrong = null; m_Blame.Forget(); } return; }
+            bool stuck = (m_None || m_Stuck || m_Halves) && m_LiveFor != null && RowOf(knob) != null && knob != Settings.kStub; if (!stuck) { if (Wrong != null && !m_Planner.Waited) { Wrong = null; m_Blame.Forget(); } return; }
             double asked = Dragged(); if (Wrong != null) { Wrong.value = asked; if (m_BlamedAt is double at && Math.Abs(at - asked) < 0.5) return; }
-            Wrong = new Number { name = knob, value = asked, why = m_WhyNot }; if (m_Planner.Busy || Now - m_HandMoved < kRests || Now - m_LiveAt < kRests) return; m_BlamedAt = asked; Seek(knob, asked, null, m_GoodSize, null);
+            Wrong = new Number { name = knob, value = asked, why = m_WhyNot }; if (m_Planner.Waited || Now - m_HandMoved < kRests || Now - m_LiveAt < kRests) return; m_BlamedAt = asked; Seek(knob, asked, null, m_GoodSize, null);
         }
         private double? m_BlamedAt;
         private const double kRests = 0.6;

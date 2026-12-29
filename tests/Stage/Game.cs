@@ -90,7 +90,8 @@ namespace Game.City { }
 namespace Game.Common { public struct Deleted { } public struct RaycastHit { public Unity.Mathematics.float3 m_HitPosition; } public enum RaycastFlags { DebugDisable = 1, UIDisable = 2, SubElements = 4, FreeCameraDisable = 8 } public enum TypeMask { Terrain = 1, Net = 2 } }
 namespace Game.Input
 {
-    public sealed class ProxyAction { public bool shouldBeEnabled, pressed, was; public bool IsPressed() => pressed; public bool WasPressedThisFrame() => pressed && !was; }
+    public sealed class ProxyAction { public bool shouldBeEnabled, pressed, was; public bool IsPressed() => pressed; public bool WasPressedThisFrame() { asked?.Invoke(); return pressed && !was; } /// <summary>The tool asks this in each frame, after it has looked for news of the solver.</summary>
+        public System.Action asked; }
     public sealed class InputManager { public static InputManager instance = new InputManager(); public UnityEngine.Vector3 mousePosition; public bool mouseOnScreen = true; }
 }
 namespace Game.Net { public enum Layer { Road = 1 } public sealed class NodeReductionSystem : Unity.Entities.ComponentSystemBase { } }
