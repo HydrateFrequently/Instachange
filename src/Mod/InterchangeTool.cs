@@ -657,7 +657,7 @@ namespace Instachange
                 var grabbed = m_Dragged.Value; bool stuck = m_Reached == null && !m_DragPlan.Broken && Calm.s_Like == Calm.Like.Now && (Calm.Stays(grabbed.knob) || grabbed.knob == Drawn.kBend || Bows && m_Snap.Link == null || m_Snap?.Link != null && m_Snap.Changed), firm = Calm.Firm(grabbed.knob, Alone, OverRamp ? 0 : Dragged() - grabbed.value); int steps = m_Steps.Count; bool bows = Bows && m_Snap.Link == null; m_Bow = !bows || !m_Bowed ? (Bow?)null : new Bow { end = grabbed, from = m_GoodTo, to = m_AskedTo, back = m_GoodEnd, tries = kTries };
                 // Where all is set as before the pull, all looks as before it too: there is no step that Undo could take back.
                 bool same = !m_DragPlan.Broken && m_Steps.Same(Told()); End(); if (same) { m_Bending = false; if (m_GrabKey != null) m_Apart.Drop(m_GrabKey); m_Start(); return false; }
-                m_Old = m_Live; m_Trials.Clear(); m_Dragged = null; m_Bending = false; if (m_GrabKey != null) m_Apart.Drop(m_GrabKey); Change(); m_MovedAt -= kRest; m_Relax = choice.Holds; m_Home = null; m_Short = Calm.Live.behind >= kGone && (!bows || refused); m_Wait.Begin(Now);
+                m_Old = m_Live; m_Trials.Clear(); m_Dragged = null; m_Bending = false; if (m_GrabKey != null) m_Apart.Drop(m_GrabKey); Change(); m_MovedAt -= kRest; m_Relax = choice.Holds && !(bows && m_Alone); m_Home = null; m_Short = Calm.Live.behind >= kGone && (!bows || refused); m_Wait.Begin(Now);
                 // Nothing fitted on the whole way of a ramp. If nothing fits now that it is let go either, all is as before the pull. Otherwise it would stay red, with a size of its own in the way of every other change.
                 if (stuck) { m_Reached = m_DragPlan; m_Counted = m_Steps.Count > steps; if (refused && firm) GoBack(); } else if (m_Reached == null) { m_Else = m_DragPlan; m_Counted = m_Steps.Count > steps; } return false;
             }
@@ -732,7 +732,7 @@ namespace Instachange
         private int m_Tried;
         /// <summary>From so many metres on the mouse has gone on.</summary>
         private const double kGone = 3;
-        private void AskFor() { m_Gives = true; m_AskedAt = m_Hand; m_Tried = 0; Live(); }
+        private void AskFor() { m_Gives = !(m_Alone && Bows); /* with Shift only this end changes, so no size gives way */ m_AskedAt = m_Hand; m_Tried = 0; Live(); }
 
         /// <summary>The last shape of the drag that fitted, and what brings the choice and the place back to how they were for it.</summary>
         private Drawn m_Reached;
