@@ -773,7 +773,7 @@ namespace Instachange
 
         public void Pick(Recipe recipe)
         {
-            LetGo(); ForgetOwn(); ForgetLanes(); m_Turns = null; m_Square = null; flip = false; type = recipe; if (type != null) foreach (var k in type.knobs.Where(k => k.preset)) Free(k.name); // a tile always begins as what its picture shows
+            LetGo(); ForgetOwn(); ForgetLanes(); m_Turns = null; flip = false; type = recipe; m_Square = Preset.Start(type?.name); if (type != null) foreach (var k in type.knobs.Where(k => k.preset)) Free(k.name); // a tile always begins as what its picture shows
             variant = 1; angle = Math.Max(LeastAngle, Math.Min(MostAngle, angle)); foreach (bool second in new[] { false, true }) foreach (bool behind in new[] { false, true }) Bend(second, behind, BendOf(second, behind));
         }
 
@@ -785,7 +785,7 @@ namespace Instachange
         {
             var ends = m_Own.Where(x => IsEnd(x.Key)).ToList(); LetGo(); ForgetOwn(); foreach (var x in ends) m_Own[x.Key] = x.Value;
             if (type?.name != to.type) type = Solver.Recipes.First(r => r.name == to.type);
-            m_Sizes.Remove(type.name); Across = null; variant = 1; foreach (var x in to.sizes) Fix(x.Key, x.Value); angle = Math.Max(LeastAngle, Math.Min(MostAngle, angle)); m_Square = to;
+            m_Sizes.Remove(type.name); m_Relock |= Across != null; Across = null; variant = 1; foreach (var x in to.sizes) Fix(x.Key, x.Value); angle = Math.Max(LeastAngle, Math.Min(MostAngle, angle)); m_Square = to;
         }
         /// <summary>The square that was clicked last, or null. Its shape stays while the interchange follows the pointer over other land (owner, 27 December 2026), until the player shapes it otherwise.</summary>
         private Preset m_Square;
@@ -812,14 +812,53 @@ namespace Instachange
         /// </summary>
         public Preset.Shape Like(Aim aim)
         {
-            if (!Shapes || aim == null || aim.star != null || Many(aim)) return null; var q = aim.Open(Ask(aim, 8), this); var s = (JObject)q["settings"]; s["variant"] = variant; foreach (string own in m_Own.Keys) s.Remove(own); return new Preset.Shape { question = q.ToString(Newtonsoft.Json.Formatting.None), icon = m_Square.shape };
+            if (!Shapes || aim == null || aim.star != null || Many(aim)) return null; var q = aim.Open(Ask(aim, 8), this); var s = (JObject)q["settings"]; s["variant"] = variant; foreach (string own in m_Own.Keys) s.Remove(own); 
+            var start = m_Square.Starts ? m_Square : null; if (start != null) s.Remove(Settings.kTight); // tight bends are for where the player asks for less, or nothing else fits
+            return new Preset.Shape { question = q.ToString(Newtonsoft.Json.Formatting.None), icon = m_Square.shape, start = start, search = start != null && (LanesAt(aim) != kUsualLanes || Aim.Slant(aim, this) > 0.5 || m_General.Count > 0 || gap != null || !aim.Free || avenueLanes != kUsualRoad || roadLanes != kUsualRoad || through != Through.Highway || type != null && m_Sizes.TryGetValue(type.name, out var set) && set.Count > 0) };
+        }
+        /// <summary>For the best type: how each type begins, by its name. Null when a type is picked, or a size of the whole.</summary>
+        public Dictionary<string, Preset.Shape> LikeAll(Aim aim)
+        {
+            if (type != null || Across != null || m_Held != null || m_Firm != null || aim == null || aim.star != null) return null; var r = new Dictionary<string, Preset.Shape>(); var back = Note();
+            try { foreach (var x in Solver.Types(Question.Word(aim.Joins(this)), null)) { type = x; m_Sizes.Remove(x.name); m_Across.Remove(x.name); m_Square = Preset.Start(x.name); var like = Like(aim); if (like != null) r[x.name] = like; } } finally { back(); }
+            return r;
+        }
+
+        // ---- the lock on the size ----
+
+        /// <summary>The locked size is what came out of the other settings, not a number that was asked for: by type.</summary>
+        private Dictionary<string, double> m_Came = new Dictionary<string, double>();
+        private bool Came => Across is double a && m_Came.TryGetValue(type?.name ?? "", out double v) && v == a;
+        /// <summary>A square was clicked while the size was locked. The lock stays, and holds what the square brings.</summary>
+        private bool m_Relock;
+        /// <summary>The size is locked, or will be as soon as there is a shape.</summary>
+        public bool Locks => Across != null || m_Relock;
+        /// <summary>
+        /// Locks the size as a plan has it. While it is locked the whole shape stays wherever it goes (owner, 29 December 2026: "A lock on the size really locks it to that size UNLESS the user made input that would require the size to shift").
+        /// </summary>
+        public void Lock(Drawn plan)
+        {
+            string of = type?.name ?? ""; bool came = Across == null || Came; m_Across[of] = plan.across; if (came) m_Came[of] = plan.across; else m_Came.Remove(of); m_Relock = false;
+        }
+        /// <summary>A shape stands after a change. With a lock on the size, that one counts from now on: what was changed needed another size. Not for a number that was asked for and has no room.</summary>
+        public void Stands(Drawn plan, string by) { if (m_Relock || Across != null && by != Settings.kSize && !Lines(by)) Lock(plan); }
+        /// <summary>Such a change only lines the interchange up: it was turned or raised, or the end of a road was pulled or joined. With a lock on the size nothing gives way for that.</summary>
+        public static bool Lines(string by) => by == kEnd || by == "turn" || by == "rotation" || by == "elevation";
+        internal const string kEnd = "end";
+        /// <summary>All that shapes the interchange, as text: not where and how it lies.</summary>
+        public string Shaped() => string.Join("\n", s_Fields.Where(f => !s_Own.Contains(f.Name) && !s_Lies.Contains(f.Name)).Select(f => f.Name + " " + Text(f.GetValue(this))));
+        private static readonly HashSet<string> s_Lies = new HashSet<string> { nameof(rotation), nameof(elevation), nameof(snapRoads), nameof(snapEnds), nameof(tidy), nameof(realistic), nameof(auto) };
+        /// <summary>The question for the same shape at another place. first: also with the bridges as they are there; without, the land may ask for others.</summary>
+        public JObject AskKept(Aim aim, Drawn plan, double seconds, bool first)
+        {
+            var q = AskAs(aim, plan); q.Remove("road_ends"); if (!first) q.Remove("swapped"); q["seconds"] = seconds; q["nearest"] = !first; ((JObject)q["settings"]).Remove(Settings.kSize); return q;
         }
         /// <summary>The same as if that square were clicked now. Nothing changes.</summary>
         public Preset.Shape Like(Preset square, Aim aim) { var back = Note(); try { Take(square); return Like(aim); } finally { back(); } }
         /// <summary>The interchange is shaped as this square and nothing of its shape is set beside that.</summary>
-        public bool Is(Preset p) => !IsMixed && type?.name == p.type && layers == 0 && Across == null && m_Own.Keys.All(IsEnd) && p.rules.All(x => !m_General.TryGetValue(x.Key, out double set) || Math.Abs(set - x.Value) < 1e-6) && (m_Sizes.TryGetValue(type.name, out var l) ? l.Count == p.sizes.Count && p.sizes.All(x => l.TryGetValue(x.Key, out double v) && Math.Abs(v - x.Value) < 1e-6) : p.sizes.Count == 0);
+        public bool Is(Preset p) => !IsMixed && type?.name == p.type && layers == 0 && (Across == null || Came) && m_Own.Keys.All(IsEnd) && p.rules.All(x => !m_General.TryGetValue(x.Key, out double set) || Math.Abs(set - x.Value) < 1e-6) && (m_Sizes.TryGetValue(type.name, out var l) ? l.Count == p.sizes.Count && p.sizes.All(x => l.TryGetValue(x.Key, out double v) && Math.Abs(v - x.Value) < 1e-6) : p.sizes.Count == 0);
         /// <summary>A size of one road end, not of the interchange.</summary>
-        private static bool IsEnd(string own) { int at = own.IndexOf('@'); string name = at < 0 ? own : own.Substring(0, at); return name == Settings.kStub || s_Legged.Contains(name); }
+        internal static bool IsEnd(string own) { int at = own.IndexOf('@'); string name = at < 0 ? own : own.Substring(0, at); return name == Settings.kStub || s_Legged.Contains(name); }
 
         private Dictionary<string, double> Of(string name)
         {
@@ -889,7 +928,7 @@ namespace Instachange
         /// </summary>
         public void FreeAll(Aim aim = null)
         {
-            LetGo(); NoKin(); ForgetOwn(); ForgetLanes(); flip = false; m_Square = null; m_General.Clear(); if (type != null) m_Sizes.Remove(type.name); gap = null; m_Turns = null; Array.Clear(m_Bends, 0, 4); Across = null; m_Least.Clear(); m_Most.Clear(); elevation = 0; m_Anew = m_Fresh = true;
+            LetGo(); NoKin(); ForgetOwn(); ForgetLanes(); flip = false; m_Square = Preset.Start(type?.name); m_General.Clear(); if (type != null) m_Sizes.Remove(type.name); gap = null; m_Turns = null; Array.Clear(m_Bends, 0, 4); Across = null; m_Least.Clear(); m_Most.Clear(); elevation = 0; m_Anew = m_Fresh = true;
             lanes = kUsualLanes; avenueLanes = roadLanes = kUsualRoad; if (aim == null || aim.links.Count == 0) through = Through.Highway; if (Tied(aim)) return; m_Spokes = kUsualSpokes; angle = Start;
         }
         private static bool Tied(Aim aim) => aim != null && aim.links.Count > 0 && !aim.TakesAngle;
@@ -984,7 +1023,7 @@ namespace Instachange
 
         private static readonly System.Reflection.FieldInfo[] s_Fields = typeof(Choice).GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
         /// <summary>What is held or worked out for the plan that is shown: no change of the player's.</summary>
-        private static readonly HashSet<string> s_Own = new HashSet<string> { nameof(m_Held), nameof(m_EndsStay), nameof(m_RestsWere), nameof(m_RestsOf), nameof(m_Any), nameof(m_Fresh), nameof(m_Along), nameof(m_Grows), nameof(m_Lefts), nameof(m_Pulled), nameof(m_Went), nameof(m_Free), nameof(m_Anew), nameof(m_Freed), nameof(m_Swung), nameof(m_First), nameof(m_Moving), nameof(m_HeldType), nameof(m_Swapped), nameof(m_Here), nameof(m_Before), nameof(m_After), nameof(m_Next), nameof(m_Back), nameof(m_Take), nameof(m_Loose), nameof(m_Step), nameof(m_Part), nameof(m_Firm), nameof(m_Seen), nameof(m_SeenSwapped), nameof(m_Least), nameof(m_Most), nameof(m_By), nameof(m_Single), nameof(m_Kin), nameof(m_Pull), nameof(m_KinFor), nameof(m_KinWas), nameof(m_OwnWas), nameof(m_UsedWas), nameof(m_InWas), nameof(m_Other), nameof(m_StaysIn), nameof(m_InAt), nameof(m_StaysAt), nameof(m_Deeper), nameof(m_Spaced), nameof(m_WentAlong), nameof(m_Stay), nameof(m_Tried), nameof(m_StayMoving), nameof(m_Times), nameof(m_SetFrom), nameof(m_SetOwn), nameof(m_Rest), nameof(m_RestSwapped), nameof(m_FirmSwapped), nameof(m_Fits), nameof(m_Steep), nameof(m_Star), nameof(between), nameof(left) };
+        private static readonly HashSet<string> s_Own = new HashSet<string> { nameof(m_Held), nameof(m_EndsStay), nameof(m_RestsWere), nameof(m_RestsOf), nameof(m_Any), nameof(m_Fresh), nameof(m_Along), nameof(m_Grows), nameof(m_Lefts), nameof(m_Pulled), nameof(m_Went), nameof(m_Free), nameof(m_Anew), nameof(m_Freed), nameof(m_Swung), nameof(m_First), nameof(m_Moving), nameof(m_HeldType), nameof(m_Swapped), nameof(m_Here), nameof(m_Before), nameof(m_After), nameof(m_Next), nameof(m_Back), nameof(m_Take), nameof(m_Loose), nameof(m_Step), nameof(m_Part), nameof(m_Firm), nameof(m_Seen), nameof(m_SeenSwapped), nameof(m_Least), nameof(m_Most), nameof(m_By), nameof(m_Single), nameof(m_Kin), nameof(m_Pull), nameof(m_KinFor), nameof(m_KinWas), nameof(m_OwnWas), nameof(m_UsedWas), nameof(m_InWas), nameof(m_Other), nameof(m_StaysIn), nameof(m_InAt), nameof(m_StaysAt), nameof(m_Deeper), nameof(m_Spaced), nameof(m_WentAlong), nameof(m_Stay), nameof(m_Tried), nameof(m_StayMoving), nameof(m_Times), nameof(m_SetFrom), nameof(m_SetOwn), nameof(m_Rest), nameof(m_RestSwapped), nameof(m_FirmSwapped), nameof(m_Fits), nameof(m_Steep), nameof(m_Star), nameof(m_Came), nameof(m_Relock), nameof(between), nameof(left) };
 
         internal static bool Passing(string field) => s_Own.Contains(field);
 
@@ -1093,10 +1132,13 @@ namespace Instachange
             { "Folded diamond", new double[] { 370, 580 } }, { "Folded diamond, other side", new double[] { 370, 580 } }, { "Partial cloverleaf A", new double[] { 740, 1080 } },
             { "Partial cloverleaf A, two ramps a side", new double[] { 740, 1080 } }, { "Partial cloverleaf B", new double[] { 740, 1080 } }
         };
+        private static double[] Usual(Recipe type) => type != null && s_Across.TryGetValue(type.name, out var known) ? known : new double[] { type == null ? 480 : 300, 2000 };
+        /// <summary>The least that real roads allow, also while tight bends are.</summary>
+        public static double Realistic(Recipe type) => Usual(type)[0];
         /// <summary>The least and the most of that slider. Without a type it is for the crossing of two highways. A new type works without a line above, only with a slider that is too long.</summary>
         public static double[] Across(Recipe type)
         {
-            var r = type != null && s_Across.TryGetValue(type.name, out var known) ? known : new double[] { type == null ? 480 : 300, 2000 };
+            var r = Usual(type);
             return !Tight ? r : new[] { type == null ? 320 : s_Tightest.TryGetValue(type.name, out double least) ? least : Math.Round(r[0] * 0.07) * 10, r[1] };
         }
         /// <summary>The same small end with tight bends.</summary>

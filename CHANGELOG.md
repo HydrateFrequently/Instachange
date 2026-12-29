@@ -1,3 +1,9 @@
+# What is new in 0.2.1
+
+- Every type starts at the smallest size that real roads have.
+- The size stays the same while you look for a place. It changes only where the land leaves no room.
+- **Size** can be locked. A locked size holds while you move, turn and connect. Only a change that needs another size moves it.
+
 # What is new in 0.2.0
 
 Instachange is now called **Parametric Interchanges**. It is the same mod: your subscription stays.

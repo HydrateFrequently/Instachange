@@ -1741,8 +1741,8 @@ internal static class ToolTest
                     before = icon;
                 }
             }
-            // Once the player shapes it otherwise, or another type is picked, the square has no say any more. A size beside it belongs to the shape.
-            var e = Pick("Turbine"); var o = Aim.At(flat, new V(), e); Check(e.Like(o) == null, "without a click"); var square = Preset.Of("Turbine").First(p => p.name == "Round"); e.Take(square); e.Fix("flyover_lead", 60); Check(e.Like(o) != null, "a size beside it"); var back = e.Keep(); e.Fix("sweep_roundness", 40); Check(e.Like(o) == null, "the size of the square is another"); back(); Check(e.Like(o) != null, "taken back"); e.Across = 1200; Check(e.Like(o) == null, "another size"); back(); e.FreeAll(); Check(e.Like(o) == null, "reset"); back(); e.Pick(e.type); Check(e.Like(o) == null, "picked again");
+            // Once the player shapes it otherwise, or another type is picked, the square has no say any more. A size beside it belongs to the shape. A type begins as its own first square, and does so again after a reset.
+            var e = Pick("Turbine"); var o = Aim.At(flat, new V(), e); Func<bool> begins = () => e.Like(o) is Preset.Shape s && s.start == Preset.Start("Turbine") && e.Is(Preset.Of("Turbine")[0]); Check(begins(), "without a click"); var square = Preset.Of("Turbine").First(p => p.name == "Round"); e.Take(square); e.Fix("flyover_lead", 60); Check(e.Like(o)?.start == null && e.Like(o) != null, "a size beside it"); var back = e.Keep(); e.Fix("sweep_roundness", 40); Check(e.Like(o) == null, "the size of the square is another"); back(); Check(e.Like(o) != null, "taken back"); e.Across = 1200; Check(e.Like(o) == null, "another size"); back(); e.FreeAll(); Check(begins(), "reset"); back(); e.Pick(e.type); Check(e.Like(o)?.start != null, "picked again");
         });
 
         // Owner, 28 December 2026: "I pressed low ring preset and got this result.", two long loops and no ring, at 84 degrees. A square gives the shape on its icon at other angles too, or none.
@@ -2620,7 +2620,9 @@ internal static class ToolTest
         foreach (string type in new[] { "Narrow Y", "Turbine", "Stack" }) Test("tool: all may change, and the search begins at what is shown, " + type, () =>
         {
             var city = new FakeCity(); Solving.game = city; var c = Pick(type); var a = Aim.At(city, new V(), c); var p = Plan(city, c, a, type, false); if (p == null) return;
-            Check(c.AskOn(a, p, false, 1)["begin_at"] == null, "not while the other sizes are held"); c.auto = true; c.LetGo(); var q = c.AskOn(a, p, false, 20); Check((q["begin_at"] as JObject)?.Count == p.used.Count, "all sizes that are shown");
+            Check(c.AskOn(a, p, false, 1)["begin_at"] == null, "not while the other sizes are held");
+            // The shape with which a type begins holds the place until a ramp or a level is changed by itself. From then on it is what is shown.
+            c.auto = true; c.LetGo(); Check(c.Like(a)?.start != null && c.AskOn(a, p, false, 1)["begin_at"] == null, "it stays near to how it begins"); typeof(Choice).GetField("m_Square", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).SetValue(c, null); c.LetGo(); var q = c.AskOn(a, p, false, 20); Check((q["begin_at"] as JObject)?.Count == p.used.Count, "all sizes that are shown");
             var near = Ask(city, q.ToString()); q.Remove("begin_at"); var far = Ask(city, q.ToString()); Check((bool)near["ok"] && (bool)far["ok"], "it fits"); double size(JObject r) => (double)Drawn.Of(r["plans"][0], a, c.rotation).across;
             Console.WriteLine($"       {type}: {size(near):0} m, from anywhere {size(far):0} m, before {p.across:0} m"); Check(size(near) < 1.25 * size(far), "not much larger than from anywhere");
         });
