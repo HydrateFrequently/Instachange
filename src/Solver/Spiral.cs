@@ -43,16 +43,16 @@ namespace RampSolver
         /// How far each turn may lie outside the one below, and how far apart the two directions on the circles are then: first what takes the least room, with every edge of a lower road right at the posts
         /// of the higher ones, and then wider and wider. The posts of a turn stand outside both directions of the one below, or between the two, and then the decks lie over each other like tiles.
         /// Third, by how much wider the bend is with which the bridge comes in: it crosses what leaves below it sooner then.
-        /// least: between the two directions, 0 when they share one road. over: how many turns lie over the lowest one, both: how many of them over one that has both directions.
+        /// least: between the two directions. over: how many turns lie over the lowest one, both: how many of them over one that has both directions.
         /// </summary>
-        internal static List<double[]> Tight(Limits l, int lanes, double least, int over, int both)
+        internal static List<double[]> Tight(Limits l, Highway h, double least, int over, int both)
         {
-            double w = l.Width(lanes), post = l.Post(new Track { kind = Kind.Main, width = w }, lanes); var r = new List<double[]>();
+            var one = h.whole; double w = Wide(l, h), post = one != null ? l.Post(new Track { street = one.street, all = w, allLanes = one.ahead + one.back }) : l.Post(new Track { kind = Kind.Main, width = w }, h.lanes); var r = new List<double[]>();
             for (int more = 0; more <= kWider; more++)
             {
                 double need = w / 2 + l.pillar + post + kSpare + more; for (int opens = 0; opens <= kOpens; opens += 20)
                 {
-                    if (least == 0 || both == 0) { r.Add(new[] { need, least, opens }); continue; }
+                    if (one != null || both == 0) { r.Add(new[] { need, least, opens }); continue; }
                     r.Add(new[] { least + need, least, opens }); r.Add(new[] { need, Math.Max(least, (both + 1) * need), opens });
                 }
             }
@@ -69,7 +69,8 @@ namespace RampSolver
         }
 
         /// <summary>Between the middles of the two directions on the circles: with more than one leg, a ramp has to fit between them where it leaves the inner one.</summary>
-        private static double Apart(Limits l, Highway h, int legs) { int lanes = Ramp(l, h); return legs < 2 ? h.gap : Math.Max(h.gap, (h.lanes + lanes) * l.lane / 2 + (l.Width(h.lanes) + l.Width(lanes)) / 2 + 2); }
+        private static double Apart(Limits l, Highway h, int legs) { int lanes = Ramp(l, h); return legs < 2 || h.whole != null ? h.gap : Math.Max(h.gap, (h.lanes + lanes) * l.lane / 2 + (l.Width(h.lanes) + l.Width(lanes)) / 2 + 2); }
+        private static double Wide(Limits l, Highway h) => h.whole?.width ?? l.Width(h.lanes);
         private static int Ramp(Limits l, Highway h) => Math.Max(1, Math.Min(h.lanes, l.RampLanes));
 
         private static string Say(FormattableString s) => kName + ": " + FormattableString.Invariant(s);
@@ -87,7 +88,7 @@ namespace RampSolver
             // The inner direction is the shorter one, so it is the steeper one.
             double wide = fall / (slope * 0.97); if (wide > inner) { if (site.set.Contains(kRadius) || wide > 200) return Say($"too steep to climb {height:0} m"); inner = wide; }
             Plan first = null, bad = null; double raise = 0; int tries = 0, other = 0; double swing = 0; h.middle.At(0, out double heading);
-            var room = Tight(l, h.lanes, Apart(l, h, legs.Count), over, (int)Math.Floor(last.up / kTurnAll + 1e-6));
+            var room = Tight(l, h, Apart(l, h, legs.Count), over, (int)Math.Floor(last.up / kTurnAll + 1e-6));
             for (int wide1 = 0; wide1 < room.Count && tries++ < kTries; wide1 += other > 0 || swing > 0 ? 0 : 1)
             {
                 double shift = room[wide1][0], wideGap = room[wide1][1];  foreach (var x in legs) x.hold = 0; Plan p = null; Meeting low = null;
@@ -150,17 +151,30 @@ namespace RampSolver
 
         private static Plan Lay(Site site, Highway h, double height, double all, double fall, double inner, double shift, double wide, double opens, double swing, double start, double longer, double raise, List<Leg> legs)
         {
-            var l = site.limits; var plan = site.Begin(kName); plan.winds = true; plan.lies[kHeight] = height; plan.lies[kRadius] = inner; double w = l.Width(h.lanes), c = shift / kTurnAll, stub = l.stubAngle; var last = legs[legs.Count - 1]; int lanes = Ramp(l, h);
+            var l = site.limits; var plan = site.Begin(kName); plan.winds = true; plan.lies[kHeight] = height; plan.lies[kRadius] = inner; var one = h.whole; double w = Wide(l, h), c = shift / kTurnAll, stub = l.stubAngle; var last = legs[legs.Count - 1]; int lanes = Ramp(l, h);
             Func<double, double> gap = a => { double t = Math.Max(0, Math.Min(1, a / 1.2)); return h.gap + (wide - h.gap) * t * t * (3 - 2 * t); };
             Func<double, double> round = a => inner + c * Math.Max(0, all - a) + opens * Math.Pow(Math.Max(0, 1 - Math.Max(0, a) / 1.6), 2), level = a => a <= 0 ? height : Math.Max(0, height - fall * a);
+            double end = one != null ? last.up : all; // on one road both directions go to the last leg, and what else goes down leaves it as a ramp that goes on around
             double before = (plan.stubs.TryGetValue(kBridge, out double own) ? own : l.leg) + kEase + longer, tail = kEase / inner / 2;
             // Down: from the bridge to its last leg. Up runs beside it, and ends sooner.
             var down = new Line(); var up = new Line(); down.Add(new V(), 0); down.Straight(before); double s0 = 0;
-            while (down.a < all + swing - tail) down.On(1 / round(down.a) * Math.Min(1, (s0 += kFine) / kEase));
+            while (down.a < end + swing - tail) down.On(1 / round(down.a) * Math.Min(1, (s0 += kFine) / kEase));
             for (int i = 0; i < down.p.Count && down.turned[i] < last.up + swing - tail; i++) up.Add(down.p[i] + V.Along(-down.turned[i] + Math.PI / 2) * gap(down.turned[i]), down.turned[i]);
-            down.Open(all + swing, 1 / round(all)); up.Open(last.up + swing, 1 / (round(last.up) + gap(last.up))); int bentDown = down.p.Count, bentUp = up.p.Count; down.Swing(all, 1 / round(all)); up.Swing(last.up, 1 / (round(last.up) + gap(last.up)));
+            down.Open(end + swing, 1 / round(end)); up.Open(last.up + swing, 1 / (round(last.up) + gap(last.up))); int bentDown = down.p.Count, bentUp = up.p.Count; down.Swing(end, 1 / round(end)); up.Swing(last.up, 1 / (round(last.up) + gap(last.up)));
+            var ring = down; int bentRing = bentDown, parts = 0; double rimUp = (h.lanes + lanes) * l.lane / 2;
+            if (one != null)
+            {
+                Func<bool, double> rim = isUp => isUp != site.turned ? one.Rim(plan, one.backAt, one.back) : one.Rim(plan, one.aheadAt, one.ahead); rimUp = rim(true);
+                if (all > end)
+                {
+                    // Ramps on the two sides of one road leave and join it at the same place, or well apart.
+                    double at = end + swing - 0.2, from1 = at, room = Whole.kApart * 1.1; for (double by = 0; by < 0.7 && legs.Any(x => x != last && Math.Abs(x.up + stub - at) * round(at) < room); by += 0.03) at = from1 - by;
+                    var near = legs.Where(x => x != last).OrderBy(x => Math.Abs(x.up + stub - at)).First(); if (Math.Abs(near.up + stub - at) * round(at) < room) at = near.up + stub;
+                    parts = down.turned.FindIndex(x => x >= at); ring = new Line(); ring.Add(down.p[parts] + V.Along(-down.turned[parts] - Math.PI / 2) * rim(false), down.turned[parts] + stub); ring.Straight(round(ring.a) * Math.Sin(stub)); while (ring.a < all - tail) ring.On(1 / round(ring.a)); ring.Open(all, 1 / round(all)); bentRing = ring.p.Count;
+                }
+            }
             // The middle is that of the lowest turn.
-            V o = new V(); int many = 0; for (int i = 0; i < bentDown; i++) if (down.turned[i] > 0.4 && down.turned[i] > all - kTurnAll && down.turned[i] < all - 0.4) { o += down.p[i] + V.Along(-down.turned[i] - Math.PI / 2) * round(down.turned[i]); many++; } o = o * (1.0 / Math.Max(1, many));
+            V o = new V(); int many = 0; for (int i = 0; i < bentRing; i++) if (ring.turned[i] > 0.4 && ring.turned[i] > all - kTurnAll && ring.turned[i] < all - 0.4) { o += ring.p[i] + V.Along(-ring.turned[i] - Math.PI / 2) * round(ring.turned[i]); many++; } o = o * (1.0 / Math.Max(1, many));
             double far = round(0) + wide + w; h.middle.At(0, out double heading); double turn = heading + (site.turned ? Math.PI : 0) - start;
             Func<V, V> put = q => (q - o).Turn(turn); double land = 0;
             // The circles stand on the highest land that is below them, and each leg comes down to the land where it is.
@@ -171,14 +185,14 @@ namespace RampSolver
             // Each leg: up and down side by side, and down has to come out from under the turns above.
             foreach (var x in legs)
             {
-                bool mainUp = x == last, mainDown = x.down == all; Line a = mainUp ? up : new Line(), b = mainDown ? down : new Line(); int ia = bentUp - 1, ib = bentDown - 1, swung = down.p.Count - bentDown;
-                if (!mainUp) ia = Off(a, up, x.up + stub, (h.lanes + lanes) * l.lane / 2, x.up); if (!mainDown) { double too = x == last ? swing : 0; ib = Off(b, down, x.down + too + stub, (h.lanes + lanes) * l.lane / 2, x.down + too); swung = b.p.Count; b.Swing(x.down, 1 / round(x.down)); swung = b.p.Count - swung; }
-                V way = V.Along(-x.up), right = V.Right(-x.up); V ea = a.End, eb = b.End; double Ga = level(mainUp ? x.up + swing : x.up + stub), gb = level(x.down + (mainDown || x == last ? swing : 0) + (mainDown ? 0 : stub));
+                bool mainUp = x == last, mainDown = one != null ? x == last : x.down == all, goesOn = !mainDown && x.down == all; Line a = mainUp ? up : new Line(), b = mainDown ? down : goesOn ? ring : new Line(); int ia = bentUp - 1, ib = goesOn ? parts : bentDown - 1, swung = down.p.Count - bentDown;
+                if (!mainUp) ia = Off(a, up, x.up + stub, rimUp, x.up); if (goesOn) swung = 0; else if (!mainDown) { double too = x == last ? swing : 0; ib = Off(b, ring, x.down + too + stub, ring == down ? (h.lanes + lanes) * l.lane / 2 : lanes * l.lane, x.down + too); swung = b.p.Count; b.Swing(x.down, 1 / round(x.down)); swung = b.p.Count - swung; }
+                V way = V.Along(-x.up), right = V.Right(-x.up); V ea = a.End, eb = b.End; double Ga = level(mainUp ? x.up + swing : x.up + stub), gb = level(x.down + (mainDown || x == last ? swing : 0) + (mainDown || goesOn ? 0 : stub));
                 // Until down is out from under everything. All in metres along the leg.
                 double sb = eb.Dot(way), sa = ea.Dot(way), beside = (eb - o).Dot(right * -1), clear = o.Dot(way) + Math.Sqrt(Math.Max(0, far * far - beside * beside)) + 10; double steepUp = (mainUp ? l.highwaySlope : l.rampSlope) * 0.93, steepDown = (mainDown ? l.highwaySlope : l.rampSlope) * 0.93, easyUp = fall / (round(x.up) + wide), easyDown = fall / round(x.down);
                 if (mainUp && x.hold > 0) easyUp = 0;
                 Ga -= mainUp ? easyUp * (up.p.Count - bentUp) * kFine : 0; gb -= easyDown * swung * kFine;
-                double apart = (eb - ea).Dot(right) - h.gap, over = Math.Abs(apart) < 0.3 ? 0 : Math.Sqrt(6 * Math.Abs(apart) * Math.Min(l.legBend, 400));
+                double apart = (eb - ea).Dot(right) - (one != null && x != last ? Math.Max(h.gap, l.Width(lanes) + 8) : h.gap), over = Math.Abs(apart) < 0.3 ? 0 : Math.Sqrt(6 * Math.Abs(apart) * Math.Min(l.legBend, 400));
                 double ends = Math.Max(Math.Max(sa + kBeside + x.hold + Ga / steepUp, sb + kBeside + gb / steepDown) + 2 * kSoft, Math.Max(clear, sb + 70) + over + l.leg); string name = kLeg + x.number; if (plan.stubs.TryGetValue(name, out own)) ends = Math.Max(ends, ends + own - l.leg);
                 double fromA = sa, fromB = sb; Func<bool, double, double> sinks = (isUp, s) => { s -= isUp ? fromA : fromB; return (isUp ? Ga : gb) - (isUp ? easyUp : easyDown) * Math.Min(s, kBeside) - (isUp ? steepUp : steepDown) * Math.Max(0, s - kBeside - (isUp ? x.hold : 0)); };
                 for (double most = ends + kFollow; plan.land != null && ends < most; ends += 20) { var q = way * (ends - 2 * kSoft) + right * ea.Dot(right); if (ground(q) >= Math.Max(sinks(true, ends - 2 * kSoft), sinks(false, ends - 2 * kSoft))) break; }
@@ -188,7 +202,7 @@ namespace RampSolver
                 foreach (bool isUp in new[] { true, false })
                 {
                     var q = isUp ? a : b; bool main = isUp ? mainUp : mainDown; double grade = isUp ? steepUp : steepDown;
-                    if (main) foreach (double t in q.turned.Take(isUp ? bentUp : bentDown)) q.y.Add(level(t));
+                    if (main || goesOn && !isUp) foreach (double t in q.turned.Take(isUp ? bentUp : main ? bentDown : bentRing)) q.y.Add(level(t));
                     int bent = q.y.Count, five = (int)(kStep / kFine); double g0 = 0, g1 = bent < q.p.Count ? ground(q.p[bent]) : 0;
                     for (int i = bent; i < q.p.Count; i++) { int n = (i - bent) % five; if (n == 0) { g0 = g1; g1 = ground(q.p[Math.Min(q.p.Count - 1, i + five)]); } q.y.Add(Math.Max(g0 + (g1 - g0) * n / five, sinks(isUp, q.p[i].Dot(way)))); }
                     for (int i = Math.Max(1, bent); i < q.y.Count; i++) q.y[i] = Math.Max(q.y[i], q.y[i - 1] - grade * kFine); for (int i = q.y.Count - 2; i >= bent; i--) q.y[i] = Math.Max(q.y[i], q.y[i + 1] - grade * kFine);
@@ -197,17 +211,19 @@ namespace RampSolver
             // Softly over each change of slope. A ramp begins at the height of the road that it leaves.
             foreach (var x in lines.ToList()) Soft(x.Item2.y);
             var tracks = new Dictionary<string, Track>(); var starts = new Dictionary<string, double>();
-            foreach (var x in lines.OrderBy(x => x.Item1[0] == 'A' ? 0 : 1))
+            foreach (var x in lines.OrderBy(x => x.Item1[0] == 'A' ? 0 : x.Item2 == ring ? 1 : 2))
             {
                 bool main = x.Item1[0] == 'A', back = x.Item3; var p = x.Item2.p.Select(put).ToList(); var y = x.Item2.y.Select(v => v + land).ToList();
                 if (back) { p.Reverse(); y.Reverse(); }
-                var t = Track.Through(x.Item1, main ? Kind.Main : Kind.Ramp, p, kStep, y); t.lanes = main ? h.lanes : lanes; t.width = l.Width(t.lanes); t.radius = main ? inner + (x.Item3 ? h.gap : 0) : 1e9; plan.Add(t, 0); plan.goes[t.name] = x.Item4.number; tracks[x.Item1] = t; if (main) { t.first = -t.Length / 2; plan.begins[t.name] = put(V.Along(0) * (before - kEase) + (x.Item3 ? V.Along(Math.PI / 2) * h.gap : new V())); continue; }
-                var host = tracks[x.Item3 ? Up(site) : Down(site)]; var line = x.Item3 ? up : down; double along = 0; for (int i = 1; i <= x.Item5; i++) along += (line.p[i] - line.p[i - 1]).Length; double station = back ? host.Last - along : host.first + along;
+                var t = Track.Through(x.Item1, main ? Kind.Main : Kind.Ramp, p, kStep, y); t.lanes = main ? h.lanes : lanes; t.width = l.Width(t.lanes); t.radius = main ? inner + (x.Item3 ? h.gap : 0) : 1e9; plan.Add(t, 0); plan.goes[t.name] = x.Item4.number; tracks[x.Item1] = t; if (main && one != null) { bool on = x.Item1 == "A+"; t.both = true; t.lanes = on ? one.ahead : one.back; t.beside = on ? one.aheadAt : one.backAt; t.rim = one.Rim(plan, t.beside, t.lanes); t.width = one.width - 2 * t.beside; t.all = one.width; t.allLanes = one.ahead + one.back; t.street = one.street; }
+                bool around = !main && x.Item2 == ring; if (around) { t.collector = true; t.radius = inner; plan.rounds[t.name] = ring.turned[0]; }
+                if (main) { t.first = -t.Length / 2; plan.begins[t.name] = put(V.Along(0) * (before - kEase) + (x.Item3 ? V.Along(Math.PI / 2) * h.gap : new V())); continue; }
+                bool under = !x.Item3 && !around && ring != down; var host = tracks[x.Item3 ? Up(site) : under ? lines.First(z => z.Item2 == ring).Item1 : Down(site)]; var line = x.Item3 ? up : under ? ring : down; double along = 0; for (int i = 1; i <= x.Item5; i++) along += (line.p[i] - line.p[i - 1]).Length; double station = back ? host.Last - along : host.first + along;
                 int far70 = Math.Min(t.Count - 1, (int)(70 / t.step)); double lift = host.Height(station + (back ? -1 : 1) * far70 * t.step) - t.y[back ? t.Count - 1 - far70 : far70]; for (int i = 0; i < t.Count; i++) { double s = (back ? t.Count - 1 - i : i) * t.step; t.y[i] = s < 70 ? host.Height(station + (back ? -s : s)) : t.y[i] + lift * Math.Max(0, 1 - (s - 70) / 60); }
-                t.heading[back ? t.Count - 1 : 0] = host.heading[host.Index(station)] + stub; // the first metres are straight
-                if (back) plan.Attach(t, null, 0, host, station, Side.Right, Side.Right); else plan.Attach(t, host, station, null, 0, Side.Left);
+                int tip = back ? t.Count - 1 : 0; t.heading[tip] += Track.Wrap(host.heading[host.Index(station)] + (around ? -stub : stub) - t.heading[tip]); // the first metres are straight
+                if (back) plan.Attach(t, null, 0, host, station, Side.Right, Side.Right); else plan.Attach(t, host, station, null, 0, around ? Side.Right : Side.Left);
             }
-            plan.highest = Math.Max(plan.highest, site.set.Contains("max_height") ? 0 : 1000); plan.ways.Add("A+ to A+"); plan.ways.Add("A- to A-"); return plan;
+            if (one != null) plan.begins["A+-"] = (plan.begins["A+"] + plan.begins["A-"]) * 0.5; plan.highest = Math.Max(plan.highest, site.set.Contains("max_height") ? 0 : 1000); plan.ways.Add("A+ to A+"); plan.ways.Add("A- to A-"); return plan;
         }
 
         /// <summary>Begins a line beside another one, where that has turned so far, on the outer side and straight on in a direction. Gives where that is.</summary>
@@ -222,10 +238,13 @@ namespace RampSolver
             for (int i = 0; i < n; i++) { int k = Math.Min(r, Math.Min(i, n - 1 - i)); y[i] = (sum[i + k + 1] - sum[i - k]) / (2 * k + 1); }
         }
 
+        /// <summary>Whether a road goes around the circles: the highway, and the ramp that goes on below it.</summary>
+        internal static bool Winds(Plan plan, Track t) => t.kind == Kind.Main || plan.rounds.ContainsKey(t.name);
+
         /// <summary>Where the road lies over itself: one meeting for each turn between the two, upper road first.</summary>
         internal static void Meet(Plan plan, List<Meeting> to)
         {
-            var own = plan.tracks.Where(t => t.kind == Kind.Main).ToList();
+            var own = plan.tracks.Where(t => Winds(plan, t)).ToList();
             foreach (var a in own) foreach (var b in own)
             {
                 double near = (a.width + b.width) / 2 + 1.5; var found = new SortedDictionary<int, List<KeyValuePair<int, int>>>();
@@ -235,7 +254,7 @@ namespace RampSolver
                     for (int j = 0; j < b.Count; j++)
                     {
                         if (a.y[i] < b.y[j] + 0.1) continue; double x = a.p[i].x - b.p[j].x, z = a.p[i].z - b.p[j].z, d = x * x + z * z; if (d > near * near) continue;
-                        int k = (int)Math.Round((Turned(b, j) - Turned(a, i)) / kTurnAll); if (k < 1) continue; if (!least.TryGetValue(k, out var was) || d < was.Key) least[k] = new KeyValuePair<double, int>(d, j);
+                        int k = (int)Math.Round((Turned(plan, b, j) - Turned(plan, a, i)) / kTurnAll); if (k < 1) continue; if (!least.TryGetValue(k, out var was) || d < was.Key) least[k] = new KeyValuePair<double, int>(d, j);
                     }
                     foreach (var x in least) { if (!found.TryGetValue(x.Key, out var l)) found[x.Key] = l = new List<KeyValuePair<int, int>>(); l.Add(new KeyValuePair<int, int>(i, x.Value.Value)); }
                 }
@@ -248,7 +267,7 @@ namespace RampSolver
         }
 
         /// <summary>How far the road has turned from the bridge down to a place, always counted as more.</summary>
-        private static double Turned(Track t, int i) => Math.Abs(t.heading[i] - t.heading[t.y[0] > t.y[t.Count - 1] ? 0 : t.Count - 1]);
+        private static double Turned(Plan plan, Track t, int i) => (plan.rounds.TryGetValue(t.name, out double at) ? at : 0) + Math.Abs(t.heading[i] - t.heading[t.y[0] > t.y[t.Count - 1] ? 0 : t.Count - 1]);
 
         /// <summary>The ends that are there to pull: that of the bridge, and one for each leg.</summary>
         internal static void Tips(Plan plan)

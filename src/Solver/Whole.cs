@@ -32,7 +32,7 @@ namespace RampSolver
         /// further out, by the sidewalk, so that their edges are the same too. From the outer lane the ramp's edge came out from under the sidewalk about 10 m on, and there the
         /// game refused all such joints on the ground as InvalidShape (2026-12-26).
         /// </summary>
-        private double Rim(Plan plan, double beside, int n) => street ? Math.Max((n - 1) * lane / 2, width / 2 - beside - plan.limits.Width(1) / 2) : (n - 1) * lane / 2;
+        internal double Rim(Plan plan, double beside, int n) => street ? Math.Max((n - 1) * lane / 2, width / 2 - beside - plan.limits.Width(1) / 2) : (n - 1) * lane / 2;
 
         /// <summary>The two directions as tracks of a plan.</summary>
         internal Track[] Lay(Highway h, Plan plan, double rank)

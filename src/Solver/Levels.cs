@@ -52,7 +52,7 @@ namespace RampSolver
             for (int i = 0; i < all.Count; i++)
                 for (int j = 0; j < i; j++)
                 {
-                    if (plan.winds && all[i].kind == Kind.Main && all[j].kind == Kind.Main) continue; // see below
+                    if (plan.winds && Spiral.Winds(plan, all[i]) && Spiral.Winds(plan, all[j])) continue; // see below
                     // The two directions of one highway may lie right beside each other: they count as crossing only where they really overlap.
                     Track a = all[i], b = all[j]; double near = (a.width + b.width) / 2 + (Plan.Opposite(a, b) ? -0.5 : 1.5);
                     if (box[i][0] > box[j][2] + near || box[j][0] > box[i][2] + near || box[i][1] > box[j][3] + near || box[j][1] > box[i][3] + near) continue;
@@ -61,7 +61,7 @@ namespace RampSolver
                 }
             if (plan.winds) Spiral.Meet(plan, r);
             // A road beside a highway has its height all along, also where the two are apart.
-            foreach (var t in all.Where(t => t.collector))
+            foreach (var t in all.Where(t => t.collector && !plan.winds))
             {
                 var host = plan.Out(t)?.host; if (host == null) continue; var beside = new List<Meeting>(); Pair(plan, t, host, t.p.Max(q => (host.At(host.Nearest(q), out _) - q).Length) + 5, beside);
                 foreach (var m in beside) { m.same = m.aside = true; r.Add(m); }
