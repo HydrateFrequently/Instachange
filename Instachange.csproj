@@ -3,7 +3,7 @@
   <PropertyGroup>
     <TargetFramework>net48</TargetFramework>
     <OutputType>Library</OutputType>
-    <LangVersion>latest</LangVersion>
+    <LangVersion>12.0</LangVersion>
     <AssemblyName>Instachange</AssemblyName>
     <RootNamespace>Instachange</RootNamespace>
     <Version>0.2.0</Version>
