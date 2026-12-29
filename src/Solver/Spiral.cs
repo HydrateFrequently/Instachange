@@ -12,7 +12,7 @@ namespace RampSolver
     internal static class Spiral
     {
         public const string kName = "Spiral", kJoins = "climb", kHeight = "climb_height", kRadius = "spiral_radius", kTurn = "exit_angle";
-        private const double kStep = 5, kEase = 50, kSoft = 60, kOut = 40, kSpare = 2, kWider = 24, kTurnAll = 2 * Math.PI;
+        private const double kStep = 5, kEase = 50, kSoft = 40, kOut = 50, kSpare = 2, kWider = 60, kLonger = 100, kTurnAll = 2 * Math.PI;
 
         public static IEnumerable<Recipe> All()
         {
@@ -21,7 +21,7 @@ namespace RampSolver
                 name = kName, about = "a highway that winds up in circles, for a high bridge with little land before it", joins = kJoins, least = -1e9, most = 1e9, layers = new int[0], build = Build,
                 knobs = new[]
                 {
-                    new Knob(kHeight, 15, 40, 60, "from the low end to the high end") { preset = true },
+                    new Knob(kHeight, 20, 40, 60, "from the low end to the high end") { preset = true },
                     new Knob(kRadius, 65, 65, 200, "bend of the lowest and tightest turn") { preset = true },
                     new Knob(kTurn, 0, 0, 359, "degrees from the way in to the way out") { preset = true, hard = true },
                 }
@@ -45,17 +45,25 @@ namespace RampSolver
                 double run = all * inner + shift * all * all / (2 * kTurnAll); if (height / (run + 2 * kOut - kSoft) > slope) { if (n < 12) continue; return FormattableString.Invariant($"{kName}: too steep to climb {height:0} m"); }
                 if (height / all * kTurnAll < l.clear * 1.02 && all > kTurnAll * 0.9) return FormattableString.Invariant($"{kName}: a turn climbs only {height / all * kTurnAll:0.#} m, and it has to pass {l.clear:0.#} m over itself");
                 // Where the way in runs out under the higher turns, those have to bridge both of its directions at once. The further out they lie, the more squarely they cross it.
-                Plan first = null; for (double more = 0; more <= kWider; more += 1) { var p = Lay(site, h, heading, height, all, r0, shift + more); if (over < 2 && all < kTurnAll * 0.9) return p; Levels.Again(p); if (Solver.Spans(p) == null) return p; first = first ?? p; } return first;
+                Plan first = null, bad = null; for (double more = 0; more <= kWider; more += 1) { Plan p = null;
+                    // Each direction ends at a pillar, so the way out goes on until none of those would stand on the way in.
+                    for (double on = 0; on <= kLonger; on += 10) { p = Lay(site, h, heading, height, all, r0, shift + more, on); Levels.Again(p); if (Stands(p)) break; }
+                    if (over < 2 && all < kTurnAll * 0.75) return p; if (Solver.Spans(p) != null) { bad = bad ?? p; continue; } if (Solver.OnRoads(Solver.Bits(p)) == 0) return p; first = first ?? p; } return first ?? bad;
             }
         }
 
-        private static Plan Lay(Site site, Highway h, double heading, double height, double all, double r0, double shift)
+        private static bool Stands(Plan p)
+        {
+            foreach (var t in p.tracks.Where(t => t.kind == Kind.Main)) { int i = Climbs(t) ? t.Count - 1 : 0; Solver.Free(p, t, out var wide); if (!wide[i]) return false; } return true;
+        }
+
+        private static Plan Lay(Site site, Highway h, double heading, double height, double all, double r0, double shift, double on)
         {
             var l = site.limits; var plan = site.Begin(kName); plan.winds = true; double c = shift / kTurnAll, w = l.Width(h.lanes), far = r0 + shift * all / kTurnAll + h.gap / 2 + w;
             // The way in has to come out from under the higher turns. The way out leaves on the outside.
             double low = all > kTurnAll * 0.9 ? Math.Sqrt(Math.Max(0, far * far - (r0 - h.gap / 2 - w / 2) * (r0 - h.gap / 2 - w / 2))) : 0; Func<string, double> leg = end => Math.Max(30, plan.stubs.TryGetValue("A_" + end, out double own) ? own : l.leg);
             bool swap = site.turned; // in the mirror the highway is driven the other way: its low end stays where the way in is
-            double before = low + leg(swap ? "ahead" : "behind"), after = kOut + leg(swap ? "behind" : "ahead");
+            double before = low + leg(swap ? "ahead" : "behind"), after = kOut + on + leg(swap ? "behind" : "ahead");
             // The bend goes over from straight to round and back within kEase metres, half of them before the round part.
             var p = new List<V>(); var turned = new List<double>(); V at = new V(); double a = 0, s = 0; const double kFine = 1; double round = 0;
             Func<double, double> bend = x => 1 / (r0 + c * Math.Max(0, Math.Min(all, x)));
