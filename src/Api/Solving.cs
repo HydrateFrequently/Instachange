@@ -49,7 +49,7 @@ namespace Instachange
             if (start != null)
             {
                 // The smallest shape with other lanes, at another angle or with a size that the player has set. That can be smaller than what is near to the icon, but the search misses it now and then.
-                var near = icon == null ? null : await Open(question, icon, stop, later).ConfigureAwait(false); var small = JObject.Parse(question); start.Smallest(small); small["seconds"] = kSmall; var least = await Best(small, stop, later).ConfigureAwait(false);
+                var near = icon == null ? null : await Open(question, icon, stop, later).ConfigureAwait(false); var small = JObject.Parse(question); start.Smallest(small); small["seconds"] = near == null ? kSmall : kSmaller; var least = await Best(small, stop, later).ConfigureAwait(false);
                 Func<JObject, double> across = x => (double)x["across_m"] + ((bool)x["steeper"] ? 1e5 : 0); return near == null || least != null && across(least) < across(near) * 0.98 ? least ?? near : near;
             }
             var q = JObject.Parse(question); q["nearest"] = false; if (icon == null) return await Best(q, stop, later).ConfigureAwait(false);
@@ -59,7 +59,8 @@ namespace Instachange
             q["seconds"] = 3; var last = await Best(q, stop, later).ConfigureAwait(false); return last != null && Alike(q, icon, last) ? last : null;
         }
 
-        private const double kSmall = 1.5;
+        /// <summary>So long it looks for the smallest shape, and so long when it has one already that is nearly as small: the player waits for it.</summary>
+        private const double kSmall = 1.5, kSmaller = 0.4;
 
         private static async Task<JObject> Best(JObject question, CancellationToken stop, bool later)
         {

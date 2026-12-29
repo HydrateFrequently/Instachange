@@ -601,7 +601,7 @@ namespace Instachange
         /// <summary>While nothing else is looked for, looks which squares of the panel fit. The shape of one that is clicked later is known then.</summary>
         private void Suit()
         {
-            if (!m_Advanced || m_Aim == null || m_Dragged != null || m_TurnFrom != null || m_Relax || m_Planner.Busy || Now < m_SuitsNext) return; m_SuitsNext = Now + 0.25f;
+            if (!(m_Advanced || m_Placed) || m_Aim == null || m_Dragged != null || m_TurnFrom != null || m_Relax || m_Planner.Busy || Now < m_SuitsNext) return; m_SuitsNext = Now + 0.25f;
             string told = choice.Told(); if (told != m_SuitsFor || m_SuitsAt != m_Aim)
             {
                 m_SuitsFor = told; m_SuitsAt = m_Aim; m_Suiting = Preset.Of(choice.IsMixed ? m_Prefab?.tile.type : choice.type?.name).Where(x => x.Fits(choice, m_Aim)).Select(x => new KeyValuePair<Preset, Preset.Shape>(x, choice.Like(x, m_Aim))).Where(x => x.Value != null).ToList();

@@ -2,6 +2,7 @@
 # Repeats pulls and other changes that were recorded in the game (src/Test/Reel.cs) with the real tool of two builds, and says where the second one is worse than the first. Needs the .NET SDK 8, or a newer one with DOTNET_ROLL_FORWARD=Major, and python3, not the game.
 #   tests/replay.sh <commit before> <commit after, or . for the files as they are> <recorded: pull-*.json, change-*.json ...>
 # TUNE="room=0" sets a slider of the tuning window in both builds, where they have it.
+# LOOK=0 presses buttons of the panel at once instead of two seconds after the interchange stands. ONLY_BUILD=1 builds both in REPLAY_WORK and runs nothing. SAY=1 tells the sizes before and after each pull.
 # REPLAY_MODE=session makes them one on top of the other, as they were played: that finds states that nothing gets out of. Then nothing is repeated, because each run goes its own way.
 # The recordings hold the land of somebody's city, so they never go into the repository. A pull that looks worse is repeated before it counts. Ends with 1 when something got worse, with 2 when only this script failed on some.
 set -euo pipefail
@@ -15,7 +16,7 @@ X
   (cd "$work/$1" && dotnet build -c Release -v quiet -nologo -o bin s.csproj 1>&2)
 }
 build before "$before"; build after "$after"
-both() { dotnet "$work/before/bin/s.dll" "$mode" "$@" >> "$work/before.txt" & dotnet "$work/after/bin/s.dll" "$mode" "$@" >> "$work/after.txt" & wait; } # side by side, so that both have the same computer
+[ -n "${ONLY_BUILD:-}" ] && exit 0; both() { dotnet "$work/before/bin/s.dll" "$mode" "$@" >> "$work/before.txt" & dotnet "$work/after/bin/s.dll" "$mode" "$@" >> "$work/after.txt" & wait; } # side by side, so that both have the same computer
 rm -f "$work/before.txt" "$work/after.txt"; both "${files[@]}"
 [ "$mode" = session ] || for again in 1 2; do mapfile -t worse < <(python3 "$here/tests/Replay/compare.py" "$work/before.txt" "$work/after.txt" --names); [ ${#worse[@]} -gt 0 ] || break; some=(); for f in "${files[@]}"; do for w in "${worse[@]}"; do case "$f" in *"$w"*) some+=("$f");; esac; done; done; both "${some[@]}"; done
 echo "Lines of both: $work/before.txt, $work/after.txt"; python3 "$here/tests/Replay/compare.py" "$work/before.txt" "$work/after.txt"
