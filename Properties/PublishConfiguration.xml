@@ -13,7 +13,7 @@ Interchanges made easy and elegant. Build entire highway networks in under an ho
 Formerly called Instachange. Pick one of 25 types and point at a place. The mod works out the ramps, bridges and heights for that spot, instead of stamping a ready-made shape.
 
 ## How to use it
-**[Read the guide](https://github.com/HydrateFrequently/Instachange/blob/main/docs/user-guide.pdf)** for the details. In short:
+**[Read the guide](https://github.com/HydrateFrequently/Parametric-Interchanges/blob/main/docs/user-guide.pdf)** for the details. In short:
 
 1. Open the road menu and choose the **Parametric Interchanges** tab. It unlocks together with the highways.
 2. Pick a type, or **Best fit** to let the mod choose.
@@ -65,13 +65,12 @@ Formerly called Instachange. Pick one of 25 types and point at a place. The mod 
 It sends nothing over the internet.
 
 ## Open source
-The source code is public, and problems can be reported there: https://github.com/HydrateFrequently/Instachange
+The source code is public, and problems can be reported there: https://github.com/HydrateFrequently/Parametric-Interchanges
 
 Parametric Interchanges is a fan project. It is not made or endorsed by Colossal Order or Paradox Interactive.
   </LongDescription>
   <Thumbnail Value="Properties/Thumbnail.png" />
-  <Screenshot Value="Properties/Screenshots/1-network.png" />
-  <Screenshot Value="Properties/Screenshots/2-panel.png" />
+  <Screenshot Value="Properties/Screenshots/1-ways-to-edit.png" />
   <Screenshot Value="Properties/Screenshots/3-connect.png" />
   <Screenshot Value="Properties/Screenshots/4-interchange.png" />
   <Tag Value="Code Mod" />
@@ -80,6 +79,6 @@ Parametric Interchanges is a fan project. It is not made or endorsed by Colossal
   <GameVersion Value="1.7.*" />
   <!-- At most 1000 characters. -->
   <Disclosure>The mod's code and texts were written with Claude, an AI model by Anthropic, directed by the author. The mod itself uses no AI.</Disclosure>
-  <ChangeLog Value="0.2.0: Instachange is now Parametric Interchanges&#10;&#10;- Curve a highway by pulling its end, and the ramps follow&#10;- One simple panel: place it, shape it on the map, then press Build&#10;- Undo, also for interchanges you have built&#10;- Six new types, like the diverging diamond and the dogbone&#10;- Presets: classic variations of each type with one click&#10;- Works on two-way highways and avenues, and sets the traffic rules&#10;&#10;Full list: https://github.com/HydrateFrequently/Instachange/blob/main/CHANGELOG.md" />
-  <ExternalLink Type="github" Url="https://github.com/HydrateFrequently/Instachange" />
+  <ChangeLog Value="0.2.0: Instachange is now Parametric Interchanges&#10;&#10;- Curve a highway by pulling its end, and the ramps follow&#10;- One simple panel: place it, shape it on the map, then press Build&#10;- Undo, also for interchanges you have built&#10;- Six new types, like the diverging diamond and the dogbone&#10;- Presets: classic variations of each type with one click&#10;- Works on two-way highways and avenues, and sets the traffic rules&#10;&#10;Full list: https://github.com/HydrateFrequently/Parametric-Interchanges/blob/main/CHANGELOG.md" />
+  <ExternalLink Type="github" Url="https://github.com/HydrateFrequently/Parametric-Interchanges" />
 </Publish>
