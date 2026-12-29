@@ -169,7 +169,7 @@ namespace Instachange
             m_Aim = null; m_Pointer = null; m_BuiltAt = null; Forget();
         }
 
-        protected override void OnStopRunning() { OptionsPage.Listening = false; m_Planner.Stop(); m_Joiner.Enabled = true; m_Steps.Clear(); if (m_Level != null) m_Undo.Land(m_Level, true); m_Level = null; m_Taking = null; Laid = null; m_Aim = null; m_Preview = m_Ghost = null; m_Placed = false; m_Dragged = null; m_TurnFrom = null; base.OnStopRunning(); }
+        protected override void OnStopRunning() { OptionsPage.Listening = false; m_Planner.Stop(); m_Joiner.Enabled = true; m_Steps.Clear(); Remade(); m_Taking = null; Laid = null; m_Aim = null; m_Preview = m_Ghost = null; m_Placed = false; m_Dragged = null; m_TurnFrom = null; base.OnStopRunning(); }
 
         public override void InitializeRaycast()
         {
@@ -180,7 +180,7 @@ namespace Instachange
         private static float Now => UnityEngine.Time.realtimeSinceStartup;
 
         /// <summary>The plans are for something else from now on.</summary>
-        private void Forget() { Changes(null); m_KindSaid = null; m_Patience.Stop(); m_Drawn = null; m_Reached = m_Else = null; m_Outline = null; m_Sketch.Forget(); m_SketchedAt = null; m_Wait.Stop(); m_Span.Stop(); m_Steady.Forget(); m_Apart.Forget(); m_ArrowsFrom = null; m_Planner.Stop(); m_Planner.ForgetMarks(); m_Marked = null; choice.LetGo(); choice.ForgetOwn(); choice.ForgetLanes(); m_Trials.Clear(); m_Steps.Clear(); m_Taking = null; Laid = null; m_Old = null; m_Asked = null; Change(); }
+        private void Forget() { Changes(null); m_KindSaid = null; m_Patience.Stop(); m_Drawn = null; m_Reached = m_Else = null; m_Outline = null; m_Sketch.Forget(); m_SketchedAt = null; m_Wait.Stop(); m_Span.Stop(); m_Steady.Forget(); m_Apart.Forget(); m_ArrowsFrom = null; m_Planner.Stop(); m_Planner.ForgetMarks(); m_Marked = null; choice.LetGo(); choice.ForgetOwn(); choice.ForgetLanes(); m_Trials.Clear(); m_Steps.Clear(); Remade(); m_Taking = null; Laid = null; m_Old = null; m_Asked = null; Change(); }
         private void Change() { m_Changed = true; m_MovedAt = Now; }
 
         // ---- what the panels show and set ----
@@ -400,6 +400,8 @@ namespace Instachange
         partial void NotBack(ref string marked);
         /// <summary>The one that is taken back once more, on land that is as before it already. When the game refuses that too, the land goes back to how it was made.</summary>
         private UndoSystem.Entry m_Level;
+        /// <summary>The interchange stays after all, also because the player picked something else meanwhile: its land comes back.</summary>
+        private void Remade() { if (m_Level != null) m_Undo.Land(m_Level, true); m_Level = null; }
         /// <summary>In a build with GameTest: something is pulled, let go or changed, and a frame has gone by. For how long the player waits, see src/Test/Waiting.cs.</summary>
         partial void Noted(string what);
         partial void Timed();
@@ -423,7 +425,7 @@ namespace Instachange
             {
                 // The old roads are laid on the land as it is now. Where that was raised or dug out for the interchange, the game may refuse them for it (owner, 29 December 2026: a Single point on raised land), so once more on the old land.
                 string marked = ""; NotBack(ref marked); if (m_Level == null && m_Undo.Land(one, false)) { Mod.log.Info("Undo: the game refuses it" + marked + ", so once more with the land as it was before"); m_Level = one; Laid = null; m_Frames = 0; return Clear(deps); }
-                if (m_Level != null) m_Undo.Land(one, true); m_Level = null; Mod.log.Warn($"Undo: the game refuses it{marked}, so {one.plan.type} stays"); end("UNDO_NOT"); return Clear(deps);
+                Remade(); Mod.log.Warn($"Undo: the game refuses it{marked}, so {one.plan.type} stays"); end("UNDO_NOT"); return Clear(deps);
             }
             m_Level = null; m_Undo.Taken(one, Laid); applyMode = ApplyMode.Apply; m_Seed++; end("UNDONE"); return DestroyDefinitions(m_Definitions, m_Barrier, deps);
         }

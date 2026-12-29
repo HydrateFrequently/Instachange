@@ -1294,13 +1294,13 @@ internal static class Checks
         return low.tool.Refused != null && low.tool.Over != null ? $"the mouse says {low.tool.Refused.title}, the panel {low.tool.Over}" : null;
     }
 
-    /// <summary>An interchange on raised land that is taken back while the game refuses the old roads on that land (owner, 29 December 2026). It is tried once more on the land as it was. When that is refused too, or another tool comes in between, the land is as the interchange made it.</summary>
+    /// <summary>An interchange on raised land that is taken back while the game refuses the old roads on that land (owner, 29 December 2026). It is tried once more on the land as it was. When that is refused too, or another tool or type is picked meanwhile, the land is as the interchange made it.</summary>
     private static string UndoOnOldLand()
     {
-        foreach (string how in new[] { "fits then", "never fits", "no land changed", "another tool" })
+        foreach (string how in new[] { "fits then", "never fits", "no land changed", "another tool", "another type" })
         {
             var p = new Player(new FakeCity()); var undo = p.Get<UndoSystem>("m_Undo"); undo.all.Clear(); undo.lands.Clear(); undo.raised = how != "no land changed"; p.Pick("Diamond"); if (!p.Place(new V())) return "not placed"; p.Rest(); p.tool.Set("build", 1); p.Run(1.0); if (undo.all.Count != 1) return $"{how}: not built"; p.Run(0.5);
-            p.tool.takes = () => how == "fits then" && undo.lands.Count == 1; p.tool.Set("undo", 1); if (how == "another tool") { p.Run(90); p.tool.End(); } else for (int i = 0; i < 400 && p.tool.Undoes == null; i++) p.Frame(); string did = string.Join(", ", undo.lands); int left = undo.all.Count; p.tool.takes = () => true;
+            p.tool.takes = () => how == "fits then" && undo.lands.Count == 1; p.tool.Set("undo", 1); if (how == "another tool") { p.Run(90); p.tool.End(); } else if (how == "another type") { p.Run(90); p.Pick("Stack"); p.Run(90); } else for (int i = 0; i < 400 && p.tool.Undoes == null; i++) p.Frame(); string did = string.Join(", ", undo.lands); int left = undo.all.Count; p.tool.takes = () => true;
             string want = how == "fits then" ? "before" : how == "no land changed" ? "" : "before, again"; if (did != want || left != (how == "fits then" ? 0 : 1)) return $"{how}: land {did}, {left} left to take back";
         }
         return null;
