@@ -1,22 +1,47 @@
 {
-  "since": "ca6b09c5",
+  "since": "626f762f",
   "new": [
-    { "what": "what failed in the test before publishing", "cases": [
-      "symmetry / Pinavia", "symmetry / Roundabout, three levels", "symmetry / Trumpet", "symmetry / Semi-directional T", "symmetry / Evenly split Y", "symmetry / Narrow Y", "symmetry / Full Y", "symmetry / Diamond", "symmetry / Single point (SPUI)", "symmetry / Diverging diamond", "symmetry / Double roundabout", "symmetry / Dogbone", "symmetry / Roundabout, two levels", "symmetry / Partial cloverleaf A", "symmetry / Partial cloverleaf B", "symmetry / Partial cloverleaf A, two ramps a side", "symmetry / Road cloverleaf", "symmetry / Folded diamond", "symmetry / Half diamond",
-      "waits / Turbine", "waits / Cloverstack", "waits / Evenly split Y",
-      "outer ramps / Cloverleaf with C-D roads", "outer ramps / Stack",
-      "presets / Turbine", "presets / Cloverstack", "presets / Stack", "presets / Three flyovers and a loop", "presets / Cloverleaf", "presets / Evenly split Y", "presets / Narrow Y", "presets / Full Y", "presets / Single point (SPUI)",
-      "undo / Single point on an avenue",
-      "panel / one size for all types",
-      "without the traffic mods / Single point (SPUI)", "without the traffic mods / Single point (SPUI) on a highway", "without the traffic mods / Single point (SPUI), taken back",
-      "types / Single point",
-      "roads there / Single point (SPUI) on a bend of 900 m, road with 3 lanes each way", "roads there / Single point (SPUI) on an avenue",
-      "options / Cloverleaf, lowered", "options / Diamond, raised inside a Pinavia", "options / Diamond, one lane through two of them",
-      "flip / Trumpet", "flip / Narrow Y",
-      "saved / save and load"
+    { "what": "what failed in the test of 29 December, on land that is put back after each case", "cases": [
+      "road ends / Turbine, road ends pulled to the side",
+      "editing / Three flyovers and a loop, edited",
+      "editing / Turbine, edited on uneven land",
+      "editing / Turbine, a long session",
+      "editing / Cloverstack, a long session",
+      "waits / Turbine",
+      "waits / Stack",
+      "waits / Cloverstack",
+      "waits / Cloverleaf",
+      "outer ramps / Cloverleaf",
+      "outer ramps / Turbine",
+      "presets / Turbine",
+      "presets / Cloverstack",
+      "presets / Stack",
+      "presets / Narrow Y",
+      "presets / Diverging diamond",
+      "elevation / Diamond",
+      "elevation / Turbine",
+      "elevation / Trumpet",
+      "joined ends / Cloverleaf, close ends join when it is placed",
+      "undo / Diamond where a medium road crosses",
+      "without the traffic mods / Road cloverleaf",
+      "roads there / Single point (SPUI) on a bend of 900 m, road with 3 lanes each way",
+      "roads there / Trumpet on a two-way highway with four lanes, now 5 lanes each way",
+      "roads there / Single point (SPUI) on an avenue",
+      "options / Diamond, roundabouts on both sides"
     ] },
-    { "what": "road ends join by themselves only close by and only with the option on", "cases": [ "joined ends / Cloverleaf, close ends join when it is placed" ] },
-    { "what": "the land no longer hides roads in the preview", "cases": [ "ditches / Diamond, roads show in the preview" ] },
-    { "what": "no crosswalks across a diverging diamond", "cases": [ "types / Diverging diamond", "without the traffic mods / Diverging diamond" ] }
+    { "what": "highways side by side, which did not run", "cases": [
+      "roads there / Trumpet, both directions side by side",
+      "roads there / Trumpet, both directions side by side, now 5 lanes",
+      "roads there / Trumpet, both directions side by side on a bend of 1500 m",
+      "roads there / Trumpet, both directions side by side on a bend of 1500 m, now 5 lanes",
+      "roads there / Cloverleaf, both directions side by side",
+      "roads there / Cloverleaf, both directions side by side, now 5 lanes",
+      "roads there / Cloverleaf, both directions side by side on a bend of 1500 m",
+      "roads there / Cloverleaf, both directions side by side on a bend of 1500 m, now 5 lanes"
+    ] },
+    { "what": "Undo on a hill, and one interchange on dug land", "cases": [
+      "undo / Diamond on a hill where a medium road crosses",
+      "options / Cloverleaf, on land that another one left"
+    ] }
   ]
 }

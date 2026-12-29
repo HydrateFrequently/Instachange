@@ -335,14 +335,17 @@ namespace Instachange
             // The plan: from node to node, whoever may go there.
             int n = plan.nodes.Count; var outs = new List<int>[n]; for (int i = 0; i < n; i++) outs[i] = new List<int>(); var known = plan.roads.Select(x => x.prefab).Distinct().ToDictionary(x => x, x => city.Named(x, out _)); var count = new int[n];
             foreach (var x in plan.roads) { count[x.from]++; count[x.to]++; outs[x.from].Add(x.to); if (known[x.prefab]?.oneway == false) outs[x.to].Add(x.from); }
-            var ends = Enumerable.Range(0, n).Where(i => count[i] == 1).ToList(); if (ends.Count == 0 && rules != null) ends = rules.meetings.Where(m => m.arms.Any(a => a.road < 0)).Select(m => m.node).Distinct().ToList(); // both directions begin at one node of a road that was there
+            var ends = Enumerable.Range(0, n).Where(i => count[i] == 1).ToList(); 
+            // Where both directions begin at one node of a two-way road that was there, that node is an end too: a trumpet on such a highway had no way from anywhere to anywhere (29 December 2026).
+            Func<int, string> leaves = i => (plan.roads.FirstOrDefault(x => x.from == i) ?? plan.roads.First(x => x.to == i)).track, enters = i => (plan.roads.FirstOrDefault(x => x.to == i) ?? plan.roads.First(x => x.from == i)).track;
+            if (rules != null) ends = ends.Concat(rules.meetings.Where(m => m.arms.Any(a => a.road < 0) && (ends.Count == 0 || count[m.node] == 2 && Rules.Back(leaves(m.node), enters(m.node)))).Select(m => m.node)).Distinct().ToList();
             var nodes = ends.ToDictionary(i => i, i => Find(city, plan.nodes[i].at)); var isEnd = new Dictionary<Id, int>(); foreach (var x in nodes) if (x.Value != null) isEnd[x.Value.id] = x.Key;
             // Where the end of the interchange lies on a road that the game made one with the old one, that road is the end.
             var roads = ends.Where(i => nodes[i] == null).Select(i => new { i, s = OnRoad(city, plan, i) }).Where(x => x.s != null).ToDictionary(x => x.i, x => x.s); var isRoad = roads.ToLookup(x => x.Value.id, x => x.Key);
             foreach (int from in ends)
             {
                 if (outs[from].Count == 0) continue; var meant = new HashSet<int> { from }; var next = new Queue<int>(meant); while (next.Count > 0) foreach (int k in outs[next.Dequeue()]) if (meant.Add(k)) next.Enqueue(k);
-                var to = ends.Where(k => k != from && meant.Contains(k) && !Rules.Back(plan.roads.First(x => x.from == from || x.to == from).track, plan.roads.First(x => x.from == k || x.to == k).track) && plan.roads.Any(x => x.to == k || known[x.prefab]?.oneway == false && x.from == k)).ToList(); r.ways += to.Count; if (nodes[from] == null && !roads.ContainsKey(from)) { r.cut.Add($"end {from} is not there"); continue; }
+                var to = ends.Where(k => k != from && meant.Contains(k) && !Rules.Back(leaves(from), enters(k)) && plan.roads.Any(x => x.to == k || known[x.prefab]?.oneway == false && x.from == k)).ToList(); r.ways += to.Count; if (nodes[from] == null && !roads.ContainsKey(from)) { r.cut.Add($"end {from} is not there"); continue; }
                 var had = new HashSet<Tuple<Id, bool>>(); var walk = new Queue<Tuple<Id, bool>>(); var reached = new HashSet<int>(); var stops = new List<string>(); // a road, and whether it is driven to its end
                 if (nodes[from] == null)
                 {
