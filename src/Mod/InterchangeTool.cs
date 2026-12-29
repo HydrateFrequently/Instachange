@@ -789,8 +789,8 @@ namespace Instachange
         {
             if (m_Bow is Bow b)
             {
-                // It bends as far as it can, as it would have in a slow pull. Where only the time ran out, the same place is tried once more: on a busy computer it stopped halfway otherwise, though all of it fits.
-                bool spent = m_Wait.Spent(Now), late = !b.again && (spent || First && !m_Short) && MayGoOn, half = !late && (MayGoOn || spent && b.tries == kTries) /* on a slow computer once, however late it is, or the whole pull is lost */ && b.tries-- > 0 && (b.to - b.from).Length > kBowTo; if (late || half) { if (late) b.again = true; else b.to = (b.from + b.to) * 0.5; m_Bow = b; b.back(); choice.Arch(m_DragPlan, b.end, m_Aim.at, b.to, b.end.value, true, null); choice.Stays(); m_Relax = m_Short = false; m_Trials.Clear(); Change(); m_MovedAt -= kRest; m_Wait.Begin(Now); return; }
+                // It bends as far as it can, as it would have in a slow pull. Where one curve doesn't fit all the way, it is tried with 70 % of the pull, then the half and a quarter, and with 60 % where the time leaves only one try: on a steep slope 60 to 70 % fits and the half does not (R's pull 195224). Where only the time ran out, the same place is tried once more: on a busy computer it stopped halfway otherwise, though all of it fits.
+                bool spent = m_Wait.Spent(Now), late = !b.again && (spent || First && !m_Short) && MayGoOn, half = !late && (MayGoOn || spent && b.tries == kTries) /* on a slow computer once, however late it is, or the whole pull is lost */ && b.tries-- > 0 && (b.to - b.from).Length > kBowTo; if (late || half) { if (late) b.again = true; else b.to = b.from + (b.to - b.from) * (spent ? 0.6 : b.tries == 2 ? 0.7 : b.tries == 1 ? 0.5 / 0.7 : 0.5); m_Bow = b; b.back(); choice.Arch(m_DragPlan, b.end, m_Aim.at, b.to, b.end.value, true, null); choice.Stays(); m_Relax = m_Short = false; m_Trials.Clear(); Change(); m_MovedAt -= kRest; m_Wait.Begin(Now); return; }
                 m_Bow = null;
             }
             if (m_Reached == m_DragPlan) { if (m_Counted) m_Steps.Drop("drag"); m_Start(); return; }
