@@ -24,7 +24,7 @@ namespace RampSolver
         private static readonly double[] s_Phases = { 270, 360, 450, 180, 315, 225, 405, 135, 292.5, 337.5, 247.5, 382.5 };
         /// <summary>The least phase of a leg after that of the bridge, in degrees, and the greatest of all.</summary>
         public const double kFirst = 45, kLast = 1080;
-        private const double kEase = 40, kSoft = 20, kSpare = 0.1, kWider = 80, kTurnAll = 2 * Math.PI, kTries = 700, kFine = 1, kStep = 5, kHighest = 60, kSeen = 25, kWidest = 200, kSwing = 35, kOpens = 30;
+        private const double kEase = 40, kSoft = 20, kSpare = 0.1, kWider = 80, kTurnAll = 2 * Math.PI, kTries = 60, kTriesWhole = 300, kFine = 1, kStep = 5, kHighest = 60, kSeen = 25, kWidest = 200, kSwing = 35, kOpens = 30;
 
         public static IEnumerable<Recipe> All()
         {
@@ -84,10 +84,11 @@ namespace RampSolver
 
         private static string Say(FormattableString s) => kName + ": " + FormattableString.Invariant(s);
 
-        private static Built Build(Site site, Func<string, double> k) => Build(site, k, 0);
-        private static Built Build(Site site, Func<string, double> k, double least)
+        private static Built Build(Site site, Func<string, double> k) => Build(site, k, 0, 0);
+        /// <summary>least: the bridge is so high at least. wider: so much wider the turns are than asked for, because the pillars found no place with less.</summary>
+        private static Built Build(Site site, Func<string, double> k, double least, double wider)
         {
-            var h = site.a; var l = site.limits; double height = Math.Max(least, k(kHeight)), inner = k(kRadius), start = k(kStart), slope = l.highwaySlope; var legs = new List<Leg>(); int count = (int)Math.Round(k(kLegs));
+            var h = site.a; var l = site.limits; double height = Math.Max(least, k(kHeight)), inner = k(kRadius) + wider, start = k(kStart), slope = l.highwaySlope; var legs = new List<Leg>(); int count = (int)Math.Round(k(kLegs));
             for (int i = 1; i <= count; i++) { double at = (k(kPhase + i) - start) * Math.PI / 180; if (at < kFirst * Math.PI / 180 - 1e-9) return Say($"leg {i} leaves before the spiral has begun to turn"); legs.Add(new Leg { number = i, up = at }); }
             legs = legs.OrderBy(x => x.up).ToList(); var last = legs[legs.Count - 1]; last.down = last.up;
             for (int i = 0; i < legs.Count; i++) for (int j = 0; j < i; j++) if (Math.Abs(Track.Wrap(legs[i].up - legs[j].up)) < kNear) return Say($"legs {Math.Min(legs[i].number, legs[j].number)} and {Math.Max(legs[i].number, legs[j].number)} are too close together");
@@ -98,7 +99,7 @@ namespace RampSolver
             double wide = fall / (slope * 0.97); if (wide > inner) { if (wide > widest + 1e-6) return Say($"too steep to climb {height:0} m"); inner = wide; }
             Plan first = null, bad = null; double raise = 0; int tries = 0, other = 0; double swing = 0; h.middle.At(0, out double heading);
             var room = Tight(l, h, Apart(l, h, legs.Count), over, (int)Math.Floor(last.up / kTurnAll + 1e-6));
-            for (int wide1 = 0; wide1 < room.Count && tries++ < kTries; wide1 += other > 0 || swing > 0 ? 0 : 1)
+            for (int wide1 = 0; wide1 < room.Count && tries++ < (h.whole != null ? kTriesWhole : kTries); wide1 += other > 0 || swing > 0 ? 0 : 1)
             {
                 double shift = room[wide1][0], wideGap = room[wide1][1];  foreach (var x in legs) x.hold = 0; Plan p = null; Meeting low = null;
                 for (int i = 0; i < 12; i++)
@@ -109,14 +110,17 @@ namespace RampSolver
                     if (!lies && x != null) { x.hold += 20; continue; } if (!lies) break; raise += Math.Max(0.5, Enumerable.Range(0, low.ia.Length).Max(n => p.Clear(low.Under, low.Over) - Math.Abs(low.a.y[low.ia[n]] - low.b.y[low.ib[n]])));
                 }
                 if (low != null && Crowded(p, low) && swing > 0) { other = 0; swing = Next(swing); continue; }
-                if (low != null && Crowded(p, low) && height + 1.5 <= highest + 1e-6) return Build(site, k, height + 1.5);
+                if (low != null && Crowded(p, low) && height + 1.5 <= highest + 1e-6) return Build(site, k, height + 1.5, wider);
                 if (low != null && Crowded(p, low)) return low.a.kind == Kind.Main && low.b.kind == Kind.Main && site.land == null ? Say($"the turns are too close over each other") : (Built)p; // wider circles don't help
                 if (Solver.Spans(p) != null) { bad = bad ?? p; other = 0; swing = Next(swing); continue; } var on = PostList.Of(Solver.Bits(p), 0).Where(q => q.room < 0).ToList(); if (on.Count == 0) return p; first = first ?? p;
                 // The bridge has a pillar where the circles begin and one at its end. A little further out that may stand beside the road that it stood on.
                 bool before = on.All(q => p.begins.TryGetValue(q.track, out V at) && (q.at.Flat - at).Dot(V.Along(heading)) * (site.turned ? -1 : 1) < 8); other = before && other + 1 < s_Others.Length ? other + 1 : 0; if (other == 0) swing = Next(swing);
             }
-            return first ?? bad;
+            return wider < kWidens && inner + kWiden <= widest + 1e-6 ? Build(site, k, least, wider + kWiden) : first ?? bad;
         }
+
+        /// <summary>In such steps the turns get wider where many legs or wide roads leave the pillars no place, and so much at most.</summary>
+        private const double kWiden = 10, kWidens = 80;
 
         /// <summary>By how much longer the bridge before the circles is, in the order in which it is tried.</summary>
         private static readonly double[] s_Others = Enumerable.Range(0, 11).Select(a => a * 10.0).ToArray();
@@ -179,7 +183,7 @@ namespace RampSolver
                 {
                     // Ramps on the two sides of one road leave and join it at the same place, or well apart.
                     double at = end + swing - 0.2, from1 = at, room = Whole.kApart * 1.1; for (double by = 0; by < 0.7 && legs.Any(x => x != last && Math.Abs(x.up + stub - at) * round(at) < room); by += 0.03) at = from1 - by;
-                    var near = legs.Where(x => x != last).OrderBy(x => Math.Abs(x.up + stub - at)).First(); if (Math.Abs(near.up + stub - at) * round(at) < room) at = near.up + stub;
+                    if (legs.Any(x => x != last && Math.Abs(x.up + stub - at) * round(at) < room)) at = legs.Where(x => x != last && (x.up + stub <= from1 || x == legs[0])).Max(x => x.up) + stub;
                     parts = down.turned.FindIndex(x => x >= at); ring = new Line(); ring.Add(down.p[parts] + V.Along(-down.turned[parts] - Math.PI / 2) * rim(false), down.turned[parts] + stub); ring.Straight(round(ring.a) * Math.Sin(stub)); while (ring.a < all - tail) ring.On(1 / round(ring.a)); ring.Open(all, 1 / round(all)); bentRing = ring.p.Count;
                 }
             }
