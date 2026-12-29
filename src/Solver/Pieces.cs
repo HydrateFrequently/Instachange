@@ -250,6 +250,7 @@ namespace RampSolver
                 }
                 foreach (var w in m_Plan.narrows)
                     if (w.track == t.name && Math.Abs((w.end < 0 ? t.first : t.Last) - (w.end < 0 ? a : b)) < 1) { double beside = m_Plan.limits.Beside(w.lanes, w.lanes); if (w.end < 0) early = Math.Max(early, beside); else late = Math.Max(late, beside); }
+                m_From = a; m_To = b; m_More = new[] { Moves(t, i > 0), Moves(t, i + 2 < stops.Count) };
                 var cuts = Simple(t, a, b, right, wide, early, late) ?? Search(t, a, b, right, free, wide, early, late);
                 if (cuts.Count == 2 && (t.kind == Kind.Ramp || t.kind == Kind.Road && !t.twoWay && !t.level) && early <= kShortest && late <= kShortest) { int first = bits.Count; double from = a; m_Halves.Add(() => Halve(first, t, from, b, right, wide, cuts[0])); }
                 if ((t.kind == Kind.Road || t.street) && !t.level && b == stops[stops.Count - 1].s && late <= kShortest) Longer(t, a, b, right, wide, a + early, cuts);
@@ -336,7 +337,7 @@ namespace RampSolver
                     double off = m_Try.off; c += off < kFit ? 0 : off + (off > 1.2 ? 9 : 0);
                     if (c <= cost[j] && l > m_Plan.limits.bridge * 0.8 && High(t, s, at[j]))
                     {
-                        int parts = Parts(); for (int q = 1; q < parts; q++) { int x = t.Index(s + l * q / parts); c += rise[x] <= kHigh ? 0.5 : wide[x] ? 1 : free[x] ? 3 : kOnRoad; }
+                        int parts = Math.Max(Parts(), Moved(s, at[j]) ? 2 : 1); if (Parts() < parts) c += free[t.Index(s + l / 2)] || rise[t.Index(s + l / 2)] <= kHigh ? 0 : kOnRoad; else for (int q = 1; q < parts; q++) { int x = t.Index(s + l * q / parts); c += rise[x] <= kHigh ? 0.5 : wide[x] ? 1 : free[x] ? 3 : kOnRoad; }
                     }
                     if (c < cost[j] || c == cost[j] && c < kNone && i > from[j]) { cost[j] = c; from[j] = i; }
                 }
@@ -362,8 +363,19 @@ namespace RampSolver
             int k = t.Index(b); bool high = High(t, a, b);
             if (high && b - a > m_Plan.limits.bridge + 1) return false;
             if (!last && Rise(t)[k] > kHigh && !free[k]) return false;
-            return Try(t, a, b, right, Math.Max(kFit, last ? t.loose : 0), 0, 0) && !(high && Parts() > 1);
+            return Try(t, a, b, right, Math.Max(kFit, last ? t.loose : 0), 0, 0) && !(high && (Parts() > 1 || Moved(a, b) && !free[t.Index((a + b) / 2)]));
         }
+
+        /// <summary>
+        /// So far at most the game moves the node of a street where a ramp joins it, which makes the piece longer (NodeAlignSystem, 2.1 m seen on 26 December 2026). A piece of 77 m between two such nodes then got
+        /// a pillar in its middle, on the owner's two-way highway (29 December 2026).
+        /// </summary>
+        internal const double kMoves = 2.2;
+        private static double Moves(Track t, bool joint) => joint && t.kind == Kind.Road && t.twoWay && !t.level ? kMoves : 0;
+        /// <summary>The stretch that is being cut, and by how much each of its ends may move.</summary>
+        private double m_From, m_To; private double[] m_More;
+        /// <summary>Whether the piece that was tried is short enough, and too long only when its ends move.</summary>
+        private bool Moved(double a, double b) { double more = (a == m_From ? m_More[0] : 0) + (b == m_To ? m_More[1] : 0); return more > 0 && b - a + more > m_Plan.limits.bridge && PostList.Cuts(m_Try.Run() + more, m_Plan.limits.bridge) > 1; }
 
         /// <summary>In how many pieces the game would cut the one that was tried. It is no longer than the way over its four points, and mostly that says enough.</summary>
         private int Parts()

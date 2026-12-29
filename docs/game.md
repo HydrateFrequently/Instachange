@@ -100,6 +100,7 @@ The last test run in the game was on 25 December 2026 with Subcontractor 2d8be0f
 ### Pillars on roads (`OverlapExisting`), once the main cause
 
 - The game puts a pillar at every node of a bridge. It also cuts every bridge piece longer than 80 m into equal parts and puts pillars there.
+- **Where ramps join a street, the game moves the node by some 2 m.** A piece of 77 m between two such nodes can so get longer than 80 m, and then has a pillar in its middle. In recordings of 29 December 2026 no piece of up to 76 m had one. The solver counts with it since 0.2.1.
 - `Posts.cs` predicts every pillar, and the solver moves its nodes so that none stands on a road. This took the refusals from 28 to 4, so the rule holds.
 - Narrow roads stand on one post in the middle, wide ones on two. **Bridges with two lanes have two posts as well,** 2 m from the middle; the solver knows that only since 89eb3aa.
 - The game wants 3 m from the middle of a post to the edge of a road.
