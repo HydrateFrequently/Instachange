@@ -29,7 +29,16 @@ internal static class ExistingTest
 
     public static void Run()
     {
-        foreach (var t in Solver.Recipes.Where(r => !r.drawn)) foreach (bool left in new[] { false, true }) Test("existing: " + t.name + (left ? ", on the left" : ""), () =>
+        Test("existing: a spiral", () =>
+        {
+            // What goes up and what goes down never meet, so they are found one by one, and together that is all of it.
+            foreach (bool left in new[] { false, true })
+            {
+                var d = RulesTest.Plan(new FakeCity { left = left }, Solver.Find("Spiral"), 90, c => { }); var city = new FakeCity { left = left }; city.Put(d); var all = Existing.All(new Streets(city, true));
+                Check(all.Count == 2 && all.Sum(e => e.junctions.Count) == 4 && all.All(e => e.ramps.Count > 0), $"{(left ? "left" : "right")}: {string.Join(" and ", all.Select(e => e.junctions.Count))} junctions");
+            }
+        });
+        foreach (var t in Solver.Recipes.Where(r => !r.drawn && r.joins != "climb")) foreach (bool left in new[] { false, true }) Test("existing: " + t.name + (left ? ", on the left" : ""), () =>
         {
             foreach (double angle in new[] { 90.0, 65 }) foreach (var through in t.joins == "road" ? new[] { Through.Highway, Through.Single, Through.Avenue } : new[] { Through.Highway })
             {

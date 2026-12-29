@@ -28,7 +28,7 @@ internal static class NearTest
 
     public static void Run()
     {
-        foreach (var r in Solver.Recipes.Where(r => !r.drawn))
+        foreach (var r in Solver.Recipes.Where(r => !r.drawn && r.joins != "climb" /* takes no road that is there and no angle */))
         {
             string junction = Question.Word(r.joins);
             Test("nearest: " + r.name, () =>

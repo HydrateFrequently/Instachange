@@ -143,10 +143,12 @@ internal static class ToolTest
     /// <summary>How far at most a plan is from the mirror image of another, across its first highway, road by road and with the heights.</summary>
     private static double Image(Drawn a, Drawn b, out string where)
     {
-        double w = a.rotation * Math.PI / 180, worst = 0; V u = new V(Math.Sin(w), Math.Cos(w)); string at = null; Func<P, P> mirror = p => { var v = p.Flat - a.aim.at; return new P(a.aim.at + v - u * (2 * v.Dot(u)), p.y); };
+        double w = a.rotation * Math.PI / 180, worst = 0; V u = new V(Math.Sin(w), Math.Cos(w)); string at = null; bool round = a.ends.Any(e => e.phase != null); if (round) u = new V(u.z, -u.x); Func<P, P> mirror = p => { var v = p.Flat - a.aim.at; return new P(a.aim.at + v - u * (2 * v.Dot(u)), p.y); };
+        // The bridge of a spiral stays where it comes in, and turns the other way. What goes up there is then what goes down.
+        Func<string, string> other = name => !round ? name : name == "A+" ? "A-" : name == "A-" ? "A+" : name.StartsWith("up ", StringComparison.Ordinal) ? "down" + name.Substring(2) : name.StartsWith("down ", StringComparison.Ordinal) ? "up" + name.Substring(4) : name;
         Action<Drawn, Drawn> all = (x, y) =>
         {
-            foreach (var g in x.roads.GroupBy(r => r.track)) { var to = y.roads.Where(r => r.track == g.Key).Select(r => new Curved(r.curve[0], r.curve[1], r.curve[2], r.curve[3])).ToList(); foreach (var r in g) for (int i = 0; i <= 8; i++) { var p = mirror(new Curved(r.curve[0], r.curve[1], r.curve[2], r.curve[3]).At(i / 8.0)); double off = to.Count == 0 ? 1e6 : to.Min(c => { double d = c.Distance(p.Flat, out double t); return Math.Max(d, Math.Abs(c.At(t).y - p.y)); }); if (off > worst) { worst = off; at = g.Key; } } }
+            foreach (var g in x.roads.GroupBy(r => r.track)) { var to = y.roads.Where(r => r.track == other(g.Key)).Select(r => new Curved(r.curve[0], r.curve[1], r.curve[2], r.curve[3])).ToList(); foreach (var r in g) for (int i = 0; i <= 8; i++) { var p = mirror(new Curved(r.curve[0], r.curve[1], r.curve[2], r.curve[3]).At(i / 8.0)); double off = to.Count == 0 ? 1e6 : to.Min(c => { double d = c.Distance(p.Flat, out double t); return Math.Max(d, Math.Abs(c.At(t).y - p.y)); }); if (off > worst) { worst = off; at = g.Key; } } }
         };
         all(a, b); all(b, a); where = at; return worst;
     }
@@ -1348,7 +1350,7 @@ internal static class ToolTest
                 foreach (var n in d.nodes.Where(n => n.joins != null)) Check((city.Node(n.joins.Value).at.Flat - n.at.Flat).Length < 9 && Math.Abs(city.Node(n.joins.Value).at.y - n.at.y) < 0.6, $"{what}: at a road that is there it is {n.at.y - city.Node(n.joins.Value).at.y:0.0} m too high");
                 foreach (var e in d.ends) Check(e.at.y - 500 - by > -1, $"{what}: a road end is {e.at.y - 500:0.0} m high");
                 // The whole goes along and keeps its shape. A bridge can come out up to 4 m higher or lower, where a joint would lie half on the ground for the game.
-                double low = d.roads.SelectMany(x => x.curve).Min(x => x.y) - usual.roads.SelectMany(x => x.curve).Min(x => x.y), high = d.top - usual.top; Check(Math.Abs(high - by) < 4.2 || by < 0 && usual.top < 1, $"{what}: the highest road is {high:0.0} m higher"); if (at == 0) { Check(Math.Abs(low - by) < 1.6, $"{what}: the lowest road is {low:0.0} m higher"); Check(Math.Abs(d.across - usual.across) < 2, $"{what}: {usual.across} m became {d.across} m"); }
+                double low = d.roads.SelectMany(x => x.curve).Min(x => x.y) - usual.roads.SelectMany(x => x.curve).Min(x => x.y), high = d.top - usual.top; Check(Math.Abs(high - by) < 4.2 || type.joins == "climb" && at > 0 /* it stands higher already, over the roads that are there */ || by < 0 && usual.top < 1, $"{what}: the highest road is {high:0.0} m higher"); if (at == 0) { Check(Math.Abs(low - by) < 1.6, $"{what}: the lowest road is {low:0.0} m higher"); Check(Math.Abs(d.across - usual.across) < 2, $"{what}: {usual.across} m became {d.across} m"); }
             }
         });
         foreach (string type in new[] { "Turbine", "Cloverleaf", "Cloverstack", "Diamond" }) Test("tool: elevation, lowered, no cut in a joint, " + type, () =>
@@ -1620,7 +1622,7 @@ internal static class ToolTest
         foreach (var recipe in Solver.Recipes.Where(r => !r.drawn)) Test("tool: road ends, " + recipe.name, () =>
         {
             // On free land in both kinds of traffic, and across a highway that is there: its own ends are no stubs.
-            foreach (int way in new[] { 0, 1, 2 })
+            foreach (int way in recipe.joins == "climb" ? new[] { 0, 1 } : new[] { 0, 1, 2 })
             {
                 var city = new FakeCity { left = way == 1 }; if (way == 2) city.Highway(new V(0, -1500), new V(0, 1500)); string what = recipe.name + new[] { "", ", left", ", on a highway" }[way];
                 var c = Pick(recipe.name); c.left = city.left; var a = Aim.At(city, new V(0, 10), c); var p = Plan(city, c, a, what, recipe.name != "Half diamond"); if (p == null) { Check(false, what + ": no plan"); continue; }
@@ -2141,7 +2143,7 @@ internal static class ToolTest
             }
         });
 
-        foreach (var type in Solver.Recipes.Where(r => !r.drawn)) Test("tool: bends, " + type.name, () =>
+        foreach (var type in Solver.Recipes.Where(r => !r.drawn && r.joins != "climb" /* its legs go round instead */)) Test("tool: bends, " + type.name, () =>
         {
             // From one end of the slider to the other both roads bend the way that was asked, by as much, and every type still fits.
             foreach (bool left in new[] { false, true }) foreach (bool second in new[] { false, true }) foreach (double part in left ? new[] { 0.5 } : new[] { -1, -0.5, 0.5, 1 })
@@ -2159,7 +2161,7 @@ internal static class ToolTest
             }
         });
 
-        foreach (var type in Solver.Recipes.Where(r => !r.drawn)) Test("tool: road ends pulled sideways, " + type.name, () =>
+        foreach (var type in Solver.Recipes.Where(r => !r.drawn && r.joins != "climb" /* its legs go round instead */)) Test("tool: road ends pulled sideways, " + type.name, () =>
         {
             foreach (int way in new[] { 0, 1, 2 })
             {
@@ -2190,7 +2192,7 @@ internal static class ToolTest
                 c.auto = h.knob != Settings.kStub; c.ForgetOwn(); double was = -1;
                 foreach (double by in new[] { 0.0, 0.1, 0.4, 5, 25, 60 })
                 {
-                    c.Drag(p, h, false, by == 0 ? (double?)null : h.value + by); Check(c.Holds, "not held while dragging"); double want = h.value; if (by > 0 && !c.Fixed(h.knob == Settings.kOuter ? h.own : h.knob, out want)) { Check(false, $"{type.name}: {h.knob} can't be set"); break; }
+                    c.Drag(p, h, false, by == 0 ? (double?)null : h.value + by); Check(c.Holds, "not held while dragging"); double want = h.value; if (by > 0 && !c.Fixed(h.knob == Settings.kOuter || h.phase != null ? h.own : h.knob, out want)) { Check(false, $"{type.name}: {h.knob} can't be set"); break; }
                     var watch = System.Diagnostics.Stopwatch.StartNew(); var r = Ask(city, c.Ask(a, 2).ToString()); double ms = watch.Elapsed.TotalMilliseconds; if ((bool)r["ok"]) times.Add(ms); else most.Add(ms);
                     var n = (bool)r["ok"] ? r["plans"][0] : r["nearest"]; if (n == null) { none++; Check(by >= 5, $"{type.name}: {h.knob} {want}: nothing to see. {Said(r)}"); continue; } /* so far out the ramps lie on each other */ var d = Drawn.Of(n, a, 0); Check(d.type == p.type, type.name + ": another type");
                     if (by > 0 && d.used.TryGetValue(h.knob, out double got)) { Check(Math.Abs(got - want) < 0.06, $"{type.name}: {h.knob} is {got} and not {want}"); if (by < 1) Check(got > was - 1e-9 && (was < 0 || want >= Sheet.Find(type, h.knob).most || got > was), $"{type.name}: {h.knob} jumps from {was} to {got}"); was = got; }
