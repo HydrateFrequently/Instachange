@@ -164,10 +164,43 @@ namespace RampSolver
                 double least = t.kind == Kind.Main ? kSharp : kSharpRoad; if (t.name != "road" && plan.unbent.TryGetValue(t.name, out double had)) least = 1 / (1 / least + 1 / had);
                 double is1 = Tightest(t, from, to); if (is1 < least) return FormattableString.Invariant($"{t.name} {kSaid} {is1:0} m where the road bends");
             }
+            return Over(plan, built);
+        }
+        /// <summary>
+        /// Whether two directions of highways cross where they didn't before the legs were bent. One arm of a Y was pulled over the other: with bridges of 11 to 32 m it could be built, and it was shown as good (29 December 2026).
+        /// </summary>
+        private static string Over(Plan plan, bool built)
+        {
+            var main = plan.tracks.Where(t => t.kind == Kind.Main && t.floor == null && t.Count > 2).ToList(); var lines = new Dictionary<Track, V[]>();
+            foreach (var t in main) { int from = 0, to = t.Count - 1; if (built) { var part = plan.Stretch(t); if (part == null) continue; from = t.Index(part[0]); to = t.Index(part[1]); } lines[t] = Rough(t, from, to); }
+            for (int i = 0; i < main.Count; i++) for (int j = i + 1; j < main.Count; j++)
+            {
+                Track a = main[i], b = main[j]; if (!lines.TryGetValue(a, out var p) || !lines.TryGetValue(b, out var q)) continue; plan.over.TryGetValue(a.name + " " + b.name, out int had);
+                if (Meets(p, q) > had) return $"{a.name} crosses {b.name} where the road bends";
+            }
             return null;
         }
+        /// <summary>A line in steps of about 20 m, to look for crossings.</summary>
+        private static V[] Rough(Track t, int from, int to)
+        {
+            from = Math.Max(0, from); to = Math.Min(t.Count - 1, to); int by = Math.Max(1, (int)(20 / t.step)); var r = new List<V>(); for (int i = from; i < to; i += by) r.Add(t.p[i]); if (to >= from) r.Add(t.p[to]); return r.ToArray();
+        }
+        /// <summary>How often two lines cross.</summary>
+        private static int Meets(V[] p, V[] q)
+        {
+            int n = 0; for (int i = 0; i + 1 < p.Length; i++) for (int j = 0; j + 1 < q.Length; j++)
+            {
+                V a = p[i + 1] - p[i], b = q[j + 1] - q[j], c = q[j] - p[i]; double turn = a.Cross(b); if (Math.Abs(turn) < 1e-9) continue; double u = c.Cross(b) / turn, v = c.Cross(a) / turn; if (u >= 0 && u < 1 && v >= 0 && v < 1) n++;
+            }
+            return n;
+        }
         /// <summary>Keeps how each highway and street of a plan bends before its legs are bent, for Sharp. A street that was laid bent from the start has that bend in it already.</summary>
-        internal static void Measure(Plan plan) { foreach (var t in plan.tracks) if (Watched(t)) plan.unbent[t.name] = Tightest(t, 0, t.Count - 1); }
+        internal static void Measure(Plan plan)
+        {
+            foreach (var t in plan.tracks) if (Watched(t)) plan.unbent[t.name] = Tightest(t, 0, t.Count - 1);
+            var main = plan.tracks.Where(t => t.kind == Kind.Main && t.floor == null && t.Count > 2).ToList(); var lines = main.Select(t => Rough(t, 0, t.Count - 1)).ToList();
+            for (int i = 0; i < main.Count; i++) for (int j = i + 1; j < main.Count; j++) { int n = Meets(lines[i], lines[j]); if (n > 0) plan.over[main[i].name + " " + main[j].name] = n; }
+        }
         private static bool Watched(Track t) => (t.kind == Kind.Main || t.kind == Kind.Road) && t.floor == null && t.Count > 2;
         /// <summary>The tightest bend of a line between two of its points, each measured over 20 m: a corner of a few metres doesn't hide in it, and what is rounded in the points doesn't count.</summary>
         private static double Tightest(Track t, int from, int to)
