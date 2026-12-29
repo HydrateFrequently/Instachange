@@ -5,25 +5,33 @@ using System.Linq;
 namespace RampSolver
 {
     /// <summary>
-    /// A highway that winds up in circles, as at the Nanpu Bridge in Shanghai. Its line and its heights are laid out together, because each follows from the other, so it doesn't go
-    /// through Levels: that knows no road over itself. The game puts posts straight down from a deck, 2 to 7 m from its middle, and never onto a road. So one turn can't stand right over
-    /// another one: each lies as far outside the one below as its posts need. Where the gap between the two directions is wide enough, the posts of one turn stand in the gap of the other.
+    /// A highway that winds down in circles from a high bridge, and legs that leave the circles, as at the Nanpu Bridge in Shanghai. Each leg has a phase: how far the highway has turned from the
+    /// bridge down to it, counted over all turns, so 90 and 450 degrees are the same place seen from above, one turn apart. Down is the direction from the bridge, and it runs inside; up runs outside.
+    /// Up, a leg joins at its phase, from the outside. Down, it leaves one turn later, so it passes below everything that is in its way, and no leg needs a flyover of its own. Only the last leg takes both
+    /// directions at its phase, because up has no circle behind it.
+    /// Lines and heights are laid out together, because each follows from the other, so it doesn't go through Levels: that knows no road over itself. The game puts posts straight down from a deck,
+    /// 2 to 7 m from its middle, and never onto a road. So one turn can't stand right over another one: each lies as far outside the one below as its posts need.
     /// </summary>
     internal static class Spiral
     {
-        public const string kName = "Spiral", kJoins = "climb", kHeight = "climb_height", kRadius = "spiral_radius", kTurn = "exit_angle";
-        private const double kStep = 5, kEase = 50, kSoft = 40, kOut = 50, kSpare = 2, kWider = 60, kLonger = 100, kTurnAll = 2 * Math.PI;
+        public const string kName = "Spiral", kJoins = "climb", kHeight = "climb_height", kRadius = "spiral_radius", kLegs = "spiral_legs", kStart = "start_phase", kPhase = "leg_phase_";
+        public const int kMost = 3;
+        private const double kEase = 50, kSoft = 20, kSpare = 2, kWider = 80, kTurnAll = 2 * Math.PI, kTries = 60, kFine = 1, kStep = 5;
 
         public static IEnumerable<Recipe> All()
         {
             yield return new Recipe
             {
-                name = kName, about = "a highway that winds up in circles, for a high bridge with little land before it", joins = kJoins, least = -1e9, most = 1e9, layers = new int[0], build = Build,
+                name = kName, about = "a highway that winds down in circles from a high bridge, with legs that leave the circles", joins = kJoins, least = -1e9, most = 1e9, layers = new int[0], build = Build,
                 knobs = new[]
                 {
-                    new Knob(kHeight, 20, 40, 60, "from the low end to the high end") { preset = true },
-                    new Knob(kRadius, 65, 65, 200, "bend of the lowest and tightest turn") { preset = true },
-                    new Knob(kTurn, 0, 0, 359, "degrees from the way in to the way out") { preset = true, hard = true },
+                    new Knob(kHeight, 20, 30, 60, "from the lowest leg up to the bridge") { preset = true },
+                    new Knob(kRadius, 80, 80, 200, "bend of the lowest and tightest turn") { preset = true },
+                    new Knob(kLegs, 1, 3, kMost, "how many legs leave the circles") { whole = true, preset = true, hard = true },
+                    new Knob(kStart, 0, 0, 359, "degrees on the circle where the bridge comes in") { preset = true, hard = true },
+                    new Knob(kPhase + "1", 0, 270, 1800, "degrees on the circle where the first leg goes out, a full turn more is one turn lower") { preset = true, hard = true },
+                    new Knob(kPhase + "2", 0, 360, 1800, "the same for the second leg") { preset = true, hard = true },
+                    new Knob(kPhase + "3", 0, 450, 1800, "the same for the third leg") { preset = true, hard = true },
                 }
             };
         }
@@ -35,54 +43,151 @@ namespace RampSolver
             for (double s = need; ; s += 0.5) { bool good = true; for (int k = 1; k <= over && good; k++) good = Math.Abs(k * s - gap) >= need; if (good) return s; }
         }
 
+        private sealed class Leg
+        {
+            public int number;
+            /// <summary>In radians from the bridge: where up joins, and where down leaves.</summary>
+            public double up, down;
+            /// <summary>So many metres longer it stays high than it has to, to pass over a leg beside it.</summary>
+            public double hold;
+        }
+
+        /// <summary>Between the middles of the two directions on the circles: with more than one leg, a ramp has to fit between them where it leaves the inner one.</summary>
+        private static double Apart(Limits l, Highway h, int legs) { int lanes = Ramp(l, h); return legs < 2 ? h.gap : Math.Max(h.gap, (h.lanes + lanes) * l.lane / 2 + (l.Width(h.lanes) + l.Width(lanes)) / 2 + 2); }
+        private static int Ramp(Limits l, Highway h) => Math.Max(1, Math.Min(h.lanes, l.RampLanes));
+
+        private static string Say(FormattableString s) => kName + ": " + FormattableString.Invariant(s);
+
         private static Built Build(Site site, Func<string, double> k)
         {
-            var h = site.a; var l = site.limits; double height = k(kHeight), turn = k(kTurn) * Math.PI / 180, inner = k(kRadius), r0 = inner + h.gap / 2, slope = l.highwaySlope; h.middle.At(0, out double heading);
-            for (int n = 0; ; n++)
+            var h = site.a; var l = site.limits; double height = k(kHeight), inner = k(kRadius), start = k(kStart), slope = l.highwaySlope; var legs = new List<Leg>(); int count = (int)Math.Round(k(kLegs));
+            for (int i = 1; i <= count; i++) { double at = (k(kPhase + i) - start) * Math.PI / 180; if (at < Math.PI / 4 - 1e-9) return Say($"leg {i} leaves before the spiral has begun to turn"); legs.Add(new Leg { number = i, up = at }); }
+            legs = legs.OrderBy(x => x.up).ToList(); var last = legs[legs.Count - 1]; last.down = last.up;
+            for (int i = 0; i < legs.Count; i++) for (int j = 0; j < i; j++) if (Math.Abs(Track.Wrap(legs[i].up - legs[j].up)) < kNear) return Say($"legs {Math.Min(legs[i].number, legs[j].number)} and {Math.Max(legs[i].number, legs[j].number)} are too close together");
+            foreach (var x in legs) if (x != last) { x.down = x.up; while (x.down < last.up + Math.PI / 3) x.down += kTurnAll; }
+            double all = legs.Max(x => x.down); int over = (int)Math.Ceiling(all / kTurnAll - 1e-6); double shift = Shift(l, h.lanes + 1, Apart(l, h, legs.Count), over), fall = height / (all + kBelow);
+            if (all > kTurnAll * 0.9 && fall * kTurnAll < l.clear * 1.03) return Say($"a turn climbs only {fall * kTurnAll:0.#} m, and it has to pass {l.clear:0.#} m over itself");
+            // The inner direction is the shorter one, so it is the steeper one.
+            double wide = fall / (slope * 0.97); if (wide > inner) { if (site.set.Contains(kRadius) || wide > 200) return Say($"too steep to climb {height:0} m"); inner = wide; }
+            Plan first = null, bad = null; double longer = 0, raise = 0; int tries = 0;
+            for (double more = 0; more <= kWider && tries++ < kTries; more += longer > 0 ? 0 : 2)
             {
-                double all = turn + n * kTurnAll; if (all < Math.PI / 2) continue; int over = (int)Math.Ceiling(all / kTurnAll - 1e-6); double shift = Shift(l, h.lanes, h.gap, over);
-                // The inner direction is the shorter one, so it is the steeper one.
-                double run = all * inner + shift * all * all / (2 * kTurnAll); if (height / (run + 2 * kOut - kSoft) > slope) { if (n < 12) continue; return FormattableString.Invariant($"{kName}: too steep to climb {height:0} m"); }
-                if (height / all * kTurnAll < l.clear * 1.02 && all > kTurnAll * 0.9) return FormattableString.Invariant($"{kName}: a turn climbs only {height / all * kTurnAll:0.#} m, and it has to pass {l.clear:0.#} m over itself");
-                // Where the way in runs out under the higher turns, those have to bridge both of its directions at once. The further out they lie, the more squarely they cross it.
-                Plan first = null, bad = null; for (double more = 0; more <= kWider; more += 1) { Plan p = null;
-                    // Each direction ends at a pillar, so the way out goes on until none of those would stand on the way in.
-                    for (double on = 0; on <= kLonger; on += 10) { p = Lay(site, h, heading, height, all, r0, shift + more, on); Levels.Again(p); if (Stands(p)) break; }
-                    if (over < 2 && all < kTurnAll * 0.75) return p; if (Solver.Spans(p) != null) { bad = bad ?? p; continue; } if (Solver.OnRoads(Solver.Bits(p)) == 0) return p; first = first ?? p; } return first ?? bad;
+                foreach (var x in legs) x.hold = 0; Plan p = null; Meeting low = null;
+                for (int i = 0; i < 12; i++)
+                {
+                    p = Lay(site, h, height, all, fall, inner, shift + more, start * Math.PI / 180, longer, raise, legs); Levels.Again(p); low = p.meetings.FirstOrDefault(m => !m.same && Crowded(p, m)); if (low == null) break;
+                    var x = legs.FirstOrDefault(y => low.Over.name == Name(site, y, true) || y == last && low.Over.kind == Kind.Main && low.Over.name == Up(site)); // Where the lower one lies on higher land, all circles go up. Otherwise the leg that passes over it stays high for longer.
+                    int at = low.Under == low.a ? low.ia[low.ia.Length / 2] : low.ib[low.ib.Length / 2]; bool lies = site.land != null && raise < kRaise && (x == null || low.a == low.b || low.Under.y[at] < p.Ground(low.Under.p[at]) + 2);
+                    if (!lies && x != null) { x.hold += 20; continue; } if (!lies) break; raise += Math.Max(0.5, Enumerable.Range(0, low.ia.Length).Max(n => p.Clear(low.Under, low.Over) - Math.Abs(low.a.y[low.ia[n]] - low.b.y[low.ib[n]])));
+                }
+                if (low != null && Crowded(p, low)) return p; // wider circles don't help
+                if (Solver.Spans(p) != null) { bad = bad ?? p; longer = 0; continue; } if (Solver.OnRoads(Solver.Bits(p)) == 0) return p; first = first ?? p;
+                // The bridge begins with a pillar too: a little further out it may stand beside the road that it stood on.
+                longer = longer < 60 ? longer + 12 : 0;
             }
+            return first ?? bad;
         }
 
-        private static bool Stands(Plan p)
+        /// <summary>The least angle between two legs seen from above.</summary>
+        private const double kNear = 25 * Math.PI / 180;
+        /// <summary>So many radians further down than its end the lowest turn would come to the ground: a leg goes on down until it is out from under the others.</summary>
+        private const double kBelow = 1.1;
+        /// <summary>So far a ramp has the height of the road that it leaves.</summary>
+        private const double kBeside = 75;
+        /// <summary>So much longer a leg gets at most, to come down to land that falls away below it.</summary>
+        private const double kFollow = 800;
+        /// <summary>So much higher the circles go at most, to pass over a leg on higher land.</summary>
+        private const double kRaise = 25;
+
+        private static bool Crowded(Plan p, Meeting m) { for (int n = 0; n < m.ia.Length; n++) if (Math.Abs(m.a.y[m.ia[n]] - m.b.y[m.ib[n]]) < p.Clear(m.Under, m.Over) - 0.05) return true; return false; }
+
+        // In the mirror the highway is driven the other way: what is worked out as down there is up in the end.
+        private static string Up(Site site) => site.turned ? "A+" : "A-";
+        private static string Down(Site site) => site.turned ? "A-" : "A+";
+        private static string Name(Site site, Leg x, bool up) => (up != site.turned ? "up " : "down ") + x.number;
+
+        /// <summary>A line that is laid from the bridge outwards: its places, how far it has turned at each, and its height.</summary>
+        private sealed class Line
         {
-            foreach (var t in p.tracks.Where(t => t.kind == Kind.Main)) { int i = Climbs(t) ? t.Count - 1 : 0; Solver.Free(p, t, out var wide); if (!wide[i]) return false; } return true;
+            public readonly List<V> p = new List<V>(); public readonly List<double> turned = new List<double>(), y = new List<double>(); public double a;
+            public V End => p[p.Count - 1];
+            public void On(double bend) { double by = bend * kFine; Add(End + V.Along(-(a + by / 2)) * kFine, a + by); }
+            public void Add(V q, double turn) { a = turn; p.Add(q); turned.Add(turn); }
+            /// <summary>Opens the bend until it has turned so far.</summary>
+            public void Open(double to, double bend) { double tail = kEase * bend / 2; while (to - a > 1e-4) On(Math.Min(bend * Math.Sqrt(Math.Min(1, Math.Max(0, (to - a) / tail))) + 1e-5, (to - a) / kFine)); a = to; }
+            public void Straight(double far) { for (double s = 0; s < far; s += kFine) On(0); }
         }
 
-        private static Plan Lay(Site site, Highway h, double heading, double height, double all, double r0, double shift, double on)
+        private static Plan Lay(Site site, Highway h, double height, double all, double fall, double inner, double shift, double start, double longer, double raise, List<Leg> legs)
         {
-            var l = site.limits; var plan = site.Begin(kName); plan.winds = true; double c = shift / kTurnAll, w = l.Width(h.lanes), far = r0 + shift * all / kTurnAll + h.gap / 2 + w;
-            // The way in has to come out from under the higher turns. The way out leaves on the outside.
-            double low = all > kTurnAll * 0.9 ? Math.Sqrt(Math.Max(0, far * far - (r0 - h.gap / 2 - w / 2) * (r0 - h.gap / 2 - w / 2))) : 0; Func<string, double> leg = end => Math.Max(30, plan.stubs.TryGetValue("A_" + end, out double own) ? own : l.leg);
-            bool swap = site.turned; // in the mirror the highway is driven the other way: its low end stays where the way in is
-            double before = low + leg(swap ? "ahead" : "behind"), after = kOut + on + leg(swap ? "behind" : "ahead");
-            // The bend goes over from straight to round and back within kEase metres, half of them before the round part.
-            var p = new List<V>(); var turned = new List<double>(); V at = new V(); double a = 0, s = 0; const double kFine = 1; double round = 0;
-            Func<double, double> bend = x => 1 / (r0 + c * Math.Max(0, Math.Min(all, x)));
-            p.Add(at); turned.Add(0); double left = before; for (; left > 0; left -= kFine) { at += V.Along(0) * kFine; p.Add(at); turned.Add(0); }
-            double ended = -1; for (; ended < 0 || s < ended + after; s += kFine)
+            var l = site.limits; var plan = site.Begin(kName); plan.winds = true; double w = l.Width(h.lanes), c = shift / kTurnAll, stub = l.stubAngle; var last = legs[legs.Count - 1]; int lanes = Ramp(l, h); double wide = Apart(l, h, legs.Count);
+            Func<double, double> gap = a => { double t = Math.Max(0, Math.Min(1, a / 1.2)); return h.gap + (wide - h.gap) * t * t * (3 - 2 * t); };
+            Func<double, double> round = a => inner + c * Math.Max(0, all - a), level = a => a <= 0 ? height : Math.Max(0, height - fall * a);
+            double before = Math.Max(60, plan.stubs.TryGetValue("A_" + (site.turned ? "ahead" : "behind"), out double own) ? own : l.leg + kEase) + longer, tail = kEase / inner / 2;
+            // Down: from the bridge to its last leg. Up runs beside it, and ends sooner.
+            var down = new Line(); var up = new Line(); down.Add(new V(), 0); down.Straight(before); double s0 = 0;
+            while (down.a < all - tail) down.On(1 / round(down.a) * Math.Min(1, (s0 += kFine) / kEase));
+            for (int i = 0; i < down.p.Count && down.turned[i] < last.up - tail; i++) up.Add(down.p[i] + V.Along(-down.turned[i] + Math.PI / 2) * gap(down.turned[i]), down.turned[i]);
+            down.Open(all, 1 / round(all)); up.Open(last.up, 1 / (round(last.up) + gap(last.up))); int bentDown = down.p.Count, bentUp = up.p.Count;
+            // The middle is that of the lowest turn.
+            V o = new V(); int many = 0; for (int i = 0; i < bentDown; i++) if (down.turned[i] > 0.4 && down.turned[i] > all - kTurnAll && down.turned[i] < all - 0.4) { o += down.p[i] + V.Along(-down.turned[i] - Math.PI / 2) * round(down.turned[i]); many++; } o = o * (1.0 / Math.Max(1, many));
+            double far = round(0) + wide + w; h.middle.At(0, out double heading); double turn = heading + (site.turned ? Math.PI : 0) - start;
+            Func<V, V> put = q => (q - o).Turn(turn); double land = 0;
+            // The circles stand on the highest land that is below them, and each leg comes down to the land where it is.
+            if (plan.land != null) { land = -1e9; for (int i = 0; i < bentDown; i += 5) if (down.turned[i] > 0) land = Math.Max(land, plan.Ground(put(down.p[i])) - level(down.turned[i])); land += raise; }
+            Func<V, double> ground = q => plan.land == null ? 0 : plan.Ground(put(q)) - land;
+            var lines = new List<Tuple<string, Line, bool, Leg, int>>(); // name, line, whether it is up, its leg, where it leaves
+
+            // Each leg: up and down side by side, and down has to come out from under the turns above.
+            foreach (var x in legs)
             {
-                double b = ended >= 0 ? 0 : bend(a) * Math.Min(1, s / kEase); double rest = all - a, tail = kEase * bend(all) / 2; if (ended < 0 && rest < tail) b = Math.Min(b, bend(all) * Math.Sqrt(Math.Max(0, rest / tail)));
-                double by = Math.Min(rest, Math.Max(b * kFine, ended < 0 && rest < 0.002 ? rest : 0)); at += V.Along(a + by / 2) * kFine; a += by; if (ended < 0) round = s; if (ended < 0 && all - a < 1e-6) ended = s; p.Add(at); turned.Add(a);
+                bool mainUp = x == last, mainDown = x.down == all; Line a = mainUp ? up : new Line(), b = mainDown ? down : new Line(); int ia = bentUp - 1, ib = bentDown - 1;
+                if (!mainUp) ia = Off(a, up, x.up + stub, (h.lanes + lanes) * l.lane / 2, x.up); if (!mainDown) ib = Off(b, down, x.down + stub, (h.lanes + lanes) * l.lane / 2, x.down);
+                V way = V.Along(-x.up), right = V.Right(-x.up); V ea = a.End, eb = b.End; double Ga = level(mainUp ? x.up : x.up + stub), gb = level(mainDown ? x.down : x.down + stub);
+                // Until down is out from under everything. All in metres along the leg.
+                double sb = eb.Dot(way), sa = ea.Dot(way), beside = (eb - o).Dot(right * -1), clear = o.Dot(way) + Math.Sqrt(Math.Max(0, far * far - beside * beside)) + 10; double steepUp = (mainUp ? l.highwaySlope : l.rampSlope) * 0.93, steepDown = (mainDown ? l.highwaySlope : l.rampSlope) * 0.93, easyUp = fall / (round(x.up) + wide), easyDown = fall / round(x.down);
+                double apart = (eb - ea).Dot(right) - h.gap, over = Math.Abs(apart) < 0.3 ? 0 : Math.Sqrt(6 * Math.Abs(apart) * Math.Min(l.legBend, 400));
+                double ends = Math.Max(Math.Max(sa + kBeside + x.hold + Ga / steepUp, sb + kBeside + gb / steepDown) + 2 * kSoft, Math.Max(clear, sb + 70) + over + l.leg); string name = "A_leg_" + x.number; if (plan.stubs.TryGetValue(name, out own)) ends = Math.Max(ends, ends + own - l.leg);
+                double fromA = sa, fromB = sb; Func<bool, double, double> sinks = (isUp, s) => { s -= isUp ? fromA : fromB; return (isUp ? Ga : gb) - (isUp ? easyUp : easyDown) * Math.Min(s, kBeside) - (isUp ? steepUp : steepDown) * Math.Max(0, s - kBeside - (isUp ? x.hold : 0)); };
+                for (double most = ends + kFollow; plan.land != null && ends < most; ends += 20) { var q = way * (ends - 2 * kSoft) + right * ea.Dot(right); if (ground(q) >= Math.Max(sinks(true, ends - 2 * kSoft), sinks(false, ends - 2 * kSoft))) break; }
+                a.Straight(ends - sa); int n0 = b.p.Count; b.Straight(ends - sb); double from = Math.Max(clear, sb + 70);
+                for (int i = n0; i < b.p.Count; i++) { double t = over == 0 ? 0 : Math.Max(0, Math.Min(1, (b.p[i].Dot(way) - from) / over)); b.p[i] -= right * (apart * t * t * (3 - 2 * t)); }
+                lines.Add(Tuple.Create(mainUp ? Up(site) : Name(site, x, true), a, true, x, ia)); lines.Add(Tuple.Create(mainDown ? Down(site) : Name(site, x, false), b, false, x, ib));
+                foreach (bool isUp in new[] { true, false })
+                {
+                    var q = isUp ? a : b; bool main = isUp ? mainUp : mainDown; double grade = isUp ? steepUp : steepDown;
+                    if (main) foreach (double t in q.turned.Take(isUp ? bentUp : bentDown)) q.y.Add(level(t));
+                    int bent = q.y.Count, five = (int)(kStep / kFine); double g0 = 0, g1 = bent < q.p.Count ? ground(q.p[bent]) : 0;
+                    for (int i = bent; i < q.p.Count; i++) { int n = (i - bent) % five; if (n == 0) { g0 = g1; g1 = ground(q.p[Math.Min(q.p.Count - 1, i + five)]); } q.y.Add(Math.Max(g0 + (g1 - g0) * n / five, sinks(isUp, q.p[i].Dot(way)))); }
+                    for (int i = Math.Max(1, bent); i < q.y.Count; i++) q.y[i] = Math.Max(q.y[i], q.y[i - 1] - grade * kFine); for (int i = q.y.Count - 2; i >= bent; i--) q.y[i] = Math.Max(q.y[i], q.y[i + 1] - grade * kFine);
+                }
             }
-            // Its middle is at the pointer. That of the line itself runs out a little with the easing, so it is taken from the lowest turn.
-            V o = new V(); int many = 0; for (int i = 0; i < p.Count; i++) if (turned[i] > 0.4 && turned[i] < Math.Min(all, kTurnAll) - 0.4) { o += p[i] + V.Along(turned[i] + Math.PI / 2) * (r0 + c * turned[i]); many++; } o = o * (1.0 / Math.Max(1, many));
-            var line = p.Select(q => (swap ? new V(-(q - o).x, (q - o).z) : q - o).Turn(heading)).ToList(); if (swap) line.Reverse(); // the way out comes first there
-            // Height goes along with the turning, softly in and out, so both directions are level with each other everywhere.
-            // It begins a little before the turn and goes on a little behind it.
-            double from = before - kOut, to = before + round + kOut, len = to - from; Func<double, double> rise = x => { x = Math.Max(0, Math.Min(len, x)); double e = kSoft, top = len - e; return (x < e ? x * x / (2 * e) : x < top ? x - e / 2 : top - (len - x) * (len - x) / (2 * e)) / top; };
-            var up = p.Select((_, i) => rise(i * kFine - from)).ToList(); if (swap) up.Reverse();
-            double ground = plan.Ground(swap ? line[line.Count - 1] : line[0]); var middle = Track.Through("A", Kind.Main, line, kStep, up.Select(u => ground + u * height).ToList()); middle.first = -middle.Length / 2; middle.radius = r0;
-            foreach (var t in new[] { middle.Beside("A+", h.gap / 2, false), middle.Beside("A-", -h.gap / 2, true) }) { t.kind = Kind.Main; t.lanes = h.lanes; t.width = w; plan.Add(t, 0); }
-            plan.highest = Math.Max(plan.highest, site.set.Contains("max_height") ? 0 : height + 5); plan.ways.Add("A+ to A+"); plan.ways.Add("A- to A-"); return plan;
+            // Softly over each change of slope. A ramp begins at the height of the road that it leaves.
+            foreach (var x in lines.ToList()) Soft(x.Item2.y);
+            var tracks = new Dictionary<string, Track>(); var starts = new Dictionary<string, double>();
+            foreach (var x in lines.OrderBy(x => x.Item1[0] == 'A' ? 0 : 1))
+            {
+                bool main = x.Item1[0] == 'A', back = x.Item3; var p = x.Item2.p.Select(put).ToList(); var y = x.Item2.y.Select(v => v + land).ToList();
+                if (back) { p.Reverse(); y.Reverse(); }
+                var t = Track.Through(x.Item1, main ? Kind.Main : Kind.Ramp, p, kStep, y); t.lanes = main ? h.lanes : lanes; t.width = l.Width(t.lanes); t.radius = main ? inner + (x.Item3 ? h.gap : 0) : 1e9; plan.Add(t, 0); tracks[x.Item1] = t; if (main) { t.first = -t.Length / 2; continue; }
+                var host = tracks[x.Item3 ? Up(site) : Down(site)]; var line = x.Item3 ? up : down; double along = 0; for (int i = 1; i <= x.Item5; i++) along += (line.p[i] - line.p[i - 1]).Length; double station = back ? host.Last - along : host.first + along;
+                int far70 = Math.Min(t.Count - 1, (int)(70 / t.step)); double lift = host.Height(station + (back ? -1 : 1) * far70 * t.step) - t.y[back ? t.Count - 1 - far70 : far70]; for (int i = 0; i < t.Count; i++) { double s = (back ? t.Count - 1 - i : i) * t.step; t.y[i] = s < 70 ? host.Height(station + (back ? -s : s)) : t.y[i] + lift * Math.Max(0, 1 - (s - 70) / 60); }
+                t.heading[back ? t.Count - 1 : 0] = host.heading[host.Index(station)] + stub; // the first metres are straight
+                if (back) plan.Attach(t, null, 0, host, station, Side.Right, Side.Right); else plan.Attach(t, host, station, null, 0, Side.Left);
+            }
+            plan.highest = Math.Max(plan.highest, site.set.Contains("max_height") ? 0 : 1000); plan.ways.Add("A+ to A+"); plan.ways.Add("A- to A-"); return plan;
+        }
+
+        /// <summary>Begins a line beside another one, where that has turned so far, on the outer side and straight on in a direction. Gives where that is.</summary>
+        private static int Off(Line line, Line host, double at, double aside, double turned)
+        {
+            int i = host.turned.FindIndex(x => x >= at); if (i < 0) i = host.p.Count - 1; line.Add(host.p[i] + V.Along(-host.turned[i] + Math.PI / 2) * aside, turned); return i;
+        }
+
+        private static void Soft(List<double> y)
+        {
+            int n = y.Count, r = (int)(kSoft / kFine); var sum = new double[n + 1]; for (int i = 0; i < n; i++) sum[i + 1] = sum[i] + y[i];
+            for (int i = 0; i < n; i++) { int k = Math.Min(r, Math.Min(i, n - 1 - i)); y[i] = (sum[i + k + 1] - sum[i - k]) / (2 * k + 1); }
         }
 
         /// <summary>Where the road lies over itself: one meeting for each turn between the two, upper road first.</summary>
@@ -98,7 +203,7 @@ namespace RampSolver
                     for (int j = 0; j < b.Count; j++)
                     {
                         if (a.y[i] < b.y[j] + 0.1) continue; double x = a.p[i].x - b.p[j].x, z = a.p[i].z - b.p[j].z, d = x * x + z * z; if (d > near * near) continue;
-                        int k = (int)Math.Round((Turned(a, i) - Turned(b, j)) / kTurnAll); if (k < 1) continue; if (!least.TryGetValue(k, out var was) || d < was.Key) least[k] = new KeyValuePair<double, int>(d, j);
+                        int k = (int)Math.Round((Turned(b, j) - Turned(a, i)) / kTurnAll); if (k < 1) continue; if (!least.TryGetValue(k, out var was) || d < was.Key) least[k] = new KeyValuePair<double, int>(d, j);
                     }
                     foreach (var x in least) { if (!found.TryGetValue(x.Key, out var l)) found[x.Key] = l = new List<KeyValuePair<int, int>>(); l.Add(new KeyValuePair<int, int>(i, x.Value.Value)); }
                 }
@@ -110,25 +215,23 @@ namespace RampSolver
             }
         }
 
-        private static bool Climbs(Track t) => t.y[t.Count - 1] > t.y[0];
-        private static double Low(Track t) => t.heading[Climbs(t) ? 0 : t.Count - 1];
-        /// <summary>How far the road has turned from its low end up to a place, always counted as more.</summary>
-        private static double Turned(Track t, int i) => Math.Abs(t.heading[i] - Low(t));
+        /// <summary>How far the road has turned from the bridge down to a place, always counted as more.</summary>
+        private static double Turned(Track t, int i) => Math.Abs(t.heading[i] - t.heading[t.y[0] > t.y[t.Count - 1] ? 0 : t.Count - 1]);
 
         /// <summary>The checks that Levels makes for other plans, and the score.</summary>
         internal static string Judge(Site site, Plan p)
         {
             Levels.Again(p); var l = p.limits;
-            foreach (var t in p.tracks.Where(t => t.kind == Kind.Main)) for (int i = 0; i < t.Count; i++)
+            foreach (var t in p.tracks.Where(t => t.kind != Kind.Fixed)) for (int i = 0; i < t.Count; i++)
             {
-                if (i > 0 && Math.Abs(t.y[i] - t.y[i - 1]) > (l.highwaySlope + 0.002) * t.step) return FormattableString.Invariant($"too steep: {t.name} climbs {Math.Abs(t.y[i] - t.y[i - 1]) / t.step * 100:0.0}% at {t.p[i]}");
+                if (i > 0 && Math.Abs(t.y[i] - t.y[i - 1]) > (p.Slope(t) + 0.002) * t.step) return FormattableString.Invariant($"too steep: {t.name} climbs {Math.Abs(t.y[i] - t.y[i - 1]) / t.step * 100:0.0}% at {t.p[i]}");
                 double over = t.y[i] - p.Ground(t, i); if (over < -l.dig - 0.01) return FormattableString.Invariant($"{t.name} would lie {-over:0} m below the land at {t.p[i]}"); if (over > p.highest) return FormattableString.Invariant($"too high: {t.name} is {over:0} m above the ground at {t.p[i]}");
             }
-            foreach (var m in p.meetings) for (int n = 0; n < m.ia.Length; n++)
+            foreach (var m in p.meetings) if (!m.same) for (int n = 0; n < m.ia.Length; n++)
             {
                 double d = m.a.y[m.ia[n]] - m.b.y[m.ib[n]], need = p.Clear(m.Under, m.Over); if (Math.Abs(d) < need - 0.05) return FormattableString.Invariant($"{m.Over.name} passes only {Math.Abs(d):0.0} m over {m.Under.name} at {m.at}, and {need:0.#} are needed");
             }
-            string why = Solver.Spans(p); if (why != null) return why; double length = p.tracks.Where(t => t.kind == Kind.Main).Sum(t => t.Length); p.score = p.malus + length / 2500; return null;
+            string why = Solver.Spans(p); if (why != null) return why; double length = p.tracks.Where(t => t.kind != Kind.Fixed).Sum(t => t.Length); p.score = p.malus + length / 2500; return null;
         }
     }
 }
