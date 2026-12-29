@@ -59,8 +59,8 @@ namespace Instachange
             if (handle.joins != null) Link = aim.links.FirstOrDefault(l => l.end == handle.End) ?? new Aim.Link { id = handle.joins.Value, end = handle.End, at = handle.at.Flat, y = handle.at.y };
         }
 
-        /// <summary>Whether this end can join others: only one of a new road at a crossing of two, and not the arm of a Y, which would become a T.</summary>
-        private bool Takes => m_First.second == null && m_Choice.Leads(m_Plan, m_First, m_Handle);
+        /// <summary>Whether this end can join others: only one of a new road at a crossing of two. The arm of a Y only where everything beside it bends along, or it would become a T.</summary>
+        private bool Takes => m_First.second == null && (m_Choice.Leads(m_Plan, m_First, m_Handle) || Whole);
 
         /// <summary>The end was pulled to this place.</summary>
         public void To(ICity city, V to)
@@ -82,7 +82,7 @@ namespace Instachange
         {
             m_Back(); if (link == null && !Loosened || link != null && m_Handle.joins != null && !Loosened) return m_First;
             var a = m_First.Own(m_Plan, m_Choice).Without(m_Handle.End); if (!alone) m_Choice.Unlead(m_Handle); if (link == null) return a;
-            if (Whole && !Ahead(link)) m_Choice.ArchInto(m_Plan, m_Handle, m_First.at, link.at); else { if (m_Legs == Legs.Straight || Whole) { m_Choice.Unbow(m_Handle); if (m_Handle.Curves) m_Choice.Bend(m_Handle.Second, m_Handle.Behind, 0); } if (alone || !s_Swings) m_Choice.Straight(m_Plan, m_Handle, m_First.at); else Swing(link.at); } return a.With(link);
+            if (Whole && (!Ahead(link) || !m_Choice.Leads(m_Plan, m_First, m_Handle))) { link.leg = m_Handle.leg; m_Choice.ArchInto(m_Plan, m_Handle, m_First.at, link.at); } else { link.leg = null; if (m_Legs == Legs.Straight || Whole) { m_Choice.Unbow(m_Handle); if (m_Handle.Curves) m_Choice.Bend(m_Handle.Second, m_Handle.Behind, 0); } if (alone || !s_Swings) m_Choice.Straight(m_Plan, m_Handle, m_First.at); else Swing(link.at); } return a.With(link);
         }
 
         /// <summary>

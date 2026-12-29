@@ -1062,7 +1062,7 @@ namespace Instachange
             if (!Calm.s_Inside) foreach (string own in m_Own.Keys.Where(x => x.StartsWith(Settings.kInside + "@", StringComparison.Ordinal))) s.Remove(own);
             // The setting of one type is an order too, and as one it keeps the lower road on the ground.
             int order = layers != 0 ? layers : Fixed(kOver, out double over) ? over > 0 ? Layers.kSecondOver : Layers.kFirstOver : 0; if (order != 0) { s["layers"] = order; s.Remove(kOver); }
-            if (!Sheet.Tight) s.Remove(Settings.kTight); q["settings"] = s; return q;
+            if (!Sheet.Tight) s.Remove(Settings.kTight); aim.Bend(s); q["settings"] = s; return q;
         }
 
         /// <summary>The question for a place that is only looked at: nothing that is kept for the next one changes with it.</summary>

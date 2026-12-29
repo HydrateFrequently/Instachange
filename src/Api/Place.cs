@@ -414,7 +414,7 @@ namespace Instachange
         /// <summary>How many degrees lie between the arms of a Y, or 180 for all else.</summary>
         private double Arms(Question q)
         {
-            if (joins != "end" || site.a == null || site.a.stays || site.a.stumps.Count > 0) return 180; foreach (var s in q.settings) if (s.Key == Ends.kArms && s.Value.Length == 1) return Math.Min(180, s.Value[0]);
+            if (joins != "end" || site.a == null || site.a.stays || site.a.stumps.Any(s => !s.bent)) return 180; foreach (var s in q.settings) if (s.Key == Ends.kArms && s.Value.Length == 1) return Math.Min(180, s.Value[0]);
             return Math.Min(180, Solver.Find((q.type ?? "").TrimStart('='))?.knobs.FirstOrDefault(k => k.name == Ends.kArms)?.usual ?? 180);
         }
 
@@ -427,25 +427,26 @@ namespace Instachange
         /// <summary>Whether this leg runs into a road that is there.</summary>
         private bool Joined(string road, int way)
         {
-            var h = road == "A" ? site.a : site.b; var middle = road == "road" ? site.road : h.middle; V at = middle.At(0, out _), to = middle.At(way * 400, out _) - at; return (road == "road" ? site.roadEnds : h.stumps).Any(s => (s.at - at).Dot(to) > 0);
+            var h = road == "A" ? site.a : site.b; var middle = road == "road" ? site.road : h.middle; V at = middle.At(0, out _), to = middle.At(way * 400, out _) - at; return (road == "road" ? site.roadEnds : h.stumps).Any(s => road == "A" && site.arms < 180 ? Warp.SideOf(site, road, s.at) == way : (s.at - at).Dot(to) > 0);
         }
 
         /// <summary>The legs of a road run into others that are there: those that the player bent with everything beside them, all along, and the rest only behind the interchange. Null, or why they can't.</summary>
         private string Runs(Question q, string road, List<Stump> into)
         {
             double keepAhead = Led(q, Settings.kLedFrom, road, true) ?? 0, keepBehind = Led(q, Settings.kLedFrom, road, false) ?? 0; var h = road == "A" ? site.a : site.b; var middle = road == "road" ? site.road : h.middle; V at = middle.At(0, out _);
-            Func<Stump, int> way = s => (s.at - at).Dot(middle.At(400, out _) - at) > 0 ? 1 : -1; Func<List<Stump>, string> join = l =>
+            if (road == "A") site.arms = Arms(q); Func<Stump, int> way = s => Warp.SideOf(site, road, s.at); Func<List<Stump>, string> join = l =>
             {
                 if (l.Count == 0) return null; if (road == "road") return Stumps.Join(ref site.road, l, keepAhead, keepBehind); h.keepAhead = keepAhead; h.keepBehind = keepBehind; return Stumps.Join(h, l);
             };
-            var all = into.Where(s => Led(q, Settings.kBentAhead, road, way(s) > 0) != null).ToList(); if (all.GroupBy(way).Any(g => g.Count() > 1 || into.Count(s => way(s) == g.Key) > 1)) all.Clear();
+            var all = into.Where(s => Led(q, Settings.kBentAhead, road, way(s) > 0) != null).ToList(); if (all.Count < into.Count) site.arms = 180; if (all.GroupBy(way).Any(g => g.Count() > 1 || into.Count(s => way(s) == g.Key) > 1)) all.Clear();
             string no = join(into.Except(all).ToList()); if (no != null) return no;
-            foreach (var s in all) { int on = way(s); if (!Warp.Join(site, road, on, s)) { no = join(new List<Stump> { s }); if (no != null) return no; } else if (road != "road") h.stumps.Add(s); } return null;
+            foreach (var s in all) { int on = way(s); if (!Warp.Join(site, road, on, s)) { if (road == "A" && site.arms < 180) return "the arm of the Y would bend too tightly to get there"; no = join(new List<Stump> { s }); if (no != null) return no; } else if (road != "road") { s.bent = true; h.stumps.Add(s); } } return null;
         }
 
         /// <summary>Where each leg ends: at the highway that it runs into, or with the gap that was given.</summary>
         private void Legs(Question q, ICity city, List<End> ends)
         {
+            if (q.settings.Any(s => s.Key.StartsWith(Settings.kBentAhead + "@A", StringComparison.Ordinal))) site.arms = Arms(q);
             var wide = new Dictionary<Highway, List<double>>(); var into = new Dictionary<Highway, List<Stump>>(); double least = Math.Max(highway.width, second.width);
             foreach (var leg in q.legs.Where(l => l.road != null)) q.Try<object>(() => { RoadEnd(city, leg.road.Value); return null; });
             if (site.roadEnds.Count > 0) { string no = Runs(q, "road", site.roadEnds.ToList()); if (no != null) q.problems.Add(new Refusal("place", $"legs: {no}.")); }

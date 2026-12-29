@@ -230,7 +230,7 @@ namespace RampSolver
             foreach (var h in new[] { a, b }) foreach (int way in new[] { 1, -1 })
             {
                 if (h == null || h == b && way > 0 && ends) continue;
-                var v = h.middle.At(way * 400, out _) - h.middle.At(0, out _); double c = v.Dot(V.Along(heading)) / v.Length; if (c > near) { near = c; best = h; on = way > 0; }
+                int goes = way; var side = h == a && arms < 180 ? Ends.OneSide(this, way, out goes) : h.middle; var v = side.At(goes * 400, out _) - side.At(0, out _); double c = v.Dot(V.Along(heading)) / v.Length; if (c > near) { near = c; best = h; on = way > 0; }
             }
             if (best == null) return null;
             if (on) best.ahead = gap; else best.behind = gap; return best;

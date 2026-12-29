@@ -376,7 +376,7 @@ internal static class ToolTest
                 back(); Check(c.Told() == told && !c.Led(h), h.End + ": not taken back"); c.Lead(plan, h, a.at, h.at.Flat + u * 250 + new V(u.z, -u.x) * 120, h.value); c.FreeAll(); Check(!c.Led(h), h.End + ": still bent after a reset");
             }
         });
-        foreach (string type in new[] { "Cloverleaf", "Turbine", "Stack", "Trumpet", "Semi-directional T", "Evenly split Y", "Diamond", "Single point (SPUI)", "Double roundabout", "Pinavia", "Roundabout, two levels", null }) foreach (bool left in new[] { false, true }) Test($"tool: a road end joins another one, {type ?? "best fit"}{(left ? ", left" : "")}", () =>
+        foreach (string type in new[] { "Cloverleaf", "Turbine", "Stack", "Trumpet", "Semi-directional T", "Evenly split Y", "Narrow Y", "Diamond", "Single point (SPUI)", "Double roundabout", "Pinavia", "Roundabout, two levels", null }) foreach (bool left in new[] { false, true }) Test($"tool: a road end joins another one, {type ?? "best fit"}{(left ? ", left" : "")}", () =>
         {
             foreach (double turned in new[] { 20.0, 200 }) foreach (bool flip in new[] { false, true })
             {
@@ -384,10 +384,10 @@ internal static class ToolTest
                 foreach (var h in plan.ends) foreach (double aside in new[] { 0.0, 12 })
                 {
                     // A road of the same kind goes on further out, somewhat aside and at a small angle.
-                    back(); bool road = c.Joins == "road" && !h.First, arm = h.First && plan.used.TryGetValue(Ends.kArms, out double arms) && arms < 179.5; string what = $"{(flip ? "flipped, " : "")}{turned:0}, {h.End}, {aside:0} degrees";
+                    back(); bool road = c.Joins == "road" && !h.First; string what = $"{(flip ? "flipped, " : "")}{turned:0}, {h.End}, {aside:0} degrees";
                     V v = h.at.Flat.Turn(-aside * 0.5 * Math.PI / 180), u = v * (1 / v.Length), on = u.Turn(aside * Math.PI / 180), at = v + u * 260; var city = new FakeCity { left = left }; List<Id> there = road ? city.Road("Medium Road", new P(at, 500), new P(at + on * 300, 500)) : city.Highway(at, at + on * 300).SelectMany(x => x).ToList();
                     var s = new Snap(c, plan, h, a); s.To(city, at + u * -(Snap.kSnap + 30)); Check(s.Link == null && !s.Changed, what + ": joins from far away"); s.To(city, at + u * -(Snap.kSnap - 10));
-                    if (arm) { Check(s.Link == null, what + ": the arm of a Y joins"); continue; } Check(s.Link != null && s.Changed && s.No == null && (s.Link.at - at).Length < 1, $"{what}: does not join, {s.No}"); if (s.Link == null) continue;
+                    Check(s.Link != null && s.Changed && s.No == null && (s.Link.at - at).Length < 1, $"{what}: does not join, {s.No}"); if (s.Link == null) continue;
                     // It stays for a while, and is loose when it was pulled far enough.
                     foreach (double off in new[] { Snap.kLoose - 10, 10 - Snap.kLoose }) { s.To(city, at + u * off); Check(s.Link != null, what + ": comes loose at once"); } s.To(city, at + u.Turn(Math.PI / 2) * (Snap.kLoose + 5)); Check(s.Link == null && !s.Changed && s.Put() == a, what + ": still joined"); s.To(city, at);
                     var b = s.Put(); c.Drag(plan, h, false, null); if (s.Whole) c.EndsStay(plan, h.own); Check(!b.Free && !b.Same(a) && b.Near(a) && b.links.Count == 1, what + ": the place"); all++; var q = Ask(city, c.Ask(b, 8).ToString()); if ((bool)q["ok"]) held++; else { c.LetGo(); q = Ask(city, c.Ask(b, 8).ToString()); }
