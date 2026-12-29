@@ -38,7 +38,7 @@ internal static class ApiTest
         Check((bool)r["ok"], $"{what}: no plan. {Said(r)}");
         foreach (JObject plan in r["plans"])
         {
-            string name = what + ", " + plan["type"]; var nodes = (JArray)plan["nodes"]; var roads = (JArray)plan["roads"]; int n = nodes.Count;
+            string name = what + ", " + plan["type"]; every &= (string)plan["type"] != "Spiral" /* no roads from leg to leg */; var nodes = (JArray)plan["nodes"]; var roads = (JArray)plan["roads"]; int n = nodes.Count;
             foreach (string w in new[] { "type", "about", "size_m", "highest_road_m", "tightest_ramp_m", "steeper", "weaves", "settings_used", "nodes", "roads", "remove", "lights" }) Check(plan[w] != null, $"{name}: no \"{w}\"");
             var outs = new List<int>[n]; var ins = new int[n]; var two = new bool[n]; for (int i = 0; i < n; i++) outs[i] = new List<int>();
             foreach (var x in roads)

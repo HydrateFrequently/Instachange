@@ -332,7 +332,7 @@ namespace RampSolver
         public bool Idle(string knob, Func<string, double> now)
         {
             Func<string, bool> none = name => knobs.Any(k => k.name == name) && now(name) < 1;
-            if (knob.StartsWith(Spiral.kPhase, StringComparison.Ordinal)) return knob[knob.Length - 1] - '0' > now(Spiral.kLegs);
+            if (knob.StartsWith(Spiral.kPhase, StringComparison.Ordinal)) return int.Parse(knob.Substring(Spiral.kPhase.Length)) > now(Spiral.kLegs);
             return knob == Collector.Lanes.name || knob == Collector.Gap.name || knob == Collector.Lead.name ? none(Collector.kRoads) : knob == "ring_radius" && none(Roads.kRings);
         }
         /// <summary>It lays the first highway in a way of its own, or repeats another type with other sizes: only tried when it is asked for by name.</summary>

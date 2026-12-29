@@ -43,6 +43,15 @@ internal static class SpiralTest
             var city = new FakeCity(); Func<int, double> roads = p => { var r = Ask(city, Asked($"'spiral_legs':1,'climb_height':45,'leg_phase_1':{p}")); Check((bool)r["ok"], $"{p}: {Said(r)}"); return (bool)r["ok"] ? r["plans"][0]["roads"].Sum(x => (Flat(x["curve"][3]) - Flat(x["curve"][0])).Length) : 0; };
             double one = roads(405), two = roads(765); Check(two > one + 500, $"{one:0} and {two:0} m of road");
         });
+        Test("climbs: longer ends", () =>
+        {
+            var city = new FakeCity(); Func<string, JToken> plan = s => { var r = Ask(city, Asked(s, 30)); Check((bool)r["ok"], $"{s}: {Said(r)}"); return (bool)r["ok"] ? r["plans"][0] : null; }; var a = plan(""); if (a == null) return;
+            foreach (string end in new[] { "A_bridge", "A_leg_1", "A_leg_2", "A_leg_3" }) foreach (double more in new[] { 30.0, 100, 250 })
+            {
+                double was = (double)End(a, end)["length_m"]; var b = plan($"'leg_length@{end}':{was + more}"); if (b == null) continue; double moved = (Flat(End(b, end)["at"]) - Flat(End(a, end)["at"])).Length; Check(Math.Abs(moved - more) < 1, $"{end}: {more:0} m longer moves it by {moved:0.0} m, from {was:0.0} to {End(b, end)["length_m"]}");
+                foreach (string other in new[] { "A_bridge", "A_leg_1", "A_leg_2", "A_leg_3" }) if (other != end) { double off = (Flat(End(b, other)["at"]) - Flat(End(a, other)["at"])).Length; Check(off < 1, $"{end} {more:0} m longer moves {other} by {off:0.0} m"); }
+            }
+        });
         Test("climbs: what doesn't fit is said", () =>
         {
             var city = new FakeCity(); foreach (var x in new[] { new[] { "'leg_phase_1':270,'leg_phase_2':280", "too close together" }, new[] { "'climb_height':20", "a turn climbs only" }, new[] { "'spiral_legs':1,'leg_phase_1':90,'climb_height':60", "too steep" } }) { var r = Ask(city, Asked(x[0])); Check(!(bool)r["ok"] && Said(r).Contains(x[1]), $"{x[0]}: {Said(r)}"); }

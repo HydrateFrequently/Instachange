@@ -134,7 +134,7 @@ namespace Instachange
         public void Drag(Drawn plan, Drawn.Handle h, bool one, double? to)
         {
             Hold(plan, true, true); if (h.knob == Settings.kStub) { one = true; m_Held?.Remove(Solver.One(Settings.kSwings, "around")); EndsStay(plan, h.own); } // where its road lies differently the ramp around a loop has to be free to come in again
-            m_Rest = null; m_Single = null; m_Swung = false; m_Kin = null; if (to == null) { m_KinFor = null; return; } Chooses(plan, h.knob);
+            m_Rest = null; m_Single = null; m_Swung = m_Round = false; m_Kin = null; if (to == null) { m_KinFor = null; return; } Chooses(plan, h.knob);
             if (one) m_KinFor = null; else Along("drag " + h.knob + " " + plan.key.GetHashCode(), h.knob, plan);
             // It stops at the tightest bend that the player allows, as it does at the end of its slider: below that nothing fits.
             if (h.knob.EndsWith("_radius", StringComparison.Ordinal) && h.knob != "ring_radius" && m_General.TryGetValue(h.knob == "loop_radius" ? "least_loop_radius" : "least_ramp_radius", out double tight)) to = Math.Max(to.Value, tight);
@@ -334,6 +334,22 @@ namespace Instachange
         /// <summary>How an outer ramp lay when the pull began. With that the same place gives the same shape, however the mouse got there.</summary>
         private void Lies(Drawn plan, string own) { own = own.Replace(Settings.kOuter, Settings.kInside); if (plan.ramps.TryGetValue(own, out double was)) m_Own[own] = was; else m_Own.Remove(own); }
 
+        // ---- round the circles ----
+
+        /// <summary>
+        /// The end of a leg or of the bridge of a spiral is pulled round the circles, by so many degrees clockwise from where it was in that plan. A leg can go on past a full turn: then it leaves one turn lower. The bridge has only one turn, and
+        /// where it goes on past that all legs count one turn more or less, so they stay where they are.
+        /// </summary>
+        public void GoRound(Drawn from, Drawn.Handle h, double by)
+        {
+            if (left != flip) by = -by; double start = from.used[Spiral.kStart]; int n = (int)from.used[Spiral.kLegs]; const double kLeast = Spiral.kFirst, kMost = Spiral.kLast, kAll = 360; m_Round = true;
+            if (h.phase != Spiral.kStart) { Fix(h.phase, Math.Max(start + kLeast, Math.Min(kMost, from.used[h.phase] + by)), kFine); return; }
+            var legs = Enumerable.Range(1, n).ToDictionary(i => Spiral.kPhase + i, i => from.used[Spiral.kPhase + i]); double to = Math.Min(start + by, legs.Values.Min() - kLeast); if (to < 0 && legs.Values.Max() + kAll > kMost) to = 0;
+            double turns = Math.Floor(to / kAll); foreach (var x in legs) if (turns != 0 || Fixed(x.Key, out _)) Fix(x.Key, x.Value - turns * kAll, kFine); Fix(Spiral.kStart, Math.Min(359.9, to - turns * kAll), kFine);
+        }
+        /// <summary>A leg goes round: where that takes it past another one, or a turn further, all of them can end somewhere else.</summary>
+        private bool m_Round;
+
         // ---- one leg alone ----
 
         private static readonly string[] s_Led = { Settings.kLedFrom, Settings.kLedAhead, Settings.kLedAside, Settings.kLedWas }, s_Bowed = { Settings.kBentAhead, Settings.kBentAside, Settings.kBentWas, Settings.kBentShape }, s_Legged = s_Led.Concat(s_Bowed).ToArray();
@@ -362,7 +378,7 @@ namespace Instachange
         private Dictionary<string, Dictionary<string, double>> m_EndsWere; private string m_EndPulled;
         /// <summary>One end is pulled, and for that the interchange got so different that another one went further than this (R, 29 December 2026: "Can't have that. makes the whole thing useless."). Then it doesn't count as one that fits, and the end that is pulled stops earlier. A few metres it may grow, or a small one couldn't bend at all.</summary>
         private const double kCarried = 16;
-        internal bool Carried(Drawn plan) => m_EndsStay && m_EndsWere != null && plan != null && plan.type == m_RestsOf && plan.ends.Concat(plan.snapped).Any(e => e.own != m_EndPulled && m_EndsWere.TryGetValue(e.own, out var was) && (e.at.Flat - new V(was["x"], was["z"])).Length > kCarried);
+        internal bool Carried(Drawn plan) => m_EndsStay && !m_Round && m_EndsWere != null && plan != null && plan.type == m_RestsOf && plan.ends.Concat(plan.snapped).Any(e => e.own != m_EndPulled && m_EndsWere.TryGetValue(e.own, out var was) && (e.at.Flat - new V(was["x"], was["z"])).Length > kCarried);
         /// <summary>No leg bends so far that its end lies at a larger angle to it, seen from the crossing: 50 degrees. A curve has turned twice as far there.</summary>
         private const double kAside = 50 * Math.PI / 180;
         /// <summary>A road goes on at least so many metres after the last thing that needs it.</summary>
@@ -1079,7 +1095,7 @@ namespace Instachange
 
         private static readonly System.Reflection.FieldInfo[] s_Fields = typeof(Choice).GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
         /// <summary>What is held or worked out for the plan that is shown: no change of the player's.</summary>
-        private static readonly HashSet<string> s_Own = new HashSet<string> { nameof(m_Held), nameof(m_EndsStay), nameof(m_RestsWere), nameof(m_RestsOf), nameof(m_EndsWere), nameof(m_EndPulled), nameof(m_Any), nameof(m_Fresh), nameof(m_Along), nameof(m_Grows), nameof(m_Lefts), nameof(m_Pulled), nameof(m_Went), nameof(m_Free), nameof(m_Anew), nameof(m_Freed), nameof(m_Swung), nameof(m_First), nameof(m_Moving), nameof(m_HeldType), nameof(m_Swapped), nameof(m_Here), nameof(m_Before), nameof(m_After), nameof(m_Next), nameof(m_Back), nameof(m_Take), nameof(m_Loose), nameof(m_Step), nameof(m_Part), nameof(m_Firm), nameof(m_Seen), nameof(m_SeenSwapped), nameof(m_Least), nameof(m_Most), nameof(m_By), nameof(m_Single), nameof(m_Kin), nameof(m_Pull), nameof(m_KinFor), nameof(m_KinWas), nameof(m_OwnWas), nameof(m_UsedWas), nameof(m_InWas), nameof(m_Other), nameof(m_StaysIn), nameof(m_InAt), nameof(m_StaysAt), nameof(m_Deeper), nameof(m_Spaced), nameof(m_WentAlong), nameof(m_Stay), nameof(m_Tried), nameof(m_StayMoving), nameof(m_Times), nameof(m_SetFrom), nameof(m_SetOwn), nameof(m_Rest), nameof(m_RestSwapped), nameof(m_FirmSwapped), nameof(m_Fits), nameof(m_Steep), nameof(m_Star), nameof(m_Came), nameof(m_Relock), nameof(m_Grown), nameof(m_High), nameof(m_Grew), nameof(between), nameof(left) };
+        private static readonly HashSet<string> s_Own = new HashSet<string> { nameof(m_Held), nameof(m_EndsStay), nameof(m_RestsWere), nameof(m_RestsOf), nameof(m_EndsWere), nameof(m_EndPulled), nameof(m_Any), nameof(m_Fresh), nameof(m_Along), nameof(m_Grows), nameof(m_Lefts), nameof(m_Pulled), nameof(m_Went), nameof(m_Free), nameof(m_Round), nameof(m_Anew), nameof(m_Freed), nameof(m_Swung), nameof(m_First), nameof(m_Moving), nameof(m_HeldType), nameof(m_Swapped), nameof(m_Here), nameof(m_Before), nameof(m_After), nameof(m_Next), nameof(m_Back), nameof(m_Take), nameof(m_Loose), nameof(m_Step), nameof(m_Part), nameof(m_Firm), nameof(m_Seen), nameof(m_SeenSwapped), nameof(m_Least), nameof(m_Most), nameof(m_By), nameof(m_Single), nameof(m_Kin), nameof(m_Pull), nameof(m_KinFor), nameof(m_KinWas), nameof(m_OwnWas), nameof(m_UsedWas), nameof(m_InWas), nameof(m_Other), nameof(m_StaysIn), nameof(m_InAt), nameof(m_StaysAt), nameof(m_Deeper), nameof(m_Spaced), nameof(m_WentAlong), nameof(m_Stay), nameof(m_Tried), nameof(m_StayMoving), nameof(m_Times), nameof(m_SetFrom), nameof(m_SetOwn), nameof(m_Rest), nameof(m_RestSwapped), nameof(m_FirmSwapped), nameof(m_Fits), nameof(m_Steep), nameof(m_Star), nameof(m_Came), nameof(m_Relock), nameof(m_Grown), nameof(m_High), nameof(m_Grew), nameof(between), nameof(left) };
 
         internal static bool Passing(string field) => s_Own.Contains(field);
 
@@ -1152,7 +1168,7 @@ namespace Instachange
         private static readonly Dictionary<string, Row> s_General = Generals();
 
         /// <summary>The sizes that change most of what one sees, the most telling first.</summary>
-        private static readonly string[] s_Main = { Ends.kArms, "loop_radius", "cd_roads", "roundabouts", "open_corner", "sweep_size", "flyover_radius", "left_radius", "ring_size", "ring_roundness", "dogbone", "ring_radius", "turn_radius", "road_distance", "reach", "entry_radius", "cross_angle", "loop_stretch", "flyover_lead", "sweep_roundness", "slip_radius", "spread", "outer_radius" };
+        private static readonly string[] s_Main = { Ends.kArms, Spiral.kHeight, Spiral.kLegs, Spiral.kRadius, "loop_radius", "cd_roads", "roundabouts", "open_corner", "sweep_size", "flyover_radius", "left_radius", "ring_size", "ring_roundness", "dogbone", "ring_radius", "turn_radius", "road_distance", "reach", "entry_radius", "cross_angle", "loop_stretch", "flyover_lead", "sweep_roundness", "slip_radius", "spread", "outer_radius" };
 
         /// <summary>
         /// The few settings of the simple view: up to three sizes and the highest road. Where two highways cross, the outer ramps go around the others,
@@ -1182,7 +1198,7 @@ namespace Instachange
         {
             { "Cloverleaf", new double[] { 780, 2000 } }, { "Cloverleaf with C-D roads", new double[] { 1320, 2500 } }, { "Cloverstack", new double[] { 680, 2000 } }, { "Three flyovers and a loop", new double[] { 890, 2000 } }, { "Stack", new double[] { 870, 1400 } },
             { "Turbine", new double[] { 540, 2000 } }, { "Pinavia", new double[] { 1000, 1650 } }, { "Roundabout, three levels", new double[] { 480, 840 } }, { "Roundabout, two levels", new double[] { 700, 780 } },
-            { "Trumpet", new double[] { 380, 1500 } }, { "Trumpet, other way round", new double[] { 380, 1500 } }, { "Semi-directional T", new double[] { 480, 1800 } }, { "Full Y", new double[] { 290, 740 } }, { "Evenly split Y", new double[] { 330, 780 } }, { "Narrow Y", new double[] { 700, 1700 } },
+            { "Trumpet", new double[] { 380, 1500 } }, { "Trumpet, other way round", new double[] { 380, 1500 } }, { "Semi-directional T", new double[] { 480, 1800 } }, { "Full Y", new double[] { 290, 740 } }, { "Evenly split Y", new double[] { 330, 780 } }, { "Narrow Y", new double[] { 700, 1700 } }, { "Spiral", new double[] { 700, 2000 } },
             { "Diamond", new double[] { 460, 1040 } }, { "Double roundabout", new double[] { 490, 1040 } }, { "Dogbone", new double[] { 470, 1040 } }, { "Half diamond", new double[] { 230, 520 } }, { "Single point (SPUI)", new double[] { 320, 810 } },
             { "Road cloverleaf", new double[] { 800, 1080 } }, { "Diverging diamond", new double[] { 520, 1040 } },
             { "Folded diamond", new double[] { 370, 580 } }, { "Folded diamond, other side", new double[] { 370, 580 } }, { "Partial cloverleaf A", new double[] { 740, 1080 } },

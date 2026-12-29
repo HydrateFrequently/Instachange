@@ -304,11 +304,11 @@ internal static class ToolTest
             var city = new FakeCity(); var c = Pick(recipe.name); c.rotation = 20; var a = Aim.At(city, new V(), c); var plan = Plan(city, c, a, recipe.name, recipe.name != "Half diamond"); if (plan == null) return; double angle = c.angle; var row = Sheet.Find(c.Shape, Settings.kStub);
             foreach (var h in plan.ends.Take(3)) foreach (var by in new[] { new V(60, 0), new V(250, 0), new V(120, 6), new V(-40, 0) })
             {
-                var live = plan; bool free = false; double length = h.value; V way = h.at.Flat - a.at, to = a.at + (way * ((way.Length + by.x) / way.Length)).Turn(h.Swings ? by.z * Math.PI / 180 : 0); int asked = 0;
+                var live = plan; bool free = false; double length = h.value; V way = h.at.Flat - a.at, to = a.at + (way * ((way.Length + by.x) / way.Length)).Turn(h.Swings || h.phase != null ? by.z * Math.PI / 180 : 0); int asked = 0;
                 while (asked < 6)
                 {
                     double now = Math.Round(Math.Max(row.least, Math.Min(row.most, plan.Reach(h, to, live, length))), 1); if (asked > 0 && now == length) break; asked++;
-                    c.Drag(plan, h, false, now); if (h.Swings && by.z != 0) { plan.Swing(h, to, out double turn); c.Swing(h.Second, 20, angle, turn); }
+                    c.Drag(plan, h, false, now); if (h.Swings && by.z != 0) { plan.Swing(h, to, out double turn); c.Swing(h.Second, 20, angle, turn); } if (h.phase != null) { plan.Swing(h, to, out double turn, true); c.GoRound(plan, h, turn); }
                     var q = Ask(city, c.Ask(a, 8).ToString()); if (!(bool)q["ok"]) { free = true; break; }
                     live = Drawn.Of(q["plans"][0], a, c.rotation); length = now;
                 }
@@ -326,7 +326,7 @@ internal static class ToolTest
                 var city = new FakeCity { left = left }; var c = Pick(recipe.name); c.left = left; c.rotation = 20; var a = Aim.At(city, new V(), c); if (flip) c.TurnOver(a, null, true); var plan = Plan(city, c, a, recipe.name, recipe.name != "Half diamond"); if (plan == null) return; var back = c.Keep(); double worst = 0, farthest = 0;
                 foreach (var h in plan.ends)
                 {
-                    back(); string what = $"{recipe.name}{(flip ? ", flipped" : "")}, {h.End}"; if (!c.Leads(plan, a, h)) { Check(h.First && plan.used.TryGetValue(Ends.kArms, out double arms) && arms < 179.5, what + ": can't bend alone"); continue; }
+                    back(); string what = $"{recipe.name}{(flip ? ", flipped" : "")}, {h.End}"; if (!c.Leads(plan, a, h)) { Check(h.phase != null || h.First && plan.used.TryGetValue(Ends.kArms, out double arms) && arms < 179.5, what + ": can't bend alone"); continue; }
                     V u = (h.at.Flat - a.at) * (1 / (h.at.Flat - a.at).Length), side = new V(u.z, -u.x); Drawn last = null;
                     foreach (var by in new[] { new V(-120, 250), new V(120, 250), new V(30, 100), new V(300, 420) })
                     {

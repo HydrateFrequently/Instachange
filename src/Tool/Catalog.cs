@@ -45,6 +45,8 @@ namespace Instachange
             T("Evenly split Y", "even-y", "Evenly split Y", "Three equal highways meet."),
             T("Narrow Y", "narrow-y", "Narrow Y", "A highway splits in two. Every direction is connected."),
             T("Full Y", "full-y", "Full Y", "For a highway that ends. The straightest flyovers."),
+            // A high bridge that comes down.
+            T("Spiral", "spiral", "Spiral", "Winds down from a high bridge. Pull its legs around the circle, more than once if you like."),
             // A road that crosses a highway.
             T("Diamond", "diamond", "Diamond", "Four ramps, two junctions. Small and cheap."),
             T("Single point (SPUI)", "spui", "Single point", "One junction with traffic lights. Compact, for busy roads."),
@@ -134,6 +136,22 @@ namespace Instachange
             "entry_radius", "Ring entry curve", "Radius of the ramps in and out of the ring.",
             "turn_radius", "Inner ramp curve", "Radius of the ramps to the junction in the middle.",
             "slip_radius", "Outer ramp curve", "Radius of the ramps around the outside.",
+            "climb_height", "Bridge height", "How far the spiral comes down.",
+            "spiral_radius", "Circle curve", "Radius of the lowest circle.",
+            "spiral_legs", "Legs", "Roads that leave the circles.",
+            "start_phase", "Bridge position", "Where on the circle the bridge comes in.",
+            "leg_phase_1", "Leg 1 position", "Where it leaves the circle. 360° more is one turn lower.",
+            "leg_phase_2", "Leg 2 position", "Where it leaves the circle. 360° more is one turn lower.",
+            "leg_phase_3", "Leg 3 position", "Where it leaves the circle. 360° more is one turn lower.",
+            "leg_phase_4", "Leg 4 position", "Where it leaves the circle. 360° more is one turn lower.",
+            "leg_phase_5", "Leg 5 position", "Where it leaves the circle. 360° more is one turn lower.",
+            "leg_phase_6", "Leg 6 position", "Where it leaves the circle. 360° more is one turn lower.",
+            "leg_phase_7", "Leg 7 position", "Where it leaves the circle. 360° more is one turn lower.",
+            "leg_phase_8", "Leg 8 position", "Where it leaves the circle. 360° more is one turn lower.",
+            "leg_phase_9", "Leg 9 position", "Where it leaves the circle. 360° more is one turn lower.",
+            "leg_phase_10", "Leg 10 position", "Where it leaves the circle. 360° more is one turn lower.",
+            "leg_phase_11", "Leg 11 position", "Where it leaves the circle. 360° more is one turn lower.",
+            "leg_phase_12", "Leg 12 position", "Where it leaves the circle. 360° more is one turn lower.",
             "road_over", "Road on top", "Off: the road runs under the highway.",
         };
 
