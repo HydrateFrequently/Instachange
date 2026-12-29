@@ -176,7 +176,7 @@ namespace RampSolver
             for (int i = 0; i < main.Count; i++) for (int j = i + 1; j < main.Count; j++)
             {
                 Track a = main[i], b = main[j]; if (!lines.TryGetValue(a, out var p) || !lines.TryGetValue(b, out var q)) continue; plan.over.TryGetValue(a.name + " " + b.name, out int had);
-                if (Meets(p, q) > had) return $"{a.name} crosses {b.name} where the road bends";
+                if (Meets(p, q) > had) return $"{a.name} crosses {b.name} {kOver}";
             }
             return null;
         }
@@ -210,6 +210,8 @@ namespace RampSolver
             return most < 1e-6 ? 1e6 : n * t.step / most;
         }
 
+        /// <summary>What Over says after the names of the two roads.</summary>
+        public const string kOver = "because the highway bends";
         /// <summary>What such a reason says after the name of the ramp.</summary>
         public const string kSaid = "gets a bend of";
         /// <summary>The bends of a finished line are measured, so they may miss the limit by this part. A ramp that turns further than this is a loop.</summary>
