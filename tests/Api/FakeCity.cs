@@ -27,7 +27,7 @@ internal sealed class FakeCity : ICity, IGame
         Add(new RoadType { name = "Small Road", road = true, lanes = 2, width = 16, cost = 30, bridge = 80, sides = 0xffffffff });
         Add(new RoadType { name = "Large Road", road = true, lanes = 6, width = 32, cost = 70, bridge = 80, sides = 0xffffffff });
         Add(new RoadType { name = "XL Road Divided", road = true, lanes = 8, width = 40, cost = 90, bridge = 80, sides = 0xffffffff });
-        Add(new RoadType { name = "Train Track", lanes = 0, width = 8 });
+        Add(new RoadType { name = "Train Track", lanes = 0, width = 8 }); Add(new RoadType { name = "Double Train Track", lanes = 0, width = 14 });
     }
 
     private void Add(RoadType t) => m_Types.Add(t);
@@ -56,7 +56,7 @@ internal sealed class FakeCity : ICity, IGame
     /// <summary>One road along a curve, with nodes of its own.</summary>
     public Id Lay(string type, P[] c)
     {
-        var s = new Segment { id = New(), start = AddNode(c[0]), end = AddNode(c[3]), type = Type(type), curve = new Curved(c[0], c[1], c[2], c[3]), width = Type(type).width };
+        var s = new Segment { id = New(), start = AddNode(c[0]), end = AddNode(c[3]), type = Type(type), curve = new Curved(c[0], c[1], c[2], c[3]), width = Type(type).width, track = type.Contains("Track") };
         s.Lanes(new KeyValuePair<double, bool>[0], left); m_Roads[s.id] = s; m_Nodes[s.start].ends.Add(s.id); m_Nodes[s.end].ends.Add(s.id); return s.id;
     }
 
@@ -107,6 +107,8 @@ internal sealed class FakeCity : ICity, IGame
         return p.Max(x => x.x) + s.width / 2 >= from.x && p.Min(x => x.x) - s.width / 2 <= to.x && p.Max(x => x.z) + s.width / 2 >= from.z && p.Min(x => x.z) - s.width / 2 <= to.z;
     }).ToList();
     private readonly List<Curved> m_Wires = new List<Curved>();
+    public void Wire(P[] c) => m_Wires.Add(new Curved(c[0], c[1], c[2], c[3]));
+    public bool Has(string type) => m_Types.Any(t => t.name == type);
     /// <summary>A power line with a pylon at each of these places.</summary>
     public void Line(params P[] pylons) { for (int i = 0; i + 1 < pylons.Length; i++) { P a = pylons[i], d = pylons[i + 1]; Func<double, P> on = f => new P(a.Flat * (1 - f) + d.Flat * f, a.y * (1 - f) + d.y * f); m_Wires.Add(new Curved(a, on(1 / 3.0), on(2 / 3.0), d)); } }
     public List<Curved> Wires(V from, V to) => m_Wires.Where(c => Math.Max(c.a.x, c.d.x) >= from.x && Math.Min(c.a.x, c.d.x) <= to.x && Math.Max(c.a.z, c.d.z) >= from.z && Math.Min(c.a.z, c.d.z) <= to.z).ToList();
