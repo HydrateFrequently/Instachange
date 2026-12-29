@@ -6,6 +6,7 @@
 - On a highway an interchange no longer turns around as soon as the mouse touches the middle.
 - **Size** can be locked. A locked size holds while you move, turn and connect. Only a change that needs another size moves it.
 - Click a number beside a slider to type your own.
+- **Rotation** can be typed too, and its arrows turn by 1°. Hold an arrow to keep turning.
 - When a number has no room, its setting turns red with a short reason. What is in its way turns yellow, in the panel and on the map.
 - A pulled road end moves alone. The other ends stay where they are.
 - A road end that you shaped into an S with **Shift** stays an S when you pull it again. **Reset all** ends that.

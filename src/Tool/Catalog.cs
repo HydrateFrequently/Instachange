@@ -140,7 +140,7 @@ namespace Instachange
         private static readonly string[] s_Texts =
         {
             "VARIANT", "Other solutions", "VARIANT_HINT", "Other types that fit here", "PREVIOUS", "Previous", "NEXT", "Next",
-            "ROTATION", "Rotation", "ROTATION_HINT", "Right click: 45°. Hold and move: turn freely.", "FLIP", "Flip", "FLIP_HINT", "Mirror image: loops, ramps and levels change sides", "SIDE", "Side", "SIDE_HINT", "Switch to the other side of the highway",
+            "ROTATION", "Rotation", "ROTATION_HINT", "Click to type. Right click on the map: 45°. Hold and move: turn freely.", "FLIP", "Flip", "FLIP_HINT", "Mirror image: loops, ramps and levels change sides", "SIDE", "Side", "SIDE_HINT", "Switch to the other side of the highway",
             "ELEVATION", "Elevation", "RAISE", "Raise the whole interchange", "LOWER", "Lower the whole interchange", "ELEVATION_HINT", "How far the whole interchange is raised or lowered", "STEP", "Elevation step",
             "PREFER", "Prefer", "compact", "Little land", "flow", "Gentle curves", "low", "Low bridges",
             "LEGS", "Road ends", "LEGS_STRAIGHT", "Straight: pull a road end to change its length", "LEGS_CURVE", "Curve: pull a road end and the ramps follow", "BEND_TIGHT", "Ramp too tight", "BEND_ROOM", "No room to curve further",

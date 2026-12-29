@@ -32,7 +32,7 @@
 /* The number is a field to type in. Its box is as wide as the number was and takes no room: only the colour of its edge changes. */
 .instachange-number { height: 17rem; box-sizing: border-box; padding: 0 2rem 0 0; line-height: 15rem; border: 1rem solid transparent; border-radius: 3.4rem; white-space: nowrap; overflow: hidden; }
 .instachange-typed:hover { border-color: rgba(255, 255, 255, 0.4); }
-.instachange-number.instachange-typing { opacity: 1; outline: none; background-color: rgba(0, 0, 0, 0.4); border-color: var(--accentColorNormal); }
+.instachange-typing { opacity: 1; outline: none; background-color: rgba(0, 0, 0, 0.4); border-color: var(--accentColorNormal); }
 .instachange-number.instachange-bad { border-color: #ff7466; }
 .instachange-number.instachange-way { border-color: var(--highlightYellow); }
 .legacy-interface .instachange-number.instachange-bad { border-color: var(--negativeColor); }
@@ -83,6 +83,12 @@
 /* The bars of the step size: the game draws them for a larger button. */
 .instachange-lines svg { flex-shrink: 0; width: 12.5rem; height: 10rem; }
 .instachange-lines .instachange-value { height: 17rem; font-size: var(--fontSizeXS); }
+/* The game keeps this gap only between buttons that stand side by side, and an arrow that runs on has an element around it. */
+.instachange-lines .instachange-arrow + button { margin-left: var(--gap3); }
+/* A value between two arrows that can be typed: the edge is always there, so nothing moves when it lights up. */
+.instachange-value.instachange-typed, .instachange-value.instachange-typing { box-sizing: border-box; padding: 0; line-height: 15rem; border: 1rem solid transparent; text-align: center; color: var(--textColor); }
+.instachange-value.instachange-typed:hover { border-color: rgba(255, 255, 255, 0.4); }
+.instachange-value.instachange-typing { background-color: rgba(0, 0, 0, 0.4); border-color: var(--accentColorNormal); }
 .instachange-slider .instachange-bar > div { --thumbSize: 11.4rem; --trackMargin: 5.7rem; --trackSize: 6.9rem; }
 .instachange-tabs { display: flex; flex-direction: row; align-items: center; height: 24rem; margin-right: -16rem; }
 .instachange-tab { flex: 1 1 0; position: relative; }

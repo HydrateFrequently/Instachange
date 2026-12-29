@@ -87,12 +87,14 @@ function useEdge() {
 /** A line as in the game's own tool options. The scope lets a gamepad go from button to button. */
 const Line = ({ title, children }) => h(Section, { title: h("div", { className: "instachange-label" }, title) }, h(AutoNavigationScope, null, children));
 
-/** Two arrows with the value between them, as the game's own number fields. */
-function Stepper({ value, less, more, onLess, onMore, lessTip, moreTip, tip, lessOff, moreOff, dim }) {
+/** Two arrows with the value between them, as the game's own number fields. onType: a click on the value makes it a field to type in, as beside a slider, and raw is what stands in it. onRun: an arrow that is held runs on, as beside a slider. */
+function Stepper({ value, less, more, onLess, onMore, lessTip, moreTip, tip, lessOff, moreOff, dim, raw, onType, onRun }) {
+    const down = useRun(lessOff, () => onRun && onRun(-1), onLess), up = useRun(moreOff, () => onRun && onRun(1), onMore), box = `${field.numberField} instachange-value`;
+    const arrow = (run, on, button) => onRun ? h("div", { ...run.held, className: "instachange-arrow" }, h(ToolButton, { ...button, onSelect: run.click })) : h(ToolButton, { ...button, onSelect: on });
     return h(Fragment, null,
-        h(ToolButton, { className: field.startButton, src: less || DOWN, tooltip: lessTip, disabled: lessOff, onSelect: onLess }),
-        h(Tooltip, { tooltip: tip }, h("div", { className: `${field.numberField} instachange-value${dim ? " instachange-dim" : ""}` }, value)),
-        h(ToolButton, { className: field.endButton, src: more || UP, tooltip: moreTip, disabled: moreOff, onSelect: onMore }));
+        arrow(down, onLess, { className: field.startButton, src: less || DOWN, tooltip: lessTip, disabled: lessOff }),
+        onType ? h(Field, { text: value, raw, box, tooltip: tip, onType }) : h(Tooltip, { tooltip: tip }, h("div", { className: box + (dim ? " instachange-dim" : "") }, value)),
+        arrow(up, onMore, { className: field.endButton, src: more || UP, tooltip: moreTip, disabled: moreOff }));
 }
 
 /**
@@ -142,8 +144,8 @@ function Marks({ row }) {
     return h("div", { className: "instachange-marks" + (row.fresh ? "" : " instachange-old") }, h("div", { className: "instachange-mark", style: at(row.from) }), h("div", { className: "instachange-mark", style: at(row.to) }));
 }
 
-/** One step less or more: a slider is too short for an exact value. */
-function Nudge({ sign, off, onSelect, onRun }) {
+/** A button that runs on while it is held. held: for the element around it. click: what the button calls. */
+function useRun(off, onRun, onSelect) {
     const now = useRef({}), ran = useRef(false), frame = useRef(0); now.current = { off, onRun };
     const stop = () => { cancelAnimationFrame(frame.current); frame.current = 0; };
     useEffect(() => { window.addEventListener("mouseup", stop); window.addEventListener("blur", stop); return () => { stop(); window.removeEventListener("mouseup", stop); window.removeEventListener("blur", stop); }; }, []);
@@ -154,7 +156,13 @@ function Nudge({ sign, off, onSelect, onRun }) {
         frame.current = requestAnimationFrame(tick);
     };
     // The game reports a click when the button comes up. After a run that is no step of its own.
-    return h("div", { onMouseDown: start, onMouseLeave: stop }, h(Button, { variant: "flat", className: "instachange-nudge", disabled: off, onSelect: () => { if (ran.current) ran.current = false; else onSelect(); } }, sign));
+    return { held: { onMouseDown: start, onMouseLeave: stop }, click: () => { if (ran.current) ran.current = false; else onSelect(); } };
+}
+
+/** One step less or more: a slider is too short for an exact value. */
+function Nudge({ sign, off, onSelect, onRun }) {
+    const run = useRun(off, onRun, onSelect);
+    return h("div", run.held, h(Button, { variant: "flat", className: "instachange-nudge", disabled: off, onSelect: run.click }, sign));
 }
 const kHold = 500, kAgain = 200, kFrames = 4;
 
@@ -164,11 +172,12 @@ export function typed(text) { const m = /[-\u2212]?\d+(?:\.\d+)?|[-\u2212]?\.\d+
 /**
  * The number beside a slider. A click makes it a field to type in (owner, 28 December 2026: "Makes it faster for a power user by directly inputing the right number"). Enter takes what was typed, with one search. Esc, or a click
  * elsewhere, leaves all as it was. It is as wide and high as the number, so nothing moves. mark: "bad" for a number that doesn't fit, "way" for one that is in the way of it.
+ * box: the look of the box where it is not a slider's.
  */
-function Field({ text, raw, dim, mark, tooltip, onType }) {
+function Field({ text, raw, dim, mark, tooltip, onType, box }) {
     const [held, hold] = useState(null), ref = useRef(null), last = useRef(""), open = held !== null;
     useLayoutEffect(() => { const e = ref.current; if (!open || !e) return; e.focus && e.focus(); e.setSelectionRange && e.setSelectionRange(0, last.current.length); }, [open]);
-    const className = "instachange-number" + (dim && !mark ? " instachange-dim" : "") + (mark ? " instachange-" + mark : "");
+    const className = (box || "instachange-number") + (dim && !mark ? " instachange-dim" : "") + (mark ? " instachange-" + mark : "");
     if (!onType) return h("div", { className }, text);
     const change = e => { last.current = e.target.value; hold(e.target.value); };
     // The game's field lets go of the focus first and tells of the key after that, so what was typed is kept beside it.
@@ -328,8 +337,9 @@ function Panel({ s }) {
             road && h(Line, { title: t("THROUGH") }, [[icon("through-highway"), t("THROUGH_HIGHWAY")], [icon("through-single"), t("THROUGH_SINGLE")], [icon("through-avenue"), t("THROUGH_AVENUE")]].map(([src, tooltip], i) =>
                 h(ToolButton, { key: i, src, selected: s.through === i, disabled: s.place === "highway" || crossing, tooltip, onSelect: () => click("through", i) }))),
             h(Line, { title: t("PREFER") }, toggle(texts, s, "compact", icon("compact")), toggle(texts, s, "flow", icon("flow")), toggle(texts, s, "low", icon("low"))),
-            h(Line, { title: t(fixed ? "FLIP" : sides ? "SIDE" : "ROTATION") }, flip,
-                !fixed && (sides ? h(ToolButton, { src: TURN, tooltip: t("SIDE_HINT"), onSelect: turns(180) }) : h(Stepper, { value: `${s.rotation}°`, less: LEFT, more: RIGHT, tip: t("ROTATION_HINT"), onLess: turns(-15), onMore: turns(15) }))),
+            // The mirror stands straight above the step of the row below, so the boxes with the arrows are in line too (owner, 29 December 2026). One degree a click: 15 were "way too large".
+            h(Line, { title: t(fixed ? "FLIP" : sides ? "SIDE" : "ROTATION") },
+                !fixed && (sides ? h(ToolButton, { src: TURN, tooltip: t("SIDE_HINT"), onSelect: turns(180) }) : h(Stepper, { value: `${s.rotation}°`, less: LEFT, more: RIGHT, tip: t("ROTATION_HINT"), onLess: turns(-1), onMore: turns(1), raw: String(s.rotation), onType: v => set("rotation", Math.round(v)), onRun: by => set("rotation", s.rotation + by) })), flip),
             h(Elevation, { s, texts, mouse }),
             // Another go at a picked type finds nearly the same again, so this works only for "Best fit". For other types it is grey and keeps the place that the roads' choice above has where one runs through, so the tabs stay where they are.
             (!s.type || !road) && h(Line, { title: t("VARIANT") }, h(Stepper, { value: s.variant, less: LEFT, more: RIGHT, tip: t("VARIANT_HINT"), lessTip: t("PREVIOUS"), moreTip: t("NEXT"), lessOff: !!s.type || s.variant <= 1, moreOff: !!s.type, dim: !!s.type, onLess: () => click("variant", -1), onMore: () => click("variant", 1) }))),
