@@ -248,8 +248,6 @@ namespace Instachange
         /// <summary>The handle under the pointer, or the one that is dragged, is at the end of a road.</summary>
         /// <summary>It is a point of the line that says how far the roads look at the land.</summary>
         internal bool AtLook => (m_Dragged ?? m_Under)?.knob == Lookout.kSet;
-        /// <summary>And its road was there before.</summary>
-        internal bool AtOld => AtLook && (m_Dragged ?? m_Under).Value.there;
         internal bool AtStub => (m_Dragged ?? m_Under)?.knob == Settings.kStub;
         /// <summary>The number for the text of an arrow at a road end: how high or deep it leads, or how far the end has to be pulled out first.</summary>
         internal int ArrowMetres => m_Over is Drawn.Arrow a ? a.off ? a.lacks : (int)Math.Round(Math.Abs(a.height ?? 0)) : m_Grey?.lacks ?? 0;
@@ -1251,7 +1249,7 @@ namespace Instachange
         /// <summary>Where a point of what is dragged should be now.</summary>
         private V Asked(Drawn.Handle h)
         {
-            if (h.knob == Settings.kStub) return m_Dragged.Value.at.Flat + (m_Hand - m_Pulled); if (h.knob == Pull.kAside) return (m_DragPlan.pulls.TryGetValue(h.track, out var from) && Math.Abs(from.came) > 0.5 ? from.place : m_Dragged.Value.at.Flat) + (m_Hand - m_Pulled); var u = h.pull ?? h.at.Flat - m_DragPlan.aim.at; return h.at.Flat + (u.Length > 0.5 ? u * ((Dragged() - h.value) / h.perMetre / u.Length) : new V());
+            if (h.knob == Settings.kStub) return m_Dragged.Value.at.Flat + (m_Hand - m_Pulled); if (h.knob == Lookout.kSet) return h.at.Flat + h.way * (Dragged() - h.value); /* it stands beside its road and goes along it */ if (h.knob == Pull.kAside) return (m_DragPlan.pulls.TryGetValue(h.track, out var from) && Math.Abs(from.came) > 0.5 ? from.place : m_Dragged.Value.at.Flat) + (m_Hand - m_Pulled); var u = h.pull ?? h.at.Flat - m_DragPlan.aim.at; return h.at.Flat + (u.Length > 0.5 ? u * ((Dragged() - h.value) / h.perMetre / u.Length) : new V());
         }
 
         private readonly Outline m_Sketch = new Outline();

@@ -20,8 +20,7 @@
 - A street over a two-way highway no longer gets a pillar on the highway.
 - Two two-way highways right beside each other are named as the reason when nothing fits there.
 - Undo tries once more when the game refuses to take back an interchange on raised or lowered land.
-- A light blue line around the interchange shows how far out its roads follow the land. Drag its points to look further. **Reset all** makes it automatic again.
-- A highway or avenue that is already there has points on that line too. They set how far out it is rebuilt, so it can climb slowly to a hill or into a tunnel.
+- A light blue ring around the interchange limits how far out the mod looks. Drag its four points to set it. It never makes a road longer, and an existing road is not rebuilt past it. **Reset all** makes it automatic again.
 - The white points to drag are always in sight, not only near the mouse.
 - The preset pictures are in the simple panel too.
 - An interchange that is not built yet stays on the map when you hide the interface.

@@ -67,7 +67,7 @@ namespace RampSolver
             if ((Stumps.Reached(p) ?? Solver.Spans(p)) != null) return true;
             foreach (var t in p.tracks)
             {
-                if (Math.Max(p.Lacks(t), p.Short(t)) > 0) return true; if (t.kind == Kind.Fixed || t.level) continue;
+                if (Math.Max(p.Lacks(t), p.Short(t)) > 0 || p.Past(t) > 0) return true; if (t.kind == Kind.Fixed || t.level) continue;
                 for (int i = 1; i < t.Count; i++) if (Math.Abs(t.y[i] - t.y[i - 1]) > p.Rise(t, i) + 0.015 * t.step) return true;
             }
             return recipe.joins == "road" && Levels.Splits(p) > splits;

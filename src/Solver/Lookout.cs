@@ -46,6 +46,17 @@ namespace RampSolver
             way = Round(way - m_From); int k = Array.BinarySearch(m_Way, way); if (k < 0) k = ~k; int i = Math.Max(0, k - 1), j = k % line.Length; double a = m_Way[i], b = k >= line.Length ? 2 * Math.PI : m_Way[j], part = b - a < 1e-9 ? 0 : (way - a) / (b - a);
             return line[i].Length * (1 - part) + line[j].Length * part;
         }
+        /// <summary>The place on the line that lies so many metres beside a leg, to the right of it as seen from the middle, or to the left with a number below 0. Where the line is too narrow for that, it is straight beside the leg.</summary>
+        public V Beside(double way, double aside)
+        {
+            V u = V.Along(way), right = new V(u.z, -u.x); V? best = null;
+            for (int i = 0; i < line.Length; i++)
+            {
+                V a = line[i], b = line[(i + 1) % line.Length]; double p = a.Dot(right) - aside, q = b.Dot(right) - aside; if (p * q > 0 || Math.Abs(p - q) < 1e-9) continue;
+                V at = a + (b - a) * (p / (p - q)); if (at.Dot(u) > 0 && (best == null || at.Dot(u) > best.Value.Dot(u))) best = at;
+            }
+            return best ?? u * At(way) + right * aside;
+        }
         public bool Inside(V v) => v.Length <= At(Math.Atan2(v.z, v.x));
 
         /// <summary>The line that was asked for, or null when none was. A leg without a distance of its own counts with the longest one.</summary>
@@ -62,7 +73,7 @@ namespace RampSolver
                 {
                     if (end < 0 ? t.first > -1 : t.Last < 1) continue; V v = t.At(end * 300, out _) - t.At(0, out _); if (v.Length < 1) continue;
                     double right = v.x * first.z - v.z * first.x; bool ahead = side == 0 ? end > 0 : right * side > 0;
-                    double far = new[] { "", "_in", "_out" }.Select(part => own.TryGetValue(name + part + (ahead ? "_ahead" : "_behind"), out double x) ? x : 0).Max(); if (there) far = 0; else if (far > 0) any = true; // how far one that is there goes is no question of the land (see Spread); between roundabouts a street has an in and an out part
+                    double far = new[] { "", "_in", "_out" }.Select(part => own.TryGetValue(name + part + (ahead ? "_ahead" : "_behind"), out double x) ? x : 0).Max(); if (there) far = 0; else if (far > 0) any = true; // one that is there lies as it is, whatever the land does; between roundabouts a street has an in and an out part
                     legs.Add(new KeyValuePair<double, double>(Math.Atan2(v.z, v.x), far > 0 ? far : all > 0 ? all : kMost));
                 }
             };

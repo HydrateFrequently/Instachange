@@ -187,7 +187,7 @@ namespace Instachange
                 string id = g.First().Value; var o = endOf(g.Select(e => e.Key).GroupBy(e => e.Item1).First()); var at = place.meets.Where(m => m.highway.ToString() == id).Select(m => m.at).ToList(); if (at.Count == 0) return null;
                 o["at"] = At(new P(new V(at.Average(p => p.x), at.Average(p => p.z)), at.Average(p => p.y))); o["joins"] = id; var both = place.meets.First(m => m.highway.ToString() == id).both; if (both != null) o["two_way"] = both.name; return o;
             }).Where(o => o != null));
-            // How far out each new road follows the land. The line on the map goes through all of these (see Lookout). One that is there takes up to it to get back to its old height (see Spread). Those without a setting can't be changed: one that is joined, and a side without a road.
+            // How far out each new road follows the land. The line on the map goes through all of these (see Lookout). One that is there is built anew only as far as it has to be, and the line never lies nearer than that: a distance that is set is a limit and moves no road (R, 30 December 2026). Those without a setting can't be changed: one that is joined, and a side without a road.
             const double kPast = 120; var lookout = new JArray(); var legs = new List<KeyValuePair<double, double>>(); Func<V, V> real = v => place.left ? new V(-v.x, v.z) : v; Func<V, double> wayOf = v => Math.Atan2(v.z, v.x);
             Func<double, double, double> reach = (way, wide) => plan.tracks.Where(t => t.kind != Kind.Fixed).SelectMany(t => t.p).Select(real).Where(v => v.Length > 1 && Math.Abs(Math.IEEERemainder(wayOf(v) - way, 2 * Math.PI)) < wide).Select(v => v.Length).DefaultIfEmpty(0).Max() + kPast;
             Action<string, double, double, bool> leg = (name, way, far, there) =>
@@ -200,13 +200,30 @@ namespace Instachange
             Func<Plan.Seen, bool, bool> open = (e, same) => plan.tips.Any(x => x.Item1 == e.end && (!same || x.Item2 == e.track && x.Item3 == e.side));
             foreach (var g in looked.Where(e => e.there || open(e, false)).GroupBy(e => e.end))
             {
-                var mine = g.Where(e => e.there || open(e, true)).ToList(); if (mine.Count == 0) { double farthest = g.Max(e => e.at.Length); mine = g.Where(e => e.at.Length > farthest / 2).ToList(); } var at = mine.Select(e => real(e.at)).ToList(); V v = at.Aggregate((a, b) => a + b) * (1.0 / at.Count); leg(g.Key, wayOf(v), v.Length, g.First().there);
+                var mine = g.Where(e => e.there || open(e, true)).ToList(); if (mine.Count == 0) { double farthest = g.Max(e => e.at.Length); mine = g.Where(e => e.at.Length > farthest / 2).ToList(); } var at = mine.Select(e => real(e.at)).ToList(); V v = at.Aggregate((a, b) => a + b) * (1.0 / at.Count); double far = v.Length;
+                if (g.First().there) far = Math.Min(Lookout.kMost, plan.tracks.Where(t => t.floor != null && (t.kind == Kind.Main || t.kind == Kind.Road && !t.level)).SelectMany(t => new[] { tipOf(t.name, -1), tipOf(t.name, 1) }).Where(x => x.Length > 1 && Math.Abs(Math.IEEERemainder(wayOf(x) - wayOf(v), 2 * Math.PI)) < 0.3).Select(x => x.Length).Concat(new[] { far, g.Max(e => e.limit) }).Max());
+                leg(g.Key, wayOf(v), far, g.First().there);
             }
             foreach (var t in plan.tracks.Where(t => t.kind == Kind.Main || t.kind == Kind.Road && !t.level).ToList())
                 foreach (int end in new[] { -1, 1 }) { V v = tipOf(t.name, end); if (v.Length > kPast && legs.All(l => Math.Abs(Math.IEEERemainder(l.Key - wayOf(v), 2 * Math.PI)) > 0.3)) leg(null, wayOf(v), reach(wayOf(v), 0.2), false); }
             foreach (var l in legs.OrderBy(l => (l.Key + 4 * Math.PI) % (2 * Math.PI)).ToList())
             {
                 double gap = legs.Select(x => ((x.Key - l.Key) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI)).Where(x => x > 1e-6).DefaultIfEmpty(2 * Math.PI).Min(); if (gap > 2.6) leg(null, l.Key + gap / 2, reach(l.Key + gap / 2, 0.8), false);
+            }
+            // The points to pull them lie beside the road and not on it, where it covered them (R, 30 December 2026): so far from its edge, or from that of a ramp right beside it, on either side.
+            const double kAside = 20, kReach = 30; var ring = legs.Count == 0 ? null : new Lookout(legs);
+            Func<double, double, int, double> edge = (way, far, side) =>
+            {
+                V u = V.Along(way), right = new V(u.z, -u.x) * side; double e = 0;
+                double end = plan.tracks.Where(t => t.kind == Kind.Main || t.kind == Kind.Road).SelectMany(t => t.p).Select(real).Where(v => Math.Abs(v.Dot(right)) < 80).Select(v => v.Dot(u)).DefaultIfEmpty(far).Max(); far = Math.Min(far, end); // a new road ends before the line, and may be pulled out to it
+                foreach (var x in plan.tracks.Where(t => t.kind != Kind.Fixed).SelectMany(t => t.p.Select(real).Where(v => Math.Abs(v.Dot(u) - far) < kReach).Select(v => new { own = t.kind == Kind.Main || t.kind == Kind.Road, at = v.Dot(right), half = t.width / 2 })).OrderBy(x => x.own ? 0 : 1).ThenBy(x => x.at))
+                    if (x.own ? Math.Abs(x.at) < 80 : x.at > 0 && x.at - x.half < e + kAside + 7) e = Math.Max(e, x.at + x.half);
+                return e;
+            };
+            foreach (JObject o in lookout) if (o["setting"] != null)
+            {
+                double way = (90 - (double)o["heading_deg"]) * Math.PI / 180, far = (double)o["far_m"];
+                o["beside"] = new JArray(new[] { 1, -1 }.Select(side => { V v = ring.Beside(way, side * (edge(way, far, side) + kAside)); return At(world(new P(v, (place.site.real ?? place.site.land)(real(v))))); }));
             }
             int order = Layers.Of(plan); var size = plan.Size; var count = new Dictionary<string, int>();
             json = new JObject

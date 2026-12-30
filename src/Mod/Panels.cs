@@ -164,7 +164,7 @@ namespace Instachange
             if (!t.OverRamp && t.Joined is string to) { m_Main.color = TooltipColor.Info; m_Main.icon = null; m_Main.value = Say(to); AddMouseTooltip(m_Main); return; }
             if (t.OverRamp || t.OverHandle || t.CanBend)
             {
-                int n = 0; foreach (string id in Hints.Of(t.OverRamp, t.CanBend && !t.CanAlone, t.AtStub, t.CanAlone, t.CanTurn, t.Becomes, t.CanArc, t.CanLead, t.AtLook, t.AtOld))
+                int n = 0; foreach (string id in Hints.Of(t.OverRamp, t.CanBend && !t.CanAlone, t.AtStub, t.CanAlone, t.CanTurn, t.Becomes, t.CanArc, t.CanLead, t.AtLook))
                 {
                     if (n == m_Hints.Count) m_Hints.Add(new StringTooltip { path = "instachangeHint" + n, color = TooltipColor.Info }); var hint = m_Hints[n++];
                     hint.value = id == "DRAG_THIS" ? new LocalizedString($"{Catalog.kText}[{id}]", null, new Dictionary<string, ILocElement> { ["NAME"] = LocalizedString.Id($"{Catalog.kSetting}[{t.Knob}]") }) : Say(id); AddMouseTooltip(hint);
