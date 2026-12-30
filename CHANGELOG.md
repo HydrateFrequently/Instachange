@@ -18,6 +18,7 @@
 - Mountains far beyond the road ends no longer lift the whole interchange.
 - A two-way highway or avenue that is already there is only rebuilt as far as the interchange needs.
 - A street over a two-way highway no longer gets a pillar on the highway.
+- On a highway that is there, a T or a Trumpet keeps its side while you move along a bend. A right click turns it round.
 - Two two-way highways right beside each other are named as the reason when nothing fits there.
 - Undo tries once more when the game refuses to take back an interchange on raised or lowered land.
 - A light blue ellipse around the interchange limits how far out the mod looks, so a mountain far away no longer changes the whole interchange. Drag its four points to set it. Dragging it doesn't stretch the road, and an existing road is not rebuilt past it. **Reset all** makes it automatic again.

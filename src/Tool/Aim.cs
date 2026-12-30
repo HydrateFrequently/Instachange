@@ -68,7 +68,8 @@ namespace Instachange
         public string Joins(Choice c) => star != null || c.Many(this) ? "star" : crossing != null ? "road" : c.Joins;
 
         /// <summary>last: where it pointed before, or null. Between the two directions of a highway the one that was taken stays until the pointer is well over the middle, because the whole interchange turns around with it.</summary>
-        public static Aim At(ICity city, V p, Choice choice, Aim last = null)
+        public static Aim At(ICity city, V p, Choice choice, Aim last = null) => Where(city, p, choice, last).Facing(choice, last);
+        private static Aim Where(ICity city, V p, Choice choice, Aim last)
         {
             var many = choice.snapRoads && (choice.type == null || choice.type.spokes > 0) ? Many(city, p) : null; if (many != null) return many;
             var over = choice.snapRoads && (choice.type == null || choice.Joins == "road") ? Crossed(city, p, choice) : null; if (over != null) return over;
@@ -227,7 +228,17 @@ namespace Instachange
         public static double Compass(V way) => Choice.Turn(90 - Math.Atan2(way.z, way.x) * 180 / Math.PI);
 
         /// <summary>The direction from which the spokes count, on the compass.</summary>
-        public double First(Choice c) => highway == null ? c.rotation : (m_Way >= 180 ? m_Way - 180 : m_Way) + (c.Flipped ? 180 : 0);
+        public double First(Choice c) => highway == null ? c.rotation : Along(c);
+        /// <summary>The way that the interchange faces on a highway that is there: of its two directions the one nearer to m_Faced, which turns with the rotation. Counted from the north, a highway that bends through north
+        /// turned it round, and so did a turn by one degree (owner, 30 December 2026: a T that "kept reverting to becoming mirrored").</summary>
+        private double Along(Choice c) => Nearer(m_Faced + c.rotation - m_FacedAt);
+        private double Nearer(double to) => Math.Cos((m_Way - to) * Math.PI / 180) < -1e-6 ? Choice.Turn(m_Way + 180) : m_Way;
+        private double m_Faced, m_FacedAt;
+        /// <summary>From place to place along highways it goes on facing the same way, and keeps what was turned so far. From free land it takes the side nearer to its rotation there.</summary>
+        private Aim Facing(Choice c, Aim last)
+        {
+            m_FacedAt = m_Faced = c.rotation; if (last?.highway != null) { double was = last.Along(c); m_Faced = Nearer(was) + last.m_Faced + c.rotation - last.m_FacedAt - was; } return this;
+        }
 
         /// <summary>The angle between two highways that are there.</summary>
         private double? m_Apart;
@@ -277,9 +288,9 @@ namespace Instachange
                 if (prefab != null) q["prefab"] = prefab; if (second != null && secondPrefab != null) q["second_prefab"] = secondPrefab;
                 if (crossing != null) { q["existing_road"] = crossing.Value.ToString(); return; }
                 if (second != null) { q["second_highway"] = second.Value.ToString(); return; }
-                // Which way the traffic runs on the carriageway that is nearer must not matter, so the angle counts from the half of the compass that begins in the north.
-                along = m_Way; if (along >= 180) along -= 180;
-                q["second_heading_deg"] = Math.Round(Choice.Turn(along + c.angle + (c.Flipped ? 180 : 0)), 2); Join(q, c, m_Gap ?? kGap);
+                // Which way the traffic runs on the carriageway that is nearer must not matter.
+                along = Along(c);
+                q["second_heading_deg"] = Math.Round(Choice.Turn(along + c.angle), 2); Join(q, c, m_Gap ?? kGap);
             }
             else
             {

@@ -24,7 +24,7 @@ namespace Instachange
 
         /// <summary>The type, or null for the best one.</summary>
         public Recipe type;
-        /// <summary>Compass direction of a new first highway, and the angle to the second one. For what is there only the angle counts, and Flipped the side.</summary>
+        /// <summary>Compass direction of a new first highway, and the angle to the second one. For what is there only the angle counts, and the rotation says the side, see Aim.Along.</summary>
         public double rotation, angle = 90;
         public int lanes = kUsualLanes;
         /// <summary>The kind of the road that runs through, where a normal road crosses it, and the lanes in each direction of an avenue.</summary>
@@ -786,7 +786,6 @@ namespace Instachange
         }
 
         public string Joins => type?.joins ?? "cross";
-        public bool Flipped => Turn(rotation) >= 180;
         public static double Turn(double degrees) { degrees %= 360; return degrees < 0 ? degrees + 360 : degrees; }
 
         /// <summary>Whether the city drives on the left.</summary>
