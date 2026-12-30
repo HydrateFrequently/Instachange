@@ -39,7 +39,7 @@ Formerly called Instachange. Pick one of 25 types and point at a place. The mod 
 The mod shapes its roads to fit the land. On flat maps that's easy. On hilly ones, a mountain far away could change your whole interchange, or make it impossible. The ellipse shows how far the mod looks. Pull it in, and it ignores what's further out. Pull it out, and it can plan ahead for a hill or a valley. It starts at a distance that suits the interchange, so you only touch it when you need to.
 
 ## Interchanges
-**Two highways cross**
+**System interchanges, four-way**
 
 - Turbine
 - Cloverstack
@@ -50,7 +50,7 @@ The mod shapes its roads to fit the land. On flat maps that's easy. On hilly one
 - Cloverleaf
 - Cloverleaf with C-D roads
 
-**One highway ends at another, or three meet**
+**System interchanges, three-way**
 
 - Trumpet
 - Semi-directional T
@@ -58,7 +58,7 @@ The mod shapes its roads to fit the land. On flat maps that's easy. On hilly one
 - Narrow Y
 - Full Y
 
-**A road crosses a highway**
+**Service interchanges**
 
 - Diamond
 - Single point
