@@ -38,10 +38,40 @@ Formerly called Instachange. Pick one of 25 types and point at a place. The mod 
 ## Why the lookout ellipse?
 The mod shapes its roads to fit the land. On flat maps that's easy. On hilly ones, a mountain far away could change your whole interchange, or make it impossible. The ellipse shows how far the mod looks. Pull it in, and it ignores what's further out. Pull it out, and it can plan ahead for a hill or a valley. It starts at a distance that suits the interchange, so you only touch it when you need to.
 
-## The types
-- **Two highways cross:** turbine, cloverstack, stack, three flyovers and a loop, Pinavia, three-level roundabout, cloverleaf, cloverleaf with C-D roads
-- **One highway ends at another, or three meet:** trumpet, semi-directional T, evenly split Y, narrow Y, full Y
-- **A road crosses a highway:** diamond, half diamond, folded diamond, diverging diamond, single point, double roundabout, dogbone, two-level roundabout, partial cloverleafs (three kinds), road cloverleaf
+## Interchanges
+**System interchanges, four-way**
+
+- Turbine
+- Cloverstack
+- Stack
+- Three flyovers and a loop
+- Pinavia
+- Three-level roundabout
+- Cloverleaf
+- Cloverleaf with C-D roads
+
+**System interchanges, three-way**
+
+- Trumpet
+- Semi-directional T
+- Evenly split Y
+- Narrow Y
+- Full Y
+
+**Service interchanges**
+
+- Diamond
+- Single point
+- Diverging diamond
+- Double roundabout
+- Dogbone
+- Two-level roundabout
+- Partial cloverleaf A4
+- Partial cloverleaf B4
+- Partial cloverleaf A2
+- Road cloverleaf
+- Folded diamond
+- Half diamond
 
 ## Options
 - **Allow tight curves:** lets you shrink interchanges below realistic sizes.
