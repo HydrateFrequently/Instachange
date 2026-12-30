@@ -232,7 +232,9 @@ namespace Instachange
         /// <summary>The way that the interchange faces on a highway that is there: of its two directions the one nearer to m_Faced, which turns with the rotation. Counted from the north, a highway that bends through north
         /// turned it round, and so did a turn by one degree (owner, 30 December 2026: a T that "kept reverting to becoming mirrored").</summary>
         private double Along(Choice c) => Nearer(m_Faced + c.rotation - m_FacedAt);
-        private double Nearer(double to) => Math.Cos((m_Way - to) * Math.PI / 180) < -1e-6 ? Choice.Turn(m_Way + 180) : m_Way;
+        /// <summary>Square to it both are as near. There it is always the same one, whichever carriageway the pointer is on, and so it is some degrees to both sides, because roads are seldom quite straight.</summary>
+        private double Nearer(double to) => Choice.Turn(to + Choice.Turn(m_Way - to + kSquare) % 180 - kSquare);
+        private const double kSquare = 84;
         private double m_Faced, m_FacedAt;
         /// <summary>From place to place along highways it goes on facing the same way, and keeps what was turned so far. From free land it takes the side nearer to its rotation there.</summary>
         private Aim Facing(Choice c, Aim last)

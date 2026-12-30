@@ -1409,6 +1409,13 @@ internal static class Checks
             player.See(on(100)); player.Over(on(100)); player.Rest(); if (!player.tool.CanPlace) { bad.Add(what + "can't be placed"); continue; } player.Click(); player.Rest(); Func<double> ends = () => { var plan = player.tool.Plan; return plan == null ? double.NaN : plan.ends.Where(e => e.End[0] == 'B').Select(e => Aim.Compass(e.at.Flat - plan.aim.at)).DefaultIfEmpty(double.NaN).First(); };
             if (!west(ends())) bad.Add($"{what}placed: {ends():0}"); player.tool.Set("rotation", Choice.Turn(player.tool.choice.rotation + 180)); player.Rest(); if (!east(ends())) bad.Add($"{what}placed, the button: {ends():0}");
         }
+        // Coming from free land the side is the same on both carriageways, also of a highway that lies square to the rotation.
+        foreach (double turn in new[] { 0.0, 90, 180, 270, 37 }) foreach (double off in new[] { -2.0, 0, 2 })
+        {
+            V along = V.Along((90 - turn - 90 - off) * Math.PI / 180), beside = new V(-along.z, along.x); var city = new FakeCity { ground = v => 400 }; city.Highway(along * -1500, along * 1500, 24, 60, "Highway Oneway - 2 lanes", v => 400); var c = new Player(city); c.Pick("Trumpet"); c.Run(3); c.tool.choice.rotation = turn;
+            var got = new[] { -14.0, 14 }.Select(x => { c.See(beside * 600); c.Over(beside * 600); c.Run(4); bool free = c.tool.Target.Free; c.See(beside * x); c.Over(beside * x); c.Run(4); var aim = c.tool.Target; return !free || aim?.highway == null ? double.NaN : Aim.Compass(new Cross().At(city, c.tool.choice, aim, 0).Last().way); }).ToArray();
+            if (!(Math.Cos((got[0] - got[1]) * Math.PI / 180) > 0.99)) bad.Add($"square to {turn}, {off} aside: {got[0]:0} and {got[1]:0}");
+        }
         return bad.Count == 0 ? null : string.Join("; ", bad);
     }
 
