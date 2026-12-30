@@ -35,6 +35,9 @@ Formerly called Instachange. Pick one of 25 types and point at a place. The mod 
 - H freezes the interchange in place. You can change the key in the options.
 - The panel starts simple. **Advanced** opens all settings.
 
+## Why the lookout ellipse?
+The mod shapes its roads to fit the land. On flat maps that's easy. On hilly ones, a mountain far away could change your whole interchange, or make it impossible. The ellipse shows how far the mod looks. Pull it in, and it ignores what's further out. Pull it out, and it can plan ahead for a hill or a valley. It starts at a distance that suits the interchange, so you only touch it when you need to.
+
 ## The types
 - **Two highways cross:** turbine, cloverstack, stack, three flyovers and a loop, Pinavia, three-level roundabout, cloverleaf, cloverleaf with C-D roads
 - **One highway ends at another, or three meet:** trumpet, semi-directional T, evenly split Y, narrow Y, full Y
