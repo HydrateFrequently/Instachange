@@ -1933,7 +1933,9 @@ internal static class ToolTest
                     int n = 0; foreach (P e in ends)
                     {
                         var two = all().Where(s => (s.curve.a.Flat - e.Flat).Length < 1 || (s.curve.d.Flat - e.Flat).Length < 1).ToList(); if (two.Count != 2 || two[0].type != two[1].type) continue; if ((two[0].curve.a.Flat - e.Flat).Length < 1) two.Reverse(); if ((two[0].curve.d.Flat - e.Flat).Length >= 1 || (two[1].curve.a.Flat - e.Flat).Length >= 1) continue;
-                        P from = two[0].curve.a, to = two[1].curve.d; foreach (var s in two) city.Remove(s.id); city.Lay(two[0].type.name, new[] { from, P(from, to, 1), P(from, to, 2), to }); n++;
+                        // The new one leaves both its ends as the two did, also in height: a road that is built anew only for a short way still climbs there.
+                        Curved x = two[0].curve, y = two[1].curve; double by = 1 + y.Length / x.Length, on = 1 + x.Length / y.Length; Func<P, P, double, P> far = (from, to, k) => new P(from.Flat + (to.Flat - from.Flat) * k, from.y + (to.y - from.y) * k);
+                        foreach (var s in two) city.Remove(s.id); city.Lay(two[0].type.name, new[] { x.a, far(x.a, x.b, by), far(y.d, y.c, on), y.d }); n++;
                     }
                     Check(n == (lanes == 0 ? 2 : 0), $"{what}: {n} places joined"); if (n == 0) continue;
                 }

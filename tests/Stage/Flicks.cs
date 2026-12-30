@@ -11,7 +11,7 @@ internal static class Flicks
     // Right turns of Cloverstack and Three flyovers are of two kinds: 1 with 3, and 2 with 4.
     internal static string s_Type;
     static string Kind(Drawn.Handle h) => (s_Type == "Cloverstack" || s_Type == "Three flyovers and a loop") && h.own != null && char.IsDigit(h.own[h.own.Length - 1]) ? h.knob + (h.own[h.own.Length - 1] % 2 == 0 ? " even" : " odd") : h.knob;
-    static Dictionary<string, double> Spread(List<Drawn.Handle> hs) => hs.Where(h => h.own != null && h.knob != Settings.kStub && h.knob != Drawn.kBend && h.knob != "pull_aside").GroupBy(Kind).Where(g => g.Count() > 1).ToDictionary(g => g.Key, g => g.Max(h => h.value) - g.Min(h => h.value));
+    static Dictionary<string, double> Spread(List<Drawn.Handle> hs) => hs.Where(h => h.own != null && h.knob != Settings.kStub && h.knob != Drawn.kBend && h.knob != Lookout.kSet /* the ring finds each distance by itself; one set by hand: Checks, "a pull of a ramp" */ && h.knob != "pull_aside").GroupBy(Kind).Where(g => g.Count() > 1).ToDictionary(g => g.Key, g => g.Max(h => h.value) - g.Min(h => h.value));
     const System.Reflection.BindingFlags kAny = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
     // Why a pull stopped, as the tool would show it: any of its texts for that.
     internal static string Why(Player p) { foreach (string n in new[] { "Unbent", "Short" }) { var pr = typeof(InterchangeTool).GetProperty(n, kAny); object v = pr?.GetValue(p.tool); if (v is string t && t != null) return t; if (v is bool b && b) return n; } return null; }

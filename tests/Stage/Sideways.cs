@@ -38,7 +38,7 @@ internal static class Sideways
         return n;
     }
     static string Kind(Drawn.Handle h) => (Flicks.s_Type == "Cloverstack" || Flicks.s_Type == "Three flyovers and a loop") && h.own != null && char.IsDigit(h.own[h.own.Length - 1]) ? h.knob + (h.own[h.own.Length - 1] % 2 == 0 ? " even" : " odd") : h.knob;
-    static Dictionary<string, double> Spread(List<Drawn.Handle> hs) => hs.Where(h => h.own != null && h.knob != Settings.kStub && h.knob != Drawn.kBend && h.knob != "pull_aside").GroupBy(Kind).Where(g => g.Count() > 1).ToDictionary(g => g.Key, g => g.Max(h => h.value) - g.Min(h => h.value));
+    static Dictionary<string, double> Spread(List<Drawn.Handle> hs) => hs.Where(h => h.own != null && h.knob != Settings.kStub && h.knob != Drawn.kBend && h.knob != Lookout.kSet /* the ring finds each distance by itself; one set by hand: Checks, "a pull of a ramp" */ && h.knob != "pull_aside").GroupBy(Kind).Where(g => g.Count() > 1).ToDictionary(g => g.Key, g => g.Max(h => h.value) - g.Min(h => h.value));
     static List<V> Cloud(Drawn d) => d == null ? new List<V>() : d.roads.SelectMany(r => new[] { At(r, 0), At(r, 0.5), At(r, 1) }).ToList();
     static bool Has(string name) => Environment.GetEnvironmentVariable(name) != null;
     public static int Run(string[] a)
