@@ -189,7 +189,7 @@ namespace Instachange
             "DO_BEND", "Lower “Tightest ramp” or “Tightest loop”.",
             "DO_PILLAR", "No pillar fits. Turn it, or raise “Longest span”.",
             "DO_WEAVE", "Exits too close. Lower “Entry to exit”.",
-            "DO_ANGLE", "Try another crossing angle.", "DO_RING", "Pull the blue ring further out.",
+            "DO_ANGLE", "Try another crossing angle.", "DO_RING", "Pull the blue ellipse further out.",
             "DO_BEND_LESS", "The highways would cross. Try a gentler curve.",
             "DO_STRAIGHT", "Highways must run through almost straight.",
             "DO_SPOKES", "Roads too close. Turn one, or raise “Size”.",
