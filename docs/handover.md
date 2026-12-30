@@ -1,8 +1,8 @@
 # Handover: from solver to mod
 
-Updated on 25 December 2026 for whoever works in this repository. "The owner" is the owner of this repository. Their wishes below were given while the solver was made.
+For whoever works in this repository. "The owner" is the owner of this repository. Their wishes below were given while the solver was made.
 
-The solver was made inside [Subcontractor](https://github.com/HydrateFrequently/Subcontractor), a mod with an AI agent for Cities: Skylines II. **It is about to be taken out there, and Instachange becomes its only home.** Subcontractor's next version, 0.5.0, doesn't work without Instachange.
+The solver was made inside [Subcontractor](https://github.com/HydrateFrequently/Subcontractor), a mod with an AI agent for Cities: Skylines II. This repository is its only home now. Subcontractor doesn't work without this mod from version 0.5.0 on. Players know the mod as Parametric Interchanges; the code keeps the old name, Instachange.
 
 ## The two goals
 
@@ -31,16 +31,11 @@ A longer design document with drawings is at https://claude.ai/artifact/TkCtk6Qu
 
 ## How far it is
 
-| | State |
-|---|---|
-| Solver outside the game | All tests pass on this copy |
-| Seen in the game (commit `2d8be0f`) | 378 of 389 interchanges accepted, 4 refused, 7 without a solution. 31 were really built |
-| Everything after `2d8be0f` | **Not seen in the game** |
-| Preview, build and undo | Work in Subcontractor; here only to read, in `reference/` |
-| Mod with the interface for Subcontractor | Built on 25 December 2026, against game version 1.7. Its tests pass outside the game, with a made-up city. Loaded in the game on 25 December 2026: the owner placed interchanges and changed settings with it |
-| Tool for players | Written on 25 December 2026: tab, preview, one panel. Its decisions are tested with a made-up city, and its panels were drawn by the game's own UI files in a browser. **Never loaded in the game** |
+The mod has been on [Paradox Mods](https://mods.paradoxplaza.com/mods/174177/Windows) since 25 December 2026. [CHANGELOG.md](../CHANGELOG.md) lists what each version brought. The owner plays each version before it is published, and there is a test that goes through the types in the game ([testing.md](testing.md)). Notes below that say "not seen in the game yet" are from the day they were written.
 
-Newer than the last test in the game, so all of it **not seen in the game**:
+The last count of the solver alone was made in Subcontractor at its commit `2d8be0f`: the game took 378 of 389 interchanges, refused 4, and 7 had no solution.
+
+Added to the solver after that count:
 
 - **Single point interchange (SPUI),** a hard requirement of the owner: about 153 × 501 m at a right angle with the usual settings and 120 tries. It comes with traffic lights and turn bans, which the mod has to set.
 - **Smaller layouts** for turbines, cloverstacks and stacks, because the search starts from sizes that are known to be good. At a right angle a turbine is now about 610 m wide, or 480 m when it is asked to be small.
@@ -48,8 +43,6 @@ Newer than the last test in the game, so all of it **not seen in the game**:
 - **Service interchanges** leave the highway on the ground.
 - **Settings** that were ignored or crashed now work or say why not (`shared_exits`, `corners`, `least_loop_radius`).
 - **A fault in one type** no longer stops the others, and a Pinavia on a highway that ends too soon says so. When nothing fits, the reason tells the nearest miss.
-
-[game.md](game.md) says what to look at first when this version gets into the game.
 
 ## Open in the solver
 
