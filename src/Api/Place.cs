@@ -355,7 +355,7 @@ namespace Instachange
         /// <summary>A highway that a leg is to run into: whichever of its segments was given, the end that is nearest to the crossing counts.</summary>
         private End Open(ICity city, Id id)
         {
-            var m = new Mainline(city, id, 0.5, "legs", joins == "road"); var e = new End { id = id, type = m.mine.edge.type }; var s = e.stump = new Stump { id = id.ToString() };
+            var m = new Mainline(city, id, 0.5, "legs", joins == "road", Mainline.kNearEnd); var e = new End { id = id, type = m.mine.edge.type }; var s = e.stump = new Stump { id = id.ToString() };
             if (m.Both) return Single(city, m, e);
             var outward = new V(); double climb = 0; bool open = true, hasRight = false, hasLeft = false; Id rightmost = default, leftmost = default;
             foreach (var o in m.Ways.Select(w => m.Line(w, kReach)))
@@ -414,7 +414,7 @@ namespace Instachange
         /// <summary>How many degrees lie between the arms of a Y, or 180 for all else.</summary>
         private double Arms(Question q)
         {
-            if (joins != "end" || site.a == null || site.a.stays || site.a.stumps.Count > 0) return 180; foreach (var s in q.settings) if (s.Key == Ends.kArms && s.Value.Length == 1) return Math.Min(180, s.Value[0]);
+            if (joins != "end" || site.a == null || site.a.stays || site.a.stumps.Any(s => !s.bent)) return 180; foreach (var s in q.settings) if (s.Key == Ends.kArms && s.Value.Length == 1) return Math.Min(180, s.Value[0]);
             return Math.Min(180, Solver.Find((q.type ?? "").TrimStart('='))?.knobs.FirstOrDefault(k => k.name == Ends.kArms)?.usual ?? 180);
         }
 
@@ -422,30 +422,31 @@ namespace Instachange
         private void Bent(Question q, string road, int way)
         {
             double? ahead = Led(q, Settings.kBentAhead, road, way > 0), aside = Led(q, Settings.kBentAside, road, way > 0), was = Led(q, Settings.kBentWas, road, way > 0); if (ahead == null || aside == null || was == null || Joined(road, way) || road == "B" && way > 0 && site.ends) return;
-            V? end = Warp.Pull(site, road, way, ahead.Value, aside.Value); if (end != null) site.goals.Add(new Goal { at = end.Value, was = was.Value, leg = road + way, road = road });
+            V? end = Warp.Pull(site, road, way, ahead.Value, aside.Value, Led(q, Settings.kBentShape, road, way > 0) ?? 0); if (end != null) site.goals.Add(new Goal { at = end.Value, was = was.Value, leg = road + way, road = road });
         }
         /// <summary>Whether this leg runs into a road that is there.</summary>
         private bool Joined(string road, int way)
         {
-            var h = road == "A" ? site.a : site.b; var middle = road == "road" ? site.road : h.middle; V at = middle.At(0, out _), to = middle.At(way * 400, out _) - at; return (road == "road" ? site.roadEnds : h.stumps).Any(s => (s.at - at).Dot(to) > 0);
+            var h = road == "A" ? site.a : site.b; var middle = road == "road" ? site.road : h.middle; V at = middle.At(0, out _), to = middle.At(way * 400, out _) - at; return (road == "road" ? site.roadEnds : h.stumps).Any(s => road == "A" && site.arms < 180 ? Warp.SideOf(site, road, s.at) == way : (s.at - at).Dot(to) > 0);
         }
 
         /// <summary>The legs of a road run into others that are there: those that the player bent with everything beside them, all along, and the rest only behind the interchange. Null, or why they can't.</summary>
         private string Runs(Question q, string road, List<Stump> into)
         {
             double keepAhead = Led(q, Settings.kLedFrom, road, true) ?? 0, keepBehind = Led(q, Settings.kLedFrom, road, false) ?? 0; var h = road == "A" ? site.a : site.b; var middle = road == "road" ? site.road : h.middle; V at = middle.At(0, out _);
-            Func<Stump, int> way = s => (s.at - at).Dot(middle.At(400, out _) - at) > 0 ? 1 : -1; Func<List<Stump>, string> join = l =>
+            if (road == "A") site.arms = Arms(q); Func<Stump, int> way = s => Warp.SideOf(site, road, s.at); Func<List<Stump>, string> join = l =>
             {
                 if (l.Count == 0) return null; if (road == "road") return Stumps.Join(ref site.road, l, keepAhead, keepBehind); h.keepAhead = keepAhead; h.keepBehind = keepBehind; return Stumps.Join(h, l);
             };
-            var all = into.Where(s => Led(q, Settings.kBentAhead, road, way(s) > 0) != null).ToList(); if (all.GroupBy(way).Any(g => g.Count() > 1 || into.Count(s => way(s) == g.Key) > 1)) all.Clear();
+            var all = into.Where(s => Led(q, Settings.kBentAhead, road, way(s) > 0) != null).ToList(); if (all.Count < into.Count) site.arms = 180; if (all.GroupBy(way).Any(g => g.Count() > 1 || into.Count(s => way(s) == g.Key) > 1)) all.Clear();
             string no = join(into.Except(all).ToList()); if (no != null) return no;
-            foreach (var s in all) { int on = way(s); if (!Warp.Join(site, road, on, s)) { no = join(new List<Stump> { s }); if (no != null) return no; } else if (road != "road") h.stumps.Add(s); } return null;
+            foreach (var s in all) { int on = way(s); if (!Warp.Join(site, road, on, s)) { if (road == "A" && site.arms < 180) return "the arm of the Y would bend too tightly to get there"; no = join(new List<Stump> { s }); if (no != null) return no; } else if (road != "road") { s.bent = true; h.stumps.Add(s); } } return null;
         }
 
         /// <summary>Where each leg ends: at the highway that it runs into, or with the gap that was given.</summary>
         private void Legs(Question q, ICity city, List<End> ends)
         {
+            if (q.settings.Any(s => s.Key.StartsWith(Settings.kBentAhead + "@A", StringComparison.Ordinal))) site.arms = Arms(q);
             var wide = new Dictionary<Highway, List<double>>(); var into = new Dictionary<Highway, List<Stump>>(); double least = Math.Max(highway.width, second.width);
             foreach (var leg in q.legs.Where(l => l.road != null)) q.Try<object>(() => { RoadEnd(city, leg.road.Value); return null; });
             if (site.roadEnds.Count > 0) { string no = Runs(q, "road", site.roadEnds.ToList()); if (no != null) q.problems.Add(new Refusal("place", $"legs: {no}.")); }
@@ -519,11 +520,29 @@ namespace Instachange
                     Pass("existing " + e.id, c, 8, e.width);
                 }
             }
+            if (q.keepRoads) Wires(city, new V(q.lookAround, q.lookAround));
             for (int i = 0; i < q.planned.Count; i++)
             {
                 // Shorter than 8 m it is no road, and farther away than the highways are drawn it is in nobody's way.
                 var c = q.planned[i].curve; double l = c.Length; if (l < 8 || c.Distance(origin, out _) > 1700) continue;
                 Pass("planned " + (i + 1), c, Math.Max(8, (int)Math.Ceiling(l / 25)), q.planned[i].width);
+            }
+        }
+
+        /// <summary>The game refuses a road under a power line from about 10 m above the ground on: 155 of 155 places in one session of 29 December 2026, and next to none lower down. Measured with the high-voltage line only. It also refuses one that comes within 7 m of the middle of a pylon.</summary>
+        private const double kUnderWire = 9.5, kPylon = 14;
+
+        private void Wires(ICity city, V r)
+        {
+            var poles = new List<V>();
+            foreach (var c in city.Wires(origin - r, origin + r).OrderBy(c => (c.At(0.5).Flat - origin).Length).Take(60))
+            {
+                if (c.Length < 8) continue; Pass("wire " + site.through.Count, c.Raised(kUnderWire), 4, 1);
+                foreach (var end in new[] { c.a, c.d })
+                {
+                    if (poles.Any(o => (o - end.Flat).Length < 5)) continue; poles.Add(end.Flat); V on = c.Along(0.5) * 1.5;
+                    Pass("pylon " + site.through.Count, new Curved(new P(end.Flat - on, end.y), new P(end.Flat - on * (1 / 3.0), end.y), new P(end.Flat + on * (1 / 3.0), end.y), new P(end.Flat + on, end.y)), 4, kPylon);
+                }
             }
         }
 

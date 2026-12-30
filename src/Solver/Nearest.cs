@@ -54,6 +54,7 @@ namespace RampSolver
                 if (most > asked.highest) p.Note(FormattableString.Invariant($"{t.name} is {Math.Ceiling(most - 1e-6):0} m above the ground at {where}, and {asked.highest:0.#} m is the most"), 1 + (most - asked.highest) / 3);
             }
             Stumps.Reached(p); p.Note(Solver.Spans(p), 1.5);
+            foreach (var t in p.tracks) { double past = p.Past(t); if (past > 0) p.Note(FormattableString.Invariant($"the road that is there would be built anew {Math.Ceiling(past):0} m past the ring"), 1 + past / 10); }
             foreach (var t in p.tracks) { double lacks = p.Lacks(t); if (lacks > 0) p.Note(FormattableString.Invariant($"the road that is there is {Math.Ceiling(lacks):0} m too short: it has to come down again before its next junction"), 1 + lacks / 10); }
             // Where nothing had to be steeper than allowed, the same rounding is allowed as for every plan.
             double spare = p.limits.rampSlope > asked.rampSlope + 1e-9 ? 0.003 : 0.015, k = p.limits.rampSlope / asked.rampSlope;

@@ -16,13 +16,13 @@ namespace Instachange
     {
         /// <summary>The heights are taken as the solver takes them, see Place.Land.</summary>
         public const double kCell = Place.kCell, kReach = Place.kReach; public const int kRows = 2 * (int)(kReach / kCell) + 1;
-        private readonly JObject m_All; private readonly JArray m_Mouse = new JArray(), m_Asked = new JArray(), m_Drawn = new JArray(), m_Land = new JArray(); private readonly double m_From; private readonly V m_At; private double m_X = double.NaN, m_Z; private JArray m_Steps; private JObject m_Set;
+        private readonly JObject m_All; private readonly JArray m_Mouse = new JArray(), m_Asked = new JArray(), m_Drawn = new JArray(), m_Land = new JArray(); private readonly double m_From; private readonly V m_At; private readonly HashSet<Id> m_Gone; private double m_X = double.NaN, m_Z; private JArray m_Steps; private JObject m_Set;
 
         public Reel(double now, Aim aim, Choice choice, Drawn plan, Drawn.Handle h, bool alone, V hand)
         {
-            m_From = now; m_At = aim.at; m_All = new JObject
+            m_From = now; m_At = aim.at; m_Gone = new HashSet<Id>(plan.remove); m_All = new JObject
             {
-                // Roads of the city are not in it, so an interchange that joins one can't be laid again as it was.
+                // Roads that it joins are not in it, so an interchange that joins one can't be laid again as it was. What lies nearby is, see Around.
                 ["reel"] = 1, ["type"] = plan.type, ["free"] = aim.Free, ["at"] = new JArray(aim.at.x, aim.at.z), ["shift"] = alone, ["knob"] = h.knob, ["track"] = h.track, ["point"] = new JArray(h.at.x, h.at.z), ["hand"] = new JArray(hand.x, hand.z), ["value"] = h.value,
                 ["choice"] = Set(choice), ["used"] = JObject.FromObject(plan.used), ["swapped"] = plan.swapped == null ? null : new JArray(plan.swapped), ["values"] = Calm.Copy(), ["mouse"] = m_Mouse, ["asked"] = m_Asked, ["drawn"] = m_Drawn, ["land"] = m_Land
             };
@@ -34,7 +34,7 @@ namespace Instachange
         /// </summary>
         public Reel(double now, Aim aim, Choice choice, Drawn plan, string name, Drawn.Arrow? arrow, string ramp)
         {
-            m_From = now; m_At = aim.at; m_Set = Set(choice); m_Steps = new JArray(); m_All = new JObject
+            m_From = now; m_At = aim.at; m_Gone = new HashSet<Id>(plan.remove); m_Set = Set(choice); m_Steps = new JArray(); m_All = new JObject
             {
                 ["reel"] = 1, ["change"] = name, ["type"] = plan.type, ["free"] = aim.Free, ["at"] = new JArray(aim.at.x, aim.at.z), ["ramp"] = arrow?.ramp ?? ramp, ["choice"] = m_Set, ["used"] = JObject.FromObject(plan.used), ["swapped"] = plan.swapped == null ? null : new JArray(plan.swapped),
                 ["values"] = Calm.Copy(), ["steps"] = m_Steps, ["asked"] = m_Asked, ["drawn"] = m_Drawn, ["land"] = m_Land
@@ -56,7 +56,7 @@ namespace Instachange
         public Reel(double now, Aim aim, Choice choice, Drawn plan, JObject question, IEnumerable<KeyValuePair<string, P>> marks, IEnumerable<KeyValuePair<string, P>> wrong)
         {
             Func<IEnumerable<KeyValuePair<string, P>>, JArray> places = all => new JArray(all.Select(x => new JArray(x.Key, Math.Round(x.Value.x, 2), Math.Round(x.Value.y, 2), Math.Round(x.Value.z, 2))));
-            m_From = now; m_At = aim.at; m_All = new JObject
+            m_From = now; m_At = aim.at; m_Gone = new HashSet<Id>(plan.remove); m_All = new JObject
             {
                 ["reel"] = 1, ["type"] = plan.type, ["free"] = aim.Free, ["at"] = new JArray(aim.at.x, aim.at.z), ["choice"] = Set(choice), ["used"] = JObject.FromObject(plan.used), ["swapped"] = plan.swapped == null ? null : new JArray(plan.swapped), ["values"] = Calm.Copy(),
                 ["marks"] = places(marks), ["wrong"] = places(wrong), ["asked"] = m_Asked, ["land"] = m_Land,
@@ -76,13 +76,20 @@ namespace Instachange
         public bool Land(ICity city, int rows)
         {
             int m = kRows / 2; for (; rows > 0 && m_Land.Count < kRows; rows--) { int i = m_Land.Count; m_Land.Add(string.Join(" ", Enumerable.Range(0, kRows).Select(k => { var p = m_At + new V((i - m) * kCell, (k - m) * kCell); return (city.Water(p) is double w ? w + 3 : city.Ground(p)).ToString("0.00", CultureInfo.InvariantCulture); }))); }
-            return m_Land.Count >= kRows;
+            if (m_Land.Count < kRows) return false; if (m_All["around"] == null) m_All["around"] = Around(city); return true;
         }
 
         /// <summary>The whole of it. line: what the log says about the pull.</summary>
         public JObject Done(string line) { m_All["line"] = line; return m_All; }
 
         // ---- to pull it again ----
+
+        /// <summary>Roads, railways and power lines nearby, as the solver reads them, but not those that the interchange takes the place of: the curve of each, in the coordinates of the city.</summary>
+        private JArray Around(ICity city)
+        {
+            var r = new V(600, 600); Func<string, Curved, double, JObject> one = (type, c, width) => new JObject { ["type"] = type, ["width"] = Math.Round(width, 1), ["curve"] = new JArray(new[] { c.a, c.b, c.c, c.d }.Select(q => new JArray(Math.Round(q.x, 2), Math.Round(q.y, 2), Math.Round(q.z, 2)))) };
+            var all = city.Near(m_At - r, m_At + r).Where(s => !m_Gone.Contains(s.id)).Select(s => one(s.type.name, s.curve, s.width)).ToList(); all.AddRange(city.Wires(m_At - r, m_At + r).Select(c => one("power line", c, 0))); return new JArray(all);
+        }
 
         /// <summary>The heights around the place, between those that were taken. Beyond them it goes on level.</summary>
         public static Func<V, double> Ground(JObject reel)

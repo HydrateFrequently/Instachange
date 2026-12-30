@@ -79,9 +79,7 @@ namespace Instachange
         /// <summary>Half of how wide a point is, in metres.</summary>
         public const double kPoint = 7;
 
-        /// <summary>Whether a point shows for this road, or null: at rest.</summary>
-        public static bool Shows(Drawn.Handle h, string lit) => h.knob == Settings.kStub || lit != null && (Thing(h.track) == lit || h.knob == Drawn.kJunction && (lit == "road" || (lit.StartsWith("off", StringComparison.Ordinal) || lit.StartsWith("on", StringComparison.Ordinal)) && lit.EndsWith(h.track.Substring(h.track.Length - 3), StringComparison.Ordinal)));
         /// <summary>Whether an arrow is for this road or ramp.</summary>
-        public static bool Of(Drawn.Arrow a, string thing) => thing != null && (a.ramp != null ? Solver.One(Stack.kLevel, thing) == a.ramp : a.first ? thing == "A" : thing == "B" || thing == "road");
+        public static bool Of(Drawn.Arrow a, string thing) => thing != null && (a.ramp != null && !a.AtEnd ? Solver.One(Stack.kLevel, thing) == a.ramp : a.first ? thing == "A" : thing == "B" || thing == "road");
     }
 }

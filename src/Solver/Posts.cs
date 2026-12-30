@@ -12,6 +12,8 @@ namespace RampSolver
         public P at;
         /// <summary>In the middle of a piece that is too long for a bridge, which the game cuts itself.</summary>
         public bool between;
+        /// <summary>The game only puts it there when it moves the ends of the piece a little. It counts only where it would stand on a road.</summary>
+        internal bool maybe;
         /// <summary>The road below that is nearest to it, how high that is above the land, and how many metres are between its edge and the post: under 0 it stands on the road.</summary>
         public string on;
         public double low, room = 99;
@@ -52,13 +54,13 @@ namespace RampSolver
             }
             foreach (var b in cut.bits)
             {
-                double run = b.Run(); int n = Cuts(run, plan.limits.bridge); if (n < 2) continue; double gone = 0, high = 0; for (int i = 0; i <= 8; i++) high = Math.Max(high, Layers.Rise(plan, b, i / 8.0));
+                double run = b.Run(); int n = Cuts(run, plan.limits.bridge); bool maybe = n < 2; if (maybe) n = Cuts(run + (b.kind == Kind.Road && !b.ring && b.twoWay ? Pieces.kMoves * ((ends[b.from].Count > 2 ? 1 : 0) + (ends[b.to].Count > 2 ? 1 : 0)) : 0), plan.limits.bridge); if (n < 2) continue; double gone = 0, high = 0; for (int i = 0; i <= 8; i++) high = Math.Max(high, Layers.Rise(plan, b, i / 8.0));
                 if (high <= Pieces.kHigh) continue; V was = b.a.Flat; int next = 1;
                 for (int i = 1; i <= 200 && next < n; i++)
                 {
                     double t = i / 200.0; V q = b.At(t); gone += (q - was).Length; if (gone < run * next / n) { was = q; continue; }
                     double y = b.Height(t); V way = q - was; was = q; next++;
-                    if (Layers.Rise(plan, q, y, way, b.width / 2) > Pieces.kHigh) Add(r, plan, b, new P(q, y), Math.Atan2(way.z, way.x), true, r.Count);
+                    if (Layers.Rise(plan, q, y, way, b.width / 2) > Pieces.kHigh) Add(r, plan, b, new P(q, y), Math.Atan2(way.z, way.x), true, r.Count, maybe);
                 }
             }
             if (r.Count == 0) return r; bool tunnels = Layers.Digs(plan) && !Layers.Open(plan); var lines = new P[cut.bits.Count][]; var box = new double[cut.bits.Count * 5];
@@ -84,7 +86,7 @@ namespace RampSolver
                     }
                 }
             }
-            return r;
+            r.RemoveAll(p => p.maybe && p.room >= 0); return r;
         }
 
         /// <summary>The places of a piece, 3 m from each other.</summary>
@@ -94,13 +96,13 @@ namespace RampSolver
             return r;
         }
 
-        private static void Add(List<Post> to, Plan plan, Bit b, P at, double heading, bool between, int first)
+        private static void Add(List<Post> to, Plan plan, Bit b, P at, double heading, bool between, int first, bool maybe = false)
         {
             double off = plan.limits.Post(b);
             foreach (double x in off == 0 ? new[] { 0.0 } : new[] { -off, off })
             {
                 V q = at.Flat + V.Right(heading) * x; if (to.Skip(first).Any(p => (p.at.Flat - q).Length < 0.5)) continue;
-                to.Add(new Post { track = b.track, at = new P(q, at.y), between = between });
+                to.Add(new Post { track = b.track, at = new P(q, at.y), between = between, maybe = maybe });
             }
         }
     }

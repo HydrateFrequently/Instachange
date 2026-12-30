@@ -32,6 +32,10 @@ internal static class Play
         if (args.Length > 0 && args[0] == "loose") return Loose.Run(int.Parse(args[1]), double.Parse(args[2], CultureInfo.InvariantCulture), double.Parse(args[3], CultureInfo.InvariantCulture), args.Length > 4 ? args[4] : null);
         if (args.Length > 0 && args[0] == "even") { int n = Even.Run(args.Length > 1 ? int.Parse(args[1]) : 4, args.Length > 2 ? int.Parse(args[2]) : 1, args.Length > 3 ? args[3] : "Turbine"); Environment.Exit(n); return n; }
         if (args.Length > 0 && args[0] == "chains") { int n = Chains.Run(args); Environment.Exit(n); return n; }
+        if (args.Length > 0 && args[0] == "hover") { int n = Hover.Run(args); Environment.Exit(n); return n; }
+        if (args.Length > 0 && args[0] == "aside") { int n = Aside.Run(args); Environment.Exit(n); return n; }
+        if (args.Length > 0 && args[0] == "flicks") { int n = Flicks.Run(args); Environment.Exit(n > 0 ? 1 : 0); return n; }
+        if (args.Length > 0 && args[0] == "sideways") { int n = Sideways.Run(args); Environment.Exit(n > 0 ? 1 : 0); return n; }
         if (args.Length > 0 && args[0] == "bows") { int n = Bowed.Run(args); Environment.Exit(n); return n; }
         int seed = args.Length > 0 ? int.Parse(args[0]) : 1; double seconds = args.Length > 1 ? double.Parse(args[1], CultureInfo.InvariantCulture) : 60, rough = args.Length > 2 ? double.Parse(args[2], CultureInfo.InvariantCulture) : 0; string only = args.Length > 3 ? args[3] : null;
         var random = new Random(seed); Func<double> chance = random.NextDouble; var city = Land(rough, seed); double end = UnityEngine.Time.realtimeSinceStartup + seconds; if (Environment.GetEnvironmentVariable("LEFT") != null) city.left = true; if (rough > 0 && chance() < 0.5) { double level = 500 - rough / 3; city.water = v => city.ground(v) < level ? level : (double?)null; } double refuse = double.TryParse(Environment.GetEnvironmentVariable("REFUSE"), NumberStyles.Float, CultureInfo.InvariantCulture, out double rf) ? rf : 0;
@@ -51,6 +55,7 @@ internal static class Play
                     foreach (var t in p.Trouble()) Wrong("log", t); if (!rested) { string wait = p.Wait; bool later = p.Rest(90); Wrong("no rest", did + ": " + wait + (later ? $"; it rests after {N(UnityEngine.Time.realtimeSinceStartup - t0)} s" : "; never")); break; }
                     if (!tool.Placed) { if (kind != "key") Wrong("not placed any more", did); break; }
                     try { JObject.Parse(p.panel.GetType().GetMethod("State", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(p.panel, null).ToString()); } catch (Exception e) { Wrong("panel", e.ToString()); }
+                    if (Steps(p) < since) { since = Steps(p); first = Told(p); firstGood = p.Good; } // the random Undo went back to before this interchange was placed: from here on this is the start
                     s_Did[s_Did.Count - 1] += p.Good ? " (ok)" : tool.Plan == null ? " (none)" : " (red)"; if (!p.Good) Add("red after " + kind); Check(p, did, kind, before, good, pull);
                     int now = Steps(p); if (now > steps + 1) Wrong("steps", $"{did}: {steps} steps before and {now} after"); if (now == steps && Told(p) != told && !kind.StartsWith("slide") && !Steps_(kind)) Wrong("no step", did + ": changed, and Undo doesn't know it\n" + Differ(told, Told(p)));
                     if (good && !p.Good && refuse <= 0)

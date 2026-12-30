@@ -22,8 +22,6 @@ namespace Instachange
 
     public partial class InterchangeTool
     {
-        private EntityQuery m_Icons;
-
         /// <summary>The points for sizes, and where a ramp is held. The ones that only offer to bend a ramp are left out: they have no value yet.</summary>
         internal IReadOnlyList<Drawn.Handle> Handles => m_Handles.Where(h => h.knob != RampSolver.Pull.kAside || m_HandlesOf != null && m_HandlesOf.pulls.TryGetValue(h.track, out var u) && System.Math.Abs(u.came) > 0.5).ToList();
         internal bool Opened => m_Placed;
@@ -54,18 +52,6 @@ namespace Instachange
             choice.compact = choice.flow = choice.low = choice.tidy = choice.realistic = choice.snapRoads = true; choice.snapEnds = false; Legs = Legs.Curve; choice.angle = Math.Max(choice.LeastAngle, Math.Min(choice.MostAngle, 90)); m_Old = null; m_BuiltAt = null; Forget();
         }
 
-        /// <summary>What the game marks in the preview: kind of error, and where.</summary>
-        internal List<KeyValuePair<string, float3>> Marked()
-        {
-            if (m_Icons == default) m_Icons = GetEntityQuery(ComponentType.ReadOnly<Icon>(), ComponentType.ReadOnly<Temp>(), ComponentType.ReadOnly<PrefabRef>(), ComponentType.Exclude<Deleted>()); var r = new List<KeyValuePair<string, float3>>();
-            using (var all = m_Icons.ToEntityArray(Allocator.Temp)) foreach (var e in all)
-            {
-                var prefab = EntityManager.GetComponentData<PrefabRef>(e).m_Prefab; if (!EntityManager.HasComponent<ToolErrorData>(prefab)) continue; var icon = EntityManager.GetComponentData<Icon>(e);
-                if (icon.m_Priority >= IconPriority.Error) r.Add(new KeyValuePair<string, float3>(EntityManager.GetComponentData<ToolErrorData>(prefab).m_Error.ToString(), icon.m_Location));
-            }
-            return r;
-        }
-
         /// <summary>The kinds of error, how often each stands there, and where the first of each is, from the middle of the interchange. Never a place in the city.</summary>
         partial void Refusing(ref string marked)
         {
@@ -86,7 +72,11 @@ namespace Instachange
 
         /// <summary>What the game marked when it last refused the way back.</summary>
         internal List<KeyValuePair<string, float3>> Hindered { get; private set; } = new List<KeyValuePair<string, float3>>();
-        partial void NotBack()
+        partial void NotBack(ref string marked)
+        {
+            Hinder(); marked = "; " + (Hindered.Count == 0 ? "no mark" : string.Join(", ", Hindered.GroupBy(x => x.Key).Take(8).Select(g => FormattableString.Invariant($"{g.Count()} {g.Key} at {g.First().Value.x:0},{g.First().Value.z:0}"))));
+        }
+        private void Hinder()
         {
             Hindered = Marked(); if (Hindered.Count > 0) return;
             // Without a mark: roads and things that the game holds for wrong, or that have changed under the preview.
@@ -335,14 +325,17 @@ namespace Instachange
             // The plan: from node to node, whoever may go there.
             int n = plan.nodes.Count; var outs = new List<int>[n]; for (int i = 0; i < n; i++) outs[i] = new List<int>(); var known = plan.roads.Select(x => x.prefab).Distinct().ToDictionary(x => x, x => city.Named(x, out _)); var count = new int[n];
             foreach (var x in plan.roads) { count[x.from]++; count[x.to]++; outs[x.from].Add(x.to); if (known[x.prefab]?.oneway == false) outs[x.to].Add(x.from); }
-            var ends = Enumerable.Range(0, n).Where(i => count[i] == 1).ToList(); if (ends.Count == 0 && rules != null) ends = rules.meetings.Where(m => m.arms.Any(a => a.road < 0)).Select(m => m.node).Distinct().ToList(); // both directions begin at one node of a road that was there
+            var ends = Enumerable.Range(0, n).Where(i => count[i] == 1).ToList(); 
+            // Where both directions begin at one node of a two-way road that was there, that node is an end too: a trumpet on such a highway had no way from anywhere to anywhere (29 December 2026).
+            Func<int, string> leaves = i => (plan.roads.FirstOrDefault(x => x.from == i) ?? plan.roads.First(x => x.to == i)).track, enters = i => (plan.roads.FirstOrDefault(x => x.to == i) ?? plan.roads.First(x => x.from == i)).track;
+            if (rules != null) ends = ends.Concat(rules.meetings.Where(m => m.arms.Any(a => a.road < 0) && (ends.Count == 0 || count[m.node] == 2 && Rules.Back(leaves(m.node), enters(m.node)))).Select(m => m.node)).Distinct().ToList();
             var nodes = ends.ToDictionary(i => i, i => Find(city, plan.nodes[i].at)); var isEnd = new Dictionary<Id, int>(); foreach (var x in nodes) if (x.Value != null) isEnd[x.Value.id] = x.Key;
             // Where the end of the interchange lies on a road that the game made one with the old one, that road is the end.
             var roads = ends.Where(i => nodes[i] == null).Select(i => new { i, s = OnRoad(city, plan, i) }).Where(x => x.s != null).ToDictionary(x => x.i, x => x.s); var isRoad = roads.ToLookup(x => x.Value.id, x => x.Key);
             foreach (int from in ends)
             {
                 if (outs[from].Count == 0) continue; var meant = new HashSet<int> { from }; var next = new Queue<int>(meant); while (next.Count > 0) foreach (int k in outs[next.Dequeue()]) if (meant.Add(k)) next.Enqueue(k);
-                var to = ends.Where(k => k != from && meant.Contains(k) && !Rules.Back(plan.roads.First(x => x.from == from || x.to == from).track, plan.roads.First(x => x.from == k || x.to == k).track) && plan.roads.Any(x => x.to == k || known[x.prefab]?.oneway == false && x.from == k)).ToList(); r.ways += to.Count; if (nodes[from] == null && !roads.ContainsKey(from)) { r.cut.Add($"end {from} is not there"); continue; }
+                var to = ends.Where(k => k != from && meant.Contains(k) && !Rules.Back(leaves(from), enters(k)) && plan.roads.Any(x => x.to == k || known[x.prefab]?.oneway == false && x.from == k)).ToList(); r.ways += to.Count; if (nodes[from] == null && !roads.ContainsKey(from)) { r.cut.Add($"end {from} is not there"); continue; }
                 var had = new HashSet<Tuple<Id, bool>>(); var walk = new Queue<Tuple<Id, bool>>(); var reached = new HashSet<int>(); var stops = new List<string>(); // a road, and whether it is driven to its end
                 if (nodes[from] == null)
                 {

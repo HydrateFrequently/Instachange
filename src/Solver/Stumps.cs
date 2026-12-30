@@ -19,11 +19,13 @@ namespace RampSolver
         /// middles of the two carriageways have to come so that their inner lanes run straight on into it. 0: two one-way roads.</summary>
         public int rightLanes, leftLanes;
         public bool One => rightLanes > 0;
+        /// <summary>The leg bends into it with everything beside it: see Warp.Join.</summary>
+        public bool bent;
 
         public double Gap => Math.Abs((right - left).Dot(V.Right(heading)));
 
         /// <summary>In a mirror, where the other carriageway is the one that goes away.</summary>
-        public Stump Mirrored() => new Stump { id = id, at = new V(-at.x, at.z), heading = Math.PI - heading, grade = grade, right = new V(-left.x, left.z), left = new V(-right.x, right.z), rightY = leftY, leftY = rightY, rightLanes = leftLanes, leftLanes = rightLanes };
+        public Stump Mirrored() => new Stump { id = id, at = new V(-at.x, at.z), heading = Math.PI - heading, grade = grade, right = new V(-left.x, left.z), left = new V(-right.x, right.z), rightY = leftY, leftY = rightY, rightLanes = leftLanes, leftLanes = rightLanes, bent = bent };
     }
 
     /// <summary>Where one carriageway runs into its node of a stump.</summary>
@@ -41,7 +43,9 @@ namespace RampSolver
         public double Aside(Track t) { var q = t.At(station, out double h); double d = (node - q).Dot(V.Right(h)); return Math.Abs(d) < 0.05 ? 0 : d; }
 
         /// <summary>The metres that a carriageway needs to get over to the node.</summary>
-        public double Room(Plan p, Track t) { double d = Math.Abs(Aside(t) - p.Shift(t, end)); if (stump.One) return Narrow.Room(p.limits, d, t.lanes, Lanes); return d < 0.3 ? 0 : Math.Max(60, Math.Sqrt(6 * d * p.limits.legBend)); }
+        public double Room(Plan p, Track t) { double d = Math.Abs(Aside(t) - p.Shift(t, end)); if (stump.One) return Narrow.Room(p.limits, d, t.lanes, Lanes); return d < 0.3 ? 0 : Math.Max(60, Math.Sqrt(6 * d * Math.Min(kOver, p.limits.legBend))); }
+        /// <summary>The tightest bend on the way over to a node, in metres. It is only that tight where there is no more room: the way over takes all that is left behind the last ramp.</summary>
+        private const double kOver = 350;
 
         /// <summary>The lowest height at a distance, given the one that the land asks for: from the node on no steeper than the road may be.</summary>
         public double Floor(double s, double land, double deepest, double slope)
@@ -49,7 +53,7 @@ namespace RampSolver
             double away = (station - s) * end, g = Math.Max(-slope, Math.Min(slope, stump.grade)); // away: back towards the interchange
             if (away <= Same) return y - g * away;
             double at = y - g * Same, most = 0.9 * slope * (away - Same);
-            return Math.Max(at - most, Math.Max(deepest, Math.Min(at + most, land)));
+            return Math.Max(at - most, Math.Max(Math.Min(deepest, at + most), Math.Min(at + most, land))); // one that ends in a tunnel is deeper there than anything else may lie
         }
     }
 

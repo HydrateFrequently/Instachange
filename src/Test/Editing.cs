@@ -11,7 +11,7 @@ namespace Instachange
     // Chains of changes to one interchange, where nothing is set back between them: see Edits.
     public partial class TestSystem
     {
-        private const int kChain = 14, kLong = 50;
+        private const int kChain = 14, kLong = 50, kLess = 35;
 
         /// <summary>Each case has a chain of its own; its number is in the results, for tests/stage.sh chains. The types are those that were played most, and one of each other sort.</summary>
         private IEnumerable<KeyValuePair<string, Script_>> Editing()
@@ -20,7 +20,7 @@ namespace Instachange
             int number = 0; Func<string, int, Func<int, Script_>, KeyValuePair<string, Script_>> one = (name, i, script) => C(name, script(i)); // an iterator may not keep its counter in a script
             foreach (string n in flat.Where(there)) yield return one(n + ", edited", ++number, i => () => Chain(n, i, kChain, false, true));
             foreach (string n in uneven.Where(there)) yield return one(n + ", edited on uneven land", ++number, i => () => Chain(n, i, kChain, true, false));
-            foreach (string n in new[] { "Turbine", "Cloverstack" }.Where(there)) yield return one(n + ", a long session", ++number, i => () => Chain(n, i, kLong, false, false));
+            foreach (string n in new[] { "Turbine", "Cloverstack" }.Where(there)) yield return one(n + ", a long session", ++number, i => () => Chain(n, i, m_Order.Few ? kLess : kLong, false, false));
             foreach (string n in new[] { "Turbine", "Stack", "Cloverleaf" }.Where(there)) yield return C(n + ", squares while it follows the pointer", () => Following(n));
         }
 

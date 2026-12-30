@@ -668,13 +668,13 @@ internal static class SolverTest
                 Check(all(far) > all(one) + 100 && all(high) <= all(one) + 1, $"{x.name}: highways of {all(one):0} m, {all(far):0} m with longer legs, {all(high):0} m when they may end on a bridge");
             });
         int tail = work.Count;
-        // New roads stop right after the last thing that needs them, also on a bridge, and longer ones come down to the ground.
+        // New roads stop right after the last thing that needs them, also on a bridge and with one direction higher than the other, and longer ones come down to the ground.
         foreach (var x in Solver.Recipes.Where(x => !x.drawn && (x.joins == "cross" || x.joins == "road")))
             work.Add(() =>
             {
                 Func<double, Plan> legs = leg => { var s = Place(x, 90, 0, 40); Settings.Set(s, "leg_length", new[] { leg }); var best = Run(s, x).Best; best?.Trim(); return best; }; Plan p = legs(30), far = legs(600); Check(p != null && far != null, x.name + ": does not fit"); if (p == null || far == null) return;
-                foreach (var end in p.tips.GroupBy(t => t.Item1)) { double past = end.Max(t => { var r = p.tracks.First(o => o.name == t.Item2); return t.Item3 > 0 ? r.Last : -r.first; }) - end.Max(t => t.Item3 > 0 ? p.rests[t.Item2][3] : -p.rests[t.Item2][2]); Func<Tuple<string, string, int>, double[]> ending = t => { var r = p.tracks.First(o => o.name == t.Item2); int i = t.Item3 > 0 ? r.Count - 1 : 0; return new[] { r.y[i], r.y[i] - p.Ground(r.p[i]) }; }; var at = end.Select(ending).ToList(); double uneven = at.Max(v => v[0]) - at.Min(v => v[0]);
-                    Check(uneven < 0.8, $"{x.name}, {end.Key}: its two directions end {uneven:0.0} m apart in height"); Check(past < 40 || at.Count > 1 && at.Min(v => v[1]) < 1, $"{x.name}, {end.Key}: goes on for {past:0} m after the last ramp"); }
+                foreach (var end in p.tips.GroupBy(t => t.Item1)) { double past = end.Max(t => { var r = p.tracks.First(o => o.name == t.Item2); return t.Item3 > 0 ? r.Last : -r.first; }) - end.Max(t => t.Item3 > 0 ? p.rests[t.Item2][3] : -p.rests[t.Item2][2]); Func<Tuple<string, string, int>, double[]> ending = t => { var r = p.tracks.First(o => o.name == t.Item2); int i = t.Item3 > 0 ? r.Count - 1 : 0; return new[] { r.y[i], r.y[i] - p.Ground(r.p[i]) }; }; var at = end.Select(ending).ToList();
+                    Check(past < 35 /* the usual stub of 30 m and a step */, $"{x.name}, {end.Key}: with short ends it goes on for {past:0} m after the last ramp"); Check(past < 40 || at.Count > 1 && at.Min(v => v[1]) < 1, $"{x.name}, {end.Key}: goes on for {past:0} m after the last ramp"); }
                 foreach (var t in far.tips) { var r = far.tracks.First(o => o.name == t.Item2); int tip = t.Item3 > 0 ? r.Count - 1 : 0; Check(Math.Abs(r.y[tip] - far.Ground(r.p[tip])) < 1, $"{x.name}, {t.Item1}: 600 m long it still ends {r.y[tip] - far.Ground(r.p[tip]):0.0} m up"); }
             });
         int guide = work.Count;

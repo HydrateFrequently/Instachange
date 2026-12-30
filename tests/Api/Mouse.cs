@@ -58,8 +58,11 @@ internal sealed class Mouse
 
     private readonly Dictionary<string, double> m_Far = new Dictionary<string, double>();
     public string Road(V p) => Pointed.Under(spots, See, p, m_Far)?.thing;
-    /// <summary>The roads that show their points, and those points.</summary>
-    public HashSet<string> shown = new HashSet<string>(); public List<Pointed.Mark> marks = new List<Pointed.Mark>();
+    /// <summary>All points, where they stand on the screen.</summary>
+    public List<Pointed.Mark> marks = new List<Pointed.Mark>();
+
+    /// <summary>Whether a point belongs to this road or ramp. Road ends belong to all.</summary>
+    public static bool Belongs(Drawn.Handle h, string lit) => h.knob == Settings.kStub || lit != null && (Pointed.Thing(h.track) == lit || h.knob == Drawn.kJunction && (lit == "road" || (lit.StartsWith("off", StringComparison.Ordinal) || lit.StartsWith("on", StringComparison.Ordinal)) && lit.EndsWith(h.track.Substring(h.track.Length - 3), StringComparison.Ordinal)));
 
     /// <summary>The arrow that a click takes now, a grey one too, or null.</summary>
     public Drawn.Arrow? over;
@@ -71,8 +74,7 @@ internal sealed class Mouse
     {
         m_Now += frame; Stand(); Spread(); over = null; double best = 1e9, edge = 1e9; var edges = new List<double>(); foreach (var a in arrows) { double d = Far(a, p); edges.Add(Math.Max(0, d - (On(a, 0, Solid.kWide / 2) - On(a, 0)).Length)); if (d < best) { best = d; edge = Math.Max(0, d - (On(a, 0, Solid.kWide / 2) - On(a, 0)).Length); over = a; } }
         steady.Hold(over, best); string on = Road(p); bool arrow = best < Steady.kNear;
-        shown = steady.Show(m_Far, on, arrow, p, road => m_Points.Where(h => h.knob != Settings.kStub && Pointed.Shows(h, road) && See(h.at).Value > 0).Select(h => Stands(h)), m_Now);
-        marks = m_Points.Select(h => new { h, at = new KeyValuePair<V, double>(Stands(h), See(h.at).Value) }).Where(x => x.at.Value > 0 && (Pointed.Shows(x.h, null) || shown.Any(t => Pointed.Shows(x.h, t)) || (x.at.Key - p).Length < Steady.kShows)).Select(x => new Pointed.Mark { point = x.h, at = x.at.Key, half = Pointed.kPoint * x.at.Value, high = Pointed.kPoint * x.at.Value * Math.Sin(m_Down) }).ToList();
+        marks = m_Points.Select(h => new { h, at = new KeyValuePair<V, double>(Stands(h), See(h.at).Value) }).Where(x => x.at.Value > 0).Select(x => new Pointed.Mark { point = x.h, at = x.at.Key, half = Pointed.kPoint * x.at.Value, high = Pointed.kPoint * x.at.Value * Math.Sin(m_Down) }).ToList();
         between = Pointed.Between(edges.Concat(marks.Select(x => x.Edge(p)))); if (between) { over = null; under = null; lit = on; return; }
         if (!arrow || marks.Any(x => x.Under(p) || (x.at - p).Length < edge)) over = null; if (over != null) on = null; lit = on;
         under = over != null ? null : Pointed.Take(marks, p, on != null && m_Plan.can.Contains(on) ? on : null); if (under?.track != null) lit = Pointed.Thing(under.Value.track);

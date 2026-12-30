@@ -14,7 +14,7 @@
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="*.cs;../Api/FakeCity.cs;../../src/Tool/**/*.cs;../../src/Api/**/*.cs;../../src/Solver/**/*.cs;../../src/Mod/InterchangeTool.cs;../../src/Mod/Panels.cs;../../src/Mod/Menu.cs;../../src/Mod/Prefabs.cs;../../src/Mod/Hand.cs;../../src/Mod/Arrows3D.cs;../../src/Test/Edits.cs;../../src/Test/Bows.cs;../../src/Test/Waiting.cs;../../src/Test/Waits.cs;../../src/Test/Reel.cs" />
+    <Compile Include="*.cs;../Api/FakeCity.cs;../../src/Tool/**/*.cs;../../src/Api/**/*.cs;../../src/Solver/**/*.cs;../../src/Mod/InterchangeTool.cs;../../src/Mod/Wrong.cs;../../src/Mod/Panels.cs;../../src/Mod/Menu.cs;../../src/Mod/Prefabs.cs;../../src/Mod/Hand.cs;../../src/Mod/Arrows3D.cs;../../src/Test/Edits.cs;../../src/Test/Bows.cs;../../src/Test/Waiting.cs;../../src/Test/Waits.cs;../../src/Test/Reel.cs" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
   </ItemGroup>
   <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />

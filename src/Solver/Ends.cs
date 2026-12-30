@@ -159,7 +159,7 @@ namespace RampSolver
             t.p[zero] = m.p[zero]; for (int i = zero + 1; i < n; i++) t.p[i] = t.p[i - 1] + (m.p[i] - m.p[i - 1]).Turn((by[i] + by[i - 1]) / 2); for (int i = zero - 1; i >= 0; i--) t.p[i] = t.p[i + 1] + (m.p[i] - m.p[i + 1]).Turn((by[i] + by[i + 1]) / 2);
             t.radius = Math.Min(m.radius, turn == 0 ? 1e9 : w / (0.75 * Math.Abs(turn))); return Like(h, t);
         }
-        private static Highway Like(Highway h, Track middle) => new Highway { middle = middle, lanes = h.lanes, gap = h.gap, ahead = h.ahead, behind = h.behind, one = h.one, oneAt = h.oneAt, stays = h.stays, loose = h.loose, whole = h.whole };
+        private static Highway Like(Highway h, Track middle) { var r = new Highway { middle = middle, lanes = h.lanes, gap = h.gap, ahead = h.ahead, behind = h.behind, one = h.one, oneAt = h.oneAt, stays = h.stays, loose = h.loose, whole = h.whole }; r.stumps.AddRange(h.stumps); return r; }
 
         /// <summary>One arm of a new highway: the part before the crossing or behind it, turned, and straight on for a while past the crossing.</summary>
         private static Track Arm(Track m, bool ahead, double turn)
@@ -193,13 +193,13 @@ namespace RampSolver
         /// <summary>By how much each of the two turns away from the highway that ends, as half of Plan.bow.</summary>
         internal static double Half(Site site) => (Math.PI - Rad(site.arms)) / 2 * (2 * Math.PI - site.Angle > Math.PI ? -1 : 1);
 
-        /// <summary>What is there, or runs into what is there, lies as it lies.</summary>
-        private static bool Lies(Highway h) => h.stays || h.stumps.Count > 0;
+        /// <summary>What is there, or runs into what is there, lies as it lies. Not the arms of a Y that bend into it with everything beside them: see Warp.Join.</summary>
+        private static bool Lies(Site site) => site.a.stays || site.a.stumps.Count > 0 && site.arms >= 180;
 
         /// <summary>The directions of the two arms from the crossing.</summary>
         private static V[] Ways(Site site, Func<string, double> k)
         {
-            Track[] halves = null; var h = Lies(site.a) ? site.a : Laid(site, k(kArms), out halves);
+            Track[] halves = null; var h = Lies(site) ? site.a : Laid(site, k(kArms), out halves);
             return halves != null ? new[] { Leg.Way(halves[0], false), Leg.Way(halves[1], true) } : new[] { Leg.Way(h.middle, true), Leg.Way(h.middle, false) };
         }
 
@@ -207,7 +207,7 @@ namespace RampSolver
         private static Built Wye(Site site, Func<string, double> k)
         {
             var h = site.a; double arms = k(kArms);
-            if (Lies(h)) { V x = h.middle.At(500, out _) - h.middle.At(0, out _), z = h.middle.At(-500, out _) - h.middle.At(0, out _); arms = Math.Round(Math.Acos(Math.Max(-1, Math.Min(1, x.Dot(z) / x.Length / z.Length))) * 180 / Math.PI, 1); var there = Tee(site, k, false); if (there.plan != null) there.plan.lies[kArms] = arms; return there; }
+            if (Lies(site)) { V x = h.middle.At(500, out _) - h.middle.At(0, out _), z = h.middle.At(-500, out _) - h.middle.At(0, out _); arms = Math.Round(Math.Acos(Math.Max(-1, Math.Min(1, x.Dot(z) / x.Length / z.Length))) * 180 / Math.PI, 1); var there = Tee(site, k, false); if (there.plan != null) there.plan.lies[kArms] = arms; return there; }
             double bow = Math.PI - Rad(arms), t = 2 * Math.PI - site.Angle; int side = t > Math.PI ? -1 : 1; // away from the highway that ends
             Built r; var through = Laid(site, arms, out var halves);
             if (through != null) { if (through != h) { site = site.Copy(); site.a = h = through; } r = Tee(site, k, false); }

@@ -87,10 +87,11 @@ namespace UnityEngine.InputSystem
 namespace Colossal.Mathematics { public struct Bezier4x3 { public Unity.Mathematics.float3 a, b, c, d; } public static class Line3 { public struct Segment { public Unity.Mathematics.float3 a, b; public Segment(Unity.Mathematics.float3 a, Unity.Mathematics.float3 b) { this.a = a; this.b = b; } } } }
 namespace Game.Buildings { public struct Building { } }
 namespace Game.City { }
-namespace Game.Common { public struct Deleted { } public struct RaycastHit { public Unity.Mathematics.float3 m_HitPosition; } public enum RaycastFlags { DebugDisable = 1, UIDisable = 2, SubElements = 4 } public enum TypeMask { Terrain = 1, Net = 2 } }
+namespace Game.Common { public struct Deleted { } public struct RaycastHit { public Unity.Mathematics.float3 m_HitPosition; } public enum RaycastFlags { DebugDisable = 1, UIDisable = 2, SubElements = 4, FreeCameraDisable = 8 } public enum TypeMask { Terrain = 1, Net = 2 } }
 namespace Game.Input
 {
-    public sealed class ProxyAction { public bool shouldBeEnabled, pressed, was; public bool IsPressed() => pressed; public bool WasPressedThisFrame() => pressed && !was; }
+    public sealed class ProxyAction { public bool shouldBeEnabled, pressed, was; public bool IsPressed() => pressed; public bool WasPressedThisFrame() { asked?.Invoke(); return pressed && !was; } /// <summary>The tool asks this in each frame, after it has looked for news of the solver.</summary>
+        public System.Action asked; }
     public sealed class InputManager { public static InputManager instance = new InputManager(); public UnityEngine.Vector3 mousePosition; public bool mouseOnScreen = true; }
 }
 namespace Game.Net { public enum Layer { Road = 1 } public sealed class NodeReductionSystem : Unity.Entities.ComponentSystemBase { } }
@@ -134,7 +135,7 @@ namespace Game.Rendering
             public void DrawDashedCurve(UnityEngine.Color c, Colossal.Mathematics.Bezier4x3 b, float w, float d, float g) => Good(b.a, b.b, b.c, b.d);
             public void DrawLine(UnityEngine.Color c, Colossal.Mathematics.Line3.Segment s, float w) => Good(s.a, s.b); public void DrawLine(UnityEngine.Color c, UnityEngine.Color e, float o, StyleFlags f, Colossal.Mathematics.Line3.Segment s, float w, Unity.Mathematics.float2 r) => Good(s.a, s.b);
             public void DrawDashedLine(UnityEngine.Color c, Colossal.Mathematics.Line3.Segment s, float w, float d, float g) => Good(s.a, s.b);
-            public void DrawCircle(UnityEngine.Color c, Unity.Mathematics.float3 p, float d) => Good(p); public void DrawCircle(UnityEngine.Color c, UnityEngine.Color e, float o, StyleFlags f, Unity.Mathematics.float2 r, Unity.Mathematics.float3 p, float d) => Good(p);
+            public void DrawCircle(UnityEngine.Color c, Unity.Mathematics.float3 p, float d) => Good(p); public void DrawCircle(UnityEngine.Color c, UnityEngine.Color e, float o, StyleFlags f, Unity.Mathematics.float2 r, Unity.Mathematics.float3 p, float d) { points++; Good(p); } public static int points;
         }
         public Buffer GetBuffer(out Unity.Jobs.JobHandle deps) { deps = default; return default; }
     }

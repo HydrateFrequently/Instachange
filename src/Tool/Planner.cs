@@ -20,24 +20,30 @@ namespace Instachange
         private readonly object m_Lock = new object();
         private Search m_Now;
         private List<Drawn> m_New;
-        private bool m_Done;
+        private bool m_Done, m_Told;
         private Reason m_Reason;
         private Drawn m_Near;
 
         /// <summary>Told of each question, only to record a pull in a build with GameTest.</summary>
         public Action<JObject> Asking;
+        /// <summary>Before each question: what else looks for something makes way.</summary>
+        public Action Starting;
 
         public bool Busy { get { lock (m_Lock) return m_Now != null && !m_Done; } }
+        /// <summary>It searches, or its last answer has not been fetched with News yet. An answer can come in the middle of a frame, after the tool has asked what is new. Whoever takes the search for over then, and has no plan, takes it for one that found nothing.</summary>
+        public bool Waited { get { lock (m_Lock) return m_Now != null && !(m_Done && m_Told); } }
 
         /// <summary>calm: a shape is on the map already and would jump with every better one on the way, so only the last answer counts, and with shown, that shape, also those near enough to it: see Calm.s_Tries.</summary>
         /// like: the question for the shape that it has to stay near to, see Choice.Like, or null. It is solved once, and only as many of its sizes change as the land asks for.
+        /// starts: for the best type, the shapes with which each type begins: whichever is found becomes as small as that.
         /// known: the question for a shape that fitted here with the same settings, see Known, or null. It is asked first, and only when it doesn't fit any more the search begins.
-        public void Start(JObject question, Aim aim, double rotation, bool calm = false, Drawn shown = null, Preset.Shape like = null, JObject known = null)
+        /// last: the shape that fitted at the place before, or null. Where the one with which it begins has no room it is tried before all others.
+        public void Start(JObject question, Aim aim, double rotation, bool calm = false, Drawn shown = null, Preset.Shape like = null, JObject known = null, Dictionary<string, Preset.Shape> starts = null, JObject last = null)
         {
-            Asking?.Invoke(question); var s = new Search { aim = aim, rotation = rotation, shown = calm && Calm.s_Like == Calm.Like.Now ? shown : null, near = Calm.s_Tries.value >= Calm.s_Tries.most ? double.MaxValue : Calm.s_Tries.value };
-            lock (m_Lock) { m_Marking?.Cancel(); m_Marking = null; m_Now?.stop.Cancel(); m_Now = s; m_New = null; m_Near = null; m_Done = false; m_Reason = null; }
+            Starting?.Invoke(); Asking?.Invoke(question); var s = new Search { aim = aim, rotation = rotation, shown = calm && Calm.s_Like == Calm.Like.Now ? shown : null, near = Calm.s_Tries.value >= Calm.s_Tries.most ? double.MaxValue : Calm.s_Tries.value };
+            lock (m_Lock) { m_Marking?.Cancel(); m_Marking = null; m_Now?.stop.Cancel(); m_Now = s; m_New = null; m_Near = null; m_Done = m_Told = false; m_Reason = null; }
             lock (m_Shapes) foreach (var x in m_Shapes.Where(x => !x.Value.plan.IsCompleted && x.Key != like?.question).ToList()) { x.Value.stop.Cancel(); m_Shapes.Remove(x.Key); } // those for the panel make way
-            Run(s, question, like == null ? null : Open(like, false), like?.icon, known, like != null || calm && (shown == null || s.near <= 0));
+            Run(s, question, like, like == null ? null : Open(like, false), known, starts, last, like != null || starts != null || calm && (shown == null || s.near <= 0));
         }
 
         private sealed class Opened { public Task<JObject> plan; public readonly CancellationTokenSource stop = new CancellationTokenSource(); }
@@ -50,7 +56,7 @@ namespace Instachange
             lock (m_Shapes)
             {
                 if (m_Shapes.TryGetValue(of.question, out var o) && !o.plan.IsFaulted && !o.plan.IsCanceled) return o.plan; if (m_Shapes.Count >= kShapes) foreach (string x in m_Shapes.Where(x => x.Value.plan.IsCompleted).Select(x => x.Key).ToList()) m_Shapes.Remove(x);
-                m_Shapes[of.question] = o = new Opened(); return o.plan = Solving.Open(of.question, of.icon, o.stop.Token, later);
+                m_Shapes[of.question] = o = new Opened(); return o.plan = Solving.Open(of.question, of.icon, o.stop.Token, later, of.search || of.icon == null ? of.start : null);
             }
         }
 
@@ -69,7 +75,7 @@ namespace Instachange
         /// <summary>Whether the square fits with these settings in the open, or null while that is not known.</summary>
         public bool? Suits(Preset.Shape of) { lock (m_Shapes) return m_Shapes.TryGetValue(of.question, out var o) && o.plan.Status == TaskStatus.RanToCompletion ? o.plan.Result != null : (bool?)null; }
 
-        public void Stop() { lock (m_Lock) { m_Marking?.Cancel(); m_Marking = null; m_Now?.stop.Cancel(); m_Now = null; m_New = null; m_Near = null; m_Done = false; m_Reason = null; } }
+        public void Stop() { lock (m_Lock) { m_Marking?.Cancel(); m_Marking = null; m_Now?.stop.Cancel(); m_Now = null; m_New = null; m_Near = null; m_Done = m_Told = false; m_Reason = null; } }
 
         /// <summary>
         /// The answer as it is now, to have it back after other questions: a shape that doesn't fit stands only here, and would be gone after a pull that ends where it began. Null while a search goes on.
@@ -79,12 +85,13 @@ namespace Instachange
             lock (m_Lock)
             {
                 if (m_Now == null || !m_Done) return null; var now = m_Now; var near = m_Near; var reason = m_Reason;
-                return () => { lock (m_Lock) { m_Marking?.Cancel(); m_Marking = null; if (m_Now != now) m_Now?.stop.Cancel(); m_Now = now; m_New = null; m_Near = near; m_Reason = reason; m_Done = true; } };
+                return () => { lock (m_Lock) { m_Marking?.Cancel(); m_Marking = null; if (m_Now != now) m_Now?.stop.Cancel(); m_Now = now; m_New = null; m_Near = near; m_Reason = reason; m_Done = m_Told = true; } };
             }
         }
 
-        private async void Run(Search s, JObject asked, Task<JObject> shape, JObject icon, JObject known, bool calm)
+        private async void Run(Search s, JObject asked, Preset.Shape like, Task<JObject> shape, JObject known, Dictionary<string, Preset.Shape> starts, JObject last, bool calm)
         {
+            var icon = like?.icon;
             string text, question = asked.ToString(Formatting.None); var time = System.Diagnostics.Stopwatch.StartNew(); calm &= Calm.s_Like == Calm.Like.Now; var ask = Calm.s_Solver ?? Api.Solve; double seconds = (double?)asked["seconds"] ?? 40, most = seconds + ((bool?)asked["nearest"] == true ? Math.Max(1, seconds / 2) : 0) + kSpare;
             Func<string, Action<string>, Task<string>> solve = (q, better) => InTime(ask(q, better, s.stop.Token), most - time.Elapsed.TotalSeconds);
             try
@@ -96,8 +103,18 @@ namespace Instachange
                 }
                 if (shape != null) { icon = await InTime(shape, most - time.Elapsed.TotalSeconds).ConfigureAwait(false) ?? icon; if (s.stop.IsCancellationRequested) return; if (icon != null) question = Solving.Near(asked, icon, true).ToString(Formatting.None); }
                 text = await solve(question, calm ? (Action<string>)null : better => Take(s, better, false)).ConfigureAwait(false);
+                if (icon != null && last != null && !((JArray)JObject.Parse(text)["plans"]).HasValues && !s.stop.IsCancellationRequested) text = await solve(Solving.Near(asked, last, true).ToString(Formatting.None), null).ConfigureAwait(false);
                 // Mostly one size alone makes the room that the land lacks, which is quick and keeps the shape best. Only where that fails all may change.
-                if (icon != null && !((JArray)JObject.Parse(text)["plans"]).HasValues && !s.stop.IsCancellationRequested) { var all = Solving.Near(asked, icon, false); all["seconds"] = Math.Max(0.5, seconds - time.Elapsed.TotalSeconds); text = await solve(all.ToString(Formatting.None), null).ConfigureAwait(false); }
+                if (icon != null && !((JArray)JObject.Parse(text)["plans"]).HasValues && !s.stop.IsCancellationRequested) { var all = Solving.Near(asked, icon, false); double left = seconds - time.Elapsed.TotalSeconds; all["seconds"] = Math.Max(0.5, like.start != null ? Math.Min(kKeepMost, left * kKeep) : left); if (like.start != null) all["nearest"] = false; text = await solve(all.ToString(Formatting.None), null).ConfigureAwait(false); }
+                if (like?.start != null && !s.stop.IsCancellationRequested && (icon == null || !((JArray)JObject.Parse(text)["plans"]).HasValues))
+                {
+                    // Nothing like the shape with which it begins has room here. Then the smallest that has, and with tight bends only where the player allows them and nothing else fits.
+                    bool tight = asked["settings"][Settings.kTight] != null; var small = (JObject)asked.DeepClone(); like.start.Smallest(small); small["seconds"] = Math.Max(0.5, (seconds - time.Elapsed.TotalSeconds) * (tight ? kKeep : 0.8)); text = await solve(small.ToString(Formatting.None), null).ConfigureAwait(false);
+                    if (tight && !s.stop.IsCancellationRequested && !((JArray)JObject.Parse(text)["plans"]).HasValues) { var any = (JObject)asked.DeepClone(); any["seconds"] = Math.Max(0.5, seconds - time.Elapsed.TotalSeconds); text = await solve(any.ToString(Formatting.None), null).ConfigureAwait(false); }
+                    // The red one is as large as the good ones beside it, and its road ends lie where they would, so that one can still join a road there.
+                    if (icon != null && (bool?)asked["nearest"] == true && !s.stop.IsCancellationRequested && !((JArray)JObject.Parse(text)["plans"]).HasValues) { var red = Solving.Near(asked, icon, false, 0); red["seconds"] = 1; string t = await solve(red.ToString(Formatting.None), null).ConfigureAwait(false); if (JObject.Parse(t)["nearest"]?.HasValues == true) text = t; }
+                }
+                if (starts != null && !s.stop.IsCancellationRequested) text = await Small(s, asked, text, starts, solve, seconds, time).ConfigureAwait(false);
                 if (calm || Calm.s_Like != Calm.Like.Now) Calm.Live.answer = time.Elapsed.TotalSeconds; Take(s, text, true);
             }
             catch (OperationCanceledException) when (s.stop.IsCancellationRequested) { }
@@ -107,6 +124,26 @@ namespace Instachange
                 lock (m_Lock) if (m_Now == s) { m_Reason = Reason.Of("no_fit", null, 0); m_Done = true; }
             }
             catch (Exception e) { Solving.warn("tool: " + e); lock (m_Lock) if (m_Now == s) { m_Reason = Reason.Of("fault", null, 0); m_Done = true; } }
+        }
+
+        /// <summary>Which part of the time that is left goes to keeping the shape before something else is looked for.</summary>
+        private const double kKeep = 0.4;
+        /// <summary>And no more seconds than this: what is found later is hardly smaller, and the player waits for it.</summary>
+        private const double kKeepMost = 0.8;
+
+        /// <summary>The same types as in an answer for the best type, each in the shape with which it begins where that has room.</summary>
+        private async Task<string> Small(Search s, JObject asked, string text, Dictionary<string, Preset.Shape> starts, Func<string, Action<string>, Task<string>> solve, double seconds, System.Diagnostics.Stopwatch time)
+        {
+            var o = JObject.Parse(text); var plans = (JArray)o["plans"]; var done = new HashSet<string>();
+            for (int i = 0; i < plans.Count; i++)
+            {
+                string type = (string)plans[i]["type"]; if (!done.Add(type) || !starts.TryGetValue(type, out var like) || time.Elapsed.TotalSeconds > seconds * kKeep) continue;
+                var icon = await InTime(Open(like, false), Math.Max(0.1, seconds - time.Elapsed.TotalSeconds)).ConfigureAwait(false) ?? like.icon; if (s.stop.IsCancellationRequested) return text; if (icon == null) continue;
+                var q = (JObject)asked.DeepClone(); q["type"] = "=" + type; var found = (JArray)JObject.Parse(await solve(Solving.Near(q, icon, true).ToString(Formatting.None), null).ConfigureAwait(false))["plans"]; if (s.stop.IsCancellationRequested) return text; if (found.Count == 0) continue;
+                // Others of the same type are only variations of its search, so they go.
+                plans[i] = found[0]; for (int k = plans.Count - 1; k > i; k--) if ((string)plans[k]["type"] == type) plans.RemoveAt(k);
+            }
+            return o.ToString(Formatting.None);
         }
 
         /// <summary>So many seconds more than it was given an answer may take, for reading the city and the tries that are under way. Whatever holds it up then, the player doesn't wait for it (owner, 27 December 2026: "we can't have 8 second solving pauses").</summary>
@@ -126,13 +163,13 @@ namespace Instachange
             {
                 // What is wrong with the plan that is shown. Without one, the reason that is nearest to a solution: what lacks only some metres comes first.
                 var r = near != null ? near.worst : (o["problems"] ?? new JArray()).Concat(o["refused"] ?? new JArray()).OrderBy(x => (int?)x["missing_m"] ?? int.MaxValue).FirstOrDefault();
-                reason = Reason.Of((string)r?["code"] ?? "no_fit", r == null ? null : (r["type"] == null ? "" : r["type"] + ": ") + r["text"], (int?)r?["missing_m"] ?? 0);
+                reason = Reason.Of(r) ?? Reason.Of("no_fit", null, 0);
             }
             lock (m_Lock) { if (m_Now != s) return; if (plans.Count > 0) m_New = plans; if (near != null && m_Near?.key != near.key) m_Near = near; m_Done = done; m_Reason = reason; }
         }
 
         /// <summary>Plans that came since the last call, best first, or null. done: the search is over.</summary>
-        public List<Drawn> News(out bool done) { lock (m_Lock) { var r = m_New; m_New = null; done = m_Done; return r; } }
+        public List<Drawn> News(out bool done) { lock (m_Lock) { var r = m_New; m_New = null; done = m_Told = m_Done; return r; } }
 
         // ---- how far each setting can go ----
 

@@ -219,7 +219,8 @@ internal static class ApiTest
             foreach (int after in new[] { 0, 1500, 6000 })
             {
                 var stop = new CancellationTokenSource(); var watch = new Stopwatch(); bool first = true; stop.Token.Register(watch.Start); r = Ask(city, kLong + "}", s => { if (first) stop.CancelAfter(after); first = false; }, stop.Token);
-                Check((bool)r["stopped"], "stop is not told"); Whole(city, r, "stopped"); Check(watch.Elapsed.TotalSeconds < 2, $"{watch.Elapsed.TotalSeconds:0.0} s from stop to the answer"); Console.WriteLine($"       {watch.Elapsed.TotalSeconds:0.00} s from stop to the answer");
+                // A fast computer is through before the last one of these: then there was nothing to stop.
+                Check((bool)r["stopped"] || after > 0 && watch.Elapsed.TotalSeconds < 0.1, "stop is not told"); Whole(city, r, "stopped"); Check(watch.Elapsed.TotalSeconds < 2, $"{watch.Elapsed.TotalSeconds:0.0} s from stop to the answer"); Console.WriteLine($"       {watch.Elapsed.TotalSeconds:0.00} s from stop to the answer");
             }
             r = Ask(city, kLong + "}", null, new CancellationToken(true)); Check((bool)r["stopped"] && !(bool)r["ok"] && r["problems"] == null, "stopped before it began: " + r);
             r = Ask(city, "{'junction':'road_crosses','at':[0,0],'heading_deg':0,'second_heading_deg':90,'type':'Diamond'}"); Check(!(bool)r["stopped"], "stopped without a reason");
@@ -339,6 +340,21 @@ internal static class ApiTest
             }
         });
 
+            Test("ends at the ramps" + side, () =>
+        {
+            // Owner, 29 December 2026: the interchange always ends where the ramps connect to the highway. On hills too, and also when a plan with longer ends was shown before.
+            foreach (double rough in new[] { 0.0, 12 }) foreach (var x in new[] { ("highway_crosses", "Stack"), ("highway_crosses", "Turbine"), ("highway_crosses", "Cloverstack"), ("highway_crosses", "Cloverleaf"), ("highway_ends", "Trumpet"), ("highway_ends", "Semi-directional T"), ("road_crosses", "Single point (SPUI)"), ("road_crosses", "Diamond") })
+            {
+                var city = new FakeCity { left = left, ground = v => 500 + rough * Math.Sin(v.x / 260 + 0.4) + rough * Math.Cos(v.z / 240) }; string what = $"{x.Item2}, left {left}, hills {rough:0} m"; JObject q = JObject.Parse($"{{'junction':'{x.Item1}','at':[0,0],'heading_deg':90,'second_heading_deg':0,'type':'={x.Item2}','settings':{{'leg_to_ground':0}}}}");
+                Func<JToken, double> past = p => ((JObject)p["road_ends"]).Properties().Max(e => { var v = e.Value.Select(n => (double)n).ToArray(); return Math.Max(v[2] - v[0], v[1] - v[3]); }); var r = Ask(city, q.ToString()); if (!(bool)r["ok"]) { Check(rough > 0, what + ": " + Said(r)); continue; }
+                Whole(city, r, what); Check(past(r["plans"][0]) < 5, $"{what}: goes on for {past(r["plans"][0]):0} m after what needs it"); Check(r["plans"][0]["ends"].All(e => (double)e["length_m"] == 30), what + ": a stub longer than usual");
+                var shown = (JObject)r["plans"][0]["road_ends"].DeepClone(); foreach (var e in shown.Properties()) { e.Value[0] = (double)e.Value[0] - 300; e.Value[1] = (double)e.Value[1] + 300; } q["road_ends"] = shown; r = Ask(city, q.ToString()); Check((bool)r["ok"] && past(r["plans"][0]) < 5, what + ": it stays as long as the plan that was shown");
+                // Shorter ends are no reason to stand higher: a Cloverstack once came out 5 m higher with them. The numbers are the highest roads with the level ends that 0.2.0 had, measured at 624d73224 before those went, in metres above 500 on level land and on hills.
+                var known = new Dictionary<string, double[]> { ["Stack"] = new[] { 38.0, 46.6 }, ["Turbine"] = new[] { 25.6, 44.6 }, ["Cloverstack"] = new[] { 32.3, 48.9 }, ["Cloverleaf"] = new[] { 11.4, 28.2 }, ["Trumpet"] = new[] { 11.4, 28.0 }, ["Semi-directional T"] = new[] { 22.5, 38.8 }, ["Single point (SPUI)"] = new[] { 11.0, 28.0 }, ["Diamond"] = new[] { 11.5, 26.4 } };
+                q.Remove("road_ends"); double high = Ask(city, q.ToString())["plans"][0]["roads"].SelectMany(w => w["curve"]).Max(c => (double)c[1]) - 500, most = known[x.Item2][rough > 0 ? 1 : 0]; Check(high < most + 0.6, $"{what}: its highest road is {high:0.0} m up, and {most:0.0} m with level ends");
+            }
+        });
+
             Test("short legs" + side, () =>
         {
             // Where new highways may end on a bridge, one that is there is still joined at its own nodes, at its height, and with traffic on the left too.
@@ -351,7 +367,7 @@ internal static class ApiTest
                     Whole(city, r, what); if (!(bool)r["ok"]) { Check(false, what + ": " + Said(r)); continue; }
                     size[down] = r["plans"][0]["nodes"].Max(n => Math.Abs((double)n["at"][2]));
                 }
-                /* both directions end at one height, so where one lies on the ground the other comes down nearly all the way */ Check(size[0] < size[1] - 30, $"{x.Item2}, left {left}, there {there}: the new highway reaches {size[0]:0} m, and {size[1]:0} m on the ground");
+                Check(size[0] < size[1] - 100, $"{x.Item2}, left {left}, there {there}: the new highway reaches {size[0]:0} m, and {size[1]:0} m on the ground");
             }
         });
 
@@ -565,6 +581,8 @@ string text = (string)r["case"]; Check(text == null || Case.Write(Case.Read(text
 
         // "3/40" is every fortieth test from the fourth on, for several processes side by side.
         var share = words.Select(w => System.Text.RegularExpressions.Regex.Match(w, @"^(\d+)/(\d+)$")).FirstOrDefault(m => m.Success); words = words.Where(w => share == null || w != share.Value).ToArray(); int number = 0;
+        // "short" leaves out what never found anything (Short.cs), "quiet" is what needs the computer for itself, "list" only says the names.
+        bool less = words.Contains("short"), quiet = words.Contains("quiet"), list = words.Contains("list"); words = words.Where(w => w != "short" && w != "quiet" && w != "list").ToArray(); if (less) s_Tests.RemoveAll(t => !Short.Runs(t.Key)); if (quiet) s_Tests.RemoveAll(t => !Short.kQuiet.Contains(t.Key)); if (list) { foreach (var t in s_Tests) Console.WriteLine(t.Key); return 0; }
         foreach (var t in s_Tests.Where(t => words.Length == 0 || words.Any(w => t.Key.Contains(w))).Where(t => share == null || number++ % int.Parse(share.Groups[2].Value) == int.Parse(share.Groups[1].Value)).ToList())
         {
             s_Name = t.Key; int was = s_Failed; var watch = Stopwatch.StartNew(); var warned = new List<string>(); Solving.warn = m => { lock (warned) warned.Add(m); };

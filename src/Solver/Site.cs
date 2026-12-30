@@ -230,7 +230,7 @@ namespace RampSolver
             foreach (var h in new[] { a, b }) foreach (int way in new[] { 1, -1 })
             {
                 if (h == null || h == b && way > 0 && ends) continue;
-                var v = h.middle.At(way * 400, out _) - h.middle.At(0, out _); double c = v.Dot(V.Along(heading)) / v.Length; if (c > near) { near = c; best = h; on = way > 0; }
+                int goes = way; var side = h == a && arms < 180 ? Ends.OneSide(this, way, out goes) : h.middle; var v = side.At(goes * 400, out _) - side.At(0, out _); double c = v.Dot(V.Along(heading)) / v.Length; if (c > near) { near = c; best = h; on = way > 0; }
             }
             if (best == null) return null;
             if (on) best.ahead = gap; else best.behind = gap; return best;
@@ -290,7 +290,7 @@ namespace RampSolver
         {
             var p = new Plan(limits) { type = type, moving = moving, land = land, real = real, graded = graded, turned = turned, tightest = tighter ? limits : Tighter()?.limits }; p.goals.AddRange(goals);
             foreach (var t in through) { var c = t.Part(t.first, t.Last); c.kind = Kind.Fixed; p.tracks.Add(c); }
-            foreach (var g in given) if (g.Key.StartsWith(Settings.kStub + "@", StringComparison.Ordinal)) p.stubs[g.Key.Substring(Settings.kStub.Length + 1)] = g.Value[0];
+            foreach (var g in given) if (g.Key.StartsWith(Lookout.kSet + "@", StringComparison.Ordinal)) p.looks[g.Key.Substring(Lookout.kSet.Length + 1)] = g.Value[0]; else if (g.Key.StartsWith(Settings.kStub + "@", StringComparison.Ordinal)) p.stubs[g.Key.Substring(Settings.kStub.Length + 1)] = g.Value[0]; else if (g.Key.StartsWith(EndHeight.kSet + "@", StringComparison.Ordinal)) p.heights[g.Key.Substring(EndHeight.kSet.Length + 1)] = g.Value[0];
             foreach (var g in given) if (g.Key.StartsWith(Stack.kLevel + "@", StringComparison.Ordinal)) p.stack[g.Key.Substring(Stack.kLevel.Length + 1)] = (int)g.Value[0];
             foreach (var g in given)
             {

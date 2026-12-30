@@ -32,7 +32,11 @@ namespace Instachange
         /// An open end that the player has pulled the end of a new road to. end: which one, as in Drawn.Handle.End. road: a normal road, and avenue: one that the highway of a service interchange runs into.
         /// on: the direction in which it goes on there, as an angle of the solver. An Aim is never changed once it was asked for, so each change gives a new one.
         /// </summary>
-        public sealed class Link { public Id id; public string end; public V at; public double on; public bool road, avenue; }
+        public sealed class Link { public Id id; public string end; public V at; public double on, y; public bool road, avenue;
+            /// <summary>The leg that bends into it with everything beside it, or null: so the arm of a Y joins and stays an arm. Its name is not always that of its end: with traffic on the left the two arms change places.</summary>
+            public string leg;
+            /// <summary>How many degrees lay between the two arms of the Y when this one was joined.</summary>
+            public double? arms; }
         public IReadOnlyList<Link> links { get; private set; } = new Link[0];
         /// <summary>Ends were joined or loosened here, so no others join by themselves.</summary>
         public bool own { get; private set; }
@@ -44,8 +48,12 @@ namespace Instachange
         /// <summary>The road type for new highways, or null for the usual. For highways that are there it is what the player wants instead, and null leaves them as they are. Of new ones the second is like the first where nothing else is said.</summary>
         public string prefab, secondPrefab;
         private bool m_Both, m_SecondBoth;
+        /// <summary>The highway here has both directions on one road, and another such road runs right beside it.</summary>
+        public bool doubled;
         /// <summary>What the highway or avenue that is there is like, for the lanes that the player sets for it, and its lanes in each direction. Of two highways the wider one counts. Null where nothing is there.</summary>
         public string there; public int thereLanes;
+        /// <summary>The road types of the first and the second highway that are there, or null. Only for the shape in the open: at the place itself the roads are just there.</summary>
+        private string m_Like, m_LikeSecond;
         /// <summary>It is a highway on one two-way road, or an avenue.</summary>
         public bool TwoWay { get; private set; }
         public bool IsAvenue { get; private set; }
@@ -59,7 +67,9 @@ namespace Instachange
         /// <summary>What meets here. The tile that takes the best type asks for that of a road where one crosses the highway.</summary>
         public string Joins(Choice c) => star != null || c.Many(this) ? "star" : crossing != null ? "road" : c.Joins;
 
-        public static Aim At(ICity city, V p, Choice choice)
+        /// <summary>last: where it pointed before, or null. Between the two directions of a highway the one that was taken stays until the pointer is well over the middle, because the whole interchange turns around with it.</summary>
+        public static Aim At(ICity city, V p, Choice choice, Aim last = null) => Where(city, p, choice, last).Facing(choice, last);
+        private static Aim Where(ICity city, V p, Choice choice, Aim last)
         {
             var many = choice.snapRoads && (choice.type == null || choice.type.spokes > 0) ? Many(city, p) : null; if (many != null) return many;
             var over = choice.snapRoads && (choice.type == null || choice.Joins == "road") ? Crossed(city, p, choice) : null; if (over != null) return over;
@@ -67,11 +77,13 @@ namespace Instachange
             if (choice.snapRoads)
             {
                 var one = Highways(city, p, kNear).Select(x => Line(city, x.Key, x.Value)).FirstOrDefault(m => m != null);
+                if (one != null && last?.highway != null && Math.Cos((Compass(one.dir) - last.m_Way) * Math.PI / 180) < -0.7 && Math.Abs((p - one.centre).Cross(one.dir)) < kOver)
+                    one = Highways(city, p, kNear).Select(x => Line(city, x.Key, x.Value)).FirstOrDefault(m => m != null && Math.Cos((Compass(m.dir) - last.m_Way) * Math.PI / 180) > 0.7 && (m.centre - one.centre).Length < kNear) ?? one;
                 // An avenue can run through where a road crosses it. The pointer has to be on it, because there are many in a city.
                 bool avenue = one == null && choice.Joins == "road"; if (avenue) one = Highways(city, p, kAvenue, Avenue).Select(x => Line(city, x.Key, x.Value, true)).FirstOrDefault(m => m != null);
                 if (one != null)
                 {
-                    a.highway = one.mine.edge.id; a.m_Both = one.Both; a.t = one.mine.t; a.at = one.centre; a.ground = city.Ground(a.at); a.m_Way = Compass(one.dir); if (!one.Both) a.m_Gap = Math.Max(8, Math.Min(80, one.Gap));
+                    a.highway = one.mine.edge.id; a.m_Both = one.Both; a.t = one.mine.t; a.at = one.centre; a.ground = city.Ground(a.at); a.m_Way = Compass(one.dir); a.doubled = one.Both && !avenue && Highways(city, one.centre, kDoubled, s => Fast(s) && s.Both && !s.id.Equals(one.mine.edge.id)).Any(x => (x.Key.curve.At(x.Value).Flat - one.centre).Length > kApart && Math.Abs(x.Key.curve.Along(x.Value).Dot(one.dir)) > 0.94); if (!one.Both) a.m_Gap = Math.Max(8, Math.Min(80, one.Gap));
                     Mainline two = null; if (choice.Joins == "cross") { two = Highways(city, one.centre, kCrossing).Select(x => Line(city, x.Key, x.Value)).FirstOrDefault(m => m != null && Math.Abs(m.dir.Dot(one.dir)) < 0.6); a.second = two?.mine.edge.id; a.m_SecondBoth = two != null && two.Both; }
                     if (a.second != null) a.Order(one, two);
                     a.Lanes(city, choice, one, two); return a;
@@ -149,6 +161,12 @@ namespace Instachange
             return Enumerable.Range(Choice.kLeastLanes, Choice.kRoads.Length - 1).Where(n => city.Roads.Any(r => r.name == Choice.kRoads[n - 1])).OrderBy(n => Math.Abs(n - c.avenueLanes)).Select(n => Choice.kRoads[n - 1]).FirstOrDefault();
         }
 
+        /// <summary>From and up to so many metres another two-way highway is beside this one, and not the next piece of it.</summary>
+        private const double kApart = 8, kDoubled = 60;
+
+        /// <summary>So many metres over the middle of a highway it turns around.</summary>
+        private const double kOver = 6;
+
         /// <summary>Highways, or what is asked for, within some metres, the nearest first, with the place on them.</summary>
         private static List<KeyValuePair<Segment, double>> Highways(ICity city, V p, double near, Func<Segment, bool> kind = null)
         {
@@ -162,14 +180,14 @@ namespace Instachange
         }
 
         /// <summary>The highway with both its directions, or null when it has only one.</summary>
-        internal static Mainline Line(ICity city, Segment s, double t, bool avenue = false) { try { return new Mainline(city, s.id, t, "highway", avenue); } catch (Refusal) { return null; } }
+        internal static Mainline Line(ICity city, Segment s, double t, bool avenue = false, bool end = false) { try { return new Mainline(city, s.id, t, "highway", avenue, end ? Mainline.kNearEnd : Mainline.kNear); } catch (Refusal) { return null; } }
 
         /// <summary>Reads the lanes of what is there. Its road type changes only where the player has moved the slider. The two are as they were found; by now they may count the other way round (Order).</summary>
         private void Lanes(ICity city, Choice choice, Mainline one, Mainline two)
         {
             Func<Mainline, int> each = m => m == null ? 0 : m.Both ? Math.Max(m.mine.edge.ahead, m.mine.edge.back) : m.mine.edge.type.lanes; Func<Mainline, string> kind = m => m == null ? "" : !m.mine.edge.type.highway ? "avenue" : m.Both ? "two-way" : "one-way";
             thereLanes = Math.Max(each(one), each(two)); IsAvenue = kind(one) == "avenue"; TwoWay = kind(one) == "two-way" && kind(two) != "one-way"; there = string.Join(" ", new[] { kind(one) + each(one), kind(two) + each(two) }.OrderBy(x => x, StringComparer.Ordinal));
-            if (!(choice.Moved(this) is int n)) return; bool swapped = !highway.Value.Equals(one.mine.edge.id);
+            bool swapped = !highway.Value.Equals(one.mine.edge.id); Func<Mainline, string> now = m => m?.mine.edge.type.name; m_Like = now(swapped ? two : one); m_LikeSecond = now(swapped ? one : two); if (!(choice.Moved(this) is int n)) return;
             Func<Mainline, string> type = m => { if (m == null) return null; string t = Kind(city, kind(m), n); return t == m.mine.edge.type.name ? null : t; }; prefab = type(swapped ? two : one); secondPrefab = type(swapped ? one : two);
         }
 
@@ -210,7 +228,19 @@ namespace Instachange
         public static double Compass(V way) => Choice.Turn(90 - Math.Atan2(way.z, way.x) * 180 / Math.PI);
 
         /// <summary>The direction from which the spokes count, on the compass.</summary>
-        public double First(Choice c) => highway == null ? c.rotation : (m_Way >= 180 ? m_Way - 180 : m_Way) + (c.Flipped ? 180 : 0);
+        public double First(Choice c) => highway == null ? c.rotation : Along(c);
+        /// <summary>The way that the interchange faces on a highway that is there: of its two directions the one nearer to m_Faced, which turns with the rotation. Counted from the north, a highway that bends through north
+        /// turned it round, and so did a turn by one degree (owner, 30 December 2026: a T that "kept reverting to becoming mirrored").</summary>
+        private double Along(Choice c) => Nearer(m_Faced + c.rotation - m_FacedAt);
+        /// <summary>Square to it both are as near. There it is always the same one, whichever carriageway the pointer is on, and so it is some degrees to both sides, because roads are seldom quite straight.</summary>
+        private double Nearer(double to) => Choice.Turn(to + Choice.Turn(m_Way - to + kSquare) % 180 - kSquare);
+        private const double kSquare = 84;
+        private double m_Faced, m_FacedAt;
+        /// <summary>From place to place along highways it goes on facing the same way, and keeps what was turned so far. From free land it takes the side nearer to its rotation there.</summary>
+        private Aim Facing(Choice c, Aim last)
+        {
+            m_FacedAt = m_Faced = c.rotation; if (last?.highway != null) { double was = last.Along(c); m_Faced = Nearer(was) + last.m_Faced + c.rotation - last.m_FacedAt - was; } return this;
+        }
 
         /// <summary>The angle between two highways that are there.</summary>
         private double? m_Apart;
@@ -224,15 +254,15 @@ namespace Instachange
         {
             var o = new JObject(q.Properties().Where(x => s_Kept.Contains(x.Name)).Select(x => new JProperty(x.Name, x.Value.DeepClone()))); double? to = (double?)q["second_heading_deg"], from = (double?)q["heading_deg"] ?? (highway == null ? (double?)null : m_Way % 180);
             o["at"] = new JArray(0, 0); o["heading_deg"] = 0; o["second_heading_deg"] = Math.Round(Choice.Turn(to != null && from != null ? to.Value - from.Value : Crossing(this, c)), 2);
-            if (o["prefab"] == null && there != null) o["prefab"] = there; if (m_Gap != null) o["carriageway_gap"] = Math.Round(Math.Max(20, Math.Min(80, m_Gap.Value)), 1); return o;
+            if (o["prefab"] == null && m_Like != null) o["prefab"] = m_Like; if (o["second_prefab"] == null && m_LikeSecond != null && m_LikeSecond != m_Like) o["second_prefab"] = m_LikeSecond; if (m_Gap != null) o["carriageway_gap"] = Math.Round(Math.Max(20, Math.Min(80, m_Gap.Value)), 1); return o;
         }
 
         /// <summary>Whether the player's angle and lanes count here, or the highways that are there have both already.</summary>
         public bool TakesAngle => TakesSecondBend && links.All(l => l.end[0] == 'A');
         /// <summary>Whether the first road and the second one can bend: only new ones that do not run into an open end.</summary>
         public bool TakesBend => star == null && highway == null;
-        /// <summary>Whether the first highway can be laid as the arms of a Y: only a new one that joins nothing.</summary>
-        public bool TakesArms => TakesBend && links.All(l => l.end[0] != 'A');
+        /// <summary>Whether the first highway can be laid as the arms of a Y: only a new one that joins nothing, or bends into what it joins.</summary>
+        public bool TakesArms => TakesBend && links.All(l => l.end[0] != 'A' || l.leg != null);
         public bool TakesSecondBend => star == null && second == null && crossing == null;
         public bool TakesLanes(Choice c) => star == null && (there != null ? !c.Many(this) : prefab != null && (c.Joins != "road" || c.through != Through.Single));
 
@@ -260,9 +290,9 @@ namespace Instachange
                 if (prefab != null) q["prefab"] = prefab; if (second != null && secondPrefab != null) q["second_prefab"] = secondPrefab;
                 if (crossing != null) { q["existing_road"] = crossing.Value.ToString(); return; }
                 if (second != null) { q["second_highway"] = second.Value.ToString(); return; }
-                // Which way the traffic runs on the carriageway that is nearer must not matter, so the angle counts from the half of the compass that begins in the north.
-                along = m_Way; if (along >= 180) along -= 180;
-                q["second_heading_deg"] = Math.Round(Choice.Turn(along + c.angle + (c.Flipped ? 180 : 0)), 2); Join(q, c, m_Gap ?? kGap);
+                // Which way the traffic runs on the carriageway that is nearer must not matter.
+                along = Along(c);
+                q["second_heading_deg"] = Math.Round(Choice.Turn(along + c.angle), 2); Join(q, c, m_Gap ?? kGap);
             }
             else
             {
@@ -280,6 +310,15 @@ namespace Instachange
         private void Join(JObject q, Choice c, double gap)
         {
             if (links.Count == 0) return; q["legs"] = new JArray(links.Select(l => new JObject { [l.road ? "road" : "highway"] = l.id.ToString() })); q["carriageway_gap"] = Math.Round(gap, 2);
+        }
+
+        /// <summary>An arm of a Y stays an arm only where it bends into its road, also after a Reset. Where its end goes to says that road, so these numbers only have to be there.</summary>
+        public void Bend(JObject settings, Recipe type)
+        {
+            // The highways that are there hold the arms as far apart as they were. After a Reset or in another type of Y they would go back to the angle that it begins with, and where that was too far off nothing could be drawn at all.
+            var knob = type?.knobs.FirstOrDefault(k => k.name == RampSolver.Ends.kArms); var held = links.LastOrDefault(l => l.leg != null && l.arms != null && l.end[0] == 'A');
+            if (knob != null && knob.usual < 179.5 && held != null && settings[knob.name] == null && Math.Abs(held.arms.Value - knob.usual) > 0.5) settings[knob.name] = held.arms.Value;
+            foreach (var l in links.Where(x => x.leg != null && x.end[0] == 'A')) if (settings[Settings.kBentAhead + "@" + l.leg] == null) { settings[Settings.kBentAhead + "@" + l.leg] = 100; settings[Settings.kBentAside + "@" + l.leg] = 0; settings[Settings.kBentWas + "@" + l.leg] = 30; }
         }
 
         /// <summary>The same place with whatever is joined there: a plan for one can still be shaped at the other.</summary>

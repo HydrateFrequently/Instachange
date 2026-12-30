@@ -2,7 +2,7 @@
 
 Parametric interchange builder for Cities: Skylines II, formerly called Instachange. The assembly, the namespace and the log keep the old name, so that other mods and saved settings still find them.
 
-**State:** version 0.2.0 is on [Paradox Mods](https://mods.paradoxplaza.com/mods/174177/Windows). Players get a tab in the road menu. Other mods can ask it for interchanges: [Subcontractor](https://github.com/HydrateFrequently/Subcontractor) needs it from its version 0.5.0 on. What is new: [CHANGELOG.md](CHANGELOG.md).
+**State:** version 0.2.1 is on [Paradox Mods](https://mods.paradoxplaza.com/mods/174177/Windows). Players get a tab in the road menu. Other mods can ask it for interchanges: [Subcontractor](https://github.com/HydrateFrequently/Subcontractor) needs it from its version 0.5.0 on. What is new: [CHANGELOG.md](CHANGELOG.md).
 
 The solver works out an interchange for one particular place. It bends one of 25 types to the angle, the curves and the land there, and answers with finished roads. It is plain C# without any game types.
 

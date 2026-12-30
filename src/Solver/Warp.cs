@@ -130,13 +130,13 @@ namespace RampSolver
         {
             m_Soft = s_Soft[Math.Min(plan.bends, s_Soft.Length - 1)]; var to = new Dictionary<Track, Func<double, double>>(); var least = new Dictionary<Track, double>(); var were = new Dictionary<Track, V[]>(); foreach (var t in plan.tracks) if (t.kind != Kind.Fixed)
             {
-                if (t.kind == Kind.Ramp) were[t] = t.p; if (t.kind == Kind.Ramp) least[t] = Math.Min(Measured(t), Math.Abs(t.heading[t.Count - 1] - t.heading[0]) > kLoop ? plan.limits.loop : plan.limits.ramp) * kTight; to[t] = Bend(t);
+                if (t.kind == Kind.Ramp) were[t] = t.p; if (t.kind == Kind.Ramp) { double had = Measured(t), limit = Math.Abs(t.heading[t.Count - 1] - t.heading[0]) > kLoop ? plan.limits.loop : plan.limits.ramp; least[t] = (had < limit * kTight ? Math.Max(Math.Min(had, kTurn), had * kTurned) : Math.Min(had, limit)) * kTight; } to[t] = Bend(t);
             }
             foreach (var m in plan.mouths) if (to.TryGetValue(m.host, out var at)) m.station = at(m.station); foreach (var j in plan.joints) j.at = To(j.at);
             for (int i = 0; i < plan.legs.Count; i++) { var h = plan.legs[i]; var t = h.middle.Part(h.middle.first, h.middle.Last); Bend(t); plan.legs[i] = Like(h, t); }
             for (int i = 0; i < plan.lights.Count; i++) plan.lights[i] = To(plan.lights[i]); foreach (var b in plan.bans) { if (b.heading != null) b.heading = Head(b.at, b.heading.Value); b.at = To(b.at); }
             foreach (var d in plan.pulled.Values) { double h = Math.Atan2(d.ahead.z, d.ahead.x); d.ahead = V.Along(Head(d.place, h)); d.place = To(d.place); d.before = d.before.Select(To).ToArray(); }
-            foreach (var x in least) if (x.Key.radius < x.Value && !Longer(plan, x.Key, x.Value)) return FormattableString.Invariant($"{x.Key.name} {kSaid} {x.Key.radius:0} m where the road bends");
+            foreach (var x in least) if (x.Key.radius < x.Value && !Longer(plan, x.Key, x.Value)) return FormattableString.Invariant($"{x.Key.name} {kSaid} {x.Key.radius:0} m where the road bends, and needs {x.Value:0.0} m");
             foreach (var x in were) if (Crosses(x.Key.p, x.Key.step) && !Crosses(x.Value, x.Key.step)) return $"{x.Key.name} crosses itself where the road bends"; return null;
         }
         /// <summary>Whether a ramp crosses itself. One arm of a Y that was pulled over the other made a loop of the ramp between them, at one level or nearly.</summary>
@@ -164,10 +164,43 @@ namespace RampSolver
                 double least = t.kind == Kind.Main ? kSharp : kSharpRoad; if (t.name != "road" && plan.unbent.TryGetValue(t.name, out double had)) least = 1 / (1 / least + 1 / had);
                 double is1 = Tightest(t, from, to); if (is1 < least) return FormattableString.Invariant($"{t.name} {kSaid} {is1:0} m where the road bends");
             }
+            return Over(plan, built);
+        }
+        /// <summary>
+        /// Whether two directions of highways cross where they didn't before the legs were bent. One arm of a Y was pulled over the other: with bridges of 11 to 32 m it could be built, and it was shown as good (29 December 2026).
+        /// </summary>
+        private static string Over(Plan plan, bool built)
+        {
+            var main = plan.tracks.Where(t => t.kind == Kind.Main && t.floor == null && t.Count > 2).ToList(); var lines = new Dictionary<Track, V[]>();
+            foreach (var t in main) { int from = 0, to = t.Count - 1; if (built) { var part = plan.Stretch(t); if (part == null) continue; from = t.Index(part[0]); to = t.Index(part[1]); } lines[t] = Rough(t, from, to); }
+            for (int i = 0; i < main.Count; i++) for (int j = i + 1; j < main.Count; j++)
+            {
+                Track a = main[i], b = main[j]; if (!lines.TryGetValue(a, out var p) || !lines.TryGetValue(b, out var q)) continue; plan.over.TryGetValue(a.name + " " + b.name, out int had);
+                if (Meets(p, q) > had) return $"{a.name} crosses {b.name} {kOver}";
+            }
             return null;
         }
+        /// <summary>A line in steps of about 20 m, to look for crossings.</summary>
+        private static V[] Rough(Track t, int from, int to)
+        {
+            from = Math.Max(0, from); to = Math.Min(t.Count - 1, to); int by = Math.Max(1, (int)(20 / t.step)); var r = new List<V>(); for (int i = from; i < to; i += by) r.Add(t.p[i]); if (to >= from) r.Add(t.p[to]); return r.ToArray();
+        }
+        /// <summary>How often two lines cross.</summary>
+        private static int Meets(V[] p, V[] q)
+        {
+            int n = 0; for (int i = 0; i + 1 < p.Length; i++) for (int j = 0; j + 1 < q.Length; j++)
+            {
+                V a = p[i + 1] - p[i], b = q[j + 1] - q[j], c = q[j] - p[i]; double turn = a.Cross(b); if (Math.Abs(turn) < 1e-9) continue; double u = c.Cross(b) / turn, v = c.Cross(a) / turn; if (u >= 0 && u < 1 && v >= 0 && v < 1) n++;
+            }
+            return n;
+        }
         /// <summary>Keeps how each highway and street of a plan bends before its legs are bent, for Sharp. A street that was laid bent from the start has that bend in it already.</summary>
-        internal static void Measure(Plan plan) { foreach (var t in plan.tracks) if (Watched(t)) plan.unbent[t.name] = Tightest(t, 0, t.Count - 1); }
+        internal static void Measure(Plan plan)
+        {
+            foreach (var t in plan.tracks) if (Watched(t)) plan.unbent[t.name] = Tightest(t, 0, t.Count - 1);
+            var main = plan.tracks.Where(t => t.kind == Kind.Main && t.floor == null && t.Count > 2).ToList(); var lines = main.Select(t => Rough(t, 0, t.Count - 1)).ToList();
+            for (int i = 0; i < main.Count; i++) for (int j = i + 1; j < main.Count; j++) { int n = Meets(lines[i], lines[j]); if (n > 0) plan.over[main[i].name + " " + main[j].name] = n; }
+        }
         private static bool Watched(Track t) => (t.kind == Kind.Main || t.kind == Kind.Road) && t.floor == null && t.Count > 2;
         /// <summary>The tightest bend of a line between two of its points, each measured over 20 m: a corner of a few metres doesn't hide in it, and what is rounded in the points doesn't count.</summary>
         private static double Tightest(Track t, int from, int to)
@@ -177,10 +210,14 @@ namespace RampSolver
             return most < 1e-6 ? 1e6 : n * t.step / most;
         }
 
+        /// <summary>What Over says after the names of the two roads.</summary>
+        public const string kOver = "because the highway bends";
         /// <summary>What such a reason says after the name of the ramp.</summary>
         public const string kSaid = "gets a bend of";
         /// <summary>The bends of a finished line are measured, so they may miss the limit by this part. A ramp that turns further than this is a loop.</summary>
         private const double kTight = 0.97, kLoop = 3.5;
+        /// <summary>A bend below the limit for ramps is a turn at a street, as at a single point, and those may get tighter by this part, but not below so many metres. Held at just what they were, nothing at all could bend beside them.</summary>
+        private const double kTurned = 0.75, kTurn = 30;
 
         // ---- ramps that got too tight ----
 
@@ -276,13 +313,13 @@ namespace RampSolver
             return null;
         }
 
-        /// <summary>The leg for a pull: as much of an S as it asks for, and less where the road would bend too tightly. Where even one curve would, it goes as near to the place as it can.</summary>
-        private static Shape? Pulled(Road r, V to, bool road)
+        /// <summary>The leg for a pull. shape: see Settings.kBentShape. As much of an S as it asks for, and less where the road would bend too tightly. Where even one curve would, it goes as near to the place as it can.</summary>
+        private static Shape? Pulled(Road r, V to, bool road, double shape)
         {
             V at = r.At(0), v = to - at; double far = v.Length, wide = road ? kWideRoad : kWide, least = road ? kLeastRoad : kLeast; V line = r.At(far) - at; double from = Math.Atan2(line.z, line.x), off = Track.Wrap(Math.Atan2(v.z, v.x) - from); off = Math.Max(-kMost, Math.Min(kMost, off));
             Func<double, Shape?> one = part => Fit(r, at + V.Along(from + off * part) * far, 1, null); var last = one(1);
             if (last == null || r.Tightest(last.Value) < least) { double lo = 0, hi = 1; for (int i = 0; i < 10; i++) { double m = (lo + hi) / 2; var x = one(m); if (x == null || r.Tightest(x.Value) < least) hi = m; else { lo = m; last = x; } } off *= lo; if (lo == 0) return null; }
-            double clean = (Math.Abs(off) - kS) / (kCurve - kS); clean = Math.Max(0, Math.Min(1, clean)); clean = clean * clean * (3 - 2 * clean); to = at + V.Along(from + off) * far; var s = Fit(r, to, clean, null); if (s != null && r.Tightest(s.Value) >= wide) return s;
+            double clean = (Math.Abs(off) - kS) / (kCurve - kS); clean = Math.Max(0, Math.Min(1, clean)); clean = shape == Settings.kCurve ? 1 : shape == Settings.kDouble ? 0 : clean * clean * (3 - 2 * clean); to = at + V.Along(from + off) * far; var s = Fit(r, to, clean, null); if (s != null && r.Tightest(s.Value) >= wide) return s;
             double a = clean, b = 1; for (int i = 0; i < 8; i++) { double m = (a + b) / 2; var x = Fit(r, to, m, null); if (x != null && r.Tightest(x.Value) >= wide) { b = m; last = x; } else a = m; } return last;
         }
 
@@ -304,9 +341,9 @@ namespace RampSolver
         }
 
         /// <summary>Bends a leg so that it ends at a place, seen from the crossing: ahead along the leg as it leaves there, and aside to its right. Gives where it ends, or null when it stays as it is.</summary>
-        public static V? Pull(Site site, string road, int way, double ahead, double aside)
+        public static V? Pull(Site site, string road, int way, double ahead, double aside, double shape = 0)
         {
-            var line = Of(site, road, way, out int on); var r = new Road(line, on); double h = r.Heading(0); if (road == "A" && site.arms < 180) { site.a.middle.At(0, out h); h += way > 0 ? Ends.Half(site) : Math.PI - Ends.Half(site); } var l = Pulled(r, r.At(0) + V.Along(h) * ahead + V.Right(h) * aside, road == "road"); if (l == null) return null;
+            var line = Of(site, road, way, out int on); var r = new Road(line, on); double h = r.Heading(0); if (road == "A" && site.arms < 180) { site.a.middle.At(0, out h); h += way > 0 ? Ends.Half(site) : Math.PI - Ends.Half(site); } var l = Pulled(r, r.At(0) + V.Along(h) * ahead + V.Right(h) * aside, road == "road", shape); if (l == null) return null;
             var bent = Line(line, on, l.Value, kOn, road == "road"); site.bends.Add(new Bent { road = road, way = way, line = bent }); Lay(site, road, On(Lines(site).First(x => x.Key == road).Value, way, on > 0 ? bent.Last - line.Last : line.first - bent.first)); return r.End(l.Value);
         }
 
@@ -336,9 +373,20 @@ namespace RampSolver
         /// <summary>Bends a leg all along so that it runs into an open end that is there. False when that would be too tight.</summary>
         internal static bool Join(Site site, string road, int way, Stump to)
         {
-            var line = Lines(site).First(x => x.Key == road).Value; var r = new Road(line, way); var l = Fit(r, to.at, 0, to.heading); if (l == null || !Good(r, l.Value, road == "road")) return false; var bent = Line(line, way, l.Value, kPast, road == "road"); site.bends.Add(new Bent { road = road, way = way, line = bent });
+            if (road == "A" && site.arms < 180) return JoinArm(site, way, to); var line = Lines(site).First(x => x.Key == road).Value; var r = new Road(line, way); var l = Fit(r, to.at, 0, to.heading); if (l == null || !Good(r, l.Value, road == "road")) return false; var bent = Line(line, way, l.Value, kPast, road == "road"); site.bends.Add(new Bent { road = road, way = way, line = bent });
             // As it is laid it has to end with it, so that both have the same ends.
             line = way > 0 ? line.Part(line.first, bent.Last) : line.Part(bent.first, line.Last); Lay(site, road, line); return true;
+        }
+        /// <summary>The same for the arm of a Y, which bends from where the arm lies and not from its highway.</summary>
+        private static bool JoinArm(Site site, int way, Stump to)
+        {
+            var line = Of(site, "A", way, out int on); var r = new Road(line, on); var l = Fit(r, to.at, 0, to.heading); if (l == null || !Good(r, l.Value, false)) return false; var bent = Line(line, on, l.Value, kPast, false); site.bends.Add(new Bent { road = "A", way = way, line = bent });
+            double far = on > 0 ? bent.Last : -bent.first; var m = site.a.middle; m = On(m, way, far - (way > 0 ? m.Last : -m.first)); Lay(site, "A", way > 0 ? m.Part(m.first, far) : m.Part(-far, m.Last)); return true;
+        }
+        /// <summary>The side of a road that a place lies on: ahead of the crossing (1) or behind it (-1). The arms of a Y lie closer together than their road.</summary>
+        internal static int SideOf(Site site, string road, V to)
+        {
+            Func<int, double> along = way => { var line = Of(site, road, way, out int on); V at = line.At(0, out _), u = line.At(on * 400, out _) - at; return (to - at).Dot(u) / u.Length; }; return along(1) > along(-1) ? 1 : -1;
         }
     }
 }

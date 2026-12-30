@@ -50,13 +50,13 @@ namespace Instachange
 
         private string State()
         {
-            var t = m_Tool; var c = t.choice; var plan = t.Plan; var aim = t.Target; var why = t.Refused; bool dragging = t.Dragging(out string knob, out double value);
+            var t = m_Tool; var c = t.choice; var plan = t.Plan; var aim = t.Target; var why = t.Why; var wrong = t.Wrong; var ways = t.InTheWay; bool dragging = t.Dragging(out string knob, out double value);
             var o = new JObject
             {
                 ["placed"] = t.Placed, ["placeable"] = t.CanPlace, ["key"] = OptionsPage.FreezeKey, ["undo"] = t.Undoes, ["done"] = t.Done(out int lost), ["lost"] = lost, ["type"] = c.type?.name, ["mixed"] = c.IsMixed, ["found"] = c.type == null && plan != null ? Catalog.Title(Catalog.Of(plan.type)?.title ?? plan.type, plan.flipped) : null,
                 ["place"] = aim == null ? (t.JustBuilt ? "built" : "none") : aim.Free ? "free" : aim.links.Count > 0 ? aim.highway != null ? "crossing" : "joined" : aim.star != null || aim.second != null || aim.crossing != null ? "crossing" : aim.highway != null ? "highway" : "ends",
-                ["searching"] = t.Searching, ["refused"] = why?.title, ["missing"] = why?.missing ?? 0, ["advice"] = why?.advice, ["a"] = why?.a, ["b"] = why?.b, ["past"] = why != null && plan == null && t.Last != null, ["near"] = why != null && plan != null, ["ready"] = t.Buildable, ["over"] = t.Over, ["ended"] = t.Ended, ["overLocked"] = t.Over != null && c.Locked(t.Over) != null, ["variant"] = t.Variant,
-                ["rotation"] = Math.Round(c.rotation), ["angle"] = Math.Round(c.angle), ["leastAngle"] = c.LeastAngle, ["mostAngle"] = c.MostAngle, ["lanes"] = c.LanesAt(aim), ["leastLanes"] = c.LeastLanesAt(aim), ["mostLanes"] = c.MostLanesAt(aim), ["through"] = (int)c.through, ["onAvenue"] = c.OnAvenue(aim) || aim != null && aim.IsAvenue, ["roadLanes"] = c.roadLanes, ["roadMost"] = c.Joins != "road" || aim?.crossing != null ? 0 : aim?.roadMost ?? Choice.kRoads.Length, ["gap"] = c.GapAt(aim), ["leastGap"] = c.LeastGap(aim), ["elevation"] = c.elevation, ["lowest"] = Limits.kLowest, ["highest"] = Limits.kHighest, ["joins"] = aim?.Joins(c) ?? c.Joins,
+                ["searching"] = t.Searching, ["refused"] = why?.title, ["missing"] = why?.missing ?? 0, ["advice"] = why?.advice, ["a"] = why?.a, ["b"] = why?.b, ["past"] = why != null && plan == null && t.Last != null, ["near"] = why != null && plan != null, ["others"] = t.Refused != null && c.Holds, ["sized"] = t.Sized, ["ready"] = t.Buildable, ["over"] = t.Over, ["ended"] = t.Ended, ["overLocked"] = t.Over != null && c.Locked(t.Over) != null, ["variant"] = t.Variant,
+                ["rotation"] = Math.Round(c.rotation), ["angle"] = Math.Round(c.angle, 1), ["leastAngle"] = c.LeastAngle, ["mostAngle"] = c.MostAngle, ["lanes"] = c.LanesAt(aim), ["leastLanes"] = c.LeastLanesAt(aim), ["mostLanes"] = c.MostLanesAt(aim), ["through"] = (int)c.through, ["onAvenue"] = c.OnAvenue(aim) || aim != null && aim.IsAvenue, ["roadLanes"] = c.roadLanes, ["roadMost"] = c.Joins != "road" || aim?.crossing != null ? 0 : aim?.roadMost ?? Choice.kRoads.Length, ["gap"] = Math.Round(c.GapAt(aim), 1), ["leastGap"] = c.LeastGap(aim), ["elevation"] = c.elevation, ["lowest"] = Limits.kLowest, ["highest"] = Limits.kHighest, ["joins"] = aim?.Joins(c) ?? c.Joins,
                 ["compact"] = c.compact, ["flow"] = c.flow, ["low"] = c.low, ["tidy"] = c.tidy, ["realistic"] = c.realistic, ["snapRoads"] = c.snapRoads, ["snapEnds"] = c.snapEnds, ["legs"] = (int)t.Legs, ["anyFixed"] = c.Changed(aim) || c.Holds, ["auto"] = c.auto, ["advanced"] = t.Advanced, ["holds"] = c.Holds, ["spokes"] = c.spokes, ["many"] = c.Many(aim), ["leastSpokes"] = c.LeastSpokes, ["mostSpokes"] = Choice.kMostSpokes, ["hasSpokes"] = c.TakesSpokes(aim), ["hasAngle"] = (aim == null || aim.TakesAngle) && !c.Many(aim), ["hasLanes"] = aim == null || aim.TakesLanes(c), ["hasGap"] = aim == null || aim.Free,
                 ["bend"] = c.bend, ["bendSplit"] = c.Split(false), ["secondBendSplit"] = c.Split(true), ["secondBend"] = c.secondBend, ["mostBend"] = c.MostBend, ["hasBend"] = (aim == null || aim.TakesBend) && !c.Many(aim), ["hasSecondBend"] = (aim == null || aim.TakesSecondBend) && !c.Many(aim)
             };
@@ -72,9 +72,14 @@ namespace Instachange
             {
                 if (!Sheet.Counts(r.name, aim, c.type, now)) continue;
                 bool held = c.Fixed(r.name, out double v); if (!held && !c.Held(r.name, out v)) v = last != null && last.used.TryGetValue(r.name, out double used) ? used : c.Unset(r); if (dragging && knob == r.name && !t.Alone) v = value;
-                var row = new JObject { ["name"] = r.name, ["section"] = r.section, ["unit"] = r.unit, ["least"] = r.least, ["most"] = r.most, ["step"] = r.step, ["toggle"] = r.toggle, ["value"] = Math.Round(r.name == Settings.kStub ? Math.Max(r.least, v) : v, 1), ["fixed"] = held || c.Owned(r.name).Count > 0, ["main"] = main.Contains(r.name), ["advised"] = advised?.Contains(r.name) == true, ["idle"] = r.name.StartsWith("lane_", StringComparison.Ordinal) && aim?.second == null && c.LanesAt(aim) < 3 };
+                var row = new JObject { ["name"] = r.name, ["section"] = r.section, ["unit"] = r.unit, ["least"] = r.least, ["most"] = r.most, ["step"] = r.step, ["toggle"] = r.toggle, ["value"] = Math.Round(r.name == Settings.kStub ? Math.Max(r.least, v) : v, 1), ["fixed"] = held || c.Owned(r.name).Count > 0, ["main"] = main.Contains(r.name), ["advised"] = advised?.Contains(r.name) == true || ways.Contains(r.name), ["idle"] = r.name.StartsWith("lane_", StringComparison.Ordinal) && aim?.second == null && c.LanesAt(aim) < 3 };
                 var reach = t.Marks(r.name, out bool fresh); if (reach != null && !r.toggle) { row["from"] = Math.Round(reach[0], 1); row["to"] = Math.Round(reach[1], 1); row["fresh"] = fresh; }
                 rows.Add(row);
+            }
+            if (wrong != null)
+            {
+                var x = new JObject { ["name"] = wrong.name, ["value"] = Math.Round(wrong.value, 2), ["typed"] = wrong.typed, ["why"] = wrong.why?.title, ["missing"] = wrong.why?.missing ?? 0, ["busy"] = t.Blaming }; if (wrong.beyond) { x["least"] = Math.Round(wrong.least, 1); x["most"] = Math.Round(wrong.most, 1); } else if (t.Fitting is double fits) x["nearest"] = Math.Round(fits, 2);
+                o["wrong"] = x; o["ways"] = new JArray(ways);
             }
             var squares = Preset.Of(c.IsMixed ? t.TileType : c.type?.name); if (squares.Count > 0) o["presets"] = new JArray(squares.Select(x => new JObject { ["name"] = x.name, ["icon"] = x.Icon, ["on"] = c.Is(x) && t.Suits(x), ["off"] = !t.Suits(x), ["square"] = !x.Fits(c, aim) }));
             o["mirror"] = Preset.Mirror(c.Joins, c.left, c.flip); o["rows"] = rows; return o.ToString(Formatting.None);
@@ -86,7 +91,26 @@ namespace Instachange
     {
         private InterchangeTool m_Tool;
         private CleanTool m_Clean;
-        private readonly StringTooltip m_Main = new StringTooltip { path = "instachange" }, m_Kind = new StringTooltip { path = "instachangeKind", color = TooltipColor.Info }, m_Note = new StringTooltip { path = "instachangeNote", color = TooltipColor.Warning }, m_Size = new StringTooltip { path = "instachangeSize" }, m_Bend = new StringTooltip { path = "instachangeBend" };
+        private readonly StringTooltip m_Main = new StringTooltip { path = "instachange" }, m_Kind = new StringTooltip { path = "instachangeKind", color = TooltipColor.Info }, m_Note = new StringTooltip { path = "instachangeNote", color = TooltipColor.Warning }, m_Size = new StringTooltip { path = "instachangeSize" }, m_Bend = new StringTooltip { path = "instachangeBend" }, m_Reason = new StringTooltip { path = "instachangeReason", color = TooltipColor.Info };
+        /// <summary>What the panel calls a number, as `called` in Instachange.mjs.</summary>
+        private static LocalizedString Named(string name, string joins, bool avenue)
+        {
+            bool road = joins == "road", end = joins == "end"; string id = null;
+            switch (name)
+            {
+                case "size": id = "SIZE"; break; case "gap": id = "GAP"; break; case "angle": id = "ANGLE"; break; case "spokes": id = "SPOKES"; break; case "roadLanes": id = "ROAD_LANES"; break;
+                case "lanes": id = !road ? "LANES" : avenue ? "AVENUE_LANES" : "HIGHWAY_LANES"; break;
+                case "bend": id = road ? "BEND_HIGHWAY" : end ? "BEND_THROUGH" : "BEND_FIRST"; break; case "secondBend": id = road ? "BEND_ROAD" : end ? "BEND_ENDING" : "BEND_SECOND"; break;
+            }
+            return LocalizedString.Id(id != null ? $"{Catalog.kText}[{id}]" : $"{Catalog.kSetting}[{name}]");
+        }
+        /// <summary>The setting that doesn't fit: its name in red (owner, 28 December 2026: "omit the 'doesn't fit' since red communicates bad"), and below it the reason. Without a setting only the reason.</summary>
+        private void Red(string why)
+        {
+            var t = m_Tool; m_Main.color = TooltipColor.Error; m_Main.icon = null; string name = t.Wrong?.name; if (name == null) { m_Main.value = Say(why); AddMouseTooltip(m_Main); return; }
+            m_Main.value = Named(name, t.choice.Joins, t.choice.OnAvenue(t.Target) || t.Target != null && t.Target.IsAvenue);
+            AddMouseTooltip(m_Main); m_Reason.value = Say(why); AddMouseTooltip(m_Reason);
+        }
 
         /// <summary>The lines of Hints.</summary>
         private readonly List<StringTooltip> m_Hints = new List<StringTooltip>();
@@ -121,38 +145,40 @@ namespace Instachange
             var t = m_Tool; if (!t.Active) return;
             if (t.Dragging(out string knob, out double value))
             {
+                if (!t.GameTells && t.Why is Reason red) Red(red.title);
                 if (t.Joined is string end) { m_Kind.value = Say(end); AddMouseTooltip(m_Kind); if (t.Held) return; }
-                if (t.Stopped) { m_Kind.value = Say("NO_ROOM"); AddMouseTooltip(m_Kind); }
+                if (t.Stopped) { m_Kind.value = Say("NO_ROOM"); AddMouseTooltip(m_Kind); } if (t.Stops is string stops) { m_Note.value = Say(stops); AddMouseTooltip(m_Note); }
                 if (t.OverRamp) { if (value > 0) { m_Size.value = Say("PULLED", (int)value); AddMouseTooltip(m_Size); } return; }
-                if (t.Unbent is string stopped) { m_Kind.value = Say(stopped); AddMouseTooltip(m_Kind); return; }
+                if (t.Unbent is string stopped) { if (t.Joined == null) { m_Kind.value = Say(stopped); AddMouseTooltip(m_Kind); } return; } // why it does not join says more, and both have the same place
                 if (t.Led) { m_Size.value = Say("LED"); AddMouseTooltip(m_Size); return; }
                 if (t.Swung == null && t.AtLimit is string most) { m_Size.value = Say(most); AddMouseTooltip(m_Size); return; }
                 if (t.Swung is double turned) { m_Size.value = Say("SWUNG", (int)Math.Round(turned)); AddMouseTooltip(m_Size); return; }
                 if (t.Bending is double curve) { m_Bend.value = Math.Abs(curve) < 0.1 ? Say("BEND_NONE") : Say("BEND_SIDE", (int)Math.Round(100 / Math.Abs(curve)) * 10); AddMouseTooltip(m_Bend); return; }
                 string unit = Sheet.Find(t.choice.type, knob)?.unit, size = value.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + (unit == "°" ? "°" : unit == "%" ? " %" : " m");
-                m_Size.value = new LocalizedString($"{Catalog.kText}[{(!t.Alone ? "SIZED" : t.AtStub ? "SIZED_STUB" : "SIZED_ONE")}]", null, new Dictionary<string, ILocElement> { ["NAME"] = LocalizedString.Id($"{Catalog.kSetting}[{knob}]"), ["N"] = LocalizedString.Value(size) }); AddMouseTooltip(m_Size);
+                m_Size.value = new LocalizedString($"{Catalog.kText}[{(!t.Alone ? "SIZED" : t.AtStub || t.AtLook ? "SIZED_STUB" : "SIZED_ONE")}]", null, new Dictionary<string, ILocElement> { ["NAME"] = LocalizedString.Id($"{Catalog.kSetting}[{knob}]"), ["N"] = LocalizedString.Value(size) }); AddMouseTooltip(m_Size);
                 return;
             }
-            if (t.OverArrow(out string way)) { m_Main.color = TooltipColor.Info; m_Main.icon = "Media/Mouse/LMB.svg"; m_Main.value = Say(way); AddMouseTooltip(m_Main); return; }
+            if (t.OverArrow(out string way)) { m_Main.color = TooltipColor.Info; m_Main.icon = "Media/Mouse/LMB.svg"; m_Main.value = Say(way, t.ArrowMetres); AddMouseTooltip(m_Main); return; }
+            if (t.OverGrey is string grey) { m_Main.color = TooltipColor.Info; m_Main.icon = null; m_Main.value = Say(grey, t.ArrowMetres); AddMouseTooltip(m_Main); return; }
             if (t.KindSaid is string only) { m_Kind.value = Say(only); AddMouseTooltip(m_Kind); return; }
             if (!t.OverRamp && t.Joined is string to) { m_Main.color = TooltipColor.Info; m_Main.icon = null; m_Main.value = Say(to); AddMouseTooltip(m_Main); return; }
             if (t.OverRamp || t.OverHandle || t.CanBend)
             {
-                int n = 0; foreach (string id in Hints.Of(t.OverRamp, t.CanBend && !t.CanAlone, t.AtStub, t.CanAlone, t.CanTurn, t.Becomes, t.CanArc, t.CanLead))
+                int n = 0; foreach (string id in Hints.Of(t.OverRamp, t.CanBend && !t.CanAlone, t.AtStub, t.CanAlone, t.CanTurn, t.Becomes, t.CanArc, t.CanLead, t.AtLook))
                 {
                     if (n == m_Hints.Count) m_Hints.Add(new StringTooltip { path = "instachangeHint" + n, color = TooltipColor.Info }); var hint = m_Hints[n++];
                     hint.value = id == "DRAG_THIS" ? new LocalizedString($"{Catalog.kText}[{id}]", null, new Dictionary<string, ILocElement> { ["NAME"] = LocalizedString.Id($"{Catalog.kSetting}[{t.Knob}]") }) : Say(id); AddMouseTooltip(hint);
                 }
                 return;
             }
-            var why = t.Refused; bool near = why != null && t.Plan != null; if (near && t.Placed) return; // the game and the panel say what is wrong
+            var why = t.Why; bool near = why != null && t.Plan != null; if (near && (t.Placed && t.Buildable || t.GameTells && (t.Placed || t.Refused == null))) return; // the game says what is wrong
             string code = why?.title; int missing = why?.missing ?? 0; m_Main.color = code != null ? TooltipColor.Error : TooltipColor.Info; m_Main.icon = null;
             if (t.Target == null) m_Main.value = Say(t.Done(out _) ?? "POINT");
             else if (code != null) m_Main.value = Say(code);
             else if (t.Buildable) { if (t.Placed) return; m_Main.value = Say("PIN"); m_Main.icon = "Media/Mouse/LMB.svg"; }
             else if (t.Shown && !t.Searching) return; // the game says what is wrong
             else m_Main.value = Say("SEARCHING");
-            AddMouseTooltip(m_Main); if (near) { m_Note.value = Say("PIN"); AddMouseTooltip(m_Note); }
+            if (t.Target != null && code != null) Red(code); else AddMouseTooltip(m_Main); if (near && !t.Placed) { m_Note.value = Say("PIN"); AddMouseTooltip(m_Note); }
             else if (code != null && missing > 0) { m_Note.value = Say("MISSING", missing); AddMouseTooltip(m_Note); }
             else if (t.Shown && t.Zoned > 0) { m_Note.value = Say("ZONED", t.Zoned); AddMouseTooltip(m_Note); }
         }

@@ -15,12 +15,14 @@ namespace Instachange
     {
         private readonly Waits m_Waits = new Waits();
         private Drawn m_WaitShown; private bool m_WaitOn = true;
-        /// <summary>The search is over, nothing else will be tried, and the game has said what it thinks of what is shown.</summary>
-        internal bool Rests => m_Aim != null && Fresh && !m_Relax && !choice.Switching && !m_Planner.Busy && (m_Trials.Settled || m_Trials.Plans.Count == 0) && (Plan == null ? Refused != null : Shown && m_Frames >= 8);
+        /// <summary>The search is over, nothing else will be tried, and the game has said what it thinks of what is shown. Where nothing fitted and a pull still goes back to a shape that did, it is not over: the log said "can't be built" of two pulls that ended well.</summary>
+        internal bool Rests => m_Aim != null && Fresh && !m_Relax && !choice.Switching && !m_Planner.Waited && (m_Trials.Settled || m_Trials.Plans.Count == 0) && (Plan == null ? Refused != null && m_Reached == null && m_Else == null && !(m_Wait.On && m_Home != null) : Shown && m_Frames >= 8);
         /// <summary>The line that the log got last about a wait, and its seconds after letting go. Only while TestSystem.Clock is on.</summary>
         internal string Waited; internal double WaitedFor; internal int WaitedShapes;
         /// <summary>The size that was pulled, and what the mouse asked for when it was let go.</summary>
         private string m_WaitSize; private double m_WaitFor;
+        /// <summary>The same for the end of a road, and where the mouse wanted it. Without that the log kept the distance from the last frame of the pull, before the shape came after it.</summary>
+        private string m_WaitEnd; private V m_WaitTo;
 
         partial void Noted(string what)
         {
@@ -30,11 +32,12 @@ namespace Instachange
                 if (what == "let go")
                 {
                     var h = m_Dragged.Value; string size = h.own != null && m_DragPlan.used.ContainsKey(h.own) ? h.own : h.knob; m_WaitSize = null; if (m_Snap == null && !OverRamp && h.knob != Drawn.kBend && h.knob != Settings.kStub && m_DragPlan.used.ContainsKey(size)) { m_WaitSize = size; m_WaitFor = Dragged(); }
+                    m_WaitEnd = h.knob == Settings.kStub ? h.own : null; m_WaitTo = m_Snap?.Link != null ? m_Snap.Link.at : h.at.Flat + (m_Hand - m_Pulled); if (m_WaitEnd != null && m_Snap?.Link == null && Legs == Legs.Straight && m_Snap?.alone != true && !Turns(h)) { V way = Straightened(h).way, at = m_DragPlan.aim.at; m_WaitTo = at + way * (m_WaitTo - at).Dot(way); }
                     m_Waits.LetGo(Now); m_Reel?.LetGo(Now); return;
                 }
                  if (what == "click") { m_Waits.Forget(); m_Reel = null; return; }
                 bool pull = what == "pull"; string kind = pull ? "pull " + m_Dragged.Value.knob + (m_DragTrack != null ? " of " + m_DragTrack : "") + (m_Alone ? " with Shift" : "") : what.StartsWith("fix:", StringComparison.Ordinal) ? "slider " + what.Substring(4) : what == kSwitch ? "kind of ramp" : what == "arrow" ? "level arrow" : what;
-                m_WaitShown = m_Drawn; m_WaitSize = null; string line = $"{(m_Drawn ?? Last)?.type ?? "no type yet"}, {kind}"; bool same = m_Waits.Same(line, pull); Stepped(); string cut = m_Waits.Begin(Now, line, pull, m_Drawn); Tell(cut);
+                m_WaitShown = m_Drawn; m_WaitSize = m_WaitEnd = null; string line = $"{(m_Drawn ?? Last)?.type ?? "no type yet"}, {kind}"; bool same = m_Waits.Same(line, pull); Stepped(); string cut = m_Waits.Begin(Now, line, pull, m_Drawn); Tell(cut);
                 if (same) { m_Stepped = m_Reel != null; return; }
                 // Who goes on before it rests has waited long already, so that one is kept too.
                 if (cut != null) Shelve(cut); m_Reel = null; if (!TestSystem.Running) Record(what, pull);
@@ -52,8 +55,8 @@ namespace Instachange
                 if (!m_Waits.Runs) return;
                 if (m_Aim == null && m_Dragged == null) { m_Waits.Forget(); return; }
                 if (m_Dragged != null) { double far = (m_Hand - m_Pulled).Length; m_Waits.Hand(Now, far); m_Reel?.Mouse(Now, m_Hand); }
-                var f = new Waits.Frame { now = Now, shown = m_Drawn ?? m_WaitShown, solves = m_Planner.Busy, behind = Calm.Live.behind }; if (m_Drawn != null && m_Drawn != m_WaitShown) { f.jump = Calm.Jump(m_WaitShown, m_Drawn); m_WaitShown = m_Drawn; m_Reel?.Drew(Now, m_Drawn); }
-                if (m_Dragged == null) { if (m_WaitSize != null && m_Drawn != null && m_Drawn.used.TryGetValue(m_WaitSize, out double got)) f.behind = Math.Abs(got - m_WaitFor); f.builds = m_Placed && Buildable; f.rests = Rests; if (m_TurnFrom != null) { m_Waits.Goes(Now); f.builds = f.rests = false; } } string said = m_Waits.Step(f); if (said != null) { Calm.Live.after = m_Waits.After; Tell(said); if (TestSystem.Clock) { WaitedFor = m_Waits.After; WaitedShapes = m_Waits.Shapes; Waited = said; } Shelve(said); }
+                var f = new Waits.Frame { now = Now, shown = m_Drawn ?? m_WaitShown, solves = m_Planner.Waited, behind = Calm.Live.behind }; if (m_Drawn != null && m_Drawn != m_WaitShown) { f.jump = Calm.Jump(m_WaitShown, m_Drawn); m_WaitShown = m_Drawn; m_Reel?.Drew(Now, m_Drawn); }
+                if (m_Dragged == null) { if (m_WaitSize != null && m_Drawn != null && m_Drawn.used.TryGetValue(m_WaitSize, out double got)) f.behind = Math.Abs(got - m_WaitFor); if (m_WaitEnd != null && m_Drawn != null) foreach (var end in m_Drawn.ends.Where(x => x.own == m_WaitEnd)) f.behind = (end.at.Flat - m_WaitTo).Length; f.builds = m_Placed && Buildable; f.rests = Rests; if (m_TurnFrom != null) { m_Waits.Goes(Now); f.builds = f.rests = false; } } string said = m_Waits.Step(f); if (said != null) { Calm.Live.after = m_Waits.After; Tell(said); if (TestSystem.Clock) { WaitedFor = m_Waits.After; WaitedShapes = m_Waits.Shapes; Waited = said; } Shelve(said); }
             }
             catch (Exception e) { Off(e); }
         }

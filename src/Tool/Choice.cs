@@ -24,7 +24,7 @@ namespace Instachange
 
         /// <summary>The type, or null for the best one.</summary>
         public Recipe type;
-        /// <summary>Compass direction of a new first highway, and the angle to the second one. For what is there only the angle counts, and Flipped the side.</summary>
+        /// <summary>Compass direction of a new first highway, and the angle to the second one. For what is there only the angle counts, and the rotation says the side, see Aim.Along.</summary>
         public double rotation, angle = 90;
         public int lanes = kUsualLanes;
         /// <summary>The kind of the road that runs through, where a normal road crosses it, and the lanes in each direction of an avenue.</summary>
@@ -128,12 +128,13 @@ namespace Instachange
         }
         /// <summary>
         /// For a point that is dragged on the map: everything as this plan has it, also where its outer ramps run. They make way only where they have to.
-        /// Then, with a size for the point, that one: of one ramp, or of all of its kind. Only Shift moves one alone (owner, 27 December 2026). All go by as much, so what
-        /// one was changed alone before stays between them. The outer ramps can lie at different distances anyway.
+        /// Then, with a size for the point, that one: of one ramp, or of all of its kind. Only Shift moves one ramp alone (owner, 27 December 2026). All go by as much, so what
+        /// one was changed alone before stays between them. The outer ramps can lie at different distances anyway. The end of a road always goes alone, and the other ends stay where they are (R, 29 December 2026); all of them together have their slider.
         /// </summary>
         public void Drag(Drawn plan, Drawn.Handle h, bool one, double? to)
         {
-            Hold(plan, true, true); if (h.knob == Settings.kStub) m_Held?.Remove(Solver.One(Settings.kSwings, "around")); // where its road lies differently the ramp around a loop has to be free to come in again
+            if (h.knob == Lookout.kSet) { Look(plan, h, one, to); return; }
+            Hold(plan, true, true); if (h.knob == Settings.kStub) { one = true; m_Held?.Remove(Solver.One(Settings.kSwings, "around")); EndsStay(plan, h.own); } // where its road lies differently the ramp around a loop has to be free to come in again
             m_Rest = null; m_Single = null; m_Swung = false; m_Kin = null; if (to == null) { m_KinFor = null; return; } Chooses(plan, h.knob);
             if (one) m_KinFor = null; else Along("drag " + h.knob + " " + plan.key.GetHashCode(), h.knob, plan);
             // It stops at the tightest bend that the player allows, as it does at the end of its slider: below that nothing fits.
@@ -161,6 +162,20 @@ namespace Instachange
             StayIn();
             if (h.knob == Settings.kOuter) foreach (var x in all) { Lies(plan, x.Key); if (by < 0) Stop(x.Key, x.Value, x.Value + by, x.Key == h.own); }
         }
+        /// <summary>
+        /// How far out a road follows the land (see Lookout): both ends of it go by as much, or with Shift only this one, as with all other points. It is about the place and not a size of the interchange, so all sizes and road ends stay.
+        /// </summary>
+        private void Look(Drawn plan, Drawn.Handle h, bool one, double? to)
+        {
+            Hold(plan, true, true); EndsStay(plan, Settings.kStub + h.own.Substring(h.own.IndexOf('@'))); m_Rest = null; m_Single = null; m_Swung = false; m_Kin = null; m_KinFor = null; if (to == null) return;
+            foreach (var x in Looks(plan, h, one, to.Value)) m_Own[x.Key] = x.Value;
+        }
+        /// <summary>What such a pull asks for, by the names of the ends.</summary>
+        internal static Dictionary<string, double> Looks(Drawn plan, Drawn.Handle h, bool one, double to)
+        {
+            var other = one ? null : plan.Across(h); double by = to - h.value; var all = new List<Drawn.Handle> { h }; if (other != null) all.Add(other.Value);
+            foreach (var x in all) by = Math.Max(Math.Min(0, Lookout.kLeast - x.value), Math.Min(Math.Max(0, Lookout.kMost - x.value), by)); return all.ToDictionary(x => x.own, x => Math.Round(x.value + by, 1));
+        }
         /// <summary>"Best fit" has no sizes of its own. As soon as one of the shape that it found is pulled, the player has chosen that type, and the size counts for it. Sizes that were set for the type earlier are not in the shape that is shown, so they go.</summary>
         private void Chooses(Drawn plan, string knob)
         {
@@ -183,7 +198,7 @@ namespace Instachange
         /// </summary>
         public bool Outdone(Drawn plan)
         {
-            if (!Single || plan == null || m_Kin == null || m_Pull == 0 || !m_Kin.TryGetValue(m_Single, out double was)) return false;
+            if (Carried(plan)) return true; if (!Single || plan == null || m_Kin == null || m_Pull == 0 || !m_Kin.TryGetValue(m_Single, out double was)) return false;
             var now = Kin(plan); if (!now.TryGetValue(m_Single, out double at)) return false; string knob = m_Single.Substring(0, m_Single.IndexOf('@') + 1); double way = Math.Sign(m_Pull), least = Math.Max(1, kStandsOut * Math.Abs(m_Pull)), own = way * (at - was);
             least = Math.Min(least, Math.Abs(m_Pull) / 2); if (m_Firm != null && (own < least || Math.Abs(was + m_Pull - at) >= Math.Abs(m_Pull))) return true;
             return now.Any(x => x.Key != m_Single && x.Key.StartsWith(knob, StringComparison.Ordinal) && m_Kin.TryGetValue(x.Key, out double before) && way * (x.Value - before) > (m_Firm != null ? own - least : Math.Max(own, 1)));
@@ -208,7 +223,7 @@ namespace Instachange
         private void Along(string what, string knob, Drawn plan)
         {
             if (m_KinFor != what) { m_KinFor = what; m_Other = knob != Settings.kOuter; m_SetOwn = null; m_KinWas = Kin(plan); m_UsedWas = new Dictionary<string, double>(plan.used); m_InWas = m_KinWas.Where(x => Inside(plan, x.Key)).ToDictionary(x => x.Key, x => x.Value); m_InAt = m_InWas.ToDictionary(x => x.Key, x => Loop(plan)); m_StaysIn = new Dictionary<string, double>(); m_StaysAt = new Dictionary<string, double>(); m_OwnWas = m_Own.Where(x => m_KinWas.ContainsKey(x.Key) && !x.Key.StartsWith(knob + "@", StringComparison.Ordinal)).ToDictionary(x => x.Key, x => x.Value); m_WentAlong = new Dictionary<string, double>(); m_Stay = false; }
-            m_Times = m_Deeper = m_Tried = 0; m_Stay = false; // each step of a pull tries it anew
+            m_Times = m_Deeper = m_Tried = 0; m_Stay = m_Retried = false; // each step of a pull tries it anew
         }
         private Dictionary<string, double> m_UsedWas;
         /// <summary>The right turns that ran inside their loops when this change began, with the last place where they did. And those that stay there, because further out there is none.</summary>
@@ -261,6 +276,8 @@ namespace Instachange
         public bool Learn(Drawn plan)
         {
             if (Unfolds(plan)) return true;
+            // In a pull the place from its beginning can be the one that doesn't fit, because the others are far from there by now. This answer says where they are, so it is tried once more from it.
+            if (m_Stay && m_StayMoving && m_Moving && !m_Retried && Loses(plan)) { m_Retried = true; m_Stay = m_StayMoving = false; m_Times = 0; }
             if (m_Stay && m_StayMoving && !m_Moving) { m_Stay = m_StayMoving = false; m_Times = 0; } // given up during the pull, where time is short. Once it is let go there is more
             if (m_KinFor == null || m_Stay || m_OwnWas.Count == 0 || plan == null || plan.Broken || m_Times >= 2) return false; var now = Kin(plan); bool more = false;
             foreach (var own in m_OwnWas)
@@ -273,6 +290,20 @@ namespace Instachange
             }
             if (more) m_Times++; return more;
         }
+        private bool m_Retried;
+        /// <summary>
+        /// In this shape a ramp is no longer as far from the others of its kind as the player put it with Shift, though the change was one of another size. Such a shape may show on the way, but it is not one to stay with or
+        /// to go back to: on a busy computer the time ran out before the next question, and the difference was gone (29 December 2026). One that stays inside its loop because there is no place further out doesn't count.
+        /// </summary>
+        public bool Loses(Drawn plan)
+        {
+            if (m_KinFor == null || m_OwnWas == null || m_OwnWas.Count == 0 || plan == null || plan.Broken) return false; var now = Kin(plan);
+            return m_OwnWas.Keys.Any(own => m_Own.ContainsKey(own) && !m_StaysIn.ContainsKey(own) && now.TryGetValue(own, out double at) && Went(plan, now, own, out double all) && Math.Abs(all - (at - m_KinWas[own])) > 2 && Math.Abs(Lay(own) - m_KinWas[own]) > 1);
+        }
+        /// <summary>Where most of its kind lay when the change began.</summary>
+        private double Lay(string own) { string kind = own.Substring(0, own.IndexOf('@') + 1); var lay = m_KinWas.Where(x => x.Key.StartsWith(kind, StringComparison.Ordinal)).Select(x => x.Value).OrderBy(x => x).ToList(); return lay[(lay.Count - 1) / 2]; }
+        /// <summary>The last question again is only to take single ramps along.</summary>
+        public bool Learnt { get; private set; }
         /// <summary>That change is over, or was taken back.</summary>
         public void NoKin() { m_KinFor = null; m_Kin = null; }
         /// <summary>
@@ -320,7 +351,7 @@ namespace Instachange
 
         // ---- one leg alone ----
 
-        private static readonly string[] s_Led = { Settings.kLedFrom, Settings.kLedAhead, Settings.kLedAside, Settings.kLedWas }, s_Bowed = { Settings.kBentAhead, Settings.kBentAside, Settings.kBentWas }, s_Legged = s_Led.Concat(s_Bowed).ToArray();
+        private static readonly string[] s_Led = { Settings.kLedFrom, Settings.kLedAhead, Settings.kLedAside, Settings.kLedWas }, s_Bowed = { Settings.kBentAhead, Settings.kBentAside, Settings.kBentWas, Settings.kBentShape }, s_Legged = s_Led.Concat(s_Bowed).ToArray();
         /// <summary>So far to the side of its road a leg has to be pulled to bend, in metres. Closer to it, it is straight.</summary>
         private const double kStraight = 10;
         /// <summary>Whether one leg can be bent without the rest: a new one, at a crossing of two roads or where one ends, and not the arm of a Y, which would become a T.</summary>
@@ -334,15 +365,19 @@ namespace Instachange
         /// <summary>This leg was bent with everything beside it.</summary>
         public bool Bowed(Drawn.Handle h) => m_Own.ContainsKey(Settings.kBentAside + "@" + h.leg);
         public void Unbow(Drawn.Handle h) { foreach (string x in s_Bowed) m_Own.Remove(x + "@" + h.leg); }
-        /// <summary>The last change bent a leg, so the other roads end no nearer than they did.</summary>
+        /// <summary>The last change moved the end of one road, so the others end where they did.</summary>
         private bool m_EndsStay;
         /// <summary>Where the ends lay when that leg was taken, and of which type: from there each place of a pull counts, or they would wander off with a quick one, step by step.</summary>
         private string m_RestsWere, m_RestsOf;
         private JToken Rests(Drawn shown) => m_EndsStay && m_RestsWere != null && m_RestsOf == shown.type ? JObject.Parse(m_RestsWere) : shown.rests.DeepClone();
-        /// <summary>The same for a leg that has joined another road.</summary>
-        internal void EndsStay(Drawn plan) { m_EndsStay = true; m_RestsWere = plan.rests?.ToString(Newtonsoft.Json.Formatting.None); m_RestsOf = plan.type; }
-        /// <summary>From where a leg starts to bend so many metres more to the side the other ends no longer get longer with it: they go back to how they were bit by bit.</summary>
-        private const double kLetsGo = 50;
+        /// <summary>From now on only this end moves.</summary>
+        internal void EndsStay(Drawn plan, string own) { m_EndsStay = true; m_RestsWere = plan.rests?.ToString(Newtonsoft.Json.Formatting.None); m_RestsOf = plan.type; m_EndsWere = plan.Broken ? null /* a red one has its ends anywhere, and they jump with each step: that is no reason not to show it */ : plan.ends.Concat(plan.snapped).GroupBy(e => e.own).ToDictionary(g => g.Key, g => new Dictionary<string, double> { ["x"] = g.First().at.x, ["z"] = g.First().at.z }); m_EndPulled = own; }
+        /// <summary>Whether one end is pulled and the others stay.</summary>
+        internal bool OthersStay => m_EndsStay; internal string EndPulled => m_EndPulled;
+        private Dictionary<string, Dictionary<string, double>> m_EndsWere; private string m_EndPulled;
+        /// <summary>One end is pulled, and for that the interchange got so different that another one went further than this (R, 29 December 2026: "Can't have that. makes the whole thing useless."). Then it doesn't count as one that fits, and the end that is pulled stops earlier. A few metres it may grow, or a small one couldn't bend at all.</summary>
+        private const double kCarried = 16;
+        internal bool Carried(Drawn plan) => m_EndsStay && m_EndsWere != null && plan != null && plan.type == m_RestsOf && plan.ends.Concat(plan.snapped).Any(e => e.own != m_EndPulled && m_EndsWere.TryGetValue(e.own, out var was) && (e.at.Flat - new V(was["x"], was["z"])).Length > kCarried);
         /// <summary>No leg bends so far that its end lies at a larger angle to it, seen from the crossing: 50 degrees. A curve has turned twice as far there.</summary>
         private const double kAside = 50 * Math.PI / 180;
         /// <summary>A road goes on at least so many metres after the last thing that needs it.</summary>
@@ -353,21 +388,21 @@ namespace Instachange
 
         /// <summary>
         /// One leg follows the pointer with everything beside it: its road and the ramps there bend, the other legs stay (R, 28 December 2026). Close to its road it lies on that again and only gets longer or shorter.
-        /// at: the crossing, to: where its end is pulled to, length: how long it has to be when it is straight, one: the other ends don't get longer with it. True when it bends.
+        /// at: the crossing, to: where its end is pulled to, length: how long it has to be when it is straight, twice: it bends in an S and not in one curve (R, 29 December 2026: "normal curve for bend and shift for the s-type thingy"), or null as it is. One that is an S already stays one without Shift too, or its road would jump aside: Reset or pulling it straight ends that. True when it bends.
         /// </summary>
-        public bool Arch(Drawn plan, Drawn.Handle h, V at, V to, double length, bool one = false)
+        public bool Arch(Drawn plan, Drawn.Handle h, V at, V to, double length, bool? twice = false)
         {
+            if (twice == false && m_Own.TryGetValue(Settings.kBentShape + "@" + h.leg, out double shape) && shape == Settings.kDouble) twice = true;
             Aside = false; V v = to - at; bool was = Led(h) || Bowed(h) || h.joins != null; V out1 = h.at.Flat - at; double far = v.Length, side = was || h.bend == null || BendOf(h.Second, h.Behind) != 0 ? Math.Abs(plan.Arc(h, to) - (h.bend == null ? 0 : BendOf(h.Second, h.Behind))) / 1000 * far * far / 2 : Math.Abs(v.Dot(new V(out1.z, -out1.x))) / Math.Max(1, out1.Length);
-            if (side < kStraight) { if (!was) { Drag(plan, h, one, Math.Abs(length - h.value) < kFine / 2 ? (double?)null : length); if (Math.Abs(length - h.value) < 5) EndsStay(plan); /* a pull to the side has just begun */ return false; } Drag(plan, h, false, null); Unlead(h); Unbow(h); Fix(h.own, length, kFine); EndsStay(plan); return false; }
-            double part = was || one ? 0 : Math.Max(0, 1 - (side - kStraight) / kLetsGo), longer = (far - (h.at.Flat - at).Length) * part * part * (3 - 2 * part); var row = Sheet.Find(Shape, Settings.kStub); double usual = row == null ? h.value + longer : Math.Max(row.Pulled, Math.Min(row.most, h.value + longer));
-            Drag(plan, h, false, Math.Abs(longer) < 1 ? (double?)null : usual); double least = Needs(plan, h, at, was, 0) + kLeastEnd, most = Settings.kLedFar; double turned = Math.Atan2(v.Dot(new V(h.way.z, -h.way.x)), v.Dot(h.way)), off = Math.Max(-kAside, Math.Min(kAside, turned)) * Math.Min(1, far / least); // pulled into the middle it lies straight again
+            if (side < kStraight) { if (!was) { Drag(plan, h, true, Math.Abs(length - h.value) < kFine / 2 ? (double?)null : length); return false; } Drag(plan, h, true, null); Unlead(h); Unbow(h); Fix(h.own, length, kFine); return false; }
+            Drag(plan, h, true, null); double least = Needs(plan, h, at, was, 0) + kLeastEnd, most = Settings.kLedFar; double turned = Math.Atan2(v.Dot(new V(h.way.z, -h.way.x)), v.Dot(h.way)), off = Math.Max(-kAside, Math.Min(kAside, turned)) * Math.Min(1, far / least); // pulled into the middle it lies straight again
             if (off != turned || far < least || far > most) v = (h.way * Math.Cos(off) + new V(h.way.z, -h.way.x) * Math.Sin(off)) * Math.Max(least, Math.Min(most, far));
-            Aside = Math.Abs(turned) > kAside + 0.02 && far >= least; Unlead(h); m_Own.Remove(h.own); Bow(plan, h, v); return true;
+            Aside = Math.Abs(turned) > kAside + 0.02 && far >= least; Unlead(h); m_Own.Remove(h.own); Bow(plan, h, v, twice); return true;
         }
-        private void Bow(Drawn plan, Drawn.Handle h, V v)
+        private void Bow(Drawn plan, Drawn.Handle h, V v, bool? twice = null)
         {
-            EndsStay(plan); string end = "@" + h.leg; m_Own[Settings.kBentAhead + end] = Math.Round(v.Dot(h.way), 1); m_Own[Settings.kBentAside + end] = Math.Round(v.Dot(new V(h.way.z, -h.way.x)), 1);
-            m_Own[Settings.kBentWas + end] = Usually(plan);
+            EndsStay(plan, h.own); string end = "@" + h.leg; m_Own[Settings.kBentAhead + end] = Math.Round(v.Dot(h.way), 1); m_Own[Settings.kBentAside + end] = Math.Round(v.Dot(new V(h.way.z, -h.way.x)), 1);
+            m_Own[Settings.kBentWas + end] = Usually(plan); if (twice != null || !m_Own.ContainsKey(Settings.kBentShape + end)) m_Own[Settings.kBentShape + end] = twice == true ? Settings.kDouble : Settings.kCurve;
         }
         /// <summary>The same for a leg that runs into another road at a place.</summary>
         public void ArchInto(Drawn plan, Drawn.Handle h, V at, V to) { Unlead(h); m_Own.Remove(h.own); Bow(plan, h, to - at); }
@@ -396,7 +431,7 @@ namespace Instachange
         /// at: the crossing, to: where its end is pulled to, length: how long it has to be when it is straight. True when it bends.</summary>
         public bool Lead(Drawn plan, Drawn.Handle h, V at, V to, double length)
         {
-            Hold(plan, true, true); m_Rest = null; bool led = Led(h) || h.joins != null; m_Own.TryGetValue(Settings.kLedFrom + "@" + h.leg, out double kept); V v = to - at, line = led ? h.way : (h.at.Flat - at) * (1 / Math.Max(1, (h.at.Flat - at).Length)); Unlead(h); if (v.Length > Settings.kLedFar) v = v * (Settings.kLedFar / v.Length);
+            Hold(plan, true, true); EndsStay(plan, h.own); m_Rest = null; bool led = Led(h) || h.joins != null; m_Own.TryGetValue(Settings.kLedFrom + "@" + h.leg, out double kept); V v = to - at, line = led ? h.way : (h.at.Flat - at) * (1 / Math.Max(1, (h.at.Flat - at).Length)); Unlead(h); if (v.Length > Settings.kLedFar) v = v * (Settings.kLedFar / v.Length);
             // A leg that is bent with everything beside it only bends that way further where it goes on straight.
             if (Bowed(h)) { V lies = h.way * m_Own[Settings.kBentAhead + "@" + h.leg] + new V(h.way.z, -h.way.x) * m_Own[Settings.kBentAside + "@" + h.leg]; if (Math.Abs(v.Dot(new V(lies.z, -lies.x))) < kStraight * lies.Length) { Bow(plan, h, v); return false; } led = true; }
             if (Math.Abs(v.Dot(new V(line.z, -line.x))) < kStraight) { Fix(h.own, length, kFine); return false; }
@@ -532,6 +567,8 @@ namespace Instachange
         /// ends, its ramps are what crosses the first one, so another order of the two takes the levels away again.
         /// </summary>
         public void Lift(string ramp, int to, string planType) { m_Own[ramp] = to; if (layers == 0) m_OrderType = planType; }
+        /// <summary>Puts one road end on a height above the ground, see EndHeight. Nothing else moves for it.</summary>
+        public void Raise(string end, double height, Drawn plan) { Hold(plan, true, true); m_Own[end] = height; EndsStay(plan, Settings.kStub + end.Substring(end.IndexOf('@'))); }
         public int? Lifted(string ramp) => m_Own.TryGetValue(ramp, out double v) ? (int)v : (int?)null;
         /// <summary>Whether a plan has every ramp on the level that it was put on. One that crosses nothing any more has none.</summary>
         public bool Lifts(Drawn plan) => plan != null && Owned(Stack.kLevel).All(k => !plan.levels.TryGetValue(k, out var l) || l[0] == (int)m_Own[k]);
@@ -610,7 +647,7 @@ namespace Instachange
         /// large again as it was before, and the search took twice as long.
         /// </summary>
         private bool m_Anew;
-        private void Firm() { m_Free = m_First = m_Anew = m_Fresh = m_Freed = false; m_Step = 0; m_Part = 0; m_Firm = null; m_FirmSwapped = null; m_Fits = -1; }
+        private void Firm() { m_Free = m_First = m_Anew = m_Fresh = m_Freed = false; m_Step = 0; m_Part = 0; m_Grown = 0; m_High = 0; m_Firm = null; m_FirmSwapped = null; m_Fits = -1; }
         /// <summary>While sizes give way, nobody needs to see what comes nearest to a try on the way.</summary>
         private bool Giving => m_Firm != null;
         /// <summary>Sizes are held that have not tried to give way yet.</summary>
@@ -650,6 +687,7 @@ namespace Instachange
         /// </summary>
         public bool Again(Drawn plan, string said, bool late = false)
         {
+            m_Grew = Learnt = false;
             if (m_Step < 0 || m_Held == null && m_Firm == null || Calm.s_Like == Calm.Like.First) return false; // 0.1.0 had no sizes that give way
             if (Outdone(plan))
             {
@@ -657,7 +695,8 @@ namespace Instachange
                 if (!late && m_Firm != null && m_Held != m_Firm) { m_Held = m_Firm; m_Swapped = m_FirmSwapped; m_First = false; m_Step = 0; m_Part = 0; m_Fits = -1; return true; }
                 plan = null;
             }
-            if (plan != null ? Learn(plan) : Unlearn(said, late: late)) return true;
+            if (plan != null ? Learnt = Learn(plan) : Unlearn(said, late: late)) return true;
+            if (plan == null && m_Firm == null && Grow(said)) return true; // before anything else is laid anew, because after letting go there is time for only one or two searches
             // First without the right turns that go along: then those are laid anew, also with other radii, before any other size gives way for them.
             if (plan == null && TurnsFirst) { m_Went = false; m_Free = true; return true; }
             if (Single && plan == null && Calm.s_Room.value <= 0) return false;
@@ -747,7 +786,6 @@ namespace Instachange
         }
 
         public string Joins => type?.joins ?? "cross";
-        public bool Flipped => Turn(rotation) >= 180;
         public static double Turn(double degrees) { degrees %= 360; return degrees < 0 ? degrees + 360 : degrees; }
 
         /// <summary>Whether the city drives on the left.</summary>
@@ -773,7 +811,7 @@ namespace Instachange
 
         public void Pick(Recipe recipe)
         {
-            LetGo(); ForgetOwn(); ForgetLanes(); m_Turns = null; m_Square = null; flip = false; type = recipe; if (type != null) foreach (var k in type.knobs.Where(k => k.preset)) Free(k.name); // a tile always begins as what its picture shows
+            LetGo(); ForgetOwn(); ForgetLanes(); m_Turns = null; flip = false; type = recipe; m_Square = Preset.Start(type?.name); if (type != null) foreach (var k in type.knobs.Where(k => k.preset)) Free(k.name); // a tile always begins as what its picture shows
             variant = 1; angle = Math.Max(LeastAngle, Math.Min(MostAngle, angle)); foreach (bool second in new[] { false, true }) foreach (bool behind in new[] { false, true }) Bend(second, behind, BendOf(second, behind));
         }
 
@@ -785,7 +823,7 @@ namespace Instachange
         {
             var ends = m_Own.Where(x => IsEnd(x.Key)).ToList(); LetGo(); ForgetOwn(); foreach (var x in ends) m_Own[x.Key] = x.Value;
             if (type?.name != to.type) type = Solver.Recipes.First(r => r.name == to.type);
-            m_Sizes.Remove(type.name); Across = null; variant = 1; foreach (var x in to.sizes) Fix(x.Key, x.Value); angle = Math.Max(LeastAngle, Math.Min(MostAngle, angle)); m_Square = to;
+            m_Sizes.Remove(type.name); m_Relock |= Across != null; Across = null; variant = 1; foreach (var x in to.sizes) Fix(x.Key, x.Value); angle = Math.Max(LeastAngle, Math.Min(MostAngle, angle)); m_Square = to;
         }
         /// <summary>The square that was clicked last, or null. Its shape stays while the interchange follows the pointer over other land (owner, 27 December 2026), until the player shapes it otherwise.</summary>
         private Preset m_Square;
@@ -812,14 +850,57 @@ namespace Instachange
         /// </summary>
         public Preset.Shape Like(Aim aim)
         {
-            if (!Shapes || aim == null || aim.star != null || Many(aim)) return null; var q = aim.Open(Ask(aim, 8), this); var s = (JObject)q["settings"]; s["variant"] = variant; foreach (string own in m_Own.Keys) s.Remove(own); return new Preset.Shape { question = q.ToString(Newtonsoft.Json.Formatting.None), icon = m_Square.shape };
+            if (!Shapes || aim == null || aim.star != null || Many(aim)) return null; var q = aim.Open(Ask(aim, 8), this); var s = (JObject)q["settings"]; s["variant"] = variant; foreach (string own in m_Own.Keys) s.Remove(own);
+            if (!aim.TakesArms && type != null && type.knobs.Any(k => k.name == RampSolver.Ends.kArms)) s[RampSolver.Ends.kArms] = 180; // the highway that is there goes straight on, so a Y is a T here and gets the curves of a small T
+            var start = m_Square.Starts ? m_Square : null; if (start != null) s.Remove(Settings.kTight); // tight bends are for where the player asks for less, or nothing else fits
+            // The search for the smallest takes half a second that the player waits for. With other lanes or limits, or a crossing that is hardly slanted, what is near to the icon is as small or nearly (measured with all types: at most 8 % larger).
+            // Where a highway ends a few degrees count already: 464 instead of 392 m for a Trumpet at 83 degrees.
+            double slanted = type?.joins == "highway_ends" ? 0.5 : 8;
+            return new Preset.Shape { question = q.ToString(Newtonsoft.Json.Formatting.None), icon = m_Square.shape, start = start, search = start != null && (Aim.Slant(aim, this) > slanted || gap != null || !aim.Free || avenueLanes != kUsualRoad || roadLanes != kUsualRoad || through != Through.Highway || type != null && m_Sizes.TryGetValue(type.name, out var set) && set.Count > 0) };
+        }
+        /// <summary>For the best type: how each type begins, by its name. Null when a type is picked, or a size of the whole.</summary>
+        public Dictionary<string, Preset.Shape> LikeAll(Aim aim)
+        {
+            if (type != null || Across != null || m_Held != null || m_Firm != null || aim == null || aim.star != null) return null; var r = new Dictionary<string, Preset.Shape>(); var back = Note();
+            try { foreach (var x in Solver.Types(Question.Word(aim.Joins(this)), null)) { type = x; m_Sizes.Remove(x.name); m_Across.Remove(x.name); m_Square = Preset.Start(x.name); var like = Like(aim); if (like != null) r[x.name] = like; } } finally { back(); }
+            return r;
+        }
+
+        // ---- the lock on the size ----
+
+        /// <summary>The locked size is what came out of the other settings, not a number that was asked for: by type.</summary>
+        private Dictionary<string, double> m_Came = new Dictionary<string, double>();
+        private bool Came => Across is double a && m_Came.TryGetValue(type?.name ?? "", out double v) && v == a;
+        /// <summary>A square was clicked while the size was locked. The lock stays, and holds what the square brings.</summary>
+        private bool m_Relock;
+        /// <summary>The size is locked, or will be as soon as there is a shape.</summary>
+        public bool Locks => Across != null || m_Relock;
+        /// <summary>
+        /// Locks the size as a plan has it. While it is locked the whole shape stays wherever it goes (owner, 29 December 2026: "A lock on the size really locks it to that size UNLESS the user made input that would require the size to shift").
+        /// </summary>
+        public void Lock(Drawn plan)
+        {
+            string of = type?.name ?? ""; bool came = Across == null || Came; m_Across[of] = plan.across; if (came) m_Came[of] = plan.across; else m_Came.Remove(of); m_Relock = false;
+        }
+        /// <summary>A shape stands after a change. With a lock on the size, that one counts from now on: what was changed needed another size. Not for a number that was asked for and has no room.</summary>
+        public void Stands(Drawn plan, string by) { if (m_Relock || Across != null && by != Settings.kSize && !Lines(by)) Lock(plan); }
+        /// <summary>Such a change only lines the interchange up: it was turned or raised, or the end of a road was pulled or joined. With a lock on the size nothing gives way for that.</summary>
+        public static bool Lines(string by) => by == kEnd || by == "turn" || by == "rotation" || by == "elevation";
+        internal const string kEnd = "end";
+        /// <summary>All that shapes the interchange, as text: not where and how it lies.</summary>
+        public string Shaped() => string.Join("\n", s_Fields.Where(f => !s_Own.Contains(f.Name) && !s_Lies.Contains(f.Name)).Select(f => f.Name + " " + Text(f.GetValue(this))));
+        private static readonly HashSet<string> s_Lies = new HashSet<string> { nameof(rotation), nameof(elevation), nameof(snapRoads), nameof(snapEnds), nameof(tidy), nameof(realistic), nameof(auto) };
+        /// <summary>The question for the same shape at another place. first: also with the bridges as they are there; without, the land may ask for others.</summary>
+        public JObject AskKept(Aim aim, Drawn plan, double seconds, bool first)
+        {
+            var q = AskAs(aim, plan); q.Remove("road_ends"); if (!first) q.Remove("swapped"); q["seconds"] = seconds; q["nearest"] = !first; ((JObject)q["settings"]).Remove(Settings.kSize); return q;
         }
         /// <summary>The same as if that square were clicked now. Nothing changes.</summary>
         public Preset.Shape Like(Preset square, Aim aim) { var back = Note(); try { Take(square); return Like(aim); } finally { back(); } }
         /// <summary>The interchange is shaped as this square and nothing of its shape is set beside that.</summary>
-        public bool Is(Preset p) => !IsMixed && type?.name == p.type && layers == 0 && Across == null && m_Own.Keys.All(IsEnd) && p.rules.All(x => !m_General.TryGetValue(x.Key, out double set) || Math.Abs(set - x.Value) < 1e-6) && (m_Sizes.TryGetValue(type.name, out var l) ? l.Count == p.sizes.Count && p.sizes.All(x => l.TryGetValue(x.Key, out double v) && Math.Abs(v - x.Value) < 1e-6) : p.sizes.Count == 0);
+        public bool Is(Preset p) => !IsMixed && type?.name == p.type && layers == 0 && (Across == null || Came) && m_Own.Keys.All(IsEnd) && p.rules.All(x => !m_General.TryGetValue(x.Key, out double set) || Math.Abs(set - x.Value) < 1e-6) && (m_Sizes.TryGetValue(type.name, out var l) ? l.Count == p.sizes.Count && p.sizes.All(x => l.TryGetValue(x.Key, out double v) && Math.Abs(v - x.Value) < 1e-6) : p.sizes.Count == 0);
         /// <summary>A size of one road end, not of the interchange.</summary>
-        private static bool IsEnd(string own) { int at = own.IndexOf('@'); string name = at < 0 ? own : own.Substring(0, at); return name == Settings.kStub || s_Legged.Contains(name); }
+        internal static bool IsEnd(string own) { int at = own.IndexOf('@'); string name = at < 0 ? own : own.Substring(0, at); return name == Settings.kStub || name == EndHeight.kSet || name == Lookout.kSet || s_Legged.Contains(name); }
 
         private Dictionary<string, double> Of(string name)
         {
@@ -843,17 +924,17 @@ namespace Instachange
         }
         /// <summary>
         /// A setting that is changed in the panel. Where some have a size of their own these go by as much as all others, as when all are pulled on the map (see Drag): what was changed alone stays different by as much
-        /// (owner, 27 December 2026). A road end that is joined to another road stays there. shown: the plan the change begins from, or null. ended: it stops before the value, because one of those can go no further.
+        /// (owner, 27 December 2026). A road end that is joined to another road stays there. step: as in Fix. shown: the plan the change begins from, or null. ended: it stops before the value, because one of those can go no further.
         /// </summary>
-        public bool Slide(string name, double value, Drawn shown, out bool ended)
+        public bool Slide(string name, double value, Drawn shown, out bool ended, double step = 0)
         {
-            if (!Slides(name, value, shown, out ended)) return false; if (m_KinFor == "set " + name && Fixed(name, out double now)) Keeps(name, now, m_UsedWas); return true;
+            if (!Slides(name, value, shown, step, out ended)) return false; if (m_KinFor == "set " + name && Fixed(name, out double now)) Keeps(name, now, m_UsedWas); return true;
         }
-        private bool Slides(string name, double value, Drawn shown, out bool ended)
+        private bool Slides(string name, double value, Drawn shown, double step, out bool ended)
         {
-            ended = false; bool first = m_KinFor != "set " + name; if (shown != null && !shown.Broken) Along("set " + name, name, shown); var row = Sheet.Find(Shape, name); if (row == null || row.toggle || name.IndexOf('@') >= 0 || double.IsNaN(value)) return Fix(name, value);
+            ended = false; bool first = m_KinFor != "set " + name; if (shown != null && !shown.Broken) Along("set " + name, name, shown); var row = Sheet.Find(Shape, name); if (row == null || row.toggle || name.IndexOf('@') >= 0 || double.IsNaN(value)) return Fix(name, value, step);
             var own = m_Own.Where(x => x.Key.StartsWith(name + "@", StringComparison.Ordinal) && !m_Own.ContainsKey(x.Key.Replace(name + "@", Settings.kLedFrom + "@")) && !(shown != null && shown.snapped.Any(e => e.own == x.Key))).ToList();
-            double was = 0; if (own.Count == 0 || !Fixed(name, out was) && !Held(name, out was) && !(shown != null && shown.used.TryGetValue(name, out was))) return Fix(name, value);
+            double was = 0; if (own.Count == 0 || !Fixed(name, out was) && !Held(name, out was) && !(shown != null && shown.used.TryGetValue(name, out was))) return Fix(name, value, step);
             // From how they lie in the plan where this slider was taken, not from what was asked for: larger loops may have pushed them all further.
             if (m_KinFor == "set " + name)
             {
@@ -862,7 +943,7 @@ namespace Instachange
             }
             // Where the first of them reaches the end of its slider all stop, or the difference would be lost.
             double by = value - was; foreach (double x in own.Select(x => x.Value).Concat(new[] { was })) if (x >= row.least && x <= row.most) by = Math.Max(row.least - x, Math.Min(row.most - x, by));
-            if (!Fix(name, was + by)) return false; Fixed(name, out double now); foreach (var x in own) Fix(x.Key, x.Value + now - was, kFine); ended = Math.Abs(now - Math.Max(row.least, Math.Min(row.most, value))) > row.step * 0.51; return true;
+            if (!Fix(name, was + by, step)) return false; Fixed(name, out double now); foreach (var x in own) Fix(x.Key, x.Value + now - was, kFine); ended = Math.Abs(now - Math.Max(row.least, Math.Min(row.most, value))) > row.step * 0.51; return true;
         }
 
         /// <summary>
@@ -874,12 +955,43 @@ namespace Instachange
             const string kName = "road_distance"; var m = System.Text.RegularExpressions.Regex.Match(said ?? "", kName + @" has to be at least (\d+) m"); if (!m.Success || Fixed(kName, out _) || !Held(kName, out double now)) return false;
             double to = double.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) + 1; if (to <= now) return false; m_Held[kName] = to; return true; // it is told in whole metres
         }
+        /// <summary>
+        /// A type begins as small as it can be, with its loops at the least that real roads have (owner, 29 December 2026: "as small as can be, because room is usually the most important factor, and you can then size it up"). Where the
+        /// end of a road is pulled aside such a loop gets too tight. Then it becomes just so much wider as the refusal names, and nothing else moves. False when it is about something else, or the player has set that size.
+        /// </summary>
+        private bool Grow(string said)
+        {
+            if (said == null) return false; bool end = m_Own.Keys.Any(x => x.StartsWith(Settings.kBentAhead, StringComparison.Ordinal)); string[] names; double by; var culture = System.Globalization.CultureInfo.InvariantCulture;
+            var m = System.Text.RegularExpressions.Regex.Match(said, Warp.kSaid + @" (\d+) m where the road bends, and needs ([\d.]+) m");
+            if (m.Success) { names = Held("loop_radius", out _) ? new[] { "loop_radius", "outer_radius" } /* the right turns lie around the loops */ : new[] { "turn_radius", "slip_radius", "road_distance" }; by = Math.Max(1.01, double.Parse(m.Groups[2].Value, culture) / Math.Max(1, double.Parse(m.Groups[1].Value, culture) - 0.5)); }
+            // The ramps of a Turbine cross each other so often that a bent road leaves some no way to climb. All of it a little wider gives them that.
+            else if (end && (said.Contains("too steep") || said.Contains(" above the ground at ")) && Held("sweep_size", out _))
+            {
+                names = new[] { "sweep_size", "outer_radius", "swing_radius", "split" }; by = 1.08;
+                // On a hill it can stand too high at any size. When a wider one doesn't come down, the others won't either, and each would only be waited for.
+                var over = System.Text.RegularExpressions.Regex.Match(said, @" is (\d+) m above the ground at "); double high = over.Success ? double.Parse(over.Groups[1].Value, culture) : 0; if (m_Grown > 0 && high > 0 && m_High > 0 && high >= m_High) return false; m_High = high;
+            }
+            else return false;
+            var to = new Dictionary<string, double>(); var knobs = Solver.Find(type?.name ?? m_HeldType)?.At(between).knobs; if (knobs == null) return false;
+            foreach (string name in names) if (!Fixed(name, out _) && Held(name, out double now) && knobs.FirstOrDefault(x => x.name == name) is Knob k) { double next = Math.Min(now * by, Math.Max(now, k.to)); if (next > now + 0.05) to[name] = next; }
+            if (to.Count == 0 || m_Grown >= kGrows) return false; m_Grown++; m_Grew = true; foreach (var x in to) m_Held[x.Key] = x.Value; return true;
+        }
+        /// <summary>How often it has grown for this question, and how often it may.</summary>
+        private int m_Grown;
+        /// <summary>How high above the ground the last refusal found a ramp, or 0.</summary>
+        private double m_High;
+        /// <summary>A type whose ramps cross so often that a bent road mostly needs it to grow. Then a refusal should come quickly.</summary>
+        public bool Grows => Held("sweep_size", out _) && !Fixed("sweep_size", out _);
+        /// <summary>Whether the last call of Again let it grow. The search for that begins anew, so it gets its own time.</summary>
+        public bool Grew => m_Grew;
+        private bool m_Grew;
+        private const int kGrows = 5;
         public void Free(string name)
         {
             Of(name)?.Remove(name); m_Held?.Remove(name);
             m_Freed = m_Held != null;
             foreach (string own in Owned(name)) { m_Own.Remove(own); m_Held?.Remove(own); }
-            if (name == Settings.kStub) foreach (string own in s_Legged.SelectMany(Owned).ToList()) m_Own.Remove(own);
+            if (name == Settings.kStub) foreach (string own in s_Legged.Concat(new[] { EndHeight.kSet }).SelectMany(Owned).ToList()) m_Own.Remove(own);
         }
         /// <summary>The whole is to get another size, or null for what suits best.</summary>
         public void Size(double? metres) { LetGo(); Across = metres; m_Anew = true; }
@@ -889,7 +1001,7 @@ namespace Instachange
         /// </summary>
         public void FreeAll(Aim aim = null)
         {
-            LetGo(); NoKin(); ForgetOwn(); ForgetLanes(); flip = false; m_Square = null; m_General.Clear(); if (type != null) m_Sizes.Remove(type.name); gap = null; m_Turns = null; Array.Clear(m_Bends, 0, 4); Across = null; m_Least.Clear(); m_Most.Clear(); elevation = 0; m_Anew = m_Fresh = true;
+            LetGo(); NoKin(); ForgetOwn(); ForgetLanes(); flip = false; m_Square = Preset.Start(type?.name); m_General.Clear(); if (type != null) m_Sizes.Remove(type.name); gap = null; m_Turns = null; Array.Clear(m_Bends, 0, 4); Across = null; m_Least.Clear(); m_Most.Clear(); elevation = 0; m_Anew = m_Fresh = true;
             lanes = kUsualLanes; avenueLanes = roadLanes = kUsualRoad; if (aim == null || aim.links.Count == 0) through = Through.Highway; if (Tied(aim)) return; m_Spokes = kUsualSpokes; angle = Start;
         }
         private static bool Tied(Aim aim) => aim != null && aim.links.Count > 0 && !aim.TakesAngle;
@@ -929,7 +1041,7 @@ namespace Instachange
             if (Shapes && !moving)
             {
                 // The shape before a square has no say in what comes: with its right turns, or begun at its sizes, something between the two came out. Only its road ends stay. See Like.
-                m_Went = false; m_Seen = null; m_SeenSwapped = null; var f = Ask(aim, seconds, round); if (shown?.rests != null && shown.aim.Near(aim) && shown.flipped == flip) f["road_ends"] = Rests(shown); return f;
+                m_Went = false; m_Seen = null; m_SeenSwapped = null; var f = Ask(aim, seconds, round); if (!m_Fresh /* after a reset not even those: longer ones would stay */ && shown?.rests != null && shown.aim.Near(aim) && shown.flipped == flip) f["road_ends"] = Rests(shown); return f;
             }
             m_Went = false; m_Seen = null; m_SeenSwapped = null; if (Calm.s_Like != Calm.Like.Now || shown == null || !shown.aim.Near(aim) || shown.flipped != flip) return Ask(aim, seconds, round);
             if (m_Anew) { var whole = Ask(aim, seconds, round); if (Across != null) Begins(whole, aim, shown); return whole; }
@@ -964,7 +1076,7 @@ namespace Instachange
             if (!Calm.s_Inside) foreach (string own in m_Own.Keys.Where(x => x.StartsWith(Settings.kInside + "@", StringComparison.Ordinal))) s.Remove(own);
             // The setting of one type is an order too, and as one it keeps the lower road on the ground.
             int order = layers != 0 ? layers : Fixed(kOver, out double over) ? over > 0 ? Layers.kSecondOver : Layers.kFirstOver : 0; if (order != 0) { s["layers"] = order; s.Remove(kOver); }
-            if (!Sheet.Tight) s.Remove(Settings.kTight); q["settings"] = s; return q;
+            if (!Sheet.Tight) s.Remove(Settings.kTight); aim.Bend(s, type); q["settings"] = s; return q;
         }
 
         /// <summary>The question for a place that is only looked at: nothing that is kept for the next one changes with it.</summary>
@@ -984,7 +1096,7 @@ namespace Instachange
 
         private static readonly System.Reflection.FieldInfo[] s_Fields = typeof(Choice).GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
         /// <summary>What is held or worked out for the plan that is shown: no change of the player's.</summary>
-        private static readonly HashSet<string> s_Own = new HashSet<string> { nameof(m_Held), nameof(m_EndsStay), nameof(m_RestsWere), nameof(m_RestsOf), nameof(m_Any), nameof(m_Fresh), nameof(m_Along), nameof(m_Grows), nameof(m_Lefts), nameof(m_Pulled), nameof(m_Went), nameof(m_Free), nameof(m_Anew), nameof(m_Freed), nameof(m_Swung), nameof(m_First), nameof(m_Moving), nameof(m_HeldType), nameof(m_Swapped), nameof(m_Here), nameof(m_Before), nameof(m_After), nameof(m_Next), nameof(m_Back), nameof(m_Take), nameof(m_Loose), nameof(m_Step), nameof(m_Part), nameof(m_Firm), nameof(m_Seen), nameof(m_SeenSwapped), nameof(m_Least), nameof(m_Most), nameof(m_By), nameof(m_Single), nameof(m_Kin), nameof(m_Pull), nameof(m_KinFor), nameof(m_KinWas), nameof(m_OwnWas), nameof(m_UsedWas), nameof(m_InWas), nameof(m_Other), nameof(m_StaysIn), nameof(m_InAt), nameof(m_StaysAt), nameof(m_Deeper), nameof(m_Spaced), nameof(m_WentAlong), nameof(m_Stay), nameof(m_Tried), nameof(m_StayMoving), nameof(m_Times), nameof(m_SetFrom), nameof(m_SetOwn), nameof(m_Rest), nameof(m_RestSwapped), nameof(m_FirmSwapped), nameof(m_Fits), nameof(m_Steep), nameof(m_Star), nameof(between), nameof(left) };
+        private static readonly HashSet<string> s_Own = new HashSet<string> { nameof(m_Held), nameof(m_EndsStay), nameof(m_RestsWere), nameof(m_RestsOf), nameof(m_EndsWere), nameof(m_EndPulled), nameof(m_Any), nameof(m_Fresh), nameof(m_Along), nameof(m_Grows), nameof(m_Lefts), nameof(m_Pulled), nameof(m_Went), nameof(m_Free), nameof(m_Anew), nameof(m_Freed), nameof(m_Swung), nameof(m_First), nameof(m_Moving), nameof(m_HeldType), nameof(m_Swapped), nameof(m_Here), nameof(m_Before), nameof(m_After), nameof(m_Next), nameof(m_Back), nameof(m_Take), nameof(m_Loose), nameof(m_Step), nameof(m_Part), nameof(m_Firm), nameof(m_Seen), nameof(m_SeenSwapped), nameof(m_Least), nameof(m_Most), nameof(m_By), nameof(m_Single), nameof(m_Kin), nameof(m_Pull), nameof(m_KinFor), nameof(m_KinWas), nameof(m_OwnWas), nameof(m_UsedWas), nameof(m_InWas), nameof(m_Other), nameof(m_StaysIn), nameof(m_InAt), nameof(m_StaysAt), nameof(m_Deeper), nameof(m_Spaced), nameof(m_WentAlong), nameof(m_Stay), nameof(m_Tried), nameof(m_StayMoving), nameof(m_Times), nameof(m_SetFrom), nameof(m_SetOwn), nameof(m_Rest), nameof(m_RestSwapped), nameof(m_FirmSwapped), nameof(m_Fits), nameof(m_Steep), nameof(m_Star), nameof(m_Came), nameof(m_Relock), nameof(m_Grown), nameof(m_High), nameof(m_Grew), nameof(between), nameof(left) };
 
         internal static bool Passing(string field) => s_Own.Contains(field);
 
@@ -1093,10 +1205,13 @@ namespace Instachange
             { "Folded diamond", new double[] { 370, 580 } }, { "Folded diamond, other side", new double[] { 370, 580 } }, { "Partial cloverleaf A", new double[] { 740, 1080 } },
             { "Partial cloverleaf A, two ramps a side", new double[] { 740, 1080 } }, { "Partial cloverleaf B", new double[] { 740, 1080 } }
         };
+        private static double[] Usual(Recipe type) => type != null && s_Across.TryGetValue(type.name, out var known) ? known : new double[] { type == null ? 480 : 300, 2000 };
+        /// <summary>The least that real roads allow, also while tight bends are.</summary>
+        public static double Realistic(Recipe type) => Usual(type)[0];
         /// <summary>The least and the most of that slider. Without a type it is for the crossing of two highways. A new type works without a line above, only with a slider that is too long.</summary>
         public static double[] Across(Recipe type)
         {
-            var r = type != null && s_Across.TryGetValue(type.name, out var known) ? known : new double[] { type == null ? 480 : 300, 2000 };
+            var r = Usual(type);
             return !Tight ? r : new[] { type == null ? 320 : s_Tightest.TryGetValue(type.name, out double least) ? least : Math.Round(r[0] * 0.07) * 10, r[1] };
         }
         /// <summary>The same small end with tight bends.</summary>

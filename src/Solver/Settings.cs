@@ -24,7 +24,7 @@ namespace RampSolver
             R("ramp_lanes", 1, 2, 1, l => l.rampLanes, (l, v) => l.rampLanes = v, "lanes of the ramps, for heavy traffic; loops keep one"),
             R("lane_drop", 0, 3, 1, l => l.laneDrop, (l, v) => l.laneDrop = v, "highways whose right lane ends as an exit, so that they are a lane narrower from there; 0: none, 1: the first, 2: the second, 3: both"),
             R("lane_back", 0, 1, 1, l => l.laneBack, (l, v) => l.laneBack = v, "1: that lane begins again at the entry, 0: the highway stays narrower, for a new one"),
-            R("leg_length", kShortest, 700, 1, l => l.leg, (l, v) => l.leg = v, "how far the highways and the road go on after the last lane, bridge or ramp; below 30 it takes metres from what a new highway goes on for both directions to end at one height"),
+            R("leg_length", kShortest, 700, 1, l => l.leg, (l, v) => l.leg = v, "how far the highways and the road go on after the last lane, bridge or ramp; below 30 counts as 30, except where an end was shown further out"),
             R("leg_to_ground", 0, 1, 1, l => l.legToGround, (l, v) => l.legToGround = v, "1: new highways and roads come down to the ground before they end, 0: they may end on a bridge, which makes them shorter"),
             R("leg_radius", 150, 3000, 1, l => l.legBend, (l, v) => l.legBend = v, "bend with which the two directions go over to another gap at the end of a leg"),
             R("ramp_slope", 2, 12, 0.01, l => l.rampSlope, (l, v) => l.rampSlope = v, "steepest ramp, percent"),
@@ -60,6 +60,8 @@ namespace RampSolver
         /// For a leg that runs into a road that is there the place does not count: it bends all along to get there. See Warp.
         /// </summary>
         public const string kBentAhead = "leg_bent_ahead", kBentAside = "leg_bent_aside", kBentWas = "leg_bent_was";
+        /// <summary>In what shape such a leg bends: 1 is one curve and 2 an S, which gives way to a curve as far as it would be too tight. Left out it is an S for a small bend and a curve for a large one.</summary>
+        public const string kBentShape = "leg_bent_shape"; public const double kCurve = 1, kDouble = 2;
         /// <summary>How far such a place can lie from the crossing.</summary>
         public const double kLedFar = 1290;
         /// <summary>What a question of the tool may say for one road end: a pull and a bend together can lead further than that. The same for a ramp that is pulled.</summary>
@@ -67,9 +69,9 @@ namespace RampSolver
         {
             int at = own.IndexOf('@'); string name = at < 0 ? own : own.Substring(0, at); if (at >= 0 && name == kStub) { var r = s_Rules.First(x => x.name == name); return Math.Max(r.least, Math.Min(r.most, v)); }
             if (at >= 0 && Pulls(name)) return name == Pull.kAt ? Math.Max(Pull.kFirst, Math.Min(Pull.kLast, v)) : Math.Max(-Pull.kMost, Math.Min(Pull.kMost, v));
-            return !Leads(name) ? v : double.IsNaN(v) ? 0 : Math.Max(name == kLedFrom || name == kLedWas || name == kBentWas ? 0 : -kLedFar, Math.Min(kLedFar, v));
+            return !Leads(name) ? v : double.IsNaN(v) ? 0 : Math.Max(name == kLedFrom || name == kLedWas || name == kBentWas || name == kBentShape ? 0 : -kLedFar, Math.Min(kLedFar, v));
         }
-        private static bool Leads(string name) => name == kLedFrom || name == kLedAhead || name == kLedAside || name == kLedWas || name == kBentAhead || name == kBentAside || name == kBentWas;
+        private static bool Leads(string name) => name == kLedFrom || name == kLedAhead || name == kLedAside || name == kLedWas || name == kBentAhead || name == kBentAside || name == kBentWas || name == kBentShape;
 
         /// <summary>Sets one thing. Null when done, otherwise what is wrong with it.</summary>
         public static string Set(Site site, string name, double[] v)
@@ -82,9 +84,19 @@ namespace RampSolver
                 var one = s_Rules.First(x => x.name == name); if (v.Length != 1 || whole.Length == at + 1 || v[0] < one.least || v[0] > one.most) return FormattableString.Invariant($"{whole}: one number, {one.least:0} to {one.most:0} metres, for one end of a road");
                 site.given[whole] = v; return null;
             }
+            if (name == Lookout.kSet)
+            {
+                if (v.Length != 1 || whole.Length == at + 1 || v[0] != 0 && v[0] < Lookout.kLeast || v[0] > Lookout.kMost) return FormattableString.Invariant($"{Lookout.kSet}, or {Lookout.kSet}@ and the name of a road's end, such as A_ahead: one number, {Lookout.kLeast:0} to {Lookout.kMost:0} metres from the middle, or 0 for as far as the road needs it");
+                if (at < 0) site.limits.lookout = v[0]; else site.given[whole] = v; return null;
+            }
+            if (name == EndHeight.kSet)
+            {
+                if (v.Length != 1 || at < 0 || whole.Length == at + 1 || v[0] < EndHeight.kLeast || v[0] > EndHeight.kMost) return FormattableString.Invariant($"{EndHeight.kSet}@ and the name of a road's end, such as A_ahead: one number, {EndHeight.kLeast:0} to {EndHeight.kMost:0} metres above the ground");
+                site.given[whole] = v; return null;
+            }
             if (Leads(name))
             {
-                double from = name == kLedFrom || name == kLedWas || name == kBentWas ? 0 : -kLedFar; if (!(whole.EndsWith("_ahead", StringComparison.Ordinal) || whole.EndsWith("_behind", StringComparison.Ordinal)) || at < 0 || v.Length != 1 || v[0] < from || v[0] > kLedFar) return FormattableString.Invariant($"{name}@ and the name of a road's end, such as A_ahead: one number, {from:0} to {kLedFar:0}"); site.given[whole] = v; return null;
+                if (name == kBentShape && (v.Length != 1 || v[0] != kCurve && v[0] != kDouble)) return $"{whole}: 1 for one curve, 2 for an S"; double from = name == kLedFrom || name == kLedWas || name == kBentWas || name == kBentShape ? 0 : -kLedFar; if (!(whole.EndsWith("_ahead", StringComparison.Ordinal) || whole.EndsWith("_behind", StringComparison.Ordinal)) || at < 0 || v.Length != 1 || v[0] < from || v[0] > kLedFar) return FormattableString.Invariant($"{name}@ and the name of a road's end, such as A_ahead: one number, {from:0} to {kLedFar:0}"); site.given[whole] = v; return null;
             }
             if (Pulls(name))
             {

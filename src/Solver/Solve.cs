@@ -449,6 +449,7 @@ namespace RampSolver
             Func<string> climb = () => Levels.Solve(p, flips) ?? Stumps.Reached(p) ?? Spans(p); var order = p.order; why = climb();
             // What stops it can be a right turn. Then the others go without them, and those find their own way between.
             if (why != null && turns != null) { p.order = order; turns.Out(); why = climb(); back = true; } if (why != null) return why;
+            foreach (var t in p.tracks) { double past = p.Past(t); if (past > 0) return FormattableString.Invariant($"the road that is there would be built anew {Math.Ceiling(past):0} m past the ring"); }
             foreach (var t in p.tracks) { double lacks = Math.Max(p.Lacks(t), p.Short(t)); if (lacks > 0) return FormattableString.Invariant($"the road that is there is {Math.Ceiling(lacks):0} m too short: it has to come down again before its next junction"); }
             if (back) { why = turns.Back(); if (why != null) return why; if (uneven()) return kUneven; p.Mate(); }
             // Rounding the heights where roads part can make a slope steeper than it was solved.

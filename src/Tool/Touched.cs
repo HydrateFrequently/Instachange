@@ -105,6 +105,23 @@ namespace Instachange
             }
         }
 
+        /// <summary>How near two roads are where they cross, metres, how far a crossing is marked each way, and how much more than the clearance still counts as no more than it.</summary>
+        private const double kCross = 8, kBeside = 24, kSpare = 1.5;
+
+        /// <summary>The crossings where one road is no higher above the other than it has to be: there the clearance is what is in the way. Both roads, some metres each way.</summary>
+        public static List<P[]> Crossings(IReadOnlyList<Drawn.Road> roads, double clearance)
+        {
+            var r = new List<P[]>(); var looks = Looks(roads); var by = looks.GroupBy(l => l.road).ToDictionary(g => g.Key, g => g.ToList());
+            foreach (var pair in by)
+            {
+                var spots = pair.Value.Where(l => looks.Any(o => { double up = Math.Abs(o.at.y - l.at.y); return roads[o.road].track != roads[l.road].track && up > clearance / 2 && up < clearance + kSpare && (o.at.Flat - l.at.Flat).Length < kCross; })).ToList();
+                if (spots.Count == 0) continue; double length = Curve(roads[pair.Key].curve).Length, from = Math.Max(0, spots[0].from - kBeside / length), to = Math.Min(1, spots[0].to + kBeside / length);
+                foreach (var s in spots.Skip(1)) { double a = Math.Max(0, s.from - kBeside / length), b = Math.Min(1, s.to + kBeside / length); if (a > to) { r.Add(Cut(roads[pair.Key].curve, from, to)); from = a; } to = b; }
+                r.Add(Cut(roads[pair.Key].curve, from, to));
+            }
+            return r;
+        }
+
         /// <summary>Where the other plan's road goes on beyond the end of this one, the last piece here counts as changed.</summary>
         private static void Ends(IReadOnlyList<Drawn.Road> now, List<Look> looks, IEnumerable<IReadOnlyList<Drawn.Road>> changed)
         {

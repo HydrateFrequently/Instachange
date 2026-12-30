@@ -41,6 +41,10 @@ namespace Instachange
         internal readonly Choice choice = new Choice();
         private readonly Trials m_Trials = new Trials();
         private readonly Known m_Known = new Known();
+        /// <summary>The last shape that fitted while the interchange follows the mouse, and for which settings. Where the smallest has no room this one is tried first, so that the size doesn't jump from step to step
+        /// (owner, 29 December 2026: "we need it to calm the heck down").</summary>
+        private Drawn m_Stood;
+        private string m_StoodFor;
         /// <summary>How often it has looked again since the question, because the game refused every plan.</summary>
         private int m_Round;
         private const int kRounds = 2;
@@ -150,13 +154,13 @@ namespace Instachange
 
         protected override void OnCreate()
         {
-            base.OnCreate();
+            base.OnCreate(); m_Planner.Starting = m_Blame.Stop;
             m_Barrier = World.GetOrCreateSystemManaged<ToolOutputBarrier>(); m_Overlay = World.GetOrCreateSystemManaged<OverlayRenderSystem>(); m_Undo = World.GetOrCreateSystemManaged<UndoSystem>(); m_Joiner = World.GetOrCreateSystemManaged<NodeReductionSystem>(); m_Definitions = GetDefinitionQuery();
             m_Temps = GetEntityQuery(ComponentType.ReadOnly<Temp>(), ComponentType.Exclude<Deleted>(), ComponentType.Exclude<Icon>());
             m_Warned = GetEntityQuery(ComponentType.ReadOnly<Warning>(), ComponentType.ReadOnly<Building>(), ComponentType.ReadOnly<PrefabRef>(), ComponentType.Exclude<Temp>(), ComponentType.Exclude<Deleted>());
         }
 
-        protected override void OnDestroy() { m_Planner.Stop(); m_Joiner.Enabled = true; base.OnDestroy(); }
+        protected override void OnDestroy() { m_Planner.Stop(); m_Blame.Stop(); m_Joiner.Enabled = true; base.OnDestroy(); }
 
         protected override void OnStartRunning()
         {
@@ -165,7 +169,7 @@ namespace Instachange
             m_Aim = null; m_Pointer = null; m_BuiltAt = null; Forget();
         }
 
-        protected override void OnStopRunning() { OptionsPage.Listening = false; m_Planner.Stop(); m_Joiner.Enabled = true; m_Steps.Clear(); m_Taking = null; Laid = null; m_Aim = null; m_Preview = m_Ghost = null; m_Placed = false; m_Dragged = null; m_TurnFrom = null; base.OnStopRunning(); }
+        protected override void OnStopRunning() { OptionsPage.Listening = false; m_Planner.Stop(); m_Joiner.Enabled = true; m_Steps.Clear(); Remade(); m_Taking = null; Laid = null; m_Aim = null; m_Preview = m_Ghost = null; m_Placed = false; m_Dragged = null; m_TurnFrom = null; base.OnStopRunning(); }
 
         public override void InitializeRaycast()
         {
@@ -176,7 +180,7 @@ namespace Instachange
         private static float Now => UnityEngine.Time.realtimeSinceStartup;
 
         /// <summary>The plans are for something else from now on.</summary>
-        private void Forget() { m_KindSaid = null; m_Patience.Stop(); m_Drawn = null; m_Reached = m_Else = null; m_Outline = null; m_Sketch.Forget(); m_SketchedAt = null; m_Wait.Stop(); m_Span.Stop(); m_Steady.Forget(); m_Apart.Forget(); m_ArrowsFrom = null; m_Planner.Stop(); m_Planner.ForgetMarks(); m_Marked = null; choice.LetGo(); choice.ForgetOwn(); choice.ForgetLanes(); m_Trials.Clear(); m_Steps.Clear(); m_Taking = null; Laid = null; m_Old = null; m_Asked = null; Change(); }
+        private void Forget() { Changes(null); m_KindSaid = null; m_Patience.Stop(); m_Drawn = null; m_Reached = m_Else = null; m_Outline = null; m_Sketch.Forget(); m_SketchedAt = null; m_Wait.Stop(); m_Span.Stop(); m_Steady.Forget(); m_Apart.Forget(); m_ArrowsFrom = null; m_Planner.Stop(); m_Planner.ForgetMarks(); m_Marked = null; choice.LetGo(); choice.ForgetOwn(); choice.ForgetLanes(); m_Trials.Clear(); m_Steps.Clear(); Remade(); m_Taking = null; Laid = null; m_Old = null; m_Asked = null; Change(); }
         private void Change() { m_Changed = true; m_MovedAt = Now; }
 
         // ---- what the panels show and set ----
@@ -190,8 +194,10 @@ namespace Instachange
         internal Drawn Last => Plan ?? m_Old;
         /// <summary>How far a setting can go while the others stay, or null.</summary>
         internal double[] Marks(string name, out bool fresh) { fresh = false; return m_Placed ? m_Planner.Marks(name, out fresh) : null; }
-        internal bool Searching => m_Planner.Busy || m_Aim != null && !Fresh;
-        internal bool Active => m_ToolSystem.activeTool == this;
+        internal bool Searching => m_Planner.Waited || m_Aim != null && !Fresh;
+        /// <summary>Its panel shows. Not while the interface is hidden: it runs on then, see StaySystem, but takes no clicks and keys.</summary>
+        internal bool Active => m_ToolSystem.activeTool == this && !Hidden;
+        private bool Hidden => (m_ToolRaycastSystem.raycastFlags & RaycastFlags.FreeCameraDisable) != 0;
         internal Aim Target => m_Aim;
         /// <summary>The plan to show. Where nothing fits it is the one that comes nearest: the game marks in red what it does not take, and it can be shaped like any other.</summary>
         internal Drawn Plan => m_Dragged != null ? m_Live : m_Trials.Now ?? (m_Relax ? null : m_Planner.Near);
@@ -202,9 +208,9 @@ namespace Instachange
         internal bool Shown => Fresh && m_Preview != null && m_Preview == Plan && m_Frames >= 3;
         /// <summary>One that breaks rules can be built where the game takes it, as long as every road ends where it should.</summary>
         /// <summary>The game takes the plan, but it goes beyond this setting, which the player has locked: then it can't be built.</summary>
-        internal string Over => Shown && GetAllowApply() && Plan.joined ? Limit(Plan) : null;
+        internal string Over => Shown && GetAllowApply() && Plan.joined && Refused == null ? Limit(Plan) : null; // or the panel would name another reason than the text beside the mouse
         /// <summary>Nothing about the shape on the map will change by itself any more: it is not searched for, and nothing is dragged or gives way. Only such a one can be built.</summary>
-        internal bool Settled => !m_Placed || Calm.s_Like != Calm.Like.Now || m_Dragged == null && !m_Relax && !m_Planner.Busy && m_Trials.Settled;
+        internal bool Settled => !m_Placed || Calm.s_Like != Calm.Like.Now || m_Dragged == null && !m_Relax && !m_Planner.Waited && m_Trials.Settled;
         internal bool Buildable => Settled && Shown && GetAllowApply() && Plan.joined && Limit(Plan) == null;
         /// <summary>The game takes the plan that is shown and draws it as any other, and still it can't be built: a road does not end where it should, or it goes beyond a lock. What the game itself refuses it marks in red.</summary>
         internal bool Barred => Settled && Shown && GetAllowApply() && !Buildable;
@@ -240,7 +246,14 @@ namespace Instachange
         /// <summary>A ramp itself is under the pointer, or it is dragged.</summary>
         internal bool OverRamp => (m_Dragged ?? m_Under)?.knob == Pull.kAside;
         /// <summary>The handle under the pointer, or the one that is dragged, is at the end of a road.</summary>
+        /// <summary>It is a point of the line that says how far the roads look at the land.</summary>
+        internal bool AtLook => (m_Dragged ?? m_Under)?.knob == Lookout.kSet;
         internal bool AtStub => (m_Dragged ?? m_Under)?.knob == Settings.kStub;
+        /// <summary>The number for the text of an arrow at a road end: how high or deep it leads, or how far the end has to be pulled out first.</summary>
+        internal int ArrowMetres => m_Over is Drawn.Arrow a ? a.off ? a.lacks : (int)Math.Round(Math.Abs(a.height ?? 0)) : m_Grey?.lacks ?? 0;
+        /// <summary>Why the grey arrow under the pointer can't be clicked, or null.</summary>
+        internal string OverGrey => m_Near == null ? null : m_Grey?.no;
+        private Drawn.Arrow? m_Grey;
         internal bool OverArrow(out string text) { text = m_Over == null ? null : Reason.Arrow(m_Over.Value); return m_Over != null; }
         /// <summary>The handle under the pointer, or the one that is dragged, stands for its ramp alone.</summary>
         internal bool Alone => One(m_Dragged ?? m_Under);
@@ -254,10 +267,10 @@ namespace Instachange
 
         internal void Set(string name, double v)
         {
-            if (name == "undo") { Undo(); return; }
+            if (name == "undo") { Undo(); return; } if (name.StartsWith(kType, StringComparison.Ordinal)) { Enter(name.Substring(kType.Length), v); return; }
             // Until a click has placed it nothing is being shaped, so there is nothing to take back. To let it follow the pointer again is a change like any other.
             bool step = m_Placed && name != "advanced" && name != "build" && !(name == "placed" && v > 0.5) && !name.StartsWith(kPoint, StringComparison.Ordinal);
-            if (step && Holding) return; if (step) Begin(name); Put(name, v); if (step) End(Steps.Slides(name));
+            if (step && Holding) return; if (step) Begin(name); Put(name, v); if (step) End(!m_Exact && Steps.Slides(name));
         }
 
         /// <summary>The slider that stopped last, because a ramp or road end with a size of its own can go no further. Until something else changes.</summary>
@@ -273,7 +286,7 @@ namespace Instachange
             bool on = v > 0.5; if (name.StartsWith(kPoint, StringComparison.Ordinal)) { string row = name.Substring(kPoint.Length); if (on) m_Pointed = row; else if (m_Pointed == row) m_Pointed = null; return; }
             if (name != "advanced") { m_Ended = null; m_Relax = false; choice.Settle(); var began = Shaped; if (began != null) choice.Starts(began); }
             // One setting changes and the others stay. While it still follows the pointer every place needs other sizes, so there they are free.
-            if (m_Placed && (name == "angle" || name == "lanes" || name == "through" || name == "roadLanes" || name == "gap" || name == "elevation" || name == "bend" || name == "secondBend" || name == "rotation" || name.IndexOf(':') > 0)) Hold(); if (name != "advanced") choice.By(name.Substring(name.IndexOf(':') + 1));
+            if (m_Placed && (name == "angle" || name == "lanes" || name == "through" || name == "roadLanes" || name == "gap" || name == "elevation" || name == "bend" || name == "secondBend" || name == "rotation" || name.IndexOf(':') > 0)) Hold(); if (name != "advanced") By(name.Substring(name.IndexOf(':') + 1));
             switch (name)
             {
                 case "placed": if (on == m_Placed || on && !CanPlace) return; if (on && !Fresh) { m_Aim = Look(m_Aim.at); m_MovedAt = Now - kRest; } m_Placed = m_New = on; m_Tries = false; m_Pointed = null; m_Steady.Forget(); m_Apart.Forget(); m_ArrowsFrom = null; if (m_Dragged != null) Change(); m_Dragged = null; m_Under = null; if (!on) { m_Pointer = null; choice.LetGo(); m_Reached = m_Else = null; m_Wait.Stop(); } return;
@@ -296,7 +309,11 @@ namespace Instachange
                 case "elevation": double was = choice.elevation; choice.Raise(on, World.GetOrCreateSystemManaged<NetToolSystem>().elevationStep); if (choice.elevation == was) return; break;
                 case "bend": case "secondBend": choice.Bend(name == "secondBend", v); break;
                 case "compact": choice.compact = on; choice.LetGo(); break; case "flow": choice.flow = on; choice.LetGo(); break; case "low": choice.low = on; choice.LetGo(); break;
-                case "size": choice.Size(v <= 0 ? (double?)null : v); break;
+                case "size":
+                    // The lock itself changes nothing: closed it holds what is there, and opened it only lets go of it.
+                    if (v <= 0 && choice.Across != null) { choice.Across = null; if (m_Placed) Hold(); return; }
+                    if (v > 0 && choice.Across == null && Fresh && !m_Planner.Waited && Plan is Drawn now && !now.Broken && Math.Abs(now.across - v) < 1) { choice.Lock(now); return; }
+                    choice.Size(v <= 0 ? (double?)null : v); break;
                 case "auto": choice.auto = on; if (!on || !choice.Holds) return; choice.LetGo(); break;
                 case "others": if (!choice.Holds) return; choice.LetGo(); break;
                 case "snapRoads": choice.snapRoads = on; Repoint(); break; case "snapEnds": choice.snapEnds = on; m_New = on; return; // what is joined stays
@@ -308,7 +325,7 @@ namespace Instachange
                 // Only the land beside the ditch changes, so the plan stays.
                 case "fix:" + Ditch.kSides: choice.Fix(Ditch.kSides, v); return; case "free:" + Ditch.kSides: choice.Free(Ditch.kSides); return;
                 default:
-                    if (name.StartsWith("fix:", StringComparison.Ordinal)) { if (!choice.Slide(name.Substring(4), v, Last, out bool ended)) return; if (ended) m_Ended = name.Substring(4); }
+                    if (name.StartsWith("fix:", StringComparison.Ordinal)) { if (!choice.Slide(name.Substring(4), v, Last, out bool ended, m_Exact && !Whole(name.Substring(4)) ? Choice.kFine : 0)) return; if (ended) m_Ended = name.Substring(4); }
                     else if (name.StartsWith("free:", StringComparison.Ordinal)) choice.Free(name.Substring(5)); else return;
                     break;
             }
@@ -335,13 +352,15 @@ namespace Instachange
         /// <summary>Notes how everything is now, right before a change. plan: what is shown, if it is known already.</summary>
         private void Begin(string name, Drawn plan = null)
         {
+            Changes(name == "drag" ? m_Dragged?.knob : name);
             m_Ended = null; m_New = m_Tries = false; m_Outline = null; m_Sketch.Forget(); m_SketchedAt = null; if (name != "drag") Noted(name); m_Follow = name != "arrow"; m_KindSaid = null; m_Reached = m_Else = null; m_Wait.Stop();
             var back = choice.Keep(); var aim = m_Aim; bool placed = m_Placed; string tile = m_Prefab?.tile.type; plan = plan ?? (Fresh ? m_Trials.Now : null); var plans = plan == null || plan != m_Trials.Now ? null : m_Trials.Plans.ToList();
             // The search may have found nothing that fits, and what came nearest was taken by the game all the same: then it is not among the plans, and without it nothing would come back.
             if (plans != null && !plans.Contains(plan)) plans.Insert(0, plan);
             m_Start = () =>
             {
-                back(); choice.NoKin(); if (tile != null) Show(tile); m_Aim = aim; m_Placed = placed; m_Pointer = aim?.at; m_Dragged = m_Under = null; m_Reached = m_Else = null; m_Wait.Stop(); m_Over = null; m_TurnFrom = null; m_Turned = m_Relax = m_Click = false; m_KindSaid = null; m_ArrowsOf = m_Marked = null;
+                // The size lock comes back as it was, also where the size that was asked for had no room: what stands now is no new change that could move it (Choice.Stands).
+                m_Lately = Settings.kSize; back(); choice.NoKin(); if (tile != null) Show(tile); m_Aim = aim; m_Placed = placed; m_Pointer = aim?.at; m_Dragged = m_Under = null; m_Reached = m_Else = null; m_Wait.Stop(); m_Over = null; m_TurnFrom = null; m_Turned = m_Relax = m_Click = false; m_KindSaid = null; m_ArrowsOf = m_Marked = null;
                 m_Planner.Stop(); m_Planner.ForgetMarks(); m_Old = plan ?? m_Old; m_Trials.Clear(); Change(); m_MovedAt -= kRest;
                 // What was shown comes back at once and is just the same. Where it was still searched for, or the city has changed, the search begins again.
                 if (plans == null || !Alive(plan)) return; m_Asked = aim; m_Changed = m_Cut = false; m_Round = 0; m_Trials.Take(plans, true); m_Trials.Step(plans.IndexOf(plan) - m_Trials.Which);
@@ -351,7 +370,7 @@ namespace Instachange
         /// <summary>A question that this tool has asked wrongly must not empty the map: then the last change is taken back, once, and the shape from before stays.</summary>
         private void Mend()
         {
-            var no = m_Dragged != null || !m_Placed || !Fresh || m_Planner.Busy ? null : m_Planner.Refused; if (no?.said == null || !no.said.StartsWith("settings: ", StringComparison.Ordinal) || m_Start == null || m_Start == m_Mended) return;
+            var no = m_Dragged != null || !m_Placed || !Fresh || m_Planner.Waited ? null : m_Planner.Refused; if (no?.said == null || !no.said.StartsWith("settings: ", StringComparison.Ordinal) || m_Start == null || m_Start == m_Mended) return;
             Mod.log.Warn("tool, a wrong question: " + no.said); m_Mended = m_Start; m_Start();
         }
         private Action m_Mended;
@@ -364,7 +383,7 @@ namespace Instachange
 
         private void Undo()
         {
-            m_Ended = null; string what = Undoes; if (what == "step") m_Steps.Back(); if (what != "built") return;
+            m_Ended = null; Changes(null); string what = Undoes; if (what == "step") m_Steps.Back(); if (what != "built") return;
             var last = m_Undo.Last; m_Planner.Stop(); m_Aim = null; m_Pointer = null; m_BuiltAt = null; Forget(); m_Taking = last; m_Frames = 0;
         }
 
@@ -380,7 +399,11 @@ namespace Instachange
         private int m_Lost;
 
         /// <summary>The game refuses the way back and still shows why. For the test mode.</summary>
-        partial void NotBack();
+        partial void NotBack(ref string marked);
+        /// <summary>The one that is taken back once more, on land that is as before it already. When the game refuses that too, the land goes back to how it was made.</summary>
+        private UndoSystem.Entry m_Level;
+        /// <summary>The interchange stays after all, also because the player picked something else meanwhile: its land comes back.</summary>
+        private void Remade() { if (m_Level != null) m_Undo.Land(m_Level, true); m_Level = null; }
         /// <summary>In a build with GameTest: something is pulled, let go or changed, and a frame has gone by. For how long the player waits, see src/Test/Waiting.cs.</summary>
         partial void Noted(string what);
         partial void Timed();
@@ -393,20 +416,26 @@ namespace Instachange
             var one = m_Taking; m_BuildNow = false; Action<string> end = said => { m_Taking = null; Laid = null; m_BuiltAt = one.plan.aim.at; m_Said = said; m_Lost = said == "UNDONE" ? one.zoned : 0; Change(); };
             if (Laid == null)
             {
-                deps = Clear(deps); var back = m_Undo.Lay(one, m_Barrier.CreateCommandBuffer(), new City(MainThreadSystem.Instance)); if (back == null) { m_Undo.Forget(one); end("UNDO_GONE"); return deps; }
+                if (m_Level != null && ++m_Frames < kPatience) { applyMode = ApplyMode.None; return deps; } // until the game counts with the other heights
+                deps = Clear(deps); var back = m_Undo.Lay(one, m_Barrier.CreateCommandBuffer(), new City(MainThreadSystem.Instance)); if (back == null) { m_Level = null; m_Undo.Forget(one); end("UNDO_GONE"); return deps; }
                 Laid = back; m_Frames = 0; return deps;
             }
             applyMode = ApplyMode.None; if (++m_Frames < 6) return deps;
             // A refusal counts only when it stays: the game may still be at work on a large interchange.
             if (!GetAllowApply() && m_Frames < kPatience) return deps;
-            if (!GetAllowApply()) { NotBack(); Mod.log.Warn($"Undo: the game refuses it, so {one.plan.type} stays"); end("UNDO_NOT"); return Clear(deps); }
-            m_Undo.Taken(one, Laid); applyMode = ApplyMode.Apply; m_Seed++; end("UNDONE"); return DestroyDefinitions(m_Definitions, m_Barrier, deps);
+            if (!GetAllowApply())
+            {
+                // The old roads are laid on the land as it is now. Where that was raised or dug out for the interchange, the game may refuse them for it (owner, 29 December 2026: a Single point on raised land), so once more on the old land.
+                string marked = ""; NotBack(ref marked); if (m_Level == null && m_Undo.Land(one, false)) { Mod.log.Info("Undo: the game refuses it" + marked + ", so once more with the land as it was before"); m_Level = one; Laid = null; m_Frames = 0; return Clear(deps); }
+                Remade(); Mod.log.Warn($"Undo: the game refuses it{marked}, so {one.plan.type} stays"); end("UNDO_NOT"); return Clear(deps);
+            }
+            m_Level = null; m_Undo.Taken(one, Laid); applyMode = ApplyMode.Apply; m_Seed++; end("UNDONE"); return DestroyDefinitions(m_Definitions, m_Barrier, deps);
         }
 
         /// <summary>Looks again at what is under the same place.</summary>
         private void Repoint() { if (m_Aim != null) { var a = Look(m_Aim.at); m_Aim = m_Aim.own ? a.Keep(m_Aim, choice) : a; } }
 
-        private Aim Look(V p) => Aim.At(new City(MainThreadSystem.Instance), p, choice);
+        private Aim Look(V p) => Aim.At(new City(MainThreadSystem.Instance), p, choice, m_Aim);
 
         // ---- each frame ----
 
@@ -429,31 +458,31 @@ namespace Instachange
             {
                 Sheet.Tight = OptionsPage.Tight; m_Planner.ForgetMarks(); m_Marked = null; if (!Sheet.Tight) { choice.Raise(); Change(); } // what is shown stays when more is allowed
             }
-            bool panel = (m_ToolRaycastSystem.raycastFlags & RaycastFlags.UIDisable) != 0, over = !panel && (m_ToolRaycastSystem.raycastFlags & RaycastFlags.DebugDisable) == 0; if (hand != null) { panel = false; over = true; }
+            bool panel = (m_ToolRaycastSystem.raycastFlags & RaycastFlags.UIDisable) != 0, over = !panel && (m_ToolRaycastSystem.raycastFlags & RaycastFlags.DebugDisable) == 0; if (hand != null) { panel = false; over = true; } if (Hidden) { panel = true; over = false; }
             // On its way to a panel the pointer passes over the map. What the panels show and set is for the place where it rested last.
             if (panel && !m_OnPanel && !m_Placed && m_TurnFrom == null && m_Asked != null) { m_Aim = m_Asked; m_MovedAt = Now - kRest; if (Plan == null) m_Changed = true; }
             m_OnPanel = panel;
             bool hit = GetRaycastResult(out Entity _, out RaycastHit ray, out bool stale) && over; if (hand != null && (hit = hand.at != null)) ray.m_HitPosition = Definitions.To(hand.at.Value); var news = m_Planner.News(out bool done);
             // What is drawn already stays the same object, so that it is not drawn again.
             if (news != null && m_Preview != null) { int i = news.FindIndex(p => p.key == m_Preview.key); if (i >= 0) news[i] = m_Preview; }
-            if (m_Dragged != null && m_LiveFor != null) { var got = news?[0] ?? m_Planner.Near; bool worse = Calm.s_Like == Calm.Like.Now && got != null && got.Broken && m_Live != null && !m_Live.Broken; if (got != null && choice.Outdone(got)) { got = null; m_Outdone = true; worse = false; } if (got != null && choice.Unfolds(got)) Live(); else if (worse) Refuse(); else if (got != null) { m_Live = got; Reached(); m_GoodSize = m_AskedSize; m_GoodBend = m_AskedBend; m_GoodBy = m_AskedBy; m_GoodEnd = m_AskedEnd; m_GoodTo = m_AskedTo; m_None = false; if (m_Halves) m_Stuck = done; if (done && choice.Learn(got)) Live(); } else if (done && (m_Planner.Refused != null || m_Outdone)) { if (choice.Unlearn(m_Planner.Refused?.said, true)) Live(); else if (!Gives()) Refuse(); } }
+            if (m_Dragged != null && m_LiveFor != null) { var got = news?[0] ?? m_Planner.Near; bool worse = Calm.s_Like == Calm.Like.Now && got != null && got.Broken && m_Live != null && !m_Live.Broken; if (got != null && choice.Outdone(got)) { got = null; m_Outdone = true; worse = false; } if (got != null && choice.Unfolds(got)) Live(); else if (worse) Refuse(); else if (got != null) { if (!m_Halves) m_Unbent = null; m_Live = got; Reached(); m_GoodSize = m_AskedSize; m_GoodBend = m_AskedBend; m_GoodBy = m_AskedBy; m_GoodEnd = m_AskedEnd; m_GoodTo = m_AskedTo; m_None = false; if (m_Halves) m_Stuck = done; if (done && choice.Learn(got)) Live(); } else if (done && (m_Planner.Refused != null || m_Outdone)) { if (choice.Unlearn(m_Planner.Refused?.said, true)) Live(); else if (!Gives()) Refuse(); } }
             else if (news != null || done && !m_Trials.Done) m_Trials.Take(news, done);
             if (stale && m_Preview != null) { m_Preview = null; m_Changed = true; } // the city changed under it
 
-            bool pressed = over && (hand?.Press() ?? applyAction.WasPressedThisFrame()); bool key = OptionsPage.FreezePressed && !Holding && Counts("key");
+            bool pressed = over && (hand?.Press() ?? applyAction.WasPressedThisFrame()); bool key = OptionsPage.FreezePressed && !Hidden && !Holding && Counts("key");
             // From here on a press is one that counts. The game may keep one with Shift or Ctrl for itself: see Drag.
             m_Twice = over && hand == null && (pressed || Beside()) && !Counts("map"); if (m_Twice) pressed = false;
             // A click and the key do the same, and the key also with the pointer over a panel, and back again. Only the Build button builds.
             if ((pressed && hit || key) && !m_Placed && CanPlace) { if (hit && !Fresh) m_Aim = Look(new V(ray.m_HitPosition.x, ray.m_HitPosition.z)); Set("placed", 1); pressed = false; }
             else if (key && m_Placed) Set("placed", 0);
-            if (m_Placed) pressed = Drag(hit ? new V(ray.m_HitPosition.x, ray.m_HitPosition.z) : (V?)null, pressed && m_TurnFrom == null); else { m_Under = null; m_Over = null; }
+            if (m_Placed) pressed = Drag(hit ? new V(ray.m_HitPosition.x, ray.m_HitPosition.z) : (V?)null, pressed && m_TurnFrom == null); else { m_Under = m_Early = m_Soon = null; m_Over = null; }
             Turn(over); Point(hit, ray, pressed); if (m_Dragged != null && !m_Click && !m_Still && Calm.s_Like != Calm.Like.First) Follow(false); Ask();
 
-            Mend(); Timed(); Late(); if (choice.Switching && Fresh && !m_Planner.Busy) Switched();
-            else if (m_Relax && Fresh && !m_Planner.Busy) { m_Relax = choice.Again(m_Planner.Refused == null ? m_Trials.Now ?? m_Planner.Near : null, m_Planner.Refused?.said, !m_Wait.On && m_Span.Over(Now)); if (m_Relax) { Change(); m_MovedAt -= kRest; } }
+            Mend(); Timed(); Late(); if (choice.Switching && Fresh && !m_Planner.Waited) Switched();
+            else if (m_Relax && Fresh && !m_Planner.Waited) { m_Relax = !Firmly && choice.Again(m_Planner.Refused == null ? m_Trials.Now ?? m_Planner.Near : null, m_Planner.Refused?.said, !m_Wait.On && m_Span.Over(Now)); if (m_Relax) { Change(); m_MovedAt -= kRest; if ((choice.Grew || choice.Learnt) && m_Wait.On && MayGoOn) m_Wait.Begin(Now); } }
             // With "Auto change all" nothing is held, so Again has no say, and a ramp with a size of its own goes along here.
-            else if (!m_Relax && !choice.Holds && m_Placed && m_Dragged == null && Fresh && !m_Planner.Busy && m_Trials.Done && (m_Trials.Now == null || m_Trials.Now != m_Learned)) { m_Learned = m_Trials.Now; if (m_Learned != null ? choice.Learn(m_Learned) : m_Planner.Refused != null && choice.Unlearn(m_Planner.Refused.said)) { Change(); m_MovedAt -= kRest; } }
-            Connect(); Return(); var why = Refused; if (why != null && why.said != m_Told) { m_Told = why.said; Mod.log.Info($"Nothing fits: {why.said ?? why.title}{(choice.Holds ? " (with the other sizes held)" : "")}"); }
+            else if (!m_Relax && !choice.Holds && m_Placed && m_Dragged == null && Fresh && !m_Planner.Waited && m_Trials.Done && (m_Trials.Now == null || m_Trials.Now != m_Learned)) { m_Learned = m_Trials.Now; if (m_Learned != null ? choice.Learn(m_Learned) : m_Planner.Refused != null && choice.Unlearn(m_Planner.Refused.said)) { Change(); m_MovedAt -= kRest; if (m_Learned != null && m_Wait.On && MayGoOn) m_Wait.Begin(Now); } }
+            Connect(); Return(); Lock(); Weigh(); var why = Refused; if (why != null && why.said != m_Told) { m_Told = why.said; Mod.log.Info($"Nothing fits: {why.said ?? why.title}{(choice.Holds ? " (with the other sizes held)" : "")}"); }
             var plan = Fresh && !m_Turned ? Plan : null; Suit(); Mark(plan); Touch(plan); Paint(plan);
             bool build = m_BuildNow && Shown && plan == m_Preview; m_BuildNow = false;
             if (build && Buildable)
@@ -492,24 +521,25 @@ namespace Instachange
         private void Judge(Drawn plan)
         {
             bool fits = GetAllowApply(); if (fits && Ditch != null) { var city = new City(MainThreadSystem.Instance); if (m_Frames >= m_WetNext || choice.Sides != m_WetSides || Ditch != m_WetOf) { m_Wet = Ditch.Wet(choice.Sides, city.Water); m_WetOf = Ditch; m_WetSides = choice.Sides; m_WetNext = m_Frames + 60; if (m_Wet) Mod.log.Info(Ditch.raised ? "The raised land of this plan would lie in water" : "The ditch of this plan would fill with water"); } if (m_Wet) fits = false; }
-            if (m_Placed && !m_Planner.Busy && !m_Changed) m_Known.Judged(choice, m_Asked, plan, fits);
-            if (m_Trials.Judge(plan, fits) && !fits) { string marked = ""; Refusing(ref marked); Mod.log.Info($"The game refuses this plan{(Plan != plan ? ", so another one is shown" : "")}: {plan.type}, {string.Join(", ", plan.used.Select(u => FormattableString.Invariant($"{u.Key} {u.Value:0.#}")))}{marked}"); }
+            if (m_Placed && !m_Planner.Waited && !m_Changed) m_Known.Judged(choice, m_Asked, plan, fits);
+            if (!m_Placed && fits && !plan.Broken && !m_Planner.Waited && !m_Changed) { m_Stood = plan; m_StoodFor = choice.Shaped(); }
+            if (m_Trials.Judge(plan, fits) && !fits) { string marked = m_Wet && GetAllowApply() ? "; its raised land or ditch lies in water" : Signs(); Refusing(ref marked); Mod.log.Info($"The game refuses this plan{(Plan != plan ? ", so another one is shown" : "")}: {plan.type}, {string.Join(", ", plan.used.Select(u => FormattableString.Invariant($"{u.Key} {u.Value:0.#}")))}{marked}"); }
             // With all sizes held there is only one plan.
-            if (!m_Trials.Stuck || m_Planner.Busy || choice.Holds || m_Round >= kRounds) return;
+            if (!m_Trials.Stuck || m_Planner.Waited || choice.Holds || m_AskedFixed || m_Round >= kRounds) return;
             m_Round++; m_Trials.Again(); m_Planner.Start(choice.AskOn(m_Asked, m_Placed ? plan : null, false, kSeconds, m_Round), m_Asked, plan.rotation, m_Placed, null, choice.Like(m_Asked));
         }
 
         private bool Alive(Drawn plan) { var city = new City(MainThreadSystem.Instance); return plan.remove.All(city.Alive) && plan.nodes.All(n => n.joins == null || city.Alive(n.joins.Value)); }
 
         /// <summary>Not where nothing at all fits: there is nothing to shape there. While it is still searched for it can be placed.</summary>
-        internal bool CanPlace => m_Aim != null && m_TurnFrom == null && !(Fresh && Plan == null && !m_Planner.Busy);
+        internal bool CanPlace => m_Aim != null && m_TurnFrom == null && !(Fresh && Plan == null && !m_Planner.Waited);
 
         /// <summary>Follows the pointer, and once placed it stays.</summary>
         private void Point(bool hit, RaycastHit ray, bool pressed)
         {
             // Where something was taken back the land is empty again: as soon as the pointer comes back from the panel the next one shows there.
             if (!hit) m_Off = true; else if (m_Off) { m_Off = false; if (m_Said == "UNDONE") m_BuiltAt = null; }
-            if (!hit) { if (!m_Placed && m_TurnFrom == null && (hand != null || (m_ToolRaycastSystem.raycastFlags & RaycastFlags.UIDisable) == 0)) { m_Aim = null; m_Pointer = null; } return; }
+            if (!hit) { if (!m_Placed && m_TurnFrom == null && !m_OnPanel) { m_Aim = null; m_Pointer = null; } return; }
             var p = new V(ray.m_HitPosition.x, ray.m_HitPosition.z); if (m_TurnFrom != null || m_Dragged != null) return;
             if (m_BuiltAt != null) { if ((p - m_BuiltAt.Value).Length < kAway) return; m_BuiltAt = null; }
             float now = Now; bool moved = m_Pointer == null || (p - m_Pointer.Value).Length > 1.5;
@@ -526,11 +556,33 @@ namespace Instachange
             if (m_Aim == null) { Cut(); return; }
             if (Fresh || m_TurnFrom != null || m_Dragged != null || Now - m_MovedAt < kRest) { if (!Fresh) Cut(); return; }
             if (m_Asked != null && !m_Aim.Same(m_Asked) && (m_Aim.at - m_Asked.at).Length > 2) { choice.LetGo(); m_Planner.ForgetMarks(); if (m_Aim.Joins(choice) != m_Asked.Joins(choice)) choice.ForgetOwn(); } // another place needs other sizes, and with the best type a road needs other types than a highway
-            choice.between = choice.Between(m_Aim); m_Asked = m_Aim; m_Changed = m_Cut = false; m_Round = 0; m_Old = Plan ?? m_Old; m_Trials.Clear(); var shown = m_Placed && m_Old != null && m_Old.aim.Near(m_Aim) ? m_Old : null; var q = choice.AskOn(m_Aim, shown, false, m_Wait.Seconds(Now, kSeconds)); if (!m_Wait.On) q["seconds"] = m_Span.Seconds(Now, kSeconds, (bool?)q["nearest"] == true);
-            if (m_Wait.On && (m_Reached != null || m_Home != null)) { q["nearest"] = false; if (m_Short) q["hurry"] = true; } // there is a shape to go back to, so one that doesn't fit is not looked for
+            choice.between = choice.Between(m_Aim); m_Asked = m_Aim; m_Changed = m_Cut = false; m_Round = 0; m_Old = Plan ?? m_Old; m_Trials.Clear(); var shown = m_Placed && m_Old != null && m_Old.aim.Near(m_Aim) ? m_Old : null; var q = choice.AskOn(m_Aim, shown, false, m_Wait.Seconds(Now, kSeconds) + (First ? kMore * Calm.s_Wait.value : 0) /* see Late */); if (!m_Wait.On) q["seconds"] = m_Span.Seconds(Now, kSeconds, (bool?)q["nearest"] == true);
+            if (m_Wait.On && (m_Reached != null || m_Home != null)) { q["nearest"] = false; if (m_Short || First) q["hurry"] = true; } // there is a shape to go back to, so one that doesn't fit is not looked for
             // A shape that was here before with the same settings comes back at once, for instance after a reset.
-            m_Planner.Start(q, m_Aim, choice.rotation, shown != null, shown, choice.Like(m_Aim), m_Placed ? m_Known.Ask(choice, m_Aim) : null);
+            var kept = shown == null && Keeps(m_Aim) ? m_Fixed : null; m_AskedFixed = kept != null;
+            // With the size locked it is the same shape everywhere, or it is red.
+            if (kept != null) { m_Planner.Start(choice.AskKept(m_Aim, kept, kSeconds, false), m_Aim, choice.rotation, true, null, null, choice.AskKept(m_Aim, kept, kSeconds, true)); return; }
+            m_Planner.Start(q, m_Aim, choice.rotation, shown != null, shown, choice.Like(m_Aim), m_Placed ? m_Known.Ask(choice, m_Aim) : null, shown == null ? choice.LikeAll(m_Aim) : null, m_Placed || m_Stood == null || choice.type?.name != m_Stood.type || choice.Shaped() != m_StoodFor ? null : Solving.Shape(m_Stood));
         }
+
+        /// <summary>With the size locked: the shape that goes along with the pointer, all that was set for it, and whether the last question was for that one.</summary>
+        private Drawn m_Fixed;
+        private string m_FixedFor;
+        private bool m_AskedFixed;
+        /// <summary>What was changed last, also while a pull puts the choice back to how it was before.</summary>
+        private string m_Lately;
+        private void By(string name) { choice.By(name); m_Lately = name; }
+        /// <summary>The size is locked and the last change only lines the interchange up: nothing else gives way for that.</summary>
+        private bool Firmly => choice.Across != null && Choice.Lines(m_Lately);
+        private bool Keeps(Aim aim) => choice.Across != null && m_Fixed != null && aim.star == null && aim.Joins(choice) == m_Fixed.aim.Joins(choice) && m_FixedFor == choice.Shaped();
+        /// <summary>A shape stands: with the size locked that is the one to keep.</summary>
+        private void Lock()
+        {
+            if (!choice.Locks || m_AskedFixed || m_Dragged != null || m_TurnFrom != null || m_Relax || !Fresh || m_Planner.Waited || !m_Trials.Settled) return; var plan = m_Trials.Now; if (plan == null || plan.Broken || plan == m_Fixed && m_FixedFor == choice.Shaped()) return;
+            choice.Stands(plan, m_Lately); m_Fixed = plan; m_FixedFor = choice.Shaped();
+        }
+        /// <summary>It doesn't fit, and with the size locked nothing gives way for it.</summary>
+        internal bool Sized => choice.Across != null && Refused != null && (m_AskedFixed || Firmly);
 
         /// <summary>The setting in the panel that the pointer is on or that is being changed, and the plan and the setting for which its stretches were looked up.</summary>
         private string m_Pointed, m_TouchedBy;
@@ -540,12 +592,12 @@ namespace Instachange
         /// <summary>Looks which stretches of the plan the setting under the pointer changes.</summary>
         private void Touch(Drawn plan)
         {
-            if (m_Pointed == null || !m_Placed || plan == null || plan == m_TouchedOf && m_Pointed == m_TouchedBy || m_Planner.Busy || !m_Trials.Settled) return; m_TouchedOf = plan; m_TouchedBy = m_Pointed;
+            if (m_Pointed == null || !m_Placed || plan == null || plan == m_TouchedOf && m_Pointed == m_TouchedBy || m_Planner.Waited || !m_Trials.Settled) return; m_TouchedOf = plan; m_TouchedBy = m_Pointed;
             var row = Sheet.Find(Solver.Find(plan.type), m_Pointed); if (row == null) return;
             if (plan.used.TryGetValue(row.name, out double now) || choice.Fixed(row.name, out now)) row = row.From(now); m_Planner.Touch(choice.AskAs(m_Aim, plan), plan, row);
         }
 
-        /// <summary>Draws them. Green is used for nothing else here.</summary>
+        /// <summary>Draws them. Green is what changes, also at the point that is held. Yellow is only what is in the way of a number, see Wrong.cs.</summary>
         private void DrawTouched(OverlayRenderSystem.Buffer b)
         {
             if (m_Pointed == null || !m_Placed || Last == null) return; var road = Touched.Place(m_Pointed);
@@ -565,7 +617,9 @@ namespace Instachange
         /// <summary>While nothing else is looked for, looks which squares of the panel fit. The shape of one that is clicked later is known then.</summary>
         private void Suit()
         {
-            if (!m_Advanced || m_Aim == null || m_Dragged != null || m_TurnFrom != null || m_Relax || m_Planner.Busy || Now < m_SuitsNext) return; m_SuitsNext = Now + 0.25f;
+            if (!(m_Advanced || m_Placed) || m_Aim == null) return;
+            if (m_Dragged != null || m_TurnFrom != null || m_Relax || m_Planner.Waited) { m_SuitsNext = Now + (m_Advanced ? 0 : 1); return; } // the next pull comes soon, and on a slow computer it had to wait for this
+            if (Now < m_SuitsNext) return; m_SuitsNext = Now + 0.25f;
             string told = choice.Told(); if (told != m_SuitsFor || m_SuitsAt != m_Aim)
             {
                 m_SuitsFor = told; m_SuitsAt = m_Aim; m_Suiting = Preset.Of(choice.IsMixed ? m_Prefab?.tile.type : choice.type?.name).Where(x => x.Fits(choice, m_Aim)).Select(x => new KeyValuePair<Preset, Preset.Shape>(x, choice.Like(x, m_Aim))).Where(x => x.Value != null).ToList();
@@ -576,7 +630,7 @@ namespace Instachange
         /// <summary>Once a plan stands, looks how far each setting can go from there.</summary>
         private void Mark(Drawn plan)
         {
-            if (plan == null || plan.Broken || plan == m_Marked || m_Dragged != null || !m_Placed || m_Planner.Busy || !m_Trials.Settled) return; m_Marked = plan; var rows = new List<Row>();
+            if (plan == null || plan.Broken || plan == m_Marked || m_Dragged != null || !m_Placed || m_Planner.Waited || m_Blame.Busy || !m_Trials.Settled) return; m_Marked = plan; var rows = new List<Row>();
             var recipe = Solver.Find(plan.type); if (recipe == null) return;
             foreach (var r in Sheet.Of(recipe.At(choice.Between(m_Aim))))
             {
@@ -586,7 +640,7 @@ namespace Instachange
         }
 
         /// <summary>Ends a search for a place that the pointer has left. Back there it has to begin again.</summary>
-        private void Cut() { if (!m_Planner.Busy) return; m_Planner.Stop(); m_Cut = true; }
+        private void Cut() { if (!m_Planner.Waited) return; m_Planner.Stop(); m_Cut = true; }
 
         /// <summary>The plan of the question before, shown until there is a new one.</summary>
         private Drawn m_Old;
@@ -597,11 +651,11 @@ namespace Instachange
         /// <summary>With the option on, the ends of an interchange that was just placed join open ends close by, once. Nothing else about it changes, Undo loosens them again, and where it would not fit nothing joins.</summary>
         private void Connect()
         {
-            if (!m_Placed || !Fresh || m_Dragged != null || m_TurnFrom != null || m_Relax || m_Planner.Busy || !m_Trials.Done) return; // the search may be over already while its answer comes with the next frame
+            if (!m_Placed || !Fresh || m_Dragged != null || m_TurnFrom != null || m_Relax || m_Planner.Waited || !m_Trials.Done) return; // the search may be over already while its answer comes with the next frame
             if (m_Tries) { bool no = Plan == null || Plan.Broken || m_Trials.Stuck; if (no || m_Trials.Settled) m_Tries = false; if (no) m_Steps.Back(); return; }
             if (!m_New || !m_Trials.Settled) return; m_New = false; var plan = Plan; if (!choice.snapEnds || plan == null || m_Aim.own) return; // also a red one: a leg that lies on another road may only need to join it
             Begin("join", plan); var to = Snap.Close(new City(MainThreadSystem.Instance), choice, plan, m_Aim); if (to == m_Aim) return;
-            m_Aim = to; End(); m_Old = plan; m_Trials.Clear(); Change(); m_MovedAt -= kRest; m_Tries = true;
+            By(Choice.kEnd); m_Aim = to; End(); m_Old = plan; m_Trials.Clear(); Change(); m_MovedAt -= kRest; m_Tries = true;
         }
 
         // ---- turning ----
@@ -612,7 +666,7 @@ namespace Instachange
         private void Turn(bool over)
         {
             var mouse = InputManager.instance.mousePosition; var at = hand != null ? new float2((float)hand.turned, 0) : new float2(mouse.x, mouse.y);
-            if (over && !Tied && !Holding && (hand != null ? hand.Turns() : secondaryApplyAction.WasPressedThisFrame() && Counts("turn"))) { m_TurnFrom = at; m_TurnedFrom = choice.rotation; m_Turned = false; if (m_Placed) { Begin("turn"); m_Relax = false; choice.Settle(); Hold(); choice.By("turn"); } return; }
+            if (over && !Tied && !Holding && (hand != null ? hand.Turns() : secondaryApplyAction.WasPressedThisFrame() && Counts("turn"))) { m_TurnFrom = at; m_TurnedFrom = choice.rotation; m_Turned = false; if (m_Placed) { Begin("turn"); m_Relax = false; choice.Settle(); Hold(); By("turn"); } return; }
             if (m_TurnFrom == null) return; double by = at.x - m_TurnFrom.Value.x;
             if (Math.Abs(by) > 8) m_Turned = true; if (m_Turned) choice.rotation = Choice.Turn(m_TurnedFrom + by * 0.36);
             if (hand?.turning ?? secondaryApplyAction.IsPressed()) return;
@@ -651,30 +705,50 @@ namespace Instachange
                 if (m_Still) { Noted("click"); m_Dragged = null; return false; }
                 bool refused = m_None || m_Halves; Follow(true); if (m_LiveFor == null) { bool open = m_Away && m_Unanswered; m_Dragged = null; Noted("click"); if (open) { Change(); m_MovedAt -= kRest; m_Relax = choice.Holds; } return false; } if (Calm.s_Stays && Calm.s_Like == Calm.Like.Now) choice.Stays(); Noted("let go");
                 // The last question of the drag goes on as one like any other. Until it has its answer the newest plan stays. What the held sizes do not allow makes them give way, as with a slider.
-                var grabbed = m_Dragged.Value; bool stuck = m_Reached == null && !m_DragPlan.Broken && Calm.s_Like == Calm.Like.Now && (Calm.Stays(grabbed.knob) || grabbed.knob == Drawn.kBend || Bows && m_Snap.Link == null), firm = Calm.Firm(grabbed.knob, Alone, OverRamp ? 0 : Dragged() - grabbed.value); int steps = m_Steps.Count; bool bows = Bows && m_Snap.Link == null; m_Bow = !bows || !m_Bowed ? (Bow?)null : new Bow { end = grabbed, from = m_GoodTo, to = m_AskedTo, back = m_GoodEnd, tries = kTries };
+                var grabbed = m_Dragged.Value; bool stuck = m_Reached == null && !m_DragPlan.Broken && Calm.s_Like == Calm.Like.Now && (Calm.Stays(grabbed.knob) || grabbed.knob == Drawn.kBend || Bows && m_Snap.Link == null || m_Snap?.Link != null && m_Snap.Changed), firm = Calm.Firm(grabbed.knob, Alone, OverRamp ? 0 : Dragged() - grabbed.value); int steps = m_Steps.Count; bool bows = Bows && m_Snap.Link == null; m_Bow = !bows ? Joins(grabbed) : new Bow { end = grabbed, from = m_GoodTo, to = m_AskedTo, back = m_GoodEnd, tries = kTries };
                 // Where all is set as before the pull, all looks as before it too: there is no step that Undo could take back.
                 bool same = !m_DragPlan.Broken && m_Steps.Same(Told()); End(); if (same) { m_Bending = false; if (m_GrabKey != null) m_Apart.Drop(m_GrabKey); m_Start(); return false; }
-                m_Old = m_Live; m_Trials.Clear(); m_Dragged = null; m_Bending = false; if (m_GrabKey != null) m_Apart.Drop(m_GrabKey); Change(); m_MovedAt -= kRest; m_Relax = choice.Holds; m_Home = null; m_Short = Calm.Live.behind >= kGone && (!bows || refused); m_Wait.Begin(Now);
+                m_Old = m_Live; m_Trials.Clear(); m_Dragged = null; m_Bending = false; if (m_GrabKey != null) m_Apart.Drop(m_GrabKey); Change(); m_MovedAt -= kRest; m_Relax = choice.Holds; m_Home = null; m_LetGo = Now; m_Short = Calm.Live.behind >= kGone && (!bows || refused) || bows && choice.Grows; m_Wait.Begin(Now);
                 // Nothing fitted on the whole way of a ramp. If nothing fits now that it is let go either, all is as before the pull. Otherwise it would stay red, with a size of its own in the way of every other change.
-                if (stuck) { m_Reached = m_DragPlan; m_Counted = m_Steps.Count > steps; if (refused && firm) GoBack(); } else if (m_Reached == null) { m_Else = m_DragPlan; m_Counted = m_Steps.Count > steps; } return false;
+                if (stuck) { m_Reached = m_DragPlan; m_Counted = m_Steps.Count > steps; m_CountedAs = "drag"; if (refused && firm) GoBack(); } else if (m_Reached == null) { m_Else = m_DragPlan; m_Counted = m_Steps.Count > steps; m_CountedAs = "drag"; } return false;
             }
-            var plan = Shaped; if (plan != m_HandlesOf) { m_HandlesOf = plan; m_Handles = Points(plan); }
+            // While the next plan is searched for the points stay where they are, as the arrows do (owner, 29 December 2026: "the UI has to stop hiding the white parametric nodes").
+            var plan = Shaped; var stood = plan ?? (m_HandlesOf != null && m_Aim != null && m_HandlesOf.aim.Near(m_Aim) && m_HandlesOf.rotation == choice.rotation && (choice.type == null || choice.type.name == m_HandlesOf.type) ? m_HandlesOf : null); if (stood != m_HandlesOf) { m_HandlesOf = stood; m_Handles = Points(stood); }
             Stand(plan); Spread(plan); Pointed.Spot? on = null; bool back = pressed && Moves;
             // A click counts for what was on the screen when it came: that is the frame before. Otherwise for what will stand there in a moment.
             if (back) foreach (var places in new Func<string, V, V>[] { m_Apart.Before, m_Apart.Goal, m_Apart.At }) { Put(Camera.main, places); on = Light(plan, p); if (m_Near != null || Pointed.Take(m_Marks, m_Pointing, null) != null) break; }
             else on = Light(plan, p);
-            if (back) m_Back = true; if (Click(pressed)) return false;
-            m_Under = null; var eye = Camera.main; if (eye == null || plan == null || m_Near != null || m_Between) return pressed;
+            if (back) m_Back = true; var eye = Camera.main; m_Under = m_Soon = null; bool taking = false;
+            // A point that is taken meanwhile is held, and the pull begins when the plan is there, from where the button went down.
+            if (m_Early != null && !((hand?.held ?? applyAction.IsPressed()) || (m_Alone || m_Slow) && button != null && button.isPressed)) m_Early = null;
+            if (m_Early is Drawn.Handle waits)
+            {
+                m_Over = null; if (eye == null || plan == null) return false; m_Early = null; foreach (var h in m_Handles.Where(h => h.knob == waits.knob && h.own == waits.own && h.track == waits.track)) if (m_Under == null || (h.at.Flat - waits.at.Flat).Length < (m_Under.Value.at.Flat - waits.at.Flat).Length) m_Under = h;
+                if (m_Under == null) return false; taking = true; p = m_EarlyFrom; if (m_Under.Value.track != null) m_Lit = Pointed.Thing(m_Under.Value.track);
+            }
+            else
+            {
+            if (Click(pressed)) return false; if (eye == null || m_Near != null || m_Between) return pressed;
+            if (plan == null)
+            {
+                m_Soon = p == null ? null : Pointed.Take(m_Marks, m_Pointing, null);
+                if (m_Soon != null && (pressed || (m_Alone || m_Slow) && !m_Twice && button != null && button.wasPressedThisFrame)) { m_Early = m_Soon; m_EarlyFrom = p.Value; m_EarlyAt = Pointer(eye); return false; }
+                return pressed;
+            }
             m_Under = Pointed.Take(m_Marks, m_Pointing, on != null && plan.can.Contains(on.Value.thing) ? on.Value.thing : null); if (m_Under?.track != null) m_Lit = Pointed.Thing(m_Under.Value.track);
             // The ramp itself can be taken anywhere.
             if (m_Under == null && on is Pointed.Spot spot && plan.can.Contains(spot.thing)) m_Under = new Drawn.Handle { knob = Pull.kAside, own = Solver.One(Pull.kAside, spot.thing), track = spot.thing, at = spot.at, perMetre = 1 };
-            if (m_Under == null || p == null || !pressed && !((m_Alone || m_Slow) && !m_Twice && button != null && button.wasPressedThisFrame)) return pressed;
+            }
+            if (taking) { } else if (m_Under == null || p == null || !pressed && !((m_Alone || m_Slow) && !m_Twice && button != null && button.wasPressedThisFrame)) return pressed;
             // The point that only offers to bend a ramp is no place of its own yet: a click on the road beside it holds the road right there, and the point comes along.
             if (m_Under.Value.knob == Pull.kAside && on is Pointed.Spot here && here.thing == m_Under.Value.track && !(plan.pulls.TryGetValue(here.thing, out var held) && Math.Abs(held.came) > 0.5)) m_Under = new Drawn.Handle { knob = Pull.kAside, own = m_Under.Value.own, track = here.thing, at = here.at, perMetre = 1 };
-            m_Unanswered = m_Relax || m_Planner.Busy || !m_Trials.Done; m_Answer = m_Unanswered ? null : m_Planner.Keep(); m_AnswerFor = m_Asked; m_AnswerRound = m_Round;
+            m_Unanswered = m_Relax || m_Planner.Waited || !m_Trials.Done; m_Answer = m_Unanswered ? null : m_Planner.Keep(); m_AnswerFor = m_Asked; m_AnswerRound = m_Round;
             m_Pointer = p; m_DragFrom = (p.Value - plan.aim.at).Length; m_Hand = m_HandAt = p.Value; m_Lag = new V(); m_DragPlan = m_Live = plan; m_Wait.Stop(); m_Span.Stop(); Calm.Live.Begin(); m_LiveFor = null; m_LiveAt = 0; m_StraightAt = null; m_Relax = m_Bending = m_Longer = m_Halves = m_Stuck = m_None = m_Led = false;
-            var taken = m_Under.Value; m_Pulled = p.Value; m_RotationWas = choice.rotation; m_AngleWas = choice.angle; if (taken.turns) { m_Spoke = choice.SpokeAt(Aim.Compass(taken.way) - m_Aim.First(choice)); m_SpokeFrom = choice.SpokeTurn(m_Spoke); } m_Snap = taken.knob == Settings.kStub ? new Snap(choice, plan, taken, m_Aim, Legs == Legs.Curve && m_Alone, Legs) : null; m_BendFrom = m_BendNow = m_GoodBend = taken.knob == Drawn.kBend ? choice.BendOf(taken.Second, taken.Behind) : 0; m_WasLed = taken.leg != null && (choice.Led(taken) || choice.Bowed(taken)); m_GoodTo = m_AskedTo = m_HighTo = taken.at.Flat; m_Bowed = false; m_Why = null; { var kept = choice.Keep(); var was = m_Aim; m_Origin = m_GoodEnd = m_AskedEnd = () => { kept(); m_Aim = was; }; } m_Away = m_Out = false; m_GoodSize = taken.value; m_GoodBy = m_AskedBy = new V(); m_Dragged = m_Under; m_DragTrack = taken.track; Grab(eye, taken); choice.By("drag"); m_Click = m_Slow && taken.track != null; m_ClickAt = Pointer(eye); m_Still = hand == null; choice.Settle(); Begin("drag", plan); Noted("pull"); return false;
+            var taken = m_Under.Value; m_Pulled = p.Value; m_RotationWas = choice.rotation; m_AngleWas = choice.angle; if (taken.turns) { m_Spoke = choice.SpokeAt(Aim.Compass(taken.way) - m_Aim.First(choice)); m_SpokeFrom = choice.SpokeTurn(m_Spoke); } m_Snap = taken.knob == Settings.kStub ? new Snap(choice, plan, taken, m_Aim, Legs == Legs.Curve && m_Alone && !choice.Bends(m_Aim, taken), Legs) : null; m_BendFrom = m_BendNow = m_GoodBend = taken.knob == Drawn.kBend ? choice.BendOf(taken.Second, taken.Behind) : 0; m_WasLed = taken.leg != null && (choice.Led(taken) || choice.Bowed(taken)); m_GoodTo = m_AskedTo = m_HighTo = taken.at.Flat; m_Bowed = false; m_WhyNot = null; { var kept = choice.Keep(); var was = m_Aim; m_Origin = m_GoodEnd = m_AskedEnd = () => { kept(); m_Aim = was; }; } m_Away = m_Out = false; m_GoodSize = taken.value; m_GoodBy = m_AskedBy = new V(); m_Dragged = m_Under; m_DragTrack = taken.track; Grab(eye, taken); By(taken.leg != null || taken.turns || taken.knob == Drawn.kBend || taken.own != null && Choice.IsEnd(taken.own) ? Choice.kEnd : "drag"); m_Click = m_Slow && taken.track != null; m_ClickAt = taking ? m_EarlyAt : Pointer(eye); m_Still = hand == null; choice.Settle(); Begin("drag", plan); Noted("pull"); return false;
         }
+
+        /// <summary>The point that was taken while there was no plan yet, the one that a click would take then, and where the pointer was then, on the ground and on the screen.</summary>
+        private Drawn.Handle? m_Early, m_Soon; private V m_EarlyFrom; private float2 m_EarlyAt;
 
         /// <summary>Ctrl was held when a point on a ramp was pressed, and the pointer has not moved since: when it is let go now the ramp gets another kind.</summary>
         private bool m_Click;
@@ -714,7 +788,7 @@ namespace Instachange
         /// <summary>While a ramp itself is dragged. All of its kind bend with it, or with Shift only this one.</summary>
         private void FollowRamp(bool last)
         {
-            if (!last && (m_LiveFor != null && m_Planner.Busy || Now - m_LiveAt < Calm.s_Ask.value)) return; var h = m_Dragged.Value; V by = m_Hand - m_Pulled; if (by.Length < 1 && m_LiveFor == null) return;
+            if (!last && (m_LiveFor != null && m_Planner.Waited || Now - m_LiveAt < Calm.s_Ask.value)) return; var h = m_Dragged.Value; V by = m_Hand - m_Pulled; if (by.Length < 1 && m_LiveFor == null) return;
             string now = FormattableString.Invariant($"{by.x:0.0} {by.z:0.0}"); if (now == m_LiveFor && !last) return;
             // Let go where nothing can even be drawn, it goes back to where something could.
             if (last && m_None && now == m_LiveFor) by = m_GoodBy;
@@ -736,37 +810,53 @@ namespace Instachange
         private Action m_BackTo;
         /// <summary>The pull is a step of its own for Undo.</summary>
         private bool m_Counted;
-        private void Reached() { if (m_Live.Broken || Calm.s_Like != Calm.Like.Now) return; var kept = choice.Keep(); var was = m_Aim; m_Reached = m_Live; m_BackTo = () => { kept(); m_Aim = was; }; }
+        private void Reached() { if (m_Live.Broken || Calm.s_Like != Calm.Like.Now || choice.Loses(m_Live)) return; var kept = choice.Keep(); var was = m_Aim; m_Reached = m_Live; m_BackTo = () => { kept(); m_Aim = was; }; }
 
         /// <summary>Let go where nothing fits, whatever gives way, it goes back to the last shape that did, instead of on to one that looks quite different and is red.</summary>
         private void Return()
         {
-            if (m_Else != null && m_Dragged == null && !m_Relax && Fresh && !m_Planner.Busy && m_Trials.Done) { bool none = Plan == null; m_Else = null; if (none) { m_Reached = m_DragPlan; GoBack(); return; } }
-            if (m_Reached == null || m_Dragged != null || m_Relax || !Fresh || m_Planner.Busy || !m_Trials.Done) return; if (m_Trials.Now != null && !m_Trials.Now.Broken) { m_Reached = null; return; }
+            if (m_Else != null && m_Dragged == null && !m_Relax && Fresh && !m_Planner.Waited && m_Trials.Done) { bool none = Plan == null || choice.Loses(Plan) || choice.Carried(m_Trials.Now); m_Else = null; if (none) { m_Reached = m_DragPlan; GoBack(); return; } }
+            if (m_Dragged != null || m_Relax || !Fresh || m_Planner.Waited || !m_Trials.Done) return; bool loses = m_Trials.Now != null && choice.Loses(m_Trials.Now);
+            if (m_Reached == null) { if (loses && m_Home != null && m_Trials.Now != m_Home) m_Trials.Take(new List<Drawn> { m_Home }, true); return; } if (m_Trials.Now != null && !m_Trials.Now.Broken && !loses && !choice.Carried(m_Trials.Now)) { m_Reached = null; return; }
             GoBack();
         }
         /// <summary>What was grabbed, where a pull that fits nowhere still shows its red shape: the end of a road, and an interchange that was red before. In the short time after letting go the search may not even find a red one. Then this comes back, so that the map never stays empty.</summary>
-        private Drawn m_Else;
+        private Drawn m_Else; private string m_CountedAs = "drag";
         private void GoBack()
         {
             if (m_Bow is Bow b)
             {
-                // It bends as far as it can, as it would have in a slow pull.
-                if (b.tries-- > 0 && (b.to - b.from).Length > kBowTo) { b.to = (b.from + b.to) * 0.5; m_Bow = b; b.back(); choice.Arch(m_DragPlan, b.end, m_Aim.at, b.to, b.end.value, true); choice.Stays(); m_Relax = m_Short = false; m_Trials.Clear(); Change(); m_MovedAt -= kRest; m_Wait.Begin(Now); return; }
+                // It bends as far as it can, as it would have in a slow pull. Where one curve doesn't fit all the way, it is tried with 70 % of the pull, then the half and a quarter, and with 60 % where the time leaves only one try: on a steep slope 60 to 70 % fits and the half does not (R's pull 195224). Where only the time ran out, the same place is tried once more: on a busy computer it stopped halfway otherwise, though all of it fits.
+                bool spent = m_Wait.Spent(Now), late = !b.again && (spent || First && !m_Short) && MayGoOn, half = !late && !b.joined && (MayGoOn || spent && b.tries == kTries) /* on a slow computer once, however late it is, or the whole pull is lost */ && b.tries-- > 0 && (b.to - b.from).Length > kBowTo; if (late || half) { if (late) b.again = true; else b.to = b.from + (b.to - b.from) * (spent ? 0.6 : b.tries == 2 ? 0.7 : b.tries == 1 ? 0.5 / 0.7 : 0.5); m_Bow = b; b.back(); if (!b.joined) choice.Arch(m_DragPlan, b.end, m_Aim.at, b.to, b.end.value + (b.to - m_Aim.at).Length - (b.end.at.Flat - m_Aim.at).Length, m_Bowed ? null : (bool?)false); choice.Stays(); m_Relax = m_Short = false; m_Trials.Clear(); Change(); m_MovedAt -= kRest; m_Wait.Begin(Now); return; }
                 m_Bow = null;
             }
-            if (m_Reached == m_DragPlan) { if (m_Counted) m_Steps.Drop("drag"); m_Start(); return; }
-            m_Short = false; var to = m_Home = m_Reached; m_Reached = null; m_BackTo(); choice.Settle(); if (!choice.auto || choice.Single) choice.Hold(to, false, true); m_Old = to; m_Trials.Clear(); Change(); m_MovedAt -= kRest; m_Relax = choice.Holds;
+            if (m_Reached == m_DragPlan) { if (m_Counted) m_Steps.Drop(m_CountedAs); m_Start(); return; }
+            m_Short = false; var to = m_Home = m_Reached; m_Reached = null; m_BackTo(); bool stay = choice.OthersStay; choice.Settle(); if (!choice.auto || choice.Single) { choice.Hold(to, false, true); if (stay) choice.EndsStay(to, choice.EndPulled); } m_Old = to; m_Trials.Clear(); Change(); m_MovedAt -= kRest; m_Relax = choice.Holds;
         }
 
-        /// <summary>A leg that was let go where nothing fits: its end, the last place that fitted and what brings that back, where it was asked to go, and how often half of the way is still tried.</summary>
-        private struct Bow { public Drawn.Handle end; public V from, to; public Action back; public int tries; }
+        /// <summary>A leg that was let go where nothing fits: its end, the last place that fitted and what brings that back, where it was asked to go, how often half of the way is still tried, and whether all of it was tried again.</summary>
+        private struct Bow { public Drawn.Handle end; public V from, to; public Action back; public int tries; public bool again; public bool joined; }
+        /// <summary>The line of how far to look, when it was let go: its search goes on for a while where only the time ran out, because all of a Stack is laid anew for it, and a busy computer lost the pull. There is no half of it.</summary>
+        private Bow? Joins(Drawn.Handle end)
+        {
+            if (end.knob != Lookout.kSet) return null; var kept = choice.Keep(); var aim = m_Aim; return new Bow { end = end, back = () => { kept(); m_Aim = aim; }, tries = kTries, joined = true };
+        }
         private Bow? m_Bow;
+        /// <summary>
+        /// The first try after a leg was let go. It is a quick one, as those during the pull were: it finds the shape that they have shown already. The thorough one can need most of the second on a slow computer, and then the pull was lost.
+        /// It comes second, where the quick one refuses.
+        /// </summary>
+        private bool First => m_Bow is Bow b && !b.again && !b.joined && b.tries == kTries;
         private const int kTries = 3; private const double kBowTo = 20;
 
         /// <summary>The time after letting go, and the shape that it went back to.</summary>
         private readonly Calm.Limit m_Wait = new Calm.Limit();
         private readonly Calm.Span m_Span = new Calm.Span();
+        private double m_LetGo;
+        /// <summary>A second try and each step of growing get a new second. So that they don't add up, none begins later than a little after the first one (owner: one second is the limit), and no pull takes much more than two.</summary>
+        private bool MayGoOn => Now - m_LetGo < 1.2 * Calm.s_Wait.value;
+        /// <summary>How much longer the first try of a pulled leg may take, as a part of the usual wait.</summary>
+        private const double kMore = 0.7;
         private Drawn m_Home;
         /// <summary>The shape was still behind the mouse when it was let go. So the solver has mostly refused that place already, and a refusal should come quickly.</summary>
         private bool m_Short;
@@ -774,8 +864,20 @@ namespace Instachange
         /// <summary>Ends a search that goes on for too long after something was let go. First it goes back to the last shape that fitted, and when not even that is settled in time, that shape stays as it was drawn.</summary>
         private void Late()
         {
-            if (!m_Wait.On || m_Dragged != null) return; bool busy = m_Relax || !Fresh || m_Planner.Busy; if (!busy && m_Reached == null) { m_Wait.Stop(); return; } if (!busy) return;
-            if (m_Reached != null) { if (m_Wait.Back(Now)) { m_Planner.Stop(); GoBack(); } return; }
+            if (!m_Wait.On || m_Dragged != null || m_Planner.Waited && !m_Planner.Busy /* its answer is there and counts from the next frame on */) return; bool busy = m_Relax || !Fresh || m_Planner.Waited; if (!busy && m_Reached == null)
+            {
+                // The way back can be refused too: a search near the last shape that fitted needs what only the one before it had. Then that shape stays as it was drawn, or the map would be empty.
+                if (Plan == null && m_Home != null) { if (!m_Trials.Done) return; choice.Settle(); m_Trials.Take(new List<Drawn> { m_Home }, true); }
+                m_Wait.Stop(); return;
+            }
+            if (!busy) return;
+            if (m_Reached != null)
+            {
+                if (!m_Wait.Back(Now)) return;
+                // On a slow computer the first try of a pulled leg goes on for a while. Stopping it only to ask the same once more would throw away what it has done, and the new one had to wait for it besides.
+                if (m_Planner.Waited && m_Bow is Bow b && (First || b.joined && !b.again)) { b.again = true; m_Bow = b; m_Wait.Begin(Now - (1 - kMore) * Calm.s_Wait.value); return; }
+                m_Planner.Stop(); GoBack(); return;
+            }
             if (!m_Wait.Over(Now)) return; m_Relax = false; if (m_Home == null || !Fresh) return; m_Planner.Stop(); choice.Settle(); m_Trials.Take(new List<Drawn> { m_Home }, true); m_Wait.Stop();
         }
 
@@ -807,23 +909,23 @@ namespace Instachange
         {
             double by = (m_Hand - m_Pulled).Length; if (by > kGoneFar) m_Away = true; if (by > kClose) m_Out = true; if (!m_Away || by > kHome) return false; if (m_LiveFor == null) return true;
             m_Planner.Stop(); m_Answer?.Invoke(); m_Asked = m_AnswerFor; m_Round = m_AnswerRound; m_Origin(); m_Live = m_DragPlan; m_LiveFor = null; m_Reached = null; m_GoodSize = m_AskedSize = m_Dragged.Value.value; m_GoodBend = m_AskedBend = m_BendNow = m_BendFrom; m_GoodBy = m_AskedBy = new V(); m_GoodTo = m_AskedTo = m_HighTo = m_Dragged.Value.at.Flat;
-            m_GoodEnd = m_AskedEnd = m_Origin; m_Longer = m_Bending = m_Halves = m_Stuck = m_None = m_Led = m_Bowed = false; m_Why = null; return true;
+            m_GoodEnd = m_AskedEnd = m_Origin; m_Longer = m_Bending = m_Halves = m_Stuck = m_None = m_Led = m_Bowed = false; m_WhyNot = null; return true;
         }
 
         /// <summary>After a question of a drag that nothing fits. False when there is nothing to draw either.</summary>
         private bool Gives()
         {
-            if (!m_Gives) return false; if (Now - m_LiveAt > (m_Halves ? kNearerFor : Calm.s_Give.value)) { if (m_Halves) return false; m_None = false; m_Stuck = true; m_High = m_AskedSize; m_HighTo = m_AskedTo; m_Why = m_Planner.Refused?.said; return true; }
+            if (!m_Gives) return false; if (Now - m_LiveAt > (m_Halves ? kNearerFor : Calm.s_Give.value) && !(m_Halves && m_Tried < kNearerTries && Now - m_LiveAt < Calm.s_Give.value)) { if (m_Halves) return false; m_None = false; m_Stuck = true; m_High = m_AskedSize; m_HighTo = m_AskedTo; m_WhyNot = m_Planner.Refused; return true; }
             // The mouse has gone on: what counts is where it is now, and that often fits at once. Where the size stays the same, as at its limit, the others give way in the next frame.
             if (Calm.Quick && m_Tried++ > 0 && (m_Hand - m_AskedAt).Length >= kGone) { m_AskedAt = m_Hand; m_None = false; return true; }
-            m_Gives = choice.Again(null, m_Planner.Refused?.said); if (m_Gives) Live(); return m_Gives;
+            m_Gives = !Firmly && choice.Again(null, m_Planner.Refused?.said); if (m_Gives) Live(); return m_Gives;
         }
 
         /// <summary>While a point is dragged, asks for the plan with the size that it has now, one question after the other. All else stays as it was when the drag began. last: only sets it.</summary>
         private void Follow(bool last)
         {
             if (m_Snap == null && Returned()) return; if (OverRamp) { FollowRamp(last); return; } if (m_Snap != null) { FollowEnd(last); return; }
-            if (!last && (m_LiveFor != null && m_Planner.Busy || Now - m_LiveAt < Calm.s_Ask.value)) return; var h = m_Dragged.Value; double v = Dragged(); bool one = Alone, longer = Math.Abs(v - h.value) >= Choice.kFine / 2; if (!longer && !m_Bending && m_LiveFor == null) return;
+            if (!last && (m_LiveFor != null && m_Planner.Waited || Now - m_LiveAt < Calm.s_Ask.value)) return; var h = m_Dragged.Value; double v = Dragged(); bool one = Alone, longer = Math.Abs(v - h.value) >= Choice.kFine / 2; if (!longer && !m_Bending && m_LiveFor == null) return;
             string now = FormattableString.Invariant($"{one} {v:0.0} {m_BendNow:0.00}"); if (now == m_LiveFor && !last) { if (!one && h.knob != Drawn.kBend) Nearer(h); return; }
             // Let go where nothing can even be drawn, it goes back to where something could.
             if (last && (m_None || m_Halves) && now == m_LiveFor) { v = m_GoodSize; m_BendNow = m_GoodBend; }
@@ -838,7 +940,9 @@ namespace Instachange
         private double m_High;
         /// <summary>It ends when so many metres lie between what fits and what doesn't, and each place gets so many seconds.</summary>
         private const double kNearerTo = 8, kNearerFor = 0.4;
-        private void Refuse() { m_Why = m_Planner.Refused?.said; m_HighTo = m_AskedTo; m_High = m_AskedSize; m_Stuck = true; m_None = !m_Halves; }
+        /// <summary>On a slow computer one answer alone can take that long. So often other sizes may give way all the same, or places that fit count as if they did not.</summary>
+        private const int kNearerTries = 3;
+        private void Refuse() { m_WhyNot = m_Planner.Refused; m_HighTo = m_AskedTo; m_High = m_AskedSize; m_Stuck = true; m_None = !m_Halves; }
 
         /// <summary>Half of the way each time. A slow pull would have come as far step by step, and a quick one must not end shorter.</summary>
         private void Nearer(Drawn.Handle h)
@@ -856,16 +960,19 @@ namespace Instachange
         private bool m_Bowed;
         /// <summary>Where its end was asked to be, the last place that fitted, the nearest that did not, and what the solver said there.</summary>
         private V m_AskedTo, m_GoodTo, m_HighTo;
-        private string m_Why;
+        private Reason m_WhyNot;
         /// <summary>Half of the way each time, as with a size: see Nearer.</summary>
         private void NearerEnd(Drawn.Handle h)
         {
             bool straight = Legs == Legs.Straight && !m_Snap.alone && !Turns(h); if (!Calm.Quick || !Bows && !straight || !m_Stuck || m_Snap.Link != null || (straight ? Math.Abs(m_High - m_GoodSize) : (m_HighTo - m_GoodTo).Length) < kNearerTo) return;
-            m_Halves = true; m_Stuck = false; m_LiveAt = Now; V to = (m_HighTo + m_GoodTo) * 0.5; if (straight) m_AskedSize = Math.Round((m_High + m_GoodSize) / 2, 1); m_Aim = m_Snap.Put(); SetEnd(h, to, m_AskedSize, straight && m_Snap.Loosened, false);
+            m_Halves = true; m_Stuck = false; m_LiveAt = Now; V to = (m_HighTo + m_GoodTo) * 0.5; if (straight) m_AskedSize = Math.Round((m_High + m_GoodSize) / 2, 1); m_Aim = m_Snap.Put(); SetEnd(h, to, m_AskedSize, false);
             m_AskedTo = to; var kept = choice.Keep(); var aim = m_Aim; m_AskedEnd = () => { kept(); m_Aim = aim; }; AskFor();
         }
         /// <summary>The text that says why a leg does not bend any further, or null: a ramp there would be tighter than allowed, or something else has no room.</summary>
-        internal string Unbent => !(Bows && m_Bowed) && m_Dragged?.knob != Drawn.kBend || Held || !(m_None || m_Halves || m_Stuck || choice.Aside) ? Short : m_Why != null && m_Why.Contains(Warp.kSaid) ? "BEND_TIGHT" : "BEND_ROOM";
+        /// <remarks>Only said once the search has found how far it goes. Past its limit an arm of a Narrow Y needs seconds for that, and who believed the text and let go lost most of the bend. Until then what was said before stays, unless the end has come after the pointer.</remarks>
+        internal string Unbent { get { if (m_Dragged == null) return m_Unbent = null; if (!m_Planner.Busy || choice.Aside) m_Unbent = NoFurther; return m_Unbent; } }
+        private string m_Unbent;
+        private string NoFurther => !(Bows && m_Bowed) && m_Dragged?.knob != Drawn.kBend || Held || !(m_None || m_Halves || m_Stuck || choice.Aside) ? Short : m_WhyNot?.said != null && m_WhyNot.said.Contains(Warp.kSaid) ? "BEND_TIGHT" : "BEND_ROOM";
         /// <summary>The same for an end that comes to rest far from the pointer for another reason: whether it lacks length, or can't get further to the side.</summary>
         private string Short
         {
@@ -887,7 +994,7 @@ namespace Instachange
         }
         private V? m_StraightAt;
         /// <summary>The points of a plan. Where roads stay straight there is none to bend them.</summary>
-        private List<Drawn.Handle> Points(Drawn plan) => plan == null ? new List<Drawn.Handle>() : plan.Points().Where(h => Legs != Legs.Straight || h.knob != Drawn.kBend).ToList();
+        private List<Drawn.Handle> Points(Drawn plan) => plan == null ? new List<Drawn.Handle>() : plan.Points().Concat(plan.sights.Where(h => h.own != null)).Where(h => Legs != Legs.Straight || h.knob != Drawn.kBend).ToList();
         private Action m_AskedEnd, m_GoodEnd;
         /// <summary>The leg that is dragged alone is bent now.</summary>
         private bool m_Led;
@@ -895,28 +1002,27 @@ namespace Instachange
 
         /// <summary>
         /// While the end of a road is dragged. It joins another road's open end close by, and then nothing but that changes: the length that it had on the way is forgotten. Otherwise it goes where the pointer is:
-        /// sideways its leg bends with everything beside it (see Legs), and in or out it gets another length. With Shift this leg bends there alone, and the rest stays. One that was joined comes loose alone.
+        /// sideways its leg bends with everything beside it (see Legs), and in or out it gets another length. Only this end moves (R, 29 December 2026). With Shift it is an S instead of one curve. A leg that can't bend that way bends alone with Shift, behind the interchange, and the rest stays. One that was joined comes loose alone.
         /// </summary>
         private void FollowEnd(bool last)
         {
-            if (!last && ((m_Hand - m_Pulled).Length > kHome && m_LiveFor != null && m_Planner.Busy || Now - m_LiveAt < Calm.s_Ask.value)) return; var h = m_Dragged.Value; V to = h.at.Flat + (m_Hand - m_Pulled); m_Snap.To(new City(MainThreadSystem.Instance), to);
-            if (h.joins == null && m_Snap.Link == null && Returned() || !last && m_LiveFor != null && m_Planner.Busy) return;
-            double v = Dragged(); bool one = Alone || m_Snap.Loosened, longer = m_Snap.Loosened || Math.Abs(v - h.value) >= Choice.kFine / 2 || (m_Snap.alone || m_Snap.Bows) && (to - h.at.Flat).Length >= 1, joined = m_Snap.Link != null; if (m_LiveFor == null && (joined ? !m_Snap.Changed : !longer && !m_Bending)) return;
-            string now = joined ? "at " + m_Snap.Link.id : FormattableString.Invariant($"{one} {v:0.0} {m_BendNow:0.00}{(m_Snap.Loosened || m_Snap.alone || m_Snap.Bows ? $" {to.x:0} {to.z:0}" : "")}"); if (now == m_LiveFor && !last) { NearerEnd(h); return; }
+            if (!last && ((m_Hand - m_Pulled).Length > kHome && m_LiveFor != null && m_Planner.Waited || Now - m_LiveAt < Calm.s_Ask.value)) return; var h = m_Dragged.Value; V to = h.at.Flat + (m_Hand - m_Pulled); m_Snap.To(new City(MainThreadSystem.Instance), to);
+            if (h.joins == null && m_Snap.Link == null && Returned() || !last && m_LiveFor != null && m_Planner.Waited) return;
+            double v = Dragged(); bool longer = m_Snap.Loosened || Math.Abs(v - h.value) >= Choice.kFine / 2 || (m_Snap.alone || m_Snap.Bows) && (to - h.at.Flat).Length >= 1, joined = m_Snap.Link != null; if (m_LiveFor == null && (joined ? !m_Snap.Changed : !longer && !m_Bending)) return;
+            string now = joined ? "at " + m_Snap.Link.id : FormattableString.Invariant($"{v:0.0} {m_BendNow:0.00}{(m_Snap.Loosened || m_Snap.alone || m_Snap.Bows ? $" {to.x:0} {to.z:0}" : "")}"); if (now == m_LiveFor && !last) { NearerEnd(h); return; }
             // Let go where nothing can even be drawn, it goes back to where something could. Joined or come loose it stays so, and the sizes that were held make way.
             if (last && (m_None || m_Halves) && now == m_LiveFor && (!m_Snap.Changed || m_Halves)) { m_GoodEnd(); return; }
             m_Halves = m_Stuck = false; m_AskedTo = joined ? m_Snap.Link.at : to; m_LiveFor = now; m_LiveAt = Now; m_AskedSize = v; m_AskedBend = m_BendNow; m_Aim = m_Snap.Put();
-            if (longer && !joined) m_Longer = true; SetEnd(h, to, v, one, joined);
-            if (last) { if (choice.auto && !one) choice.LetGo(); return; }
+            if (longer && !joined) m_Longer = true; SetEnd(h, to, v, joined); if (last) return;
             var kept = choice.Keep(); var aim = m_Aim; m_AskedEnd = () => { kept(); m_Aim = aim; }; AskFor();
         }
 
         /// <summary>Sets the choice for an end that is pulled to a place, after m_Snap.Put has given m_Aim. v: how long it gets.</summary>
-        private void SetEnd(Drawn.Handle h, V to, double v, bool one, bool joined)
+        private void SetEnd(Drawn.Handle h, V to, double v, bool joined)
         {
-            if (joined) { choice.Drag(m_DragPlan, h, false, null); if (m_Snap.Whole && !m_DragPlan.Broken) choice.EndsStay(m_DragPlan); return; } if (m_Snap.alone) { m_Led = choice.Lead(m_DragPlan, h, m_Aim.at, to, v); return; } // only this leg goes along
-            m_Bowed = false; if (m_Snap.Bows) { m_Bowed = choice.Arch(m_DragPlan, h, m_Aim.at, to, v, one && !m_Snap.Loosened); return; }
-            choice.Drag(m_DragPlan, h, one, m_Longer ? v : (double?)null); if (m_WasLed) { choice.Unlead(h); choice.Unbow(h); }
+            if (joined) { choice.Drag(m_DragPlan, h, false, null); if (m_Snap.Whole && !m_DragPlan.Broken) choice.EndsStay(m_DragPlan, h.own); return; } if (m_Snap.alone) { m_Led = choice.Lead(m_DragPlan, h, m_Aim.at, to, v); return; } // only this leg goes along
+            m_Bowed = false; if (m_Snap.Bows) { m_Bowed = choice.Arch(m_DragPlan, h, m_Aim.at, to, v, m_Alone); return; }
+            choice.Drag(m_DragPlan, h, true, m_Longer ? v : (double?)null); if (m_WasLed) { choice.Unlead(h); choice.Unbow(h); }
             if (Legs == Legs.Straight && h.Curves) choice.Bend(h.Second, h.Behind, 0);
             if (h.Swings) { if (m_Bending && Snap.s_Swings) choice.Swing(h.Second, m_RotationWas, m_AngleWas, m_BendNow); }
             else if (h.turns && m_Bending) { choice.TurnSpoke(m_Spoke, m_SpokeFrom + m_BendNow); choice.between = choice.Between(m_Aim); }
@@ -928,7 +1034,9 @@ namespace Instachange
         private bool Behind => m_Dragged.Value.knob == Settings.kOuter && m_LiveFor != null && m_Live != null && m_Live.ramps.TryGetValue(m_Dragged.Value.own, out double at) && Math.Abs(m_GoodSize - m_Dragged.Value.value) > kBehind && Math.Abs(at - m_GoodSize) > kBehind;
         private const double kBehind = 5;
         /// <summary>The text about the end that is dragged or under the pointer: what it is joined to, or why it does not join what is close to it. Null when there is nothing to say.</summary>
-        internal string Joined => m_Dragged != null ? m_Snap?.Link != null ? m_None ? "SNAP_ROOM" : "SNAPPED" : m_Snap?.No : m_Under?.joins != null ? "SNAP_HOLD" : null;
+        internal string Joined => m_Dragged != null ? m_Snap?.Link != null ? Unjoined ? m_Snap.Room() : "SNAPPED" : m_Snap?.No : m_Under?.joins != null ? "SNAP_HOLD" : null;
+        /// <summary>It was asked to join and nothing fitted that way until now, also while other sizes are still given up for it.</summary>
+        private bool Unjoined => m_None || m_Stuck && (m_Live == null || m_Live.snapped.All(x => x.own != m_Dragged.Value.own));
         /// <summary>The end that is dragged is joined to another road now.</summary>
         internal bool Held => m_Dragged != null && m_Snap?.Link != null;
 
@@ -936,13 +1044,10 @@ namespace Instachange
 
         /// <summary>The ramp, loop, ring or road that the pointer is at, as in Pointed, or null.</summary>
         private string m_Lit;
-        /// <summary>All that show their points: those near it too.</summary>
-        private HashSet<string> m_Shown = new HashSet<string>();
         private readonly Dictionary<string, double> m_Far = new Dictionary<string, double>();
-        /// <summary>The points that show, on a screen 1080 high, and where the pointer is there.</summary>
+        /// <summary>All points, on a screen 1080 high, and where the pointer is there. Only for what the pointer is at: they are drawn without it too.</summary>
         private readonly List<Pointed.Mark> m_Marks = new List<Pointed.Mark>();
         private V m_Pointing;
-        private bool Shows(Drawn.Handle h) => Pointed.Shows(h, null) || m_Shown.Any(t => Pointed.Shows(h, t));
         /// <summary>The arrow nearest to the pointer, a grey one too, how far that is, and how far from its edge, in pixels of a screen 1080 high.</summary>
         private Drawn.Arrow? m_Near; private double m_NearFar = 1e9, m_NearEdge = 1e9;
         /// <summary>When the pointer was last on the ground. The game can lose it for a moment while it draws a new plan.</summary>
@@ -964,11 +1069,11 @@ namespace Instachange
                 m_Steady.Hold(m_Near, m_NearFar);
             }
             if (p != null) m_HitAt = Now; else if (Now - m_HitAt < kBlink) return null;
-            if (eye == null || plan == null || p == null) { m_Lit = null; m_Shown.Clear(); m_Marks.Clear(); return null; }
+            if (eye == null || plan == null || p == null) { m_Lit = null; m_Marks.Clear(); return null; }
             float wide = 540f / math.tan(math.radians(eye.fieldOfView) / 2f); var pointer = new V(mouse.x / scale, mouse.y / scale);
             Func<P, KeyValuePair<V, double>> see = at => { var s = eye.WorldToScreenPoint(Definitions.To(at)); return new KeyValuePair<V, double>(new V(s.x / scale, s.y / scale), s.z > 0 ? wide / s.z : 0); };
-            var on = Pointed.Under(m_Spots, see, pointer, m_Far); Func<string, IEnumerable<V>> aims = road => m_Handles.Where(h => h.knob != Settings.kStub && Pointed.Shows(h, road)).Select(h => new KeyValuePair<V, double>(Stands(h).at, see(h.at).Value)).Where(x => x.Value > 0).Select(x => x.Key);
-            m_Shown = m_Steady.Show(m_Far, on?.thing, m_NearFar < Steady.kNear, pointer, aims, Now); m_Marks.Clear(); foreach (var h in m_Handles) { double metre = see(h.at).Value; V at = Stands(h).at; if (metre > 0 && (Shows(h) || (at - pointer).Length < Steady.kShows)) m_Marks.Add(new Pointed.Mark { point = h, at = at, half = Pointed.kPoint * metre, high = Pointed.kPoint * metre * Math.Abs(eye.transform.forward.y) }); }
+            var on = Pointed.Under(m_Spots, see, pointer, m_Far);
+            m_Marks.Clear(); foreach (var h in m_Handles) { double metre = see(h.at).Value; V at = Stands(h).at; if (metre > 0) m_Marks.Add(new Pointed.Mark { point = h, at = at, half = Pointed.kPoint * metre, high = Pointed.kPoint * metre * Math.Abs(eye.transform.forward.y) }); }
             m_Between = Pointed.Between(m_ToEdges.Concat(m_Marks.Select(x => x.Edge(pointer)))); if (m_Between) { m_Near = null; m_Lit = on?.thing; return on; }
             // On an arrow, a grey one too, it is not at the road or point behind it. Beside one a point that is nearer comes first.
             if (m_NearFar >= Steady.kNear || m_Marks.Any(x => x.Under(pointer) || (x.at - pointer).Length < m_NearEdge)) m_Near = null;
@@ -984,9 +1089,10 @@ namespace Instachange
         /// <summary>The arrows that take a road up or down. True when the click was for one of them.</summary>
         private bool Click(bool pressed)
         {
-            var plan = m_ArrowsOf; m_Over = null; if (m_Near == null) return false; if (m_Near.Value.off) return pressed; // it can go no further, and this click was still for the arrow
+            var plan = m_ArrowsOf; m_Over = m_Grey = null; if (m_Near == null) return false; if (m_Near.Value.off) { m_Grey = m_Near; return pressed; } // it can go no further, and this click was still for the arrow
             m_Over = m_Near; if (!pressed) return false;
-            Begin("arrow"); m_Relax = false; choice.Settle(); Hold(); choice.By(Choice.kArrow); if (m_Over.Value.ramp != null) choice.Lift(m_Over.Value.ramp, m_Over.Value.to, plan.type); else choice.Order(m_Over.Value.to, plan.type); m_ArrowsOf = null; m_Relax = choice.Holds; m_Over = null; End(); Change(); m_MovedAt -= kRest; return true;
+            Begin("arrow"); m_Relax = false; choice.Settle(); Hold(); By(Choice.kArrow); if (m_Over.Value.AtEnd) choice.Raise(m_Over.Value.ramp, m_Over.Value.height.Value, plan); else if (m_Over.Value.ramp != null) choice.Lift(m_Over.Value.ramp, m_Over.Value.to, plan.type); else choice.Order(m_Over.Value.to, plan.type); bool end = m_Over.Value.AtEnd; m_ArrowsOf = null; m_Relax = choice.Holds && !end; m_Over = null; End(); Change(); m_MovedAt -= kRest;
+            if (end) { m_DragPlan = m_Else = plan; m_Counted = true; m_CountedAs = "arrow"; } return true; // only the height of that end changes, so no size gives way for it, and should another shape come the one from before stays
         }
 
         // ---- what overlaps slides apart while the camera rests ----
@@ -1020,7 +1126,7 @@ namespace Instachange
             for (int i = 0; i < m_Arrows.Count; i++) { var a = m_Arrows[i]; a.moved = null; m_Arrows[i] = a; }
             Func<P, KeyValuePair<V, double>> see = at => { var s = eye.WorldToScreenPoint(Definitions.To(at)); return new KeyValuePair<V, double>(new V(s.x / scale, s.y / scale), s.z > 0 ? wide / s.z : 0); };
             var things = Apart.Of(plan, m_Spots, m_Handles, m_Keys, m_Arrows, see, a => Arrows3D.Box(a, eye).Select(x => x / scale).ToArray()); Vector3 f = eye.transform.forward * (float)wide, u = eye.transform.up * (float)wide, from = eye.transform.position; double away = Math.Max(20, Vector3.Distance(from, Definitions.To(new P(plan.aim.at, plan.aim.ground)))), pixels = wide / away;
-            m_Apart.Step(Now, new[] { f.x, f.y, f.z, u.x, u.y, u.z, from.x * pixels, from.y * pixels, from.z * pixels, wide }, things, m_Follow, !Fresh || m_Planner.Busy, Apart.Covered(Screen.width / scale, m_Advanced), Screen.width / scale);
+            m_Apart.Step(Now, new[] { f.x, f.y, f.z, u.x, u.y, u.z, from.x * pixels, from.y * pixels, from.z * pixels, wide }, things, m_Follow, !Fresh || m_Planner.Waited, Apart.Covered(Screen.width / scale, m_Advanced), Screen.width / scale);
             var real = m_Arrows.GroupBy(Apart.Key).ToDictionary(g => g.Key, g => g.First().at); for (int i = 0; i < m_Handles.Count; i++) real[m_Keys[i]] = m_Handles[i].at;
             if (m_Times != m_Apart.Times)
             {
@@ -1055,7 +1161,7 @@ namespace Instachange
         {
             if (plan != null) m_ArrowsFrom = plan; else if (m_ArrowsFrom != null && m_Aim != null && m_ArrowsFrom.aim.Near(m_Aim) && (choice.type == null || choice.type.name == m_ArrowsFrom.type)) plan = m_ArrowsFrom;
             int now = choice.layers != 0 ? choice.Layer : plan?.layers ?? 0; if (plan == m_ArrowsOf && now == m_ArrowsNow && m_ArrowsHeld == m_Steady.Held) return;
-            m_ArrowsOf = plan; m_ArrowsNow = now; m_ArrowsHeld = m_Steady.Held; m_Arrows = plan?.Arrows(now) ?? new List<Drawn.Arrow>(); if (plan == null) return; m_Arrows.AddRange(plan.RampArrows(choice.Lifted, m_Arrows)); var city = new City(MainThreadSystem.Instance);
+            m_ArrowsOf = plan; m_ArrowsNow = now; m_ArrowsHeld = m_Steady.Held; m_Arrows = plan?.Arrows(now) ?? new List<Drawn.Arrow>(); if (plan == null) return; m_Arrows.AddRange(plan.RampArrows(choice.Lifted, m_Arrows)); m_Arrows.AddRange(plan.EndArrows()); var city = new City(MainThreadSystem.Instance);
             m_Arrows = m_Steady.Place(m_Arrows.Select(a => { a.at = new P(a.at.Flat, Math.Max(a.at.y, city.Ground(a.at.Flat))); return a; }).ToList(), plan, now); // above a tunnel on the ground
         }
 
@@ -1078,6 +1184,7 @@ namespace Instachange
                 var live = m_Live; if (m_Snap?.Bows == true && !m_WasLed && live != null && live.ends.Any(e => e.own == h.own && Math.Abs((e.at.Flat - m_DragPlan.aim.at).Dot(new V(h.way.z, -h.way.x))) > 1)) live = null;
                 return Within(row, m_DragPlan.Reach(h, to, live, live == null ? h.value : m_GoodSize));
             }
+            else if (h.knob == Lookout.kSet) return Choice.Looks(m_DragPlan, h, true, h.value + (m_Hand - m_Pulled).Dot(h.way))[h.own];
             else if (h.pull is V side) by = (m_Hand - m_Pulled).Dot(side);
             else by = (m_Hand - m_DragPlan.aim.at).Length - m_DragFrom;
             return Within(row, h.value + by * h.perMetre);
@@ -1094,38 +1201,38 @@ namespace Instachange
         // ---- lines on the ground ----
 
         private static readonly Color s_Thick = new Color(0.45f, 0.75f, 0.95f, 0.9f), s_ThickRoad = new Color(1f, 0.62f, 0.2f, 0.9f), s_Edge = new Color(0.08f, 0.14f, 0.2f, 0.95f);
-        private static readonly Color s_Line = new Color(0.55f, 0.85f, 1f, 0.75f), s_Faint = new Color(0.55f, 0.85f, 1f, 0.3f), s_Road = new Color(1f, 0.62f, 0.2f, 0.85f), s_FaintRoad = new Color(1f, 0.62f, 0.2f, 0.4f), s_Past = new Color(1f, 0.4f, 0.35f, 0.5f), s_Handle = new Color(1f, 1f, 1f, 0.95f), s_Touched = new Color(0.3f, 1f, 0.35f, 0.95f), s_Hot = new Color(1f, 0.75f, 0.25f, 1f);
+        private static readonly Color s_Line = new Color(0.55f, 0.85f, 1f, 0.75f), s_Faint = new Color(0.55f, 0.85f, 1f, 0.3f), s_Road = new Color(1f, 0.62f, 0.2f, 0.85f), s_FaintRoad = new Color(1f, 0.62f, 0.2f, 0.4f), s_Past = new Color(1f, 0.4f, 0.35f, 0.5f), s_Handle = new Color(1f, 1f, 1f, 0.95f), s_Touched = new Color(0.3f, 1f, 0.35f, 0.95f), s_Hot = new Color(0.3f, 1f, 0.35f, 1f);
 
         private readonly Cross m_Cross = new Cross();
 
         private void Paint(Drawn shown)
         {
             if (m_Back) { m_Back = false; if (Camera.main != null) Put(Camera.main, m_Apart.At); }
-            var aim = m_Aim; if (aim == null) return; var b = m_Overlay.GetBuffer(out var before); before.Complete(); var ground = new float3((float)aim.at.x, (float)aim.ground, (float)aim.at.z);
+            var aim = m_Aim; if (aim == null) return; bool rests = false; var b = m_Overlay.GetBuffer(out var before); before.Complete(); var ground = new float3((float)aim.at.x, (float)aim.ground, (float)aim.at.z);
             bool lines = Lines && (shown ?? Last) != null && (shown ?? Last).aim.Same(aim); if (lines) Thick(b, shown ?? Last); PaintDitch(b);
             if (shown == null && !lines)
             {
                 // When nothing can be shown, the last one that was is only drawn in red lines, so that nobody takes it for an answer to what was set since.
                 var last = Last; bool past = Refused != null;
                 if (last != null && last != m_Ghost && last != m_Preview && (last.aim.Free ? past && aim.Free : last.aim.Same(aim))) { var to = last.To(aim, choice.rotation); foreach (var r in last.roads) b.DrawCurve(past ? s_Past : r.track.StartsWith("road", StringComparison.Ordinal) ? s_FaintRoad : s_Faint, Definitions.To(r.curve, to), 5f); }
-                if (m_Ghost != null || m_Preview != null && last == m_Preview) return;
-                b.DrawCircle(s_Line, ground, 24f);
+                if (m_Turned || m_Ghost != null && !m_Placed) return; rests = m_Ghost != null || m_Preview != null && last == m_Preview;
+                if (!rests) b.DrawCircle(s_Line, ground, 24f);
                 // Highways are blue, and the normal road that crosses one is orange.
-                foreach (var l in m_Cross.At(new City(MainThreadSystem.Instance), choice, aim, (long)Now))
+                if (!rests) foreach (var l in m_Cross.At(new City(MainThreadSystem.Instance), choice, aim, (long)Now))
                     b.DrawDashedLine(l.road ? s_Road : s_Line, new Colossal.Mathematics.Line3.Segment(ground, ground + new float3((float)l.way.x, 0f, (float)l.way.z) * 120f), 4f, 12f, 8f);
             }
             // Else nobody could tell on the map that it is no answer (owner's recording, 27 December 2026: an interchange at the open end of a highway).
             if (shown != null && Barred) foreach (var r in shown.roads) b.DrawCurve(s_Past, Definitions.To(r.curve, p => new P(p.Flat, p.y + 0.5)), Wide(r.prefab));
-            DrawTouched(b);
-            Outlined(b);
+            // While the next one is searched for only the points and arrows are drawn, on the preview that stays.
+            if (!rests) { DrawTouched(b); DrawWrong(b); Outlined(b); }
             var eye = Camera.main;
             if (m_Placed && m_Dragged == null && eye != null) foreach (var a in m_Arrows.OrderByDescending(a => math.distance(Definitions.To(a.at), eye.transform.position))) Arrows3D.Draw(b, a, eye, m_Over != null && m_Over.Value.Same(a));
-            if (!m_Placed || m_HandlesOf == null || !Fresh) return;
-            var held = m_Dragged ?? m_Under; Drawn.Handle? mine = null;
+            if (!m_Placed || m_HandlesOf == null) return;
+            var held = m_Dragged ?? m_Early ?? m_Under ?? m_Soon; Drawn.Handle? mine = null;
             // On the newest plan the point that is dragged is the one of the same ramp, or else the nearest for the same size.
             if (held != null) foreach (var h in m_Handles.Where(h => h.knob == held.Value.knob && h.own == held.Value.own)) if (mine == null || (h.at.Flat - held.Value.at.Flat).Length < (mine.Value.at.Flat - held.Value.at.Flat).Length) mine = h;
-            Shine(b);
-            foreach (var h in m_Handles) if (m_Dragged == null ? m_Marks.Any(x => x.point.at.Equals(h.at)) || Pointed.Shows(h, null) : mine != null && mine.Value.at.Flat.Equals(h.at.Flat))
+            Shine(b); Sighted(b);
+            foreach (var h in m_Handles) if (m_Dragged == null || mine != null && mine.Value.at.Flat.Equals(h.at.Flat))
             {
                 bool own = mine != null && mine.Value.at.Flat.Equals(h.at.Flat), hot = own || held != null && held.Value.knob == h.knob && !Alone; var at = Definitions.To(h.at) + new float3(0, 1f, 0); var spot = at; float size = 1;
                 if (m_Dragged == null) { var seen = Stands(h); spot = Definitions.To(seen.place) + new float3(0, 1f, 0); size = (float)seen.zoom; }
@@ -1142,7 +1249,7 @@ namespace Instachange
         /// <summary>Where a point of what is dragged should be now.</summary>
         private V Asked(Drawn.Handle h)
         {
-            if (h.knob == Settings.kStub) return m_Dragged.Value.at.Flat + (m_Hand - m_Pulled); if (h.knob == Pull.kAside) return (m_DragPlan.pulls.TryGetValue(h.track, out var from) && Math.Abs(from.came) > 0.5 ? from.place : m_Dragged.Value.at.Flat) + (m_Hand - m_Pulled); var u = h.pull ?? h.at.Flat - m_DragPlan.aim.at; return h.at.Flat + (u.Length > 0.5 ? u * ((Dragged() - h.value) / h.perMetre / u.Length) : new V());
+            if (h.knob == Settings.kStub) return m_Dragged.Value.at.Flat + (m_Hand - m_Pulled); if (h.knob == Lookout.kSet) return h.at.Flat + h.way * (Dragged() - h.value); /* it stands beside its road and goes along it */ if (h.knob == Pull.kAside) return (m_DragPlan.pulls.TryGetValue(h.track, out var from) && Math.Abs(from.came) > 0.5 ? from.place : m_Dragged.Value.at.Flat) + (m_Hand - m_Pulled); var u = h.pull ?? h.at.Flat - m_DragPlan.aim.at; return h.at.Flat + (u.Length > 0.5 ? u * ((Dragged() - h.value) / h.perMetre / u.Length) : new V());
         }
 
         private readonly Outline m_Sketch = new Outline();
@@ -1160,7 +1267,7 @@ namespace Instachange
             {
                 V by = m_Hand - m_Pulled, to = h.at.Flat + by; if (OverRamp) { choice.TakeRamp(m_DragPlan, h.track, h.at.Flat, by, m_Alone); return Sketched(m_Aim); }
                 double v = Dragged();
-                if (m_Snap != null) { bool longer = m_Longer || Math.Abs(v - h.value) >= Choice.kFine / 2, was = m_Longer; m_Aim = m_Snap.Put(); m_Longer = longer; SetEnd(h, to, v, Alone || m_Snap.Loosened, m_Snap.Link != null); m_Longer = was; }
+                if (m_Snap != null) { bool longer = m_Longer || Math.Abs(v - h.value) >= Choice.kFine / 2, was = m_Longer; m_Aim = m_Snap.Put(); m_Longer = longer; SetEnd(h, to, v, m_Snap.Link != null); m_Longer = was; }
                 else { choice.Drag(m_DragPlan, h, Alone, h.knob == Drawn.kBend ? (double?)null : v); if (h.knob == Drawn.kBend) choice.Bend(h.Second, h.Behind, m_BendNow); }
                 return Sketched(m_Aim);
             }
@@ -1180,9 +1287,9 @@ namespace Instachange
                 bool end = h.knob == Settings.kStub; V to = end ? EndAt(h) : Asked(h); var lines = m_Sketch.Lines; object from = lines ?? (object)m_DragPlan;
                 if (lines != m_OutlineFrom || lines == null || end) { m_Outline = Outline.Of(lines, m_Live ?? m_DragPlan, h, track, to, end ? m_Snap?.alone == true || Alone || Bows : true); if (m_Outline == null && !end && h.knob != Drawn.kBend && Outline.Bent(m_DragPlan, track, h.at.Flat, to - h.at.Flat) is P[] bent) m_Outline = new List<P[]> { bent }; }
                 if (from != m_OutlineFrom || m_Live != m_OutlineOn) { m_OutlineFrom = from; m_OutlineOn = m_Live; m_OutlineThere = lines != null && m_Outline != null && m_Live != null && Outline.Off(m_Outline, m_Live, Outline.Thing(h, track)) < Outline.kThere; }
-                waits = !m_OutlineThere && (m_LiveFor == null || m_Planner.Busy || m_None || (m_Hand - m_AskedAt).Length >= kGone); string of = Outline.Thing(h, track), prefab = m_DragPlan.roads.FirstOrDefault(r => Outline.Of(r.track) == of)?.prefab; m_OutlineWide = prefab == null ? 10 : Wide(prefab);
+                waits = !m_OutlineThere && (m_LiveFor == null || m_Planner.Waited || m_None || (m_Hand - m_AskedAt).Length >= kGone); string of = Outline.Thing(h, track), prefab = m_DragPlan.roads.FirstOrDefault(r => Outline.Of(r.track) == of)?.prefab; m_OutlineWide = prefab == null ? 10 : Wide(prefab);
             }
-            else waits = m_Relax || !Fresh || m_Planner.Busy;
+            else waits = m_Relax || !Fresh || m_Planner.Waited;
             if (m_Outline == null) return; if (waits) m_OutlineAt = Now; double left = 1 - (Now - m_OutlineAt) / Outline.kFade; if (left <= 0) { if (m_Dragged == null) { m_Outline = null; m_OutlineFrom = null; } return; }
             var c = s_Outlined; c.a *= (float)left; foreach (var line in m_Outline) foreach (var edge in Outline.Edges(Outline.Thin(line), m_OutlineWide)) for (int i = 1; i < edge.Length; i++) b.DrawLine(c, new Colossal.Mathematics.Line3.Segment(Definitions.To(edge[i - 1]) + new float3(0, 1f, 0), Definitions.To(edge[i]) + new float3(0, 1f, 0)), 1.2f);
         }
@@ -1195,6 +1302,19 @@ namespace Instachange
         private float Wide(string prefab) { if (!m_Widths.TryGetValue(prefab, out float wide)) m_Widths[prefab] = wide = (float)(new City(MainThreadSystem.Instance).Named(prefab, out _)?.width ?? 12); return wide; }
 
         private static void Point(OverlayRenderSystem.Buffer b, P at, Color c) => b.DrawCircle(new Color(0.1f, 0.15f, 0.2f, 0.9f), c, 1.5f, 0, new float2(0f, 1f), Definitions.To(at) + new float3(0, 1f, 0), 14f);
+
+        private static readonly Color s_Sight = new Color(0.55f, 0.85f, 1f, 0.55f), s_SightHot = new Color(0.55f, 0.85f, 1f, 0.95f); private object m_SightOf; private string m_SightAs; private List<float3> m_Sight = new List<float3>();
+        /// <summary>
+        /// The line round it up to which its roads follow the land (R, 29 December 2026: "the ring will tell us how far the solver looks out and by pulling it it will tell the solver how far to look"). While one of its points is held it is where the
+        /// pointer asks for it, at once. While anything else is pulled it is hidden like the other points. It isn't there where no road of it can be set.
+        /// </summary>
+        private void Sighted(OverlayRenderSystem.Buffer b)
+        {
+            if (m_Dragged != null && m_Dragged.Value.knob != Lookout.kSet || m_HandlesOf.sights.All(h => h.own == null)) return; bool held = m_Dragged != null; var plan = held ? m_DragPlan : m_HandlesOf; string own = null, other = null; double far = 0, others = 0;
+            if (held) { own = m_Dragged.Value.own; foreach (var x in Choice.Looks(plan, m_Dragged.Value, Alone, Dragged())) if (x.Key == own) far = x.Value; else { other = x.Key; others = x.Value; } }
+            string now = FormattableString.Invariant($"{own} {far:0} {other} {others:0}"); if (plan != m_SightOf || now != m_SightAs) { m_SightOf = plan; m_SightAs = now; var city = new City(MainThreadSystem.Instance); m_Sight = plan.Sight(own, far, other, others).Select(v => Definitions.To(new P(v, city.Ground(v)))).ToList(); }
+            var c = held || m_Under?.knob == Lookout.kSet ? s_SightHot : s_Sight; for (int i = 0; i < m_Sight.Count; i++) b.DrawLine(c, c, 0f, OverlayRenderSystem.StyleFlags.Projected, new Colossal.Mathematics.Line3.Segment(m_Sight[i], m_Sight[(i + 1) % m_Sight.Count]), 4f, new float2(1f, 1f));
+        }
 
         private static readonly Color s_Lit = new Color(1f, 1f, 1f, 0.35f), s_Was = new Color(1f, 1f, 1f, 0.6f);
         /// <summary>What the pointer is at gets a light line, and on an arrow the road that it is for. While a ramp is dragged there are dashes where it was.</summary>

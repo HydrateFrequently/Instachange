@@ -15,7 +15,7 @@ namespace RampSolver
         private const double kHigh = 1.5, kDip = 0.5, kWorth = 2;
         /// <summary>So many metres later a highway may come down for it at each end.</summary>
         private const double kLonger = 40;
-        /// <summary>And so many metres more for each metre of a dip that goes away, where a new highway may end on a bridge. Both directions end at the same height, so mostly it comes down there too (Plan.Even).</summary>
+        /// <summary>And so many metres more for each metre of a dip that goes away, where a new highway may end on a bridge.</summary>
         private const double kPerDip = 25;
         /// <summary>A lowered interchange may get only so much higher by it: its bridges come out higher already where a joint would lie half on the ground, and both together brought a Cloverstack that was lowered by 10 m down by only 5.</summary>
         private const double kLowered = 1;
@@ -67,7 +67,7 @@ namespace RampSolver
             if ((Stumps.Reached(p) ?? Solver.Spans(p)) != null) return true;
             foreach (var t in p.tracks)
             {
-                if (Math.Max(p.Lacks(t), p.Short(t)) > 0) return true; if (t.kind == Kind.Fixed || t.level) continue;
+                if (Math.Max(p.Lacks(t), p.Short(t)) > 0 || p.Past(t) > 0) return true; if (t.kind == Kind.Fixed || t.level) continue;
                 for (int i = 1; i < t.Count; i++) if (Math.Abs(t.y[i] - t.y[i - 1]) > p.Rise(t, i) + 0.015 * t.step) return true;
             }
             return recipe.joins == "road" && Levels.Splits(p) > splits;

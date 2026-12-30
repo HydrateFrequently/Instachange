@@ -10,7 +10,7 @@ namespace RampSolver
     /// </summary>
     public sealed class Grade
     {
-        private const double kCell = 40, kReach = 1600, kNear = 700;
+        private const double kCell = 40, kReach = 1600, kNear = 700, kUnseen = 1e-6; // land outside the line of Lookout: the rest goes on there as if it weren't known
         private const int kHalf = (int)(kReach / kCell), kSize = 2 * kHalf + 1;
         private readonly double[,] m_Y;
         /// <summary>The last few pieces of land and what became of them. Nothing changes them afterwards.</summary>
@@ -22,8 +22,8 @@ namespace RampSolver
         /// <summary>slope: what the land should not exceed near the middle.</summary>
         public Grade(Site site, double slope)
         {
-            var y = new double[kSize, kSize]; var w = new double[kSize, kSize]; bool level = true;
-            for (int i = 0; i < kSize; i++) for (int k = 0; k < kSize; k++) { y[i, k] = site.land(new V((i - kHalf) * kCell, (k - kHalf) * kCell)); w[i, k] = Far(i, k) > 900 ? 0.1 : 1; if (Math.Abs(y[i, k] - y[0, 0]) > 0.01) level = false; }
+            var look = Lookout.Of(site); var y = new double[kSize, kSize]; var w = new double[kSize, kSize]; bool level = true;
+            for (int i = 0; i < kSize; i++) for (int k = 0; k < kSize; k++) { y[i, k] = site.land(new V((i - kHalf) * kCell, (k - kHalf) * kCell)); w[i, k] = look != null ? look.Inside(new V((i - kHalf) * kCell, (k - kHalf) * kCell)) ? 1 : kUnseen : Far(i, k) > 900 ? 0.1 : 1; if (Math.Abs(y[i, k] - y[0, 0]) > 0.01) level = false; }
             var there = new[] { site.a, site.b }.Where(h => h != null && h.stays && h.middle.y != null).Select(h => h.middle).ToList(); if (site.road?.floor != null) there.Add(site.road);
             foreach (var s in site.spokes) { if (s.road?.floor != null) there.Add(s.road); if (s.half == 0 && s.highway != null && s.highway.stays && s.highway.middle.y != null) there.Add(s.highway.middle); }
             foreach (var t in there)
@@ -36,16 +36,16 @@ namespace RampSolver
             m_Y = y; if (level) return;
             // While a size is dragged one question after the other comes for the same land. It is read each time, but smoothing it takes much longer than that.
             lock (s_Known) { var known = s_Known.FirstOrDefault(k => k.slope == slope && Same(k.y, y) && Same(k.w, w)); if (known != null) { m_Y = known.smooth; return; } }
-            foreach (double wide in new[] { 60.0, 90, 130, 180, 240, 320, 420, 560, 750 }) { m_Y = Smooth(y, w, wide); if (Steepest() <= slope) break; }
+            foreach (double wide in new[] { 60.0, 90, 130, 180, 240, 320, 420, 560, 750 }) { m_Y = Smooth(y, w, wide); if (Steepest(look) <= slope) break; }
             lock (s_Known) { s_Known.Add(new Known { slope = slope, y = y, w = w, smooth = m_Y }); if (s_Known.Count > kKnown) s_Known.RemoveAt(0); }
         }
 
         private static double Far(int i, int k) => Math.Sqrt((i - kHalf) * (i - kHalf) + (k - kHalf) * (k - kHalf)) * kCell;
 
-        private double Steepest()
+        private double Steepest(Lookout look)
         {
             double most = 0; int n = (int)(kNear / kCell);
-            for (int i = kHalf - n; i < kHalf + n; i++) for (int k = kHalf - n; k < kHalf + n; k++) { if (Far(i, k) > kNear) continue; double a = m_Y[i + 1, k] - m_Y[i, k], b = m_Y[i, k + 1] - m_Y[i, k]; most = Math.Max(most, Math.Sqrt(a * a + b * b) / kCell); }
+            for (int i = kHalf - n; i < kHalf + n; i++) for (int k = kHalf - n; k < kHalf + n; k++) { if (Far(i, k) > kNear || look != null && !look.Inside(new V((i - kHalf) * kCell, (k - kHalf) * kCell))) continue; double a = m_Y[i + 1, k] - m_Y[i, k], b = m_Y[i, k + 1] - m_Y[i, k]; most = Math.Max(most, Math.Sqrt(a * a + b * b) / kCell); }
             return most;
         }
 

@@ -1,4 +1,7 @@
+using System.Collections.Generic;
+using System.Linq;
 using System.Text.RegularExpressions;
+using Newtonsoft.Json.Linq;
 using RampSolver;
 
 namespace Instachange
@@ -23,7 +26,7 @@ namespace Instachange
         public Reason Lifted() => new Reason { title = "level", advice = a != null ? advice : "DO_level", a = a, b = b, said = said };
 
         /// <summary>The text for an arrow.</summary>
-        public static string Arrow(Drawn.Arrow a) => a.ramp == null ? Arrow(a.to, a.first) : a.up ? "TO_RAMP_OVER" : a.to > 0 ? "TO_RAMP_UNDER" : "TO_RAMP_DOWN";
+        public static string Arrow(Drawn.Arrow a) => a.AtEnd ? a.off ? a.no : a.height > 1 ? "END_BRIDGE" : a.height > -1 ? "END_GROUND" : a.height > -12 ? "END_DITCH" : "END_TUNNEL" : a.ramp == null ? Arrow(a.to, a.first) : a.up ? "TO_RAMP_OVER" : a.to > 0 ? "TO_RAMP_UNDER" : "TO_RAMP_DOWN";
 
         /// <summary>The text for an arrow at one of the two roads. to: the order that it leads to.</summary>
         public static string Arrow(int to, bool first)
@@ -46,6 +49,32 @@ namespace Instachange
             }
         }
 
+        /// <summary>What is wrong with a plan that breaks rules, from its worst fault as the answer has it, see Drawn.worst. Null without one.</summary>
+        public static Reason Of(JToken worst) => worst == null ? null : Of((string)worst["code"] ?? "no_fit", (worst["type"] == null ? "" : worst["type"] + ": ") + worst["text"], (int?)worst["missing_m"] ?? 0);
+
+        /// <summary>
+        /// Why the game takes none of the plans. kinds: names of the game's own errors (Game.Tools.ErrorType) that it marks on the map. What a player can do about comes first, and without a mark that we know it only
+        /// says that the game doesn't take it.
+        /// </summary>
+        public static Reason Game(IEnumerable<string> kinds)
+        {
+            var all = new HashSet<string>(kinds); foreach (var x in s_Game) if (x.kinds.Any(all.Contains)) return new Reason { title = x.title, advice = x.advice, said = "the game: " + string.Join(", ", all) };
+            return new Reason { title = "game_no", advice = "DO_place", said = "the game: " + (all.Count == 0 ? "no mark" : string.Join(", ", all)) };
+        }
+
+        private static readonly (string title, string advice, string[] kinds)[] s_Game =
+        {
+            ("no_money", "DO_no_money", new[] { "NotEnoughMoney" }), ("not_owned", "DO_not_owned", new[] { "ExceedsCityLimits" }), ("in_water", "DO_in_water", new[] { "InWater", "NotOnShoreline" }),
+            ("in_the_way", "DO_in_the_way", new[] { "OverlapExisting", "AlreadyExists", "AlreadyUpgraded", "BlocksConnection", "ExceedsLotLimits" }), ("too_close", "DO_too_close", new[] { "NotEnoughClearance", "LowElevation" }),
+            ("too_steep", "DO_game_steep", new[] { "SteepSlope" }), ("too_tight", "DO_game_tight", new[] { "TightCurve" }), ("game_shape", "DO_game_shape", new[] { "InvalidShape", "ShortDistance", "LongDistance", "SmallArea" }),
+        };
+
+        /// <summary>A road should join one that is there and doesn't. The game takes that, and we don't build it.</summary>
+        public static readonly Reason Loose = new Reason { title = "not_joined", advice = "DO_not_joined", said = "a road end does not join" };
+
+        /// <summary>Another two-way highway runs right beside this one: the interchange takes the place of one, and the other is in its way. Most likely each was meant to be one direction (owner, 29 December 2026).</summary>
+        public static Reason Doubled(Reason r) => new Reason { title = "doubled", advice = "DO_doubled", said = r.said, missing = r.missing };
+
         /// <summary>code: one of docs/interface.md. said: the solver's sentence.</summary>
         public static Reason Of(string code, string said, int missing)
         {
@@ -59,6 +88,8 @@ namespace Instachange
             else if ((m = Regex.Match(s, @"a bend of ([\d.]+) m, and ([\d.]+) m is the least")).Success) { r.a = m.Groups[1].Value; r.b = m.Groups[2].Value; r.advice = "DO_BEND"; }
             else if (s.Contains("traffic weaves") || s.Contains("too close together on the highway")) r.advice = "DO_WEAVE";
             else if (s.Contains("fits when the second road lies") || s.Contains("takes angles from")) r.advice = "DO_ANGLE";
+            else if (s.Contains("past the ring")) r.advice = "DO_RING";
+            else if (s.Contains(Warp.kOver)) r.advice = "DO_BEND_LESS";
             else if (s.Contains("run straight through")) r.advice = "DO_STRAIGHT";
             else if (s.Contains("too close together for the ramps") || s.Contains("the roundabout too close") || s.Contains("degrees apart")) r.advice = "DO_SPOKES";
             else if (s.Contains("a normal road can not end at it")) r.advice = "DO_HIGHWAYS";
