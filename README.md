@@ -17,6 +17,7 @@ The solver works out an interchange for one particular place. It bends one of 25
 | `reference/` | code from Subcontractor that built the solver's roads in the game, only to read |
 | [docs/user-guide.pdf](docs/user-guide.pdf) | **for players:** how to use the mod. A quick guide on pages 1 to 5, then the full guide |
 | [docs/handover.md](docs/handover.md) | **start here:** what is done, what is left, and what the player tool should be |
+| [docs/controls.md](docs/controls.md) | how players control everything: gestures, colours, where settings live. **Read before adding any control** |
 | [docs/solver.md](docs/solver.md) | how to use the solver: inputs, outputs, settings, tests |
 | [docs/game.md](docs/game.md) | what the game accepts and refuses, and how to preview, build and undo |
 | [docs/movements.md](docs/movements.md) | who may go where at each junction of each type, and what sets it |
