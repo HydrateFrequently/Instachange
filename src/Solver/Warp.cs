@@ -8,9 +8,11 @@ namespace RampSolver
     public sealed class Bent
     {
         public string road; public int way; public Track line;
+        /// <summary>For one that was pulled: where to, how long all ends were then, and in what shape. See Sides.For.</summary>
+        internal V? to; internal double was, shape;
         /// <summary>Its road bends as a whole, also where the interchange is: see Warp.Whole.</summary>
         internal bool whole;
-        internal Bent Mirrored() => new Bent { road = road, way = way, line = line.Mirrored(), whole = whole };
+        internal Bent Mirrored() => new Bent { road = road, way = way, line = line.Mirrored(), whole = whole, to = to == null ? (V?)null : new V(-to.Value.x, to.Value.z), was = was, shape = shape };
     }
 
     /// <summary>
@@ -63,7 +65,7 @@ namespace RampSolver
         }
         private static Highway Like(Highway h, Track middle)
         {
-            if (h == null || h.middle == middle) return h; var r = new Highway { middle = middle, lanes = h.lanes, gap = h.gap, ahead = h.ahead, behind = h.behind, keepAhead = h.keepAhead, keepBehind = h.keepBehind, one = h.one, oneAt = h.oneAt, whole = h.whole, stays = h.stays, loose = h.loose }; r.stumps.AddRange(h.stumps); return r;
+            if (h == null || h.middle == middle) return h; var r = new Highway { middle = middle, lanes = h.lanes, gap = h.gap, ahead = h.ahead, behind = h.behind, keepAhead = h.keepAhead, keepBehind = h.keepBehind, one = h.one, oneAt = h.oneAt, oneBack = h.oneBack, oneBackAt = h.oneBackAt, whole = h.whole, stays = h.stays, loose = h.loose, there = h.there }; r.stumps.AddRange(h.stumps); return r;
         }
         /// <summary>A road with one of its sides from another line. Both have the same steps.</summary>
         private static Track Joined(Track was, Track line, int way)
@@ -285,10 +287,16 @@ namespace RampSolver
         /// <summary>How far a leg has turned at a part of its length, for an S that ends as it began: it leaves the crossing late, where the loops are over. The most is 1.</summary>
         private static double S(double u) => u * u * u * (1 - u) * (1 - u) / 0.03456;
         /// <summary>The same for one curve that begins gradually. At the end it is 1.</summary>
-        private static double Curve(double u) { const double e = 0.2; return (u < e ? u * u / (2 * e) : u - e / 2) / (1 - e / 2); }
+        private static double Curve(double u) => u < kEase ? u * u / (2 * kEase) / (1 - kEase / 2) : (u - kEase / 2) / (1 - kEase / 2);
+        /// <summary>And for one that runs into a road that is there: it ends as gradually as it begins, so that nothing jerks where that road goes on straight.</summary>
+        private static double Into(double u, double ease) { double all = 1 - (kEase + ease) / 2; return u > 1 - ease ? 1 - (1 - u) * (1 - u) / (2 * ease) / all : (u < kEase ? u * u / (2 * kEase) : u - kEase / 2) / all; }
+        /// <summary>The part of a curve in which it gets from straight to its full bend.</summary>
+        private const double kEase = 0.2;
+        /// <summary>The same for the end that runs into another road, the most first. A curve that would be too tight with that gets less.</summary>
+        private static readonly double[] s_Ease = { kEase, kEase / 2, 0 };
 
-        /// <summary>A leg that turns to the right by s times an S and c times a curve, over so many metres.</summary>
-        private struct Shape { public double s, c, length; }
+        /// <summary>A leg that turns to the right by s times an S and c times a curve, over so many metres. into: the part in which it gets straight again before a road that is there, or null where it runs into none.</summary>
+        private struct Shape { public double s, c, length; public double? into; public double Turn(double u) => s * S(u) + c * (into != null ? Into(u, into.Value) : Curve(u)); }
         private readonly struct Road
         {
             private readonly Track m_Line; private readonly int m_Way;
@@ -296,15 +304,15 @@ namespace RampSolver
             public double Heading(double s) { m_Line.At(m_Way * s, out double h); return m_Way > 0 ? h : h + Math.PI; }
             public V At(double s) => m_Line.At(m_Way * s, out _);
             private const int kParts = 80;
-            public V End(Shape l) { double x = 0, z = 0, d = l.length / kParts; for (int i = 0; i < kParts; i++) { double u = (i + 0.5) / kParts, h = Heading(u * l.length) - l.s * S(u) - l.c * Curve(u); x += Math.Cos(h) * d; z += Math.Sin(h) * d; } return At(0) + new V(x, z); }
-            public double Tightest(Shape l) { double most = 1e-9, was = Heading(0); for (int i = 1; i <= kParts; i++) { double u = (double)i / kParts, h = Heading(u * l.length) - l.s * S(u) - l.c * Curve(u); most = Math.Max(most, Math.Abs(h - was)); was = h; } return l.length / kParts / most; }
+            public V End(Shape l) { double x = 0, z = 0, d = l.length / kParts; for (int i = 0; i < kParts; i++) { double u = (i + 0.5) / kParts, h = Heading(u * l.length) - l.Turn(u); x += Math.Cos(h) * d; z += Math.Sin(h) * d; } return At(0) + new V(x, z); }
+            public double Tightest(Shape l) { double most = 1e-9, was = Heading(0); for (int i = 1; i <= kParts; i++) { double u = (double)i / kParts, h = Heading(u * l.length) - l.Turn(u); most = Math.Max(most, Math.Abs(h - was)); was = h; } return l.length / kParts / most; }
         }
 
         /// <summary>The leg that ends at a place. on: how it goes on there, or else clean says how much of one curve it is. Null when there is none.</summary>
-        private static Shape? Fit(Road r, V to, double clean, double? on)
+        private static Shape? Fit(Road r, V to, double clean, double? on, double ease = 0)
         {
             V v = to - r.At(0); double far = v.Length, off = Track.Wrap(r.Heading(0) - Math.Atan2(v.z, v.x)); if (far < 50) return null;
-            Func<double, double, Shape> of = (a, l) => on == null ? new Shape { s = a * (1 - clean), c = a * clean, length = l } : new Shape { s = a, c = Track.Wrap(r.Heading(l) - on.Value), length = l };
+            Func<double, double, Shape> of = (a, l) => on == null ? new Shape { s = a * (1 - clean), c = a * clean, length = l } : new Shape { s = a, c = Track.Wrap(r.Heading(l) - on.Value), length = l, into = ease };
             double x = off * 2, y = far; for (int n = 0; n < 25; n++)
             {
                 V miss = r.End(of(x, y)) - to; if (miss.Length < 0.02) return of(x, y); V dx = (r.End(of(x + 1e-4, y)) - to - miss) * 1e4, dy = (r.End(of(x, y + 0.1)) - to - miss) * 10; double det = dx.Cross(dy); if (Math.Abs(det) < 1e-6) return null;
@@ -332,7 +340,7 @@ namespace RampSolver
             var r = new Road(was, way); double end = l.length + on, last = r.Heading(l.length) - l.c; int more = (int)Math.Floor(end / was.step + 1e-6), zero = was.Index(0); const int kFine = 5; var p = new V[more + 1]; var h = new double[more + 1]; V q = r.At(0); double d = was.step / kFine;
             // A leg that turned far would come back to the interchange behind its end, and cross what it has no business with. So the rest, which is hardly ever built, turns away from there.
             V tip = r.End(l) - r.At(0); double back = Track.Wrap(last - Math.Atan2(tip.z, tip.x)), wide = road ? kLeastRoad : kLeast, away = Math.Sign(back) * Math.Max(0, Math.Abs(back) - kAway);
-            Func<double, double> turn = s => s >= l.length ? last - Math.Sign(away) * Math.Min(Math.Abs(away), Math.Max(0, s - l.length - kAfter) / wide) : r.Heading(s) - l.s * S(s / l.length) - l.c * Curve(s / l.length);
+            Func<double, double> turn = s => s >= l.length ? last - Math.Sign(away) * Math.Min(Math.Abs(away), Math.Max(0, s - l.length - kAfter) / wide) : r.Heading(s) - l.Turn(s / l.length);
             for (int i = 0; i <= more; i++) { p[i] = q; h[i] = turn(i * was.step); for (int k = 0; k < kFine; k++) q += V.Along(turn(i * was.step + (k + 0.5) * d)) * d; }
             var t = new Track { name = was.name, kind = was.kind, step = was.step, lanes = was.lanes, width = was.width, twoWay = was.twoWay, keeps = true, radius = Math.Min(was.radius, r.Tightest(l)) };
             if (way > 0) { t.first = was.first; t.p = was.p.Take(zero).Concat(p).ToArray(); t.heading = was.heading.Take(zero).Concat(h).ToArray(); }
@@ -340,11 +348,17 @@ namespace RampSolver
             return t;
         }
 
+        /// <summary>The place that a question asks a leg to end at: see Pull.</summary>
+        internal static V Asked(Site site, string road, int way, double ahead, double aside)
+        {
+            var r = new Road(Of(site, road, way, out int on), on); double h = r.Heading(0); if (road == "A" && site.arms < 180) { site.a.middle.At(0, out h); h += way > 0 ? Ends.Half(site) : Math.PI - Ends.Half(site); } return r.At(0) + V.Along(h) * ahead + V.Right(h) * aside;
+        }
+
         /// <summary>Bends a leg so that it ends at a place, seen from the crossing: ahead along the leg as it leaves there, and aside to its right. Gives where it ends, or null when it stays as it is.</summary>
         public static V? Pull(Site site, string road, int way, double ahead, double aside, double shape = 0)
         {
-            var line = Of(site, road, way, out int on); var r = new Road(line, on); double h = r.Heading(0); if (road == "A" && site.arms < 180) { site.a.middle.At(0, out h); h += way > 0 ? Ends.Half(site) : Math.PI - Ends.Half(site); } var l = Pulled(r, r.At(0) + V.Along(h) * ahead + V.Right(h) * aside, road == "road", shape); if (l == null) return null;
-            var bent = Line(line, on, l.Value, kOn, road == "road"); site.bends.Add(new Bent { road = road, way = way, line = bent }); Lay(site, road, On(Lines(site).First(x => x.Key == road).Value, way, on > 0 ? bent.Last - line.Last : line.first - bent.first)); return r.End(l.Value);
+            var line = Of(site, road, way, out int on); var r = new Road(line, on); V to = Asked(site, road, way, ahead, aside); var l = Pulled(r, to, road == "road", shape); if (l == null) return null;
+            var bent = Line(line, on, l.Value, kOn, road == "road"); site.bends.Add(new Bent { road = road, way = way, line = bent, to = to, shape = shape }); Lay(site, road, On(Lines(site).First(x => x.Key == road).Value, way, on > 0 ? bent.Last - line.Last : line.first - bent.first)); return r.End(l.Value);
         }
 
         /// <summary>The recipes lay a road that bends as a whole as if it was straight, and each of its sides bends with everything beside it, as a leg that is pulled does.</summary>
@@ -366,23 +380,33 @@ namespace RampSolver
         /// <summary>Whether a leg can bend all along into an open end: at is the crossing, heading the direction of the leg there, curve by how many radians it turns to the right with each metre.</summary>
         public static bool Joins(V at, double heading, double curve, V to, double on, bool road)
         {
-            var line = Math.Abs(curve) < 1e-9 ? Track.Arc("", at, heading, 0, 1500) : Track.Arc("", at, heading, 1 / curve, 1500); var r = new Road(line, 1); var l = Fit(r, to, 0, on); return l != null && Good(r, l.Value, road);
+            var line = Math.Abs(curve) < 1e-9 ? Track.Arc("", at, heading, 0, 1500) : Track.Arc("", at, heading, 1 / curve, 1500); var r = new Road(line, 1); return Into(r, to, on, road) != null;
         }
+        /// <summary>The leg that ends at a place and goes on there in a direction, or null where every one is too tight.</summary>
+        private static Shape? Into(Road r, V to, double on, bool road) { foreach (double ease in s_Ease) { var l = Fit(r, to, 0, on, ease); if (l != null && Good(r, l.Value, road)) return l; } return null; }
         private static bool Good(Road r, Shape l, bool road) => r.Tightest(l) >= (road ? kLeastRoad : kLeast) && Math.Abs(l.s) < 1.3 && Math.Abs(l.c) < 2.2;
 
         /// <summary>Bends a leg all along so that it runs into an open end that is there. False when that would be too tight.</summary>
         internal static bool Join(Site site, string road, int way, Stump to)
         {
-            if (road == "A" && site.arms < 180) return JoinArm(site, way, to); var line = Lines(site).First(x => x.Key == road).Value; var r = new Road(line, way); var l = Fit(r, to.at, 0, to.heading); if (l == null || !Good(r, l.Value, road == "road")) return false; var bent = Line(line, way, l.Value, kPast, road == "road"); site.bends.Add(new Bent { road = road, way = way, line = bent });
+            if (road == "A" && site.arms < 180) return JoinArm(site, way, to); var line = Lines(site).First(x => x.Key == road).Value; var r = new Road(line, way); var l = Into(r, to.at, to.heading, road == "road"); if (l == null) return false; var bent = Line(line, way, l.Value, kPast, road == "road"); site.bends.Add(new Bent { road = road, way = way, line = bent });
             // As it is laid it has to end with it, so that both have the same ends.
             line = way > 0 ? line.Part(line.first, bent.Last) : line.Part(bent.first, line.Last); Lay(site, road, line); return true;
         }
         /// <summary>The same for the arm of a Y, which bends from where the arm lies and not from its highway.</summary>
         private static bool JoinArm(Site site, int way, Stump to)
         {
-            var line = Of(site, "A", way, out int on); var r = new Road(line, on); var l = Fit(r, to.at, 0, to.heading); if (l == null || !Good(r, l.Value, false)) return false; var bent = Line(line, on, l.Value, kPast, false); site.bends.Add(new Bent { road = "A", way = way, line = bent });
+            var line = Of(site, "A", way, out int on); var r = new Road(line, on); var l = Into(r, to.at, to.heading, false); if (l == null) return false; var bent = Line(line, on, l.Value, kPast, false); site.bends.Add(new Bent { road = "A", way = way, line = bent });
             double far = on > 0 ? bent.Last : -bent.first; var m = site.a.middle; m = On(m, way, far - (way > 0 ? m.Last : -m.first)); Lay(site, "A", way > 0 ? m.Part(m.first, far) : m.Part(-far, m.Last)); return true;
         }
+        /// <summary>Bends one side of a road from its distance 0 on, to a place or as near to it as it can. far: how long it is up to there. False when it stays straight: see Sides. road: a normal one.</summary>
+        internal static bool Bend(Track was, int way, V to, double shape, double on, out Track line, out double far, bool road = true)
+        {
+            var r = new Road(was, way); V off = to - r.At(0), ahead = V.Along(r.Heading(0)); line = null; far = off.Dot(ahead); if (Math.Abs(off.Dot(new V(ahead.z, -ahead.x))) < 0.5) return false; /* straight on, or not even as far as that place */ far = Math.Max(0, far); var l = Pulled(r, to, road, shape); if (l == null) return false; far = l.Value.length; line = Line(was, way, l.Value, on, road); return true;
+        }
+        /// <summary>The same into an open end that is there. False when that would be too tight.</summary>
+        internal static bool Into(Track was, int way, Stump to, double past, out Track line, bool road = true) { line = null; var l = Into(new Road(was, way), to.at, to.heading, road); if (l == null) return false; line = Line(was, way, l.Value, past, road); return true; }
+
         /// <summary>The side of a road that a place lies on: ahead of the crossing (1) or behind it (-1). The arms of a Y lie closer together than their road.</summary>
         internal static int SideOf(Site site, string road, V to)
         {

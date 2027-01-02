@@ -2,41 +2,43 @@
   <!-- Filled in after the first upload. Needed for every later one, and for Subcontractor's own page. -->
   <ModId Value="174177" />
   <DisplayName Value="Parametric Interchanges" />
-  <ShortDescription Value="Interchanges made easy and elegant. Connect them into whole highway networks, shape them to fit the land, and curve them to make ends meet." />
+  <ShortDescription Value="Interchanges made easy and elegant with powerful editing tools." />
   <LongDescription>
 # Parametric Interchanges
 
 **Place, edit, build.**
 
-Interchanges made easy and elegant. Build entire highway networks in under an hour, connecting interchange to interchange. Shape them to fit the land, weave roads over and under each other, and curve them to make ends meet.
+Interchanges made easy and elegant. Build entire highway networks in under an hour by connecting one interchange to the next. Shape them to fit your city, weave their roads over and under one another, and drag out the legs to make ends meet.
 
-Formerly called Instachange. Pick one of 25 types and point at a place. The mod works out the ramps, bridges and heights for that spot, instead of stamping a ready-made shape.
+Choose one of 30 types and point at a location. Rather than stamping a ready-made shape onto the map, the mod calculates the ramps, bridges and heights for that very spot.
 
-## How to use it
-**[Read the guide](https://github.com/HydrateFrequently/Parametric-Interchanges/blob/main/docs/user-guide.pdf)** for the details. In short:
+## Usage
+The **[user guide](https://github.com/HydrateFrequently/Parametric-Interchanges/blob/main/docs/user-guide.pdf)** describes every function in detail. In brief:
 
-1. Open the road menu and choose the **Parametric Interchanges** tab. It unlocks together with the highways.
-2. Pick a type, or **Best fit** to let the mod choose.
-3. Point at a crossing of two highways, at one highway, or at free land. The preview uses the game's own roads and shows the price.
-4. Click to place it, shape it, then press **Build**.
+1. Open the road menu and select the **Parametric Interchanges** tab. It is unlocked together with the highways.
+2. Select a type, or select **Best fit** and leave the choice to the mod.
+3. Point at a crossing of two highways, at a single highway, or at vacant land. The preview is drawn with the game's own roads and shows the price.
+4. Click to place the interchange, shape it as you wish, and then press **Build**.
 
-## Shape it
-- Pull a road end sideways to curve the highway, and the ramps follow. Pull it along the road to change its length. **Straight** and **Curve** in the panel choose what a pull does.
-- Pull a road end onto another open road end to join them.
-- To turn the interchange, use **Rotation** or hold the right mouse button and move.
-- Click a number in the panel to type your own.
-- Drag the points on ramps and loops to pull them aside or change their size. Hold Shift to change only one ramp.
-- Ctrl + click on a ramp's point gives that ramp another type.
-- The arrows set the level of a road or ramp: bridge, raised land, ground, ditch or tunnel.
-- **Elevation** raises or lowers the whole interchange.
-- The light blue ellipse limits how far out the mod looks at the land. Drag its points to set it.
-- The pictures in the panel switch between classic variations of a type.
-- **Flip** makes the mirror image. **Undo** takes back the last change, and also interchanges you have built.
-- H freezes the interchange in place. You can change the key in the options.
-- The panel starts simple. **Advanced** opens all settings.
+## Editing
+- Drag a road end sideways to curve the highway, and the ramps will follow. Drag it along the road to change its length. The **Straight** and **Curve** buttons in the panel determine how the road responds.
+- Drag a road end onto another open road end to join the two. Where they differ in height or in number of lanes, the transition is gradual.
+- To turn the interchange, use **Rotation**, or hold the right mouse button and move the mouse.
+- Choose the road itself with **Highway**, from a single road with one lane in each direction to a pair of roads with five lanes each. Highways with more lanes in one direction than in the other are also supported.
+- Click a number in the panel to enter a value of your own.
+- Drag the points on ramps and loops to move them aside or to change their size. Hold Shift to change one ramp alone.
+- Hold Ctrl and click the point of a ramp to give that ramp a different type.
+- Use the arrows to set the level of a road or ramp: bridge, raised land, ground, ditch or tunnel.
+- Use **Elevation** to raise or lower the entire interchange.
+- Drag the points of the light blue survey ellipse to determine how far out the mod surveys the land.
+- Use the pictures in the panel to switch between preset variations of a type.
+- Use the game's bulldozer to clear roads and buildings while you work. The interchange remains in place.
+- **Flip** creates the mirror image. **Undo** reverses the last change, and can also remove interchanges that you have already built.
+- Press H to freeze the interchange in place. You can assign a different key in the options.
+- The panel opens with only the most important settings. **Advanced** reveals the rest.
 
-## Why the lookout ellipse?
-The mod shapes its roads to fit the land. On flat maps that's easy. On hilly ones, a mountain far away could change your whole interchange, or make it impossible. The ellipse shows how far the mod looks. Pull it in, and it ignores what's further out. Pull it out, and it can plan ahead for a hill or a valley. It starts at a distance that suits the interchange, so you only touch it when you need to.
+## Area survey tool
+The mod shapes its roads to fit the land. On flat maps this is a simple matter. On hilly maps, a distant mountain could alter the entire interchange, or even make it impossible. The survey ellipse shows how far the mod surveys the land. Draw it in, and the solver disregards everything that lies beyond it. Draw it out, and the solver can prepare for a hill or a valley well in advance. The ellipse begins at a distance that suits the interchange, so you need to adjust it only on the rare occasions when the land demands it.
 
 ## Interchanges
 **System interchanges, four-way**
@@ -49,6 +51,7 @@ The mod shapes its roads to fit the land. On flat maps that's easy. On hilly one
 - Three-level roundabout
 - Cloverleaf
 - Cloverleaf with C-D roads
+- Three loops and a flyover
 
 **System interchanges, three-way**
 
@@ -56,11 +59,14 @@ The mod shapes its roads to fit the land. On flat maps that's easy. On hilly one
 - Semi-directional T
 - Evenly split Y
 - Narrow Y
+- Fork
 - Full Y
 
 **Service interchanges**
 
 - Diamond
+- Diamond with frontage roads
+- Split diamond
 - Single point
 - Diverging diamond
 - Double roundabout
@@ -73,54 +79,78 @@ The mod shapes its roads to fit the land. On flat maps that's easy. On hilly one
 - Folded diamond
 - Half diamond
 
-## Options
-- **Allow tight curves:** lets you shrink interchanges below realistic sizes.
-- **Performance rendering:** draws thick lines instead of the full preview while you drag.
-- **Developer tools:** a window for trying out how pulling roads and ramps feels. "Usual values" brings everything back.
-- **Road paint (experimental):** lane lines, arrows and words like on real motorways, in the style of the USA, England, Germany, Japan or China. **It is off by default and not finished.** Some lines are missing or wrong, and arrows are drawn from separate lines. Switch it off and all roads have the game's own lines again.
+**Spiral**
 
-## Known problems
-- Save before you build. Zoned buildings in the way are demolished, and undo does not bring them back. The panel says how many homes and workplaces are affected.
-- Build before you open photo mode or change to another tool. An interchange that is not built yet is lost then, even a frozen one.
-- Undo works until you load another city. If something new is in the way, it says so and nothing changes.
-- Steep land often has no solution, or the game refuses the result.
-- The game may refuse some interchanges on avenues. The preview turns red then.
-- A large type can lead its highways across streets more than about 600 m away. Look along them before you build.
-- Tunnels at small interchanges are sometimes refused.
-- In tight places, or between roads you already have, a large type can take several seconds to find a solution. On free land it takes about a second.
-- Not tested enough yet: traffic on the left, very large cities, and loading a city without the mod after it was saved with it. Try it on a copy of your city.
-- The texts are in English only.
+The Spiral brings a highway down from a high bridge in circles, as at the Nanpu Bridge in Shanghai. Between 1 and 12 legs leave the circles, and each can be dragged around them. It is placed on vacant land, and its ends can be connected to open highway ends.
+
+**Rural interchanges**
+
+Four further tiles begin with a small highway that has one lane in each direction: Rural diamond, Rural half diamond, Rural folded diamond and Rural roundabouts.
+
+## Options
+- **Allow tight curves** permits interchanges that are smaller than would be realistic.
+- **Performance rendering** draws thick lines instead of the full preview while you drag.
+- **Developer tools** opens a window in which you can adjust how roads and ramps respond to dragging. "Usual values" restores the original settings.
+- **Road paint (experimental)** adds lane lines, arrows and words like those on real motorways, in the style of the USA, England, Germany, Japan or China. **It is off by default and is not yet finished.** Some lines are missing or incorrect, and the arrows are composed of separate lines. When you switch it off, all roads return to the game's own markings.
+
+## Bugs and known problems
+- The mod is still at an early stage of development. Please report any bugs on [GitHub](https://github.com/HydrateFrequently/Parametric-Interchanges/issues). Every report is a great help.
+- Save your city before you build. Zoned buildings that stand in the way are demolished, and **Undo** does not restore them. The panel states how many homes and workplaces are affected.
+- Build the interchange before you open photo mode or select another tool. Otherwise an interchange that has not yet been built is lost, even if it is frozen.
+- **Undo** remains available until you load another city. If something new stands in the way, the mod says so and changes nothing.
+- On steep land there is often no solution, or the game rejects the result.
+- The game may reject some interchanges on avenues. The preview then turns red.
+- The game may reject loops where a road with eight lanes crosses the highway at a slant.
+- A Single point leaves an existing road on the ground wherever possible. It may nevertheless raise that road, particularly on slopes of about 8% or more, or where another junction is less than about 250 m away.
+- An existing Small Road cannot serve as the main road of an interchange, because it has only one lane in each direction. Where it already crosses a highway, the mod can use it as the crossing road.
+- On an existing two-way highway with four or more lanes, the game may reject the Fork. The preset **Wide curves** fits there.
+- **Best fit** does not consider every type. The user guide lists the exceptions.
+- The Full Y does not fit on an existing two-way highway.
+- A Spiral requires vacant land. It cannot be built over or under an existing road, but its bridge and legs can be connected to open highway ends.
+- All legs of a Spiral share the same circles, so dragging one leg can also move the others. With three or more lanes in each direction there is often no solution if the last leg lies shortly before the bridge. Seven legs fit on every highway. Where more legs do not fit, the mod reports that there are too many. With five lanes in each direction, the bridge cannot be connected to an existing highway.
+- In rare cases, mostly after large changes or on hills, the game may reject a Spiral that the tool shows as valid. Moving it or changing its size slightly usually helps.
+- When a leg of a Spiral is dragged onto an open highway end about 200 m away, it may fail to connect and remain where it was.
+- The highways of a large type can cross streets that are more than about 600 m away. Please look along them before you build.
+- Tunnels at small interchanges are sometimes rejected.
+- In confined places, or between existing roads, a large type can take several seconds to find a solution, as can a Single point on an existing road. On vacant land a solution takes about one second.
+- Three situations have not yet been tested sufficiently: left-hand traffic, very large cities, and loading a city without the mod after it was saved with it. Please try these on a copy of your city first.
+- The texts are available in English only.
 
 ## Other mods
-- None are needed. With **Traffic** or **Traffic Manager** installed, the mod also sets lane connections, right of way and traffic lights there. The **Clean up traffic rules** tile does that for interchanges you already have, and saves the city first.
-- Medians from **Median Controller** stay on roads of the same type. This is new and has been tried little.
-- Other mods can ask this mod for interchanges. Subcontractor needs it from version 0.5.0 on.
+- No other mods are required. If **Traffic** or **Traffic Manager** is installed, the mod also sets the lane connections, rights of way and traffic lights there. The **Clean up traffic rules** tile does the same for interchanges that already exist. By default it saves the city first, though at most once every 10 minutes. You can change this in the options.
+- Medians from **Median Controller** remain in place on roads that keep their type. This feature is new and has had little testing.
+- Other mods can request interchanges from this one.
 
 ## Good to know
-It sends nothing over the internet.
+The mod sends nothing over the internet.
+
+## Origin
+Parametric Interchanges began as part of Subcontractor, a mod that lets AI models build in the game. Large language models proved to be very poor at constructing interchanges, so the geometry was entrusted to a dedicated solver. That solver became this mod, and Subcontractor has relied on it since version 0.5.0.
 
 ## Open source
 The source code is public, and problems can be reported there: https://github.com/HydrateFrequently/Parametric-Interchanges
 
-Parametric Interchanges is a fan project. It is not made or endorsed by Colossal Order or Paradox Interactive.
+Parametric Interchanges is a fan project. It is neither made nor endorsed by Colossal Order or Paradox Interactive.
   </LongDescription>
   <Thumbnail Value="Properties/Thumbnail.png" />
   <Screenshot Value="Properties/Screenshots/info-1-shape-it.png" />
   <Screenshot Value="Properties/Screenshots/info-2-place-it.png" />
   <Screenshot Value="Properties/Screenshots/info-3-connect.png" />
   <Screenshot Value="Properties/Screenshots/info-4-up-and-down.png" />
-  <Screenshot Value="Properties/Screenshots/info-8-lookout-ellipse.png" />
+  <Screenshot Value="Properties/Screenshots/info-8-area-survey.png" />
   <Screenshot Value="Properties/Screenshots/info-5-panel.png" />
   <Screenshot Value="Properties/Screenshots/info-6-lanes-and-traffic.png" />
-  <Screenshot Value="Properties/Screenshots/info-7-25-types.png" />
+  <Screenshot Value="Properties/Screenshots/info-7-30-types.png" />
   <Screenshot Value="Properties/Screenshots/3-connect.png" />
   <Screenshot Value="Properties/Screenshots/4-interchange.png" />
   <Tag Value="Code Mod" />
   <ForumLink Value="" />
-  <ModVersion Value="0.2.1" />
+  <ModVersion Value="0.2.2" />
   <GameVersion Value="1.7.*" />
   <!-- At most 1000 characters. -->
   <Disclosure>The mod's code and texts were written with Claude, an AI model by Anthropic, directed by the author. The mod itself uses no AI.</Disclosure>
-  <ChangeLog Value="0.2.1: Easier to place, pull and connect&#10;&#10;- Every type starts small, and Size can be locked&#10;- Click a number to type your own&#10;- A pulled road end moves alone, and has arrows for bridge, ground, ditch and tunnel&#10;- Road ends ease over to highways that do not line up, and the arms of a Y join too&#10;- A blue ellipse limits how far out the mod looks at the land, and you can drag it&#10;- When something has no room, the panel shows what is in the way&#10;- The preset pictures are in the simple panel too&#10;&#10;Full list: https://github.com/HydrateFrequently/Parametric-Interchanges/blob/main/CHANGELOG.md" />
+  <ChangeLog Value="0.2.2: New types, rural interchanges and a bulldozer&#10;&#10;- Five new types: Fork, Diamond with frontage roads, Split diamond, Three loops and a flyover, and Spiral&#10;- Four rural interchanges on a highway with one lane in each direction&#10;- A single slider that selects the highway, including highways with more lanes in one direction&#10;- The game's bulldozer, which can now be used while an interchange is being shaped&#10;- Gradual transitions where a road end joins a highway of a different width or height&#10;- Support for two two-way highways side by side, which now count as one highway&#10;- Fewer rejections by the game at bridges and at roads with eight lanes&#10;&#10;Full list: https://github.com/HydrateFrequently/Parametric-Interchanges/blob/main/CHANGELOG.md" />
   <ExternalLink Type="github" Url="https://github.com/HydrateFrequently/Parametric-Interchanges" />
+  <ExternalLink Type="discord" Url="https://discord.com/channels/263634513861541888/1586143774554333297" />
+  <ExternalLink Type="buymeacoffee" Url="https://buymeacoffee.com/hydratefrequently" />
 </Publish>

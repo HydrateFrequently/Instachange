@@ -44,6 +44,6 @@ namespace Instachange
         public void Clear() { m_Open = null; m_All.Clear(); }
 
         /// <summary>Settings that a slider moves, or an arrow that runs on while it is held. The others change with one click.</summary>
-        public static bool Slides(string name) => name == "angle" || name == "rotation" || name == "gap" || name == "bend" || name == "secondBend" || name == "size" || name == "lanes" || name == "roadLanes" || name == "spokes" || name.StartsWith("fix:", StringComparison.Ordinal);
+        public static bool Slides(string name) => name == "angle" || name == "rotation" || name == "gap" || name == "bend" || name == "secondBend" || name == "size" || name == "highway" || name == "lanes" || name == "roadLanes" || name == "spokes" || name.StartsWith("fix:", StringComparison.Ordinal);
     }
 }

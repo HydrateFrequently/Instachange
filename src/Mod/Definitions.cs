@@ -32,7 +32,7 @@ namespace Instachange
                 if (!types.TryGetValue(r.prefab, out var prefab)) types[r.prefab] = prefab = city.Prefab(r.prefab);
                 if (prefab == Entity.Null) throw new Refusal("place", $"The road type {r.prefab} is gone.");
                 float limit = em.HasComponent<NetGeometryData>(prefab) ? em.GetComponentData<NetGeometryData>(prefab).m_ElevationLimit : 4f;
-                var c = To(r.curve, move); Drawn.Joint a = plan.nodes[r.from], b = plan.nodes[r.to]; var d = cb.CreateEntity();
+                var c = To(r.Laid, move); Drawn.Joint a = plan.nodes[r.First], b = plan.nodes[r.Last]; var d = cb.CreateEntity();
                 // SubElevation is what the game's road tool sets. Without it new roads cost nothing.
                 cb.AddComponent(d, new CreationDefinition { m_Prefab = prefab, m_RandomSeed = random.NextInt(), m_Flags = CreationFlags.SubElevation });
                 cb.AddComponent(d, default(Updated));
@@ -47,6 +47,7 @@ namespace Instachange
                 // For its end the game keeps them on the right side of a road, for its start on the left, and the other way round where traffic keeps left.
                 if (rules != null && (rules.banTo[i] | rules.banFrom[i]) != 0) { var kind = city.Named(r.prefab, out _); uint end = ban(rules.banTo[i], kind), start = ban(rules.banFrom[i], kind); left |= city.Left ? end : start; right |= city.Left ? start : end; }
                 if (bare != null && bare[i] != Crosswalks.Ends.None) { uint none = (uint)CompositionFlags.Side.RemoveCrosswalk & city.Named(r.prefab, out _).sides, end = (bare[i] & Crosswalks.Ends.End) != 0 ? none : 0, start = (bare[i] & Crosswalks.Ends.Start) != 0 ? none : 0; left |= city.Left ? end : start; right |= city.Left ? start : end; }
+                if (r.against) { uint was = left; left = right; right = was; } // its start is the end of the plan's road
                 if ((r.general | left | right) != 0) cb.AddComponent(d, new Upgraded { m_Flags = new CompositionFlags { m_General = (CompositionFlags.General)r.general, m_Left = (CompositionFlags.Side)left, m_Right = (CompositionFlags.Side)right } });
             }
         }

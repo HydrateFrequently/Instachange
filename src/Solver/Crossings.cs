@@ -29,7 +29,10 @@ namespace RampSolver
             s_OwnRound = new Knob("sweep_roundness", 0, 50, 100, s_SweepRound.about) { hard = true, preset = true, gives = true },
             s_OwnSwing = new Knob("sweep_swing", 10, 22, 65, s_SweepSwing.about) { least = 10, gives = true },
             s_Split = new Knob("split", 70, 110, 190, "from the exit to where a two-lane ramp splits"),
-            s_Share = new Knob("shared_exits", 1, 1, 1, "1: an outer ramp and a flyover share one two-lane exit, 0: each has its own") { whole = true, least = 0 };
+            s_Share = new Knob(kExits, 1, 1, 1, "1: an outer ramp and a flyover share one two-lane exit, 0: each has its own") { whole = true, least = 0 },
+            s_ShareIn = new Knob(kEntries, 1, 1, 1, "the same for their entries; left out it is as shared_exits says") { whole = true, least = 0 };
+        /// <summary>Whether outer ramps and flyovers leave their highway together, and whether they join the other one together. Until 0.2.1 the first counted for both, so it still does where nothing is said about the second.</summary>
+        public const string kExits = "shared_exits", kEntries = "shared_entries";
 
         /// <summary>
         /// On a slant some mixes only fit with outer ramps that leave the highway more than a kilometre before the crossing, up to where the road ends. Nobody means that
@@ -42,11 +45,11 @@ namespace RampSolver
 
         public static IEnumerable<Recipe> All()
         {
-            yield return New("Cloverstack", "two loops and two flyovers", new[] { "LFLF", "FLFL" }, s_Loop, s_Stretch, s_Outer, s_Fly, s_Lead, s_Swing, s_SwingR, s_Split, s_Share);
-            yield return New("Stack", "four flyovers", new[] { "FFFF" }, s_Outer, s_Fly, s_LongLead, s_Swing, s_SwingR, s_Split, s_Share);
+            yield return New("Cloverstack", "two loops and two flyovers", new[] { "LFLF", "FLFL" }, s_Loop, s_Stretch, s_Outer, s_Fly, s_Lead, s_Swing, s_SwingR, s_Split, s_Share, s_ShareIn);
+            yield return New("Stack", "four flyovers", new[] { "FFFF" }, s_Outer, s_Fly, s_LongLead, s_Swing, s_SwingR, s_Split, s_Share, s_ShareIn);
             yield return New("Turbine", "four ramps that sweep around the middle, on few levels", new[] { "SSSS" }, s_Outer, s_Sweep, s_SweepRound,
-                s_SweepSwing, s_SwingR, s_Split, s_Share);
-            yield return New("Three flyovers and a loop", "for a corner with less room", new[] { "LFFF", "FLFF", "FFLF", "FFFL" }, s_Loop, s_Stretch, s_Outer, s_Fly, s_Lead, s_Swing, s_SwingR, s_Split, s_Share);
+                s_SweepSwing, s_SwingR, s_Split, s_Share); // no s_ShareIn: with one end shared there is no room beside the sweeps
+            yield return New("Three flyovers and a loop", "for a corner with less room", new[] { "LFFF", "FLFF", "FFLF", "FFFL" }, s_Loop, s_Stretch, s_Outer, s_Fly, s_Lead, s_Swing, s_SwingR, s_Split, s_Share, s_ShareIn);
             // One interchange with two presets: with and without the roads beside the highways.
             var beside = new[] { Collector.Roads, Collector.Lanes, Collector.Gap, Collector.Lead };
             var leaf = New("Cloverleaf", "four loops, traffic weaves between them", new[] { "LLLL" }, new[] { s_Loop, s_Stretch, s_Outer }.Concat(beside).ToArray());
@@ -55,7 +58,12 @@ namespace RampSolver
             leaf = New("Cloverleaf with C-D roads", "four loops, and traffic weaves on roads of its own beside the highways", new[] { "LLLL" }, new[] { s_Loop, s_Stretch, s_Outer }.Concat(beside.Select(k => k.name == Collector.kRoads ? new Knob(k.name, k.from, 3, k.to, k.about) { whole = true, hard = true, preset = true } : k)).ToArray());
             leaf.named = true;
             yield return leaf;
+            // Type F-2 of California's Highway Design Manual: for one turn with too much traffic for a loop, or a corner without room for one.
+            leaf = New(kThree, "a cloverleaf with a flyover in place of one loop; the loops that are left lie on roads beside the highways", new[] { "FLLL", "LFLL", "LLFL", "LLLF" }, new[] { s_Loop, s_Stretch, s_Outer, s_Fly, s_Lead, s_Swing, s_SwingR, s_Split, s_Share, s_ShareIn }.Concat(beside.Select(k => k.name == Collector.kRoads ? new Knob(k.name, k.from, 3, k.to, k.about) { whole = true, hard = true, preset = true } : k)).ToArray());
+            leaf.named = true;
+            yield return leaf;
         }
+        internal const string kThree = "Three loops and a flyover";
 
         /// <summary>
         /// Two highways whose left turns are chosen one by one, see Mixed. Two loops side by side weave: traffic from one crosses the traffic to the other.
@@ -64,7 +72,7 @@ namespace RampSolver
         {
             bool loops = lefts.IndexOf('L') >= 0, flyovers = lefts.IndexOf('F') >= 0, sweeps = lefts.IndexOf('S') >= 0; var knobs = new List<Knob>();
             if (loops) knobs.AddRange(new[] { s_Loop, s_Stretch }); knobs.Add(s_Outer); if (flyovers) knobs.AddRange(new[] { s_Fly, loops || sweeps ? s_Lead : s_LongLead }); if (sweeps) knobs.AddRange(new[] { s_OwnSweep, s_OwnRound, s_OwnSwing });
-            if (flyovers || sweeps) { if (flyovers) knobs.Add(s_Swing); knobs.AddRange(new[] { s_SwingR, s_Split, s_Share }); }
+            if (flyovers || sweeps) { if (flyovers) knobs.Add(s_Swing); knobs.AddRange(new[] { s_SwingR, s_Split, s_Share, s_ShareIn }); }
             return new Recipe { name = name, about = "two highways whose left turns have ramps of their own kind", joins = "cross", weaves = Mixed.Beside(lefts) > 0, knobs = knobs.ToArray(), build = (s, k) =>
             {
                 var b = Build(name, s, k, lefts, s_OwnSwing.name); var far = b.plan?.mouths.FirstOrDefault(m => Math.Abs(m.station) > kFurthest);
@@ -81,7 +89,8 @@ namespace RampSolver
         private static Recipe New(string name, string about, string[] lefts, params Knob[] knobs)
         {
             Lefts[name] = lefts; if (lefts.Length > 1) knobs = knobs.Concat(new[] { new Knob("corners", 0, 0, lefts.Length - 1, "which corners the loops are in, counted from 0") { whole = true } }).ToArray();
-            return new Recipe { name = name, about = about, joins = "cross", knobs = knobs, build = (s, k) => Build(name, s, k, lefts[lefts.Length > 1 ? (int)k("corners") : 0], roads: knobs.Any(x => x.name == Collector.kRoads) ? (int)k(Collector.kRoads) : 0) };
+            bool apart = knobs.Any(x => x.name == kEntries); // where the entries have no setting of their own they go with the exits
+            return new Recipe { name = name, about = about, joins = "cross", knobs = knobs, build = (s, k) => Build(name, s, apart ? k : n => k(n == kEntries ? kExits : n), lefts[lefts.Length > 1 ? (int)k("corners") : 0], roads: knobs.Any(x => x.name == Collector.kRoads) ? (int)k(Collector.kRoads) : 0) };
         }
 
         internal static Built Build(string name, Site site, Func<string, double> k, string lefts, string sweepSwing = "swing", int roads = 0)
@@ -95,7 +104,7 @@ namespace RampSolver
             var beside = new List<(Track road, Track host)>(); int lanes = roads > 0 ? (int)k("cd_lanes") : 0;
             Func<Track, bool, Track> side = (host, has) => { if (!has) return host; var r = Collector.Begin(plan, host, lanes, k); beside.Add((r, host)); return r; };
             // Turned round it is still the second highway.
-            bool one = (roads & 1) != 0, two = (roads & 2) != 0; an = side(an, one); ax = side(ax, one); be = side(be, two); bw = side(bw, two); if (lefts == "LLLL") plan.weaves = roads != 3;
+            bool one = (roads & 1) != 0, two = (roads & 2) != 0; an = side(an, one); ax = side(ax, one); be = side(be, two); bw = side(bw, two); if (Mixed.Beside(lefts) > 0) plan.weaves = roads != 3;
             var right = new[] { (an, be, -t), (be, ax, -u), (ax, bw, -t), (bw, an, -u) };
             var left = new[] { (an, bw, u), (bw, ax, t), (ax, be, u), (be, an, t) };
             var made = new Track[4]; plan.later = true;
@@ -135,10 +144,13 @@ namespace RampSolver
             }
             // Pulled only now that all are there, because the end of one may not come closer to the next one.
             foreach (var m in made) Pull.Apply(plan, m);
-            // The left turns whose exit and whose entry a right turn can share, or null.
+            // The left turns whose exit and whose entry a right turn can share, or null. In a flipped interchange traffic runs the other way, so what is an exit here is an entry then.
+            bool turned = site.turned;
+            // Shared at one end only is a wish of its own: then a right turn that has no room for it does not quietly get two ends of its own. Asked for both, it may (see below).
+            bool single = lefts.Any(x => x != 'L') && k(kExits) >= 0.5 != k(kEntries) >= 0.5;
             Func<Track, Track, Track[]> shared = (from, to) =>
             {
-                Track fa = null, fb = null; if (!site.given.TryGetValue("shared_exits", out var g) || g[0] >= 0.5) for (int j = 0; j < 4; j++) if (lefts[j] != 'L') { if (left[j].Item1 == from) fa = made[j]; if (left[j].Item2 == to) fb = made[j]; }
+                Track fa = null, fb = null; for (int j = 0; j < 4; j++) if (lefts[j] != 'L') { if (left[j].Item1 == from && k(turned ? kEntries : kExits) >= 0.5) fa = made[j]; if (left[j].Item2 == to && k(turned ? kExits : kEntries) >= 0.5) fb = made[j]; }
                 return new[] { fa, fb };
             };
             // An ordinary right turn, which crosses none of the others.
@@ -147,7 +159,7 @@ namespace RampSolver
                 string n = c.name, first = null; Track from = c.from, to = c.to, fa = c.fa, fb = c.fb, x = null; double turn = c.turn, split = c.split; double radius = k(Solver.One("outer_radius", n)); if (lefts.IndexOf('S') >= 0 && Math.PI - Math.Abs(turn) < kWide) x = Beside(plan, n, from, to, turn, radius, fa, fb, k("split"), others, wanted, run, lefts == "SSSS" && !others.Any(o => o.without != null), Outside(site, n), out first); if (first != null) return (null, first);
                 foreach (int way in new[] { 3, 2, 1, 0 })
                 {
-                    if (x != null) break;
+                    if (x != null || way == 0 && single && (fa != null || fb != null)) break;
                     Track sa = (way & 2) != 0 ? fa : null, sb = (way & 1) != 0 ? fb : null;
                     if (way != 0 && sa == null && sb == null || way == 3 && (fa == null || fb == null)) continue;
                     double apart = sa == null && sb == null ? 0 : split;
@@ -183,7 +195,7 @@ namespace RampSolver
                     var c = plan.corners[n] = new Corner { plan = plan, name = n, from = from, to = to, turn = turn, radius = k(Solver.One("outer_radius", n)), fa = fa, fb = fb, split = fa == null && fb == null ? 0 : k("split"), around = others, held = least(Settings.kOuterRun), only = same.TryGetValue(n, out int alike) ? alike : -1 }; plan.carried.Remove(n);
                     if (site.turns != null && least(Settings.kOuter) <= 0 && site.turns.TryGetValue(n, out var shown))
                     {
-                        var y = c.Lay(shown, out _) ?? c.Tighter(shown); if (y != null) { plan.carried.Add(n); return y; } if (site.moving || even) { first = $"{n} {RightTurns.kOther}"; return null; }
+                        var y = c.Lay(shown, out _) ?? (site.Still(n) ? null : c.Tighter(shown)); if (y != null) { plan.carried.Add(n); return y; } if (site.moving || even || site.Still(n)) { first = $"{n} {RightTurns.kOther}"; return null; }
                     }
                     if (inside.TryGetValue(n, out var within)) { var y = c.Lay(within, out bool lies); if (y == null || !lies) first = $"{n}: no room inside the other ramps"; return lies ? y : null; }
                     var x = plain(c, others, least(Settings.kOuter), least(Settings.kOuterRun)); first = first ?? x.Item2; return x.Item1;
@@ -342,7 +354,7 @@ namespace RampSolver
                 if (compact && plan.limits.RampLanes < 2 && Straight(from) && Straight(to) && plan.stack.Keys.All(x => x.StartsWith("right", StringComparison.Ordinal))) { why = $"{name}: no room beside the left turns"; return null; }
             }
             int best = -1; double least = 1e9, place = 0;
-            for (int way = 3; way >= 0; way--) { if ((way & 2) != 0 && fa == null || (way & 1) != 0 && fb == null) continue; var t = go(way, 0); if (t == null) continue; double far = t.p.Max(q => q.Length); if (far < least) { least = far; best = way; place = runs(); } Drop(plan, t); }
+            for (int way = 3; way >= 0; way--) { if ((way & 2) != 0 && fa == null || (way & 1) != 0 && fb == null || way == 0 && fa == null != (fb == null)) continue; var t = go(way, 0); if (t == null) continue; double far = t.p.Max(q => q.Length); if (far < least) { least = far; best = way; place = runs(); } Drop(plan, t); }
             return best < 0 ? null : go(best, wanted <= 0 || Math.Abs(place - wanted) < 0.5 ? 0 : wanted);
         }
 

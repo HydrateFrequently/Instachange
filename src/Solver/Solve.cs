@@ -24,7 +24,7 @@ namespace RampSolver
         private static List<Recipe> s_All;
         /// <summary>Told of the first fault of each answer: the tests fail on it.</summary>
         public static Action<string, Exception> broke;
-        public static IReadOnlyList<Recipe> Recipes => s_All ?? (s_All = Crossings.All().Concat(Ends.All()).Concat(Roads.All()).Concat(Rings.All()).Select(r => { r.squarely = r.joins == "road" && s_Squarely.Any(x => r.name.StartsWith(x, StringComparison.Ordinal)); return r; }).ToList());
+        public static IReadOnlyList<Recipe> Recipes => s_All ?? (s_All = Crossings.All().Concat(Ends.All()).Concat(Roads.All()).Concat(Rings.All()).Concat(Spiral.All()).Select(r => { r.squarely = r.joins == "road" && s_Squarely.Any(x => r.name.StartsWith(x, StringComparison.Ordinal)); return r; }).ToList());
         private static readonly string[] s_Squarely = { "Diamond", "Half diamond", "Double roundabout", "Single point", "Diverging diamond", "Roundabout" };
 
         private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Recipe> s_Mixed = new System.Collections.Concurrent.ConcurrentDictionary<string, Recipe>();
@@ -47,9 +47,12 @@ namespace RampSolver
             // Out of a shape that doesn't fit itself every way counts, and whether there is one is known far sooner without asking for turns that are alike. Those are taken where they fit too.
             var took = System.Diagnostics.Stopwatch.StartNew(); var any = Even(loose, joins, word, null, stop); double most = took.Elapsed.TotalSeconds * 2 + kEven;
             if (over() || !any.Any(f => f.Value.Best != null && Crossings.Differ(f.Key.name, f.Value.Best.turns.Values))) return any;
-            var strict = site; if (site.turns != null && Crossings.Differ(any[0].Key.name, site.turns.Values)) { strict = site.Copy(); strict.turns = null; strict.homes = null; }
+            var strict = site; if (site.turns != null && Crossings.Differ(any[0].Key.name, site.turns.Values)) { strict = site.Copy(); strict.turns = Stay(site); strict.homes = null; }
             var even = Even(strict, joins, word, seen, () => over() || took.Elapsed.TotalSeconds > most); return fits(even) ? even : any;
         }
+
+        /// <summary>The right turns that keep their shape whatever happens, or null.</summary>
+        private static Dictionary<string, double[]> Stay(Site site) { var r = site.turns?.Where(x => site.Still(x.Key)).ToDictionary(x => x.Key, x => x.Value); return r == null || r.Count == 0 ? null : r; }
 
         internal const string kUneven = "right1: no room for all right turns alike";
         /// <summary>So many seconds more than for a shape with turns that differ, one with turns that are alike is looked for.</summary>
@@ -60,7 +63,7 @@ namespace RampSolver
             var held = Chosen(site, joins, word, seen, stop); if (site.turns == null) return held; var homes = new Dictionary<string, double[]>(site.turns); if (site.homes != null) foreach (var x in site.homes) homes[x.Key] = x.Value;
             bool fits = held.Any(f => f.Value.Best != null); if (site.moving || site.hurry || stop != null && stop() || fits && !Homes(held, homes).Any(f => f.Value.plans.Any(p => p.homes.Count > 0))) return Homes(held, homes);
             // Those that went elsewhere go back once there is room again.
-            var other = site.Copy(); other.turns = fits ? homes : null; if (fits && held.Count == 1 && other.beginAt == null) other.beginAt = held[0].Value.Best.used.ToDictionary(x => x.Key, x => x.Value); var found = Chosen(other, joins, word, fits ? null : seen, stop); return Homes(found.Any(f => f.Value.Best != null) || !fits ? found : held, homes);
+            var other = site.Copy(); other.turns = fits ? homes : Stay(site); if (fits && held.Count == 1 && other.beginAt == null) other.beginAt = held[0].Value.Best.used.ToDictionary(x => x.Key, x => x.Value); var found = Chosen(other, joins, word, fits ? null : seen, stop); return Homes(found.Any(f => f.Value.Best != null) || !fits ? found : held, homes);
         }
 
         /// <summary>Notes with each plan the shapes that its right turns had before they went elsewhere.</summary>
@@ -92,22 +95,36 @@ namespace RampSolver
             return Run(tight, recipe).Best != null ? tight : best == null ? null : way;
         }
 
+        /// <summary>The same with a road for each direction. Not for a Spiral: it has a layout of its own for one road, and parted it needed 1 km to come together again.</summary>
+        private static Site Parted(Site site, string joins) => joins == Spiral.kJoins ? null : site.Parted();
+
         /// <summary>With tight bends, and where nothing fits, with the two directions of a two-way highway apart.</summary>
         private static List<KeyValuePair<Recipe, Answer>> Sized(Site site, string joins, string word, Action<Plan> seen, Func<bool> stop)
         {
-            var whole = Once(site, joins, word, seen, stop); var parted = whole.Any(f => f.Value.Best != null) || stop != null && stop() ? null : site.Parted(); return parted == null ? whole : Once(parted, joins, word, seen, stop);
+            var whole = Once(site, joins, word, seen, stop); var parted = whole.Any(f => f.Value.Best != null) || stop != null && stop() ? null : Parted(site, joins); return parted == null ? whole : Once(parted, joins, word, seen, stop);
         }
 
         /// <summary>Only with bends as on real roads: the same steps.</summary>
         private static List<KeyValuePair<Recipe, Answer>> Real(Site site, string joins, string word, Action<Plan> seen, Func<bool> stop)
         {
-            var whole = Slopes(site, joins, word, seen, stop); var parted = whole.Count == 0 || whole.Any(f => f.Value.Best != null) || stop != null && stop() ? null : site.Parted(); if (parted == null) return whole;
-            var other = Slopes(parted, joins, word, seen, stop); return other.All(f => f.Value.Best == null) ? whole : other;
+            var whole = Slopes(site, joins, word, seen, stop); var parted = whole.Count == 0 || whole.Any(f => f.Value.Best != null) || stop != null && stop() ? null : Parted(site, joins); if (parted == null) return whole;
+            var other = Slopes(parted, joins, word, seen, stop); if (other.Any(f => f.Value.Best != null)) return other;
+            // On the two-way road itself posts always stand in the way of a street over it. That says nothing here: what counts is why it fits no better with its directions apart.
+            foreach (var f in whole) { var why = other.First(x => x.Key == f.Key).Value.refused; if (why.Count > 0 && f.Value.refused.Keys.Any(k => k.StartsWith(Roads.kPosts, StringComparison.Ordinal))) { foreach (string k in f.Value.refused.Keys.Where(k => k.StartsWith(Roads.kPosts, StringComparison.Ordinal)).ToList()) f.Value.refused.Remove(k); foreach (var x in why) f.Value.refused[x.Key] = x.Value + (f.Value.refused.TryGetValue(x.Key, out int n) ? n : 0); } }
+            return whole;
         }
 
         private static List<KeyValuePair<Recipe, Answer>> Slopes(Site site, string joins, string word, Action<Plan> seen, Func<bool> stop)
         {
-            var usual = Once(site, joins, word, seen, stop); var steep = usual.Count == 0 || usual.Any(f => f.Value.Best != null) || stop != null && stop() ? null : site.Steeper(); if (steep == null) return usual;
+            if (site.steep && site.Steeper() is Site now) { var found = Once(now, joins, word, seen, stop); if (found.Any(f => f.Value.Best != null)) { foreach (var f in found) f.Value.steeper = true; return found; } if (site.holds) return found; }
+            if (site.steepStreet && joins == "road" && site.Steeply() is Site asWas) { var found = Once(asWas, joins, word, seen, stop); if (found.Any(f => f.Value.Best != null)) return found; }
+            var usual = Once(site, joins, word, seen, stop);
+            if (site.onGround && joins == "road" && !(stop != null && stop()) && !usual.Any(f => f.Value.Best != null && f.Value.Best.aloft == 0) && site.Steeply() is Site street)
+            {
+                Func<List<KeyValuePair<Recipe, Answer>>, int> up = l => l.Where(f => f.Value.Best != null).Select(f => f.Value.Best.aloft).DefaultIfEmpty(int.MaxValue).Min();
+                var found = Once(street, joins, word, seen, stop); if (up(found) < up(usual)) return found;
+            }
+            var steep = usual.Count == 0 || usual.Any(f => f.Value.Best != null) || stop != null && stop() ? null : site.Steeper(); if (steep == null) return usual;
             var other = Once(steep, joins, word, seen, stop); if (other.All(f => f.Value.Best == null)) return usual;
             foreach (var f in other) f.Value.steeper = true; return other;
         }
@@ -129,7 +146,7 @@ namespace RampSolver
         public static List<KeyValuePair<Recipe, Answer>> Closest(Site site, string joins, string word, Action<Plan> seen = null, Func<bool> stop = null, Func<bool> dropped = null)
         {
             // It breaks some rule anyway, and with turns that differ it often breaks fewer.
-            site = (site.Tighter() ?? site).Copy(); site.loose = true; var whole = Once(Nearest.Of(site, dropped), joins, word, seen, stop); var parted = whole.Any(f => f.Value.Best != null) ? null : site.Parted(); return parted == null ? whole : Once(Nearest.Of(parted, dropped), joins, word, seen, stop);
+            site = (site.Tighter() ?? site).Copy(); site.loose = true; var whole = Once(Nearest.Of(site, dropped), joins, word, seen, stop); var parted = whole.Any(f => f.Value.Best != null) ? null : Parted(site, joins); return parted == null ? whole : Once(Nearest.Of(parted, dropped), joins, word, seen, stop);
         }
 
         private static List<KeyValuePair<Recipe, Answer>> Once(Site site, string joins, string word, Action<Plan> seen, Func<bool> stop)
@@ -156,10 +173,10 @@ namespace RampSolver
             if (site.Star && (site.spokes.Count < 3 || site.spokes.Count > recipe.spokes)) { r.refused[recipe.spokes == 0 ? $"{recipe.name} has no spokes" : $"{recipe.name} takes 3 to {recipe.spokes} spokes, and these are {site.spokes.Count}"] = 1; return r; }
             if (recipe.joins == "end") angle = 360 - angle;
             angle %= 180; if (site.flipped) angle = 180 - angle; // as it is in the mirror
-            double slant = Math.Max(recipe.least - angle, angle - recipe.most); string slanted = slant > 0.01 ? FormattableString.Invariant($"{recipe.name} takes angles from {recipe.least:0} to {recipe.most:0} degrees, and this is {angle:0}") : null;
+            var takes = recipe.Angles(site); double slant = Math.Max(takes[0] - angle, angle - takes[1]); string slanted = slant > 0.01 ? FormattableString.Invariant($"{recipe.name} takes angles from {takes[0]:0} to {takes[1]:0} degrees, and this is {angle:0}") : null;
             if (slanted != null && !site.lenient) { r.refused[slanted] = 1; return r; }
             if (site.limits.layers > 0 && !recipe.layers.Contains((int)site.limits.layers)) { r.refused[recipe.layers.Length == 0 ? $"{recipe.name} has no through roads that cross, so layers can only be 0" : $"{recipe.name} takes layers {string.Join(", ", recipe.layers)}, and not {site.limits.layers:0}"] = 1; return r; }
-            Prepare(site); if (site.Star) recipe = recipe.At(site.Between(out _).Min() * 180 / Math.PI);
+            Prepare(site); site = Sides.For(site, recipe); if (site.Star) recipe = recipe.At(site.Between(out _).Min() * 180 / Math.PI);
             var knobs = Knobs(site, recipe, out string no); if (knobs == null) { r.refused[no] = 1; return r; }
             double wanted = site.Wanted; ((site.a ?? site.spokes.FirstOrDefault(s => s.highway != null)?.highway)?.middle ?? site.spokes[0].road).At(0, out double ahead);
             var inner = site.flipped ? site.Turned() : site; // where the recipes work
@@ -169,25 +186,56 @@ namespace RampSolver
             if (wanted > 0) starts.AddRange(new[] { 0.0, 0.25, 0.5, 0.75, 1 }.Select(x => knobs.Select(k => k.whole || !k.Grows ? k.usual : k.from + (k.to - k.from) * x).ToArray()));
             // Among all the tight sizes those of real roads are only a corner, and a small plan often has just one or two bends that are tight.
             if (wanted > 0 && site.tighter) starts.AddRange(new[] { 0.0, 0.2, 0.4 }.Select(x => knobs.Select((k, i) => k.whole || !k.Grows ? k.usual : Math.Max(k.from, Math.Min(k.to, recipe.knobs[i].least + (recipe.knobs[i].to - recipe.knobs[i].least) * x))).ToArray()));
-            var wishes = Wishes(site, recipe, knobs); int[] rungs = null; if (site.firstFit && wishes != null && !site.lenient) starts.InsertRange(0, Rungs(knobs, wishes, out rungs));
+            var wishes = Wishes(site, recipe, knobs); int[] rungs = null; if (site.firstFit && wishes != null && !site.lenient) starts.InsertRange(0, Rungs(knobs, wishes, site.onGround ? s_Far : s_Rungs, out rungs));
             var search = new Search { site = site, stop = stop, inner = inner, recipe = recipe, knobs = knobs, starts = starts, random = new Tape(site.seed), wanted = wanted, ahead = ahead, slant = slant, slanted = slanted, wishes = wishes, tries = site.tries }; var good = search.good;
             int tries = knobs.All(k => k.from >= k.to) ? 1 : site.tries; // With everything given all are the same, except that the first also looks at who passes over whom. Later ones scored better in 9 of 882 cases, by less than 1 %.
             // From a shape that is shown a shorter search will do, unless nothing fits.
             bool begins = site.beginAt != null && wishes == null && tries > kBrief, brief = begins && wanted <= 0; if (brief) { search.tries = kBrief; starts.Insert(0, knobs.Select(k => site.beginAt.TryGetValue(k.name, out double v) ? Math.Max(k.from, Math.Min(k.to, v)) : k.usual).ToArray()); }
             // A size of the whole is looked for as always, but once it is reached that is enough. A start from the shape that is shown, or fewer tries, didn't get as small.
             Func<bool> enough = () => begins && r.Best != null && r.Best.onRoads == 0 && (brief || Math.Abs(Math.Log(r.Best.across / wanted)) < kSized);
+            var pass = Watch.now.Value?.Begins(site, recipe, knobs);
+            if (recipe.joins == Spiral.kJoins && wanted > 0) { Winds(search, r, seen, stop, pass); pass?.Ends(r); return r; }
             int now = 0; Func<int> end = () => rungs != null ? rungs[rungs.Length - 1] : enough() ? Math.Min(tries, kBrief) : (tries > 1 && r.Best != null && r.Best.onRoads > 0 ? 2 : 1) * tries;
-            using (var tasks = tries > 1 ? new Ahead<Look>(search.Try) : null) for (int n = 0; n < end() && !(stop != null && stop()); n++)
+            using (var tasks = tries > 1 ? new Ahead<Look>(search.Try) : null) for (int n = 0; n < end() && !(stop != null && stop()) && pass?.Enough != true; n++)
             {
-                if (rungs != null && r.Best != null && r.Best.onRoads == 0 && Array.IndexOf(rungs, n) >= 0) break; // none that comes later is as near
+                if (rungs != null && r.Best != null && r.Best.onRoads == 0 && (Array.IndexOf(rungs, n) >= 0 || n == 1 && recipe.joins == Spiral.kJoins)) break; // none that comes later is as near, and a Spiral that fits as it was wished for needs no wider one: looking for it took 1 to 2.5 s each time
                 var at = search.Pick(n, ref now); int flips = search.Flips(n); r.tried++;
                 var b = tasks == null ? search.Try(at, flips) : tasks.Get(n, at, flips, search.After(n, now, Math.Min(end(), n + 1 + Ahead<Look>.Far))); string why = b.why; if (b.late) break;
                 if (b.fault != null && r.fault == null && !site.lenient) { r.fault = b.fault; broke?.Invoke(recipe.name, b.fault); } if (b.crash != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(b.crash).Throw();
-                if (why != null) { string kind = Plain(why); r.refused.TryGetValue(first.TryGetValue(kind, out string f) ? f : why, out int c); if (f != null && Miss(why) < Miss(f)) r.refused.Remove(f); else if (f != null) why = f; first[kind] = why; r.refused[why] = c + 1; continue; }
-                Keep(search, r, at, b, seen);
+                if (why != null) { string kind = Plain(why); r.refused.TryGetValue(first.TryGetValue(kind, out string f) ? f : why, out int c); if (f != null && Miss(why) < Miss(f)) r.refused.Remove(f); else if (f != null) why = f; first[kind] = why; r.refused[why] = c + 1; pass?.Tried(at, b.why, kind, null, false); continue; }
+                bool best = Keep(search, r, at, b, seen); pass?.Tried(at, null, null, b.plan, best);
             }
-            if (search.wishes != null && !site.lenient && !site.asFound && r.Best != null) Back(search, r, seen, stop);
-            return r;
+            if (search.wishes != null && !site.lenient && !site.asFound && r.Best != null) Back(search, r, seen, stop, pass);
+            pass?.Ends(r); return r;
+        }
+
+        /// <summary>
+        /// The size of a spiral hangs on one value alone, the bend of its circles, and each try lays and checks the whole of it. So this goes straight for the size: from the circles that are shown, with the shape that the
+        /// search came to there, by half the metres that are missing, and then between the two that came nearest. The usual search took 30 to 120 tries and 5 to 8 s (the owner's recordings, 1 January 2027).
+        /// </summary>
+        private static void Winds(Search search, Answer r, Action<Plan> seen, Func<bool> stop, IPass pass)
+        {
+            const int kMostWinds = 9; var knobs = search.knobs; int size = Array.FindIndex(knobs, k => k.name == Spiral.kRadius), shape = Array.FindIndex(knobs, k => k.name == Spiral.kShape); var at = knobs.Select(k => k.usual).ToArray(); var begin = search.site.beginAt;
+            if (begin != null) foreach (int i in new[] { size, shape }) if (begin.TryGetValue(knobs[i].name, out double was)) at[i] = i == shape ? was : Math.Max(knobs[i].from, Math.Min(knobs[i].to, was));
+            double from = knobs[size].from, to = knobs[size].to, low = double.NaN, lowAt = 0, high = double.NaN, highAt = 0; bool afresh = at[shape] == 0; at[size] = Math.Round(at[size], 3);
+            for (int n = 0; n < kMostWinds && !(stop != null && stop()); n++)
+            {
+                var b = search.Try(at.ToArray(), search.Flips(n)); if (b.late) break; r.tried++; double x = at[size], next, had = at[shape];
+                if (b.fault != null && r.fault == null && !search.site.lenient) { r.fault = b.fault; broke?.Invoke(search.recipe.name, b.fault); } if (b.crash != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(b.crash).Throw();
+                if (b.why != null)
+                {
+                    r.refused.TryGetValue(b.why, out int c); r.refused[b.why] = c + 1; pass?.Tried(at, b.why, Plain(b.why), null, false);
+                    if (!afresh) { afresh = true; at[shape] = 0; continue; } if (from >= to) break; next = !double.IsNaN(low) ? (low + x) / 2 : !double.IsNaN(high) ? (high + x) / 2 : x + (to - from) / 8; // wider circles leave more room
+                }
+                else
+                {
+                    bool best = Keep(search, r, at.ToArray(), b, seen); pass?.Tried(at, null, null, b.plan, best); double across = b.plan.across; if (Math.Abs(Math.Log(across / search.wanted)) < kSized && b.bad == 0 || from >= to) break; if (b.plan.lies.TryGetValue(Spiral.kShape, out double came)) at[shape] = came;
+                    if (across < search.wanted) { if (double.IsNaN(low) || x > low) { low = x; lowAt = across; } } else if (double.IsNaN(high) || x < high) { high = x; highAt = across; }
+                    if (!double.IsNaN(low) && !double.IsNaN(high)) { if (high - low < 1) break; double part = (search.wanted - lowAt) / Math.Max(1, highAt - lowAt); next = low + (high - low) * Math.Max(0.15, Math.Min(0.85, part)); }
+                    else next = x + (search.wanted - across) / 2;
+                }
+                next = Math.Round(Math.Max(from, Math.Min(to, next)), 3); if (Math.Abs(next - x) < 0.01) { if (had == 0) break; at[shape] = 0; low = high = double.NaN; } at[size] = next; // at the end of its range another shape can still be smaller
+            }
         }
 
         /// <summary>
@@ -196,10 +244,10 @@ namespace RampSolver
         /// </summary>
         public static Dictionary<string, V[]> Sketch(Site site, Recipe recipe)
         {
-            if (site.tight && site.Tighter() is Site tighter) site = tighter; if (recipe.squarely) site = Warp.Laid(site); if (site.Star) recipe = recipe.At(site.Between(out _).Min() * 180 / Math.PI); var knobs = Knobs(site, recipe, out _); if (knobs == null) return null;
+            if (site.tight && site.Tighter() is Site tighter) site = tighter; site = Sides.For(site, recipe); if (recipe.squarely) site = Warp.Laid(site); if (site.Star) recipe = recipe.At(site.Between(out _).Min() * 180 / Math.PI); var knobs = Knobs(site, recipe, out _); if (knobs == null) return null;
             Func<string, double> get = name => { int one = name.IndexOf('@'); if (one >= 0 && site.given.TryGetValue(name, out var own)) return own[own.Length == 3 ? 1 : 0]; string all = one < 0 ? name : name.Substring(0, one); return knobs.First(k => k.name == all).usual; };
             var inner = site.flipped ? site.Turned() : site; var plan = recipe.build(inner, get).plan; if (plan == null) { inner = Nearest.Tight(inner); inner.turns = null; inner.moving = false; plan = recipe.build(inner, get).plan; }
-            if (plan != null) { if (site.flipped) plan = plan.Flipped(); Warp.Of(site)?.Bend(plan); return plan.tracks.Where(t => t.kind != Kind.Fixed).ToDictionary(t => t.name, t => t.p.Where((_, i) => i % 2 == 0 || i == t.Count - 1).ToArray()); }
+            if (plan != null) { if (site.flipped) plan = plan.Flipped(); Warp.Of(site)?.Bend(plan); Sides.Lay(site, plan); return plan.tracks.Where(t => t.kind != Kind.Fixed).ToDictionary(t => t.name, t => t.p.Where((_, i) => i % 2 == 0 || i == t.Count - 1).ToArray()); }
             // The roads go on from there whatever the ramps do.
             var r = new Dictionary<string, V[]>(); site = Warp.Laid(site, true); foreach (var h in new[] { site.a, site.b }) if (h != null) foreach (int side in new[] { 1, -1 }) r[h.middle.name + (side > 0 ? "+" : "-")] = h.middle.Beside("", side * h.gap / 2, false).p; if (site.road != null) r["road"] = site.road.p; return r;
         }
@@ -209,14 +257,19 @@ namespace RampSolver
         {
             var good = search.good; var knobs = search.knobs;
             // A post on a road is refused by the game: any plan without one is better, and the search goes on for it.
-            if (!search.recipe.drawn && b.plan.score < search.least) { b.plan.onRoads = b.bad; if (b.bad > 0) b.plan.score += kBad + b.bad; if (b.corners != 0) b.plan.score += kTight * b.corners; }
+            if (!search.recipe.drawn && b.plan.score < search.least) { b.plan.onRoads = b.bad; if (b.bad > 0) b.plan.score += kBad + b.bad * (search.site.onGround ? kLift : 1); if (b.corners != 0) b.plan.score += kTight * b.corners; }
             for (int i = 0; i < knobs.Length; i++) b.plan.used[knobs[i].name] = at[i];
             foreach (var x in b.plan.lies) b.plan.used[x.Key] = x.Value;
             foreach (var g in search.site.given) if (knobs.Any(k => g.Key.StartsWith(k.name + "@", StringComparison.Ordinal))) b.plan.used[g.Key] = g.Value[0];
             int place = good.FindIndex(x => x.Key > b.plan.score); good.Insert(place < 0 ? good.Count : place, new KeyValuePair<double, double[]>(b.plan.score, at));
-            if (b.plan.score >= search.least) return false;
+            if (b.plan.score >= search.least) return false; if (search.site.onGround && b.plan.low && b.plan.Raised() > kRaisedFrom) b.plan.onRoads += (int)Math.Ceiling(b.plan.Raised()); // so the search goes on for one that leaves it
             Volatile.Write(ref search.least, b.plan.score); seen?.Invoke(b.plan); r.plans.Insert(0, b.plan); if (r.plans.Count > 5) r.plans.RemoveAt(5); return true;
         }
+
+        /// <summary>There a joint or a post that the game may refuse counts as so many metres: such a shape is thrown away in the end, and the old road came to lie on top.</summary>
+        private const int kRefused = 100;
+        /// <summary>What a metre counts that a road which is there goes up, where the player only points at a place: more than staying near the size of the beginning (see kStay). Otherwise a short interchange that raised a highway by 11 m won over a longer one that raised it by 6.</summary>
+        private const double kLift = 40;
 
         /// <summary>For each size that should stay near a value: the value, and one over how far the size goes. Null without any.</summary>
         private static KeyValuePair<double, double>[] Wishes(Site site, Recipe recipe, Knob[] knobs)
@@ -229,10 +282,10 @@ namespace RampSolver
         /// Each size by itself a little further from its wish, all others as they were wished for, and then further and further. Often one size is what stops a change, and one that goes on finds that in a few tries.
         /// ends: the numbers of the tries before which all steps of one length are through. The first try of all has every size as it was wished for.
         /// </summary>
-        private static List<double[]> Rungs(Knob[] knobs, KeyValuePair<double, double>[] wishes, out int[] ends)
+        private static List<double[]> Rungs(Knob[] knobs, KeyValuePair<double, double>[] wishes, double[] steps, out int[] ends)
         {
             var r = new List<double[]>(); var after = new List<int>(); var wish = knobs.Select((k, i) => wishes[i].Value > 0 ? Math.Max(k.from, Math.Min(k.to, wishes[i].Key)) : k.usual).ToArray();
-            double last = 0; foreach (double part in s_Rungs)
+            double last = 0; foreach (double part in steps)
             {
                 for (int i = 0; i < knobs.Length; i++) if (wishes[i].Value > 0 && !knobs[i].whole) foreach (int way in new[] { 1, -1 }) { double v = Math.Max(knobs[i].from, Math.Min(knobs[i].to, wish[i] + way * part / wishes[i].Value)); if (Math.Abs(v - wish[i]) <= last / wishes[i].Value + 0.001) continue; var at = wish.ToArray(); at[i] = v; r.Add(at); }
                 after.Add(r.Count + 1); last = part;
@@ -244,10 +297,10 @@ namespace RampSolver
         /// <summary>So near the size that was asked for, as a part of it, is there.</summary>
         private const double kSized = 0.01;
         /// <summary>How long those steps are, as parts of how far a size goes.</summary>
-        private static readonly double[] s_Rungs = { 0.05, 0.1, 0.17, 0.27, 0.4, 0.6 };
+        private static readonly double[] s_Rungs = { 0.05, 0.1, 0.17, 0.27, 0.4, 0.6 }, s_Far = { 0.05, 0.1, 0.17, 0.27, 0.4, 0.55, 0.7, 0.85, 1 };
 
         /// <summary>Takes the best plan back towards the values that were wished for, one size after the other, each as far as it goes. What the search moved without need is as before then.</summary>
-        private static void Back(Search search, Answer r, Action<Plan> seen, Func<bool> stop)
+        private static void Back(Search search, Answer r, Action<Plan> seen, Func<bool> stop, IPass pass)
         {
             for (int round = 0; round < kBack; round++)
             {
@@ -255,10 +308,10 @@ namespace RampSolver
                 foreach (int i in Enumerable.Range(0, search.knobs.Length).OrderByDescending(i => search.Away(search.good[0].Value, i)).ToList())
                 {
                     double part = 1; var from = search.good[0].Value; if (search.Away(from, i) < kThere) continue;
-                    for (int n = 0; n < kHalves && !(stop != null && stop()); n++, part /= 2)
+                    for (int n = 0; n < kHalves && !(stop != null && stop()) && pass?.Enough != true; n++, part /= 2)
                     {
                         if (search.knobs[i].whole && n > 0) break; var at = from.ToArray(); at[i] = Math.Round(from[i] + (search.wishes[i].Key - from[i]) * part, 3); r.tried++;
-                        var b = search.Try(at, 0); if (b.crash != null || b.fault != null || b.late || b.why != null || !Keep(search, r, at, b, seen)) continue;
+                        var b = search.Try(at, 0); bool best = b.crash == null && b.fault == null && !b.late && b.why == null && Keep(search, r, at, b, seen); if (!b.late) pass?.Tried(at, b.why, b.why == null ? null : Plain(b.why), b.plan, best); if (!best) continue;
                         any = true; from = at; if (part == 1) break;
                     }
                 }
@@ -301,8 +354,9 @@ namespace RampSolver
                     if (wishes != null) { double far = Math.Min(1, (n + 1) / (tries * kLook)); for (int i = 0; i < at.Length; i++) if (wishes[i].Value > 0 && !knobs[i].whole) at[i] = wishes[i].Key + (at[i] - wishes[i].Key) * far; } }
                 else
                 {
-                    var from = good[left < kLast ? 0 : random.Next(ref place, Math.Min(good.Count, kFew))].Value; double near = kNear * left + 0.03; at = from.ToArray(); int sure = random.Next(ref place, at.Length);
-                    for (int i = 0; i < at.Length; i++) if ((i == sure || random.Next(ref place) < kSome) && !knobs[i].whole) at[i] = Math.Max(knobs[i].from, Math.Min(knobs[i].to, from[i] + (random.Next(ref place) - 0.5) * 2 * near * (knobs[i].to - knobs[i].from)));
+                    var from = good[left < kLast ? 0 : random.Next(ref place, Math.Min(good.Count, kFew))].Value; double near = kNear * left + 0.03; at = from.ToArray(); int late = Array.FindIndex(knobs, k => k.name == Crossings.kEntries), sure = random.Next(ref place, at.Length - (late < 0 ? 0 : 1)); if (late >= 0 && sure >= late) sure++;
+                    // Whether entries are shared is never looked for, and it came later than the others: without it here the types have the shapes that they had before.
+                    for (int i = 0; i < at.Length; i++) if (i != late && (i == sure || random.Next(ref place) < kSome) && !knobs[i].whole) at[i] = Math.Max(knobs[i].from, Math.Min(knobs[i].to, from[i] + (random.Next(ref place) - 0.5) * 2 * near * (knobs[i].to - knobs[i].from)));
                 }
                 // With no more digits than the answer tells, the same sizes give the same plan again.
                 return at.Select(v => Math.Round(v, 3)).ToArray();
@@ -332,13 +386,13 @@ namespace RampSolver
                         // One way more for a street, and for a highway over a street that bends as a whole: it is bent first, and the interchange laid beside it. For some types with a street that is the first one.
                         if (way == Warp.kWays - 1 && !street && !curved) break; bool all = curved && way == Warp.kWays - 1, laid = all || street && way == (recipe.squarely ? 0 : Warp.kWays - 1); site = laid ? Warp.Laid(this.site, all) : this.site; inner = !laid ? this.inner : site.flipped ? site.Turned() : site;
                         var b = recipe.build(inner, Get); string tight = b.why; if (site.lenient && b.plan == null) b = recipe.build(Nearest.Tight(inner), Get); if (site.flipped && b.plan != null) { b.plan = b.plan.Flipped(); b.plan.mirror = true; }
-                        if (b.plan != null) { b.plan.type = recipe.name; b.plan.bends = street && recipe.squarely ? Math.Max(0, way - 1) : way; b.plan.legsBend = this.site.bends.Count > 0; if (all) b.plan.malus += kUneven; b.plan.hurry = site.hurry; b.plan.tighter = site.tighter; b.plan.order = site.swapped; if (!site.Star) foreach (var h in new[] { site.a, site.b }) if (h != null && !b.plan.legs.Any(x => x.middle.name == h.middle.name)) b.plan.legs.Add(h); if (b.plan.roadEnds.Count == 0) b.plan.roadEnds.AddRange(site.roadEnds); }
+                        if (b.plan != null) { b.plan.type = recipe.name; b.plan.bends = street && recipe.squarely ? Math.Max(0, way - 1) : way; b.plan.legsBend = this.site.bends.Count > 0 || this.site.sides.Count > 0; if (all) b.plan.malus += kUneven; b.plan.hurry = site.hurry; b.plan.tighter = site.tighter; b.plan.order = site.swapped; if (!site.Star) foreach (var h in new[] { site.a, site.b }) if (h != null && !b.plan.legs.Any(x => x.middle.name == h.middle.name)) b.plan.legs.Add(h); if (b.plan.roadEnds.Count == 0) b.plan.roadEnds.AddRange(site.roadEnds); foreach (var s in site.sides) if (s.into != null && Sides.Is(s.end)) b.plan.sideEnds[s.end] = s.into; }
                         if (site.lenient && b.plan != null)
                         {
                             if (b.plan.faults == null) b.plan.faults = new List<Fault>(); b.plan.Note(tight, 4); b.plan.Note(slanted, 1 + slant / 5);
-                            l.why = Nearest.Judge(site, recipe, b.plan, flips);
+                            l.why = Nearest.Judge(site, recipe, b.plan, flips); if (l.why == null && b.plan.winds) b.plan.Note(Spiral.Under(site, b.plan), 6);
                         }
-                        else l.why = b.why ?? Judge(site, recipe, b.plan, flips);
+                        else l.why = b.why ?? Judge(site, recipe, b.plan, flips) ?? Widen.Lay(b.plan) ?? (b.plan.winds ? Spiral.Under(site, b.plan) : null);
                         if (way == 0) first = l.why; if (way == 0 || l.why == null) l.plan = b.plan; if (!street && b.plan?.warped != true && !(curved && b.plan != null)) break; // it failed before anything was bent, or has too little room: it would again
                     }
                     l.why = l.why == null ? null : first;
@@ -351,7 +405,8 @@ namespace RampSolver
                 {
                     // The size that was asked for is a wish. What comes nearest to it is best, and where it does not fit there is still a plan.
                     l.plan.across = l.plan.Across(ahead); if (wanted > 0) l.plan.score += kSize * Math.Abs(Math.Log(l.plan.across / wanted)); if (wishes != null) for (int i = 0; i < at.Length; i++) l.plan.score += kStay * Away(at, i);
-                    if (!recipe.drawn && l.plan.score < Volatile.Read(ref least)) { var bits = Bits(l.plan); l.bad = OnRoads(bits); l.corners = site.tighter || recipe.name.StartsWith("Single point", StringComparison.Ordinal) || recipe.name == "Diverging diamond" ? Corners.Tight(bits.bits) : 0; if (site.tighter && bits.bits.Any(x => x.off > kBeside)) l.corners += kBad / kTight; }
+                    if (site.onGround && Grounded(recipe) && l.plan.low) l.plan.score += kMetre * ((wanted > 0 ? Math.Abs(l.plan.across - wanted) : l.plan.across) + Costs(l.plan.Raised(), l.plan.OnWalls()));
+                    if (!recipe.drawn && l.plan.score < Volatile.Read(ref least)) { var bits = Bits(l.plan); Count(l.plan, recipe); l.bad = ((recipe.joins == Spiral.kJoins ? Spiral.Faults(bits) : OnRoads(bits)) + l.plan.weak) * (site.onGround ? kRefused : 1) + (site.onGround ? l.plan.aloft + (l.plan.air > l.plan.AirMost || Grounded(recipe) && l.plan.TooSteep() ? kRefused : 0) /* red in the end, see Planner.Red */ : 0); l.corners = site.tighter || recipe.name.StartsWith("Single point", StringComparison.Ordinal) || recipe.name == "Diverging diamond" ? Corners.Tight(bits.bits) : 0; if (site.tighter && bits.bits.Any(x => x.off > kBeside)) l.corners += kBad / kTight; }
                 }
                 catch (Exception e) { l.crash = e; }
                 return l;
@@ -385,7 +440,7 @@ namespace RampSolver
                 double floor = k.name == "loop_radius" ? site.limits.loop : k.name.EndsWith("_radius", StringComparison.Ordinal) && k.name != "ring_radius" && !k.street ? site.limits.ramp : 0; string rule = k.name == "loop_radius" ? "least_loop_radius" : "least_ramp_radius";
                 bool all = k.gives && (site.given.ContainsKey(Settings.kSize) || site.limits.layers > 0 || site.limits.RampLanes > 1 || site.given.Keys.Any(n => n.StartsWith(Stack.kLevel + "@", StringComparison.Ordinal))), keeps = k.preset && !all; double usual = k.usual, from = keeps ? usual : site.tighter ? k.Tightest : all ? k.least : k.from, to = keeps ? usual : k.high > 0 && !all ? k.high : k.to;
                 if (k.name == "road_over" && site.limits.layers > 0) { usual = Layers.FirstOver(site.limits.layers) ? 0 : 1; if (site.given.TryGetValue(k.name, out var o) && (o[0] > usual || o[o.Length - 1] < usual)) { why = $"road_over {o[0]:0} does not go with layers {site.limits.layers:0}: leave one of them out"; return null; } r.Add(new Knob(k.name, usual, usual, usual, k.about) { whole = true }); continue; }
-                if (site.given.TryGetValue(k.name, out var g))
+                if (site.given.TryGetValue(k.name, out var g) || k.name == Crossings.kEntries && site.given.TryGetValue(Crossings.kExits, out g))
                 {
                     from = g[0]; to = g[g.Length - 1]; usual = g.Length == 3 ? g[1] : (from + to) / 2;
                     if (k.whole)
@@ -410,7 +465,7 @@ namespace RampSolver
         private const double kTight = 8;
 
         /// <summary>The pieces of a plan. Cutting it moves some of its ends, so it is done with a copy: the mirror of its mirror, as in the mirror itself some cuts fall elsewhere.</summary>
-        private static Pieces Bits(Plan plan) { var copy = plan.Flipped().Flipped(); Levels.Again(copy); return new Pieces(copy); }
+        internal static Pieces Bits(Plan plan) { var copy = plan.Flipped().Flipped(); Levels.Again(copy); return new Pieces(copy); }
 
         /// <summary>Fills the dips of a plan that is about to be built: see Arch. builds: whether a copy of the plan as it is then can be built. When it can't, the plan stays as it was.</summary>
         internal static void Smoother(Plan plan, Recipe recipe, Func<Plan, bool> builds)
@@ -421,7 +476,7 @@ namespace RampSolver
         }
 
         /// <summary>How many posts would stand on a road.</summary>
-        private static int OnRoads(Pieces bits) { int n = 0; foreach (var p in PostList.Of(bits, 0)) if (p.room < 0) n++; return n; }
+        internal static int OnRoads(Pieces bits) { int n = 0; foreach (var p in PostList.Of(bits, 0)) if (p.room < 0) n++; return n; }
 
         /// <summary>By how many metres it did not fit, or 0. Of the same reason with other numbers the nearest miss is told: it says how much has to change.</summary>
         internal static double Miss(string why) { var m = System.Text.RegularExpressions.Regex.Match(why, @"(\d+) m too (short|little)"); return m.Success ? double.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) : 0; }
@@ -429,31 +484,88 @@ namespace RampSolver
         /// <summary>Reasons that only differ in their numbers count as one.</summary>
         internal static string Plain(string why) => System.Text.RegularExpressions.Regex.Replace(why, @"\d+(\.\d+)?", "#");
 
+        /// <summary>Notes the joints that the game may refuse, and how far the whole stands above the land. The search does it only for plans that could become the best, so the others of an answer get it at the end:
+        /// one that nobody had counted passed for one on the ground, and was taken though it stood 10 m up.</summary>
+        internal static void Count(Plan p, Recipe recipe)
+        {
+            if (p.counted) return; p.counted = true; p.weak = recipe.joins == "road" ? (int)Math.Ceiling(Levels.Splits(p)) : 0; p.aloft = Grounded(recipe) ? (int)Math.Ceiling(Levels.Aloft(p)) : 0; p.air = Grounded(recipe) ? Levels.Aloft(p, true) : 0;
+        }
+
+        /// <summary>By how many metres an interchange with a street raises the highway that is there, or 0.</summary>
+        internal static double Lifts(Plan p, Recipe recipe) { double r = Grounded(recipe) ? p.Raised() : 0; return r > kRaisedFrom ? r : 0; }
+
+        /// <summary>Types whose lower road is to lie on the ground wherever one of its sizes allows that. See Levels.Aloft.</summary>
+        internal static bool Grounded(Recipe recipe) => recipe != null && recipe.joins == "road" && !recipe.drawn;
+        /// <summary>Whether that is the one with a single junction in the middle, which can have either road on top and has starts of its own.</summary>
+        private static bool Single(Recipe recipe) => IsSingle(recipe.name, null);
+        internal static bool IsSingle(string type, string other) => type?.TrimStart('=') == "Single point (SPUI)" || other == "Single point (SPUI)";
+        /// <summary>
+        /// What it counts that a road which is there is raised, in metres that the interchange may be larger instead: 25 for each metre up to 3, which is an embankment, and 1 for each metre of road that stands higher than that, on walls. Up to kRaisedFrom counts
+        /// nothing, so a few decimetres never cost a longer interchange (R, 30 December 2026: "raising the whole thing up by 5-6 meters on concrete blocks looks really bad", and "that cannot entail raising the whole road").
+        /// </summary>
+        internal static double Costs(double raised, double walls) => raised <= kRaisedFrom ? 0 : 25 * Math.Min(raised, kBank) + walls + (walls > kWalls ? kRed : 0);
+        /// <summary>Up to here an embankment, and more than this many metres of the road on walls is no way out: such a shape is red. See Planner.Red.</summary>
+        internal const double kBank = 3, kWalls = 100;
+        /// <summary>A shape that is red in the end counts as so many metres larger, so it never wins over a good one of any size.</summary>
+        private const double kRed = 5000;
+        /// <summary>So much of the score is a metre of size, where a raised road is weighed against it.</summary>
+        private const double kMetre = 1.6;
+
+        /// <summary>
+        /// The heights of a Single point whose new street passes over a highway or avenue that is there, with that one exactly as high as it is. False where that has no room. Each way to it first with the usual ramps, unless the highway itself is so steep that they
+        /// would hardly get away from it, and then with steeper ones. The usual heights only ever push roads up, and on a highway that falls they raised it by 6 to 24 m for hundreds of metres (R, 30 December 2026: "it does it on highways too").
+        /// </summary>
+        private static bool Pin(Site site, Recipe recipe, Plan p, IReadOnlyList<string> order, Func<string> climb)
+        {
+            if (!Grounded(recipe) || !p.low || p.real != null || p.faults != null || p.limits.layers > 0 || !p.tracks.Any(Plan.Stays) || p.tracks.Any(t => t.kind == Kind.Road && t.floor != null)) return false;
+            double usual = p.limits.rampSlope, steep = p.Steepness(), more = Math.Min(kSteepest, Math.Max(kFollow, steep + kFast)); var tries = new List<double>(); if (usual - steep >= kAway - 0.005 || site.slopesGiven) tries.Add(0);
+            if (!site.slopesGiven) { if (more > usual) tries.Add(more); if (p.limits.avenue && more < kAvenue) tries.Add(kAvenue); double most = Math.Min(kSteepest, steep + kAvenue); if ((site.steep || !Single(recipe)) && most > Math.Max(usual, more) + 0.001) tries.Add(most); }
+            p.pinned = true; foreach (double x in tries) { p.follow = x; p.order = order; p.rough = null; string no = climb(); double split = no == null ? Levels.Splits(p) : 0; if (split > 0.01) no = FormattableString.Invariant($"split {split:0.0}"); s_Pins?.Invoke(FormattableString.Invariant($"{(x > 0 ? x : usual) * 100:0} %: {no ?? "stays"}")); if (no == null) return true; }
+            // Where it has to be raised, steeper ramps raise it less: on a fall of 8 % by 6 instead of 13 m.
+            p.pinned = false; p.follow = steep >= kFalls && !site.slopesGiven ? more : 0; p.order = order; p.rough = null; return false;
+        }
+        /// <summary>For checks: why a highway could not keep its line.</summary>
+        internal static Action<string> s_Pins;
+        /// <summary>How steep the ramps may be then: at least, by how much steeper than the highway with the usual ones and with these, from which fall of the highway on also where it is raised, at most, and at an avenue.</summary>
+        private const double kFollow = 0.08, kAway = 0.04, kFast = 0.06, kFalls = 0.025, kSteepest = 0.12, kAvenue = 0.1;
+        /// <summary>From so many metres on a highway that is there counts as raised.</summary>
+        internal const double kRaisedFrom = 0.8;
+
         /// <summary>What a joint counts that the game would most likely refuse: more than anything a good plan has.</summary>
         internal const double kSplit = 40;
 
         /// <summary>Checks a plan and gives it its score, or says what is wrong with it.</summary>
         public static string Judge(Site site, Recipe recipe, Plan p, int flips)
         {
+            if (p.winds) return Spiral.Judge(site, p);
             foreach (var m in p.mouths)
             {
+                // A two-way highway needs a piece that goes on behind the last ramp. One in each direction gets it with its extra lane.
+                if (m.host.both && m.host.kind == Kind.Main && m.host.floor == null && m.side != Side.On && Math.Min(m.station - m.host.first, m.host.Last - m.station) < kBehind && Stumps.At(p, m.host, m.station < 0 ? -1 : 1) == null) return $"{m.ramp.name} would need {m.host.name} to be longer";
                 if (m.side == Side.On || m.station >= m.host.first - 1 && m.station <= m.host.Last + 1) continue; var to = Stumps.At(p, m.host, m.station < 0 ? -1 : 1);
                 return to == null ? $"{m.ramp.name} would need {m.host.name} to be longer" : FormattableString.Invariant($"{m.host.name} is {Math.Max(m.host.first - m.station, m.station - m.host.Last):0} m too short for {m.ramp.name}: the interchange needs more room before the highway {to.stump.id}");
             }
             Whole.Meet(p); string both = Whole.Wrong(p) ?? Whole.Near(p); if (both != null) return both; p.Mate();
-            bool weaves = p.weaves ?? recipe.weaves, back = false; var turns = p.carried.Count > 0 ? new RightTurns(p, site.moving ? site.aside : site.aside * 1.2, weaves, site.loose) : null; string why = turns?.Aside(); if (why != null) return why;
-            if (p.legsBend) Warp.Measure(p); var warp = Warp.Of(site); if (warp != null) { p.warped = true; why = warp.Bend(p); if (why != null) return why; p.Mate(); why = Stumps.Short(p); if (why != null) { p.warped = false; return why; } turns = null; } // from here on all lies where it will be
+            bool weaves = p.weaves ?? recipe.weaves, back = false; var turns = p.carried.Count > 0 ? new RightTurns(p, site.moving ? site.aside : site.aside * 1.2, weaves, site.loose, site.still) : null; string why = turns?.Aside(); if (why != null) return why;
+            if (p.legsBend) Warp.Measure(p); var warp = Warp.Of(site); if (warp != null) { p.warped = true; why = warp.Bend(p); if (why != null) return why; p.Mate(); why = Stumps.Short(p); if (why != null) { p.warped = false; return why; } turns = null; } why = Sides.Lay(site, p); if (why != null) return why; if (site.sides.Any(s => s.into != null)) { why = Stumps.Short(p); if (why != null) return why; } // from here on all lies where it will be
             // Whatever way they came to it: a change of a good, even shape doesn't end with an uneven one.
             Func<bool> uneven = () => site.alike && !site.loose && Crossings.Differ(recipe.name, p.turns.Values); if (uneven()) return kUneven;
             if (!weaves) { string w = Weaves(p); if (w != null) return w; }
-            Func<string> climb = () => Levels.Solve(p, flips) ?? Stumps.Reached(p) ?? Spans(p); var order = p.order; why = climb();
+            Func<string> climb = () => Levels.Solve(p, flips) ?? Stumps.Reached(p) ?? Spans(p); var order = p.order; bool stays = Pin(site, recipe, p, order, climb); if (!stays && site.holds) return "the highway that is there would have to be raised"; if (!stays) why = climb();
             // What stops it can be a right turn. Then the others go without them, and those find their own way between.
-            if (why != null && turns != null) { p.order = order; turns.Out(); why = climb(); back = true; } if (why != null) return why;
-            foreach (var t in p.tracks) { double past = p.Past(t); if (past > 0) return FormattableString.Invariant($"the road that is there would be built anew {Math.Ceiling(past):0} m past the ring"); }
+            if (stays) why = null; if (why != null && turns != null) { p.order = order; turns.Out(); why = climb(); back = true; } if (why != null) return why;
+            if (p.Hurry()) { p.order = order; if (climb() != null) { p.sooner = null; p.order = order; why = climb(); if (why != null) return why; } }
+            // A highway that is there and was raised to just where the game begins a bridge: it refuses the joints there, whatever the size (R, 30 December 2026: "more issues placing SPUIs down"). Lower isn't possible, as heights begin on the ground and go up only as far as the ramps
+            // need it. So up a little more, until the whole joint is a bridge. Only when an interchange is placed, and where that has no room all stays as it was.
+            if (!stays && site.firstFit && !site.moving && Single(recipe) && p.real == null && Levels.Clearable(p))
+            {
+                double split = Levels.Splits(p); if (split > 0) { p.clears = true; p.order = order; if (climb() != null || Levels.Splits(p) >= split - 0.01) { p.clears = false; p.order = order; why = climb(); if (why != null) return why; } }
+            }
+            if (p.Passes()) p.malus += Plan.kPastCost * p.tracks.Max(t => p.Past(t));
             foreach (var t in p.tracks) { double lacks = Math.Max(p.Lacks(t), p.Short(t)); if (lacks > 0) return FormattableString.Invariant($"the road that is there is {Math.Ceiling(lacks):0} m too short: it has to come down again before its next junction"); }
             if (back) { why = turns.Back(); if (why != null) return why; if (uneven()) return kUneven; p.Mate(); }
             // Rounding the heights where roads part can make a slope steeper than it was solved.
-            foreach (var t in p.tracks) if (t.kind != Kind.Fixed && !t.level) for (int i = 1; i < t.Count; i++) if (Math.Abs(t.y[i] - t.y[i - 1]) > p.Rise(t, i) + 0.015 * t.step) return FormattableString.Invariant($"too steep: {t.name} climbs {Math.Abs(t.y[i] - t.y[i - 1]) / t.step * 100:0.0}% at {t.p[i]}");
+            foreach (var t in p.tracks) if (t.kind != Kind.Fixed && !t.level && !(p.pinned && Plan.Stays(t))) for (int i = 1; i < t.Count; i++) if (Math.Abs(t.y[i] - t.y[i - 1]) > p.Rise(t, i) + 0.015 * t.step) return FormattableString.Invariant($"too steep: {t.name} climbs {Math.Abs(t.y[i] - t.y[i - 1]) / t.step * 100:0.0}% at {t.p[i]}");
             if (p.legsBend) { why = Warp.Sharp(p, true); if (why != null) return why; }
             // Only where a road crosses: a turbine or stack can get hundreds of metres longer for it.
             if (recipe.joins == "road") p.malus += kSplit * Levels.Splits(p);
@@ -549,6 +661,7 @@ namespace RampSolver
             return r.ToArray();
         }
 
+        private const double kBehind = 30;
         /// <summary>A bridge needs a place for a pillar at least every so many metres, and none may stand on a road below.</summary>
         internal static string Spans(Plan p)
         {

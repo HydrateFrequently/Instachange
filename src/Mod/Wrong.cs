@@ -18,6 +18,10 @@ namespace Instachange
 
         /// <summary>What the game marks in the preview, by its names for errors.</summary>
         partial void Kinds(ref List<string> kinds);
+        /// <summary>Where it marks a shape that it can't make.</summary>
+        partial void Folded(ref List<V> at);
+        /// <summary>So near such a mark a bridge that begins at a ramp is what it means.</summary>
+        private const double kMeant = 40;
         private Reason m_GameSays, m_LiveSays;
         private Drawn m_GameOf, m_LiveOf;
         private int m_GameAt;
@@ -40,7 +44,9 @@ namespace Instachange
         private Reason TheGame(Drawn plan)
         {
             if (plan == null || !Shown || m_Frames < kSaid) return null; if (GetAllowApply()) return plan.joined || m_Dragged != null ? null : Reason.Loose;
-            if (plan != m_GameOf || m_Frames >= m_GameAt) { m_GameOf = plan; m_GameAt = m_Frames + kLook; var kinds = new List<string>(); Kinds(ref kinds); m_GameSays = Reason.Game(kinds); GameMarks = kinds.Count > 0; } return m_GameSays;
+            if (plan != m_GameOf || m_Frames >= m_GameAt) { m_GameOf = plan; m_GameAt = m_Frames + kLook; var kinds = new List<string>(); Kinds(ref kinds); m_GameSays = Reason.Game(kinds); GameMarks = kinds.Count > 0;
+                // It marks the same joint as two roads that overlap too, so this comes before the others.
+                if (plan.weak.Count > 0) { var at = new List<V>(); Folded(ref at); if (at.Any(x => plan.weak.Any(w => (w - x).Length < kMeant))) m_GameSays = Reason.Bridge(m_GameSays); } } return m_GameSays;
         }
         /// <summary>The game names its errors beside the mouse itself. Whether it does so now.</summary>
         internal bool GameMarks { get; private set; }
@@ -63,7 +69,7 @@ namespace Instachange
 
         private const string kType = "type:", kFix = "fix:";
         /// <summary>Numbers of the panel that are no settings of the solver. Every other name is one of those.</summary>
-        private static readonly string[] s_Own = { "size", "angle", "gap", "lanes", "roadLanes", "bend", "secondBend", "spokes" };
+        private static readonly string[] s_Own = { "size", "angle", "gap", "highway", "lanes", "roadLanes", "bend", "secondBend", "spokes" };
 
         /// <summary>The number that was changed last, and what it was when the shape was good, or null.</summary>
         private string m_By; private double? m_From;
@@ -87,29 +93,36 @@ namespace Instachange
                 case "angle": least = choice.LeastAngle; most = choice.MostAngle; return true;
                 case "gap": least = choice.LeastGap(m_Aim); most = 80; return true;
                 case "lanes": least = choice.LeastLanesAt(m_Aim); most = choice.MostLanesAt(m_Aim); return true;
+                case "highway": least = 0; most = Widths.Count - 1; return most > 0;
                 case "roadLanes": least = 1; most = Choice.kRoads.Length; return true;
                 case "bend": case "secondBend": most = choice.MostBend; least = -most; return true;
                 case "spokes": least = choice.LeastSpokes; most = Choice.kMostSpokes; return true;
                 default: return false;
             }
         }
-        private bool Whole(string name) => name == "lanes" || name == "roadLanes" || name == "spokes" || RowOf(name) is Row r && r.unit == "";
+        private bool Whole(string name) => name == "highway" || name == "lanes" || name == "roadLanes" || name == "spokes" || RowOf(name) is Row r && r.unit == "";
 
         private double? Value(string name)
         {
             switch (name)
             {
-                case "size": return choice.Across ?? Last?.across; case "angle": return choice.angle; case "gap": return choice.GapAt(m_Aim); case "lanes": return choice.LanesAt(m_Aim); case "roadLanes": return choice.roadLanes; case "bend": return choice.bend; case "secondBend": return choice.secondBend; case "spokes": return choice.spokes;
+                case "size": return choice.Across ?? Last?.across; case "angle": return choice.angle; case "gap": return choice.GapAt(m_Aim); case "highway": return WidthAt; case "lanes": return choice.LanesAt(m_Aim); case "roadLanes": return choice.roadLanes; case "bend": return choice.bend; case "secondBend": return choice.secondBend; case "spokes": return choice.spokes;
                 default: return choice.Fixed(name, out double v) || Last != null && Last.used.TryGetValue(name, out v) ? v : RowOf(name) is Row r && Sheet.IsGeneral(name) ? choice.Unset(r) : (double?)null;
             }
         }
+
+        /// <summary>What the highway can be here, from the smallest to the largest, and which of them it is.</summary>
+        internal IReadOnlyList<Width> Widths => m_Aim != null ? m_Aim.widths : m_AllWidths ?? (m_AllWidths = Width.All(new City(MainThreadSystem.Instance)));
+        private IReadOnlyList<Width> m_AllWidths;
+        internal int WidthAt { get { var all = Widths; if (m_Aim?.width != null) return Math.Max(0, all.ToList().IndexOf(m_Aim.width)); int i = all.ToList().FindIndex(w => choice.one != null ? w.one == choice.one : w.one == null && w.more == choice.lanes); return Math.Max(0, i); } }
+        private void Widen(int to) { var all = Widths; if (all.Count > 0) choice.SetWidth(all[Math.Max(0, Math.Min(all.Count - 1, to))], m_Aim); }
 
         /// <summary>Only for a question: sets a number in the choice and nothing else.</summary>
         private void Give(string name, double v)
         {
             switch (name)
             {
-                case "size": choice.Size(v); break; case "angle": choice.angle = v; break; case "gap": choice.gap = v; break; case "lanes": choice.SetLanes((int)v, m_Aim); break; case "roadLanes": choice.roadLanes = (int)v; break; case "spokes": choice.spokes = (int)v; break;
+                case "size": choice.Size(v); break; case "angle": choice.angle = v; break; case "gap": choice.gap = v; break; case "highway": Widen((int)v); break; case "lanes": choice.SetLanes((int)v, m_Aim); break; case "roadLanes": choice.roadLanes = (int)v; break; case "spokes": choice.spokes = (int)v; break;
                 case "bend": case "secondBend": choice.Bend(name == "secondBend", v); break; default: choice.Slide(name, v, Last, out _, Whole(name) ? 0 : Choice.kFine); break;
             }
         }
@@ -149,7 +162,7 @@ namespace Instachange
         private void Loosen()
         {
             var no = Wrong; if (Holding) return; string name = no.name; bool own = s_Own.Contains(name); Begin(own ? name : kFix + name); m_Exact = true; try { Give(name, no.value); } finally { m_Exact = false; }
-            choice.Size(choice.Across); m_Relax = false; End(); m_Typed = new Number { name = name, value = no.value, typed = true, last = true }; Change(); m_SetAt = Now; m_Span.Begin(Now); m_MovedAt -= kRest;
+            if (name == "highway" || name == "lanes") Repoint(); choice.Size(choice.Across); m_Relax = false; End(); m_Typed = new Number { name = name, value = no.value, typed = true, last = true }; Change(); m_SetAt = Now; m_Span.Begin(Now); m_MovedAt -= kRest;
         }
 
         /// <summary>A pull that goes no further, once the pointer rests: the size that it asks for is the number that doesn't fit.</summary>
@@ -183,7 +196,7 @@ namespace Instachange
         {
             var back = choice.Note(); var aim = m_Aim; var shown = Last; var ways = new List<Blame.Way>(); var steps = new List<Blame.Step>();
             // All that the player has not set may go anywhere in these questions, so what is found is what the numbers themselves stand in the way of.
-            Func<double, Action, JObject> ask = (to, change) => { try { if (name != null) Give(name, to); change?.Invoke(); choice.Size(choice.Across); var q = choice.AskOn(aim, shown, false, kEach); q["nearest"] = false; q["hurry"] = true; q["first_fit"] = true; return q; } finally { back(); } };
+            Func<double, Action, JObject> ask = (to, change) => { try { if (name != null) Give(name, to); change?.Invoke(); choice.Size(choice.Across); var q = choice.AskOn(name == "highway" || name == "lanes" ? Again : aim, shown, false, kEach); q["nearest"] = false; q["hurry"] = true; q["first_fit"] = true; return q; } finally { back(); } };
             foreach (var x in Others(name, why)) if (ways.Count < kWays) ways.Add(new Blame.Way { name = x.Key, question = ask(v, x.Value) });
             if (name != null && from is double f) for (int i = 1; i < kSteps; i++) { double to = f + (v - f) * i / kSteps; to = Whole(name) ? Math.Round(to) : Math.Round(to, name == "bend" || name == "secondBend" ? 2 : Math.Abs(v - f) < kSteps ? 1 : 0); if ((to - f) * (v - to) > 0 && (steps.Count == 0 || steps[steps.Count - 1].value != to)) steps.Add(new Blame.Step { value = to, question = ask(to, null) }); }
             // Everything that the answers need is read here: they come on another thread.

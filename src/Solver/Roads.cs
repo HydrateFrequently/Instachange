@@ -49,6 +49,8 @@ namespace RampSolver
                 new Knob("road_distance", 50, 64, 100, "from the crossing to where the right turns meet the road"),
                 new Knob("road_over", 0, 1, 1, "1: the road passes over the highway, 0: under it, with the junction on the ground") { whole = true }
             }, Single);
+            yield return Frontage.Make();
+            yield return Split.Make();
             var swap = New("Diverging diamond", "the road swaps sides on the bridge, so left turns meet no traffic", 65, 115, new[] { s_Reach, new Knob("road_distance", 85, 105, 160, "from the crossing to where the road swaps sides"), new Knob("cross_angle", 40, 45, 55, "degrees between the two directions where they swap") { least = 30 } }, Diverging); yield return swap;
         }
 
@@ -78,6 +80,8 @@ namespace RampSolver
             public Plan plan; public Track host, road; public int k;
             /// <summary>From the carriageway's direction to the left, to the road's.</summary>
             public double angle;
+            /// <summary>How wide the road is, in metres.</summary>
+            public double wide;
             public double Heading { get { road.At(0, out double h); return h; } }
             public V Right => V.Right(Heading);
             /// <summary>Where the carriageway is beside a place on the road so far before the crossing.</summary>
@@ -90,7 +94,7 @@ namespace RampSolver
         {
             var plan = site.Begin(type); var H = site.Carriageways(site.a, plan, 0); double t = 2 * kPi - site.Angle; var road = site.road;
             if (t > kPi) { road = Ends.Turned(road); t -= kPi; }
-            halves = new[] { new Half { plan = plan, host = H[0], road = road, angle = t, k = 0 }, new Half { plan = plan, host = H[1], road = Ends.Turned(road), angle = t, k = 1 } };
+            halves = new[] { new Half { plan = plan, host = H[0], road = road, angle = t, wide = site.roadWidth, k = 0 }, new Half { plan = plan, host = H[1], road = Ends.Turned(road), angle = t, wide = site.roadWidth, k = 1 } };
             foreach (string w in new[] { H[0].name, H[1].name }) { plan.ways.Add(w + " to road"); plan.ways.Add("road to " + w); }
             plan.low = true;
             return plan;
@@ -245,6 +249,11 @@ namespace RampSolver
             plan.Join(h.road.At(-start, out _), 38, new[] { "road", one, two }.Distinct().ToArray()); return null;
         }
 
+        /// <summary>From this width on a road is too wide for a loop that meets it at 40 degrees. Six lanes have 32 m, eight have 40.</summary>
+        private const double kWide = 36;
+        /// <summary>By so many degrees a loop with one corner turns at least.</summary>
+        private const double kMostlyRound = 198;
+
         /// <summary>One loop on a side of the highway, onto it or off it.</summary>
         private static string Loop(Plan plan, Half h, Func<string, double> k, double start, bool a, string loop)
         {
@@ -253,8 +262,12 @@ namespace RampSolver
             // It meets the road at an angle that a junction can have.
             // On a bent highway that can leave about half a turn, which only fits with a detour of kilometres: then another angle.
             var p = h.road.At(-start, out double along); double s = h.Beside(start) + (a ? -200 : 200); Track t = null; why = null; plan.later = true;
-            foreach (double meet in new[] { 40.0, 55, 25, 70 })
+            // The game refuses an eight-lane road at 40 degrees (30 of 30 in the owner's recordings of 29 December 2026, all 30 at 90 were taken). A six-lane road was taken at 40, and at 70 the joint cuts less off the loop than there.
+            // On a slant one of the two loops would turn by hardly more than half a turn for that, and a loop with one corner can't (5,000 tries, 30 December 2026): it takes the next angle that leaves enough, 48 degrees at 20 off square.
+            double turn = 180 + (a ? h.angle * 180 / kPi : 180 - h.angle * 180 / kPi);
+            foreach (double meet in h.wide > kWide ? new[] { 70.0, 62, 55, 48, 40, 25 } : new[] { 40.0, 55, 25, 70 })
             {
+                if (h.wide > kWide && meet > 40 && turn - meet < kMostlyRound) continue;
                 double way = along + (a ? -meet : meet) * kPi / 180; string no;
                 if (a) t = plan.Reach(loop, h.host, s, false, new[] { L(p, way + kPi) }, new[] { bend }, plan.limits.loop, 0.5, out no, Side.Right, new[] { -1.0 }, 170, false, 1);
                 else t = plan.Reach(loop, h.host, s, true, new[] { L(p, way) }, new[] { bend }, plan.limits.loop, 0.5, out no, Side.Right, new[] { -1.0 }, -170, false, 1);
@@ -287,6 +300,7 @@ namespace RampSolver
         /// Each exit ramp climbs beside the highway to a fork at its corner. The left turn ends alongside the road in the one node in the middle, the right
         /// turn goes on to the road further out. Ramps onto the highway are the same backwards.
         /// </summary>
+        internal const string kPosts = "the pillars in the middle would stand on the highway";
         private static Built Single(Site site, Func<string, double> k)
         {
             var plan = Begin(site, "Single point (SPUI)", out var halves); double j = k("road_distance"); string why; bool over = k("road_over") > 0.5;
@@ -296,7 +310,7 @@ namespace RampSolver
             double post = plan.limits.Post(road, road.lanes);
             if (over) foreach (var h in halves) foreach (double x in new[] { -post, post })
             {
-                V q = centre + V.Right(course) * x; if ((h.host.At(h.host.Nearest(q), out _) - q).Length - h.host.width / 2 < 1.8) return "the pillars in the middle would stand on the highway, because the road is wide and crosses on a slant: widen the gap between the directions of the highway, or put the road below it";
+                V q = centre + V.Right(course) * x; if ((h.host.At(h.host.Nearest(q), out _) - q).Length - h.host.width / 2 < 1.8) return kPosts + ", because the road is wide and crosses on a slant: widen the gap between the directions of the highway, or put the road below it";
             }
             foreach (var h in halves)
             {

@@ -25,8 +25,34 @@ namespace Instachange
         {
             var points = plan.Handles().Where(h => h.track != null && h.own != null && h.knob != Pull.kAside).GroupBy(h => h.track).ToDictionary(g => g.Key, g => string.Join(" ", g.Select(h => h.knob).Distinct().OrderBy(x => x, StringComparer.Ordinal)));
             var r = new List<Alike>(); if (!points.TryGetValue(ramp, out string mine)) return r; var line = Places(plan, ramp); if (line == null) return r;
-            foreach (string x in points.Where(p => p.Key != ramp && p.Value == mine && plan.can.Contains(p.Key)).Select(p => p.Key).OrderBy(x => x, StringComparer.Ordinal)) { var there = Places(plan, x); if (there != null) r.Add(Best(x, line, there)); }
+            foreach (string x in points.Where(p => p.Key != ramp && p.Value == mine && plan.can.Contains(p.Key) && Together(plan, ramp, p.Key)).Select(p => p.Key).OrderBy(x => x, StringComparer.Ordinal)) { var there = Places(plan, x); if (there != null) r.Add(Best(x, line, there)); }
             return r;
+        }
+
+        /// <summary>
+        /// Whether a plain pull at one takes the other one along. Two ramps of one size do, with one exception: where two highways cross with left turns of different kinds, the right turns come out short and long. A pull at a short one
+        /// leaves the long ones where they are, and the other way round (owner, 30 December 2026, about the Cloverstack: "it's an exception to the symmetry to make it more predictable when editing"; 31 December: also in Three flyovers
+        /// and a loop, Three loops and a flyover and what Ctrl and a click make). A size, "outer_distance@right2", is as good as the name of its ramp. used: the sizes of the plan, which say in which corners the loops are.
+        /// </summary>
+        public static bool Together(string type, IDictionary<string, double> used, string one, string two)
+        {
+            int a = Right(one), b = Right(two); if (a == 0 || b == 0 || a == b) return true; string lefts = Mixed.Lefts(type, used); return lefts == null || Kind(lefts, a) == Kind(lefts, b);
+        }
+        public static bool Together(Drawn plan, string one, string two) => Together(plan.type, plan.used, one, two);
+
+        /// <summary>
+        /// Of which of two kinds a right turn is. By the left turns and not by its length, so that it stays what it is however far it is pulled. The ramp around a loop is the long one. A single loop, or a single ramp of another kind among
+        /// flyovers and sweeps, makes the two longer that would share an end with it, and those are opposite each other. Measured in all mixes at 60 to 105 degrees: "rightskinds" in tests/Stage/Rights.cs.
+        /// </summary>
+        private static bool Kind(string lefts, int right)
+        {
+            char x = lefts.IndexOf('L') >= 0 ? 'L' : 'F'; int many = lefts.Count(l => l == x); if (many == 0 || many == 4) return false;
+            return many == 1 || many == 3 && x != 'L' ? right % 2 == 0 : lefts[4 - right] == x; // the first left turn lies in the corner of the fourth right turn, the second one in that of the third
+        }
+        /// <summary>The number of a right turn, or 0 for everything else.</summary>
+        private static int Right(string name)
+        {
+            const string kRight = "right"; int at = name.IndexOf('@') + 1; return string.CompareOrdinal(name, at, kRight, 0, kRight.Length) == 0 && int.TryParse(name.Substring(at + kRight.Length), out int n) && n >= 1 && n <= 4 ? n : 0;
         }
 
         private const int kPlaces = 8;

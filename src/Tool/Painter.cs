@@ -424,7 +424,7 @@ namespace Instachange
             for (int i = 0; i < plan.roads.Count; i++)
             {
                 var x = plan.roads[i]; var k = type(x.prefab); if (k == null || !k.road) continue; var l = new Laid { c = new Curved(x.curve[0], x.curve[1], x.curve[2], x.curve[3]), k = k, wide = k.highway ? 4 : 3, from = x.from, to = x.to, index = i }.Measure(); var lanes = new List<KeyValuePair<double, bool>>();
-                if (k.oneway) for (int j = 0; j < k.lanes; j++) lanes.Add(new KeyValuePair<double, bool>((j - (k.lanes - 1) / 2.0) * l.wide, false)); else foreach (int way in new[] { 1, -1 }) for (int j = 0; j < k.lanes / 2; j++) lanes.Add(new KeyValuePair<double, bool>(way * (left ? -1 : 1) * (k.Aside + (j - (k.lanes / 2 - 1) / 2.0) * l.wide), way < 0));
+                if (k.oneway) for (int j = 0; j < k.lanes; j++) lanes.Add(new KeyValuePair<double, bool>((j - (k.lanes - 1) / 2.0) * l.wide, false)); else foreach (int way in new[] { 1, -1 }) { int all = x.Lanes(k, way < 0); for (int j = 0; j < all; j++) lanes.Add(new KeyValuePair<double, bool>(way * (left ? -1 : 1) * (k.Beside(way < 0 != x.against) + (j - (all - 1) / 2.0) * l.wide), way < 0)); }
                 l.aside = lanes.Select(j => j.Key).ToArray(); l.back = lanes.Select(j => j.Value).ToArray(); roads.Add(l);
             }
             var nodes = roads.SelectMany(l => new[] { new { n = l.from, l, end = 0 }, new { n = l.to, l, end = 1 } }).GroupBy(e => e.n).OrderBy(g => g.Key).Select(g => new { g.Key, ends = g.Select(e => new KeyValuePair<Laid, int>(e.l, e.end)).ToList() }).ToList();

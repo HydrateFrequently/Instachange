@@ -25,6 +25,10 @@
 /* To the same right edge as the buttons above: the game keeps 16rem free there for its scroll bar. */
 .instachange-row { display: flex; flex-direction: row; align-items: center; height: 24rem; margin-right: -16rem; }
 .instachange-name { width: 120rem; font-size: var(--fontSizeXS); color: var(--textColor); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* What the highway looks like from above, between its name and its slider. */
+.instachange-pictured { display: flex; flex-direction: row; align-items: center; justify-content: space-between; padding-right: 5rem; box-sizing: border-box; }
+.instachange-road { width: 30rem; height: 20rem; }
+.instachange-road.instachange-turned { transform: scaleX(-1); }
 .instachange-slider { flex: 1; display: flex; flex-direction: row; align-items: center; margin: 0 8.6rem 0 5.1rem; }
 .instachange-slider.instachange-narrow { margin: 0 2rem; }
 .instachange-nudge { width: 17rem; height: 17rem; padding: 0; display: flex; align-items: center; justify-content: center; border-radius: 3.4rem; font-size: var(--fontSizeS); }
@@ -110,9 +114,12 @@
 .instachange-square { width: 44rem; height: 44rem; margin-right: 3rem; }
 /* The seven of a double roundabout have just room in one row. */
 .instachange-squares-many .instachange-square { width: 40rem; }
+/* Eight, as the Stack has: at 40rem the last one stood outside the panel (owner, 1 January 2027). The row is 301rem wide. */
+.instachange-squares-most .instachange-square { width: 35rem; }
 .instachange-square-button { width: 100%; height: 100%; box-sizing: border-box; padding: 0; border-radius: 3.4rem; overflow: hidden; display: flex; align-items: center; justify-content: center; }
 .instachange-square-button.instachange-on { background-color: var(--accentColorNormal); }
 .instachange-square-button img { width: 40rem; height: 40rem; }
+.instachange-squares-most .instachange-square-button img { width: 35rem; height: 35rem; }
 .instachange-mirror-x { transform: scale(-1, 1); }
 .instachange-mirror-y { transform: scale(1, -1); }
 .instachange-mirror-xy { transform: scale(-1, -1); }

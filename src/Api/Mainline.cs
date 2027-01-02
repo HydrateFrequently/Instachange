@@ -19,6 +19,8 @@ namespace Instachange
         public bool Both => ahead > 0;
         /// <summary>The lanes of a carriageway.</summary>
         public int lanes;
+        /// <summary>The lanes of each of its roads, like edges. At the ramps of the next interchange they are more.</summary>
+        public readonly List<int> counts = new List<int>();
         /// <summary>The direction of the line at each node, in the city. Only for such a highway.</summary>
         public readonly List<V> ways = new List<V>();
         /// <summary>Where something crosses it on its level: whether nothing else is at its first and at its last node, so that what is new may go on from there.</summary>
@@ -44,6 +46,11 @@ namespace Instachange
         public HashSet<Id> pass;
         /// <summary>The nodes that it shares with another highway that crosses it on its level: there it runs straight on. See Through.</summary>
         public Func<Id, bool> cross;
+        /// <summary>
+        /// Whether one that has both directions on one road was followed up to a place where nothing but its type or its lanes change, and whether it goes on there, as two carriageways do. It ended there, and a leg went straight on beside a highway that bent away
+        /// ("playtesting decided to throw the solver a curved ball", owner, 1 January 2027). What is new takes its place up to a node behind that, so it is asked only where nothing fits before it: see Solving.
+        /// </summary>
+        public bool changes, goesOn;
         /// <summary>Whether something crosses it on its level and makes way.</summary>
         public bool Crossed => pass != null || cross != null;
 
@@ -98,9 +105,9 @@ namespace Instachange
                 var next = m_City.Segment(ends[0].Equals(e.id) ? ends[1] : ends[0]);
                 if (Both)
                 {
-                    // Such a highway goes on as long as it has the same lanes, whichever way its roads were drawn.
-                    if (next == null || next.owned || !next.Both || next.type.highway != e.type.highway || r.Any(x => x.Key.id.Equals(next.id))) break; bool on = next.start.Equals(node.id);
-                    if ((on == up ? next.ahead : next.back) != e.ahead || (on == up ? next.back : next.ahead) != e.back) break;
+                    // Such a highway goes on as long as it has the same lanes, whichever way its roads were drawn. Past that only when asked to: see goesOn.
+                    if (next == null || next.owned || !next.Both && !Street.Suits(next) || r.Any(x => x.Key.id.Equals(next.id))) break; bool on = next.start.Equals(node.id);
+                    if (!next.Both || next.type.highway != e.type.highway || (on == up ? next.ahead : next.back) != e.ahead || (on == up ? next.back : next.ahead) != e.back) { if (!Onward(e, up, next, on)) break; changes = true; if (!goesOn) break; }
                     up = on; e = next; continue;
                 }
                 // Two one-way roads that both begin or both end at a node are no highway that goes on.
@@ -110,6 +117,14 @@ namespace Instachange
             }
             return r;
         }
+
+        /// <summary>
+        /// Whether a road that changes its type goes on as the next one, and doesn't end at a corner with it. A street at the end of a highway, square to it, was taken for its next part: a ramp then had to go round the corner, and a place with too short
+        /// a highway was refused for a bend of 5 m. up, on: whether this one is left at its end, and the next one entered at its start.
+        /// </summary>
+        internal static bool Onward(Segment e, bool up, Segment next, bool on) => (e.curve.Along(up ? 1 : 0) * (up ? 1 : -1)).Dot(next.curve.Along(on ? 0 : 1) * (on ? 1 : -1)) > kOnward;
+        /// <summary>A turn by up to 50 degrees: one of 45 is still a highway that bends.</summary>
+        private const double kOnward = 0.64;
 
         /// <summary>Of the roads at a junction of two highways this one and the one that goes on from it, or only this one.</summary>
         private List<Id> Straight(Segment e, Node node, bool up)
@@ -201,7 +216,7 @@ namespace Instachange
             foreach (var x in roads)
             {
                 var e = x.Key; bool with = x.Value; Func<double, V> way = t => e.curve.Along(with ? t : 1 - t) * (with ? 1 : -1);
-                if (old.nodes.Count == 0) { old.nodes.Add(Place(with ? e.start : e.end)); old.ways.Add(way(0)); } old.nodes.Add(Place(with ? e.end : e.start)); old.ways.Add(way(1)); old.edges.Add(e.id);
+                if (old.nodes.Count == 0) { old.nodes.Add(Place(with ? e.start : e.end)); old.ways.Add(way(0)); } old.nodes.Add(Place(with ? e.end : e.start)); old.ways.Add(way(1)); old.edges.Add(e.id); old.counts.Add(e.type.lanes);
                 for (int i = pts.Count == 0 ? 0 : 1; i <= 12; i++) pts.Add(e.curve.At(with ? i / 12.0 : 1 - i / 12.0));
             }
             old.folded = Unfold(pts); old.line = Track.Through("", Kind.Main, pts.Select(p => p.Flat).ToList(), 5, pts.Select(p => p.y).ToList());

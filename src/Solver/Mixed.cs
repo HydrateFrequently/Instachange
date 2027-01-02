@@ -29,7 +29,13 @@ namespace RampSolver
             if (Letters(type, kCrossing, kLefts, 4, out string l) || Letters(type, kDiamond, kSides, 2, out l)) return l;
             if (type == null || Solver.Recipes.Count == 0) return null; if (used != null && used.TryGetValue(Collector.kRoads, out double beside) && beside > 0) return null; // a mix has no roads beside its highways
             if (Roads.Sides.TryGetValue(type, out l)) return l; if (type == Roads.kFull) return Roads.Fours[used != null && used.TryGetValue(Roads.kOpen, out double none) ? (int)Math.Max(0, Math.Min(Roads.Fours.Length - 1, none)) : 0];
-            if (!Crossings.Lefts.TryGetValue(type, out var all)) return null;
+            return Lefts(type, used);
+        }
+
+        /// <summary>The four letters of the left turns of two highways that cross, also with roads beside them, or null for every other type.</summary>
+        internal static string Lefts(string type, IDictionary<string, double> used)
+        {
+            if (Letters(type, kCrossing, kLefts, 4, out string l)) return l; if (type == null || Solver.Recipes.Count == 0 || !Crossings.Lefts.TryGetValue(type, out var all)) return null;
             return all[used != null && used.TryGetValue("corners", out double c) ? (int)Math.Max(0, Math.Min(all.Length - 1, c)) : 0];
         }
 

@@ -37,14 +37,17 @@ namespace Instachange
         /// </summary>
         public static Spot? Under(List<Spot> spots, Func<P, KeyValuePair<V, double>> see, V pointer, Dictionary<string, double> far)
         {
-            double best = 1e9; Spot at = default(Spot); far.Clear();
+            double best = 1e9, least = 1e9; Spot at = default(Spot); string thing = null; far.Clear();
+            // The places of one road follow each other, so its name is only looked up where another begins.
+            Action keep = () => { if (thing != null && least < 1e9 && (!far.TryGetValue(thing, out double was) || least < was)) far[thing] = least; least = 1e9; };
             foreach (var x in spots)
             {
-                var s = see(x.at); if (s.Value <= 0) continue; double d = (s.Key - pointer).Length - (x.thing.Length == 1 ? kHighway : kHalf) * s.Value; if (!far.TryGetValue(x.thing, out double was) || d < was) far[x.thing] = d;
+                if (!ReferenceEquals(x.thing, thing)) { keep(); thing = x.thing; }
+                var s = see(x.at); if (s.Value <= 0) continue; double d = (s.Key - pointer).Length - (x.thing.Length == 1 ? kHighway : kHalf) * s.Value; if (d < least) least = d;
                 // Of two roads one above the other: the upper one.
                 if (d < best - 0.01 || d < 0 && best < 0 && x.at.y > at.at.y + 3) { best = d; at = x; }
             }
-            return best < kAt ? at : (Spot?)null;
+            keep(); return best < kAt ? at : (Spot?)null;
         }
 
         /// <summary>A point on the screen, and how large it is there.</summary>
@@ -80,6 +83,6 @@ namespace Instachange
         public const double kPoint = 7;
 
         /// <summary>Whether an arrow is for this road or ramp.</summary>
-        public static bool Of(Drawn.Arrow a, string thing) => thing != null && (a.ramp != null && !a.AtEnd ? Solver.One(Stack.kLevel, thing) == a.ramp : a.first ? thing == "A" : thing == "B" || thing == "road");
+        public static bool Of(Drawn.Arrow a, string thing) => thing != null && (a.street != null ? thing == a.street : a.ramp != null && !a.AtEnd ? Solver.One(Stack.kLevel, thing) == a.ramp : a.first ? thing == "A" : thing == "B" || thing == "road");
     }
 }

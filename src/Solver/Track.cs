@@ -45,6 +45,8 @@ namespace RampSolver
         internal Pull.Shape without;
         /// <summary>The lowest that each place may be, or null for the ground of the plan.</summary>
         public double[] floor;
+        /// <summary>It is there and keeps its line while the heights are worked out: see Plan.pinned.</summary>
+        internal bool pinned;
         /// <summary>For a normal road that is there: the distances where the part ends that an interchange may take the place of, or far away where it ends loosely.</summary>
         public double begin = -1e9, end = 1e9;
         /// <summary>The tightest bend, and how much its bends change per metre, squared and added up: less looks and drives better.</summary>
@@ -55,6 +57,8 @@ namespace RampSolver
         public double turned;
         /// <summary>A short turn at a junction: one piece, also when that is so many metres beside the line.</summary>
         public double loose;
+        /// <summary>A frontage road whose joints with ramps lie all on the ground or all on a bridge, as those of a highway do. See Levels.Solve.</summary>
+        internal bool sided;
         /// <summary>It has one height all along, like a roundabout.</summary>
         public bool level;
         /// <summary>A ramp that runs beside a highway, and that other ramps leave and join as they do a highway. See Collector.</summary>
@@ -65,8 +69,12 @@ namespace RampSolver
         public bool both;
         /// <summary>For one direction of it: from the middle of its lanes to the middle of the road and to the middle of its outer lane, and the width and the lanes of the whole road. Otherwise 0.</summary>
         public double beside, rim, all; public int allLanes;
+        /// <summary>For all of that road: the lanes that run along the track. The others run back.</summary>
+        public int forward;
         /// <summary>It is an avenue, with sidewalks: its bridges stand on other pillars than those of a highway.</summary>
         public bool street;
+        /// <summary>A street that the type adds by itself, such as a frontage road. Its ends are pulled alone: see Sides.</summary>
+        internal bool Extra => kind == Kind.Road && !level && (name.StartsWith(Frontage.kRoad, StringComparison.Ordinal) || name == Split.kSecond);
 
         public int Count => p.Length;
         public double Last => first + step * (p.Length - 1);
@@ -91,6 +99,13 @@ namespace RampSolver
             int n = 0; double x = p[0].x - at.x, z = p[0].z - at.z, least = x * x + z * z;
             for (int i = 1; i < p.Length; i++) { x = p[i].x - at.x; z = p[i].z - at.z; double q = x * x + z * z; if (q < least && Math.Sqrt(q) < Math.Sqrt(least)) { least = q; n = i; } }
             return Math.Max(first, Math.Min(Last, Station(n) + (at - p[n]).Dot(V.Along(heading[n]))));
+        }
+
+        /// <summary>The nearest place at about this height, for a road that passes over itself. Without one it is the nearest of all.</summary>
+        public double Nearest(V at, double height)
+        {
+            int n = -1; double least = 1e18; for (int i = 0; i < p.Length; i++) if (Math.Abs(y[i] - height) < 3) { double q = (p[i] - at).Dot(p[i] - at); if (q < least) { least = q; n = i; } }
+            return n < 0 ? Nearest(at) : Math.Max(first, Math.Min(Last, Station(n) + (at - p[n]).Dot(V.Along(heading[n]))));
         }
 
         /// <summary>The place so many metres to the right of it.</summary>

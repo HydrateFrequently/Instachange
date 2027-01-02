@@ -23,9 +23,14 @@ namespace Instachange
         /// <summary>Its direction there.</summary>
         public readonly double heading;
 
+        /// <summary>It was followed up to a place where only its type changes: see Mainline.goesOn, which says for both roads whether they go on there.</summary>
+        public bool changes;
+
         /// <summary>A road that an interchange can take the place of: with as many lanes each way, and no tramway, which would be lost.</summary>
         public static bool Suits(Segment s) => !s.owned && !s.track && s.type.road && !s.type.highway && !s.type.oneway && s.ahead > 0 && s.ahead == s.back;
 
+        /// <summary>A normal one-way road, that the end of a one-way street beside a highway can go on in.</summary>
+        public static bool One(Segment s) => !s.owned && !s.track && s.type.road && !s.type.highway && s.type.oneway;
         /// <summary>A normal two-way road that a new one can go on from at an open end.</summary>
         public static bool Goes(Segment s) => !s.owned && !s.track && s.type.road && !s.type.highway && !s.type.oneway;
 
@@ -35,7 +40,7 @@ namespace Instachange
             if (!city.Alive(id)) throw new Refusal("place", $"{what}: {id} is not there any more. Look at the area again.");
             var e = city.Segment(id); if (e == null) throw new Refusal("place", $"{what}: {id} is not a road segment."); type = e.type;
             if (!Suits(e)) throw new Refusal("place", $"{what}: {id} is a {e.type.name}. Give a normal two-way road with as many lanes in each direction, without a tramway, that is no part of a building.");
-            var back = Follow(city, e, false, far); var all = Enumerable.Reverse(back).Concat(Follow(city, e, true, far).Skip(1)).ToList(); var whole = Mainline.Joined(city, all);
+            var back = Follow(city, e, false, far, highway.goesOn); var all = Enumerable.Reverse(back).Concat(Follow(city, e, true, far, highway.goesOn).Skip(1)).ToList(); var whole = Mainline.Joined(city, all);
             highway.pass = new HashSet<Id>(whole.edges); var ways = highway.Ways.Select(w => highway.Line(w, far)).ToList();
 
             // Where it crosses the middle of the highway, the place that is nearest to the road that was given.
@@ -59,14 +64,15 @@ namespace Instachange
             if (!old.looseFirst && here - place[first] < highway.Gap / 2 + 15 || !old.looseLast && place[last] - here < highway.Gap / 2 + 15) throw new Refusal("place", $"{what}: {id} ends at the highway and does not cross it.");
         }
 
-        /// <summary>Follows the road as long as it stays the same, straight through every highway that it crosses on its level.</summary>
-        private static List<KeyValuePair<Segment, bool>> Follow(ICity city, Segment e, bool with, double far)
+        /// <summary>Follows the road as long as it stays the same, or where it goes on also as another road that suits, straight through every highway that it crosses on its level.</summary>
+        private List<KeyValuePair<Segment, bool>> Follow(ICity city, Segment e, bool with, double far, bool goesOn)
         {
             var r = new List<KeyValuePair<Segment, bool>>(); bool up = with; var from = e.curve.At(0.5).Flat;
             for (int guard = 0; guard < 100; guard++)
             {
                 r.Add(new KeyValuePair<Segment, bool>(e, up == with)); var node = city.Node(up ? e.end : e.start); if (node.border || (node.at.Flat - from).Length >= far) break;
-                var on = node.ends.Where(x => !x.Equals(e.id)).Select(city.Segment).Where(s => s != null && !s.type.highway).ToList(); if (on.Count != 1 || on[0].type.name != e.type.name || !Suits(on[0]) || r.Any(x => x.Key.id.Equals(on[0].id))) break;
+                var on = node.ends.Where(x => !x.Equals(e.id)).Select(city.Segment).Where(s => s != null && !s.type.highway).ToList(); if (on.Count != 1 || !Suits(on[0]) || r.Any(x => x.Key.id.Equals(on[0].id))) break;
+                if (on[0].type.name != e.type.name) { if (!Mainline.Onward(e, up, on[0], on[0].start.Equals(node.id))) break; changes = true; if (!goesOn) break; }
                 e = on[0]; up = e.start.Equals(node.id);
             }
             return r;

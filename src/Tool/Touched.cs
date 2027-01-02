@@ -71,7 +71,7 @@ namespace Instachange
             Func<string, bool> first = t => Pointed.Highway(t) && t[0] == 'A', second = t => Pointed.Highway(t) && t[0] == 'B', road = t => t.StartsWith("road", StringComparison.Ordinal);
             switch (name)
             {
-                case "lanes": case "gap": return t => first(t) || second(t);
+                case "highway": case "lanes": case "gap": return t => first(t) || second(t);
                 case "roadLanes": return road;
                 case "bend": return first;
                 case "secondBend": case "angle": return t => second(t) || road(t);

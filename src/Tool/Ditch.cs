@@ -14,7 +14,7 @@ namespace Instachange
     {
         /// <summary>How steep the sides are, in degrees. The game shows bare rock from 0.75 on (TerrainMaterialSystem, _SplatRockLimit): about 40 degrees, if that is the slope. By itself it makes them as steep as the last one.</summary>
         public const string kSides = "ditch_sides";
-        public const double kLeast = 15, kUsual = 25, kMost = 55;
+        public const double kLeast = 10, kUsual = 18, kMost = 55;
 
         /// <summary>The land stays level so far beside a road. The game's own sides rise by so much per metre.</summary>
         private const double kFlat = 2, kOwn = 1.4;

@@ -21,7 +21,16 @@ namespace Instachange
         public IReadOnlyDictionary<string, double> rules = new Dictionary<string, double>();
         /// <summary>Where the solver makes the shape of the icon: by how many degrees the crossing is off a right angle, and the lanes. Null: everywhere. Elsewhere the square is grey, so that no icon promises what doesn't come.</summary>
         public Func<double, int, bool> fits;
-        public bool Fits(Choice c, Aim aim) => fits == null || fits(Aim.Slant(aim, c), c.LanesAt(aim));
+        /// <summary>
+        /// The highways on which the game refuses to build it, as "1+2" for one road, "5+5 apart" for a road for each direction, and "1+2 there" or "5+5 apart there" only where the highway is there already. Found with the game's own checks for all steps of the slider (1 January 2027). The square is
+        /// grey there until the shape itself is repaired.
+        /// </summary>
+        private string[] refused = new string[0];
+        public bool Fits(Choice c, Aim aim) => Square(c, aim) && !Refused(aim);
+        /// <summary>Whether the angle and the lanes are those that it needs.</summary>
+        public bool Square(Choice c, Aim aim) => fits == null || fits(Aim.Slant(aim, c), c.LanesAt(aim));
+        private bool Refused(Aim aim) => refused.Length > 0 && aim?.width != null && refused.Any(x => x == aim.width.Text + (aim.width.one == null ? " apart" : "") || aim.there != null && x == aim.width.Text + (aim.width.one == null ? " apart there" : " there"));
+        private Preset Not(params string[] highways) { refused = highways; return this; }
         /// <summary>
         /// The plan on its icon as far as it counts for another place: all sizes, which ramp passes over which, and the right turns. tests/presets writes it together with the icon. Null in that tool before it is there.
         /// </summary>
@@ -32,6 +41,9 @@ namespace Instachange
         internal sealed class Shape { public string question; public JObject icon; public Preset start; public bool search; }
         /// <summary>Name of its picture in src/UI/icons.</summary>
         public string Icon => Catalog.Of(type).icon + "-" + Regex.Replace(name.ToLowerInvariant(), "[^a-z0-9]+", "-").Trim('-');
+        /// <summary>The picture in the panel, which mirrors all of them after a flip. Seen in a mirror, exits are entries, but these two keep their meaning: so each shows the picture of the other.</summary>
+        public string IconIn(bool flip) => !flip ? Icon : Icon.EndsWith(kOneExit, StringComparison.Ordinal) ? Icon.Replace(kOneExit, kOneEntry) : Icon.Replace(kOneEntry, kOneExit);
+        private const string kOneExit = "one-exit-two-entries", kOneEntry = "two-exits-one-entry";
 
         /// <summary>The squares of a type, or none. Two tiles that are one interchange share theirs, and each square knows its own tile.</summary>
         public static IReadOnlyList<Preset> Of(string type) => type != null && s_All.TryGetValue(type, out var l) ? l : s_None;
@@ -73,21 +85,26 @@ namespace Instachange
         private static readonly Dictionary<string, Preset[]> s_All = new[]
         {
             For("Turbine", null, P("Usual", ""), P("Round", "sweep_roundness=100"), P("Long ovals", "sweep_roundness=0,sweep_size=300"), P("Wide", "sweep_size=400"), P("Separate exits", "shared_exits=0")),
-            For("Cloverstack", null, P("Usual", ""), P("Loops inside", "flyover_lead=0"), P("Low ring", "loop_stretch=140"), P("Wide flyovers", "flyover_radius=320"), P("Separate exits", "shared_exits=0")),
-            For("Stack", null, P("Usual", ""), P("Wide ring", "swing=25"), Middle(), P("Separate exits", "shared_exits=0"), P("Ring, separate exits", "shared_exits=0,swing=20"), P("Wide, separate exits", "shared_exits=0,flyover_radius=320")),
-            For("Three flyovers and a loop", null, P("Usual", ""), P("Loop, corner 1", "corners=0"), P("Loop, corner 2", "corners=1"), P("Loop, corner 3", "corners=2"), P("Large loop", "loop_radius=90"), P("Wide flyovers", "flyover_radius=320"), P("Separate exits", "shared_exits=0")),
+            For("Cloverstack", null, P("Usual", ""), P("Loops inside", "flyover_lead=0").Not("1+2 there"), P("Low ring", "loop_stretch=140"), P("Wide flyovers", "flyover_radius=320"), P("Separate exits", "shared_exits=0,shared_entries=0").Not("2+3 there")),
+            For("Stack", null, P("Usual", ""), P("Wide ring", "swing=25"), Middle().Not("1+2"), P("Separate exits", "shared_exits=0,shared_entries=0"), P("Ring, separate exits", "shared_exits=0,shared_entries=0,swing=20"), P("Wide, separate exits", "shared_exits=0,shared_entries=0,flyover_radius=320"), P("One exit, two entries", "shared_entries=0"), P("Two exits, one entry", "shared_exits=0,shared_entries=1").Not("2+2 apart there")),
+            For("Three flyovers and a loop", null, P("Usual", ""), P("Loop, corner 1", "corners=0").Not("2+3 there"), P("Loop, corner 2", "corners=1"), P("Loop, corner 3", "corners=2"), P("Large loop", "loop_radius=90"), P("Wide flyovers", "flyover_radius=320").Not("1+2 there"), P("Separate exits", "shared_exits=0,shared_entries=0")),
             For("Pinavia", null, P("Usual", ""), P("Round", "ring_roundness=100"), P("Small", "ring_size=200"), P("Large", "ring_size=420"), P("Large, round", "ring_size=420,ring_roundness=100")),
             For("Roundabout, three levels", null, P("Usual", ""), P("Large ring", "ring_radius=160"), P("Small, long ramps", "ring_radius=70,reach=350")),
             For("Cloverleaf", "Cloverleaf with C-D roads", P("Usual", ""), P("Long loops", "loop_stretch=140"), P("C-D road, highway 1", "cd_roads=1"), P("C-D road, highway 2", "cd_roads=2"), P("C-D roads, both", "", "Cloverleaf with C-D roads"), P("C-D roads, wide gap", "cd_gap=30", "Cloverleaf with C-D roads")),
+            For(Crossings.kThree, null, P("Usual", ""), Corner(0), Corner(1), Corner(2), Corner(3), P("C-D road, highway 1", "cd_roads=1"), P("C-D road, highway 2", "cd_roads=2").Not("1+1 there"), P("No C-D roads", "cd_roads=0")),
             For("Trumpet", null, P("Usual", ""), P("Compact", "swing_radius=100,loop_stretch=0"), P("Long loop", "loop_stretch=110"), P("Wide outer ramps", "outer_radius=300"), P("Wide swing", "swing=90")),
             For("Semi-directional T", null, P("Usual", ""), P("Swing out", "swing=40"), P("Wide curves", "outer_radius=300"), P("Wide flyovers", "left_radius=320"), P("Long straight", "lead=200")),
             For("Evenly split Y", null, P("Usual", ""), P("Tight", "left_radius=90"), P("Wide, low", "left_radius=450"), P("Arms at 150°", "arms=150"), P("Arms at 100°", "arms=100")),
             For("Narrow Y", null, P("Usual", ""), P("One ramp inside", "outside=0"), P("Arms at 60°", "arms=60"), P("Arms at 80°", "arms=80"), P("60°, ramp inside", "arms=60,outside=0")),
+            For(Ends.kFork, null, P("Usual", ""), P("Arms at 70°", "arms=70").Not("2+2 there", "2+3 there"), P("Arms at 90°", "arms=90").Not("2+2 there", "2+3 there", "5+5 apart there"), P("Arms at 130°", "arms=130").Not("2+2 there", "2+3 there", "5+5 apart there"), P("Wide curves", "left_radius=500,outer_radius=500").Not("5+5 apart there")),
             For("Full Y", null, P("Usual", ""), P("Wide curves", "outer_radius=300"), P("Highways close", "spread=30"), P("Highways apart", "spread=130"), P("Long straight", "lead=160")),
             For("Diamond", null, P("Usual", ""), P("Wide", "road_distance=130"), P("Long, narrow", "road_distance=55,reach=520"), P("Roundabout 1", "roundabouts=1"), P("Roundabout 2", "roundabouts=2")),
+            For(Frontage.kName, null, P("Usual", ""), P("Ramps to junctions", "frontage_ramps=2"), P("Hooks, two-way", "frontage_ramps=3"), P("Wide", "road_distance=130"), P("Long ramps", "reach=520")),
+            For(Split.kName, null, P("Usual", ""), P("Streets far apart", "street_distance=320"), P("Crossing ramps", "between_streets=2"), P("Crossing ramps, long", "between_streets=2,street_distance=600")),
             For("Single point (SPUI)", null, P("Usual", ""), P("Compact", "reach=160"), P("Road above", "road_over=1"), P("Long ramps", "reach=420")),
-            For("Diverging diamond", null, P("Usual", ""), P("Long ramps", "reach=520"), P("Wide", "road_distance=160,cross_angle=55")),
-            For("Double roundabout", "Dogbone", P("Two roundabouts", ""), P("Wide apart", "ring_radius=50,road_distance=140"), P("Long ramps", "reach=520"), P("Dogbone", "", "Dogbone"), P("Slim dogbone", "ring_radius=24,road_distance=90", "Dogbone"), P("Long dogbone", "road_distance=200", "Dogbone"), P("Long, slim dogbone", "ring_radius=24,road_distance=200", "Dogbone")),
+            For("Diverging diamond", null, P("Usual", ""), P("Long ramps", "reach=520").Not("5+5 apart"), P("Wide", "road_distance=160,cross_angle=55")),
+            For("Double roundabout", "Dogbone", P("Two roundabouts", "").Not("4+4 apart"), P("Wide apart", "ring_radius=50,road_distance=140"), P("Long ramps", "reach=520"), P("Dogbone", "", "Dogbone"), P("Slim dogbone", "ring_radius=24,road_distance=90", "Dogbone"), P("Long dogbone", "road_distance=200", "Dogbone"), P("Long, slim dogbone", "ring_radius=24,road_distance=200", "Dogbone")),
+            For("Spiral", null, P("Usual", ""), P("One leg", "spiral_legs=1,leg_phase_1=450"), P("Four legs", "spiral_legs=4"), P("Six legs", "spiral_legs=6"), P("Nanpu Bridge", "climb_height=46,legs_over=1,leg_phase_1=340,leg_phase_2=430,leg_phase_3=463"), P("One more turn", "leg_phase_1=630,leg_phase_2=720,leg_phase_3=810")),
             For("Roundabout, two levels", null, P("Usual", ""), P("Large ring", "ring_radius=160"), P("Small, long ramps", "ring_radius=70,reach=420")),
             For("Partial cloverleaf A", null, P("Usual", ""), P("Small loops", "loop_radius=50,around=120"), P("Roundabout 1", "roundabouts=1"), P("Roundabout 2", "roundabouts=2"), P("Two roundabouts", "roundabouts=3")),
             For("Partial cloverleaf B", null, P("Usual", ""), P("Small loops", "loop_radius=50,around=120"), P("Roundabout 1", "roundabouts=1"), P("Roundabout 2", "roundabouts=2"), P("Two roundabouts", "roundabouts=3")),
@@ -107,6 +124,9 @@ namespace Instachange
         /// four lanes no pillar has room under them, and at 70 or 115 degrees opposite ones cross again.
         /// </summary>
         private static Preset Middle() { var p = P("Through the middle", "swing=0,flyover_lead=30"); p.rules = new Dictionary<string, double> { ["joint_angle"] = 12 }; p.fits = (slant, lanes) => lanes <= 2 ? slant <= 10 : lanes == 3 && slant <= 5; return p; }
+
+        /// <summary>On one road an exit and an entry of the flyover meet the highway 55 m apart, which is too close for the game with four lanes or more. Which corners that hits with 1+3 lanes depends on the wider side, so there all are grey.</summary>
+        private static Preset Corner(int i) => P("Flyover, corner " + (i + 1), "corners=" + i).Not("2+2", "1+3", "2+3");
 
         private static Preset P(string name, string sizes, string type = null) => new Preset
         {

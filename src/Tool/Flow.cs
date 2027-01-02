@@ -38,6 +38,8 @@ namespace Instachange
         private const double kRate = 0.5, kCar = 8, kInside = 20, kDrive = 14, kWalk = 1.4;
         /// <summary>One lane, in metres; how long a whole round may last, in seconds; and the seconds that Traffic Manager gives on top of the least.</summary>
         private const double kLane = 3; private const int kRound = 120, kEnd = 4, kLeast = 3;
+        /// <summary>The longest green for a turn across the other direction where no ramp waits: whoever drives straight on beside it would hold it for the full time, and the other direction stands.</summary>
+        private const int kTurn = 15;
         private const Rules.Turn kAll = Rules.Turn.Left | Rules.Turn.Right | Rules.Turn.Straight;
 
         public readonly List<Group> groups = new List<Group>();
@@ -132,9 +134,10 @@ namespace Instachange
 
         private static void Time(Group g, List<Between> between)
         {
-            int most = Math.Max(20, Math.Min(40, kRound / g.stages.Count));
+            int full = Math.Max(20, Math.Min(40, kRound / g.stages.Count(s => g.members.Select((m, k) => m.phases[s.phase[k]]).Any(p => p.go.Any(x => x != Rules.Turn.None))))); var one = g.members[0]; bool ramps = g.members.Count > 1 || one.arms.Any(a => a.comes && !a.Two);
             for (int n = 0; n < g.stages.Count; n++)
             {
+                int most = !ramps && Enumerable.Range(0, one.arms.Count).Any(i => one.arms[i].lanes > 1 && Full(one.phases[g.stages[n].phase[0]], i) && Turns(one, i).Count > 0) ? kTurn : full;
                 var s = g.stages[n]; double cross = 0, busy = 0, all = 0; int walks = 0; bool after = n > 0 && g.stages[n - 1].linked;
                 for (int k = 0; k < g.members.Count; k++)
                 {

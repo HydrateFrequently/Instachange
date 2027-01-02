@@ -22,12 +22,15 @@ namespace RampSolver
             yield return New("Trumpet", "a loop into the highway, and a ramp around it out of the highway", 50, 130, trumpet, (s, k) => Trumpet(s, k, false));
             yield return New("Trumpet, other way round", "a loop out of the highway, and a ramp around it into the highway", 50, 130, trumpet, (s, k) => { var b = Trumpet(Flip(s), k, true); return b.plan != null ? new Built { plan = b.plan.Flipped() } : b; });
             // One interchange with three presets: kArms shapes one into the other.
-            yield return New(kTee, "two flyovers that leave and join on the right", 60, 120, Arms(180, false, s_Left, s_Outer), Wye, Ways);
-            yield return Named(New("Evenly split Y", "three highways that meet a third of a turn apart; every ramp leaves and joins on the right", 70, 110, Arms(120, false, Wide(s_Left, 160, 220, 450), Wide(s_Outer, 160, 260, 450)), Wye, Ways));
-            yield return Named(New("Narrow Y", "a highway that splits in two; from one arm to the other traffic goes a long way around on the outside, and all ramps leave and join on the right", 80, 100, Arms(40, true, Wide(s_Left, 200, 320, 600), Wide(s_Outer, 200, 400, 800)), Wye, Ways));
+            yield return New(kTee, "two flyovers that leave and join on the right", 60, 120, Arms(180, false, s_Left, s_Outer), (s, k) => Wye(s, k, false), Ways);
+            yield return Named(New("Evenly split Y", "three highways that meet a third of a turn apart; every ramp leaves and joins on the right", 70, 110, Arms(120, false, Wide(s_Left, 160, 220, 450), Wide(s_Outer, 160, 260, 450)), (s, k) => Wye(s, k, false), Ways));
+            yield return Named(New("Narrow Y", "a highway that splits in two; from one arm to the other traffic goes a long way around on the outside, and all ramps leave and join on the right", 80, 100, Arms(40, true, Wide(s_Left, 200, 320, 600), Wide(s_Outer, 200, 400, 800)), (s, k) => Wye(s, k, false), Ways));
+            // After the types F-7 and F-8 of California's Highway Design Manual. Where the first highway is there and runs through, the second one leaves it on a slant.
+            var fork = Named(New(kFork, "a highway that splits in two; there is no way from one of the two to the other, so one bridge is enough", 80, 100, Arms(40, false, Wide(s_Left, 160, 320, 800), Wide(s_Outer, 160, 320, 800)).Where(x => x.name != "around_radius" && x.name != "outside").ToArray(), (s, k) => Wye(s, k, true), Ways)); fork.through = new double[] { 45, 135 }; fork.missing = 2; yield return fork;
             yield return New("Full Y", "two flyovers that leave and join on the left, between the two directions, which move apart for it", 70, 105, new[] { s_Left, s_Outer, new Knob("spread", 30, 60, 130, "how far the two directions of the highway move apart"), new Knob("lead", 0, 20, 160, "straight before and after the bends") }, (s, k) => Tee(s, k, true));
         }
 
+        internal const string kFork = "Fork";
         private const string kTee = "Semi-directional T";
         /// <summary>The angle between the two arms of a Y: the directions of the first highway, seen from the crossing.</summary>
         public const string kArms = "arms";
@@ -54,13 +57,13 @@ namespace RampSolver
             if (s.land != null) { var land = s.land; r.land = q => land(new V(-q.x, q.z)); }
             if (s.real != null) { var real = s.real; r.real = q => real(new V(-q.x, q.z)); }
             if (s.graded != null) { var graded = s.graded; r.graded = q => graded(new V(-q.x, q.z)); }
-            foreach (var t in s.through) r.through.Add(t.Flipped(t.name)); r.goals.AddRange(s.goals.Select(x => x.Mirrored()));
+            foreach (var t in s.through) r.through.Add(t.Flipped(t.name)); r.goals.AddRange(s.goals.Select(x => x.Mirrored())); r.oldEnds.AddRange(s.oldEnds.Select(x => x.Mirrored()));
             foreach (var g in s.given) r.given[g.Key] = g.Value.Select(v => Pull.Turned(g.Key, v)).ToArray();
             return r;
         }
         /// <summary>The stem comes from the same side as before: only then is the way in the way out.</summary>
-        private static Highway Flip(Highway h) { var m = h.middle.Flipped(h.middle.name); return new Highway { middle = Turned(m), lanes = h.lanes, gap = h.gap, stays = h.stays, loose = h.loose, whole = h.whole?.Turned() }; }
-        internal static Highway Turned(Highway h) => new Highway { middle = Turned(h.middle), lanes = h.lanes, gap = h.gap, stays = h.stays, loose = h.loose, whole = h.whole?.Turned() };
+        private static Highway Flip(Highway h) { var r = Turned(h); r.middle = Turned(h.middle.Flipped(h.middle.name)); return r; }
+        internal static Highway Turned(Highway h) => new Highway { middle = Turned(h.middle), lanes = h.lanes, gap = h.gap, one = h.oneBack, oneAt = h.oneBackAt, oneBack = h.one, oneBackAt = h.oneAt, stays = h.stays, loose = h.loose, whole = h.whole?.Turned() };
         /// <summary>The same line driven the other way.</summary>
         internal static Track Turned(Track t) { var r = t.Beside(t.name, 0, true); r.radius = t.radius; r.begin = -t.end; r.end = -t.begin; if (t.floor != null) r.floor = Enumerable.Reverse(t.floor).ToArray(); return r; }
 
@@ -159,7 +162,7 @@ namespace RampSolver
             t.p[zero] = m.p[zero]; for (int i = zero + 1; i < n; i++) t.p[i] = t.p[i - 1] + (m.p[i] - m.p[i - 1]).Turn((by[i] + by[i - 1]) / 2); for (int i = zero - 1; i >= 0; i--) t.p[i] = t.p[i + 1] + (m.p[i] - m.p[i + 1]).Turn((by[i] + by[i + 1]) / 2);
             t.radius = Math.Min(m.radius, turn == 0 ? 1e9 : w / (0.75 * Math.Abs(turn))); return Like(h, t);
         }
-        private static Highway Like(Highway h, Track middle) { var r = new Highway { middle = middle, lanes = h.lanes, gap = h.gap, ahead = h.ahead, behind = h.behind, one = h.one, oneAt = h.oneAt, stays = h.stays, loose = h.loose, whole = h.whole }; r.stumps.AddRange(h.stumps); return r; }
+        private static Highway Like(Highway h, Track middle) { var r = new Highway { middle = middle, lanes = h.lanes, gap = h.gap, ahead = h.ahead, behind = h.behind, one = h.one, oneAt = h.oneAt, oneBack = h.oneBack, oneBackAt = h.oneBackAt, stays = h.stays, loose = h.loose, whole = h.whole, there = h.there }; r.stumps.AddRange(h.stumps); return r; }
 
         /// <summary>One arm of a new highway: the part before the crossing or behind it, turned, and straight on for a while past the crossing.</summary>
         private static Track Arm(Track m, bool ahead, double turn)
@@ -204,33 +207,49 @@ namespace RampSolver
         }
 
         /// <summary>From a T to a narrow Y: the angle between the arms decides which.</summary>
-        private static Built Wye(Site site, Func<string, double> k)
+        private static Built Wye(Site site, Func<string, double> k, bool fork)
         {
             var h = site.a; double arms = k(kArms);
-            if (Lies(site)) { V x = h.middle.At(500, out _) - h.middle.At(0, out _), z = h.middle.At(-500, out _) - h.middle.At(0, out _); arms = Math.Round(Math.Acos(Math.Max(-1, Math.Min(1, x.Dot(z) / x.Length / z.Length))) * 180 / Math.PI, 1); var there = Tee(site, k, false); if (there.plan != null) there.plan.lies[kArms] = arms; return there; }
+            if (Lies(site)) { V x = h.middle.At(500, out _) - h.middle.At(0, out _), z = h.middle.At(-500, out _) - h.middle.At(0, out _); arms = Math.Round(Math.Acos(Math.Max(-1, Math.Min(1, x.Dot(z) / x.Length / z.Length))) * 180 / Math.PI, 1); var there = fork ? Branch(site, k) : Tee(site, k, false); if (there.plan != null) there.plan.lies[kArms] = arms; return there; }
             double bow = Math.PI - Rad(arms), t = 2 * Math.PI - site.Angle; int side = t > Math.PI ? -1 : 1; // away from the highway that ends
             Built r; var through = Laid(site, arms, out var halves);
-            if (through != null) { if (through != h) { site = site.Copy(); site.a = h = through; } r = Tee(site, k, false); }
+            if (through != null) { if (through != h) { site = site.Copy(); site.a = h = through; } r = fork ? Branch(site, k) : Tee(site, k, false); }
             else
             {
                 // Where the ways around come back too close to the other ramps, they get longer.
                 Func<Built, bool> shorter = x => x.plan == null && x.why.Contains(" across") && x.why.EndsWith("too close together", StringComparison.Ordinal);
-                double longer = 0; r = Split(site, k, halves, bow, 0); while (arms < kNarrow && longer < 180 && shorter(r)) r = Split(site, k, halves, bow, longer += 60);
+                double longer = 0; r = Split(site, k, halves, bow, 0, fork); while (!fork && arms < kNarrow && longer < 180 && shorter(r)) r = Split(site, k, halves, bow, longer += 60);
                 if (r.plan != null && longer > 0) for (double few = longer - 60, enough = longer; enough - few > 1;) { double mid = (few + enough) / 2; var x = Split(site, k, halves, bow, mid); if (x.plan == null) few = mid; else { enough = mid; r = x; } }
             }
             if (r.plan != null) { r.plan.legs.Add(h); r.plan.bow = bow * side; } return r;
         }
 
         /// <summary>
-        /// Three highways that all end in the middle. Each goes on as one ramp and gives off the other one on its right, and begins as one ramp and is joined
-        /// by the other one on its right. lines: the two arms, see Laid. bow: how much less than half a turn lies between them. longer: added to the straights of the ways around.
+        /// The first highway runs through and the second one branches off it: two ramps between it and the side of the first that it goes on from without a sharp turn. The one that turns to the left passes over the highway,
+        /// and both join on the right.
         /// </summary>
-        private static Built Split(Site site, Func<string, double> k, Track[] lines, double bow, double longer)
+        private static Built Branch(Site site, Func<string, double> k)
+        {
+            var plan = Begin(site, kFork, 0, out var near, out var far, out var way, out var back, out double t); string why; double lead = k("lead"), swing = k("swing") * Math.PI / 180, r1 = k("swing_radius"); int two = site.b.lanes == 2 || site.b.lanes == 3 ? 2 : 1;
+            Func<Track, int> lanes = host => Math.Max(site.limits.RampLanes, host.both ? Math.Min(two, host.lanes) : two); // a two-way highway gets no extra lanes for a ramp, so one of two lanes needs as many there
+            bool ahead = t <= Math.PI / 2 + 1e-6; string left = ahead ? "left out" : "left in", right = ahead ? "right in" : "right out"; double r = k(Solver.One("left_radius", left)), o = k(Solver.One("outer_radius", right)), turn = ahead ? t : Math.PI - t, reach = r * Math.Tan(turn / 2) + 60, far1 = o * Math.Tan(turn / 2) + 60;
+            var parts = new List<Part> { Part.Straight(lead), Part.Rest(r), Part.Straight(lead) }; if (swing > 0.03) parts.Insert(ahead ? 0 : 3, Part.Bend(-swing, r1));
+            var over = ahead ? plan.Fit(left, far, back, turn, parts, -reach, reach, 0.5, out why, Side.Right, Side.On, lanes(far)) : plan.Fit(left, way, far, turn, parts, -reach, reach, 0.6, out why, Side.On, Side.Right, lanes(far)); if (over == null) return why;
+            var beside = ahead ? plan.Fit(right, way, near, -turn, new[] { Part.Rest(o) }, -far1, far1, 0.2, out why, Side.On, Side.Right, lanes(near)) : plan.Fit(right, near, back, -turn, new[] { Part.Rest(o) }, -far1, far1, 0.2, out why, Side.Right, Side.On, lanes(near)); if (beside == null) return why;
+            plan.Cut(way, way.first, plan.Out(ahead ? beside : over).station); plan.Cut(back, plan.In(ahead ? over : beside).station, back.Last);
+            plan.ways.Add(ahead ? "B+ to A+" : "B+ to A-"); plan.ways.Add(ahead ? "A- to B-" : "A+ to B-"); return plan;
+        }
+
+        /// <summary>
+        /// Three highways that all end in the middle. Each goes on as one ramp and gives off the other one on its right, and begins as one ramp and is joined
+        /// by the other one on its right. lines: the two arms, see Laid. bow: how much less than half a turn lies between them. longer: added to the straights of the ways around. fork: without any way from one arm to the other.
+        /// </summary>
+        private static Built Split(Site site, Func<string, double> k, Track[] lines, double bow, double longer, bool fork = false)
         {
             var plan = site.Begin("Y"); var h = site.a; double t = 2 * Math.PI - site.Angle, half = bow / 2; string why; if (t > Math.PI) t -= Math.PI;
             if (site.limits.layers > 0) return FormattableString.Invariant($"a Y whose arms are less than {kThrough:0} degrees apart has no road that runs through, so layers can only be 0");
             double least = Rad(6); if (Math.PI - t - half < least || t - half < least) return "the highway that ends lies too close to one of the arms: turn it more to the middle between them";
-            bool narrow = Math.PI - bow < Rad(kNarrow) - 1e-6, outside = narrow && k("outside") > 0.5;
+            bool narrow = Math.PI - bow < Rad(kNarrow) - 1e-6, outside = narrow && !fork && k("outside") > 0.5;
             var roads = new Track[4];
             for (int i = 0; i < 4; i++)
             {
@@ -249,7 +268,7 @@ namespace RampSolver
             var li = plan.Fit("left in", way, outOne, tl, left(tl, rl), -rl * tl / 2 - 60, rl * tl / 2 + 60, 0.5, out why, Side.On, Side.On, two, true); if (li == null) return why;
             var lo = plan.Fit("left out", inTwo, back2, tm, other(tm, rm), -rm * tm / 2 - 60, rm * tm / 2 + 60, 0.7, out why, Side.On, Side.On, two, true); if (lo == null) return why;
             // Which way is a road's own and which one leaves it on the right, or joins it there: in a narrow Y the long way around is the ramp, otherwise the right turn.
-            Side own = narrow ? Side.On : Side.Right; double ra1 = k(narrow ? Solver.One("around_radius", "left across") : Solver.One("left_radius", "left across")), ra2 = k(narrow ? Solver.One("around_radius", "right across") : Solver.One("outer_radius", "right across"));
+            Side own = narrow || fork ? Side.On : Side.Right; double ra1 = fork ? 0 : k(narrow ? Solver.One("around_radius", "left across") : Solver.One("left_radius", "left across")), ra2 = fork ? 0 : k(narrow ? Solver.One("around_radius", "right across") : Solver.One("outer_radius", "right across"));
             // One that turns hardly more than its joint does would run beside its highway for long: it turns away a little further, and back. One that turns
             // no more than that, or that has no room so, runs beside its highway like a road of its own for as long as it has to.
             Func<string, Track, Track, double, double, double, bool, int, Side, Side, Track> right = (name, from, to, turn, r, len, beside, n, off, on) =>
@@ -259,14 +278,15 @@ namespace RampSolver
                 if (more > 0.01) { if (on == Side.On) parts.Insert(1, Part.Bend(-more, r1)); else parts.Insert(2, Part.Bend(-more, r1)); }
                 return plan.Fit(name, from, to, turn, parts, -r, r, 0.2, out why, off, on, n, true);
             };
-            Track la, ra;
-            if (!narrow) la = plan.Fit("left across", inOne, outTwo, bow, new[] { Part.Rest(ra1) }, -ra1, ra1, 0.9, out why, Side.On, Side.On, one, true);
+            Track la = null, ra;
+            if (fork) { }
+            else if (!narrow) la = plan.Fit("left across", inOne, outTwo, bow, new[] { Part.Rest(ra1) }, -ra1, ra1, 0.9, out why, Side.On, Side.On, one, true);
             else
             {
                 // Out to the side first, then in one wide bend past the end of the arms and over or under the highway that ends, and in again from the side. The closer the arms, the further out.
                 double by = Rad(Math.Max(8, Math.Min(35, 25 + (40 - 180 + bow * 180 / Math.PI) * 0.4))), reach = ra1 * 2.5; la = plan.Fit("left across", inOne, outTwo, bow, new[] { Part.Straight(lead + longer), Part.Bend(-by, r1), Part.Rest(ra1), Part.Bend(-by, r1), Part.Straight(lead + longer) }, -reach, reach, 0.9, out why, Side.Right, Side.Right, one);
             }
-            if (la == null) return why;
+            if (la == null && !fork) return why;
             if (outside) { double by = Rad(40), reach = ra2 * 3.5; ra = plan.Fit("right across", inTwo, outOne, -bow, new[] { Part.Straight(lead + longer), Part.Bend(by, r1), Part.Rest(ra2), Part.Bend(by, r1), Part.Straight(lead + longer) }, -reach, reach, 1.1, out why, Side.Right, Side.Right, one); if (ra == null) return why; }
             // A right turn leaves before the road goes on as the other ramp, and joins after that has come in. Where its bend is too short for that, it gets a wider one.
             // By how much is found to a fraction of a metre, so that the ramp follows when another size changes.
@@ -295,12 +315,12 @@ namespace RampSolver
                 if (r != wide) { plan.ramps[Solver.One("outer_radius", name)] = r; plan.ramps[own1] = len; } plan.later = false; Pull.Apply(plan, best); return best; // with these two the same ramp comes out at once
             };
             if (around("right in", way, outTwo, -tm, rr, two, Side.Right, own) == null || around("right out", inOne, back2, -tl, rs, two, own, Side.Right) == null) return why;
-            if (!outside && around("right across", inTwo, outOne, -bow, ra2, one, Side.Right, Side.Right) == null) return why;
+            if (!outside && !fork && around("right across", inTwo, outOne, -bow, ra2, one, Side.Right, Side.Right) == null) return why;
             foreach (var x in new[] { way, inOne, inTwo }) { string no = Room(plan, x, true); if (no != null) return no; plan.Cut(x, x.first, plan.mouths.First(q => q.host == x && q.leaves && q.side == Side.On).station); }
             foreach (var x in new[] { back2, outOne, outTwo }) { string no = Room(plan, x, false); if (no != null) return no; plan.Cut(x, plan.mouths.First(q => q.host == x && !q.leaves && q.side == Side.On).station, x.Last); }
             // The arms are laid only so far out, and the extra lanes need their room there too.
             foreach (var q in plan.mouths) if (q.side != Side.On && (q.leaves ? q.station - q.host.first : q.host.Last - q.station) < plan.Lane(q.leaves) + 40) return $"{q.ramp.name}: reaches too far out, take a smaller size";
-            foreach (string w in new[] { "B+ to A+ on", "B+ to A- on", "A+ to B-", "A- to B-", "A+ to A+ on", "A- to A- on" }) plan.ways.Add(w);
+            foreach (string w in new[] { "B+ to A+ on", "B+ to A- on", "A+ to B-", "A- to B-", "A+ to A+ on", "A- to A- on" }.Take(fork ? 4 : 6)) plan.ways.Add(w);
             return plan;
         }
 

@@ -55,6 +55,18 @@ namespace Instachange
 
         private static DropdownItem<int>[] Regions() => Region.All.Select(r => new DropdownItem<int> { value = PaintPick.Number(r), displayName = LocalizedString.Value(r.name) }).ToArray();
 
+        /// <summary>Whether a clean-up of traffic rules saves the city first: 0 for "Don't save", or 1. With 1 the minutes stand below it.</summary>
+        [SettingsUIDropdown(typeof(OptionsPage), nameof(SaveChoices))]
+        public int CleanUpSaves { get; set; } = 1;
+
+        /// <summary>The page has no field for numbers that can be typed, so this is a text. Apply leaves only its digits.</summary>
+        [SettingsUITextInput, SettingsUIHideByCondition(typeof(OptionsPage), nameof(Saves), true)]
+        public string CleanUpMinutes { get; set; } = SaveLimit.kUsual;
+
+        internal static bool Saves => s_Page == null || s_Page.CleanUpSaves != 0;
+        internal static int SaveMinutes => SaveLimit.Minutes(s_Page == null ? SaveLimit.kUsual : s_Page.CleanUpMinutes);
+        private static DropdownItem<int>[] SaveChoices() => new[] { new DropdownItem<int> { value = 0, displayName = LocalizedString.Value(Catalog.kSavesNot) }, new DropdownItem<int> { value = 1, displayName = LocalizedString.Value(Catalog.kSavesYes) } };
+
         /// <summary>For players who want to try things out (owner, 27 December 2026: "some people might wanna play around with settings"), so it is off until the player wants it.</summary>
         public bool DeveloperTools { get; set; }
 
@@ -72,9 +84,9 @@ namespace Instachange
         internal static string Tuned { get => s_Page?.TunedValues; set { if (s_Page == null || s_Page.TunedValues == value) return; s_Page.TunedValues = value; s_Page.ApplyAndSave(); } }
 
         /// <summary>The game calls this after each change on the page.</summary>
-        public override void Apply() { base.Apply(); PaintChoice.Set(RoadPaint, NewCityRegion); }
+        public override void Apply() { CleanUpMinutes = SaveLimit.Typed(CleanUpMinutes); base.Apply(); PaintChoice.Set(RoadPaint, NewCityRegion); }
 
-        public override void SetDefaults() { PerformanceRendering = TightBends = RoadPaint = false; NewCityRegion = PaintPick.kFirst; DeveloperTools = false; TuningWindow = true; TunedValues = ""; Calm.Reset(); }
+        public override void SetDefaults() { PerformanceRendering = TightBends = RoadPaint = false; NewCityRegion = PaintPick.kFirst; CleanUpSaves = 1; CleanUpMinutes = SaveLimit.kUsual; DeveloperTools = false; TuningWindow = true; TunedValues = ""; Calm.Reset(); }
 
         /// <summary>What a build with GameTest has more on the page: src/Test/Developer.cs.</summary>
         partial void MoreWords(Dictionary<string, string> words);
@@ -85,7 +97,7 @@ namespace Instachange
             {
                 var page = new OptionsPage(mod); page.SetDefaults(); var manager = GameManager.instance.localizationManager; var texts = new Dictionary<string, string> { [page.GetSettingsLocaleID()] = Name.kShown };
                 Action<string, string, string> line = (name, label, about) => { texts[page.GetOptionLabelLocaleID(name)] = label; texts[page.GetOptionDescLocaleID(name)] = about; };
-                line(nameof(PerformanceRendering), Catalog.kLines, Catalog.kLinesAbout); line(nameof(TightBends), Catalog.kTight, Catalog.kTightAbout); line(nameof(Freeze), Catalog.kFreeze, Catalog.kFreezeAbout); line(nameof(RoadPaint), Catalog.kPaint, Catalog.kPaintAbout); line(nameof(PaintRegion), Catalog.kRegion, Catalog.kRegionAbout); line(nameof(DeveloperTools), Catalog.kDeveloper, Catalog.kDeveloperAbout); line(nameof(TuningWindow), Catalog.kTuning, Catalog.kTuningAbout);
+                line(nameof(PerformanceRendering), Catalog.kLines, Catalog.kLinesAbout); line(nameof(TightBends), Catalog.kTight, Catalog.kTightAbout); line(nameof(Freeze), Catalog.kFreeze, Catalog.kFreezeAbout); line(nameof(RoadPaint), Catalog.kPaint, Catalog.kPaintAbout); line(nameof(PaintRegion), Catalog.kRegion, Catalog.kRegionAbout); line(nameof(CleanUpSaves), Catalog.kSaves, Catalog.kSavesAbout); line(nameof(CleanUpMinutes), Catalog.kMinutes, Catalog.kMinutesAbout); line(nameof(DeveloperTools), Catalog.kDeveloper, Catalog.kDeveloperAbout); line(nameof(TuningWindow), Catalog.kTuning, Catalog.kTuningAbout);
                 texts[page.GetBindingKeyLocaleID(kFreeze)] = Catalog.kFreeze; texts[page.GetBindingMapLocaleID()] = Name.kShown; page.MoreWords(texts); var words = new MemorySource(texts);
                 foreach (string locale in manager.GetSupportedLocales()) manager.AddSource(locale, words);
                 page.RegisterInOptionsUI(); s_Page = page;

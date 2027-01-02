@@ -33,17 +33,51 @@ namespace Instachange
     /// <summary>What a road type is like.</summary>
     internal sealed class RoadType
     {
+        /// <summary>
+        /// Whether a power line hangs on pylons, so that a road has to go under it. By what the game says of its type: the High-voltage Line reaches from 15.5 to 38 m, the Low-voltage Ground Cable from 6 to 7 m though it lies in the ground, and a road
+        /// may lie on that one at any depth (R's log, 30 December 2026). The cables and pipes in a street are parts of the street and no lines of their own.
+        /// </summary>
+        internal static bool Overhead(string name, double below, double above) => above > 3 && below > 10 && name.IndexOf("cable", StringComparison.OrdinalIgnoreCase) < 0;
         public string name;
         public bool road, highway, oneway;
         public int lanes;
         /// <summary>From border to border; how far it reaches over and under its line; its longest bridge piece, 0 for unknown; half the width of its pillars.</summary>
         public double width = 8, above = 5, below = -1, bridge, pillar = 2.5;
         public double cost;
+        /// <summary>
+        /// One of the game's plain roads, by its name. A player's city can have more: bridges and harbor roads of an expansion, or roads of other mods. They can be the cheapest of their kind, and then a roundabout or a service road was made of them (issue 46, 1 January 2027).
+        /// Those are taken only where a question names them, where they are there already, or where nothing plain would do.
+        /// </summary>
+        public bool Plain => !Bridge && s_Plain.Any(p => name.StartsWith(p, StringComparison.Ordinal));
+        private static readonly string[] s_Plain = { "Highway Oneway", "Highway Twoway", "Small Road", "Medium Road", "Large Road", "XL Road", "Alley", "Gravel Road" };
+        /// <summary>One of the few that are known by their whole name. The name of a bridge can begin like that of a plain road.</summary>
+        public bool Known => oneway && highway && name == $"Highway Oneway - {lanes} lane{(lanes > 1 ? "s" : "")}" || s_Known.Contains(name);
+        private static readonly string[] s_Known = { "Small Road", "Small Road Oneway", "Medium Road", "Medium Road Oneway", "Large Road", "Large Road Oneway", "XL Road Divided" };
+        /// <summary>How far down the list it comes where the player has named none.</summary>
+        public int Rank => Known ? 0 : Plain ? 1 : Bridge ? 3 : 2;
+        /// <summary>A road that is a bridge all along.</summary>
+        public bool Bridge => name != null && name.IndexOf("bridge", StringComparison.OrdinalIgnoreCase) >= 0;
         /// <summary>A normal two-way road with at least two lanes in each direction.</summary>
         public bool Avenue => road && !highway && !oneway && lanes >= 4;
         /// <summary>For a two-way road: how far from its middle the middle of the lanes of one direction lies. Lanes are 4 m wide on a highway and 3 m on others,
         /// and the game's road with four each way has them 1 m farther out. Read from the game's files on 2026-12-25.</summary>
         public double Aside => highway ? lanes / 2 * 2 : lanes / 2 * 1.5 + (lanes >= 8 ? 1 : 0);
+        /// <summary>For a two-way road whose lanes the city knows one by one: those along the road as it is drawn and those against it, and how far from its middle the middle of each group lies. Otherwise 0.</summary>
+        public int along, against;
+        public double alongAt, againstAt;
+        /// <summary>It has more lanes in one direction than in the other, so it matters which way it is laid.</summary>
+        public bool Uneven => !oneway && along > 0 && against > 0 && along != against;
+        /// <summary>The lanes of one direction, and how far from the middle they lie. turned: the road is laid the other way round.</summary>
+        public int Lanes(bool turned) => Uneven ? turned ? against : along : lanes / 2;
+        public double Beside(bool turned) => Uneven ? turned ? againstAt : alongAt : Aside;
+        /// <summary>The lanes of its wider direction.</summary>
+        public int Most => Math.Max(Lanes(false), Lanes(true));
+        /// <summary>Takes them from the places of all lanes across the road, each with whether its traffic runs back.</summary>
+        public void Split(IEnumerable<KeyValuePair<double, bool>> all)
+        {
+            var on = all.Where(l => !l.Value).Select(l => l.Key).ToList(); var other = all.Where(l => l.Value).Select(l => l.Key).ToList(); if (oneway || on.Count == 0 || other.Count == 0) return;
+            along = on.Count; against = other.Count; alongAt = Math.Abs(on.Average()); againstAt = Math.Abs(other.Average());
+        }
         /// <summary>Which of the game's flags for one side of a road it can have.</summary>
         public uint sides;
     }
@@ -106,7 +140,7 @@ namespace Instachange
             if (!type.road || type.oneway) return;
             var on = lanes.Where(l => !l.Value).ToList(); var other = lanes.Where(l => l.Value).ToList();
             if (on.Count > 0 && other.Count > 0) { ahead = on.Count; back = other.Count; aheadAt = on.Average(l => l.Key); backAt = other.Average(l => l.Key); }
-            else { ahead = back = type.lanes / 2; aheadAt = type.Aside; backAt = -aheadAt; }
+            else { ahead = type.Lanes(false); back = type.Lanes(true); aheadAt = type.Beside(false); backAt = -type.Beside(true); }
             aheadAt = Math.Abs(aheadAt) * (left ? -1 : 1); backAt = Math.Abs(backAt) * (left ? 1 : -1); // each direction keeps to its side
         }
     }
@@ -141,6 +175,8 @@ namespace Instachange
         List<Segment> Near(V from, V to);
         /// <summary>Power lines on pylons whose box touches this one, with their course on the ground. A pylon stands at each end of a piece.</summary>
         List<Curved> Wires(V from, V to);
+        /// <summary>Cables and pipes in the ground whose box touches this one, without those that are part of a street.</summary>
+        List<Curved> Buried(V from, V to);
         double Ground(V p);
         /// <summary>The surface of the water, or null on land.</summary>
         double? Water(V p);
@@ -166,12 +202,15 @@ namespace Instachange
 
     internal static class RoadTypes
     {
-        /// <summary>The road type with this name when it is unlocked, otherwise the cheapest one like it, or null.</summary>
+        /// <summary>The road type with this name when it is unlocked, otherwise the cheapest of the game's plain ones like it, then the cheapest of all, or null.</summary>
         public static RoadType One(this ICity city, string name, Func<RoadType, bool> like)
         {
             var known = city.Roads.FirstOrDefault(r => r.name == name); if (known != null && like(known)) return known;
-            return city.Roads.OrderBy(r => r.cost).FirstOrDefault(like);
+            return city.Cheap().FirstOrDefault(like);
         }
+
+        /// <summary>The known and plain ones first, then other roads, and at last bridges. Of each the cheapest first.</summary>
+        public static IEnumerable<RoadType> Cheap(this ICity city) => city.Roads.OrderBy(r => r.Rank).ThenBy(r => r.cost);
 
         /// <summary>The road type of a question. Fails when there is none or it is locked.</summary>
         public static RoadType Need(this ICity city, string name, string what)
@@ -185,15 +224,15 @@ namespace Instachange
         /// <summary>The one-way highway for each direction of an interchange that parts a two-way highway with so many lanes in one direction. Null when there is none.</summary>
         public static RoadType Pair(this ICity city, int lanes)
         {
-            int n = Math.Max(1, lanes); return city.One($"Highway Oneway - {n} lane{(n > 1 ? "s" : "")}", k => k.highway && k.oneway && k.lanes == n) ?? city.Roads.Where(k => k.highway && k.oneway && k.lanes > 0).OrderBy(k => Math.Abs(k.lanes - n)).ThenBy(k => k.cost).FirstOrDefault();
+            int n = Math.Max(1, lanes); return city.One($"Highway Oneway - {n} lane{(n > 1 ? "s" : "")}", k => k.highway && k.oneway && k.lanes == n) ?? city.Cheap().Where(k => k.highway && k.oneway && k.lanes > 0 && !k.Bridge).OrderBy(k => Math.Abs(k.lanes - n)).FirstOrDefault();
         }
 
         /// <summary>The one-way highway like this one with so many lanes, or null.</summary>
         public static RoadType Wider(this ICity city, RoadType k, int lanes)
         {
-            const double kLane = 4; string name = System.Text.RegularExpressions.Regex.Replace(k.name, @"\d+(?= lane)", lanes.ToString(CultureInfo.InvariantCulture));
-            return city.Roads.Where(o => o.name == name).Concat(city.Roads.Where(o => o.name.IndexOf("highway", StringComparison.OrdinalIgnoreCase) >= 0))
-                .FirstOrDefault(o => o.highway && o.oneway && o.lanes == lanes && (o.name == name || Math.Abs(o.width - k.width - (lanes - k.lanes) * kLane) < 1.5));
+            const double kLane = 4; string name = System.Text.RegularExpressions.Regex.Replace(k.name, @"\d+ lanes?", lanes.ToString(CultureInfo.InvariantCulture) + (lanes > 1 ? " lanes" : " lane")); // from "1 lane" to "2 lanes": without the s no name was the same, and any highway with two lanes was taken, also a bridge (issue 46)
+            return city.Roads.Where(o => o.name == name).Concat(city.Cheap().Where(o => o.name.IndexOf("highway", StringComparison.OrdinalIgnoreCase) >= 0))
+                .FirstOrDefault(o => o.highway && o.oneway && o.lanes == lanes && (k.Bridge || !o.Bridge) && (o.name == name || Math.Abs(o.width - k.width - (lanes - k.lanes) * kLane) < 1.5));
         }
     }
 }

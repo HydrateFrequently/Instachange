@@ -48,7 +48,7 @@ namespace RampSolver
         /// Below the ground no land can be raised either: those roads are bridges over the lower ones.</summary>
         public static int With(int layers, double raise) => raise == 0 ? layers : layers == kFirstTunnel ? kFirstDitch : layers == kSecondTunnel ? kSecondDitch : raise > 0 ? layers : layers == kFirstRaised ? kFirstOver : layers == kSecondRaised ? kSecondOver : layers;
 
-        private static bool First(Track t) => t.kind == Kind.Main && t.name[0] == 'A' || t.collector && t.name[Collector.kName.Length] == 'A';
+        private static bool First(Track t) => t.kind == Kind.Main && t.name[0] == 'A' || t.collector && t.name.StartsWith(Collector.kName + "A", StringComparison.Ordinal);
         /// <summary>A leg of a star that ends at the ring.</summary>
         private static bool Star(Track t) => t.kind == Kind.Main && t.name[0] > 'B';
         private static bool Through(Track t) => t.kind == Kind.Main || t.collector || t.kind == Kind.Road && !t.level;
@@ -88,6 +88,23 @@ namespace RampSolver
             return First(up) && !First(low) && !Between(p) || Between(p) && up.level && low.kind == Kind.Main && !First(low);
         }
 
+        /// <summary>Why a street can't pass under the highway that is there in a cutting, or null: see Limits.cut.</summary>
+        private static string Cuts(Plan p)
+        {
+            foreach (var t in p.tracks)
+            {
+                if (t.kind == Kind.Fixed) continue; if (t.floor != null && t.kind == Kind.Main) { for (int i = 0; i < t.Count; i++) if (t.floor[i] - t.y[i] > 0.3) return FormattableString.Invariant($"too steep to fit: {t.name} would have to be lowered by {t.floor[i] - t.y[i]:0.0} m"); else if (t.y[i] - t.floor[i] > Solver.kRaisedFrom) return FormattableString.Invariant($"too steep to fit: {t.name} would have to be raised by {t.y[i] - t.floor[i]:0.0} m"); continue; }
+                var land = p.Reals(t); for (int i = 0; i < t.Count; i++) if (land[i] - t.y[i] > p.limits.cut) return FormattableString.Invariant($"too steep to fit: {t.name} would be {land[i] - t.y[i]:0.0} m deep at {t.p[i]}, and {p.limits.cut:0.0} m is the most for a cutting");
+                if (p.buried != null) foreach (var o in p.buried) for (int k = 0; k < o.Count; k++) for (int i = 0; i < t.Count; i++)
+                {
+                    if (land[i] - t.y[i] < kDug || o.y[k] < t.y[i] - kBeside || (o.p[k] - t.p[i]).Length > (t.width + o.width) / 2 + kBeside) continue; return FormattableString.Invariant($"{t.name} would lie {land[i] - t.y[i]:0} m deep at {t.p[i]}, where {o.name} runs in the ground");
+                }
+            }
+            return null;
+        }
+        /// <summary>From this depth on a road counts as one in a cutting, and so near may a cable or pipe come to it, beside it and below. How near the game lets it come is not known: a careful guess.</summary>
+        private const double kDug = 1, kBeside = 3;
+
         /// <summary>Why the lower road is no tunnel or ditch where it has to be one, or null.</summary>
         internal static string Reached(Plan p)
         {
@@ -97,6 +114,7 @@ namespace RampSolver
                 if (m.same || !Through(m.Over) || !Through(m.Under) && !m.Under.level || m.Over.floor == null) continue; var l = m.aOver ? m.ia : m.ib; double was = l.Min(i => m.Over.floor[i] - p.Ground(m.Over, i));
                 if (was > kHeap && l.Max(i => m.Over.y[i] - m.Over.floor[i]) < 0.3) return FormattableString.Invariant($"{m.Over.name} is on a bridge already at {m.at}, {was:0} m above the ground, and no land is raised under that");
             }
+            if (p.limits.cut > 0 && p.limits.raise == 0) { string no = Cuts(p); if (no != null) return no; }
             if (!Digs(p)) return null; foreach (var t in p.tracks) if (t.kind != Kind.Fixed) for (int i = 0; i < t.Count; i++) if (t.y[i] - p.Ground(t, i) < -kDeepest) return FormattableString.Invariant($"too steep to fit: {t.name} would be {p.Ground(t, i) - t.y[i]:0} m deep at {t.p[i]}, and {kDeepest:0} m is the most");
             if (Open(p) || Lowered(p)) foreach (var m in p.meetings) if (!m.same && m.Over.kind == Kind.Fixed)
             {
@@ -132,7 +150,7 @@ namespace RampSolver
         /// <summary>Which of the orders a finished plan has, or 0 when its through roads don't cross.</summary>
         public static int Of(Plan p)
         {
-            if (p.tracks.Any(t => t.kind == Kind.Main && t.name.EndsWith(" on", StringComparison.Ordinal))) return 0; // no highway runs through
+            if (p.winds || p.tracks.Any(t => t.kind == Kind.Main && t.name.EndsWith(" on", StringComparison.Ordinal))) return 0; // no highway runs through, or there is only one
             double least = Open(p) ? kDitch : kTunnel;
             foreach (var m in p.meetings)
             {
@@ -174,8 +192,9 @@ namespace RampSolver
         /// </summary>
         internal static void Dig(Plan p)
         {
-            p.sunk.Clear(); Lift(p); if (p.limits.layers < 1) return; Land(p); if (!Digs(p)) return;
-            var deep = p.tracks.Where(t => t.kind != Kind.Fixed).ToDictionary(t => t, t => Enumerable.Repeat(1e9, t.Count).ToArray()); double aim = Open(p) ? p.limits.clear + kSpare + (p.Uneven ? kAimUneven - kAim : 0) : Math.Max(p.Uneven ? kAimUneven : kAim, p.limits.clear);
+            p.sunk.Clear(); Lift(p); if (p.limits.layers < 1) return; if (p.limits.cut == 0) Land(p); // over a street in a cutting the highway stays as it is, on a bank or bridge of its own too
+            if (!Digs(p)) return;
+            var deep = p.tracks.Where(t => t.kind != Kind.Fixed).ToDictionary(t => t, t => Enumerable.Repeat(1e9, t.Count).ToArray()); double aim = Open(p) ? p.limits.clear + kSpare + (p.Uneven && p.limits.cut == 0 ? kAimUneven - kAim : 0) : Math.Max(p.Uneven ? kAimUneven : kAim, p.limits.clear);
             Func<Track, int, double> at = (t, i) => Math.Min(p.Base(t, i), deep[t][i]) - p.Ground(t, i);
             // Where a ramp joins the upper road it passes under nothing: dug there too, every right turn of a cloverleaf dived beside the highway that stays on the ground (owner's recording, 27 December 2026).
             foreach (var m in p.meetings) if (!m.same && Core(p, m)) Seed(p, deep, m, aim);
@@ -216,8 +235,8 @@ namespace RampSolver
                     if (m.aside) continue;
                     int[] ra = Levels.Stretch(p, m, m.a, m.b, m.ia), rb = Levels.Stretch(p, m, m.b, m.a, m.ib); double lo = 1e9, hi = -1e9;
                     foreach (var r in new[] { Tuple.Create(m.a, ra), Tuple.Create(m.b, rb) }) for (int i = r.Item2[0]; i <= r.Item2[1]; i++) { double v = at(r.Item1, i); lo = Math.Min(lo, v); hi = Math.Max(hi, v); }
-                    double cutting = p.Uneven ? 5.8 : 5.3, tunnel = p.Uneven ? 13.3 : 12.6; if (lo > -1 || hi <= -cutting + 0.25 && lo > -11.3 || hi <= -tunnel + 0.1) continue;
-                    double to = lo > -11.3 ? cutting : tunnel;
+                    double cutting = p.Uneven ? 5.8 : 5.3, tunnel = p.Uneven ? 13.3 : 12.6; bool cut = p.limits.cut > 0; if (lo > -1 || hi <= -cutting + 0.25 && (cut || lo > -11.3) || hi <= -tunnel + 0.1) continue;
+                    double to = cut || lo > -11.3 ? cutting : tunnel;
                     foreach (var r in new[] { Tuple.Create(m.a, ra), Tuple.Create(m.b, rb) }) for (int i = r.Item2[0]; i <= r.Item2[1]; i++) moved = Math.Max(moved, Down(deep[r.Item1], i, p.Ground(r.Item1, i) - to));
                 }
                 if (moved < 0.01) break;

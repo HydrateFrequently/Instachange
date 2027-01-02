@@ -75,6 +75,16 @@ namespace RampSolver
         public double highest = 40, score;
         /// <summary>How many posts of pillars would stand on a road below, which the game refuses.</summary>
         public int onRoads;
+        /// <summary>How many joints with a highway that is there the game may refuse, because that one goes onto a bridge just there. They count in onRoads too. See Levels.Splits.</summary>
+        public int weak;
+        /// <summary>So many metres the lower one of street and highway stands above the land where they cross, though it could lie on it. Counts in onRoads too. See Levels.Aloft.</summary>
+        public int aloft;
+        /// <summary>The same above the lowest that it could lie at without the interchange, for instance over a valley.</summary>
+        public double air;
+        /// <summary>Whether weak, aloft and air are known. See Solver.Count.</summary>
+        internal bool counted;
+        /// <summary>From here on it stands in the air. On uneven land an embankment of 3 m is usual.</summary>
+        internal double AirMost => Uneven ? 3 : 1.5;
         public readonly Dictionary<string, double> used = new Dictionary<string, double>();
         /// <summary>Sizes of one ramp alone as they came out, by names of Solver.One: how far out an outer ramp runs, and a reach that had to be longer than its setting.</summary>
         public readonly Dictionary<string, double> ramps = new Dictionary<string, double>();
@@ -97,6 +107,9 @@ namespace RampSolver
         internal bool moving;
         /// <summary>The levels of single ramps that were asked for, and how high those then lie at least. See Stack.</summary>
         internal readonly Dictionary<string, int> stack = new Dictionary<string, int>();
+        /// <summary>Site.levelOrder, and the ramps that are not quite on their level because one before them has it otherwise.</summary>
+        internal IReadOnlyList<string> levelOrder;
+        public readonly HashSet<string> gave = new HashSet<string>();
         /// <summary>The ramps that were pulled aside: where along them, and by how much. By name, as in Solver.One. And how that came out. See Pull.</summary>
         internal readonly Dictionary<string, KeyValuePair<double, double>> pulls = new Dictionary<string, KeyValuePair<double, double>>();
         /// <summary>The ramps that were moved as a whole: how far to the right, and ahead.</summary>
@@ -118,12 +131,30 @@ namespace RampSolver
         public readonly HashSet<string> stopped = new HashSet<string>();
         /// <summary>See Site.goals.</summary>
         public readonly List<Goal> goals = new List<Goal>();
+        /// <summary>See Site.oldEnds.</summary>
+        public readonly List<OldEnd> oldEnds = new List<OldEnd>();
+        /// <summary>Like tips, for the open end of a road that is there where the interchange ends before that and leaves the last of the road as it is: it can be pulled all the same (R, 31 December 2026: "LACKS NODES TO DRAG OUT ALL LEGS").</summary>
+        public readonly List<Tuple<string, string, int>> spare = new List<Tuple<string, string, int>>();
+        /// <summary>So long that rest of the road is at most: from further away nobody takes it for a leg of the interchange.</summary>
+        private const double kSpareRoad = 300, kNearOld = 100;
+        /// <summary>Where along a track that is there the old road ends with nothing behind it, on the side of one of its ends, or null where it goes on.</summary>
+        internal double? Loosely(Track t, int end)
+        {
+            if (t.floor == null) return null; foreach (var o in oldEnds) { if (!o.Of(t)) continue; double s = t.Nearest(o.at); if (s * end > 0 && (t.At(s, out _) - o.at).Length < kNearOld) return s; }
+            // A highway that ended inside the ring of a Pinavia: what is new there runs around the ring, far beside the old end, and all of it on that side is new.
+            V tip = t.p[end > 0 ? t.Count - 1 : 0]; foreach (var o in oldEnds) if (o.Of(t) && o.at.Length < tip.Length && o.at.Dot(tip) > 0.7 * o.at.Length * tip.Length && (t.At(t.Nearest(o.at), out _) - o.at).Length >= kNearOld) return end * t.step;
+            return null;
+        }
         /// <summary>The ends of the highways and the road that belong to nothing else, known once the plan is trimmed: the name of its stub, the track, and 1 for its end or -1 for its beginning.</summary>
         public readonly List<Tuple<string, string, int>> tips = new List<Tuple<string, string, int>>();
         /// <summary>The same for the ends that run into a road which is there, each with the id of its Stump.</summary>
         public readonly List<KeyValuePair<Tuple<string, string, int>, string>> snapped = new List<KeyValuePair<Tuple<string, string, int>, string>>();
         /// <summary>See Site.roadEnds.</summary>
         public readonly List<Stump> roadEnds = new List<Stump>();
+        /// <summary>The same for the ends of streets that a type adds by itself, by their names. And from where on those may bend: the place, the direction outwards, and how far along the track that is. See Sides.</summary>
+        internal readonly Dictionary<string, Stump> sideEnds = new Dictionary<string, Stump>();
+        internal struct Root { public V at; public double way, station; }
+        internal readonly Dictionary<string, Root> bases = new Dictionary<string, Root>();
         /// <summary>The name of an end, one for both directions of a highway: "A_ahead" is where the traffic of A+ leaves and that of A- comes in.</summary>
         public string Stub(Track t, int end) { bool two = t.kind == Kind.Main && t.name.Length > 1; return (two ? t.name.Substring(0, 1) : t.name.Replace(' ', '_')) + ((end > 0) == !(two && t.name[1] == '-') != mirror ? "_ahead" : "_behind"); }
         /// <summary>It is a mirror image (Site.flipped), in which all tracks run the other way. The names of its ends stay with them, as those of its ramps do.</summary>
@@ -144,7 +175,7 @@ namespace RampSolver
             double need = end > 0 ? hi : lo, stands = Stands(t, end); foreach (var g in goals)
             {
                 if (!Leads(g, t, end, lo, hi)) continue; double s = t.Nearest(g.at); var closes = Closes(t);
-                s += end * (stands - g.was - (closes != null ? Room(closes, t) : 0)); double least = need + end * Math.Min(stands, kLeast); return end > 0 ? Math.Max(s, least) : Math.Min(s, least);
+                s += end * (stands - g.was - (closes != null ? Room(closes, t) + kStub : 0)); double least = need + end * Math.Min(stands, kLeast); return end > 0 ? Math.Max(s, least) : Math.Min(s, least);
             }
             return need + end * stands;
         }
@@ -178,6 +209,8 @@ namespace RampSolver
         /// <summary>Added to the score of a layout that is only for places where the usual one does not fit.</summary>
         public double malus;
         /// <summary>The highways should stay on the ground: each metre that they are lifted counts.</summary>
+        /// <summary>For a type with a street: its new roads begin on the land and never above it. The evened-out land lies up to kBank higher where a hill falls, so both roads stood in the air there although one could lie on it, and it was red (30 December 2026).</summary>
+        internal bool street;
         public bool low;
         /// <summary>By the name of a carriageway: 1 when its right lane ends as its first exit, 2 when it gets one as its last entry, 3 for both. The carriageway itself has a lane less then.</summary>
         internal readonly Dictionary<string, int> outer = new Dictionary<string, int>();
@@ -205,6 +238,18 @@ namespace RampSolver
         public bool? weaves;
         /// <summary>A roundabout with a highway above it and one below.</summary>
         internal bool three;
+        /// <summary>A highway that winds up over itself, see Spiral: its lines and heights are laid out together, and it is built from end to end.</summary>
+        internal bool winds;
+        /// <summary>Of a plan that winds: the number of the leg that each road runs to.</summary>
+        public readonly Dictionary<string, int> goes = new Dictionary<string, int>();
+        /// <summary>Of a plan that winds: where the circles of a road begin, and where its leg could end. A node stands there, so that a longer bridge or leg moves no other pillar.</summary>
+        internal readonly Dictionary<string, V> begins = new Dictionary<string, V>();
+        /// <summary>Of a plan that winds: at which end of a road the bridge is, 1: where its line begins, -1: where it ends, and how many metres from there its circles begin.</summary>
+        internal readonly Dictionary<string, KeyValuePair<int, double>> tops = new Dictionary<string, KeyValuePair<int, double>>();
+        /// <summary>Of a plan that winds: the ends that run into highways that are there, and the ids of those.</summary>
+        internal readonly Dictionary<string, string> joined = new Dictionary<string, string>();
+        /// <summary>Of a plan that winds: how far, in radians from the bridge, a ramp has turned at its beginning that goes on around the circles below the highway.</summary>
+        internal readonly Dictionary<string, double> rounds = new Dictionary<string, double>();
 
         /// <summary>Stretches of highways that are not where the highway would be by itself: they belong to the interchange.</summary>
         public readonly Dictionary<string, double> bent = new Dictionary<string, double>();
@@ -218,12 +263,15 @@ namespace RampSolver
         public readonly List<Highway> legs = new List<Highway>();
 
         /// <summary>The highway of a new carriageway that closes into one road with the other direction, or null.</summary>
-        private Highway Closes(Track t) => t.kind == Kind.Main && t.floor == null ? legs.FirstOrDefault(h => h.one > 0 && h.middle.name[0] == t.name[0]) : null;
+        internal Highway Closes(Track t) => t.kind == Kind.Main && t.floor == null ? legs.FirstOrDefault(h => h.one > 0 && h.middle.name[0] == t.name[0]) : null;
+        /// <summary>The same for one that takes the place of a two-way highway which is there: it closes where that has an open end, see Loosely.</summary>
+        internal Highway Shuts(Track t) => t.kind == Kind.Main && t.floor != null && !t.both ? legs.FirstOrDefault(h => h.loose && h.one > 0 && h.middle.name[0] == t.name[0]) : null;
         /// <summary>A carriageway that is there and may go on past its end.</summary>
         private bool Loose(Track t) => t.kind == Kind.Main && t.floor != null && legs.Any(h => h.loose && h.middle.name[0] == t.name[0]);
         /// <summary>How far to its right it has to go for that, and the metres that it takes. On uneven land the two also have to come to one height.</summary>
-        private double Aside(Highway h, Track t) => h.oneAt + (t.lanes - h.one) * limits.lane / 2 - h.gap / 2;
-        private double Room(Highway h, Track t) => Math.Max(Narrow.Room(limits, Aside(h, t), t.lanes, h.one), Narrow.kStep) + (Uneven ? Narrow.kStep : 0);
+        private double Aside(Highway h, Track t) => h.OneAt(t) + (t.lanes - h.OneOf(t)) * limits.lane / 2 - h.gap / 2;
+        private double Room(Highway h, Track t) => Math.Max(Math.Max(Room(h, t, h.one, h.oneAt), Room(h, t, h.oneBack, h.oneBackAt)), Narrow.kStep) + (Uneven ? Narrow.kStep : 0); // both end side by side, also where one of them has to go further
+        private double Room(Highway h, Track t, int lanes, double at) => Narrow.Room(limits, at + (t.lanes - lanes) * limits.lane / 2 - h.gap / 2, t.lanes, lanes);
 
         /// <summary>How far to its right a carriageway has to go until its leg ends at a distance along it.</summary>
         private double Leg(Track t, double s)
@@ -247,14 +295,18 @@ namespace RampSolver
         public double Rank(Track t, int i) => t.kind == Kind.Fixed && !ranks.ContainsKey(t.name) ? (t.Wire ? 50 : land != null && t.y[i] - Math.Max(Ground(t.p[i]), Real(t.p[i])) > 5 ? 50 : -1) : ranks[t.name](t, i);
         public void Join(V at, double reach, params string[] names) => joints.Add(new Joint { at = at, reach = reach, names = names });
 
-        public double Slope(Track t) => t.level ? 0 : t.kind == Kind.Main ? limits.highwaySlope : t.kind == Kind.Ramp ? limits.rampSlope : limits.roadSlope;
+        public double Slope(Track t) => t.level ? 0 : t.kind == Kind.Main ? limits.highwaySlope : t.kind == Kind.Ramp ? Math.Max(limits.rampSlope, follow) : limits.roadSlope;
+        /// <summary>The highway or avenue that is there stays exactly as high as it is, and the ramps and the new street do all of the climbing (R, 30 December 2026: "it needs to use the existing road, not try to build annother one ontop"). Heights that would raise it are refused: see Solver.Judge.</summary>
+        internal bool pinned;
+        /// <summary>For such a plan: how steep its ramps may be, where that is more than usual. On a highway that falls they have to be steeper than it is, or they never get back down to it.</summary>
+        internal double follow;
         /// <summary>The most that a road may climb or drop from the place before to this one.</summary>
         internal double Rise(Track t, int i) { var own = Own(t); return own == null ? Slope(t) * t.step : own[i]; }
         /// <summary>The same for each place of a highway that is there and is steeper somewhere than the limit: around there it may stay as steep as it is, or it would run on high above land that falls faster (owner, 27 December 2026).
         /// Null for every other road.</summary>
         internal double[] Own(Track t)
         {
-            if (t.kind != Kind.Main || t.floor == null || t.level) return null; double usual = limits.highwaySlope * t.step; if (m_Own.TryGetValue(t, out var was) && was.floor == t.floor && was.usual == usual) return was.rise;
+            if (t.kind == Kind.Road) return Street(t); if (t.kind != Kind.Main || t.floor == null || t.level) return null; double usual = limits.highwaySlope * t.step; if (m_Own.TryGetValue(t, out var was) && was.floor == t.floor && was.usual == usual && was.sooner == sooner) return was.rise;
             // Between two places heights can jump a little, so a slope is one over kOwnOver metres.
             var y = t.floor; int n = y.Length, over = Math.Min(n - 1, Math.Max(1, (int)Math.Round(kOwnOver / t.step))), near = (int)Math.Ceiling(kOwnNear / t.step); double[] r = null;
             for (int k = over; k < n; k++)
@@ -262,9 +314,35 @@ namespace RampSolver
                 double g = Math.Abs(y[k] - y[k - over]) / over; if (g <= usual) continue; if (r == null) r = Enumerable.Repeat(usual, n).ToArray();
                 for (int i = Math.Max(0, k - over - near), e = Math.Min(n - 1, k + near); i <= e; i++) if (g > r[i]) r[i] = g;
             }
-            m_Own[t] = new Steep { floor = y, usual = usual, rise = r }; return r;
+            // Back on its old line sooner: on each side it may be as steep all the way as it is somewhere near the interchange.
+            if (sooner != null && r != null) foreach (int end in new[] { -1, 1 })
+            {
+                if (!sooner.Contains(Tuple.Create(t.name, end))) continue; double most = usual; for (int i = 0; i < n; i++) { double s = t.Station(i) * end; if (s >= 0 && s <= kOwnFar) most = Math.Max(most, r[i]); }
+                for (int i = 0; i < n; i++) if (t.Station(i) * end >= 0) r[i] = Math.Max(r[i], most);
+            }
+            m_Own[t] = new Steep { floor = y, usual = usual, sooner = sooner, rise = r }; return r;
         }
-        private sealed class Steep { public double[] floor, rise; public double usual; }
+        /// <summary>A street is less steep where ramps meet it, up to kLevelled past the joint, or null where it may be equally steep all along.</summary>
+        private double[] Street(Track t)
+        {
+            if (t.level || limits.junctionSlope >= limits.roadSlope) return null; double near = limits.junctionSlope * t.step, far = limits.roadSlope * t.step; int n = joints.Count + mouths.Count;
+            if (m_Street.TryGetValue(t, out var was) && was.rise.Length == t.Count && was.usual == far && was.near == near && was.joints == n) return was.rise;
+            var at = joints.Where(j => Array.IndexOf(j.names, t.name) >= 0).Select(j => Tuple.Create(j.at, j.reach + kLevelled)).Concat(mouths.Where(m => m.host == t).Select(m => Tuple.Create(t.At(m.station, out _), 30 + kLevelled))).ToList(); var r = new double[t.Count];
+            for (int i = 0; i < r.Length; i++) { r[i] = far; foreach (var x in at) { V d = t.p[i] - x.Item1; if (d.x * d.x + d.z * d.z < x.Item2 * x.Item2) { r[i] = near; break; } } }
+            m_Street[t] = new Steep { usual = far, near = near, joints = n, rise = r }; return r;
+        }
+        private const double kLevelled = 20;
+        private readonly Dictionary<Track, Steep> m_Street = new Dictionary<Track, Steep>();
+        private sealed class Steep { public int joints; public double near; public double[] floor, rise; public double usual; public HashSet<Tuple<string, int>> sooner; }
+        /// <summary>
+        /// A highway that is there has to get back on its old line sooner, because it went on past the lookout of the player. Where it falls, one that was raised may hardly fall faster than the old one, so it ran on beside it for 1,000 m, right into the next interchange,
+        /// and the player could not pull the ellipse in (R, 30 December 2026). The same where nobody set a lookout and it runs on for more than kRunsOn behind all that needs it. Every other plan is the same as without this. The ends where it does, or null.
+        /// </summary>
+        internal HashSet<Tuple<string, int>> sooner;
+        /// <summary>From the ground up onto a bridge and back at 4 % takes less than this.</summary>
+        private const double kRunsOn = 300;
+        /// <summary>So far from the middle its own slopes count for that.</summary>
+        private const double kOwnFar = 500;
         private readonly Dictionary<Track, Steep> m_Own = new Dictionary<Track, Steep>();
         private const double kOwnOver = 40, kOwnNear = 60;
         private double[] Land(Track t) { if (!m_Land.TryGetValue(t, out var y) || y.Length != t.Count) m_Land[t] = y = t.p.Select(q => land == null ? 0 : land(q)).ToArray(); return y; }
@@ -279,6 +357,8 @@ namespace RampSolver
         internal double[] Lows(Track t) => sunk.TryGetValue(t, out var y) || lifted.TryGetValue(t, out y) ? y : Floors(t);
         public double Floor(Track t, int i) => Floors(t)[i];
         /// <summary>Like Ground, for the land as it really is. What the game takes a road for depends on this: on the ground, in a cutting, or a bridge.</summary>
+        /// <summary>See Site.buried.</summary>
+        internal List<Track> buried;
         public double Real(V q) => real == null ? Ground(q) : real(q);
         public double Real(Track t, int i) => Reals(t)[i];
         internal double[] Reals(Track t) { if (real == null || t.kind == Kind.Fixed) return Grounds(t); if (!m_Real.TryGetValue(t, out var y) || y.Length != t.Count) m_Real[t] = y = t.p.Select(real).ToArray(); return y; }
@@ -296,12 +376,30 @@ namespace RampSolver
         /// <summary>Whether two carriageways are the two directions of one highway: A+ and A-, also where one goes on as "A+ on" behind the interchange.</summary>
         internal static bool Opposite(Track a, Track b) => a.kind == Kind.Main && b.kind == Kind.Main && a.name.Length > 1 && b.name.Length > 1 && a.name[0] == b.name[0] && (a.name[1] == '+' && b.name[1] == '-' || a.name[1] == '-' && b.name[1] == '+');
 
+        private readonly Dictionary<Track, double[]> m_Under = new Dictionary<Track, double[]>();
+        /// <summary>The lowest that a ramp may lie at a highway that keeps its line. The smoothed land lies up to 4 m above the real one where that falls, and the ramps lifted the highway by as much. So they begin on the land itself, and beside the highway no higher than it is.</summary>
+        private double[] Under(Track t)
+        {
+            if (m_Under.TryGetValue(t, out var y) && y.Length == t.Count) return y; var g = Land(t); y = new double[t.Count]; for (int i = 0; i < y.Length; i++) y[i] = graded == null ? g[i] : Math.Min(g[i], Math.Max(g[i] - Math.Min(kSunk, limits.dig), graded(t.p[i])));
+            foreach (var m in mouths)
+            {
+                if (m.ramp != t || m.host.floor == null || m.host.kind != Kind.Main) continue; double near = (t.width + m.host.width) / 2 + 1.5, rise = Slope(t) * t.step; bool beside = true; int way = m.leaves ? 1 : -1;
+                for (int i = m.leaves ? 0 : t.Count - 1; i >= 0 && i < t.Count; i += way)
+                {
+                    if (beside) { double s = m.host.Nearest(t.p[i]); if ((m.host.At(s, out _) - t.p[i]).Length < near) { int k = m.host.Index(s); y[i] = Math.Min(y[i], m.host.floor[k]); continue; } beside = false; if (i == (m.leaves ? 0 : t.Count - 1)) break; }
+                    double most = y[i - way] + rise; if (y[i] <= most) break; y[i] = most;
+                }
+            }
+            return m_Under[t] = y;
+        }
+
         /// <summary>The lowest that a road may lie. Far out a new highway is as high as where the interchange ends: that part is cut away later.</summary>
         internal double[] Floors(Track t)
         {
             if (t.floor != null) return t.floor;
+            if (pinned && t.kind == Kind.Ramp) return Under(t);
             if (m_Floor.TryGetValue(t, out var y) && y.Length == t.Count) return y;
-            var g = Land(t); y = new double[t.Count]; for (int i = 0; i < y.Length; i++) y[i] = graded == null ? g[i] : Math.Max(g[i] - (t.kind == Kind.Ramp ? Math.Min(kSunk, limits.dig) : limits.dig), Math.Min(g[i] + kBank, graded(t.p[i])));
+            var g = Land(t); y = new double[t.Count]; for (int i = 0; i < y.Length; i++) y[i] = graded == null ? g[i] : Math.Max(g[i] - (t.kind == Kind.Ramp ? Math.Min(kSunk, limits.dig) : limits.dig), Math.Min(g[i] + (street ? 0 : kBank), graded(t.p[i])));
             if (limits.layers > 0 && Uneven && t.kind != Kind.Fixed) for (int i = 0; i < y.Length; i++) y[i] -= Layers.kBed * (t.kind == Kind.Ramp || t.level ? 1 : Math.Max(0, Math.Min(1, (400 - Math.Abs(t.Station(i))) / 100)));
             if (t.kind == Kind.Main || t.kind == Kind.Road && !t.level)
             {
@@ -334,7 +432,7 @@ namespace RampSolver
         /// </summary>
         private void Look(Track t, bool joinsFirst, bool joinsLast, double[] land, double[] y)
         {
-            m_Ends.TryGetValue(t, out var ends); bool whole = ends == null; if (whole) ends = new[] { t.Station(0), t.Station(t.Count - 1) }; // no ramp leaves it, as on a Pinavia
+            m_Ends.TryGetValue(t, out var ends); bool whole = ends == null; if (!whole) m_Usual[t] = ends.ToArray(); if (whole) ends = new[] { t.Station(0), t.Station(t.Count - 1) }; // no ramp leaves it, as on a Pinavia
             var met = new List<double>(); if (whole) foreach (var j in joints) if (Array.IndexOf(j.names, t.name) >= 0) met.Add(t.Nearest(j.at)); if (whole) foreach (var r in tracks) if (r.kind == Kind.Ramp) foreach (var p in new[] { r.p[0], r.p[r.Count - 1] }) { double s = t.Nearest(p); if ((t.At(s, out _) - p).Length < t.width / 2 + 5) met.Add(s); }
             foreach (int end in new[] { -1, 1 })
             {
@@ -345,6 +443,8 @@ namespace RampSolver
             }
             m_Ends[t] = ends;
         }
+        /// <summary>How far each looks by itself, where the player said something else. No road is built further than that: a larger distance let one go on that had been cut off there, and the ring pulled it out (R, 30 December 2026).</summary>
+        private readonly Dictionary<Track, double[]> m_Usual = new Dictionary<Track, double[]>();
         private const double kNearer = 45;
         /// <summary>An end of a road, by its name (see Stub): how far it follows the land, or for one that is there, where it is back on its old line. The two directions of a highway have one each.</summary>
         public struct Seen { public double limit; public string end, track; public int side; public V at; public bool there; }
@@ -367,7 +467,7 @@ namespace RampSolver
         /// <summary>Whether this place of a road can be part of what is built, and not of the long rest of a highway.</summary>
         public bool Counts(Track t, int i)
         {
-            if (t.kind == Kind.Ramp) return true; double s = t.Station(i);
+            if (t.kind == Kind.Ramp || winds) return true; double s = t.Station(i);
             if (Math.Abs(s) < 300) return true; for (int k = 0; k < mouths.Count; k++) if (mouths[k].host == t && Math.Abs(mouths[k].station - s) < Lane(mouths[k].leaves) + 60) return true; return false;
         }
         /// <summary>From the surface of the lower road to the surface of the upper one.</summary>
@@ -400,6 +500,29 @@ namespace RampSolver
                     n += more; right += (m.side == Side.Left ? -1 : 1) * more * limits.lane / 2;
                 }
             return n;
+        }
+
+        /// <summary>A stretch of a highway that is there with more lanes than the plan would lay, and how far its middle lies to the right of the line. See Finished.Kept.</summary>
+        internal sealed class Broad { public string track; public double from, to, right; public int lanes; }
+        internal readonly List<Broad> wides = new List<Broad>();
+        /// <summary>So near to our own ramp its joint decides about the lanes.</summary>
+        internal const double kBehind = 40;
+        /// <summary>Lays the line of a highway on the old one in these stretches, which follow each other from the middle to one end. off: how far to its right the old one lies.</summary>
+        internal void Widen(Track t, int end, List<Broad> wide, Func<double, double> off)
+        {
+            // Where lanes begin the old line steps aside within a few metres. A piece has its own middle instead, so the line is held there.
+            const double kStep = 15; var by = new double[t.Count]; Broad before = null;
+            for (int k = wide.Count - 1; k > 0; k--) if (wide[k].lanes == wide[k - 1].lanes && Math.Abs(end < 0 ? wide[k].to - wide[k - 1].from : wide[k].from - wide[k - 1].to) < 1) { wide[k - 1].from = Math.Min(wide[k - 1].from, wide[k].from); wide[k - 1].to = Math.Max(wide[k - 1].to, wide[k].to); wide.RemoveAt(k); }
+            foreach (var w in wide)
+            {
+                double lo = Math.Min(w.from + kStep, (w.from + w.to) / 2), hi = Math.Max(w.to - kStep, (w.from + w.to) / 2), begin = end < 0 ? hi : lo; if (end < 0 && w == wide[wide.Count - 1]) lo = w.from; if (end > 0 && w == wide[wide.Count - 1]) hi = w.to;
+                w.right = off(begin); wides.Add(w);
+                // Where a second stretch follows, its middle lies half a lane further aside for each lane more, so that the line goes on evenly.
+                if (before != null && Math.Abs(end < 0 ? w.to - before.from : w.from - before.to) < 1) { double more = (w.lanes - before.lanes) * limits.lane / 2; w.right = before.right + (Math.Abs(w.right - before.right - more) < Math.Abs(w.right - before.right + more) ? more : -more); }
+                before = w;
+                for (int i = 0; i < t.Count; i++) { double s = t.Station(i); if (s >= w.from - 0.01 && s <= w.to + 0.01) by[i] = off(Math.Max(lo, Math.Min(hi, s))) - w.right; }
+            }
+            if (wide.Count > 0) t.Aside(s => by[t.Index(s)]);
         }
 
         /// <summary>
@@ -545,6 +668,9 @@ namespace RampSolver
         /// <summary>Gives a ramp its lanes.</summary>
         internal Track Wide(Track t, int lanes) { t.lanes = lanes; t.width = limits.Width(lanes); return t; }
 
+        /// <summary>A ramp whose line is known: from one road to another at these places.</summary>
+        internal Track Lay(Track t, Track a, double sa, Track b, double sb, double rank, Side outOn, Side inOn) => Placed(t, a, sa, b, sb, rank, outOn, inOn);
+
         private Track Placed(Track t, Track a, double sa, Track b, double sb, double rank, Side outOn, Side inOn)
         {
             Add(t, rank); Attach(t, a, sa, b, sb, outOn, inOn); can.Add(t.name); if (!later) Pull.Apply(this, t); return t;
@@ -622,7 +748,7 @@ namespace RampSolver
             bool grew = false;
             foreach (var t in tracks) if (now.TryGetValue(t.name, out var k))
             {
-                double lo = Ends(t, -1, k[0], k[1]), hi = Ends(t, 1, k[0], k[1]); lo -= Over(Leg(t, lo)) + kSpare; hi += Over(Leg(t, hi)) + kSpare; var closes = Closes(t); if (closes != null) { lo -= Room(closes, t) + kStub; hi += Room(closes, t) + kStub; }
+                double lo = Ends(t, -1, k[0], k[1]), hi = Ends(t, 1, k[0], k[1]); lo -= Over(Leg(t, lo)) + kSpare; hi += Over(Leg(t, hi)) + kSpare; var closes = Closes(t); if (closes == null) closes = Shuts(t); if (closes != null) { lo -= Room(closes, t) + kStub; hi += Room(closes, t) + kStub; }
                 if (t.floor != null) { lo = Math.Max(lo, t.begin); hi = Math.Min(hi, t.end); } // past its next junction it stays as it is
                 if (m_Kept.TryGetValue(t.name, out var was)) { if (lo >= was[0] - 1 && hi <= was[1] + 1) continue; lo = Math.Min(lo, was[0]); hi = Math.Max(hi, was[1]); }
                 m_Kept[t.name] = new[] { lo, hi }; grew = true;
@@ -689,12 +815,59 @@ namespace RampSolver
         /// <summary>By how many metres a normal road that is there is too short, or 0: it has to be back on its own height before it ends.</summary>
         internal double Lacks(Track t) => t.kind != Kind.Road || t.level || t.floor == null || !Built(t, out double lo, out double hi) ? 0 : Math.Max(0, Math.Max(t.begin - lo + Stands(t, -1), hi - t.end + Stands(t, 1)));
 
-        /// <summary>By how many metres a road that is there would be built anew past the distance that the player has set for one of its ends (see Lookout), or 0. "I wanted a limit for the solver so we could control it" (R, 30 December 2026).</summary>
+        /// <summary>By how many metres a road that is there would be built anew past the distance that the player has set for one of its ends (see Lookout), or 0. It then gets back on its old line as soon as it can (see sooner), and what is still past that only counts against the plan: refused, the ellipse sprang back and could not be pulled in at all. "I wanted a limit for the solver so we could control it" (R, 30 December 2026).</summary>
         internal double Past(Track t)
         {
             if (t.floor == null || t.level || t.kind != Kind.Main && t.kind != Kind.Road || looks.Count == 0 && limits.lookout <= 0 || !Built(t, out double lo, out double hi)) return 0; double most = 0;
             foreach (int end in new[] { -1, 1 }) { double far = Looks(t, end), s = end < 0 ? lo : hi; if (far > 0 && s * end > 0 && !Tied(t, end)) most = Math.Max(most, t.At(s, out _).Length - far); } return most > t.step ? most : 0;
         }
+        internal bool Passes() => tracks.Any(t => Past(t) > 0);
+        /// <summary>Carriageways that are there. See pinned.</summary>
+        internal static bool Stays(Track t) => t.kind == Kind.Main && t.floor != null && !t.level;
+        /// <summary>By how many metres the interchange raises a highway that is there, at most.</summary>
+        internal double Raised() { double r = 0; foreach (var t in tracks) if (Stays(t) && t.y != null) for (int i = 0; i < t.Count; i++) if (t.y[i] - t.floor[i] > r) r = t.y[i] - t.floor[i]; return r; }
+        /// <summary>How many metres of a highway that is there the interchange raises by more than an embankment, on the side where that is most.</summary>
+        internal double OnWalls() { double r = 0; foreach (var t in tracks) if (Stays(t) && t.y != null) { double m = 0; for (int i = 0; i < t.Count; i++) if (t.y[i] - t.floor[i] > Solver.kBank) m += t.step; r = Math.Max(r, m); } return r; }
+        /// <summary>So steep a highway is red when the interchange made it so: the 10 % of the slider, and 1.5 for rounding. The same as in Planner.TooSteep, and measured as there (Finished.Extremes): over 24 m, and not where the old one ran as steeply within 50 m.</summary>
+        private const double kTooSteep = 0.1155, kSame = 0.005;
+        internal bool TooSteep()
+        {
+            foreach (var t in tracks)
+            {
+                if (t.kind != Kind.Main || t.y == null) continue; int n = Math.Max(1, Math.Min(t.Count - 1, (int)Math.Round(24 / t.step))), near = (int)Math.Round(50 / t.step); bool there = t.floor != null && t.floor.Length == t.Count;
+                for (int i = n; i < t.Count; i++)
+                {
+                    double v = (t.y[i] - t.y[i - n]) / (n * t.step); if (Math.Abs(v) <= kTooSteep || !Counts(t, i) || !Counts(t, i - n)) continue; bool was = false;
+                    for (int k = Math.Max(n, i - near); there && !was && k <= Math.Min(t.Count - 1, i + near); k++) was = Counts(t, k) && Counts(t, k - n) && (t.floor[k] - t.floor[k - n]) / (n * t.step) * Math.Sign(v) >= Math.Abs(v) - kSame; if (!was) return true;
+                }
+            }
+            return false;
+        }
+        /// <summary>How steep the highways that are there run between the ramps and a little beyond.</summary>
+        internal double Steepness()
+        {
+            double r = 0; foreach (var t in tracks)
+            {
+                if (!Stays(t)) continue; var on = mouths.Where(m => m.host == t).Select(m => m.station).ToList(); if (on.Count == 0) continue; int over = Math.Max(1, (int)Math.Round(kOwnOver / t.step));
+                for (int i = t.Index(on.Min()) + over, e = t.Index(on.Max()); i <= e; i++) r = Math.Max(r, Math.Abs(t.floor[i] - t.floor[i - over]) / (over * t.step));
+            }
+            return r;
+        }
+        /// <summary>Joints with a highway that is there, where the interchange raised that one, are a bridge as a whole. See Levels.Clears.</summary>
+        internal bool clears;
+        /// <summary>Lets the highways that are there get back on their old line sooner where they go on for too long. True when that is so anywhere.</summary>
+        internal bool Hurry()
+        {
+            var r = new HashSet<Tuple<string, int>>();
+            foreach (var t in tracks)
+            {
+                if (t.kind != Kind.Main || t.floor == null || t.level || !Needs(t, true, out double from, out double to) || !Built(t, out double lo, out double hi)) continue; bool past = Past(t) > 0;
+                foreach (int end in new[] { -1, 1 }) if (!Tied(t, end) && (past && Looks(t, end) > 0 || (end < 0 ? from - lo : hi - to) > kRunsOn)) r.Add(Tuple.Create(t.name, end));
+            }
+            sooner = r.Count > 0 ? r : null; return r.Count > 0;
+        }
+        /// <summary>What a metre of that costs in the score.</summary>
+        internal const double kPastCost = 0.02;
 
         /// <summary>From where to where a road goes when its two directions end side by side. span: where each would end alone.</summary>
         private static double[] Beside(Dictionary<Track, double[]> span, Track t)
@@ -716,7 +889,7 @@ namespace RampSolver
         /// </summary>
         public void Trim(Func<Track, double, int, double> node = null, Func<Track, double, double> aside = null, Func<Track, int> into = null, IReadOnlyDictionary<string, double[]> shown = null, bool moving = false, bool stay = false)
         {
-            if (m_Trimmed) return; m_Trimmed = true; bool along = stay || legsBend;
+            if (m_Trimmed) return; m_Trimmed = true; if (winds) { Spiral.Tips(this); return; } bool along = stay || legsBend;
             var span = new Dictionary<Track, double[]>(); var full = new Dictionary<Track, double[]>(); var shortest = new Dictionary<Track, double[]>(); // without a stub: where it ends now, and as far as something needs it
             foreach (var t in tracks.ToList())
             {
@@ -729,13 +902,21 @@ namespace RampSolver
                         // It goes along with what needs the road, in and out, so nobody is left with a long end after making a size larger and smaller again.
                         if (shown != null && shown.TryGetValue(t.name, out var was)) 
                         {
+                            // The end of a street that a type adds and that was led to a place lies there. Pulled against its highway it was needed as far as that, and with "stay" it would never come back from there.
+                            bool led0 = t.Extra && goals.Any(g => Leads(g, t, -1, lo, hi)), led1 = t.Extra && goals.Any(g => Leads(g, t, 1, lo, hi)); double lo0 = lo, hi0 = hi;
                             // An end that was pulled counts from there also when it is let go, or it would jump then.
                             Func<int, bool> own = end => moving || along || Math.Abs(Asked(Stub(t, end)) - kLeast) > 0.05; bool on = own(-1), off = own(1); lo = Rest(t, -1, lo, least, was[0] + least - was[2], on); hi = Rest(t, 1, hi, most, was[1] + most - was[3], off);
                             // Only one end moves. The others stay in their place also when the ramps come nearer to them, as long as a short piece is left.
                             if (stay) { lo = Math.Min(lo + Math.Max(0, Stands(t, -1) - kNear), was[0]); hi = Math.Max(hi - Math.Max(0, Stands(t, 1) - kNear), was[1]); }
+                            if (led0) lo = lo0; if (led1) hi = hi0;
                         }
                         rests[t.name] = new[] { lo, hi, least, most };
                     }
+                }
+                else
+                {
+                    // At an open end of a road that is there only what is new can change: that begins where the old one ends.
+                    double? first = Loosely(t, -1), last = Loosely(t, 1); if (first != null || last != null) rests[t.name] = new[] { lo, hi, Math.Min(lo, first ?? lo), Math.Max(hi, last ?? hi) };
                 }
                 double a = lo, b = hi; if (t.kind == Kind.Main && t.floor == null && Built(t, out double near, out double far, false)) { a = Math.Max(lo, near); b = Math.Min(hi, far); }
                 full[t] = new[] { lo, hi }; shortest[t] = new[] { a, b }; if (goals.Any(g => Leads(g, t, -1, a, b))) lo = a; if (goals.Any(g => Leads(g, t, 1, a, b))) hi = b; lo = Math.Min(a, lo + Gives(t, -1)); hi = Math.Max(b, hi - Gives(t, 1)); span[t] = new[] { Ends(t, -1, lo, hi), Ends(t, 1, lo, hi) };
@@ -750,11 +931,23 @@ namespace RampSolver
                 // Both directions of a new highway end side by side, so that it can go on from there.
                 var t = x.Key; double lo = x.Value[0], hi = x.Value[1]; bool stays = node != null && t.floor != null; int one = stays && into != null ? into(t) : 0; var closes = Closes(t);
                 if (!stays || one > 0 || t.both || Loose(t)) { var both = Beside(span, t); lo = both[0]; hi = both[1]; }
-                if (m_Ends.TryGetValue(t, out var ends)) { lo = Math.Max(lo, ends[0]); hi = Math.Min(hi, ends[1]); }
-                double from = lo, to = hi, before = 0, after = 0; int first = one, last = one; var joins = new bool[2];
+                foreach (var far in new[] { m_Ends, m_Usual }) if (far.TryGetValue(t, out var ends)) { lo = Math.Max(lo, ends[0]); hi = Math.Min(hi, ends[1]); }
+                double from = lo, to = hi, before = 0, after = 0; int first = one, last = one; var steps = new List<Tuple<int, int, double>>(); var joins = new bool[2];
                 for (int end = -1; end <= 1; end += 2)
                 {
-                    var stump = stays ? null : Stumps.At(this, t, end); if (stump != null) snapped.Add(new KeyValuePair<Tuple<string, string, int>, string>(Tuple.Create(Stub(t, end), t.name, end), stump.stump.id));
+                    // Where the old road has an open end, what is new goes on from there as a new road does. One that was pulled never ends before that, or its point would be gone in the middle of a pull.
+                    double? loose = stays ? Loosely(t, end) : null; bool free = !stays; var shuts = loose != null ? Shuts(t) : null; if (loose != null)
+                    {
+                        double ends = end < 0 ? lo : hi, on = node(t, shuts != null && one > 0 ? ends + end * Narrow.Room(limits, aside(t, ends), t.lanes, one) : ends, end); bool asked = Stumps.At(this, t, end) != null || stubs.ContainsKey(Stub(t, end)) || goals.Any(g => Leads(g, t, end, full[t][0], full[t][1])); free = asked || (on - loose.Value) * end >= -1;
+                        if (free && shuts != null)
+                        {
+                            // The two close into one road before the end, and the last piece of it is that road.
+                            on = (ends - loose.Value) * end < 0 ? loose.Value : ends; double need = Beside(full, t)[end < 0 ? 0 : 1] + end * kNear; on -= end * (Room(shuts, t) + kStub); if ((on - need) * end < 0) on = need; if (end < 0) lo = on; else hi = on;
+                        }
+                        else if (free) { if ((on - loose.Value) * end < 0) on = loose.Value; if (end < 0) { lo = on; first = 0; } else { hi = on; last = 0; } }
+                        else if ((loose.Value - (end < 0 ? full[t][0] : full[t][1])) * end < kSpareRoad) spare.Add(Tuple.Create(Stub(t, end), t.name, end));
+                    }
+                    var stump = !free ? null : Stumps.At(this, t, end); if (stump != null) snapped.Add(new KeyValuePair<Tuple<string, string, int>, string>(Tuple.Create(Stub(t, end), t.name, end), stump.stump.id));
                     if (stump != null && stump.stump.One)
                     {
                         double over = (stump.Aside(t) - Shift(t, end)), far = Narrow.Over(limits, over);
@@ -767,14 +960,22 @@ namespace RampSolver
                         joins[end < 0 ? 0 : 1] = true;
                         if (end < 0) { lo = stump.station; before = (stump.Aside(t) - Shift(t, end)); from = Math.Min(from, x.Value[0]); if (before != 0) from = Math.Max(from, lo + stump.Room(this, t)); }
                         else { hi = stump.station; after = (stump.Aside(t) - Shift(t, end)); to = Math.Max(to, x.Value[1]); if (after != 0) to = Math.Min(to, hi - stump.Room(this, t)); }
+                        int into1 = stump.Into; if (into1 > 0 && into1 != t.lanes) { var need = Beside(span, t); double step = Narrow.Step(end < 0 ? need[0] - lo : hi - need[1], t.lanes - into1); if (step > 0) steps.Add(Tuple.Create(end, into1, step)); }
                         continue;
                     }
                     double s = end < 0 ? lo : hi, was = s; if (end < 0 ? s <= t.first : s >= t.Last)
                     {
                         // The highway ends in the interchange, or it was pulled as far as it is drawn: then its end can still be pulled back.
-                        if (!stays && rests.TryGetValue(t.name, out var need) && Math.Abs((end < 0 ? t.first - need[2] : t.Last - need[3])) > kNear) tips.Add(Tuple.Create(Stub(t, end), t.name, end)); continue;
+                        if (free && (!t.Extra || Sides.Open(t, end)) && rests.TryGetValue(t.name, out var need) && Math.Abs((end < 0 ? t.first - need[2] : t.Last - need[3])) > kNear) tips.Add(Tuple.Create(Stub(t, end), t.name, end)); continue;
                     }
-                    if (!stays) tips.Add(Tuple.Create(Stub(t, end), t.name, end)); // a road that goes on there has no end to drag
+                    if (free && (!t.Extra || Sides.Open(t, end))) tips.Add(Tuple.Create(Stub(t, end), t.name, end)); // a road that goes on there has no end to drag
+                    if (free && shuts != null)
+                    {
+                        s += end * Room(shuts, t); double over = Aside(shuts, t), far = Narrow.Over(limits, over);
+                        if (end < 0) { lo = Math.Max(t.first, s); before = over; from = lo + far; first = shuts.OneOf(t); } else { hi = Math.Min(t.Last, s); after = over; to = hi - far; last = shuts.OneOf(t); }
+                        continue;
+                    }
+                    if (free && stays) { if (end < 0) lo = Math.Max(t.first, s); else hi = Math.Min(t.Last, s); continue; }
                     if (stays && m_Ties.TryGetValue(Tuple.Create(t.name, end), out double tie))
                     {
                         double over = aside(t, tie) - Shift(t, end), far = Math.Min(Math.Max(60, Math.Sqrt(6 * Math.Abs(over) * limits.legBend)), Math.Abs(mouths.Where(m => m.host == t && m.runs && m.leaves == end < 0).Select(m => m.station).First() - tie));
@@ -790,7 +991,7 @@ namespace RampSolver
                     if (closes != null)
                     {
                         s += end * Room(closes, t); double over = Aside(closes, t), far = Narrow.Over(limits, over);
-                        if (end < 0) { lo = Math.Max(t.first, s); before = over; from = lo + far; first = closes.one; } else { hi = Math.Min(t.Last, s); after = over; to = hi - far; last = closes.one; }
+                        if (end < 0) { lo = Math.Max(t.first, s); before = over; from = lo + far; first = closes.OneOf(t); } else { hi = Math.Min(t.Last, s); after = over; to = hi - far; last = closes.OneOf(t); }
                         continue;
                     }
                     if (stays) s = node(t, s, end);
@@ -806,7 +1007,7 @@ namespace RampSolver
                 var c = Cut(t, Math.Max(t.first, t.Station(t.Index(lo))), Math.Min(t.Last, t.Station(t.Index(hi))));
                 if (c == null) continue;
                 if (before != 0 || after != 0) c.Aside(s => s < from ? before * Over((from - s) / Math.Max(1, from - c.first), first, joins[0]) : s > to ? after * Over((s - to) / Math.Max(1, c.Last - to), last, joins[1]) : 0);
-                if (first > 0) narrows.Add(new Narrow(c, -1, first)); if (last > 0) narrows.Add(new Narrow(c, 1, last));
+                if (first > 0) narrows.Add(new Narrow(c, -1, first)); if (last > 0) narrows.Add(new Narrow(c, 1, last)); foreach (var n in steps) narrows.Add(new Narrow(c, n.Item1, n.Item2, n.Item3));
             }
             Together(); EndHeight.Put(this);
         }
@@ -890,8 +1091,8 @@ namespace RampSolver
             foreach (var t in tracks) { var f = to[t] = t.Flipped(Other(t.name)); r.tracks.Add(f); if (ranks.TryGetValue(t.name, out var k)) { var was = t; r.ranks[f.name] = (x, i) => k(was, was.Count - 1 - i); } }
             foreach (var j in joints) r.joints.Add(j.Flipped());
             foreach (var m in mouths) r.mouths.Add(m.Flipped(to[m.ramp], to[m.host]));
-            foreach (var x in bent) r.bent[Other(x.Key)] = x.Value; foreach (var x in outer) r.outer[Other(x.Key)] = (x.Value & 1) << 1 | x.Value >> 1; foreach (var x in stubs) r.stubs[x.Key] = x.Value; foreach (var x in looks) r.looks[x.Key] = x.Value; foreach (var x in heights) r.heights[x.Key] = x.Value; foreach (var x in stack) r.stack[x.Key] = x.Value; foreach (var x in pulled) r.pulled[Other(x.Key)] = x.Value.Flipped(); foreach (string x in can) r.can.Add(Other(x)); r.faults = faults?.ToList(); r.swapped.AddRange(swapped);
-            foreach (var x in ramps) r.ramps[x.Key] = x.Value; foreach (var x in turns) r.turns[x.Key] = x.Value; foreach (var x in corners) r.corners[x.Key] = x.Value; r.carried.UnionWith(carried); r.unfit.UnionWith(unfit); foreach (var x in lies) r.lies[x.Key] = x.Value; r.moving = moving; r.malus = malus; r.low = low; r.weaves = weaves; r.three = three; r.bow = bow; r.mirror = mirror; r.legs.AddRange(legs.Select(Site.Turned)); r.roadEnds.AddRange(roadEnds.Select(s => s.Mirrored())); r.goals.AddRange(goals.Select(x => x.Mirrored())); r.locked.UnionWith(locked);
+            foreach (var x in bent) r.bent[Other(x.Key)] = x.Value; foreach (var x in outer) r.outer[Other(x.Key)] = (x.Value & 1) << 1 | x.Value >> 1; foreach (var x in stubs) r.stubs[x.Key] = x.Value; foreach (var x in looks) r.looks[x.Key] = x.Value; foreach (var x in heights) r.heights[x.Key] = x.Value; foreach (var x in stack) r.stack[x.Key] = x.Value; r.levelOrder = levelOrder; r.sooner = sooner == null ? null : new HashSet<Tuple<string, int>>(sooner.Select(x => Tuple.Create(Other(x.Item1), x.Item2))); r.clears = clears; r.pinned = pinned; r.follow = follow; r.gave.UnionWith(gave); foreach (var x in pulled) r.pulled[Other(x.Key)] = x.Value.Flipped(); foreach (string x in can) r.can.Add(Other(x)); r.faults = faults?.ToList(); r.swapped.AddRange(swapped);
+            foreach (var x in ramps) r.ramps[x.Key] = x.Value; foreach (var x in turns) r.turns[x.Key] = x.Value; foreach (var x in corners) r.corners[x.Key] = x.Value; r.carried.UnionWith(carried); r.unfit.UnionWith(unfit); foreach (var x in lies) r.lies[x.Key] = x.Value; r.moving = moving; r.malus = malus; r.low = low; r.street = street; r.weaves = weaves; r.three = three; r.winds = winds; foreach (var x in goes) r.goes[x.Key] = x.Value; foreach (var x in rounds) r.rounds[x.Key] = x.Value; foreach (var x in tops) r.tops[x.Key] = new KeyValuePair<int, double>(-x.Value.Key, x.Value.Value); foreach (var x in joined) r.joined[x.Key] = x.Value; foreach (var x in begins) r.begins[x.Key] = new V(-x.Value.x, x.Value.z); r.bow = bow; r.mirror = mirror; r.legs.AddRange(legs.Select(Site.Turned)); r.roadEnds.AddRange(roadEnds.Select(s => s.Mirrored())); foreach (var x in sideEnds) r.sideEnds[x.Key] = x.Value.Mirrored(); foreach (var x in bases) r.bases[x.Key] = new Root { at = new V(-x.Value.at.x, x.Value.at.z), way = Math.PI - x.Value.way, station = -x.Value.station }; r.goals.AddRange(goals.Select(x => x.Mirrored())); r.oldEnds.AddRange(oldEnds.Select(x => x.Mirrored())); r.locked.UnionWith(locked);
             foreach (var v in lights) r.lights.Add(new V(-v.x, v.z));
             // Who may not turn left where the exit ends may not where the entry begins: in the mirror the one is the other.
             foreach (var x in bans) r.bans.Add(new Ban { track = x.track.StartsWith("off ", StringComparison.Ordinal) ? "on " + x.track.Substring(4) : x.track.StartsWith("on ", StringComparison.Ordinal) ? "off " + x.track.Substring(3) : x.track, at = new V(-x.at.x, x.at.z), turns = x.turns, heading = Math.PI - x.heading });
@@ -904,7 +1105,7 @@ namespace RampSolver
         /// <summary>The carriageway with the traffic of A+ is on the other side in the mirror, but it is still A+ when the highway is turned round as well.</summary>
         private static string Other(string name) => name;
 
-        public IEnumerable<Track> Ramps => tracks.Where(t => t.kind == Kind.Ramp);
+        public IEnumerable<Track> Ramps => tracks.Where(t => t.kind == Kind.Ramp || winds && t.kind == Kind.Main);
         public double Top => tracks.Where(t => t.kind != Kind.Fixed).Max(t => Enumerable.Range(0, t.Count).Max(i => Counts(t, i) ? t.y[i] - Ground(t, i) : 0));
         /// <summary>The highest road above the land as it really is.</summary>
         public double High => real == null ? Top : tracks.Where(t => t.kind != Kind.Fixed).Max(t => Enumerable.Range(0, t.Count).Max(i => Counts(t, i) ? t.y[i] - Real(t, i) : 0));
@@ -934,13 +1135,23 @@ namespace RampSolver
         /// <summary>The joint of a ramp: a short straight at an angle from the node where the highway loses its extra lane.</summary>
         /// <summary>The bend with which the two directions of a highway go over to another gap at the end of a leg.</summary>
         public double legBend = 700;
+        /// <summary>The highway is an avenue that parts into two one-way roads under a new street: see Site.Parted.</summary>
+        public bool avenue;
         public double stub = 30, stubAngle = 15 * Math.PI / 180, extra = 140;
         /// <summary>The length of the extra lane after an entry. That before an exit is extra.</summary>
         public double entry = 140;
-        public double rampSlope = 0.06, highwaySlope = 0.04, roadSlope = 0.06;
+        public double rampSlope = 0.06, highwaySlope = 0.04;
+        /// <summary>The street, and the same where ramps meet it: see Plan.Street. Road design manuals allow town streets 9 to 12 % (Texas, Roadway Design Manual, 4.8.1), and 6 % was too low (R, 30 December 2026: "the allowable number should be higher"). streetSlope: the most that it takes where the gentler one has no room, or leaves a road in the air. So what fitted before stays as it was.</summary>
+        public double roadSlope = 0.06, junctionSlope = 0.06, streetSlope = 0.10;
         public double clear = 11, clearFixed = 11, highest = 40;
         /// <summary>How deep a road may lie below the ground. From about 12 m the game makes a tunnel of it.</summary>
         public double dig = 9;
+        /// <summary>
+        /// For a street that passes under the highway that is there in an open cutting, or 0: the deepest that it may lie. The game cuts a road where it passes 12 m. The highway keeps its height there, nothing is made a tunnel, and no cable or pipe may
+        /// lie in the way (R, 30 December 2026: "keep the existing roads height as much as possible. If it can't then terraform").
+        /// </summary>
+        public double cut;
+        internal const double kCut = 11.9;
         /// <summary>So much higher, or lower, the whole interchange lies than it would by itself. See Site.Raise.</summary>
         public double raise;
         /// <summary>So many metres from the middle new roads follow the land, or 0: as far as each one needs it. See Lookout.</summary>
@@ -986,6 +1197,8 @@ namespace RampSolver
         /// <summary>The lanes of all ramps but loops: in a bend as tight as theirs two lanes side by side are slow, and beside another loop there is no room to weave.</summary>
         public double rampLanes = 1;
         internal int RampLanes => (int)rampLanes;
+        /// <summary>The lanes of exit ramps where they end at a street. Not more than the ramps have: they stay as they are.</summary>
+        public double streetLanes = 1;
         /// <summary>Highways whose right lane ends as an exit, 1: the first, 2: the second, 3: both; and whether it begins again at the entry.</summary>
         public double laneDrop, laneBack = 1;
         public double Width(int lanes) => lanes * lane + border;

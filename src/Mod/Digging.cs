@@ -46,12 +46,18 @@ namespace Instachange
         private void Level()
         {
             if (m_Tools.activeTool == m_Tool && m_Tool.Laid != null) { CompleteDependency(); Again(m_Tool.Laid); return; }
-            var ditch = m_Tools.activeTool == m_Tool ? m_Tool.Ditch : null; if (ditch == null) return; CompleteDependency();
+            var ditch = m_Tools.activeTool == m_Tool ? m_Tool.Ditch : null; var banks = m_Tools.activeTool == m_Tool ? m_Tool.Banks : null; if (ditch == null && banks == null) return; CompleteDependency();
             using (var all = m_Courses.ToEntityArray(Allocator.Temp)) foreach (var e in all)
             {
                 var d = EntityManager.GetComponentData<CreationDefinition>(e); if (d.m_Original != Entity.Null || (d.m_Flags & CreationFlags.Delete) != 0) continue;
                 var c = EntityManager.GetComponentData<NetCourse>(e); float2 part = new float2(c.m_StartPosition.m_CourseDelta, c.m_EndPosition.m_CourseDelta); var along = new P[9]; double half = EntityManager.HasComponent<NetGeometryData>(d.m_Prefab) ? EntityManager.GetComponentData<NetGeometryData>(d.m_Prefab).m_DefaultWidth / 2 : 6;
                 for (int i = 0; i < along.Length; i++) along[i] = Of(MathUtils.Position(c.m_Curve, math.lerp(part.x, part.y, i / (along.Length - 1f))));
+                if (banks != null)
+                {
+                    double from = math.cmin(c.m_StartPosition.m_Elevation), to = math.cmin(c.m_EndPosition.m_Elevation), own = math.cmin(c.m_Elevation), a = banks.Node(Of(c.m_StartPosition.m_Position), from, along[1].Flat - along[0].Flat, half), b = banks.Node(Of(c.m_EndPosition.m_Position), to, along[8].Flat - along[7].Flat, half), m = banks.Middle(along, own, from, to, half);
+                    // What the game has measured stays, unless something else is said: the two sides of a road can differ.
+                    if (a != from) c.m_StartPosition.m_Elevation = (float)a; if (b != to) c.m_EndPosition.m_Elevation = (float)b; if (m != own) c.m_Elevation = (float)m; EntityManager.SetComponentData(e, c); continue;
+                }
                 c.m_StartPosition.m_Elevation = (float)ditch.Node(Of(c.m_StartPosition.m_Position), math.cmin(c.m_StartPosition.m_Elevation), along[1].Flat - along[0].Flat, half); c.m_EndPosition.m_Elevation = (float)ditch.Node(Of(c.m_EndPosition.m_Position), math.cmin(c.m_EndPosition.m_Elevation), along[8].Flat - along[7].Flat, half);
                 c.m_Elevation = (float)ditch.Middle(along, math.cmin(c.m_Elevation), half); EntityManager.SetComponentData(e, c);
             }
@@ -84,8 +90,27 @@ namespace Instachange
             if (changed > 0) Mod.log.Info($"Land: sides of {sides:0} degrees, {changed} places of the land are {(ditch.raised ? "higher" : "lower")} now"); else if (changed < 0) Mod.log.Warn("Land: the sides stay steep");
         }
 
+        /// <summary>The same for the banks and cuts beside an interchange, by the calculation that the preview shows.</summary>
+        public static void Dig(World world, Banks banks, List<Place> note = null)
+        {
+            int changed = Change(world, banks.from, banks.to, (land, n, first, step, high, low, set) => banks.Shape(land, n.x, n.y, first, step, high, low, set), note);
+            if (changed > 0) Mod.log.Info($"Land: banks and cuts of {banks.sides:0} degrees, {changed} places, {banks.Set.Count(s => s)} of {banks.Set.Count} roads"); else if (changed < 0) Mod.log.Warn("Land: no banks");
+        }
+
+        /// <summary>Changes a piece of the land's map: heights, how many places each way, where the first one lies, the step from place to place, the heights at 65535 and at 0, and what gets each place with its new height before that is written.</summary>
+        public delegate void Shaping(ushort[] land, int2 n, V first, V step, double high, double low, Action<int, int, ushort> set);
+
         /// <summary>Gives the land in this area new heights, each from its place and its height now. How many places have changed, or -1 when the land can't be reached.</summary>
-        public static int Change(World world, V from, V to, Func<V, double, double> height, List<Place> note = null)
+        public static int Change(World world, V from, V to, Func<V, double, double> height, List<Place> note = null) => Change(world, from, to, (land, n, first, step, high, low, set) =>
+        {
+            for (int z = 0; z < n.y; z++) for (int x = 0; x < n.x; x++)
+            {
+                int was = land[x + z * n.x]; double now = was / 65535.0 * (high - low) + low, then = height(new V(first.x + x * step.x, first.z + z * step.z), now); if (then == now) continue;
+                int h = (int)Math.Round(Math.Max(0, Math.Min(1, (then - low) / (high - low))) * 65535); if (h != was) { set(x, z, (ushort)h); land[x + z * n.x] = (ushort)h; }
+            }
+        }, note);
+
+        private static int Change(World world, V from, V to, Shaping shape, List<Place> note)
         {
             var terrain = world.GetOrCreateSystemManaged<TerrainSystem>(); if (!(terrain.heightmap is RenderTexture map)) { Mod.log.Warn("Land: it is not where it was in the game"); return -1; }
             // One place of the map every 3.5 m. Its first one lies half of that inside the corner.
@@ -93,11 +118,7 @@ namespace Instachange
             int2 a = math.max(0, (int2)math.floor((new float2((float)from.x, (float)from.z) - off) * per)), b = math.min(new int2(map.width, map.height), (int2)math.ceil((new float2((float)to.x, (float)to.z) - off) * per)), n = b - a; if (math.any(n < 1)) return 0;
             var read = AsyncGPUReadback.Request(map, 0, a.x, n.x, a.y, n.y, 0, 1); read.WaitForCompletion(); if (read.hasError) { Mod.log.Warn("Land: it could not be read"); return -1; }
             var land = read.GetData<ushort>().ToArray(); int changed = 0; if (land.Length != n.x * n.y) { Mod.log.Warn($"Land: {land.Length} heights for {n.x} x {n.y} places"); return -1; }
-            for (int z = 0; z < n.y; z++) for (int x = 0; x < n.x; x++)
-            {
-                var at = (new float2(a.x + x, a.y + z) + 0.5f) / per + off; int was = land[x + z * n.x]; double now = was / 65535.0 * range.x + range.y, then = height(new V(at.x, at.y), now); if (then == now) continue;
-                int h = (int)Math.Round(math.clamp((then - range.y) / range.x, 0, 1) * 65535); if (h != was) { land[x + z * n.x] = (ushort)h; changed++; note?.Add(new Place { x = a.x + x, z = a.y + z, was = (ushort)was, now = (ushort)h }); }
-            }
+            var first = (new float2(a) + 0.5f) / per + off; shape(land, n, new V(first.x, first.y), new V(1 / per.x, 1 / per.y), range.x + range.y, range.y, (x, z, h) => { changed++; note?.Add(new Place { x = a.x + x, z = a.y + z, was = land[x + z * n.x], now = h }); });
             if (changed == 0) return 0; Put(terrain, map, land, a, n, per, off); return changed;
         }
 
@@ -112,10 +133,13 @@ namespace Instachange
             if (back > 0) Put(terrain, map, land, a, n, per, off); Mod.log.Info($"Land: {back} of {places.Count} places are as high as {(again ? "the interchange made them" : "before")}");
         }
 
+        /// <summary>How often this has changed the land.</summary>
+        public static int Changes { get; private set; }
+
         /// <summary>Writes heights into the land's map. a, n: the first place and how many each way.</summary>
         private static void Put(TerrainSystem terrain, RenderTexture map, ushort[] land, int2 a, int2 n, float2 per, float2 off)
         {
-            int2 b = a + n; var part = new Texture2D(n.x, n.y, GraphicsFormat.R16_UNorm, TextureCreationFlags.None);
+            Changes++; int2 b = a + n; var part = new Texture2D(n.x, n.y, GraphicsFormat.R16_UNorm, TextureCreationFlags.None);
             try
             {
                 part.SetPixelData(land, 0); part.Apply(false); Graphics.CopyTexture(part, 0, 0, 0, 0, n.x, n.y, map, 0, 0, a.x, a.y);

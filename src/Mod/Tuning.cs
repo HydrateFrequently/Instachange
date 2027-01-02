@@ -20,12 +20,12 @@ namespace Instachange
         private const float kEvery = 0.25f;
         private static readonly (string name, string label, string about)[] s_Ticks =
         {
-            ("turns", "Calm right turns", "Right turns follow the roads they join while you pull. Off: they are laid anew with every step."),
-            ("stays", "Keep the shape", "What you pulled stays as it is when you let go. Off: it can settle into a gentler shape."),
-            ("quick", "Quick pulls", "A pull keeps up with a quick mouse. Off: it first makes room for places the mouse has already left."),
-            ("outline", "Outline at the mouse", "The ramp you pull follows the mouse at once as an outline. The solved shape comes after it."),
-            ("glide", "Gliding highway ends", "Highway ends glide when they have to move far. Off: they jump."),
-            ("inside", "Outer ramps inside loops", "An outer ramp you pull inward goes inside the loop. Off: it stays outside.")
+            ("turns", "Calm right turns", "Right turns follow the roads they join while you drag. Off: they are laid out afresh at every step."),
+            ("stays", "Keep the shape", "A dragged part keeps its shape when released. Off: it may settle into a gentler one."),
+            ("quick", "Fast dragging", "The shape keeps pace with a fast mouse. Off: it first makes room for positions the mouse has already left."),
+            ("outline", "Outline at the mouse", "An outline of the dragged ramp follows the mouse immediately. The calculated shape follows."),
+            ("glide", "Gliding highway ends", "Highway ends glide when they have to move a long way. Off: they jump."),
+            ("inside", "Outer ramps inside loops", "An outer ramp that is dragged inwards passes inside the loop. Off: it remains outside.")
         };
 
         /// <summary>An automatic test runs, so the usual values count. Only a build with GameTest has such a test.</summary>

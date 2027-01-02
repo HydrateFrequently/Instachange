@@ -28,6 +28,14 @@ namespace Instachange
         /// <summary>The steps of the question whose turn it is, each with its seconds, the one it is at last.</summary>
         internal static string Steps { get { lock (s_Since) return s_Before + FormattableString.Invariant($"{s_Doing} {s_Since.Elapsed.TotalSeconds:0.00} s"); } }
 
+        /// <summary>Follows one question from its beginning to its answer, for the recordings of a test build. See Watch.</summary>
+        internal interface IAsked : IWatch { /// <summary>This is over now.</summary>
+            void Over(string step); /// <summary>The place as it was read: its middle, and the land as the solver knows it from there.</summary>
+            void Stands(V middle, Func<V, double> land); void Answered(JObject answer); }
+        /// <summary>Gives the one who follows a question, or null. open: it asks for a shape on level land where nothing stands. Null in a build for players.</summary>
+        internal static Func<string, bool, IAsked> watch;
+        private static IAsked Followed(string question, bool open) { try { return watch?.Invoke(question, open); } catch (Exception e) { Warn("solver, recording: " + e); return null; } }
+
         private static volatile CancellationTokenSource s_Marking;
 
         public static async Task<string> Answer(string question, Action<string> better, CancellationToken stop)
@@ -52,7 +60,7 @@ namespace Instachange
                 var near = icon == null ? null : await Open(question, icon, stop, later).ConfigureAwait(false); var small = JObject.Parse(question); start.Smallest(small); small["seconds"] = near == null ? kSmall : kSmaller; var least = await Best(small, stop, later).ConfigureAwait(false);
                 Func<JObject, double> across = x => (double)x["across_m"] + ((bool)x["steeper"] ? 1e5 : 0); return near == null || least != null && across(least) < across(near) * 0.98 ? least ?? near : near;
             }
-            var q = JObject.Parse(question); q["nearest"] = false; if (icon == null) return await Best(q, stop, later).ConfigureAwait(false);
+            var q = JObject.Parse(question); q["nearest"] = false; icon = SpiralShapes.On(q, icon); if (icon == null) return await Best(q, stop, later).ConfigureAwait(false);
             var bare = (JObject)icon.DeepClone(); bare.Remove("right_turns"); var loose = (JObject)bare.DeepClone(); loose.Remove("swapped");
             // The right turns often keep the shape best, but not at every angle. Then all sizes may change, and more at last, because small ones like a swing need it where the crossing is slanted.
             foreach (var next in new[] { Near(q, icon, true), Near(q, bare, true), Near(q, icon, false), Near(q, loose, false, kFar) }) { next["nearest"] = false; next["seconds"] = 2; var r = await Best(next, stop, later).ConfigureAwait(false); if (r != null) return r; }
@@ -91,7 +99,7 @@ namespace Instachange
             foreach (var x in ((JObject)plan["settings_used"]).Properties())
             {
                 var k = s[x.Name] != null ? null : recipe.knobs.FirstOrDefault(y => y.name == x.Name); if (k == null) continue; double v = (double)x.Value;
-                double by = Give(k, v, give); s[x.Name] = k.whole || k.preset ? (JToken)v : new JArray(Math.Max(Math.Min(v, k.least), v - by), v, Math.Min(Math.Max(v, k.to), v + by));
+                double by = Give(k, v, give); s[x.Name] = k.whole || k.preset && k.name != Spiral.kRadius /* on other highways the circles of the square may have no room at all */ ? (JToken)v : new JArray(Math.Max(Math.Min(v, k.least), v - by), v, Math.Min(Math.Max(v, k.to), v + by));
             }
             foreach (string part in new[] { "swapped", "right_turns" }) if (q[part] == null && plan[part] != null && plan[part].HasValues) q[part] = plan[part].DeepClone();
             q["hurry"] = true; if (one) { q["first_fit"] = true; q["nearest"] = false; } return q;
@@ -107,7 +115,7 @@ namespace Instachange
         {
             private readonly ICity m_City; public Meadow(ICity city) { m_City = city; }
             public int Number => m_City.Number; public bool Left => m_City.Left; public bool Alive(Id id) => m_City.Alive(id); public Segment Segment(Id id) => m_City.Segment(id); public Node Node(Id id) => m_City.Node(id);
-            public List<Segment> Near(V from, V to) => new List<Segment>(); public List<Curved> Wires(V from, V to) => new List<Curved>(); public double Ground(V p) => 500; public double? Water(V p) => null;
+            public List<Segment> Near(V from, V to) => new List<Segment>(); public List<Curved> Wires(V from, V to) => new List<Curved>(); public List<Curved> Buried(V from, V to) => new List<Curved>(); public double Ground(V p) => 500; public double? Water(V p) => null;
             public IReadOnlyList<RoadType> Roads => m_City.Roads; public RoadType Named(string name, out bool locked) => m_City.Named(name, out locked); public TurnFlags Turns => m_City.Turns;
         }
 
@@ -126,15 +134,26 @@ namespace Instachange
                 return Problems(q.problems);
             }
             if (!later) s_Marking?.Cancel(); // the marks of the player's panel make way for a question
-            try { await s_One.WaitAsync(stop).ConfigureAwait(false); } catch (OperationCanceledException) { return Plans(new JObject[0], true); }
+            var follows = Followed(question, open); JObject answer = null;
+            try { await s_One.WaitAsync(stop).ConfigureAwait(false); } catch (OperationCanceledException) { follows?.Answered(null); return Plans(new JObject[0], true); }
             try
             {
-                Doing("reads the city"); var place = await Read(city => Place.Read(q, open ? new Meadow(city) : city)).ConfigureAwait(false); Doing("searches");
-                return place == null ? Problems(q.problems) : await Solve(q, place, better, stop).ConfigureAwait(false);
+                follows?.Over("waited"); Doing("reads the city"); var place = await Read(city => Place.Read(q, open ? new Meadow(city) : city)).ConfigureAwait(false); Doing("searches"); follows?.Over("read"); if (follows != null) { Watch.now.Value = follows; if (place != null) follows.Stands(place.origin, place.site.land); }
+                if (place == null) return answer = Problems(q.problems); if (!place.changes || q.goesOn || !q.either) { answer = await Solve(q, place, better, stop).ConfigureAwait(false); if (place.changes && !q.goesOn) answer["changes"] = true; return answer; }
+                // First the road as far as it stays the same, so that no more of it is rebuilt than has to be, and only where nothing fits also what it goes on as.
+                bool nearest = q.nearest; q.nearest = false; answer = await Solve(q, place, better, stop).ConfigureAwait(false); q.nearest = nearest; if (((JArray)answer["plans"]).Count > 0 || stop.IsCancellationRequested) return answer;
+                q.goesOn = true; place = await Read(city => Place.Read(q, open ? new Meadow(city) : city)).ConfigureAwait(false); return answer = place == null ? Problems(q.problems) : await Solve(q, place, better, stop).ConfigureAwait(false);
             }
-            finally { Doing("nothing"); s_One.Release(); }
+            finally { Doing("nothing"); s_One.Release(); follows?.Answered(answer); }
         }
 
+        /// <summary>The place of a question that has all sizes, with the road followed as far as its answer had it: see Mainline.goesOn.</summary>
+        private static async Task<Place> Whole(Question q)
+        {
+            var place = await Read(city => Place.Read(q, city)).ConfigureAwait(false); if (place == null || !place.changes || q.goesOn || !q.either) return place; var recipe = Solver.Types(place.joins, place.type).FirstOrDefault(); if (recipe == null) return place;
+            if (await Task.Run(() => { var site = Solver.Way(place.site, recipe); var p = site == null ? null : Solver.Run(site, recipe).Best; return p != null && Finished.Of(place, recipe, p, false).why == null; }).ConfigureAwait(false)) return place;
+            q.goesOn = true; return await Read(city => Place.Read(q, city)).ConfigureAwait(false);
+        }
         private static Task<T> Read<T>(Func<ICity, T> f) => (game ?? throw new Refusal("no_city", Name.kShown + " is not loaded yet, or no city is.")).Read(f);
 
         private static async Task<JObject> Solve(Question q, Place place, Action<string> better, CancellationToken stop)
@@ -154,7 +173,7 @@ namespace Instachange
                 }
             };
             var usual = Task.Run(() => Solver.Choose(place.site, place.joins, place.type, p => Volatile.Write(ref newest, p), enough)); await watching(usual, x => Plans(new[] { x }, false)).ConfigureAwait(false);
-            var found = await usual.ConfigureAwait(false);
+            var found = await usual.ConfigureAwait(false); var follows = Watch.now.Value as IAsked; follows?.Over("searched");
             foreach (var f in found) if (f.Value.fault != null) Warn($"solver, {f.Key.name}, tries left out: {f.Value.fault}");
             var faults = new HashSet<string>(found.Where(f => f.Value.fault != null).Select(f => f.Key.name)); var refused = new Dictionary<string, JObject>();
             foreach (var f in found.Where(f => f.Value.Best == null && f.Value.Why != null)) refused[f.Key.name] = Refused(f.Key.name, f.Value.Why.StartsWith(f.Key.name + " takes angles from ", StringComparison.Ordinal) ? place.Angle(f.Key) ?? f.Value.Why : f.Value.Why);
@@ -177,7 +196,7 @@ namespace Instachange
                 if (f.Value.needs.Any(missing.Contains)) { fits.Remove(f); refused[f.Key] = Refused(f.Key, "the highway changed meanwhile: ask again", "place"); }
             foreach (var f in fits) refused.Remove(f.Key);
             var answer = Plans(fits.Select(f => f.Value.json), Volatile.Read(ref cut)); answer["refused"] = new JArray(refused.Values); answer["faults"] = new JArray(faults);
-            if (text != null) answer["case"] = text;
+            if (text != null) answer["case"] = text; follows?.Over("roads");
             if (!q.nearest || fits.Count > 0 || stop.IsCancellationRequested) return answer;
 
             // Nothing fits, but the player wants to see what comes nearest, and to change it until it does.
@@ -202,7 +221,7 @@ namespace Instachange
             try { await s_One.WaitAsync(stop).ConfigureAwait(false); } catch (OperationCanceledException) { return; }
             try
             {
-                var place = await Read(city => Place.Read(q, city)).ConfigureAwait(false); var recipe = place == null ? null : Solver.Types(place.joins, place.type).FirstOrDefault(); if (recipe == null) return;
+                var place = await Whole(q).ConfigureAwait(false); var recipe = place == null ? null : Solver.Types(place.joins, place.type).FirstOrDefault(); if (recipe == null) return;
                 bool joins = place.old.Count > 0 || place.meets.Count > 0 || place.stumps.Count > 0; // on free land every plan goes with the roads that are there
                 Func<Plan, bool> suits = p => !joins || Finished.Of(place, recipe, p, false).why == null;
                 Doing("looks how far the settings go"); await Task.Run(() =>
@@ -225,7 +244,7 @@ namespace Instachange
         internal static async Task<List<JObject>> Beside(string question, Row row, CancellationToken stop)
         {
             var r = new List<JObject>(); var q = Question.Read(question); if (q.problems.Count > 0) return r;
-            var place = await Read(city => Place.Read(q, city)).ConfigureAwait(false); var recipe = place == null ? null : Solver.Types(place.joins, place.type).FirstOrDefault(); if (recipe == null) return r;
+            var place = await Whole(q).ConfigureAwait(false); var recipe = place == null ? null : Solver.Types(place.joins, place.type).FirstOrDefault(); if (recipe == null) return r;
             return await Task.Run(() =>
             {
                 var site = Solver.Way(place.site, recipe); if (site == null) return r; Func<Site, JObject> make = s => { var p = s == null || stop.IsCancellationRequested ? null : Solver.Run(s, recipe).Best; if (p == null) return null; var f = Finished.Of(place, recipe, p, false); return f.why == null ? f.json : null; };
@@ -244,7 +263,7 @@ namespace Instachange
         /// <summary>Where the roads run for a question with all sizes given, each by its name, seen from above: see Solver.Sketch. It does not wait for a search and ends none. Null when it can't be drawn.</summary>
         internal static async Task<Dictionary<string, V[]>> Sketch(string question)
         {
-            var q = Question.Read(question); if (q.problems.Count > 0) return null; var place = await Read(city => Place.Read(q, city)).ConfigureAwait(false); var recipe = place == null ? null : Solver.Types(place.joins, place.type).FirstOrDefault(); if (recipe == null) return null;
+            var q = Question.Read(question); if (q.problems.Count > 0) return null; var place = await Whole(q).ConfigureAwait(false); var recipe = place == null ? null : Solver.Types(place.joins, place.type).FirstOrDefault(); if (recipe == null) return null;
             return Solver.Sketch(place.site, recipe)?.ToDictionary(x => x.Key, x => x.Value.Select(v => v + place.origin).ToArray());
         }
 
