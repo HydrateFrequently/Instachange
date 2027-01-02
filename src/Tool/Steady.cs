@@ -48,7 +48,7 @@ namespace Instachange
             // What has no arrow for a moment, because it can go no further, keeps its place for when it has.
             foreach (var x in now)
             {
-                double room = now.Where(o => o.Key != x.Key).Select(o => (o.Value.Flat - x.Value.Flat).Length).DefaultIfEmpty(1e9).Min(); m_Places[x.Key] = new Stand { at = x.Value, room = x.Key == Held ? m_Places[x.Key].room : room };
+                double room = now.Where(o => o.Key != x.Key).Select(o => (o.Value.Flat - x.Value.Flat).Length).DefaultIfEmpty(1e9).Min(); m_Places[x.Key] = new Stand { at = x.Value, room = x.Key == Held && m_Places.TryGetValue(x.Key, out var had) ? had.room : room };
             }
             return Pairs(arrows, layers).Select(a => { var s = m_Places[Key(a)]; a.at = s.at; a.room = s.room; return a; }).ToList();
         }

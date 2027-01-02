@@ -41,9 +41,17 @@ namespace Instachange
         private static Id I(Entity e) => new Id(e.Index, e.Version);
         private static P At(float3 p) => new P(new V(p.x, p.z), p.y);
 
-        public bool Alive(Id id) { var e = E(id); return e != Entity.Null && m_EM.Exists(e) && !m_EM.HasComponent<Deleted>(e) && !m_EM.HasComponent<Temp>(e); }
+        /// <summary>Sees the roads of the preview that stay after Build, and none of the city's.</summary>
+        internal bool preview;
 
-        public Segment Segment(Id id) => Alive(id) ? Segment(E(id)) : null;
+        public bool Alive(Id id) { var e = E(id); return e != Entity.Null && m_EM.Exists(e) && !m_EM.HasComponent<Deleted>(e) && (preview ? m_EM.HasComponent<Temp>(e) && (m_EM.GetComponentData<Temp>(e).m_Flags & TempFlags.Delete) == 0 : !m_EM.HasComponent<Temp>(e)); }
+
+        public Segment Segment(Id id)
+        {
+            if (!preview) return Alive(id) ? Segment(E(id)) : null; if (!m_Known.TryGetValue(id, out var s)) m_Known[id] = s = Alive(id) ? Segment(E(id)) : null; return s;
+        }
+        /// <summary>Roads of the preview that were read: those between two joints are asked for twice.</summary>
+        private readonly Dictionary<Id, Segment> m_Known = new Dictionary<Id, Segment>();
 
         private Segment Segment(Entity e)
         {
@@ -99,14 +107,52 @@ namespace Instachange
             {
                 if (!m_EM.HasComponent<PrefabRef>(e) || !m_EM.HasComponent<PowerLineData>(m_EM.GetComponentData<PrefabRef>(e).m_Prefab)) continue;
                 var s = Segment(e); if (s == null || s.owned || s.type.road || s.track) continue;
-                bool high = s.type.above > 3; // a cable below the ground reaches no higher than that
+                bool high = RoadType.Overhead(s.type.name, s.type.below, s.type.above);
                 if (s_Wires.Add(s.type.name)) Mod.log.Info(FormattableString.Invariant($"power line {s.type.name}: reaches from {s.type.below:0.0} to {s.type.above:0.0} m, {(high ? "roads go under it" : "taken for a cable")}"));
                 if (high) r.Add(s.curve);
             }
             return r;
         }
 
-        private List<Entity> Nets(V from, V to)
+        /// <summary>
+        /// Where the land has to stay beside a plan: under houses that it leaves standing, at the feet of pylons, and over paths, cables and pipes that lie less than 4 m deep. Roads and railways are not among them (see Near).
+        /// Houses that a road of the plan runs through go when it is built.
+        /// </summary>
+        public Func<V, bool> Closed(Drawn plan)
+        {
+            const double far = 90; var all = plan.roads.SelectMany(r => r.curve).ToList(); if (all.Count == 0) return v => false; V from = new V(all.Min(p => p.x) - far, all.Min(p => p.z) - far), to = new V(all.Max(p => p.x) + far, all.Max(p => p.z) + far);
+            var lines = plan.roads.Select(r => new KeyValuePair<Curved, double>(new Curved(r.curve[0], r.curve[1], r.curve[2], r.curve[3]), (Named(r.prefab, out _)?.width ?? 12) / 2)).ToList(); var closed = new Blocks();
+            var tree = Sys<Game.Objects.SearchSystem>().GetStaticSearchTree(true, out var deps); deps.Complete();
+            using (var found = new NativeList<Entity>(256, Allocator.Temp))
+            {
+                var it = new Collector { bounds = new Bounds2(new float2((float)from.x, (float)from.z), new float2((float)to.x, (float)to.z)), found = found }; tree.Iterate(ref it);
+                foreach (var e in found.AsArray())
+                {
+                    if (!Alive(I(e)) || !m_EM.HasComponent<Game.Buildings.Building>(e) || !m_EM.HasComponent<Game.Objects.Transform>(e) || !m_EM.HasComponent<PrefabRef>(e)) continue; var prefab = m_EM.GetComponentData<PrefabRef>(e).m_Prefab; if (!m_EM.HasComponent<BuildingData>(prefab)) continue;
+                    var t = m_EM.GetComponentData<Game.Objects.Transform>(e); float2 size = (float2)m_EM.GetComponentData<BuildingData>(prefab).m_LotSize * 8f, way = math.normalizesafe(math.forward(t.m_Rotation).xz, new float2(0f, 1f)); closed.House(new V(t.m_Position.x, t.m_Position.z), new V(way.x, way.y), size.x / 2, size.y / 2, lines);
+                }
+            }
+            foreach (var e in Nets(from, to))
+            {
+                var s = Segment(e); if (s == null || s.owned || s.type.road || s.track) continue;
+                if (RoadType.Overhead(s.type.name, s.type.below, s.type.above)) { closed.Foot(s.curve.a.Flat, 4); closed.Foot(s.curve.d.Flat, 4); } else closed.Line(s.curve, Math.Max(1, s.type.width / 2), v => Ground(v));
+            }
+            return closed.At;
+        }
+
+        /// <summary>A power line that no pylon carries, one that was laid below the land, and any other net that reaches nowhere above its line, as a pipe does (from -2 to 0 m).</summary>
+        public List<Curved> Buried(V from, V to)
+        {
+            var r = new List<Curved>();
+            foreach (var e in Nets(from, to))
+            {
+                var s = Segment(e); if (s == null || s.owned || s.type.road || s.track) continue; var on = s.curve.At(0.5);
+                bool wire = m_EM.HasComponent<PowerLineData>(m_EM.GetComponentData<PrefabRef>(e).m_Prefab) && !RoadType.Overhead(s.type.name, s.type.below, s.type.above); if (wire || s.type.above <= 0 && s.type.below < 0 || on.y < Ground(on.Flat) - 1) r.Add(s.curve);
+            }
+            return r;
+        }
+
+        internal List<Entity> Nets(V from, V to)
         {
             var tree = Sys<Game.Net.SearchSystem>().GetNetSearchTree(true, out var deps); deps.Complete();
             using (var found = new NativeList<Entity>(256, Allocator.Temp))
@@ -118,10 +164,39 @@ namespace Instachange
 
         // ---- land ----
 
+        /// <summary>The land around a plan without the roads that it replaces, or null as long as the land's own heights aren't there.</summary>
+        public Bare Bare(Drawn plan, IEnumerable<KeyValuePair<Curved, double>> stay)
+        {
+            var gone = plan.remove.Select(id => Segment(id)).Where(s => s != null).Select(s => new KeyValuePair<Curved, double>(s.curve, s.type.width / 2)).ToList(); if (gone.Count == 0 || Natural.Number == 0) return null; Ground(new V()); if (!m_Ground.isCreated) return null;
+            var terrain = Sys<TerrainSystem>(); int2 size = m_Ground.resolution.xz; if (m_Ground.heights.Length != size.x * size.y) return null; float2 per = size / terrain.playableArea, off = terrain.playableOffset, range = terrain.heightScaleOffset; const double far = 60; var all = gone.SelectMany(g => new[] { g.Key.a, g.Key.b, g.Key.c, g.Key.d }).ToList();
+            int2 a = math.max(0, (int2)math.floor((new float2((float)(all.Min(p => p.x) - far), (float)(all.Min(p => p.z) - far)) - off) * per)), n = math.min(size, (int2)math.ceil((new float2((float)(all.Max(p => p.x) + far), (float)(all.Max(p => p.z) + far)) - off) * per)) - a; if (math.any(n < 2)) return null;
+            var own = Natural.Piece(a, n, size); if (own == null) return null; var now = new ushort[n.x * n.y]; for (int z = 0; z < n.y; z++) NativeArray<ushort>.Copy(m_Ground.heights, a.x + (a.y + z) * size.x, now, z * n.x, n.x);
+            return new Bare(a.x, a.y, n.x, n.y, now, own, new V(off.x + 0.5 / per.x, off.y + 0.5 / per.y), new V(1 / per.x, 1 / per.y), range.x + range.y, range.y, gone, stay.Select(s => new KeyValuePair<Curved, double>(s.Key, s.Value / 2)), Closed(plan));
+        }
+
         public double Ground(V p)
         {
             if (!m_HasGround) { m_Ground = Sys<TerrainSystem>().GetHeightData(); m_HasGround = true; }
             return TerrainUtils.SampleHeight(ref m_Ground, new float3((float)p.x, 0, (float)p.z));
+        }
+
+        /// <summary>The heights of the land and the water round some roads as they are now, copied, so that they can be read beside the game while it goes on. False near the border of the map.</summary>
+        public bool Still(V from, V to, out Func<V, double> ground, out Func<V, double?> water)
+        {
+            ground = null; water = null; Ground(from); Water(from); var land = m_Ground; var sea = m_Water; if (!land.isCreated || !sea.isCreated || land.heights.Length != land.resolution.x * land.resolution.z || sea.depths.Length != sea.resolution.x * sea.resolution.z) return false;
+            if (!Part(land.scale.xz, land.offset.xz, land.resolution.xz, from, to, out var a, out var n) || !Part(sea.scale.xz, sea.offset.xz, sea.resolution.xz, from, to, out var b, out var m)) return false;
+            var high = new ushort[n.x * n.y]; for (int z = 0; z < n.y; z++) NativeArray<ushort>.Copy(land.heights, a.x + (a.y + z) * land.resolution.x, high, z * n.x, n.x); var deep = new SurfaceWater[m.x * m.y]; for (int z = 0; z < m.y; z++) NativeArray<SurfaceWater>.Copy(sea.depths, b.x + (b.y + z) * sea.resolution.x, deep, z * m.x, m.x);
+            float3 ls = land.scale, lo = land.offset, ws = sea.scale, wo = sea.offset; Func<V, double> y = v => Between(new float2((float)v.x, (float)v.z), ls.xz, lo.xz, a, n, k => high[k]) / ls.y - lo.y; ground = y;
+            water = v => { double d = Math.Max(0, Between(new float2((float)v.x, (float)v.z), ws.xz, wo.xz, b, m, k => deep[k].m_Depth) / ws.y - wo.y); return d > 0.3 ? y(v) + d : (double?)null; }; return true;
+        }
+        private static bool Part(float2 scale, float2 offset, int2 size, V from, V to, out int2 at, out int2 n)
+        {
+            at = (int2)math.floor((new float2((float)from.x, (float)from.z) + offset) * scale); int2 end = (int2)math.floor((new float2((float)to.x, (float)to.z) + offset) * scale) + 2; n = end - at; return math.all(at >= 0) && math.all(end <= size) && math.all(n > 1);
+        }
+        /// <summary>As TerrainUtils.SampleHeight and WaterUtils.SampleDepth do it.</summary>
+        private static double Between(float2 v, float2 scale, float2 offset, int2 at, int2 n, Func<int, float> of)
+        {
+            float2 p = (v + offset) * scale - at; int2 i = math.clamp((int2)math.floor(p), 0, n - 2); float2 t = math.saturate(p - i); int k = i.x + i.y * n.x; return math.lerp(math.lerp(of(k), of(k + 1), t.x), math.lerp(of(k + n.x), of(k + n.x + 1), t.x), t.y);
         }
 
         public double? Water(V p)
@@ -134,6 +209,7 @@ namespace Instachange
         // ---- road types ----
 
         private static readonly Dictionary<Entity, RoadType> s_Types = new Dictionary<Entity, RoadType>();
+        private static bool s_TypesLeft;
 
         private string NameOf(Entity prefab) => Sys<PrefabSystem>().GetPrefabName(prefab);
         private bool Locked(Entity prefab) => m_EM.HasComponent<Locked>(prefab) && m_EM.IsComponentEnabled<Locked>(prefab);
@@ -166,6 +242,7 @@ namespace Instachange
 
         private RoadType Type(Entity prefab)
         {
+            if (s_TypesLeft != Left) { s_Types.Clear(); s_TypesLeft = Left; } // where traffic keeps left, the lanes of a road can lie the other way
             string name = NameOf(prefab); if (s_Types.TryGetValue(prefab, out var known) && known.name == name) return known;
             var k = new RoadType { name = name, road = m_EM.HasComponent<RoadData>(prefab) };
             if (k.road)
@@ -197,7 +274,27 @@ namespace Instachange
                             }
                 }
             if (k.lanes == 0 && k.highway) { var m = System.Text.RegularExpressions.Regex.Match(name ?? "", @"(\d+) lane"); if (m.Success) k.lanes = int.Parse(m.Groups[1].Value); }
+            if (k.highway && !k.oneway) k.Split(Across(prefab));
             return s_Types[prefab] = k;
+        }
+
+        /// <summary>The places of the lanes for cars across a road that is not built yet, each with whether its traffic runs back, as Segment reads them from one that is. The game works them out in the same way (CompositionSelectSystem, NetInitializeSystem).</summary>
+        private List<KeyValuePair<double, bool>> Across(Entity prefab)
+        {
+            var r = new List<KeyValuePair<double, bool>>(); if (!m_EM.HasBuffer<NetGeometrySection>(prefab) || !m_EM.HasComponent<NetGeometryData>(prefab)) return r; var how = m_EM.GetComponentData<NetGeometryData>(prefab).m_Flags; var flags = default(CompositionFlags);
+            if ((how & Game.Net.GeometryFlags.IsLefthanded) != 0 != Left)
+            {
+                if ((how & Game.Net.GeometryFlags.InvertCompositionHandedness) != 0) flags.m_General |= CompositionFlags.General.Invert;
+                if ((how & Game.Net.GeometryFlags.FlipCompositionHandedness) != 0) flags.m_General |= CompositionFlags.General.Flip;
+            }
+            using (var parts = new NativeList<NetCompositionPiece>(32, Allocator.Temp)) using (var lanes = new NativeList<NetCompositionLane>(32, Allocator.Temp))
+            {
+                NetCompositionHelpers.GetCompositionPieces(parts, m_EM.GetBuffer<NetGeometrySection>(prefab, true).AsNativeArray(), flags, m_System.GetBufferLookup<NetSubSection>(true), m_System.GetBufferLookup<NetSectionPiece>(true));
+                var made = new NetCompositionData { m_Flags = flags }; NetCompositionHelpers.CalculateCompositionData(ref made, parts.AsArray(), m_System.GetComponentLookup<NetPieceData>(true), m_System.GetComponentLookup<NetVertexMatchData>(true));
+                NetCompositionHelpers.AddCompositionLanes(Entity.Null, ref made, parts, lanes, default, m_System.GetComponentLookup<NetLaneData>(true), m_System.GetBufferLookup<NetPieceLane>(true));
+                foreach (var l in lanes.AsArray()) if ((l.m_Flags & LaneFlags.Road) != 0 && (l.m_Flags & (LaneFlags.Master | LaneFlags.BicyclesOnly)) == 0) r.Add(new KeyValuePair<double, bool>(l.m_Position.x, (l.m_Flags & LaneFlags.Invert) != 0));
+            }
+            return r;
         }
 
         /// <summary>Half the widest upright pillar among the objects of a prefab, through placeholders, or 0. The frame kinds are as wide as the

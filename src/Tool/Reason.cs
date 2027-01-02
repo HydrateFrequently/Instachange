@@ -34,6 +34,9 @@ namespace Instachange
             int own = Layers.Level(to, first), other = Layers.Level(to, !first); return own == Layers.kOnBridge ? "TO_BRIDGE" : own == Layers.kInTunnel ? "TO_TUNNEL" : own == Layers.kInDitch ? "TO_DITCH" : own == Layers.kOnRaised ? "TO_RAISED" : other == Layers.kOnRaised ? "TO_GROUND_RAISED" : other == Layers.kOnBridge ? "TO_GROUND_UNDER" : other == Layers.kInDitch ? "TO_GROUND_DITCH" : "TO_GROUND_OVER";
         }
 
+        /// <summary>The code for a shape that is shown without the roads that it is joined to, because nothing fits with them.</summary>
+        public const string kApart = "apart";
+
         /// <summary>The settings that the advice speaks of, so that the simple view shows them too.</summary>
         public string[] Settings()
         {
@@ -69,6 +72,9 @@ namespace Instachange
             ("too_steep", "DO_game_steep", new[] { "SteepSlope" }), ("too_tight", "DO_game_tight", new[] { "TightCurve" }), ("game_shape", "DO_game_shape", new[] { "InvalidShape", "ShortDistance", "LongDistance", "SmallArea" }),
         };
 
+        /// <summary>The game refuses a joint because the highway goes onto a bridge just there.</summary>
+        public static Reason Bridge(Reason r) => new Reason { title = "bridge_at_ramp", advice = "DO_bridge_at_ramp", said = r.said + ", a bridge begins at a ramp" };
+
         /// <summary>A road should join one that is there and doesn't. The game takes that, and we don't build it.</summary>
         public static readonly Reason Loose = new Reason { title = "not_joined", advice = "DO_not_joined", said = "a road end does not join" };
 
@@ -88,7 +94,7 @@ namespace Instachange
             else if ((m = Regex.Match(s, @"a bend of ([\d.]+) m, and ([\d.]+) m is the least")).Success) { r.a = m.Groups[1].Value; r.b = m.Groups[2].Value; r.advice = "DO_BEND"; }
             else if (s.Contains("traffic weaves") || s.Contains("too close together on the highway")) r.advice = "DO_WEAVE";
             else if (s.Contains("fits when the second road lies") || s.Contains("takes angles from")) r.advice = "DO_ANGLE";
-            else if (s.Contains("past the ring")) r.advice = "DO_RING";
+            else if (s.Contains(Spiral.kVacant)) { r.title = "road_there"; r.advice = "DO_road_there"; }
             else if (s.Contains(Warp.kOver)) r.advice = "DO_BEND_LESS";
             else if (s.Contains("run straight through")) r.advice = "DO_STRAIGHT";
             else if (s.Contains("too close together for the ramps") || s.Contains("the roundabout too close") || s.Contains("degrees apart")) r.advice = "DO_SPOKES";

@@ -55,11 +55,25 @@ namespace RampSolver
             "Three flyovers and a loop|90|loop_radius=90,loop_stretch=49.8,outer_radius=163.7,flyover_radius=206,flyover_lead=0.8,swing=8.1,swing_radius=334.1,split=154,corners=3",
             "Three flyovers and a loop|105|loop_radius=51.1,loop_stretch=0.8,outer_radius=214.1,flyover_radius=146.3,flyover_lead=215,swing=0,swing_radius=360,split=128.5,corners=3",
             "Three flyovers and a loop|120|loop_radius=90,loop_stretch=0,outer_radius=136.5,flyover_radius=176.1,flyover_lead=212.8,swing=0,swing_radius=219.1,split=150.6,corners=3",
+            "Three loops and a flyover|60|loop_radius=50,loop_stretch=30.7,outer_radius=147.3,flyover_radius=188.7,flyover_lead=190,swing=0.8,swing_radius=338.6,split=175,cd_gap=19.4,cd_lead=245,corners=2",
+            "Three loops and a flyover|75|loop_radius=57,loop_stretch=0,outer_radius=182,flyover_radius=156.8,flyover_lead=42.7,swing=5.7,swing_radius=281.9,split=187,cd_gap=13.5,cd_lead=245,corners=0",
+            "Three loops and a flyover|90|loop_radius=50.4,loop_stretch=2.8,outer_radius=208,flyover_radius=143.7,flyover_lead=55.2,swing=21.5,swing_radius=185.6,split=159.1,cd_gap=10,cd_lead=245,corners=0",
+            "Three loops and a flyover|105|loop_radius=50,loop_stretch=8.1,outer_radius=172.1,flyover_radius=157,flyover_lead=189.6,swing=7.3,swing_radius=309.9,split=78.7,cd_gap=17,cd_lead=245,corners=3",
+            "Three loops and a flyover|120|loop_radius=50,loop_stretch=35.4,outer_radius=211.3,flyover_radius=252,flyover_lead=109,swing=9.7,swing_radius=238.3,split=132.4,cd_gap=17.4,cd_lead=245,corners=0",
+            "Stack, one end shared|60|outer_radius=233,flyover_radius=168.3,flyover_lead=200.4,swing=5.8,swing_radius=342.3,split=70",
+            "Stack, one end shared|75|outer_radius=260,flyover_radius=159,flyover_lead=264.9,swing=0,swing_radius=161.7,split=98.9",
+            "Stack, one end shared|90|outer_radius=104.9,flyover_radius=162,flyover_lead=249.7,swing=0.8,swing_radius=185.1,split=180.1",
+            "Stack, one end shared|90|outer_radius=243.6,flyover_radius=160.8,flyover_lead=251.3,swing=0.4,swing_radius=146.5,split=177.9",
+            "Stack, one end shared|105|outer_radius=240.3,flyover_radius=163.3,flyover_lead=236,swing=0.3,swing_radius=140,split=84.3",
+            "Stack, one end shared|120|outer_radius=259,flyover_radius=212.2,flyover_lead=155.3,swing=13.6,swing_radius=151.3,split=70",
+            "Stack, one end shared|120|outer_radius=182.9,flyover_radius=183.1,flyover_lead=190,swing=7.5,swing_radius=261,split=70",
         };
 
         /// <summary>Values for the sizes of a type, those for the nearest angle first. skip: so many of the nearest are left out, for another variant. lanes: those of the ramps; some are only for ramps with two.</summary>
         public static List<double[]> For(string type, double angle, Knob[] knobs, int skip, int lanes = 1)
         {
+            // A Stack that shares only its exits or only its entries needs other sizes.
+            var ends = knobs.Where(k => k.name == Crossings.kExits || k.name == Crossings.kEntries).ToList(); if (ends.Count == 2 && ends[0].usual != ends[1].usual && s_All.Any(l => l.StartsWith(type + ", one end shared|", StringComparison.Ordinal))) type += ", one end shared";
             var all = s_All.Select(l => l.Split('|')).Where(l => l[0] == type && (l.Length < 4 || lanes == 2)).OrderBy(l => Math.Abs(double.Parse(l[1], CultureInfo.InvariantCulture) - angle)).Select(l => l[2].Split(',').Select(p => p.Split('=')).ToDictionary(p => p[0], p => double.Parse(p[1], CultureInfo.InvariantCulture))).ToList();
             return all.Skip(skip % (all.Count + 1)).Select(v => knobs.Select(k => v.TryGetValue(k.name, out double x) ? Math.Max(k.from, Math.Min(k.to, x)) : k.usual).ToArray()).ToList();
         }

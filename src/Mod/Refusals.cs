@@ -45,5 +45,6 @@ namespace Instachange
         }
 
         partial void Kinds(ref List<string> kinds) => kinds = Marked().Select(x => x.Key).Distinct().ToList();
+        partial void Folded(ref List<RampSolver.V> at) => at = Marked().Where(x => x.Key == "InvalidShape").Select(x => new RampSolver.V(x.Value.x, x.Value.z)).ToList();
     }
 }

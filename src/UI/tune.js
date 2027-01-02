@@ -2,7 +2,7 @@
 // It goes on with instachangeTune(state) about four times a second. Everything in it has a fixed place, and it can be pulled elsewhere by its title.
 (function () {
     var ID = "instachange-tuning", old = document.getElementById(ID); if (old) old.parentNode.removeChild(old);
-    var BLUE = "#4bc3f1", DIM = "rgba(255,255,255,0.7)", FAINT = "rgba(255,255,255,0.16)", HINT = "For trying things out. \u201cUsual values\u201d brings everything back. Point at a line to read what it does.";
+    var BLUE = "#4bc3f1", DIM = "rgba(255,255,255,0.7)", FAINT = "rgba(255,255,255,0.16)", HINT = "For experimentation. \u201cUsual values\u201d restores the original settings. Point at a line for an explanation.";
     var send = function (name, value) { engine.trigger("instachange.tune", name, Number(value)); };
     var add = function (to, css, text) { var e = document.createElement("div"); e.style.cssText = css; if (text !== undefined) e.textContent = text; to.appendChild(e); return e; };
     var put = function (e, text) { if (e.textContent !== text) e.textContent = text; };
@@ -22,7 +22,7 @@
 
     // ---- the title, which moves the window ----
     var head = add(box, "display:flex;flex-direction:row;align-items:center;height:32rem;cursor:move;");
-    add(head, "flex:1;font-size:14rem;pointer-events:none;", "Tune the pulling");
+    add(head, "flex:1;font-size:14rem;pointer-events:none;", "Response to dragging");
     head.onmousedown = function (e) {
         if (e.target !== head) return; e.preventDefault(); var r = box.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
         held = { move: function (m) { box.style.right = "auto"; box.style.left = Math.max(0, Math.min(window.innerWidth - r.width, m.clientX - x)) + "px"; box.style.top = Math.max(0, Math.min(window.innerHeight - r.height, m.clientY - y)) + "px"; } };
@@ -31,7 +31,7 @@
 
     // ---- how the pull goes ----
     var live = add(box, "display:flex;flex-direction:row;height:36rem;margin-bottom:6rem;border-bottom:1rem solid " + FAINT + ";"), facts = {};
-    [["answer", "Last answer"], ["behind", "Behind mouse"], ["jump", "Largest jump"], ["after", "After letting go"]].forEach(function (f) { var c = add(live, "flex:1;display:flex;flex-direction:column;white-space:nowrap;"); add(c, "font-size:11rem;color:" + DIM + ";", f[1]); facts[f[0]] = add(c, "", ""); });
+    [["answer", "Last answer"], ["behind", "Behind mouse"], ["jump", "Largest jump"], ["after", "After release"]].forEach(function (f) { var c = add(live, "flex:1;display:flex;flex-direction:column;white-space:nowrap;"); add(c, "font-size:11rem;color:" + DIM + ";", f[1]); facts[f[0]] = add(c, "", ""); });
 
     // ---- whose solver: only in a build that has the older ones (tests/older.py) ----
     var likes = add(box, "display:none;flex-direction:column;margin-bottom:6rem;padding-bottom:6rem;border-bottom:1rem solid " + FAINT + ";"), choices = [], likeUntil = 0;

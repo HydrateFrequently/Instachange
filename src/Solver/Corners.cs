@@ -21,6 +21,29 @@ namespace RampSolver
             return r;
         }
 
+        /// <summary>
+        /// The same for bridges as the game builds them. It cuts a piece that is longer than bridge in equal parts, and one that comes down to kRaised above the land near that place; then a joint has only the part beside it. On one two-way road, where
+        /// a ramp joins at one end and another leaves at the other, the second joint takes some of it too. Measured on the 177 spirals that the game's own code judged on 1 January 2027: it refused those where such a part was all joint.
+        /// over: how high a place is above the land.
+        /// </summary>
+        internal static double Worst(IReadOnlyList<Bit> bits, double bridge, Func<P, double> over)
+        {
+            var at = new Dictionary<int, List<Bit>>(); foreach (var b in bits) foreach (int n in new[] { b.from, b.to }) { if (!at.TryGetValue(n, out var l)) at[n] = l = new List<Bit>(); l.Add(b); }
+            double r = 0; foreach (var b in bits)
+            {
+                bool starts = at[b.from].Count > 2, ends = at[b.to].Count > 2; if (!starts && !ends) continue; double run = b.Run(); if (run < 1) continue; double one = Back(b, false, at[b.from]), two = Back(b, true, at[b.to]);
+                if (b.twoWay && starts && ends) { double least = kPasses * (b.width + 1); r = Math.Max(r, (Math.Max(one, least) + Math.Max(two, least)) / run * kBoth); }
+                int parts = PostList.Cuts(run + 0.8, bridge); /* one of 80.0 m was cut too */ r = Math.Max(r, parts == 1 ? (one + two) / run : Math.Max(one, two) * parts / run);
+                double h0 = over(b.a), h1 = over(b.d); if ((h0 - kRaised) * (h1 - kRaised) >= 0) continue; double lo = 0, hi = 1; for (int i = 0; i < 12; i++) { double t = (lo + hi) / 2; if ((over(new P(b.At(t), b.Height(t))) - kRaised) * (h0 - kRaised) > 0) lo = t; else hi = t; }
+                double first = lo * run, last = run - first; if (first > kStep && last > kStep) r = Math.Max(r, Math.Max(one / Math.Max(kShort, first - kStep), two / Math.Max(kShort, last - kStep)));
+            }
+            return r;
+        }
+        /// <summary>A road is on a bank below this height and on a bridge above it. Where a piece passes it, the game cuts it, at a step of kStep metres, and leaves no part under kShort.</summary>
+        private const double kRaised = 4, kStep = 4, kShort = 12;
+        /// <summary>What a joint takes from a road that goes on past it, in widths of the road, and how much of a piece between two joints counts.</summary>
+        private const double kPasses = 0.7, kBoth = 0.88;
+
         /// <summary>The part of a piece that its two joints take.</summary>
         internal static double Taken(Bit b, Dictionary<int, List<Bit>> at)
         {

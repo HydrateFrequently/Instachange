@@ -16,38 +16,68 @@ namespace Instachange
     {
         private const float kLift = 1.5f;
 
-        private static void Stand(Drawn.Arrow a, Camera eye, out float3 foot, out float3 axis, out float size)
+        private static void Stand(Drawn.Arrow a, EyeMap eye, out float3 foot, out float3 axis, out float size)
         {
-            float3 up = eye.transform.up, at = Definitions.To(a.moved ?? a.at), from = eye.transform.position;
+            float3 up = eye.up, at = Definitions.To(a.moved ?? a.at), from = eye.from;
             size = (float)(Solid.Scale(math.distance(Definitions.To(a.at), from), a.ramp != null, a.room) * (a.moved != null ? a.zoom : 1)); axis = math.normalize(up + new float3(0f, 0.25f, 0f));
             foot = at + Side(eye) * ((float)(a.up ? -Solid.kApart : Solid.kApart) * size) + new float3(0f, kLift, 0f);
         }
 
         /// <summary>The middle of an arrow with its sign as it stands for this eye.</summary>
-        public static float3 Middle(Drawn.Arrow a, Camera eye) { Stand(a, eye, out var foot, out var axis, out float size); return foot + axis * (float)((Solid.Lowest(a.Level) + Solid.kTop) * size / 2); }
+        public static float3 Middle(Drawn.Arrow a, Camera eye) { Stand(a, EyeMap.Of(eye), out var foot, out var axis, out float size); return foot + axis * (float)((Solid.Lowest(a.Level) + Solid.kTop) * size / 2); }
 
         /// <summary>What an arrow covers on the screen with room for any sign, as left, right, lower and upper edge, in its pixels.</summary>
-        public static double[] Box(Drawn.Arrow a, Camera eye)
+        public static double[] Box(Drawn.Arrow a, EyeMap eye)
         {
             Stand(a, eye, out var foot, out var axis, out float size); float3 side = Side(eye) * (float)(Solid.kWide / 2 * size), top = axis * (float)(Solid.kTop * size); double x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
-            foreach (float3 p in new[] { foot - side, foot + side, foot + top - side, foot + top + side }) { var s = eye.WorldToScreenPoint(p); x0 = Math.Min(x0, s.x); x1 = Math.Max(x1, s.x); y0 = Math.Min(y0, s.y); y1 = Math.Max(y1, s.y); }
+            for (int i = 0; i < 4; i++) { float3 p = foot + (i < 2 ? default : top) + (i % 2 == 0 ? -side : side); var s = eye.At(p.x, p.y, p.z); x0 = Math.Min(x0, s.x); x1 = Math.Max(x1, s.x); y0 = Math.Min(y0, s.y); y1 = Math.Max(y1, s.y); }
             return new[] { x0, x1, y0, y1 };
         }
 
         /// <summary>How far the pointer is from the middle line of an arrow, in pixels of the screen. half: so far its sides are from that line.</summary>
-        public static double Far(Drawn.Arrow a, Camera eye, float2 pointer, out double half)
+        public static double Far(Drawn.Arrow a, EyeMap eye, float2 pointer, out double half)
         {
-            Stand(a, eye, out var foot, out var axis, out float size); var m = eye.WorldToScreenPoint(foot); half = m.z > 0f ? math.distance(new float2(m.x, m.y), ((float3)eye.WorldToScreenPoint(foot + Side(eye) * (float)(Solid.kWide / 2 * size))).xy) : 0; double best = 1e9, low = Solid.Lowest(a.Level);
-            for (int i = 0; i <= 6; i++) { var s = eye.WorldToScreenPoint(foot + axis * (float)((low + (Solid.kTop - low) * i / 6) * size)); if (s.z > 0f) best = Math.Min(best, math.distance(new float2(s.x, s.y), pointer)); }
+            Stand(a, eye, out var foot, out var axis, out float size); float3 rim = foot + Side(eye) * (float)(Solid.kWide / 2 * size); var m = eye.At(foot.x, foot.y, foot.z); var o = eye.At(rim.x, rim.y, rim.z); half = m.z > 0 ? Away(m, o.x, o.y) : 0; double best = 1e9, low = Solid.Lowest(a.Level);
+            for (int i = 0; i <= 6; i++) { float3 p = foot + axis * (float)((low + (Solid.kTop - low) * i / 6) * size); var s = eye.At(p.x, p.y, p.z); if (s.z > 0) best = Math.Min(best, Away(s, pointer.x, pointer.y)); }
             return best;
         }
+        private static double Away(EyeMap.Seen s, double x, double y) => Math.Sqrt((s.x - x) * (s.x - x) + (s.y - y) * (s.y - y));
 
-        public static void Draw(OverlayRenderSystem.Buffer b, Drawn.Arrow a, Camera eye, bool hot)
+        /// <summary>One arrow as it is drawn in a frame. ahead: along the ground, away from the player.</summary>
+        internal struct Stood
         {
-            Stand(a, eye, out var foot, out var axis, out float size); float3 ahead = math.normalizesafe(new float3(axis.x, 0f, axis.z), new float3(0f, 0f, 1f));
-            int level = a.Level; size *= (float)Solid.Size(Since(a)); if (hot) size *= 1.15f; if (size <= 0.01f) return; float3 side = Side(eye);
-            b.DrawCircle(new Color(0.05f, 0.08f, 0.1f, 0.45f), foot - new float3(0f, 0.5f, 0f), 9f * size); Pile(b, Whole(level, a.up), foot, axis, side, -ahead, size, a.off ? s_Off : Solid.Color(level), hot);
+            public float3 foot, axis, side, ahead; public float size; public int level; public bool up, off, hot;
+            public bool Same(Stood o) => size == o.size && level == o.level && up == o.up && off == o.off && hot == o.hot && Same(foot, o.foot) && Same(axis, o.axis) && Same(side, o.side) && Same(ahead, o.ahead);
+            private static bool Same(float3 a, float3 b) => a.x == b.x && a.y == b.y && a.z == b.z;
         }
+
+        private static readonly List<KeyValuePair<float, int>> s_Order = new List<KeyValuePair<float, int>>();
+        /// <summary>How all of them are drawn now, the furthest first, so that the nearer ones come to lie on top. over: the one under the pointer.</summary>
+        public static void Lay(List<Drawn.Arrow> all, Camera camera, Drawn.Arrow? over, List<Stood> to)
+        {
+            to.Clear(); if (all.Count == 0) return; var eye = EyeMap.Of(camera); float3 side = Side(eye); s_Order.Clear(); for (int i = 0; i < all.Count; i++) s_Order.Add(new KeyValuePair<float, int>(math.distance(Definitions.To(all[i].at), eye.from), i));
+            s_Order.Sort((x, y) => x.Key != y.Key ? y.Key.CompareTo(x.Key) : x.Value.CompareTo(y.Value));
+            foreach (var o in s_Order)
+            {
+                var a = all[o.Value]; bool hot = over != null && over.Value.Same(a); Stand(a, eye, out var foot, out var axis, out float size); size *= (float)Solid.Size(Since(a)); if (hot) size *= 1.15f;
+                to.Add(new Stood { foot = foot, axis = axis, side = side, ahead = math.normalizesafe(new float3(axis.x, 0f, axis.z), new float3(0f, 0f, 1f)), size = size, level = a.Level, up = a.up, off = a.off, hot = hot });
+            }
+        }
+
+        /// <summary>The game's own way, line by line. Strips does the same quicker.</summary>
+        public static void Draw(OverlayRenderSystem.Buffer b, Stood a)
+        {
+            if (a.size <= 0.01f) return; Shadow(b, a); float lift = 0f; float3 near = -a.ahead;
+            foreach (var l in Whole(a.level, a.up))
+            {
+                lift += kEach; var color = Tint(a, l); var at = a.foot + (a.side * (float)l.side + a.axis * (float)l.along + near * (float)l.near) * a.size + new float3(0f, lift, 0f); float wide = (float)l.wide * a.size;
+                b.DrawLine(color, color, 0f, 0, new Line3.Segment(at - a.side * ((float)l.half * a.size), at + a.side * ((float)l.half * a.size)), wide, default);
+            }
+        }
+        public static void Shadow(OverlayRenderSystem.Buffer b, Stood a) => b.DrawCircle(new Color(0.05f, 0.08f, 0.1f, 0.45f), a.foot - new float3(0f, 0.5f, 0f), 9f * a.size);
+        /// <summary>Each layer lies a hair above the one before, so that none of them flicker where they lie at the same height.</summary>
+        public const float kEach = 0.002f;
+        public static Color Tint(Stood a, Solid.Layer l) { float[] c = a.off ? s_Off : Solid.Color(a.level); float more = a.hot ? 0.35f : 0f, shade = (float)l.shade; return new Color(Tone(c[0], more, shade), Tone(c[1], more, shade), Tone(c[2], more, shade), 1f); }
 
         private struct Shown { public float from, last; }
         private static readonly Dictionary<string, Shown> s_Shown = new Dictionary<string, Shown>();
@@ -62,25 +92,13 @@ namespace Instachange
         }
 
         private static readonly Dictionary<int, List<Solid.Layer>> s_Whole = new Dictionary<int, List<Solid.Layer>>();
-        private static List<Solid.Layer> Whole(int level, bool up) { int key = up ? level : -level; if (!s_Whole.TryGetValue(key, out var l)) s_Whole[key] = l = Solid.Whole(level, up); return l; }
-
-        private static void Pile(OverlayRenderSystem.Buffer b, List<Solid.Layer> layers, float3 foot, float3 axis, float3 side, float3 near, float size, float[] c, bool hot)
-        {
-            float more = hot ? 0.35f : 0f, lift = 0f;
-            foreach (var l in layers)
-            {
-                // Each a hair above the one before, so that none of them flicker where they lie at the same height.
-                lift += 0.002f; float shade = (float)l.shade; var color = new Color(Tone(c[0], more, shade), Tone(c[1], more, shade), Tone(c[2], more, shade), 1f);
-                var at = foot + (side * (float)l.side + axis * (float)l.along + near * (float)l.near) * size + new float3(0f, lift, 0f); float wide = (float)l.wide * size;
-                b.DrawLine(color, color, 0f, 0, new Line3.Segment(at - side * ((float)l.half * size), at + side * ((float)l.half * size)), wide, default);
-            }
-        }
+        public static List<Solid.Layer> Whole(int level, bool up) { int key = up ? level : -level; if (!s_Whole.TryGetValue(key, out var l)) s_Whole[key] = l = Solid.Whole(level, up); return l; }
 
         private static readonly float[] s_Off = { 0.42f, 0.45f, 0.48f };
 
         private static float Tone(float v, float more, float shade) => Mathf.Clamp01(Mathf.Lerp(v, 1f, more) * shade);
 
         /// <summary>To the right as the player sees it, along the ground.</summary>
-        private static float3 Side(Camera eye) { float3 right = eye.transform.right; return math.normalizesafe(new float3(right.x, 0f, right.z), new float3(1f, 0f, 0f)); }
+        private static float3 Side(EyeMap eye) { float3 right = eye.right; return math.normalizesafe(new float3(right.x, 0f, right.z), new float3(1f, 0f, 0f)); }
     }
 }

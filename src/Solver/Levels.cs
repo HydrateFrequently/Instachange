@@ -52,14 +52,16 @@ namespace RampSolver
             for (int i = 0; i < all.Count; i++)
                 for (int j = 0; j < i; j++)
                 {
+                    if (plan.winds && Spiral.Winds(plan, all[i]) && Spiral.Winds(plan, all[j])) continue; // see below
                     // The two directions of one highway may lie right beside each other: they count as crossing only where they really overlap.
                     Track a = all[i], b = all[j]; double near = (a.width + b.width) / 2 + (Plan.Opposite(a, b) ? -0.5 : 1.5);
                     if (box[i][0] > box[j][2] + near || box[j][0] > box[i][2] + near || box[i][1] > box[j][3] + near || box[j][1] > box[i][3] + near) continue;
                     if (a.kind == Kind.Fixed && b.kind == Kind.Fixed) continue;
                     Pair(plan, a, b, near, r);
                 }
+            if (plan.winds) Spiral.Meet(plan, r);
             // A road beside a highway has its height all along, also where the two are apart.
-            foreach (var t in all.Where(t => t.collector))
+            foreach (var t in all.Where(t => t.collector && !plan.winds))
             {
                 var host = plan.Out(t)?.host; if (host == null) continue; var beside = new List<Meeting>(); Pair(plan, t, host, t.p.Max(q => (host.At(host.Nearest(q), out _) - q).Length) + 5, beside);
                 foreach (var m in beside) { m.same = m.aside = true; r.Add(m); }
@@ -123,7 +125,7 @@ namespace RampSolver
                 if (plan.Cut(m) || plan.through.Count > 0 && plan.Runs(m)) { ia.Clear(); ib.Clear(); return; }
                 foreach (var g in plan.joints)
                     if (g.Has(a, b) && ia.Any(i => (a.p[i] - g.at).Length < g.reach)) { m.same = true; break; }
-                m.same |= Whole.Level(plan, a, b, ia.Select(i => a.p[i]));
+                m.same |= Whole.Level(plan, a, b, ia.Select(i => a.p[i])) || plan.winds && Spiral.Together(plan, a, b, ia.Select(i => a.p[i]));
                 to.Add(m); ia.Clear(); ib.Clear();
             };
             for (int i = 0; i < a.Count; i++)
@@ -163,6 +165,23 @@ namespace RampSolver
 
         /// <summary>Decides who passes over whom by rank, and tries the other way where that gives nothing or is lower. Null and a reason when nothing fits.</summary>
         public static string Solve(Plan plan, int flips)
+        {
+            const double sure = 0.6; var order = plan.order; var sides = plan.tracks.Where(Beside).ToList(); foreach (var t in sides) t.sided = false; string why = Choose(plan, flips);
+            if (!plan.Uneven || why != null || !plan.mouths.Any(m => m.side != Side.On && Beside(m.host) && m.host.floor == null && Cut(plan, m, sure, kClimbs) > 0)) return why;
+            // On sloping land a larger reach can be long in coming, so there the joints are kept of one kind as those of a highway are, as long as that does not lift the highway.
+            double up = Highest(plan); foreach (var t in sides) t.sided = true; plan.order = order; if (Choose(plan, flips) == null && Highest(plan) < up + 1) return null;
+            foreach (var t in sides) t.sided = false; plan.order = order; why = Choose(plan, flips); if (why != null || plan.faults != null) return why;
+            // A new highway has all the room that a larger reach takes.
+            return plan.tracks.Any(t => t.kind == Kind.Main && t.floor != null) ? null : Folded(plan, sure);
+        }
+
+        /// <summary>The most that a highway lies over its land, or over where it lay before.</summary>
+        private static double Highest(Plan plan)
+        {
+            double r = plan.Raised(); foreach (var t in plan.tracks) if (t.kind == Kind.Main && t.floor == null && t.y != null) for (int i = 0; i < t.Count; i++) r = Math.Max(r, t.y[i] - plan.Real(t, i)); return r;
+        }
+
+        private static string Choose(Plan plan, int flips)
         {
             // Other bridges can move the ends of the roads by more than 100 m, so an order that was asked for is only left where it does not fit.
             // Even then as few of them as possible change: first one alone, and only where that is not enough all are chosen anew.
@@ -236,6 +255,7 @@ namespace RampSolver
                 if (plan.arches.Count > 0 && (Heights(plan) != null || ends != null && lifted == null && Stack.Lifted(plan, ends) != null)) { plan.arches.Clear(); plan.rough = null; Heights(plan); }
             }
             Smooth(plan);
+            string cut = plan.Uneven ? null : Folded(plan, 0.2); if (cut != null) { if (plan.faults == null) return cut; plan.Note(cut, 2); }
             string low = Layers.Reached(plan); if (plan.faults == null) return low; plan.Note(low, 3); return null;
         }
 
@@ -256,12 +276,40 @@ namespace RampSolver
         private static double Cost(Plan plan) { double c = 0; foreach (var t in plan.tracks) for (int i = 0; i < t.Count; i++) c += Math.Abs(t.y[i] - plan.Ground(t, i)) * t.step; return c; }
 
         /// <summary>What stays the same for a meeting while the heights are worked out: the ends of its places, and for a joint the stretches that have to be of one kind.</summary>
-        private struct Known { public int upFrom, upTo, lowFrom, lowTo; public int[] ra, rb; }
+        private struct Known { public int upFrom, upTo, lowFrom, lowTo; public int[] ra, rb, off, all; public Track ramp, host, low; public double top; }
 
         private static Known Know(Plan plan, Meeting m)
         {
-            var r = new Known(); if (Joint(m)) { r.ra = Stretch(plan, m, m.a, m.b, m.ia); r.rb = Stretch(plan, m, m.b, m.a, m.ib); }
+            var r = new Known(); if (Joint(m)) { r.ra = Stretch(plan, m, m.a, m.b, m.ia); r.rb = Stretch(plan, m, m.b, m.a, m.ib); } else if (m.same && !m.aside && plan.real == null) { Bridged(plan, m, ref r); if (plan.clears) Clears(plan, m, ref r); }
             if (!m.same) { Span(m.aOver ? m.ia : m.ib, out r.upFrom, out r.upTo); Span(m.aOver ? m.ib : m.ia, out r.lowFrom, out r.lowTo); } return r;
+        }
+
+        /// <summary>A ramp at a highway that is there already and is a bridge along the whole joint. OneKind can't lift that highway, but the ramp has to be a bridge just as far: it came down to the ground too soon, and the game refused the joint (owner, 29 December 2026).</summary>
+        private static void Bridged(Plan plan, Meeting m, ref Known r)
+        {
+            Track ramp = m.a.kind == Kind.Ramp ? m.a : m.b, host = ramp == m.a ? m.b : m.a; if (ramp.kind != Kind.Ramp || ramp.level || host.kind != Kind.Main || host.floor == null || host.street) return;
+            var at = Stretch(plan, m, host, ramp, host == m.a ? m.ia : m.ib); var g = plan.Grounds(host); double low = 1e9; for (int i = at[0]; i <= at[1]; i++) { if (host.floor[i] - g[i] < kCut + 0.1) return; low = Math.Min(low, host.floor[i]); }
+            r.ramp = ramp; r.off = Stretch(plan, m, ramp, host, ramp == m.a ? m.ia : m.ib); r.off = new[] { Math.Max(0, r.off[0] - 3), Math.Min(ramp.Count - 1, r.off[1] + 3) }; r.top = low;
+        }
+
+        /// <summary>For Plan.clears: a joint of a ramp with a highway that is there, with the stretch of both that has to be of one kind, and on the highway a little before the node too. See Splits.</summary>
+        private static void Clears(Plan plan, Meeting m, ref Known r)
+        {
+            Track ramp = m.a.kind == Kind.Ramp ? m.a : m.b, host = ramp == m.a ? m.b : m.a; if (!There(ramp, host)) return; int more = (int)Math.Ceiling(kBefore / host.step);
+            r.host = host; if (r.ramp == null) r.off = Stretch(plan, m, ramp, host, ramp == m.a ? m.ia : m.ib); var at = Stretch(plan, m, host, ramp, host == m.a ? m.ia : m.ib); r.all = new[] { Math.Max(0, at[0] - more), Math.Min(host.Count - 1, at[1] + more) }; r.low = ramp;
+        }
+        private static bool There(Track ramp, Track host) => ramp.kind == Kind.Ramp && !ramp.level && host.kind == Kind.Main && host.floor != null && !host.street;
+        /// <summary>Whether a highway that is there was raised at a joint.</summary>
+        internal static bool Clearable(Plan plan) => plan.mouths.Any(x => { if (x.side == Side.On || !There(x.ramp, x.host)) return false; int i = x.host.Index(x.station); return x.host.y[i] - x.host.floor[i] > kRaised; });
+        private const double kRaised = 0.5;
+        /// <summary>Lifts such a joint until all of it is a bridge, where the highway was raised and the game would cut one of the two in it.</summary>
+        private static double Clear(Plan plan, in Known k)
+        {
+            double lo = 1e9, hi = -1e9, bridge = OnBridge(plan), moved = 0; bool raised = false;
+            for (int i = k.all[0]; i <= k.all[1]; i++) { double y = k.host.y[i] - plan.Ground(k.host, i); lo = Math.Min(lo, y); hi = Math.Max(hi, y); if (k.host.y[i] - k.host.floor[i] > kRaised) raised = true; }
+            for (int i = k.off[0]; i <= k.off[1]; i++) { double y = k.low.y[i] - plan.Ground(k.low, i); lo = Math.Min(lo, y); hi = Math.Max(hi, y); }
+            if (!raised || lo >= bridge || hi < kCut - (plan.Uneven ? 0.6 : 0.2)) return 0;
+            for (int i = k.all[0]; i <= k.all[1]; i++) moved = Math.Max(moved, Lift(k.host, i, plan.Ground(k.host, i) + bridge)); for (int i = k.off[0]; i <= k.off[1]; i++) moved = Math.Max(moved, Lift(k.low, i, plan.Ground(k.low, i) + bridge)); return moved;
         }
 
         private static void Span(int[] l, out int from, out int to) { from = to = l[0]; foreach (int i in l) { if (i < from) from = i; if (i > to) to = i; } }
@@ -276,7 +324,7 @@ namespace RampSolver
             if (plan.hurry && plan.faults == null && Rough.Hopeless(plan, Wider(plan))) return kHopeless;
             foreach (var t in plan.tracks)
             {
-                if (t.kind == Kind.Fixed) continue;
+                if (t.kind == Kind.Fixed) continue; t.pinned = plan.pinned && Plan.Stays(t);
                 if (t.y == null || t.y.Length != t.Count) t.y = new double[t.Count];
                 plan.arches.TryGetValue(t, out var arch); var low = plan.Lows(t); var y = t.y; if (arch == null) Array.Copy(low, y, y.Length); else for (int i = 0; i < y.Length; i++) y[i] = Math.Max(arch[i], low[i]);
             }
@@ -294,7 +342,7 @@ namespace RampSolver
                         int[] ia = m.ia, ib = m.ib;
                         for (int k = 0; k < ia.Length; k++)
                         {
-                            double ya = a[ia[k]], yb = b[ib[k]]; if (ya == yb) continue; double d = ya < yb ? Lift(m.a, ia[k], yb) : Lift(m.b, ib[k], ya); if (d > moved) moved = d;
+                            double ya = a[ia[k]], yb = b[ib[k]]; if (ya == yb) continue; if (ya < yb ? m.a.pinned : m.b.pinned) { if (Held(m, k) is string no) return no; continue; } double d = ya < yb ? Lift(m.a, ia[k], yb) : Lift(m.b, ib[k], ya); if (d > moved) moved = d;
                         }
                         // Up to where they part, which is between two points: the next one is as high as it has to be for that.
                         for (int e = 0; e < 2; e++)
@@ -311,6 +359,7 @@ namespace RampSolver
                         for (int i = Math.Max(0, (int)Math.Ceiling(from)), e = Math.Min(low.Count - 1, (int)to); i <= e; i++) if (yl[i] > top) top = yl[i];
                         double? bridge = Layers.Bridge(plan, low, Math.Max(0, known[n].lowFrom - wide), Math.Min(low.Count - 1, known[n].lowTo + wide)); top += plan.Clear(low, up);
                         if (up.kind == Kind.Fixed) { double least = 1e9; foreach (int i in m.aOver ? m.ia : m.ib) least = Math.Min(least, yu[i]); if (least < top - 0.05) { plan.stuck = m; return FormattableString.Invariant($"{low.name} does not fit under {up.name} at {m.at}: {top - least:0.0} m too high"); } }
+                        else if (up.pinned) { foreach (int i in m.aOver ? m.ia : m.ib) if (yu[i] < top - kGives) return $"{up.name} would have to be raised to pass over {low.name}"; }
                         else
                         {
                             // The points just outside are as high as they have to be for the road to be up at the edge.
@@ -321,10 +370,15 @@ namespace RampSolver
                     }
                     if (moved > before) { pusher = m; join = false; if (!m.same) above = m; }
                 }
+                for (int n = 0; n < meetings.Length; n++) if (known[n].ramp != null)
+                {
+                    var k = known[n]; double up = 0; for (int i = k.off[0]; i <= k.off[1]; i++) up = Math.Max(up, Lift(k.ramp, i, Math.Min(k.top, plan.Ground(k.ramp, i) + kCut + (plan.Uneven ? 0.7 : 0.4)))); if (up > 0) { moved = Math.Max(moved, up); pusher = meetings[n]; join = true; }
+                }
+                if (plan.clears) for (int n = 0; n < meetings.Length; n++) if (known[n].host != null) { double up = Clear(plan, known[n]); if (up > 0) { moved = Math.Max(moved, up); pusher = meetings[n]; join = true; } }
                 for (int n = 0; n < meetings.Length; n++) if (known[n].ra != null) { double up = OneKind(plan, meetings[n], known[n].ra, known[n].rb); if (up > 0) { moved = Math.Max(moved, up); pusher = meetings[n]; join = true; } }
                 foreach (var t in tracks)
                 {
-                    if (t.kind == Kind.Fixed) continue;
+                    if (t.kind == Kind.Fixed || t.pinned) continue;
                     double g = plan.Slope(t) * t.step; var y = t.y; var own = plan.Own(t);
                     if (own != null) { for (int i = 1; i < y.Length; i++) y[i] = Math.Max(y[i], y[i - 1] - own[i]); for (int i = y.Length - 2; i >= 0; i--) y[i] = Math.Max(y[i], y[i + 1] - own[i + 1]); continue; }
                     for (int i = 1; i < y.Length; i++) { double least = y[i - 1] - g; if (y[i] < least) y[i] = least; }
@@ -347,11 +401,21 @@ namespace RampSolver
             plan.stuck = above; return $"too steep to fit: {pushed()} at {pusher?.at ?? new V()}, and there is no room to climb{(highest == null ? "" : $": {highest.name} is already {highBy:0} m above the ground at {highest.p[highAt]}")}";
         }
 
+        /// <summary>At a highway that keeps its line: why the ramp beside it can't be as high as it is there, or null. The two are measured at places up to half a step apart, so on a slope they differ by a little.</summary>
+        private static string Held(Meeting m, int k)
+        {
+            bool a = m.a.pinned; Track host = a ? m.a : m.b, ramp = a ? m.b : m.a; if (ramp.pinned) return null; int i = (a ? m.ia : m.ib)[k], j = (a ? m.ib : m.ia)[k]; double step = Math.Max(i > 0 ? Math.Abs(host.y[i] - host.y[i - 1]) : 0, i < host.Count - 1 ? Math.Abs(host.y[i + 1] - host.y[i]) : 0);
+            return ramp.y[j] - host.y[i] <= kGives + 0.6 * step ? null : $"{host.name} would have to be raised at {ramp.name}";
+        }
+        private const double kGives = 0.15;
+
         /// <summary>The two halves of a road that part (see Track.loose), or that meet again.</summary>
         private static bool Halves(Meeting m) => m.a.loose == 2 && m.b.loose == 2 && m.a.kind == Kind.Road && m.b.kind == Kind.Road;
 
         /// <summary>A new ramp beside the highway or ramp that it leaves or joins, or two halves of a road.</summary>
-        internal static bool Joint(Meeting m) => m.same && !m.aside && !m.a.level && !m.b.level && m.a.floor == null && m.b.floor == null && (Halves(m) || (m.a.kind == Kind.Ramp || m.b.kind == Kind.Ramp) && m.a.kind != Kind.Fixed && m.b.kind != Kind.Fixed && m.a.kind != Kind.Road && m.b.kind != Kind.Road);
+        internal static bool Joint(Meeting m) => m.same && !m.aside && !m.a.level && !m.b.level && m.a.floor == null && m.b.floor == null && (Halves(m) || (m.a.kind == Kind.Ramp || m.b.kind == Kind.Ramp) && m.a.kind != Kind.Fixed && m.b.kind != Kind.Fixed && Ramped(m.a) && Ramped(m.b));
+        /// <summary>Whether its joints with ramps are kept of one kind. A frontage road only where Solve found that better.</summary>
+        private static bool Ramped(Track t) => t.kind != Kind.Road || t.sided;
 
         /// <summary>A joint that was on a bridge comes down to the ground only from here, some way below the limit. So it does not go up and down while a size is dragged past that.</summary>
         internal const double kDown = 0.5;
@@ -413,33 +477,104 @@ namespace RampSolver
         internal static bool Sound(Plan plan, Meeting m) { var k = Know(plan, m); return k.ra == null || Wants(plan, m, k.ra, k.rb) == null; }
 
         /// <summary>
+        /// How far the lower one of a street and a highway stands above the lowest that it may lie at, all along where they cross, or 0 where it is on the ground. Heights only ever go up, so ramps that are a little too short to come down
+        /// lifted the street and all that hangs on it, where a slightly larger interchange has everything on the land (R, 30 December 2026: "it raises the entire thing instead of usign the ground").
+        /// </summary>
+        /// alone: above the lowest that it could lie at without the interchange, see Alone, and not above the land.
+        internal static double Aloft(Plan plan, bool alone = false)
+        {
+            double r = 0; if (plan.meetings == null) return 0;
+            foreach (var m in plan.meetings)
+            {
+                Track low = m.Under, up = m.Over; if (m.same || !(low.kind == Kind.Road && up.kind == Kind.Main || low.kind == Kind.Main && up.kind == Kind.Road)) continue;
+                if (alone && Bridged(plan, m)) continue;
+                var at = m.aOver ? m.ib : m.ia; var floor = alone ? Alone(plan, low) : plan.Lows(low); double least = 1e9; foreach (int i in at) least = Math.Min(least, low.y[i] - floor[i]); if (least < 1e8) r = Math.Max(r, least);
+            }
+            return r > kAloft ? r : 0;
+        }
+        /// <summary>
+        /// Whether the upper road is there already, is a bridge at the crossing, and stays where it is. Then a new street high above the land under it is no fault: nothing that is there was lifted
+        /// (R, 30 December 2026: "keep the existing roads height as much as possible"). Over a valley those shapes were red, although only the street stands in the air, on pillars.
+        /// </summary>
+        private static bool Bridged(Plan plan, Meeting m)
+        {
+            Track up = m.Over; if (up.kind != Kind.Main || up.floor == null || up.street || m.Under.floor != null || plan.Raised() > Solver.kRaisedFrom) return false;
+            var g = plan.Reals(up); foreach (int i in m.aOver ? m.ia : m.ib) if (up.floor[i] - g[i] < kStands) return false; return true;
+        }
+        /// <summary>From here on the game builds a bridge and no walls.</summary>
+        private const double kStands = 8;
+
+        /// <summary>The lowest that a road could lie without this interchange: on the land, or as high as it has to be for a valley, for water or for roads that are there under it, coming down no steeper than it may.</summary>
+        private static double[] Alone(Plan plan, Track t)
+        {
+            // From the land as it is: what heights begin with (Lows) is evened out, and can lie some metres above it already.
+            var from = plan.Lows(t); var ground = plan.Grounds(t); var land = t.floor != null ? from /* it is there, and may lie on a bank of its own */ : from.Select((v, i) => Math.Min(v, ground[i])).ToArray();
+            var y = land.ToArray(); foreach (var m in plan.meetings) if (!m.same && m.Over == t && m.Under.kind == Kind.Fixed) { double top = (m.aOver ? m.ib : m.ia).Select(i => m.Under.y[i]).DefaultIfEmpty(-1e9).Max() + plan.Clear(m.Under, t); if (top - plan.Clear(m.Under, t) > -1e8 && plan.Clear(m.Under, t) < 100) foreach (int i in m.aOver ? m.ia : m.ib) y[i] = Math.Max(y[i], top); }
+            // Over a valley it is held up from both sides. On land that only falls faster than it may, from one: that is no reason to leave the land, and there the other road has to lie on it.
+            double[] fore = y.ToArray(), back = y.ToArray(); for (int i = 1; i < y.Length; i++) fore[i] = Math.Max(fore[i], fore[i - 1] - plan.Rise(t, i)); for (int i = y.Length - 2; i >= 0; i--) back[i] = Math.Max(back[i], back[i + 1] - plan.Rise(t, i + 1));
+            // What it has to pass over holds it up on both sides.
+            double[] over = y.Select((v, i) => v > land[i] + 0.01 ? v : -1e9).ToArray(); for (int i = 1; i < y.Length; i++) over[i] = Math.Max(over[i], over[i - 1] - plan.Rise(t, i)); for (int i = y.Length - 2; i >= 0; i--) over[i] = Math.Max(over[i], over[i + 1] - plan.Rise(t, i + 1));
+            return y.Select((v, i) => Math.Max(over[i], Math.Min(fore[i], back[i]))).ToArray();
+        }
+        /// <summary>As much as a road may lie above uneven land and still be on the ground: see Least.</summary>
+        private const double kAloft = 0.8;
+
+        /// <summary>
         /// How badly the ramps lie at their joints with a highway that is there already. That one can't be moved, so OneKind leaves those joints alone, and
         /// where a ramp climbs too soon the game cuts it right behind the joint. It then refuses the joint with "Invalid shape" and "Overlapping items".
         /// Each such joint counts 1 to 2, more the nearer the cut is.
         /// </summary>
-        internal static double Splits(Plan plan)
+        /// <summary>places: gets where they are.</summary>
+        internal static double Splits(Plan plan, List<P> places = null)
         {
             // The game moves the end of a bridge up to 8 m out, and the land is not known to the centimetre.
             double sure = plan.Uneven ? 0.6 : 0.2, r = 0;
             foreach (var m in plan.mouths)
             {
-                if (m.side == Side.On || m.host.kind != Kind.Main || m.host.floor == null) continue; double far = plan.Beside(m), worst = 0;
-                foreach (var t in new[] { m.ramp, m.host })
-                {
-                    double s = t == m.host ? m.station : m.leaves ? t.first : t.Last; int from = t.Index(s), way = m.leaves ? 1 : -1, n = (int)(far / t.step); double y = t.y[from] - plan.Real(t, from), low = -1e9, high = 1e9;
-                    foreach (double cut in s_Cuts) if (y < cut) high = Math.Min(high, cut); else low = Math.Max(low, cut);
-                    for (int j = 1; j <= n; j++)
-                    {
-                        int i = from + j * way; if (i < 0 || i >= t.Count) break; y = t.y[i] - plan.Real(t, i);
-                        if (y > low + sure && y < high - sure || Math.Abs(y - t.y[from] + plan.Real(t, from)) < 0.1) continue;
-                        worst = Math.Max(worst, 2 - (double)j / n); break;
-                    }
-                }
-                r += worst;
+                if (m.side == Side.On || m.host.kind != Kind.Main || m.host.floor == null) continue; double worst = Cut(plan, m, sure);
+                r += worst; if (worst > 0 && places != null) { V at = m.host.At(m.station, out _); places.Add(new P(at, m.host.Height(m.station))); }
             }
             return r;
         }
 
+        /// <summary>How near to a joint one of its roads is cut between ground and bridge: 0 for not at all, else 1 to 2, more the nearer it is.</summary>
+        private static double Cut(Plan plan, Mouth m, double sure, double before = kBefore)
+        {
+            double far = plan.Beside(m), worst = 0;
+            // The highway counts on the other side of the joint too: a cut just before the node folds it as well.
+            foreach (int side in new[] { 0, 1, 2 })
+            {
+                Track t = side == 0 ? m.ramp : m.host; double s = t == m.host ? m.station : m.leaves ? t.first : t.Last; int from = t.Index(s), way = m.leaves == side < 2 ? 1 : -1, n = (int)((side < 2 ? far : before) / t.step); double y = t.y[from] - plan.Real(t, from), low = -1e9, high = 1e9;
+                foreach (double cut in s_Cuts) if (y < cut) high = Math.Min(high, cut); else low = Math.Max(low, cut);
+                for (int j = 1; j <= n; j++)
+                {
+                    int i = from + j * way; if (i < 0 || i >= t.Count) break; y = t.y[i] - plan.Real(t, i);
+                    if (y > low + sure && y < high - sure || Math.Abs(y - t.y[from] + plan.Real(t, from)) < 0.1) continue;
+                    worst = Math.Max(worst, 2 - (double)j / n); break;
+                }
+            }
+            return worst;
+        }
+
+        /// <summary>
+        /// Why a ramp can't meet its frontage road where it is, or null. That road climbs to the road over the highway right behind its ramps, and where it is cut in their joint the game refuses it (31 December 2026).
+        /// Lifting the joint until all of it is a bridge lifts the highway beside it too, so the ramp has to meet the road further out.
+        /// </summary>
+        private static string Folded(Plan plan, double sure)
+        {
+            foreach (var m in plan.mouths)
+            {
+                if (m.side == Side.On || !Beside(m.host) || m.host.floor != null || Cut(plan, m, sure, kClimbs) == 0) continue; double high = Math.Abs(m.host.Height(m.station) - plan.Real(m.host, m.host.Index(m.station)));
+                return FormattableString.Invariant($"{m.ramp.name}: {Math.Ceiling(Math.Max(1, high) / Math.Max(0.02, plan.Slope(m.host)) / 4):0} m too little room before the road, take a larger reach");
+            }
+            return null;
+        }
+
+        /// <summary>A one-way frontage road takes ramps at its side, as a highway does; other streets meet them at a junction.</summary>
+        private static bool Beside(Track t) => t.kind == Kind.Road && !t.twoWay && t.name.StartsWith(Frontage.kRoad, StringComparison.Ordinal);
+
+        /// <summary>So far before a joint a cut still folds it. The game moves the end of a bridge up to 8 m, and the wider road needs some metres too.</summary>
+        private const double kBefore = 20, kClimbs = 30 /* at a frontage road, which climbs right behind it */;
         /// <summary>So far above or below the land the game cuts a road in two.</summary>
         private const double kCut = 3.8;
         private static readonly double[] s_Cuts = { -Layers.kTunnel, -kCut, kCut };
@@ -470,7 +605,7 @@ namespace RampSolver
         private static double Lift(Track t, int i, double h)
         {
             double d = h - t.y[i];
-            if (d <= 0) return 0;
+            if (d <= 0 || t.pinned) return 0;
             if (t.kind == Kind.Fixed) { if (d > 0.05) t.floor = t.y; return 0; } // noted, and answered after this round
             t.y[i] = h;
             return d;
@@ -481,7 +616,7 @@ namespace RampSolver
         {
             foreach (var t in plan.tracks)
             {
-                if (t.kind == Kind.Fixed) continue;
+                if (t.kind == Kind.Fixed || t.pinned) continue;
                 int w = Math.Max(1, (int)Math.Round(kSmooth / t.step)); var y = new double[t.Count];
                 for (int i = 0; i < t.Count; i++)
                 {
@@ -497,7 +632,7 @@ namespace RampSolver
             var same = plan.meetings.Where(m => m.same && m.a.kind != Kind.Fixed && m.b.kind != Kind.Fixed).ToList();
             foreach (var t in plan.tracks.OrderBy(t => Depth(plan, t, 0)))
             {
-                if (t.kind == Kind.Fixed) continue;
+                if (t.kind == Kind.Fixed || t.pinned) continue;
                 var by = new double[t.Count]; var set = new bool[t.Count]; bool any = false;
                 foreach (var m in same)
                 {

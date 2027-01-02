@@ -8,6 +8,8 @@ namespace RampSolver
     public sealed class Stump
     {
         public string id = "";
+        /// <summary>Of a spiral: the end that runs into it, as "A_bridge" or "A_leg_2", or null for the nearest one.</summary>
+        public string leg;
         /// <summary>Halfway between the two nodes.</summary>
         public V at;
         /// <summary>Away from the interchange, and how much it climbs that way for each metre.</summary>
@@ -19,13 +21,19 @@ namespace RampSolver
         /// middles of the two carriageways have to come so that their inner lanes run straight on into it. 0: two one-way roads.</summary>
         public int rightLanes, leftLanes;
         public bool One => rightLanes > 0;
+        /// <summary>The lanes of its two one-way roads, or 0 where they are not known or some number between them and those of the leg can't be built: then all change at the node.</summary>
+        public int rightInto, leftInto;
         /// <summary>The leg bends into it with everything beside it: see Warp.Join.</summary>
         public bool bent;
+        /// <summary>The side of its road that runs into it, 1 ahead and -1 behind, where the question says so: a leg can bend so far that this place lies nearer to another one. 0: the side it lies on.</summary>
+        internal int way;
+        /// <summary>Whether that side of a road runs into it. at: the crossing, along: the direction of that side.</summary>
+        internal bool On(int side, V at, V along) => way != 0 ? way == side : (this.at - at).Dot(along) > 0;
 
         public double Gap => Math.Abs((right - left).Dot(V.Right(heading)));
 
         /// <summary>In a mirror, where the other carriageway is the one that goes away.</summary>
-        public Stump Mirrored() => new Stump { id = id, at = new V(-at.x, at.z), heading = Math.PI - heading, grade = grade, right = new V(-left.x, left.z), left = new V(-right.x, right.z), rightY = leftY, leftY = rightY, rightLanes = leftLanes, leftLanes = rightLanes, bent = bent };
+        public Stump Mirrored() => new Stump { id = id, leg = leg, at = new V(-at.x, at.z), heading = Math.PI - heading, grade = grade, right = new V(-left.x, left.z), left = new V(-right.x, right.z), rightY = leftY, leftY = rightY, rightLanes = leftLanes, leftLanes = rightLanes, rightInto = leftInto, leftInto = rightInto, bent = bent, way = way };
     }
 
     /// <summary>Where one carriageway runs into its node of a stump.</summary>
@@ -38,6 +46,8 @@ namespace RampSolver
         private double Same => stump.One ? Narrow.kStep : 30;
         /// <summary>The lanes of the highway that is there, in this direction.</summary>
         public int Lanes => end > 0 ? stump.rightLanes : stump.leftLanes;
+        /// <summary>The same where they are roads of their own: see Stump.rightInto.</summary>
+        public int Into => end > 0 ? stump.rightInto : stump.leftInto;
 
         /// <summary>How far to the right of the track the node lies.</summary>
         public double Aside(Track t) { var q = t.At(station, out double h); double d = (node - q).Dot(V.Right(h)); return Math.Abs(d) < 0.05 ? 0 : d; }
@@ -68,8 +78,12 @@ namespace RampSolver
         public const double kStep = 60;
         private const double kBend = 500;
         public string track;
+        /// <summary>An exit ramp that gets lanes before the street, see Widen.</summary>
+        public bool street;
         /// <summary>1: at the end of the track, -1: at its beginning. lanes: how many it has there.</summary>
         public int end, lanes;
+        /// <summary>The two directions run on into one road there.</summary>
+        public bool one = true;
         /// <summary>Where the number of lanes changes, from the end on.</summary>
         public double[] at;
 
@@ -83,14 +97,29 @@ namespace RampSolver
             track = t.name; this.end = end; this.lanes = lanes;
             at = Enumerable.Range(1, Math.Abs(t.lanes - lanes)).Select(i => end < 0 ? t.first + i * kStep : t.Last - i * kStep).ToArray();
         }
+        /// <summary>The same where the highway that is there has two roads. Its lanes begin or end one by one, so many metres from each other.</summary>
+        public Narrow(Track t, int end, int lanes, double step) : this(t, end, lanes) { one = false; for (int i = 0; i < at.Length; i++) at[i] = end < 0 ? t.first + (i + 1) * step : t.Last - (i + 1) * step; }
+        /// <summary>The metres from one such change to the next, given what is left before the last ramp, or 0 where that is too little: then all lanes change at the node, as in a highway that the player draws.</summary>
+        internal static double Step(double left, int more) { double s = Math.Floor((left - Pieces.kShortest) / (Math.Abs(more) + 0.5) / 10) * 10; return s < kLeast ? 0 : Math.Min(kMost, s); }
+        private const double kLeast = 40, kMost = 120;
         /// <summary>How many of the changes lie between the interchange and a place.</summary>
         public int Passed(double s) => at.Count(x => end < 0 ? s < x : s > x);
     }
 
     /// <summary>Where a leg ends that the player bent by itself, on the middle line of its road. was: how far the roads went on after what needs them when it was put there. Legs that get longer from then on take it along.</summary>
-    public struct Goal { public V at; public double was; internal string leg, road; public Goal Mirrored() => new Goal { at = new V(-at.x, at.z), was = was, road = road };
+    public struct Goal { public V at; public double was; internal string leg, road;
+        /// <summary>The one track that it is for, or null. See Sides.</summary>
+        internal string only; public Goal Mirrored() => new Goal { at = new V(-at.x, at.z), was = was, road = road, only = only };
         /// <summary>Whether a road can be the one whose end it is. Another one that comes close to it ended there as well: a Dogbone's street got 260 m longer.</summary>
-        internal bool Of(Track t) => road == null || (t.kind == Kind.Road ? road == "road" : road != "road" && (t.name[0] != 'A' && t.name[0] != 'B' || t.name[0] == road[0])); }
+        internal bool Of(Track t) => only != null ? t.name == only : road == null || (t.kind == Kind.Road ? road == "road" && !t.Extra : road != "road" && (t.name[0] != 'A' && t.name[0] != 'B' || t.name[0] == road[0])); }
+
+    /// <summary>The open end of a road that is there and that belongs to the interchange: nothing goes on from there, so what is new may. road: which one, A, B or road. The place lies on its middle line.</summary>
+    public struct OldEnd
+    {
+        public V at; public string road; public OldEnd Mirrored() => new OldEnd { at = new V(-at.x, at.z), road = road };
+        /// <summary>Whether a track belongs to that road.</summary>
+        internal bool Of(Track t) => t.kind == Kind.Road ? !t.Extra && t.name == road : t.kind == Kind.Main && t.name[0] == road[0] && road != "road";
+    }
 
     /// <summary>Legs that run into highways that are there.</summary>
     public static class Stumps
@@ -99,7 +128,7 @@ namespace RampSolver
         private const double kPast = 20;
 
         /// <summary>The bends that are tried, the widest first: for highways, and for normal roads.</summary>
-        private static readonly double[] s_Wide = { 1000, 700, 500, 350, 250 }, s_Road = { 1000, 500, 250, 150, 80 };
+        private static readonly double[] s_Wide = { 1000, 700, 500, 350, 250 }, s_Road = { 1000, 500, 250, 150, 80 }, s_Ramp = { 700, 500, 350, 250, 150, 100 };
 
         /// <summary>Whether a straight leg from the crossing can bend into an open end: heading is the direction of the leg there, and to.heading the way on.</summary>
         /// <param name="curve">By how many radians the leg turns to the right with each metre: 0 for a straight one.</param>
@@ -190,6 +219,18 @@ namespace RampSolver
             m.heading = new double[m.p.Length]; m.Head(); double turn = 2 * Math.PI * Math.Round((h - m.heading[l[0].Length]) / (2 * Math.PI)); for (int i = 0; i < m.heading.Length; i++) m.heading[i] += turn; return m;
         }
 
+        /// <summary>The line of a leg from a place to an open end: straight on for so far at least, with the widest bends that fit, and then straight for as long as it can. Null when there is none.</summary>
+        internal static List<V> Into(V from, double heading, V to, double on, double keep, bool ramp)
+        {
+            double far = (to - from).Length; foreach (double radius in ramp ? s_Ramp : s_Wide) for (double s = far - 20; s >= keep; s -= 20)
+            {
+                var l = Bend(from + V.Along(heading) * s, heading, to, on, radius); if (l == null) continue; var r = new List<V>(); for (double x = 0; x < s - 0.1; x += 5) r.Add(from + V.Along(heading) * x); r.Add(from + V.Along(heading) * s); r.AddRange(l); return r;
+            }
+            return null;
+        }
+        /// <summary>The least of the bends above.</summary>
+        internal static double Least(bool ramp) => (ramp ? s_Ramp : s_Wide).Last();
+
         /// <summary>Two bends, one after the other, from a place to another with the headings given there. Null when one of them is too tight or turns too far.</summary>
         private static List<V> Bend(V a, double ha, V b, double hb, double least)
         {
@@ -219,9 +260,9 @@ namespace RampSolver
         /// <summary>The stump that a carriageway runs into at its end (1) or its beginning (-1), or null.</summary>
         public static Meet At(Plan p, Track t, int end)
         {
-            bool road = t.kind == Kind.Road && t.twoWay && !t.level; if (t.kind != Kind.Main && !road || road && p.roadEnds.Count == 0) return null;
+            bool own = t.Extra, road = own || t.kind == Kind.Road && t.twoWay && !t.level; if (t.kind != Kind.Main && !road || road && (own ? p.sideEnds.Count : p.roadEnds.Count) == 0) return null; Stump mine = null; if (own && !p.sideEnds.TryGetValue(p.Stub(t, end), out mine)) return null;
             var q = end > 0 ? t.p[t.Count - 1] : t.p[0]; double h = end > 0 ? t.heading[t.Count - 1] : t.heading[0] + Math.PI;
-            foreach (var s in road ? p.roadEnds : p.legs.SelectMany(l => l.stumps))
+            foreach (var s in own ? new List<Stump> { mine } : road ? p.roadEnds : p.legs.SelectMany(l => l.stumps))
             {
                 var d = q - s.at; if (Math.Cos(h - s.heading) < 0.9 || Math.Abs(d.Dot(V.Along(s.heading)) - kPast) > 10 || Math.Abs(d.Dot(V.Right(s.heading))) > 60) continue;
                 // Traffic keeps right: what goes away does so on the right.
@@ -243,6 +284,25 @@ namespace RampSolver
             return lacks > 0 ? FormattableString.Invariant($"{t.name} is {lacks:0} m too short: the interchange needs more room before the {(t.kind == Kind.Road ? "road" : "highway")} {m.stump.id}") : null;
         }
 
+        /// <summary>
+        /// A road that comes down to the node still falls there, and the highway that is there goes on level: a corner of up to 5 % in a high Stack. So the last metres turn gradually into the slope of that highway, at the same height. How
+        /// long that takes depends on what is left behind the last ramp. Where the road got too steep for it, too low, or something passes there, it does as much of it as it can.
+        /// </summary>
+        private static void Level(Plan p, Track t, Meet m)
+        {
+            int at = t.Index(m.station), by = Math.Max(1, (int)Math.Round(10 / t.step)), back = at - m.end * by; if (back < 0 || back >= t.Count) return; double off = (t.y[back] - t.y[at]) / Math.Abs(t.Station(back) - t.Station(at)) + m.stump.grade; if (Math.Abs(off) < 0.003) return;
+            double left = kLevel; if (p.Needs(t, false, out double lo, out double hi)) left = Math.Min(left, m.end > 0 ? m.station - hi : lo - m.station);
+            foreach (var x in p.meetings) if (x.a == t || x.b == t) { var on = x.a == t ? x.ia : x.ib; foreach (int i in on) left = Math.Min(left, (m.station - t.Station(i)) * m.end); } if (left < 2 * kTurn) return; double bend = Math.Max(kTurn, Math.Min(left / 2, Math.Abs(off) * kRound));
+            var was = t.y.ToArray(); var low = p.Floors(t); foreach (double part in new[] { 1, 0.75, 0.5, 0.25 })
+            {
+                bool good = true; for (int i = 0; i < t.Count; i++) { double d = (m.station - t.Station(i)) * m.end; if (d <= 0 || d >= left) continue; double f = Math.Max(0, d - bend) / (left - bend); t.y[i] = was[i] - off * part * (d < bend ? d - d * d / (2 * bend) : bend / 2 * (1 - f * f * (3 - 2 * f))); if (t.y[i] < Math.Min(was[i], low[i]) - 0.05) good = false; }
+                for (int i = 1; i < t.Count && good; i++) if ((m.station - t.Station(i)) * m.end < left + t.step && Math.Abs(t.y[i] - t.y[i - 1]) > p.Rise(t, i) + 0.01 * t.step) good = false;
+                if (good) return; was.CopyTo(t.y, 0);
+            }
+        }
+        /// <summary>So far back it may go down or up a little for that, at most. The turn into the other slope is so round, and so long at least.</summary>
+        private const double kLevel = 400, kRound = 2000, kTurn = 30;
+
         /// <summary>Why a leg does not fit between the last ramp and its stump, or null: then the heights end exactly at the nodes.</summary>
         public static string Reached(Plan p)
         {
@@ -253,6 +313,7 @@ namespace RampSolver
                     string few = Short(p, t, m, out double lacks); if (few != null) { if (p.faults == null) return few; p.Note(few, 1 + lacks / 10); }
                     double off = m.y - t.Height(m.station); if (Math.Abs(off) > 0.6) { string no = FormattableString.Invariant($"{t.name} would reach the {(t.kind == Kind.Road ? "road" : "highway")} {m.stump.id} {Math.Abs(off):0.0} m too {(off < 0 ? "high" : "low")}"); if (p.faults == null) return no; p.Note(no, 1 + Math.Abs(off)); }
                     for (int i = 0; i < t.Count; i++) { double d = Math.Abs(t.Station(i) - m.station); if (d < 100) t.y[i] += off * (1 - d / 100); }
+                    Level(p, t, m);
                 }
             return null;
         }

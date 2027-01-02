@@ -20,8 +20,8 @@ namespace RampSolver
 
         public static bool Is(Track t) => t.kind == Kind.Ramp && t.name.StartsWith("right", StringComparison.Ordinal);
 
-        /// <summary>weaves: whether its highways may weave. most: how far one may go to where it has room. loose: see Site.loose.</summary>
-        public RightTurns(Plan plan, double most, bool weaves, bool loose) { m_Loose = loose; m_Plan = plan; m_Weaves = weaves; m_Most = most; m_Turns = plan.tracks.Where(t => plan.carried.Contains(t.name)).ToList(); foreach (var t in m_Turns) if (plan.turns.TryGetValue(t.name, out var s)) m_Began[t.name] = Corner.Way(s); }
+        /// <summary>still: those that keep their place, see Site.still. weaves: whether its highways may weave. most: how far one may go to where it has room. loose: see Site.loose.</summary>
+        public RightTurns(Plan plan, double most, bool weaves, bool loose, HashSet<string> still = null) { m_Still = still; m_Loose = loose; m_Plan = plan; m_Weaves = weaves; m_Most = most; m_Turns = plan.tracks.Where(t => plan.carried.Contains(t.name)).ToList(); foreach (var t in m_Turns) if (plan.turns.TryGetValue(t.name, out var s)) m_Began[t.name] = Corner.Way(s); }
 
         /// <summary>Those that lie in the way of something go to the nearest place where they don't. What is wrong, or null.</summary>
         public string Aside()
@@ -70,13 +70,13 @@ namespace RampSolver
             return null;
         }
 
-        private string m_Why; private static string Why(Track t) => $"{t.name} {kNoRoom} beside the other roads";
+        private readonly HashSet<string> m_Still; private string m_Why; private static string Why(Track t) => $"{t.name} {kNoRoom} beside the other roads";
 
         /// <summary>The same right turn at the nearest place that will do, or null. way: only in such a shape.</summary>
         private Track Moved(Track t, Func<Track, bool> does, int way = -1)
         {
             // Where the player pulled it, it stays.
-            var p = m_Plan; if (t.without != null) { m_Why = Why(t); return null; } var c = p.corners[t.name]; double[] was = p.turns[t.name], good = null;
+            var p = m_Plan; if (t.without != null || m_Still != null && m_Still.Contains(t.name)) { m_Why = Why(t); return null; } var c = p.corners[t.name]; double[] was = p.turns[t.name], good = null;
             // In a mirror image the shapes are still laid as in the plan that it is the mirror of.
             Track there = c.plan == p ? t : c.plan.tracks.First(x => x.name == t.name); var line = Corner.Places(there); m_Were = p.mouths.Where(m => m.ramp == t && m.host.collector).ToList(); Crossings.Drop(p, t); if (there != t) Crossings.Drop(c.plan, there);
             Func<double[], bool> fits = s => { var x = Lay(c, s, false, out bool free); if (x == null) return false; int n = p.meetings.Count; free = free && Beside(x) && does(x); if (p.meetings.Count > n) p.meetings.RemoveRange(n, p.meetings.Count - n); Crossings.Drop(p, x); return free; };

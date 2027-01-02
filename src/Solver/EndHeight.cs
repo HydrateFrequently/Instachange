@@ -32,20 +32,27 @@ namespace RampSolver
                 var tails = Tails(p, key); if (tails == null) continue; double want = p.heights[key];
                 var y = Lines(p, tails, want); if (y == null) continue;
                 if (Hits(p, tails, y)) { p.stopped.Add(key); continue; } // as if it wasn't set
-                for (int n = 0; n < tails.Count; n++) for (int k = 0; k <= tails[n].count; k++) tails[n].t.y[tails[n].At(k)] = y[n][k];
+                for (int n = 0; n < tails.Count; n++) for (int k = 0; k <= tails[n].count; k++) { int i = tails[n].At(k); tails[n].t.y[i] = y[n][k]; if (tails[n].t.floor != null) tails[n].t.floor[i] = y[n][k]; /* new road behind an old one, which nothing raises */ }
             }
         }
 
         /// <summary>How far above the ground an end lies now.</summary>
         internal static double Now(Plan p, string key) { var l = Tails(p, key); return l == null ? 0 : l.Average(x => x.t.y[x.At(x.count)] - x.land[x.count]); }
 
-        /// <summary>Where the end can go from where it is now, up or down. A height that another road is in the way of is passed over.</summary>
+        /// <summary>
+        /// Where the end can go from where it is now, up or down. A height that another road is in the way of is passed over. Up it also goes to a height between the steps where the slope allows no other: both directions
+        /// have to come to one height, and on a long leg down a slope that was above the next step, so the arrow was grey (owner, 30 December 2026).
+        /// </summary>
         internal static Way Next(Plan p, string key, bool up)
         {
-            var tails = Tails(p, key); if (tails == null) return new Way { why = "steep" }; double now = Now(p, key); string why = null;
+            var tails = Tails(p, key); if (tails == null) return new Way { why = "steep", lacks = (int)(2 * kSmooth) }; double now = Now(p, key); string why = null;
             foreach (double to in s_Steps.Where(s => up ? s > now + kStep : s < now - kStep).OrderBy(s => Math.Abs(s - now)))
             {
                 if (to > p.highest) return new Way { why = why ?? "high" }; var y = Lines(p, tails, to); double off = y == null ? 1e9 : tails.Select((x, n) => Math.Abs(y[n][x.count] - x.land[x.count] - to)).Max();
+                if (off > kNear && up && to > 0 && y != null)
+                {
+                    double most = tails.Select((x, n) => y[n][x.count] - x.land[x.count]).Average(), got = Math.Round(most, 1); if (got > now + kStep && got <= p.highest && !Hits(p, tails, y)) return new Way { to = got };
+                }
                 if (off > kNear) return why != null ? new Way { why = why } : new Way { why = "steep", lacks = 10 * (int)Math.Ceiling(tails.Max(x => Lacks(p, x, to)) / 10) };
                 if (!Hits(p, tails, y)) return new Way { to = to }; why = "road";
             }

@@ -22,9 +22,12 @@ namespace RampSolver
 
         internal Whole Turned() { var r = (Whole)MemberwiseClone(); r.ahead = back; r.back = ahead; r.aheadAt = backAt; r.backAt = aheadAt; return r; }
 
+        /// <summary>Lets a highway of two one-way roads end as this one road.</summary>
+        internal void Close(Highway h) { h.one = ahead; h.oneAt = aheadAt; h.oneBack = back; h.oneBackAt = backAt; }
+
         internal Highway Parted(Highway h)
         {
-            var r = new Highway { middle = h.middle, lanes = lanes, gap = gap, ahead = h.ahead, behind = h.behind, stays = h.stays, loose = h.loose }; if (!h.stays) { r.one = ahead; r.oneAt = aheadAt; } r.stumps.AddRange(h.stumps); return r;
+            var r = new Highway { middle = h.middle, lanes = lanes, gap = gap, ahead = h.ahead, behind = h.behind, stays = h.stays, loose = h.loose, there = h.there }; if (!h.stays || h.loose) Close(r); r.stumps.AddRange(h.stumps); return r;
         }
 
         /// <summary>
@@ -32,7 +35,7 @@ namespace RampSolver
         /// further out, by the sidewalk, so that their edges are the same too. From the outer lane the ramp's edge came out from under the sidewalk about 10 m on, and there the
         /// game refused all such joints on the ground as InvalidShape (2026-12-26).
         /// </summary>
-        private double Rim(Plan plan, double beside, int n) => street ? Math.Max((n - 1) * lane / 2, width / 2 - beside - plan.limits.Width(1) / 2) : (n - 1) * lane / 2;
+        internal double Rim(Plan plan, double beside, int n) => street ? Math.Max((n - 1) * lane / 2, width / 2 - beside - plan.limits.Width(1) / 2) : (n - 1) * lane / 2;
 
         /// <summary>The two directions as tracks of a plan.</summary>
         internal Track[] Lay(Highway h, Plan plan, double rank)
@@ -113,17 +116,20 @@ namespace RampSolver
         /// <summary>Makes one two-way road of the two directions, with the joints of both.</summary>
         internal static void Fold(Plan plan)
         {
+            // A highway that winds passes over itself. What lies nearest on the map can be another turn, 7 m higher or lower.
+            Func<Track, V, double, double> on = (road, at, y) => plan.winds ? road.Nearest(at, y) : road.Nearest(at);
             bool any = false;
             foreach (var t in plan.tracks.Where(t => t.beside > 0 && t.name.EndsWith("+", StringComparison.Ordinal)).ToList())
             {
                 var o = Other(plan, t); if (o == null) continue; any = true;
-                var r = t.Beside(t.name + "-", -t.beside, false); r.kind = Kind.Main; r.both = r.twoWay = true; r.lanes = t.lanes + o.lanes; r.width = t.all; r.street = t.street;
-                for (int i = 0; i < r.Count; i++) r.y[i] = (r.y[i] + o.Height(o.Nearest(r.p[i]))) / 2; // on a bend the line between the two can have one place more or less than either
+                var r = t.Beside(t.name + "-", -t.beside, false); r.kind = Kind.Main; r.both = r.twoWay = true; r.lanes = t.lanes + o.lanes; r.forward = t.lanes; r.width = t.all; r.street = t.street;
+                for (int i = 0; i < r.Count; i++) r.y[i] = (r.y[i] + o.Height(on(o, r.p[i], r.y[i]))) / 2; // on a bend the line between the two can have one place more or less than either
                 if (t.floor != null) r.floor = r.y.ToArray();
-                foreach (var m in plan.mouths) if (m.host == t || m.host == o) { m.station = r.Nearest(m.host.At(m.station, out _)); m.against = m.host == o; m.host = r; }
+                foreach (var m in plan.mouths) if (m.host == t || m.host == o) { m.station = on(r, m.host.At(m.station, out _), m.host.Height(m.station)); m.against = m.host == o; m.host = r; }
                 foreach (var j in plan.joints) if (Array.IndexOf(j.names, t.name) >= 0 || Array.IndexOf(j.names, o.name) >= 0) j.names = j.names.Where(n => n != t.name && n != o.name).Concat(new[] { r.name }).ToArray();
                 Func<Tuple<string, string, int>, Tuple<string, string, int>> tip = x => x.Item2 == t.name ? Tuple.Create(x.Item1, r.name, x.Item3) : x.Item2 == o.name ? Tuple.Create(x.Item1, r.name, -x.Item3) : x;
                 for (int i = 0; i < plan.tips.Count; i++) plan.tips[i] = tip(plan.tips[i]);
+                for (int i = 0; i < plan.spare.Count; i++) plan.spare[i] = tip(plan.spare[i]);
                 for (int i = 0; i < plan.snapped.Count; i++) plan.snapped[i] = new KeyValuePair<Tuple<string, string, int>, string>(tip(plan.snapped[i].Key), plan.snapped[i].Value);
                 plan.ranks[r.name] = plan.ranks[t.name]; plan.tracks[plan.tracks.IndexOf(t)] = r; plan.tracks.Remove(o);
             }

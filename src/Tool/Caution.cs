@@ -65,7 +65,9 @@ namespace Instachange
                     var all = kind.Value.Where(plan.extremes.ContainsKey).Select(n =>
                     {
                         var row = Sheet.General(n); double on = n == "max_height" ? plan.elevation : 0, end = (least ? row.least : row.most) + on, v = plan.extremes[n]; /* the limit counts from where the whole was raised to */ var x = new Value { text = kind.Key, setting = n, value = v, usual = least ? Math.Min(row.usual, turn) : row.usual + spare + on, most = locked(n) + on ?? end };
-                        x.state = broken.Contains(n) || (v - end) * sign > spare + 0.5 ? 2 : (v - x.usual) * sign > 0.05 ? 1 : 0; return x;
+                        // Where the road was so steep before it is no fault of the interchange, which could not be built at all on such a highway. What the interchange made steep still is.
+                        double own = locked(n) == null && plan.extremes.TryGetValue(n + "_added", out double added) ? added : v;
+                        x.state = broken.Contains(n) || (own - end) * sign > spare + 0.5 ? 2 : (v - x.usual) * sign > 0.05 ? 1 : 0; return x;
                     }).OrderByDescending(x => x.state).ThenByDescending(x => x.value * sign).ToList();
                     if (all.Count > 0) r.Add(all[0]);
                 }

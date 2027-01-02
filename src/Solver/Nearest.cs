@@ -45,8 +45,9 @@ namespace RampSolver
                 var to = Stumps.At(p, m.host, m.station < 0 ? -1 : 1); p.Note(FormattableString.Invariant($"{m.host.name} is {Math.Ceiling(off):0} m too short for {m.ramp.name}{(to == null ? "" : ": the interchange needs more room before the highway " + to.stump.id)}"), 1 + off / 10);
                 Lengthen(m.host, m.station + Math.Sign(m.station - m.host.first) * (p.Lane(m.leaves) + 100));
             }
-            Whole.Meet(p); string both = Whole.Wrong(p); if (both != null) return both; p.Note(Whole.Near(p), 2); p.warped = true; if (p.legsBend) Warp.Measure(p); p.Note(Warp.Of(site)?.Bend(p), 2); p.Mate(); if (!recipe.weaves) p.Note(Solver.Weaves(p), 3);
-            string why = Climb(site, p, flips); if (why != null) return why;
+            Whole.Meet(p); string both = Whole.Wrong(p); if (both != null) return both; p.Note(Whole.Near(p), 2); p.warped = true; if (p.legsBend) Warp.Measure(p); p.Note(Warp.Of(site)?.Bend(p), 2); p.Note(Sides.Lay(site, p), 2); p.Mate(); if (!recipe.weaves) p.Note(Solver.Weaves(p), 3);
+            int known = p.faults.Count; string why = Climb(site, p, flips); if (why != null) return why;
+            if (p.Hurry()) { p.faults.RemoveRange(known, p.faults.Count - known); why = Climb(site, p, flips); if (why != null) return why; if (p.Passes()) p.malus += Plan.kPastCost * p.tracks.Max(t => p.Past(t)); }
             foreach (var t in p.tracks)
             {
                 if (t.kind == Kind.Fixed) continue; double most = 0; string where = "";
@@ -54,7 +55,6 @@ namespace RampSolver
                 if (most > asked.highest) p.Note(FormattableString.Invariant($"{t.name} is {Math.Ceiling(most - 1e-6):0} m above the ground at {where}, and {asked.highest:0.#} m is the most"), 1 + (most - asked.highest) / 3);
             }
             Stumps.Reached(p); p.Note(Solver.Spans(p), 1.5);
-            foreach (var t in p.tracks) { double past = p.Past(t); if (past > 0) p.Note(FormattableString.Invariant($"the road that is there would be built anew {Math.Ceiling(past):0} m past the ring"), 1 + past / 10); }
             foreach (var t in p.tracks) { double lacks = p.Lacks(t); if (lacks > 0) p.Note(FormattableString.Invariant($"the road that is there is {Math.Ceiling(lacks):0} m too short: it has to come down again before its next junction"), 1 + lacks / 10); }
             // Where nothing had to be steeper than allowed, the same rounding is allowed as for every plan.
             double spare = p.limits.rampSlope > asked.rampSlope + 1e-9 ? 0.003 : 0.015, k = p.limits.rampSlope / asked.rampSlope;
@@ -76,7 +76,7 @@ namespace RampSolver
             int before = p.faults.Count;
             Func<double, string> at = k =>
             {
-                p.limits.rampSlope = site.limits.rampSlope * k; p.limits.highwaySlope = site.limits.highwaySlope * k; p.limits.roadSlope = site.limits.roadSlope * k; p.faults.RemoveRange(before, p.faults.Count - before);
+                p.limits.rampSlope = site.limits.rampSlope * k; p.limits.highwaySlope = site.limits.highwaySlope * k; p.limits.roadSlope = site.limits.roadSlope * k; p.limits.junctionSlope = site.limits.junctionSlope * k; p.limits.streetSlope = site.limits.streetSlope * k; p.faults.RemoveRange(before, p.faults.Count - before);
                 return Levels.Solve(p, k == 1 && p.through.Count == 0 ? flips : 0);
             };
             string why = Least(at, site.dropped);

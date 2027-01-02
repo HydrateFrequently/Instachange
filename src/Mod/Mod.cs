@@ -26,6 +26,15 @@ namespace Instachange
             updateSystem.UpdateAt<RulesSystem>(SystemUpdatePhase.ToolUpdate); // after the tool, and on when it is put away
             updateSystem.UpdateAt<UndoSystem>(SystemUpdatePhase.ToolUpdate); // the same
             updateSystem.UpdateBefore<DitchSystem, Game.Tools.GenerateNodesSystem>(SystemUpdatePhase.Modification1); // the game has measured the heights by then, and builds nothing yet
+            updateSystem.UpdateBefore<ResultLightsSystem, Game.Net.CompositionSelectSystem>(SystemUpdatePhase.Modification3); // the joints of the preview are there by then, and what stands on them isn't chosen yet
+            updateSystem.UpdateBefore<ResultArrowsSystem, Game.Objects.SecondaryObjectSystem>(SystemUpdatePhase.Modification4B); // after LaneOverlapSystem has marked the lanes, and before arrows, signs and lines are made by that
+            updateSystem.UpdateAfter<ResultLanesSystem, Game.Objects.SecondaryObjectSystem>(SystemUpdatePhase.Modification4B); // takes back what ResultArrowsSystem left out for that one
+            updateSystem.UpdateBefore<ResultPavingSystem, Game.Rendering.AreaBatchSystem>(SystemUpdatePhase.PreCulling);
+            updateSystem.UpdateAfter<ResultPavedSystem, Game.Rendering.AreaBatchSystem>(SystemUpdatePhase.PreCulling);
+            updateSystem.UpdateBefore<ResultPriceSystem, Game.Net.CostSystem>(SystemUpdatePhase.Modification5);
+            updateSystem.UpdateBefore<ResultCheckSystem, Game.Tools.ValidationSystem>(SystemUpdatePhase.ModificationEnd);
+            updateSystem.UpdateAfter<ResultViewSystem, Game.Common.ModificationEndBarrier>(SystemUpdatePhase.ModificationEnd); // what the game marks to go is known by then, and nothing is drawn yet
+            updateSystem.UpdateBefore<TreesViewSystem, Game.Rendering.PreCullingSystem>(SystemUpdatePhase.PreCulling); // the game chooses there what the camera sees
             updateSystem.UpdateAfter<LandViewSystem, Game.Rendering.TerrainRenderSystem>(SystemUpdatePhase.PreCulling); // the phase of TerrainRenderSystem itself, or this never runs; the game has drawn the heights of the land by then, and not yet the land
             updateSystem.UpdateAt<CleanSystem>(SystemUpdatePhase.UIUpdate);
             updateSystem.UpdateAt<PanelSystem>(SystemUpdatePhase.UIUpdate);
@@ -35,6 +44,7 @@ namespace Instachange
 #if GAMETEST
             updateSystem.UpdateAt<LayTool>(SystemUpdatePhase.ToolUpdate);
             updateSystem.UpdateAt<TestSystem>(SystemUpdatePhase.UIUpdate);
+            updateSystem.UpdateAfter<BothSystem, ResultViewSystem>(SystemUpdatePhase.ModificationEnd); // what is hidden in this frame is hidden by then
             updateSystem.UpdateAt<TouchSystem>(SystemUpdatePhase.Modification1);
             updateSystem.UpdateBefore<PaintSystem, Game.Net.UpdateCollectSystem>(SystemUpdatePhase.Modification5); // the lanes and lines are made, and neither drawn nor sorted yet
             updateSystem.UpdateBefore<BeforeSaveSystem, Game.Serialization.BeginPrefabSerializationSystem>(SystemUpdatePhase.Serialize);

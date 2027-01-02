@@ -22,6 +22,7 @@ namespace RampSolver
             R("extra_lane", 40, 400, 1, l => l.extra, (l, v) => l.extra = v, "length of the highway's extra lane before an exit"),
             R("entry_lane", 40, 400, 1, l => l.entry, (l, v) => l.entry = v, "length of the highway's extra lane after an entry"),
             R("ramp_lanes", 1, 2, 1, l => l.rampLanes, (l, v) => l.rampLanes = v, "lanes of the ramps, for heavy traffic; loops keep one"),
+            R("ramp_end_lanes", 1, 3, 1, l => l.streetLanes, (l, v) => l.streetLanes = v, "lanes of exit ramps where they end at a street, so that more cars can wait there; at the highway they keep ramp_lanes"),
             R("lane_drop", 0, 3, 1, l => l.laneDrop, (l, v) => l.laneDrop = v, "highways whose right lane ends as an exit, so that they are a lane narrower from there; 0: none, 1: the first, 2: the second, 3: both"),
             R("lane_back", 0, 1, 1, l => l.laneBack, (l, v) => l.laneBack = v, "1: that lane begins again at the entry, 0: the highway stays narrower, for a new one"),
             R("leg_length", kShortest, 700, 1, l => l.leg, (l, v) => l.leg = v, "how far the highways and the road go on after the last lane, bridge or ramp; below 30 counts as 30, except where an end was shown further out"),
@@ -29,7 +30,7 @@ namespace RampSolver
             R("leg_radius", 150, 3000, 1, l => l.legBend, (l, v) => l.legBend = v, "bend with which the two directions go over to another gap at the end of a leg"),
             R("ramp_slope", 2, 12, 0.01, l => l.rampSlope, (l, v) => l.rampSlope = v, "steepest ramp, percent"),
             R("highway_slope", 1, 10, 0.01, l => l.highwaySlope, (l, v) => l.highwaySlope = v, "steepest highway, percent"),
-            R("road_slope", 1, 12, 0.01, l => l.roadSlope, (l, v) => l.roadSlope = v, "steepest other road, percent"),
+            R("road_slope", 1, 12, 0.01, l => l.streetSlope, (l, v) => l.roadSlope = l.junctionSlope = l.streetSlope = v, "steepest other road, percent"),
             R("clearance", 6, 30, 1, l => l.clear, (l, v) => l.clear = v, "from the surface of a road to that of the one above it"),
             R("clearance_existing", 6, 30, 1, l => l.clearFixed, (l, v) => l.clearFixed = v, "the same over railways and roads that pass through"),
             R("max_height", 10, 100, 1, l => l.highest, (l, v) => l.highest = v, "highest road above the ground"),
@@ -127,6 +128,7 @@ namespace RampSolver
                 if (v[0] < r.least || v[0] > r.most) return FormattableString.Invariant($"{name}: {r.least:0.##} to {r.most:0.##}, {r.about}");
                 if (name == "layers" && v[0] != Math.Floor(v[0])) return "layers: a whole number, 0 to 8";
                 if (name == "ramp_lanes" && v[0] != Math.Floor(v[0])) return "ramp_lanes: 1 or 2";
+                if (name == "ramp_end_lanes" && v[0] != Math.Floor(v[0])) return "ramp_end_lanes: 1, 2 or 3";
                 if ((name == "lane_drop" || name == "lane_back") && v[0] != Math.Floor(v[0])) return $"{name}: a whole number";
                 if (name == "leg_to_ground" && v[0] != Math.Floor(v[0])) return "leg_to_ground: 0 or 1";
                 r.set(site.limits, v[0] * r.scale); site.set.Add(name); if (name.EndsWith("_slope", StringComparison.Ordinal)) site.slopesGiven = true; return null;

@@ -38,14 +38,26 @@ namespace Instachange
 
         protected override void OnUpdate()
         {
-            base.OnUpdate();
+            base.OnUpdate(); var watch = System.Diagnostics.Stopwatch.StartNew();
             try
             {
                 if (m_Clean.Active) { if (m_Frame++ % 4 == 0) m_State.Update(m_Clean.State()); return; }
                 if (!m_Tool.Active) { if (m_State.value != "{}") m_State.Update("{}"); m_Frame = 0; return; }
-                if (m_Frame++ % 4 == 0) m_State.Update(State());
+                if (m_Frame++ % (Rests ? kSeldom : 4) != 0) return; string now = State(); if (now != m_State.value) m_ChangedAt = UnityEngine.Time.realtimeSinceStartup; m_State.Update(now);
             }
             catch (Exception e) { if (m_Wrong != e.Message) { m_Wrong = e.Message; Mod.log.Error(e, "panel"); } } // the panel keeps what it showed last
+            finally { if (m_Tool.Active) Pace.Add(Pace.Part.Panel, watch); }
+        }
+
+        /// <summary>To write down all that the panel shows takes some milliseconds. While an interchange only stands there, with the pointer at rest and nothing new for this many seconds, it is done in every so many frames.</summary>
+        private const float kRests = 1; private const int kSeldom = 24; private float m_ChangedAt; private UnityEngine.Vector3 m_Mouse;
+        private bool Rests
+        {
+            get
+            {
+                float now = UnityEngine.Time.realtimeSinceStartup; var mouse = InputManager.instance.mousePosition; if (!mouse.Equals(m_Mouse) || !m_Tool.Placed || m_Tool.Searching || m_Tool.Dragging(out _, out _)) { m_Mouse = mouse; m_ChangedAt = now; }
+                return now - m_ChangedAt > kRests;
+            }
         }
 
         private string State()
@@ -53,10 +65,10 @@ namespace Instachange
             var t = m_Tool; var c = t.choice; var plan = t.Plan; var aim = t.Target; var why = t.Why; var wrong = t.Wrong; var ways = t.InTheWay; bool dragging = t.Dragging(out string knob, out double value);
             var o = new JObject
             {
-                ["placed"] = t.Placed, ["placeable"] = t.CanPlace, ["key"] = OptionsPage.FreezeKey, ["undo"] = t.Undoes, ["done"] = t.Done(out int lost), ["lost"] = lost, ["type"] = c.type?.name, ["mixed"] = c.IsMixed, ["found"] = c.type == null && plan != null ? Catalog.Title(Catalog.Of(plan.type)?.title ?? plan.type, plan.flipped) : null,
+                ["placed"] = t.Placed, ["bulldozer"] = t.Bulldozing, ["placeable"] = t.CanPlace, ["key"] = OptionsPage.FreezeKey, ["undo"] = t.Undoes, ["done"] = t.Done(out int lost), ["lost"] = lost, ["type"] = c.type?.name, ["mixed"] = c.IsMixed, ["found"] = c.type == null && plan != null ? Catalog.Title(Catalog.Of(plan.type)?.title ?? plan.type, plan.flipped) : null,
                 ["place"] = aim == null ? (t.JustBuilt ? "built" : "none") : aim.Free ? "free" : aim.links.Count > 0 ? aim.highway != null ? "crossing" : "joined" : aim.star != null || aim.second != null || aim.crossing != null ? "crossing" : aim.highway != null ? "highway" : "ends",
                 ["searching"] = t.Searching, ["refused"] = why?.title, ["missing"] = why?.missing ?? 0, ["advice"] = why?.advice, ["a"] = why?.a, ["b"] = why?.b, ["past"] = why != null && plan == null && t.Last != null, ["near"] = why != null && plan != null, ["others"] = t.Refused != null && c.Holds, ["sized"] = t.Sized, ["ready"] = t.Buildable, ["over"] = t.Over, ["ended"] = t.Ended, ["overLocked"] = t.Over != null && c.Locked(t.Over) != null, ["variant"] = t.Variant,
-                ["rotation"] = Math.Round(c.rotation), ["angle"] = Math.Round(c.angle, 1), ["leastAngle"] = c.LeastAngle, ["mostAngle"] = c.MostAngle, ["lanes"] = c.LanesAt(aim), ["leastLanes"] = c.LeastLanesAt(aim), ["mostLanes"] = c.MostLanesAt(aim), ["through"] = (int)c.through, ["onAvenue"] = c.OnAvenue(aim) || aim != null && aim.IsAvenue, ["roadLanes"] = c.roadLanes, ["roadMost"] = c.Joins != "road" || aim?.crossing != null ? 0 : aim?.roadMost ?? Choice.kRoads.Length, ["gap"] = Math.Round(c.GapAt(aim), 1), ["leastGap"] = c.LeastGap(aim), ["elevation"] = c.elevation, ["lowest"] = Limits.kLowest, ["highest"] = Limits.kHighest, ["joins"] = aim?.Joins(c) ?? c.Joins,
+                ["rotation"] = Math.Round(c.rotation), ["angle"] = Math.Round(c.angle, 1), ["leastAngle"] = c.LeastAngle, ["mostAngle"] = c.MostAngle, ["lanes"] = c.LanesAt(aim), ["leastLanes"] = c.LeastLanesAt(aim), ["mostLanes"] = c.MostLanesAt(aim), ["avenue"] = c.avenue, ["left"] = c.left, ["widths"] = new JArray(t.Widths.Select(w => new JObject { ["text"] = w.Text, ["icon"] = w.Icon })), ["width"] = t.WidthAt, ["uneven"] = aim == null ? c.one != null && t.Widths.Count > 0 && t.Widths[t.WidthAt].Uneven : aim.Uneven, ["turned"] = aim?.turned ?? c.turned, ["hasWidth"] = aim == null || aim.TakesWidth(c), ["onAvenue"] = c.OnAvenue(aim) || aim != null && aim.IsAvenue, ["roadLanes"] = c.roadLanes, ["roadMost"] = c.Joins != "road" || aim?.crossing != null ? 0 : aim?.roadMost ?? Choice.kRoads.Length, ["gap"] = Math.Round(c.GapAt(aim), 1), ["leastGap"] = c.LeastGap(aim), ["elevation"] = c.elevation, ["lowest"] = Limits.kLowest, ["highest"] = Limits.kHighest, ["joins"] = aim?.Joins(c) ?? c.Joins,
                 ["compact"] = c.compact, ["flow"] = c.flow, ["low"] = c.low, ["tidy"] = c.tidy, ["realistic"] = c.realistic, ["snapRoads"] = c.snapRoads, ["snapEnds"] = c.snapEnds, ["legs"] = (int)t.Legs, ["anyFixed"] = c.Changed(aim) || c.Holds, ["auto"] = c.auto, ["advanced"] = t.Advanced, ["holds"] = c.Holds, ["spokes"] = c.spokes, ["many"] = c.Many(aim), ["leastSpokes"] = c.LeastSpokes, ["mostSpokes"] = Choice.kMostSpokes, ["hasSpokes"] = c.TakesSpokes(aim), ["hasAngle"] = (aim == null || aim.TakesAngle) && !c.Many(aim), ["hasLanes"] = aim == null || aim.TakesLanes(c), ["hasGap"] = aim == null || aim.Free,
                 ["bend"] = c.bend, ["bendSplit"] = c.Split(false), ["secondBendSplit"] = c.Split(true), ["secondBend"] = c.secondBend, ["mostBend"] = c.MostBend, ["hasBend"] = (aim == null || aim.TakesBend) && !c.Many(aim), ["hasSecondBend"] = (aim == null || aim.TakesSecondBend) && !c.Many(aim)
             };
@@ -81,7 +93,7 @@ namespace Instachange
                 var x = new JObject { ["name"] = wrong.name, ["value"] = Math.Round(wrong.value, 2), ["typed"] = wrong.typed, ["why"] = wrong.why?.title, ["missing"] = wrong.why?.missing ?? 0, ["busy"] = t.Blaming }; if (wrong.beyond) { x["least"] = Math.Round(wrong.least, 1); x["most"] = Math.Round(wrong.most, 1); } else if (t.Fitting is double fits) x["nearest"] = Math.Round(fits, 2);
                 o["wrong"] = x; o["ways"] = new JArray(ways);
             }
-            var squares = Preset.Of(c.IsMixed ? t.TileType : c.type?.name); if (squares.Count > 0) o["presets"] = new JArray(squares.Select(x => new JObject { ["name"] = x.name, ["icon"] = x.Icon, ["on"] = c.Is(x) && t.Suits(x), ["off"] = !t.Suits(x), ["square"] = !x.Fits(c, aim) }));
+            var squares = Preset.Of(c.IsMixed ? t.TileType : c.type?.name); if (squares.Count > 0) o["presets"] = new JArray(squares.Select(x => new JObject { ["name"] = x.name, ["icon"] = x.IconIn(c.flip), ["on"] = c.Is(x) && t.Suits(x), ["off"] = !t.Suits(x), ["square"] = !x.Square(c, aim) }));
             o["mirror"] = Preset.Mirror(c.Joins, c.left, c.flip); o["rows"] = rows; return o.ToString(Formatting.None);
         }
     }
@@ -99,7 +111,7 @@ namespace Instachange
             switch (name)
             {
                 case "size": id = "SIZE"; break; case "gap": id = "GAP"; break; case "angle": id = "ANGLE"; break; case "spokes": id = "SPOKES"; break; case "roadLanes": id = "ROAD_LANES"; break;
-                case "lanes": id = !road ? "LANES" : avenue ? "AVENUE_LANES" : "HIGHWAY_LANES"; break;
+                case "highway": id = "HIGHWAY"; break; case "lanes": id = avenue ? "AVENUE_LANES" : "LANES"; break;
                 case "bend": id = road ? "BEND_HIGHWAY" : end ? "BEND_THROUGH" : "BEND_FIRST"; break; case "secondBend": id = road ? "BEND_ROAD" : end ? "BEND_ENDING" : "BEND_SECOND"; break;
             }
             return LocalizedString.Id(id != null ? $"{Catalog.kText}[{id}]" : $"{Catalog.kSetting}[{name}]");
@@ -134,7 +146,7 @@ namespace Instachange
         /// <summary>About how large they are, measured on the owner's recording: a line with a sentence, one with the price, and how high a line is.</summary>
         private const double kWide = 300, kPrice = 85, kRow = 27;
 
-        protected override void OnUpdate() { try { Tell(); Move(); } catch (Exception e) { if (m_Wrong != e.Message) { m_Wrong = e.Message; Mod.log.Error(e, "tooltip"); } } }
+        protected override void OnUpdate() { var watch = System.Diagnostics.Stopwatch.StartNew(); try { Tell(); Move(); if (m_Tool.Active) Pace.Add(Pace.Part.Texts, watch); } catch (Exception e) { if (m_Wrong != e.Message) { m_Wrong = e.Message; Mod.log.Error(e, "tooltip"); } } }
 
         private void Tell()
         {
@@ -142,12 +154,13 @@ namespace Instachange
             {
                 if (m_Clean.OnPanel) return; string says = m_Clean.Says(out int n); m_Main.color = TooltipColor.Info; m_Main.icon = says == "CLEAN_READY" ? "Media/Mouse/LMB.svg" : null; m_Main.value = Say(says, n); AddMouseTooltip(m_Main); return;
             }
-            var t = m_Tool; if (!t.Active) return;
+            var t = m_Tool; if (!t.Active || t.Bulldozing) return; // the game tells what it would tear down
+            if (t.OnSlope) { m_Size.value = Say("SLOPE", (int)Math.Round(t.choice.Sides)); AddMouseTooltip(m_Size); if (!t.HoldsSlope) { m_Note.value = Say("DRAG_SLOPE"); AddMouseTooltip(m_Note); } return; }
             if (t.Dragging(out string knob, out double value))
             {
                 if (!t.GameTells && t.Why is Reason red) Red(red.title);
                 if (t.Joined is string end) { m_Kind.value = Say(end); AddMouseTooltip(m_Kind); if (t.Held) return; }
-                if (t.Stopped) { m_Kind.value = Say("NO_ROOM"); AddMouseTooltip(m_Kind); } if (t.Stops is string stops) { m_Note.value = Say(stops); AddMouseTooltip(m_Note); }
+                if (t.Stopped || t.AtEnd) { m_Kind.value = Say(t.Stopped ? "NO_ROOM" : "RAMP_LIMIT"); AddMouseTooltip(m_Kind); } if (t.Stops is string stops) { m_Note.value = Say(stops); AddMouseTooltip(m_Note); }
                 if (t.OverRamp) { if (value > 0) { m_Size.value = Say("PULLED", (int)value); AddMouseTooltip(m_Size); } return; }
                 if (t.Unbent is string stopped) { if (t.Joined == null) { m_Kind.value = Say(stopped); AddMouseTooltip(m_Kind); } return; } // why it does not join says more, and both have the same place
                 if (t.Led) { m_Size.value = Say("LED"); AddMouseTooltip(m_Size); return; }

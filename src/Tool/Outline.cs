@@ -45,7 +45,7 @@ namespace Instachange
         public static List<P[]> Of(Dictionary<string, V[]> sketch, Drawn plan, Drawn.Handle h, string track, V to, bool alone)
         {
             var r = new List<P[]>(); if (sketch == null) return null; bool end = h.knob == Settings.kStub; if (!end && h.knob != Drawn.kBend) { if (track == null || !sketch.TryGetValue(track, out var ramp)) return null; r.Add(High(ramp, plan, track)); return r; }
-            alone |= h.turns; string thing = Thing(h, track); V at = plan.aim.at; var ends = plan.ends.Concat(plan.snapped).Where(e => Thing(e, null) == thing).ToList(); if (ends.Count == 0) return null; Func<V, V, double> beside = (a, b) => a.Dot(b) / Math.Max(1e-6, a.Length * b.Length);
+            alone |= h.turns || h.street != null; string thing = Thing(h, track); V at = plan.From(h); var ends = plan.ends.Concat(plan.snapped).Where(e => Thing(e, null) == thing).ToList(); if (ends.Count == 0) return null; Func<V, V, double> beside = (a, b) => a.Dot(b) / Math.Max(1e-6, a.Length * b.Length);
             var mine = end ? ends.Where(e => e.End == h.End).DefaultIfEmpty(h).First() : ends.OrderByDescending(e => beside(e.at.Flat - at, h.at.Flat - at)).First(); V was = mine.at.Flat - at, now = end ? to - at : was; double longer = now.Length - was.Length;
             // The other end turns with it. Each piece of the road goes as far as the end that it leads to.
             double c = beside(was, now), s = (was.x * now.z - was.z * now.x) / Math.Max(1e-6, was.Length * now.Length); var where = ends.Select(e => { V v = e.at.Flat - at; return e.End == mine.End ? now : end && !alone ? new V(v.x * c - v.z * s, v.x * s + v.z * c) : v; }).ToList();
@@ -54,7 +54,7 @@ namespace Instachange
                 var l = x.Value; int middle = 0; for (int i = 1; i < l.Length; i++) if ((l[i] - at).Length < (l[middle] - at).Length) middle = i; var whole = new List<V>();
                 foreach (var side in new[] { l.Take(middle + 1).Reverse().ToList(), l.Skip(middle).ToList() })
                 {
-                    if (side.Count < 2) continue; V out1 = side.FirstOrDefault(p => (p - at).Length > Math.Max(kOut, (side[0] - at).Length + 20)) - at; int k = Enumerable.Range(0, ends.Count).OrderByDescending(i => beside(where[i], out1)).First(); bool own = ends[k].End == mine.End; if (alone && !own) continue;
+                    if (side.Count < 2) continue; V out1 = side.FirstOrDefault(p => (p - at).Length > Math.Max(kOut, (side[0] - at).Length + 20)) - at; int k = Enumerable.Range(0, ends.Count).OrderByDescending(i => beside(where[i], out1)).First(); bool own = ends[k].End == mine.End && (h.street == null || beside(was, out1) > 0); if (alone && !own) continue;
                     var cut = own && end && alone ? Upto(side, to) : Cut(side, at, own ? now.Length : where[k].Length + (end ? longer : 0)); whole.Reverse(); whole.AddRange(whole.Count > 0 ? cut.Skip(1) : cut);
                 }
                 if (whole.Count > 1) r.Add(High(whole, plan, x.Key));
@@ -65,7 +65,7 @@ namespace Instachange
         /// <summary>So far out from the crossing it is plain which way a leg goes.</summary>
         private const double kOut = 150;
         /// <summary>What is pulled: a ramp, or for an end or a bend a road, with one letter for both directions of a highway.</summary>
-        public static string Thing(Drawn.Handle h, string track) => h.knob == Settings.kStub ? h.End.StartsWith("road", StringComparison.Ordinal) ? "road" : h.End.Substring(0, 1) : Of(h.track ?? track);
+        public static string Thing(Drawn.Handle h, string track) => h.street != null ? h.street : h.knob == Settings.kStub ? h.End.StartsWith("road", StringComparison.Ordinal) ? "road" : h.End.Substring(0, 1) : Of(h.track ?? track);
         public static string Of(string track) => track != null && Pointed.Highway(track) ? track.Substring(0, 1) : Pointed.Thing(track);
 
         /// <summary>A line up to so far from a place.</summary>

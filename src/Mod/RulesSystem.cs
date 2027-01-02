@@ -157,7 +157,7 @@ namespace Instachange
         /// <summary>Gives traffic lights to the junctions that need them, and takes them from those where the game puts them for nothing.</summary>
         private void Lights(Built j, City city)
         {
-            var lit = new HashSet<int>(j.plan.lights); if (j.realistic && !OtherMod.Traffic.On) lit.UnionWith(j.rules.meetings.Where(m => m.lamps).Select(m => m.node)); var dark = new HashSet<int>(j.plan.dark); if (j.realistic && j.tidy) dark.UnionWith(j.rules.meetings.Where(m => m.calm).Select(m => m.node)); int set = 0;
+            Rules.Lamps(j.plan, j.rules, j.realistic, j.tidy, OtherMod.Traffic.On, out var lit, out var dark); int set = 0;
             foreach (int i in lit.Concat(dark).Distinct())
             {
                 var node = Find(city, j.plan.nodes[i].at); if (node == null) continue; var e = Definitions.To(node.id);
@@ -191,7 +191,7 @@ namespace Instachange
             foreach (var m in j.rules.meetings)
             {
                 bool tidy = j.tidy && m.Junction, sign = j.realistic && m.gives.Any(g => g != Rules.Way.None); if (!tidy && !sign) continue;
-                var node = Find(city, j.plan.nodes[m.node].at); var there = node == null ? null : Match(city, j.plan, m, node); var ends = there?.Select(Read).ToList(); if (ends == null || ends.Any(e => e == null)) { skipped++; continue; }
+                var node = Find(city, j.plan.nodes[m.node].at); var there = node == null ? null : Match(city, j.plan, m, node); var ends = there?.Select(Read).ToList(); if (ends == null || ends.Any(e => e == null)) { skipped++; if (node != null && j.told == null) Renew(Definitions.To(node.id), node.ends.Select(Definitions.To)); continue; } // the preview may have marked its lanes
                 var at = Definitions.To(node.id); bool done = false;
                 if (tidy && Connect(at, j.rules.flow, m, there, ends)) { tidied++; done = true; Unban(there, city.Left); }
                 if (sign && !EntityManager.HasComponent<TrafficLights>(at)) { Sign(m, there, ends); signed++; done = true; }
@@ -203,24 +203,26 @@ namespace Instachange
         /// <summary>The road that one end of a lane in a junction lies on.</summary>
         private static Entity Owner(DynamicBuffer<ConnectedEdge> edges, PathNode end) { foreach (var e in edges) if (end.OwnerEquals(new PathNode(e.m_Edge, 0))) return e.m_Edge; return Entity.Null; }
 
-        private sealed class Raw { public int from, fromLane, to, toLane; public PathMethod method; public bool rare; }
+        private sealed class Raw { public int from, fromLane, to, toLane; public PathMethod method; public bool rare; public Game.Net.CarLaneFlags turn; public Entity lane; }
 
-        /// <summary>Sets where each lane leads. The game's own connections are read and those that are not meant left out. False when they are right already.</summary>
-        private bool Connect(Entity node, Flow flow, Rules.Meeting m, List<There> there, List<Ends> ends)
+        private const uint kMostLane = 0xff;
+
+        /// <summary>Where each lane should lead: the game's own connections, without those that are not meant. Null when they are right already. raw: those of the game, kept: what stays in any case, both for Connect. The preview goes by this too.</summary>
+        private List<Rules.Link> Meant(Entity node, Flow flow, Rules.Meeting m, List<There> there, List<Ends> ends, out List<Raw> raw, out List<Raw> kept)
         {
-            const PathMethod kBoth = PathMethod.Road | PathMethod.Track; const uint kMostLane = 0xff; var edges = EntityManager.GetBuffer<ConnectedEdge>(node, true); var raw = new List<Raw>(); var banned = new List<Raw>();
+            const PathMethod kBoth = PathMethod.Road | PathMethod.Track; var edges = EntityManager.GetBuffer<ConnectedEdge>(node, true); raw = new List<Raw>(); kept = new List<Raw>(); var banned = new List<Raw>(); var all = raw;
             foreach (var s in EntityManager.GetBuffer<SubLane>(node, true))
             {
                 if ((s.m_PathMethods & kBoth) == 0 || EntityManager.HasComponent<MasterLane>(s.m_SubLane) || !EntityManager.HasComponent<Lane>(s.m_SubLane)) continue; var lane = EntityManager.GetComponentData<Lane>(s.m_SubLane);
                 Entity a = Owner(edges, lane.m_StartNode), b = lane.m_StartNode.OwnerEquals(lane.m_EndNode) ? a : Owner(edges, lane.m_EndNode); int i = there.FindIndex(t => t.edge == a), k = there.FindIndex(t => t.edge == b); if (i < 0 || k < 0) continue;
                 var car = EntityManager.HasComponent<CarLane>(s.m_SubLane) ? EntityManager.GetComponentData<CarLane>(s.m_SubLane).m_Flags : default;
-                bool shut = (car & Game.Net.CarLaneFlags.Forbidden) != 0; (shut ? banned : raw).Add(new Raw { from = i, fromLane = (int)(lane.m_StartNode.GetLaneIndex() & kMostLane), to = k, toLane = (int)(lane.m_EndNode.GetLaneIndex() & kMostLane), method = s.m_PathMethods, rare = !shut && (car & Game.Net.CarLaneFlags.Unsafe) != 0 });
+                bool shut = (car & Game.Net.CarLaneFlags.Forbidden) != 0; (shut ? banned : raw).Add(new Raw { from = i, fromLane = (int)(lane.m_StartNode.GetLaneIndex() & kMostLane), to = k, toLane = (int)(lane.m_EndNode.GetLaneIndex() & kMostLane), method = s.m_PathMethods, rare = !shut && (car & Game.Net.CarLaneFlags.Unsafe) != 0, turn = car & kTurns, lane = s.m_SubLane });
             }
             var arms = there.Select((t, i) => t.arm >= 0 ? m.arms[t.arm] : new Rules.Arm { road = -1, starts = !t.end, way = t.curve.Along(t.end ? 1 : 0) * (t.end ? -1 : 1), lean = Rules.Lean(t.curve, !t.end), comes = ends[i].comes.Count > 0, goes = ends[i].goes.Count > 0 }).ToList();
             int old = m.arms.FindIndex(a => a.road < 0); Func<int, int, bool> may = (a, b) => a != b && (there[a].arm < 0 && there[b].arm < 0 || m.may[there[a].arm < 0 ? old : there[a].arm, there[b].arm < 0 ? old : there[b].arm]);
             // A sign shuts a whole side of a road. A way that is meant and has no other lane is opened here, and Unban takes the sign away.
-            var opened = banned.Where(r => may(r.from, r.to) && !raw.Any(o => o.from == r.from && o.to == r.to)).ToList(); raw.AddRange(opened);
-            var links = new List<Rules.Link>(); var kept = new List<Raw>();
+            var opened = banned.Where(r => may(r.from, r.to) && !all.Any(o => o.from == r.from && o.to == r.to)).ToList(); raw.AddRange(opened);
+            var links = new List<Rules.Link>();
             foreach (var r in raw)
             {
                 int a = ends[r.from].comes.IndexOf(r.fromLane), b = ends[r.to].goes.IndexOf(r.toLane);
@@ -229,7 +231,13 @@ namespace Instachange
             }
             var tidy = Rules.Tidy(links, arms, may, ends.Select(e => e.comes.Count).ToArray(), ends.Select(e => e.goes.Count).ToArray());
             Func<int, bool> known = i => there[i].arm >= 0; var sorted = Flow.Sort(tidy ?? links, arms, ends.Select(e => e.comes.Count).ToArray(), ends.Select(e => e.goes.Count).ToArray(), there.Select((t, i) => known(i) && flow.Apart(m, t.arm)).ToArray(), there.Select((t, i) => known(i) ? flow.Kept(m, t.arm) : 0).ToArray(), m.left);
-            tidy = sorted ?? tidy; if (tidy == null) { if (opened.Count == 0) return false; tidy = links; }
+            tidy = sorted ?? tidy; return tidy ?? (opened.Count == 0 ? null : links);
+        }
+
+        /// <summary>Sets where each lane leads. False when they are right already.</summary>
+        private bool Connect(Entity node, Flow flow, Rules.Meeting m, List<There> there, List<Ends> ends)
+        {
+            var tidy = Meant(node, flow, m, there, ends, out var raw, out var kept); if (tidy == null) return false;
             foreach (var l in tidy)
             {
                 int a = ends[l.from].comes[l.lane], b = ends[l.to].goes[l.into]; var same = kept.FirstOrDefault(r => r.from == l.from && r.fromLane == a && r.to == l.to && r.toLane == b); var was = raw.FirstOrDefault(r => r.from == l.from && r.fromLane == a && r.to == l.to && r.toLane == b && (r.method & PathMethod.Road) != 0);
@@ -247,6 +255,61 @@ namespace Instachange
             }
             mod.PutRows(EntityManager, "connections", node, rows); mod.Mark(EntityManager, "has_connections", node); return true;
         }
+
+        private const Game.Net.CarLaneFlags kBends = Game.Net.CarLaneFlags.UTurnLeft | Game.Net.CarLaneFlags.TurnLeft | Game.Net.CarLaneFlags.GentleTurnLeft | Game.Net.CarLaneFlags.UTurnRight | Game.Net.CarLaneFlags.TurnRight | Game.Net.CarLaneFlags.GentleTurnRight;
+        private const Game.Net.CarLaneFlags kTurns = kBends | Game.Net.CarLaneFlags.Forward, kGives = Game.Net.CarLaneFlags.Yield | Game.Net.CarLaneFlags.Stop | Game.Net.CarLaneFlags.RightOfWay;
+
+        /// <summary>
+        /// The arrows, signs and lines on the roads of the preview, as they are once the Traffic mod has its connections after Build. Only marks on lanes of the preview: which lane leads where isn't touched, and Build works
+        /// it all out again. joints: the nodes of the preview. Between LaneOverlapSystem, which gives lanes these marks, and SecondaryObjectSystem, which draws by them.
+        /// </summary>
+        internal void Mark(Drawn plan, Rules rules, bool realistic, bool tidy, City city, List<KeyValuePair<Id, P>> joints)
+        {
+            foreach (var m in rules.meetings)
+            {
+                bool turns = tidy && m.Junction, sign = realistic && m.gives.Any(g => g != Rules.Way.None); if (!turns && !sign) continue; P at = plan.nodes[m.node].at;
+                var near = Near(joints, city, at); if (near == null) continue; var there = Match(city, plan, m, city.Node(near.Value)); var ends = there?.Select(Read).ToList(); if (ends == null || ends.Any(e => e == null)) continue; var node = Definitions.To(near.Value); sign &= !EntityManager.HasComponent<TrafficLights>(node);
+                List<Raw> raw = null; var links = turns ? Meant(node, rules.flow, m, there, ends, out raw, out _) : null; if (links == null && !sign) continue;
+                for (int i = 0; i < there.Count; i++)
+                {
+                    var gives = !sign || there[i].arm < 0 ? Rules.Way.None : m.gives[there[i].arm]; if (links == null && gives == Rules.Way.None) continue; int from = i; var go = new Dictionary<int, Game.Net.CarLaneFlags>();
+                    // Ways that traffic takes only when it has to get no arrow from the game either.
+                    if (links != null) for (int a = 0; a < ends[i].comes.Count; a++) { int lane = a; go[ends[i].comes[a]] = links.Where(l => l.from == from && l.lane == lane && !l.rare).Aggregate(default(Game.Net.CarLaneFlags), (f, l) => f | raw.Where(r => r.from == from && r.to == l.to).OrderBy(r => r.rare).Select(r => r.turn).FirstOrDefault()); }
+                    // Where no lane turns there are no arrows.
+                    bool bends = go.Values.Any(f => (f & kBends) != 0); var subs = EntityManager.GetBuffer<SubLane>(there[i].edge, true).AsNativeArray().ToArray();
+                    foreach (var s in subs)
+                    {
+                        var e = s.m_SubLane; if (!EntityManager.HasComponent<CarLane>(e) || !EntityManager.HasComponent<EdgeLane>(e) || !EntityManager.HasComponent<Lane>(e) || EntityManager.HasComponent<MasterLane>(e) || EntityManager.HasComponent<Game.Net.SecondaryLane>(e)) continue;
+                        if (EntityManager.GetComponentData<EdgeLane>(e).m_EdgeDelta.y != (there[i].end ? 1f : 0f)) continue; int index = (int)(EntityManager.GetComponentData<Lane>(e).m_EndNode.GetLaneIndex() & kMostLane); if (!ends[i].comes.Contains(index)) continue;
+                        var c = EntityManager.GetComponentData<CarLane>(e); var was = c.m_Flags; if (links != null) c.m_Flags = c.m_Flags & ~kTurns | (bends ? go[index] : default); c.m_Flags = Given(c.m_Flags, gives); if (c.m_Flags != was) EntityManager.SetComponentData(e, c);
+                    }
+                    if (gives == Rules.Way.None) continue; var edges = EntityManager.GetBuffer<ConnectedEdge>(node, true); var over = new List<Entity>();
+                    foreach (var s in EntityManager.GetBuffer<SubLane>(node, true)) if (EntityManager.HasComponent<CarLane>(s.m_SubLane) && EntityManager.HasComponent<Lane>(s.m_SubLane) && Owner(edges, EntityManager.GetComponentData<Lane>(s.m_SubLane).m_StartNode) == there[i].edge) over.Add(s.m_SubLane);
+                    foreach (var e in over) { var c = EntityManager.GetComponentData<CarLane>(e); if ((c.m_Flags & Game.Net.CarLaneFlags.Unsafe) != 0) continue; c.m_Flags = Given(c.m_Flags, gives); EntityManager.SetComponentData(e, c); }
+                }
+                if (links != null) Without(node, raw.Where(r => { int a = ends[r.from].comes.IndexOf(r.fromLane), b = ends[r.to].goes.IndexOf(r.toLane); return (r.method & PathMethod.Road) != 0 && (r.method & PathMethod.Track) == 0 && a >= 0 && b >= 0 && !links.Any(l => l.from == r.from && l.lane == a && l.to == r.to && l.into == b); }).Select(r => r.lane)); // last, so that these lanes have their marks when the lines on the road are made by them
+            }
+        }
+
+        /// <summary>The lanes of joints of the preview as they were, until Whole.</summary>
+        private readonly List<KeyValuePair<Entity, SubLane[]>> m_Short = new List<KeyValuePair<Entity, SubLane[]>>();
+        /// <summary>
+        /// Signs and lights stand by the lanes in a joint too: a street sign where one turns into the street, for one. The ways that the Traffic mod takes out after Build have none then, so they are out of the list of the joint while
+        /// SecondaryObjectSystem makes them, and back in it right afterwards. The lanes themselves are not touched. Each leaves an empty place: a lane of a group knows its main lane by the place in this list (SlaveLane.m_MasterIndex), so none may move up.
+        /// </summary>
+        private void Without(Entity node, IEnumerable<Entity> which)
+        {
+            var gone = new HashSet<Entity>(which); if (gone.Count == 0) return; var lanes = EntityManager.GetBuffer<SubLane>(node); m_Short.Add(new KeyValuePair<Entity, SubLane[]>(node, lanes.AsNativeArray().ToArray()));
+            for (int i = 0; i < lanes.Length; i++) if (gone.Contains(lanes[i].m_SubLane)) lanes[i] = default;
+        }
+        /// <summary>All joints have all their lanes again.</summary>
+        internal void Whole()
+        {
+            if (m_Short.Count == 0) return;
+            try { foreach (var x in m_Short) if (EntityManager.Exists(x.Key) && EntityManager.HasBuffer<SubLane>(x.Key)) { var lanes = EntityManager.GetBuffer<SubLane>(x.Key); lanes.Clear(); foreach (var l in x.Value) lanes.Add(l); } } finally { m_Short.Clear(); }
+        }
+
+        private static Game.Net.CarLaneFlags Given(Game.Net.CarLaneFlags f, Rules.Way way) => way == Rules.Way.None ? f : f & ~kGives | (way == Rules.Way.Yield ? Game.Net.CarLaneFlags.Yield : way == Rules.Way.Stop ? Game.Net.CarLaneFlags.Stop : Game.Net.CarLaneFlags.RightOfWay);
 
         /// <summary>That mod does not go with the game's forbidden turns, and its connections say the same and more.</summary>
         private void Unban(List<There> there, bool left)
@@ -275,25 +338,64 @@ namespace Instachange
         /// <summary>From the game's own number for a speed to the one on its signs: cars are twice as fast as those say.</summary>
         private const float kShown = 1.8f;
 
-        private void Speeds(Built j, City city)
+        /// <summary>The roads with bends that need a lower speed than their type has, each with that speed.</summary>
+        private static Dictionary<Entity, int> Slow(Drawn plan, Rules rules, City city, Func<P, Node> find)
         {
             var slow = new Dictionary<Entity, int>();
-            foreach (var m in j.rules.meetings)
+            foreach (var m in rules.meetings)
             {
-                if (!m.arms.Any(a => a.road >= 0 && j.rules.speeds[a.road] > 0)) continue; var node = Find(city, j.plan.nodes[m.node].at); var there = node == null ? null : Match(city, j.plan, m, node); if (there == null) continue;
-                foreach (var t in there) { int v = t.arm < 0 || m.arms[t.arm].road < 0 ? 0 : j.rules.speeds[m.arms[t.arm].road]; if (v > 0) slow[t.edge] = slow.TryGetValue(t.edge, out int was) ? Math.Min(was, v) : v; }
+                if (!m.arms.Any(a => a.road >= 0 && rules.speeds[a.road] > 0)) continue; var node = find(plan.nodes[m.node].at); var there = node == null ? null : Match(city, plan, m, node); if (there == null) continue;
+                foreach (var t in there) { int v = t.arm < 0 || m.arms[t.arm].road < 0 ? 0 : rules.speeds[m.arms[t.arm].road]; if (v > 0) slow[t.edge] = slow.TryGetValue(t.edge, out int was) ? Math.Min(was, v) : v; }
             }
-            int set = 0;
+            return slow;
+        }
+
+        /// <summary>The game's own number for the speed on this type of road, whatever its lanes have now. -1 when it can't be read.</summary>
+        private float Usual(Entity edge)
+        {
+            if (!EntityManager.HasComponent<Composition>(edge)) return -1; var c = EntityManager.GetComponentData<Composition>(edge).m_Edge; return c != Entity.Null && EntityManager.HasComponent<RoadComposition>(c) ? EntityManager.GetComponentData<RoadComposition>(c).m_SpeedLimit : -1;
+        }
+
+        private void Limit(Entity lane, int speed) { var c = EntityManager.GetComponentData<CarLane>(lane); c.m_DefaultSpeedLimit = speed / kShown; EntityManager.SetComponentData(lane, c); }
+
+        /// <summary>
+        /// The lower speeds on the lanes of the preview, so that the signs and the numbers painted on the road are those that Speeds makes after Build. joints as in Mark, and at the same moment.
+        /// </summary>
+        internal void MarkSpeeds(Drawn plan, Rules rules, City city, List<KeyValuePair<Id, P>> joints)
+        {
+            foreach (var x in Slow(plan, rules, city, at => { var id = Near(joints, city, at); return id == null ? null : city.Node(id.Value); }))
+            {
+                float usual = Usual(x.Key); if (!EntityManager.HasBuffer<SubLane>(x.Key) || !Rules.Slower(x.Value, usual * kShown)) continue;
+                foreach (var s in EntityManager.GetBuffer<SubLane>(x.Key, true).AsNativeArray().ToArray()) if (EntityManager.HasComponent<CarLane>(s.m_SubLane)) Limit(s.m_SubLane, x.Value);
+            }
+        }
+
+        /// <summary>The joint of the preview at this place of the plan.</summary>
+        private static Id? Near(List<KeyValuePair<Id, P>> joints, City city, P at)
+        {
+            var near = joints.Where(n => (n.Value.Flat - at.Flat).Length <= kAside && Math.Abs(n.Value.y - at.y) <= 2 && city.Alive(n.Key)).OrderBy(n => (n.Value.Flat - at.Flat).Length).Select(n => n.Key).ToList(); return near.Count == 0 ? (Id?)null : near[0];
+        }
+
+        private void Speeds(Built j, City city)
+        {
+            var slow = Slow(j.plan, j.rules, city, at => Find(city, at)); int set = 0; var signs = new HashSet<Entity>();
             foreach (var x in slow)
             {
+                float usual = Usual(x.Key);
                 if (!EntityManager.HasBuffer<SubLane>(x.Key)) continue; bool any = false; var lanes = EntityManager.GetBuffer<SubLane>(x.Key, true).AsNativeArray().ToArray();
                 foreach (var s in lanes)
                 {
-                    var e = s.m_SubLane; if (!EntityManager.HasComponent<CarLane>(e) || j.told != null && OtherMod.Manager.Has(EntityManager, "speed", e) || !Rules.Slower(x.Value, EntityManager.GetComponentData<CarLane>(e).m_DefaultSpeedLimit * kShown)) continue;
-                    OtherMod.Manager.Put(EntityManager, "speed", e, OtherMod.Manager.New("speed", "m_SpeedLimit", x.Value / kShown)); Renew(e); any = true;
+                    var e = s.m_SubLane; if (!EntityManager.HasComponent<CarLane>(e)) continue; bool has = OtherMod.Manager.Has(EntityManager, "speed", e);
+                    // A lane can still have the lower speed from the preview. So it is measured by the road's type, unless somebody has set a speed.
+                    float limit = has || usual < 0 ? EntityManager.GetComponentData<CarLane>(e).m_DefaultSpeedLimit : usual; if (j.told != null && has || !Rules.Slower(x.Value, limit * kShown)) continue;
+                    OtherMod.Manager.Put(EntityManager, "speed", e, OtherMod.Manager.New("speed", "m_SpeedLimit", x.Value / kShown)); Limit(e, x.Value);
+                    // Only for those who look for a way. Updated on a lane alone took its turns, give way and traffic lights from it: LaneOverlapSystem works them out from the lanes of the joint, and sees only those that are Updated too.
+                    if (!EntityManager.HasComponent<PathfindUpdated>(e)) EntityManager.AddComponent<PathfindUpdated>(e); any = true;
                 }
-                if (any) set++;
+                if (!any) continue; set++; signs.Add(x.Key); if (EntityManager.HasComponent<Edge>(x.Key)) { var ends = EntityManager.GetComponentData<Edge>(x.Key); signs.Add(ends.m_Start); signs.Add(ends.m_End); }
             }
+            // The game makes the signs of what has this mark anew and takes the mark away (SecondaryObjectSystem). That mod marks only roads, and signs at the joints would keep the old speed, other than in the preview.
+            foreach (var e in signs) if (EntityManager.HasBuffer<Game.Objects.SubObject>(e)) EntityManager.AddComponent<Game.Areas.ChangedDistrict>(e);
             Mod.log.Info($"Traffic Manager: speed limits on {set} pieces of ramps");
         }
 

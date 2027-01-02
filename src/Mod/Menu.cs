@@ -34,7 +34,7 @@ namespace Instachange
             if (!system.AddPrefab(made)) { Mod.log.Warn("The game did not take the Instachange tab."); return true; }
 
             if (!system.TryGetPrefab(new PrefabID(nameof(RoadPrefab), kRamp), out var ramp)) ramp = road; int n = 0;
-            foreach (var tile in Catalog.Tiles.Append(Catalog.Clean))
+            foreach (var tile in Catalog.All)
             {
                 var p = PrefabBase.Create<InterchangePrefab>(tile.Prefab); p.tile = tile;
                 var u = p.AddComponent<UIObject>(); u.m_Group = made; u.m_Priority = 10 * n++; u.m_Icon = kIcons + tile.icon + ".svg";
@@ -50,8 +50,8 @@ namespace Instachange
         {
             var entity = system.GetEntity(tab); int tiles = system.EntityManager.GetBuffer<UIGroupElement>(entity, true).Length; bool listed = false;
             foreach (var x in system.EntityManager.GetBuffer<UIGroupElement>(system.GetEntity(tab.m_Menu), true)) listed |= x.m_Prefab == entity;
-            string text = $"Road menu: the tab is {(listed ? "" : "not ")}listed, with {tiles} of {Catalog.Tiles.Count + 1} tiles";
-            if (listed && tiles == Catalog.Tiles.Count + 1) Mod.log.Info(text); else Mod.log.Warn(text);
+            string text = $"Road menu: the tab is {(listed ? "" : "not ")}listed, with {tiles} of {Catalog.All.Count()} tiles";
+            if (listed && tiles == Catalog.All.Count()) Mod.log.Info(text); else Mod.log.Warn(text);
         }
 
         /// <summary>What goes wrong with the tabs of others costs ours only its place in the row.</summary>

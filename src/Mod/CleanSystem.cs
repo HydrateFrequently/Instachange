@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Colossal;
 using Colossal.IO.AssetDatabase;
 using Game;
+using Game.Assets;
 using Game.City;
 using Game.SceneFlow;
 using Game.UI;
@@ -17,7 +18,7 @@ namespace Instachange
 {
     /// <summary>
     /// Cleans up the traffic rules of interchanges that are in the city already. The order never changes: the player is warned and says yes, the city is saved under a name of its own,
-    /// and only when the game says that the save is there the first junction is touched. Runs while the game is paused too.
+    /// and only when the game says that the save is there the first junction is touched. SaveLimit says when no new save is made; then the question says so. Runs while the game is paused too.
     /// </summary>
     public partial class CleanSystem : GameSystemBase
     {
@@ -31,6 +32,9 @@ namespace Instachange
         private volatile bool m_Stop;
         private Task<bool> m_Save;
         private string m_SaveName;
+        private readonly SaveLimit m_Limit = new SaveLimit();
+        private SaveLimit.Way m_Way;
+        private double m_SaveFrom;
         private bool m_Tidy, m_Realistic, m_Whole;
         private int m_City, m_Answer = -1, m_Question, m_Running, m_Total;
         private readonly Queue<Existing> m_Open = new Queue<Existing>();
@@ -76,15 +80,19 @@ namespace Instachange
                 case Stage.Looking:
                     if (!m_Search.IsCompleted) return; foreach (var e in m_Search.GetAwaiter().GetResult()) m_Open.Enqueue(e); m_Search = null; if (m_Open.Count == 0) End("CLEAN_NONE"); else Ask(); return;
                 case Stage.Asking:
-                    if (m_Answer < 0) return; if (m_Answer != 0) { End("CLEAN_CANCELLED"); return; } m_SaveName = SaveName(); Mod.log.Info("Clean-up: saving the city first"); m_Save = Save(m_SaveName); Now = Stage.Saving; return;
+                    if (m_Answer < 0) return; if (m_Answer != 0) { End("CLEAN_CANCELLED"); return; }
+                    if (m_Way != SaveLimit.Way.Save) { Mod.log.Info(m_Way == SaveLimit.Way.Kept ? "Clean-up: the last save is new enough" : "Clean-up: without a save, as set in the options"); Work(); return; }
+                    m_SaveFrom = Clock; m_SaveName = SaveName(); Mod.log.Info("Clean-up: saving the city first"); m_Save = Save(m_SaveName); Now = Stage.Saving; return;
                 case Stage.Saving:
                     if (!m_Save.IsCompleted) return; if (!m_Save.GetAwaiter().GetResult()) { Mod.log.Warn("The city was not saved, so nothing was cleaned up."); End("CLEAN_UNSAVED"); return; }
-                    m_Total = m_Open.Count; m_Running = Cleaned = Kept = Missed = 0; Now = Stage.Working; return;
+                    m_Limit.Saved(m_City, m_SaveFrom, m_SaveName); Work(); return;
                 case Stage.Working:
                     while (m_Running < kAtOnce && m_Open.Count > 0) { var e = m_Open.Dequeue(); int city = m_City; m_Running++; m_Rules.Clean(e.plan, e.rules, m_Realistic, m_Tidy, (cleaned, kept, missed) => { if (city != m_City || Now != Stage.Working) return; m_Running--; Cleaned += cleaned; Kept += kept; Missed += missed; }); }
                     if (m_Running > 0 || m_Open.Count > 0) return; Mod.log.Info($"Clean-up: {m_Total} interchanges, {Cleaned} junctions cleaned up, {Kept} had rules already, {Missed} could not be read"); End(Cleaned + Kept + Missed == 0 ? "CLEAN_RIGHT" : "CLEAN_DONE"); return;
             }
         }
+
+        private void Work() { m_Total = m_Open.Count; m_Running = Cleaned = Kept = Missed = 0; Now = Stage.Working; }
 
         // ---- the warning ----
 
@@ -98,11 +106,16 @@ namespace Instachange
 
         private void Ask()
         {
-            Now = Stage.Asking; m_Answer = -1; bool silent = false; Silent(ref silent); if (silent) return; int question = ++m_Question, junctions = m_Open.Sum(e => e.junctions.Count);
-            GameManager.instance.userInterface.appBindings.ShowConfirmationDialog(new ConfirmationDialog(Say("CLEAN"), Say(m_Whole ? "CLEAN_WARN_CITY" : "CLEAN_WARN", "N", junctions.ToString(), "M", m_Open.Count.ToString()), Say("CLEAN_YES"), Say("CANCEL")), answer => { if (question == m_Question && Now == Stage.Asking) m_Answer = answer; });
+            Now = Stage.Asking; m_Answer = -1; m_Way = m_Limit.Choose(OptionsPage.Saves, OptionsPage.SaveMinutes, m_City, Clock, There); bool silent = false; Silent(ref silent); if (silent) return; int question = ++m_Question, junctions = m_Open.Sum(e => e.junctions.Count);
+            GameManager.instance.userInterface.appBindings.ShowConfirmationDialog(new ConfirmationDialog(Say("CLEAN"), Say(SaveLimit.Question(m_Way, m_Whole), "N", junctions.ToString(), "M", m_Open.Count.ToString(), "T", m_Way == SaveLimit.Way.Kept ? m_Limit.Age(Clock).ToString() : ""), Say(SaveLimit.Button(m_Way)), Say("CANCEL")), answer => { if (question == m_Question && Now == Stage.Asking) m_Answer = answer; });
         }
 
         // ---- the save ----
+
+        /// <summary>Seconds, also while the game is paused.</summary>
+        private static double Clock => UnityEngine.Time.realtimeSinceStartupAsDouble;
+
+        private static bool There(string name) => AssetDatabase.user.GetAssets<SaveGameMetadata>().Any(m => m.isValidSaveGame && m.target != null && m.target.displayName == name);
 
         /// <summary>A name that no other save has, so it replaces nothing.</summary>
         private string SaveName(string before = "clean-up")

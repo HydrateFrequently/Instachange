@@ -74,7 +74,7 @@ namespace Instachange
                     double b = 1, length = c.Length; if (off + length * (1 - a) > left) b = a + (left - off) / length; double l = length * (b - a); if (l < kShort) { if (add.Count > 0 || off + l >= left - 0.01) break; else continue; }
                     double begins = off, whole = -t.by; Func<double, P> shift = s => { double part = Math.Max(0, 1 - s / whole); return new P(aside * part, up * part); }; var piece = t.first ? Piece(c, 1 - b, 1 - a) : Piece(c, a, b); var q = new[] { piece.a, piece.b, piece.c, piece.d };
                     for (int i = 0; i < 4; i++) { var by = shift(begins + l * (t.first ? 3 - i : i) / 3); q[i] = new P(q[i].Flat + by.Flat, q[i].y + by.y); }
-                    d.nodes.Add(new Drawn.Joint { at = q[t.first ? 0 : 3] }); int end = d.nodes.Count - 1; add.Add(new Drawn.Road { prefab = x.prefab, track = x.track, from = t.first ? end : node, to = t.first ? node : end, curve = q, general = x.general, left = x.left, right = x.right }); node = end; off += l; if (b < 1) break;
+                    d.nodes.Add(new Drawn.Joint { at = q[t.first ? 0 : 3] }); int end = d.nodes.Count - 1; add.Add(new Drawn.Road { prefab = x.prefab, track = x.track, from = t.first ? end : node, to = t.first ? node : end, curve = q, general = x.general, left = x.left, right = x.right, against = x.against }); node = end; off += l; if (b < 1) break;
                 }
                 if (t.first) add.Reverse(); d.roads.InsertRange(d.roads.IndexOf(tail[0]) + (t.first ? 0 : 1), add); // in the order in which one drives
             }
@@ -88,7 +88,7 @@ namespace Instachange
             {
                 if (by < 1) return true; var c = Line(x); double length = c.Length; if (by >= length - kShort) { if (x == chain.Last()) return false; d.roads.Remove(x); by -= length; continue; }
                 var q = first ? Piece(c, by / length, 1) : Piece(c, 0, 1 - by / length); d.nodes.Add(new Drawn.Joint { at = first ? q.a : q.d }); int end = d.nodes.Count - 1;
-                d.roads[d.roads.IndexOf(x)] = new Drawn.Road { prefab = x.prefab, track = x.track, from = first ? end : x.from, to = first ? x.to : end, curve = new[] { q.a, q.b, q.c, q.d }, general = x.general, left = x.left, right = x.right }; return true;
+                d.roads[d.roads.IndexOf(x)] = new Drawn.Road { prefab = x.prefab, track = x.track, from = first ? end : x.from, to = first ? x.to : end, curve = new[] { q.a, q.b, q.c, q.d }, general = x.general, left = x.left, right = x.right, against = x.against }; return true;
             }
             return by < 1;
         }

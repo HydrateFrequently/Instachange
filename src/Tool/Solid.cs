@@ -16,11 +16,12 @@ namespace Instachange
         public struct Layer { public double side, along, near, half, wide, shade; }
 
         public const double kLength = 19, kWide = 15.6, kDeep = 2.9;
-        private const double kHead = 9.6, kShaft = 8.2, kRound = 1.5, kRim = 0.95, kStep = 0.2;
+        internal const double kHead = 9.6, kShaft = 8.2, kRound = 1.5, kStep = 0.2;
+        internal const double kRim = 0.95;
         /// <summary>How bright the rim is, the fill at the top and at the foot, and the sides of the plate behind it. The first three stand to each other as in the game's arrow.</summary>
-        private const double kRimShade = 1.3, kFillTop = 0.92, kFillFoot = 0.75, kBack = 0.6;
+        internal const double kRimShade = 1.3, kFillTop = 0.92, kFillFoot = 0.75, kBack = 0.6;
         /// <summary>So much of each layer, on the side of the player, belongs to the face of the plate.</summary>
-        private const double kFace = 1.2;
+        internal const double kFace = 1.2;
 
         /// <summary>up: the tip is at the top. Else it is at the foot.</summary>
         public static List<Layer> Arrow(bool up)
@@ -36,7 +37,7 @@ namespace Instachange
         }
 
         /// <summary>Half of how wide the arrow is so far from its tip, without so much all around its border. Its corners are round: it is what a disc covers whose middle goes over a smaller arrow.</summary>
-        private static double Half(double tip, double less)
+        internal static double Half(double tip, double less)
         {
             double most = 0, disc = kRound - less, corner = kWide / 2 - kRound, foot = kHead - kRound;
             for (int i = -20; i <= 20; i++)
@@ -76,7 +77,7 @@ namespace Instachange
 
         public const double kSignWide = 13, kSignHigh = 7, kSignThick = 2.1, kSignDeep = 2.9;
         /// <summary>The rim of a sign: narrower than that of the arrow, so that its bar has room for the fill.</summary>
-        private const double kSignRim = 0.5;
+        internal const double kSignRim = 0.5;
 
         /// <summary>What the sign under an arrow shows: a bridge like a deck on three pillars, a ditch like \__/, raised land like the same upside down, or a tunnel like a square that is open at the bottom, as its mouth looks from the road.</summary>
         public enum Shape { Bridge, Ditch, Raised, Tunnel }
@@ -117,11 +118,18 @@ namespace Instachange
         /// <summary>One layer of a sign without so much all around its border: one bar in the level part, and one in each leg beyond it.</summary>
         private static void Bar(List<Layer> to, Shape shape, double at, double from, double less, double near, double wide, double shade)
         {
-            bool leans = shape == Shape.Ditch || shape == Shape.Raised; double high = High(shape), foot = leans ? kSignWide / 4 : shape == Shape.Tunnel ? kSquare / 2 : kSignWide / 2, lean = leans ? (kSignWide / 2 - foot) / kSignHigh : 0, slant = Math.Sqrt(1 + lean * lean); if (from < less - 1e-9 || from > high - less + 1e-9) return;
-            double outer = foot + lean * from - less * slant, inner = foot + lean * from - (kSignThick - less) * slant; Action<double, double> bar = (side, half) => to.Add(new Layer { side = side, along = at, near = near, half = half, wide = wide, shade = shade });
-            if (from <= kSignThick - less) { bar(0, outer); return; }
+            double high = High(shape); if (from < less - 1e-9 || from > high - less + 1e-9) return;
+            foreach (var x in Spans(shape, from, less, from > kSignThick - less)) to.Add(new Layer { side = (x.left + x.right) / 2, along = at, near = near, half = (x.right - x.left) / 2, wide = wide, shade = shade });
+        }
+
+        /// <summary>From where to where a sign goes at a height, counted from its level part: that part, or the legs beyond it.</summary>
+        internal static IEnumerable<(double left, double right)> Spans(Shape shape, double from, double less, bool legs)
+        {
+            bool leans = shape == Shape.Ditch || shape == Shape.Raised; double high = High(shape), foot = leans ? kSignWide / 4 : shape == Shape.Tunnel ? kSquare / 2 : kSignWide / 2, lean = leans ? (kSignWide / 2 - foot) / kSignHigh : 0, slant = Math.Sqrt(1 + lean * lean); 
+            double outer = foot + lean * from - less * slant, inner = foot + lean * from - (kSignThick - less) * slant;
+            if (!legs) { yield return (-outer, outer); yield break; }
             // The outer pillars of a bridge stand a little inwards from the ends of its deck.
-            if (shape == Shape.Bridge) foreach (int s in new[] { -1, 0, 1 }) bar(s * (foot - kPillar), kPillar / 2 - less); else foreach (int s in new[] { -1, 1 }) bar(s * (outer + inner) / 2, (outer - inner) / 2);
+            if (shape == Shape.Bridge) foreach (int s in new[] { -1, 0, 1 }) yield return (s * (foot - kPillar) - (kPillar / 2 - less), s * (foot - kPillar) + (kPillar / 2 - less)); else { yield return (-outer, -inner); yield return (inner, outer); }
         }
 
         /// <summary>

@@ -24,7 +24,7 @@ namespace RampSolver
         /// <summary>The road that a track belongs to: both directions of a highway are one, and so are those of each half of one that ends in the middle.</summary>
         private static string Road(Plan p, Track t)
         {
-            if (t.level) return "ring"; if (t.collector) return t.name.Substring(Collector.kName.Length, 1); if (t.kind != Kind.Main || t.name.Length < 2) return t.name; string h = t.name.Substring(0, 1);
+            if (t.level) return "ring"; if (t.collector && t.name.StartsWith(Collector.kName, StringComparison.Ordinal)) return t.name.Substring(Collector.kName.Length, 1); if (t.kind != Kind.Main || t.name.Length < 2) return t.name; string h = t.name.Substring(0, 1);
             if (!p.tracks.Any(x => x.kind == Kind.Main && x.name[0] == t.name[0] && x.name.EndsWith(" on", StringComparison.Ordinal))) return h;
             return h + (t.name[1] == '+' != t.name.EndsWith(" on", StringComparison.Ordinal) ? "<" : ">");
         }
@@ -33,15 +33,21 @@ namespace RampSolver
         private static List<KeyValuePair<string, List<Meeting>>> Crossed(Plan p, Track t) => p.meetings.Where(m => !m.same && (m.a == t || m.b == t) && m.a.kind != Kind.Fixed && m.b.kind != Kind.Fixed)
             .GroupBy(m => Road(p, m.a == t ? m.b : m.a)).Select(g => new KeyValuePair<string, List<Meeting>>(g.Key, g.ToList())).ToList();
 
-        /// <summary>Puts the ramps on the levels that were asked for. Gives the crossings that are decided with that; why: what can't be.</summary>
+        /// <summary>
+        /// Puts the ramps on the levels that were asked for. Gives the crossings that are decided with that; why: what can't be. Where two of these ramps cross and want it differently, the one that comes first in
+        /// Site.levelOrder has it, and the other one gives way at that crossing alone. Without that list it can't be.
+        /// </summary>
         internal static HashSet<Meeting> Set(Plan p, out string why)
         {
             var r = new HashSet<Meeting>(); why = null;
-            foreach (var x in p.stack)
+            p.gave.Clear(); Func<string, int> place = n => { for (int i = 0; i < p.levelOrder.Count; i++) if (p.levelOrder[i] == n) return i; return p.levelOrder.Count; };
+            foreach (var x in p.levelOrder == null ? p.stack : p.stack.OrderBy(x => place(x.Key)).AsEnumerable())
             {
                 var t = p.tracks.FirstOrDefault(q => q.kind == Kind.Ramp && !q.collector && Plain(q.name) == x.Key); var all = t == null ? null : Crossed(p, t); int to = x.Value;
                 // A right turn that was put on a level inside the loops crosses nothing while it is pulled outside again. The level waits until it goes back in.
                 if (t != null && p.corners.ContainsKey(t.name)) { if (all.Count == 0 && p.moving) continue; to = Math.Min(to, Math.Max(1, all.Count)); }
+                // Another order of the ramps, or other sizes, can leave an earlier one less to cross than its level says. That is no reason to refuse the last one.
+                if (p.levelOrder != null && p.levelOrder.Count > 0 && p.levelOrder[0] != x.Key && t != null && to > all.Count) { to = all.Count; p.gave.Add(x.Key); if (to == 0) continue; }
                 if (all == null || all.Count == 0) { why = $"{kLevel}@{x.Key}: {(t == null ? "there is no ramp with this name here" : "this ramp crosses no other road")}"; return r; }
                 if (to > all.Count) { why = $"{kLevel}@{x.Key}: 0 to {all.Count}, because it crosses {all.Count} road{(all.Count == 1 ? "" : "s")}"; return r; }
                 int n = 0;
@@ -50,7 +56,8 @@ namespace RampSolver
                     bool over = n++ < to;
                     foreach (var m in g.Value)
                     {
-                        bool a = over == (m.a == t); if (m.aOver != a && (r.Contains(m) || Layers.Keeps(p, m))) { var o = m.a == t ? m.b : m.a; why = $"{kLevel}@{x.Key}: {t.name} can't pass {(over ? "over" : "under")} {o.name}, because the order of the two is set otherwise"; return r; }
+                        bool a = over == (m.a == t); if (m.aOver != a && p.levelOrder != null && r.Contains(m) && !Layers.Keeps(p, m)) { p.gave.Add(x.Key); continue; }
+                        if (m.aOver != a && (r.Contains(m) || Layers.Keeps(p, m))) { var o = m.a == t ? m.b : m.a; why = $"{kLevel}@{x.Key}: {t.name} can't pass {(over ? "over" : "under")} {o.name}, because the order of the two is set otherwise"; return r; }
                         m.aOver = a; r.Add(m);
                     }
                 }
